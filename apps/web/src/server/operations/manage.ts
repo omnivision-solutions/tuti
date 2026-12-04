@@ -1,4 +1,4 @@
-import { type PostStatus, prisma } from "@tuti/db";
+import { type PostStatus, type Prisma, prisma } from "@tuti/db";
 import { COMMENT_BATCH_MINUTES, EMAILED_AS_SQL, postGeneration, postStatusChanged } from "@tuti/jobs";
 import { z } from "zod";
 
@@ -331,18 +331,29 @@ export const approvePost = defineOperation({
   output: z.object(postShape).describe("The post, published"),
   example: { number: 42 },
   run: async ({ projectId }, { number }) => {
-    const { id } = await findPost(projectId, number);
-    // Only the approval that clears it publishes it: two at once, one does.
-    const { count } = await prisma.post.updateMany({ where: { id, heldAt: { not: null } }, data: { heldAt: null, createdAt: new Date() } });
-    const [post, portal] = await Promise.all([findPost(projectId, number), projectPortal(projectId)]);
-    const published = summary(post, portal);
-    // A merged one is its original's now: nothing new to tell.
-    if (count > 0 && !post.duplicateOf) {
-      await postPublished(projectId, id, published);
-    }
-    return published;
+    await publishHeldPost(projectId, (await findPost(projectId, number)).id);
+    return summary(await findPost(projectId, number), await projectPortal(projectId));
   },
 });
+
+/**
+ * Publishes a held post as if it were posted now (approved, or let through by the spam filter's model), once: only the
+ * update that clears its hold does, two at once one. `claim`: what else that update needs (still due for the model's
+ * check). Returns whether this one did.
+ */
+export async function publishHeldPost(projectId: string, id: string, claim: Prisma.PostWhereInput = {}): Promise<boolean> {
+  const { count } = await prisma.post.updateMany({ where: { id, heldAt: { not: null }, ...claim }, data: { heldAt: null, spamCheckDueAt: null, createdAt: new Date() } });
+  if (count === 0) {
+    return false;
+  }
+  const { number } = await prisma.post.findUniqueOrThrow({ where: { id }, select: { number: true } });
+  const [post, portal] = await Promise.all([findPost(projectId, number), projectPortal(projectId)]);
+  // A merged one is its original's now: nothing new to tell.
+  if (!post.duplicateOf) {
+    await postPublished(projectId, id, summary(post, portal));
+  }
+  return true;
+}
 
 export const rejectPost = defineOperation({
   name: "posts.reject",
@@ -385,48 +396,62 @@ export const approveComment = defineOperation({
   output: z.object({ approved: z.string().describe("The id of the comment approved").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] }) }).describe("The comment approved"),
   example: { number: 42, id: "cm3k9a1bc0002ab12cd34ef56" },
   run: async ({ projectId }, input) => {
-    const post = await findPost(projectId, input.number);
-    const approved = await prisma.$transaction(async (tx) => {
-      // The post locked first, as every writer of its comments takes it (comments.create), and read under the lock: the
-      // post approved since it was found is published now, and its comment is told of.
-      const [locked] = await tx.$queryRaw<{ sample: boolean; held: boolean; authorId: string | null; seen: string }[]>`
-        SELECT sample, "heldAt" IS NOT NULL AS held, "authorId", ${EMAILED_AS_SQL} AS seen FROM post WHERE id = ${post.id} FOR NO KEY UPDATE`;
-      const comment = await tx.comment.findFirst({ where: { id: input.id, postId: post.id }, select: { heldAt: true, authorId: true } });
-      if (!comment) {
-        throw noSuchComment();
-      }
-      // Only the approval that clears it publishes it: two at once, one does.
-      const now = new Date();
-      const told = !!locked && !locked.sample && locked.seen !== "TEAM";
-      const { count } = await tx.comment.updateMany({
-        where: { id: input.id, heldAt: { not: null } },
-        data: {
-          heldAt: null,
-          createdAt: now,
-          // Emailed to the post's author with any others by then, as a new comment is (comments.create).
-          ...(told && locked.authorId && locked.authorId !== comment.authorId && { authorEmailDueAt: new Date(now.getTime() + COMMENT_BATCH_MINUTES * 60_000) }),
-        },
-      });
-      if (count > 0) {
-        await tx.post.update({ where: { id: post.id }, data: { commentCount: { increment: 1 } } });
-      }
-      return count > 0 && !!locked && !locked.sample && !locked.held;
-    });
-    if (approved) {
-      const [comment, portal] = await Promise.all([
-        prisma.comment.findUniqueOrThrow({ where: { id: input.id }, select: { id: true, body: true, content: true, createdAt: true, parentId: true, asReader: true, authorId: true, author: { select: { name: true } } } }),
-        projectPortal(projectId),
-      ]);
-      const team = !comment.asReader && (await onTeam(projectId, comment.authorId));
-      const { url, title } = summary(post, portal);
-      await emitEvent(projectId, "comment.created", {
-        post: { number: post.number, title, url },
-        comment: { id: comment.id, author: { name: comment.author.name, team }, body: comment.body, content: displayDoc(comment), createdAt: comment.createdAt.toISOString(), replyTo: comment.parentId },
-      });
-    }
+    await publishHeldComment(projectId, await findPost(projectId, input.number), input.id);
     return { approved: input.id };
   },
 });
+
+/**
+ * Publishes a held comment as if it were written now (approved, or let through by the spam filter's model), once, as
+ * publishHeldPost does: counted, emailed to its post's author, and sent to webhooks while its post is published.
+ */
+export async function publishHeldComment(
+  projectId: string,
+  post: Awaited<ReturnType<typeof findPost>>,
+  commentId: string,
+  claim: Prisma.CommentWhereInput = {},
+): Promise<boolean> {
+  const approved = await prisma.$transaction(async (tx) => {
+    // The post locked first, as every writer of its comments takes it (comments.create), and read under the lock: the
+    // post approved since it was found is published now, and its comment is told of.
+    const [locked] = await tx.$queryRaw<{ sample: boolean; held: boolean; authorId: string | null; seen: string }[]>`
+      SELECT sample, "heldAt" IS NOT NULL AS held, "authorId", ${EMAILED_AS_SQL} AS seen FROM post WHERE id = ${post.id} FOR NO KEY UPDATE`;
+    const comment = await tx.comment.findFirst({ where: { id: commentId, postId: post.id }, select: { heldAt: true, authorId: true } });
+    if (!comment) {
+      throw noSuchComment();
+    }
+    // Only the approval that clears it publishes it: two at once, one does.
+    const now = new Date();
+    const told = !!locked && !locked.sample && locked.seen !== "TEAM";
+    const { count } = await tx.comment.updateMany({
+      where: { id: commentId, heldAt: { not: null }, ...claim },
+      data: {
+        heldAt: null,
+        spamCheckDueAt: null,
+        createdAt: now,
+        // Emailed to the post's author with any others by then, as a new comment is (comments.create).
+        ...(told && locked.authorId && locked.authorId !== comment.authorId && { authorEmailDueAt: new Date(now.getTime() + COMMENT_BATCH_MINUTES * 60_000) }),
+      },
+    });
+    if (count > 0) {
+      await tx.post.update({ where: { id: post.id }, data: { commentCount: { increment: 1 } } });
+    }
+    return { published: count > 0, told: count > 0 && !!locked && !locked.sample && !locked.held };
+  });
+  if (approved.told) {
+    const [comment, portal] = await Promise.all([
+      prisma.comment.findUniqueOrThrow({ where: { id: commentId }, select: { id: true, body: true, content: true, createdAt: true, parentId: true, asReader: true, authorId: true, author: { select: { name: true } } } }),
+      projectPortal(projectId),
+    ]);
+    const team = !comment.asReader && (await onTeam(projectId, comment.authorId));
+    const { url, title } = summary(post, portal);
+    await emitEvent(projectId, "comment.created", {
+      post: { number: post.number, title, url },
+      comment: { id: comment.id, author: { name: comment.author.name, team }, body: comment.body, content: displayDoc(comment), createdAt: comment.createdAt.toISOString(), replyTo: comment.parentId },
+    });
+  }
+  return approved.published;
+}
 
 export const rejectComment = defineOperation({
   name: "comments.reject",

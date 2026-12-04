@@ -38,8 +38,8 @@ export async function orNoSuchComment<T>(commentId: string | (() => string), wri
   }
 }
 
-/** Whether a new post or comment is held (server/moderation.ts): imported here, as the spam filter's models reach operations that import this file. */
-const holdsNew: typeof import("@/server/moderation").holdsNew = async (...args) => (await import("@/server/moderation")).holdsNew(...args);
+/** The hold for approval (server/moderation.ts): imported when used, as the spam filter's models reach operations that import this file. */
+const moderation = () => import("@/server/moderation");
 
 /** Longest plain text a post or comment may have (rich content is capped by size too). */
 export const MAX_TEXT_LENGTH = 5000;
@@ -171,7 +171,9 @@ export const createPost = defineOperation({
     }
     const userId = await authorId(context, input.author, { kind: "post", details: input.guest });
     // Before anything is written: a lookup failing after the post is saved would fail a request that did save it.
-    const [portal, held] = await Promise.all([projectPortal(projectId), holdsNew(context, userId, { kind: "post", subject: input.title, text: text.text })]);
+    const { holdsNew, spamCheckDue, writingCheckAfter } = await moderation();
+    const [portal, hold] = await Promise.all([projectPortal(projectId), holdsNew(context, userId, { kind: "post", subject: input.title, text: text.text })]);
+    const held = hold !== "publish";
 
     const post = await saving(() =>
       prisma.$transaction(async (tx) => {
@@ -195,6 +197,7 @@ export const createPost = defineOperation({
           voteCount: 1,
           votes: { create: { userId, projectId } },
           heldAt: held ? new Date() : null,
+          spamCheckDueAt: hold === "ask" ? spamCheckDue() : null,
         },
         select: { ...postSummarySelect, id: true },
       });
@@ -209,6 +212,8 @@ export const createPost = defineOperation({
     // Held for approval: published, with all this, when the team approves it (posts.approve).
     if (!held) {
       await postPublished(projectId, post.id, created);
+    } else if (hold === "ask") {
+      writingCheckAfter("post", post.id);
     }
     return created;
   },
@@ -310,12 +315,14 @@ export const createComment = defineOperation({
     if (teamOnly && !(await actorOnTeam(context.actor, projectId))) {
       throw new OperationError(403, "forbidden", teamOnly);
     }
-    const [portal, held] = await Promise.all([
+    const { holdsNew, spamCheckDue, writingCheckAfter } = await moderation();
+    const [portal, hold] = await Promise.all([
       projectPortal(projectId),
       // Never a note, nor a reply emailed to voters: the team's own.
       // No subject of its own: its post's title would hold every comment on a post the rules match.
-      teamOnly ? false : holdsNew(context, userId, { kind: "comment", subject: "", text: text.text }),
+      teamOnly ? ("publish" as const) : holdsNew(context, userId, { kind: "comment", subject: "", text: text.text }),
     ]);
+    const held = hold !== "publish";
     if (input.internal) {
       // Whether its author is on the team now, as comments.list says it (a key's creator may have left): read
       // before saving, so a failure here can't follow a saved note (a retry would save it twice).
@@ -371,6 +378,7 @@ export const createComment = defineOperation({
             asReader,
             parentId,
             heldAt: held ? new Date() : null,
+            spamCheckDueAt: hold === "ask" ? spamCheckDue() : null,
             ...(input.emailVoters && told && { votersEmailDueAt: new Date() }),
             ...(told && post.authorId && post.authorId !== userId && { authorEmailDueAt: new Date(Date.now() + COMMENT_BATCH_MINUTES * 60_000) }),
           },
@@ -400,6 +408,9 @@ export const createComment = defineOperation({
     await rememberPageLanguage(context.actor, userId, projectId, context.pageLanguage);
     // Sample content, a post held for approval, or this comment held: no webhook.
     if (post.sample || post.heldAt || held) {
+      if (hold === "ask") {
+        writingCheckAfter("comment", comment.id);
+      }
       return created;
     }
     await emitEvent(projectId, "comment.created", { post: { number, title, url }, comment: created });

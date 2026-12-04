@@ -1211,6 +1211,9 @@ model Post {
   /// Held for approval (docs/plan.md, Moderation): seen only by its author and the team, never emailed, sent to webhooks
   /// or counted; null: published.
   heldAt              DateTime?
+  /// Held while the spam filter's model checks it (server/moderation.ts): published by its verdict, or by the inbox-due
+  /// job once this is past, unless it's spam; null: nothing to ask.
+  spamCheckDueAt      DateTime?
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
@@ -1249,6 +1252,7 @@ model Post {
   @@index([authorId])
   @@index([ownerId])
   @@map("post")
+  @@index([spamCheckDueAt], where: raw("\"spamCheckDueAt\" IS NOT NULL"))
 }
 
 /// A tag the team sorts posts by ("Billing", "Mobile"): the team's alone, never shown to readers (the portal, the widget,
@@ -1899,6 +1903,8 @@ model Comment {
   /// Held for approval (docs/plan.md, Moderation): seen only by its author and the team, never emailed, counted or
   /// pinned; null: published.
   heldAt              DateTime?
+  /// Held while the spam filter's model checks it, as a post's (Post.spamCheckDueAt).
+  spamCheckDueAt      DateTime?
 
   project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
   post        Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
@@ -1915,6 +1921,7 @@ model Comment {
   @@index([votersEmailDueAt])
   @@index([authorEmailDueAt])
   @@map("comment")
+  @@index([spamCheckDueAt], where: raw("\"spamCheckDueAt\" IS NOT NULL"))
 }
 
 /// Someone's like of a comment: one each.

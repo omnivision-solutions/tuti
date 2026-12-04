@@ -5,6 +5,7 @@ import { COMMENT_BATCH_MINUTES, handlers } from "@tuti/jobs";
 import { configFile, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { runDueWriting } from "@/server/moderation";
 import { feedbackSettings } from "@/server/operations/boards";
 import { createComment, createPost } from "@/server/operations/create";
 import { approveComment, approvePost, mergePost, rejectComment, rejectPost } from "@/server/operations/manage";
@@ -13,9 +14,21 @@ import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
+import { SPAM_HOLD_MS } from "./spam-models";
+
+// What the request leaves to `after` (the spam filter's model check): kept here to run by hand, as Next.js would once
+// the request has answered.
+const later = vi.hoisted(() => [] as (() => unknown)[]);
+vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void later.push(task) }));
+const answered = async () => {
+  for (const task of later.splice(0)) {
+    await task();
+  }
+};
+
 /**
  * The hold for approval (docs/plan.md, Guest posting and voting, GM3; server/moderation.ts): what's held as it's written,
- * by the project's setting or the spam filter, and the team's approve and reject. What a held one is kept out of is
+ * by the project's setting, or a guest's by the spam filter, and the team's approve and reject. What a held one is kept out of is
  * held-items.db.test.ts's.
  */
 
@@ -29,6 +42,9 @@ afterAll(async () => {
 });
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  later.length = 0;
+  model.decisions.length = 0;
   request.cookie = "";
 });
 
@@ -90,55 +106,104 @@ test("comments are held only with comments too", async () => {
 });
 
 test("held as it's written: nothing is counted, sent to webhooks, embedded or due to be emailed", async () => {
+  const embedded = vi.spyOn(handlers, "postCreated");
   const { number } = await post(owner);
   await moderate("EVERYONE_OUTSIDE_TEAM", true);
   const held = await post(carol, "Calendar sync");
+  // The post-created job (embedding, duplicates) ran for the owner's post, never for the held one.
+  const ran = (n: number) => embedded.mock.calls.filter(([input]) => input.postId === postIds.get(n)).length;
+  const postIds = new Map((await prisma.post.findMany({ where: { projectId: project.id }, select: { id: true, number: true } })).map((p) => [p.number, p.id]));
+  expect([ran(number), ran(held.number)]).toEqual([1, 0]);
   const remark = await comment(carol, number);
   expect(told("post.created", "Calendar sync")).toBe(0);
   expect(told("comment.created", "Me too")).toBe(0);
   expect(remark.authorEmailDueAt).toBeNull();
   expect(await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } }, select: { commentCount: true } })).toEqual({ commentCount: 0 });
-  expect(await prisma.postEmbedding.count({ where: { post: { number: held.number, projectId: project.id } } })).toBe(0);
+  // Approved, it runs.
+  await call(approvePost, team(), { number: held.number });
+  expect(ran(held.number)).toBe(1);
 });
 
-describe("the spam filter", () => {
-  beforeEach(() => moderate("OFF"));
+/** A guest's posts and comments, by a fresh reader cookie. */
+async function asGuest() {
+  const caller = await guestCaller();
+  return {
+    post: async (title: string) => (await caller.posts.create({ project: project.slug, board: "feature-requests", title })).number,
+    comment: async (number: number, body: string) => {
+      const { id } = await caller.comments.create({ project: project.slug, number, body });
+      return prisma.comment.findUniqueOrThrow({ where: { id }, select: { heldAt: true } });
+    },
+  };
+}
 
-  test("its rules hold a post or comment they match, whatever the setting", async () => {
+describe("the spam filter, on guests' posts and comments", () => {
+  beforeEach(() => prisma.project.update({ where: { id: project.id }, data: { guestsOn: true, moderation: "OFF" } }));
+  const withModel = async (requestsPerDay = 200) => {
+    vi.stubEnv("OPENAI_API_KEY", model.env.OPENAI_API_KEY!);
+    vi.stubEnv("OPENAI_BASE_URL", model.env.OPENAI_BASE_URL!);
+    vi.stubEnv("TUTI_CONFIG", configFile({ spam: { decisions: { model: "acme/decider" }, requestsPerDay } }));
+    await prisma.project.update({ where: { id: project.id }, data: { spamGuidance: "SEO pitches are spam" } });
+  };
+  const due = async (number: number) =>
+    (await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } }, select: { spamCheckDueAt: true } })).spamCheckDueAt;
+
+  test("its rules hold a guest's post or comment they match, whatever the setting; never someone signed in", async () => {
     await prisma.spamRule.create({ data: { projectId: project.id, field: "subject_or_body", matcher: "contains", value: "casino" } });
-    const spam = await post(carol, "Best casino bonus");
-    expect(await heldAt(spam.number)).toBeInstanceOf(Date);
+    // Carol, signed in, marked as spam in the Inbox once.
+    await prisma.spamRule.create({ data: { projectId: project.id, field: "sender_address", matcher: "is", value: carol.email.toLowerCase() } });
+    const guest = await asGuest();
+    expect(await heldAt(await guest.post("Best casino bonus"))).toBeInstanceOf(Date);
     expect(told("post.created", "casino")).toBe(0);
-    expect((await comment(carol, (await post(owner)).number, "Visit my casino")).heldAt).toBeInstanceOf(Date);
-    // The team's are its own; a comment is judged by what it says, never by its post's title.
+    expect((await guest.comment((await post(owner)).number, "Visit my casino")).heldAt).toBeInstanceOf(Date);
+    // A comment is judged by what it says, never by its post's title.
     const teams = await post(teammate, "Casino night for the team");
-    expect(await heldAt(teams.number)).toBeNull();
-    expect((await comment(carol, teams.number, "Count me in")).heldAt).toBeNull();
+    expect((await guest.comment(teams.number, "Count me in")).heldAt).toBeNull();
+    // Someone signed in is held only by the setting.
+    expect(await heldAt((await post(carol, "Casino payments")).number)).toBeNull();
   });
 
-  test("its model holds what it judges spam, where the team gave it guidance; anything less is published", async () => {
-    vi.stubEnv("OPENAI_API_KEY", model.env.OPENAI_API_KEY!);
-    vi.stubEnv("OPENAI_BASE_URL", model.env.OPENAI_BASE_URL!);
-    vi.stubEnv("TUTI_CONFIG", configFile({ spam: { decisions: { model: "acme/decider" } } }));
-    await prisma.project.update({ where: { id: project.id }, data: { spamGuidance: "SEO pitches are spam" } });
+  test("its model is asked once the request has answered: spam stays held, anything else is published as new", async () => {
+    await withModel();
+    const guest = await asGuest();
+    const spam = await guest.post("We will rank your site first");
+    const fine = await guest.post("Calendar sync");
+    // Answered without asking: both held till the model has.
+    expect([await heldAt(spam), await heldAt(fine)]).toEqual([expect.any(Date), expect.any(Date)]);
+    expect(model.decisions).toHaveLength(0);
     model.decide({ spam: 0.98 });
-    expect(await heldAt((await post(carol, "We will rank your site first")).number)).toBeInstanceOf(Date);
     model.decide({ spam: 0.1 });
-    expect(await heldAt((await post(carol, "Calendar sync")).number)).toBeNull();
+    await answered();
     expect(model.decisions.map((d) => JSON.stringify(d))).toEqual([expect.stringContaining("We will rank your site first"), expect.stringContaining("Calendar sync")]);
+    expect([await heldAt(spam), await due(spam)]).toEqual([expect.any(Date), null]);
+    expect(told("post.created", "We will rank")).toBe(0);
+    expect(await heldAt(fine)).toBeNull();
+    expect(told("post.created", "Calendar sync")).toBe(1);
   });
 
-  test("its model's checks of posts use half the day's cap at most: the rest is the Inbox's", async () => {
-    vi.stubEnv("OPENAI_API_KEY", model.env.OPENAI_API_KEY!);
-    vi.stubEnv("OPENAI_BASE_URL", model.env.OPENAI_BASE_URL!);
-    vi.stubEnv("TUTI_CONFIG", configFile({ spam: { decisions: { model: "acme/decider" }, requestsPerDay: 4 } }));
-    await prisma.project.update({ where: { id: project.id }, data: { spamGuidance: "SEO pitches are spam" } });
+  test("one the model never answered is published by the inbox-due job once due, asking nothing", async () => {
+    await withModel();
+    const number = await (await asGuest()).post("Calendar sync");
+    later.length = 0;
+    expect(await runDueWriting()).toBe(0);
+    expect(await runDueWriting(new Date(Date.now() + SPAM_HOLD_MS + 1000))).toBe(1);
+    expect([await heldAt(number), await due(number)]).toEqual([null, null]);
+    expect(told("post.created", "Calendar sync")).toBe(1);
+    expect(model.decisions).toHaveLength(0);
+  });
+
+  test("its model's checks use half the day's cap at most: the rest is the Inbox's", async () => {
+    await withModel(4);
+    const guest = await asGuest();
     for (const title of ["One", "Two"]) {
       model.decide({ spam: 0.98 });
-      expect(await heldAt((await post(carol, `We will rank your site first ${title}`)).number)).toBeInstanceOf(Date);
+      const number = await guest.post(`We will rank your site first ${title}`);
+      await answered();
+      expect(await heldAt(number)).toBeInstanceOf(Date);
     }
     // Not asked: published, as when the model is down.
-    expect(await heldAt((await post(carol, "We will rank your site first Three")).number)).toBeNull();
+    const third = await guest.post("We will rank your site first Three");
+    await answered();
+    expect(await heldAt(third)).toBeNull();
     expect(await prisma.aiUsage.count({ where: { projectId: project.id, feature: "spam" } })).toBe(2);
   });
 });
