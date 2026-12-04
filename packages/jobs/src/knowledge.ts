@@ -31,8 +31,11 @@ export const KNOWLEDGE_FILE_TYPES = ["txt", "md", "csv", "html"];
 export const READ_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
 /** A read that held its source this long died (its job waits up to an hour for its turn, then has 30 minutes): the next may take it. */
 export const READ_STALE_MS = 2 * 60 * 60 * 1000;
-/** How long a read asks for pages, and the sources the hourly job starts at most (the rest the next hour). Changeable for tests. */
-export const knowledgeRead = { budgetMs: 20 * 60_000, duePerRun: 50 };
+/**
+ * How long a read asks for pages, the pages it stores at most, and the sources the hourly job starts at most (the rest the
+ * next hour). Changeable for tests.
+ */
+export const knowledgeRead = { budgetMs: 20 * 60_000, maxPages: MAX_KNOWLEDGE_PAGES, duePerRun: 50 };
 /** Texts in one embeddings request, and sections in one INSERT. */
 const BATCH = 100;
 
@@ -129,26 +132,22 @@ async function htmlDoc(html: string): Promise<Doc> {
   return "error" in content ? fromPlainText((await htmlText(html)).text) : content.doc;
 }
 
-/** A website's start page and the pages found under it, MAX_KNOWLEDGE_PAGES at most; a page that's gone is left out. */
+/** A website's start page and the pages found under it, knowledgeRead.maxPages at most; a page that's gone is left out. */
 async function readWebsite(address: string): Promise<Page[]> {
   const deadline = Date.now() + knowledgeRead.budgetMs;
   // Its start page is read as well as the pages found (which never include it); some found may be gone.
-  const reader = site(address, deadline, undefined, MAX_KNOWLEDGE_PAGES);
+  const reader = site(address, deadline, undefined, knowledgeRead.maxPages);
   const { page: home } = await reader.home();
-  for (let found = await reader.find(); !found.done; found = await reader.find()) {
-    // Failing for a while partway through its links (a 5xx, a 429, no answer), or out of time finding them.
-    const host = new URL(home.url).hostname;
-    if (found.waitMs) {
-      throw new SiteError(0, `${host} isn't answering at the moment. Tuti tries again next week, or now with Read again.`);
-    }
-    if (Date.now() > deadline - 30_000) {
-      throw new SiteError(0, `${host} took too long to read. Tuti tries again next week, or now with Read again.`);
-    }
+  // A step's worth of finding pages has all the read's time: not done, it failed for a while partway through the links
+  // (a 5xx, a 429, no answer), or ran out of time.
+  const found = await reader.find();
+  if (!found.done) {
+    throw new SiteError(0, "", found.waitMs ? "wait" : "late");
   }
   const ids = [pageId(home.url), ...(await reader.list()).pages.map((p) => p.id)];
   const pages: Page[] = [];
   for (const id of ids) {
-    if (pages.length >= MAX_KNOWLEDGE_PAGES) {
+    if (pages.length >= knowledgeRead.maxPages) {
       break;
     }
     let article;
@@ -186,6 +185,27 @@ async function readFile(media: { id: string; filename: string | null; status: st
   const extension = fileExtension(media.filename);
   const doc = extension === "md" ? await htmlDoc(marked.parse(text, { async: false })) : extension === "html" ? await htmlDoc(text) : fromPlainText(text);
   return [{ page: media.filename, title: media.filename, doc }];
+}
+
+/**
+ * Why a website's read failed, for the team: the crawler words its errors for the help center import (which goes on from
+ * where it stopped), so those are said here as they are for a source (read whole, again next week or on Read again).
+ */
+function siteFailure(error: SiteError, host: string): string {
+  const again = "Tuti tries again next week, or now with Read again.";
+  if (error.reason === "late") {
+    return `${host} took too long to read. ${again}`;
+  }
+  if (error.reason === "wait" || (!error.reason && (error.status === 0 || error.status === 429 || error.status >= 500))) {
+    return `${host} isn't answering at the moment. ${again}`;
+  }
+  // Refused: robots.txt closing the address (the crawler names the path), else not a public https:// address (it, or one
+  // it redirects to).
+  if (error.reason === "refused" && !error.message.includes("robots.txt")) {
+    return `Tuti reads public https:// websites only, and ${host} isn't one (or sends Tuti to one that isn't).`;
+  }
+  // Its start page gone, an address that doesn't exist, another answer: as the crawler says it.
+  return error.message;
 }
 
 /**
@@ -239,12 +259,12 @@ export async function readKnowledgeSource({ sourceId, claimedAt }: JobInput<"rea
     );
     return written ? { pages: pages.length, chunks: chunks.length } : { skipped: true };
   } catch (error) {
-    // What the site said (refused, its status, unreachable) is the team's to know; anything else is Tuti's.
+    // What the site said (refused, not answering, out of time) is the team's to know, in this feature's words; anything else is Tuti's.
     const told = error instanceof ReadError || error instanceof SiteError;
     if (!told) {
       log.warn(`Reading knowledge source ${sourceId} failed: ${String(error)}`);
     }
-    const message = told ? error.message : "Tuti couldn't read it. Try again later.";
+    const message = error instanceof SiteError ? siteFailure(error, new URL(source.url!).hostname) : told ? error.message : "Tuti couldn't read it. Try again later.";
     await releaseRead(sourceId, held, { state: "FAILED", error: message, readAt: new Date() });
     return { failed: true };
   }

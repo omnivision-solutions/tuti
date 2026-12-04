@@ -43,22 +43,33 @@ async function addSource(projectId: string, data: { kind: "WEBSITE" | "FILE"; na
       return new OperationError(409, "conflict", "That's a source already");
     }
     if (data.mediaId) {
-      // In use from now on: release-media keeps it while the source is.
-      await tx.media.update({ where: { id: data.mediaId }, data: { attachedAt: new Date() } });
+      // In use from now on: release-media keeps it while the source is. Checked again here, its row locked by the update:
+      // the upload may have been released and deleted since knowledge.addFile looked it up.
+      const { count } = await tx.media.updateMany({ where: { id: data.mediaId, projectId, status: "READY" }, data: { attachedAt: new Date() } });
+      if (count === 0) {
+        return new OperationError(404, "not_found", "Upload not found");
+      }
     }
     return tx.knowledgeSource.create({ data: { projectId, ...data }, select: { id: true } });
   });
   if (created instanceof OperationError) {
     throw created;
   }
-  try {
-    await startKnowledgeRead(created.id);
-  } catch (error) {
-    // Added all the same, marked failed (startKnowledgeRead): Read again starts it.
-    log.error("Starting a knowledge source's read failed", { sourceId: created.id, error });
-  }
-  return { source: toOutput(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id: created.id }, select: sourceSelect })) };
+  return startRead(created.id);
 }
+
+/** Starts the source's read and returns it. One that couldn't be queued is marked failed (startKnowledgeRead), for Read again. */
+async function startRead(id: string) {
+  try {
+    await startKnowledgeRead(id);
+  } catch (error) {
+    log.error("Starting a knowledge source's read failed", { sourceId: id, error });
+  }
+  return { source: toOutput(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: sourceSelect })) };
+}
+
+/** How soon after its last read a source may be read again (each read is up to 200 pages fetched and their text embedded). */
+export const READ_AGAIN_AFTER_MS = 10 * 60_000;
 
 const sourceId = z.string().max(100).describe("The source's id, from knowledge.list").meta({ examples: ["cm3source0001"] });
 
@@ -157,18 +168,25 @@ export const removeKnowledge = defineOperation({
 export const readKnowledgeAgain = defineOperation({
   name: "knowledge.readAgain",
   title: "Read a knowledge source again",
-  summary: "Read a website or file again now, in the background; what the last read found is used until it's done. One being read already carries on.",
+  summary: `Read a website again now, or a file whose read failed, in the background; what the last read found is used until it's done. One being read already carries on. Once every ${READ_AGAIN_AFTER_MS / 60_000} minutes a source (429); a file that was read doesn't change (409).`,
   method: "POST",
   path: "/knowledge/{id}/read",
   scope: "write",
   access: "admin",
+  errors: [409, 429],
   input: z.object({ id: sourceId }),
   output: sourceResult,
   run: async ({ projectId }, { id }) => {
-    if (!(await prisma.knowledgeSource.count({ where: { id, projectId } }))) {
+    const source = await prisma.knowledgeSource.findFirst({ where: { id, projectId }, select: { kind: true, state: true, readAt: true } });
+    if (!source) {
       throw new OperationError(404, "not_found", "There's no such source");
     }
-    await startKnowledgeRead(id);
-    return { source: toOutput(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: sourceSelect })) };
+    if (source.kind === "FILE" && source.state === "READY") {
+      throw new OperationError(409, "conflict", "This file is read already");
+    }
+    if (source.readAt && source.readAt.getTime() > Date.now() - READ_AGAIN_AFTER_MS) {
+      throw new OperationError(429, "rate_limited", "It was just read. Try again in a few minutes.");
+    }
+    return startRead(id);
   },
 });
