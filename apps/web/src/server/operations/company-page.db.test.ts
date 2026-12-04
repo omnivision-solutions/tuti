@@ -126,3 +126,20 @@ test("before the project's text companies are moved, its people are those whose 
   const { company } = await page("initech ");
   expect(company?.people.items.map((person) => person.id)).toEqual(["ann", "cal"]);
 });
+
+test("each part pages by its own offset, 25 at a time; a merged post's votes aren't listed", async () => {
+  const people = Array.from({ length: 26 }, (_, i) => ({ id: `p-${String(i).padStart(2, "0")}`, name: `Person ${String(i).padStart(2, "0")}`, properties: { company: "Hooli" } }));
+  await (await callerAs(owner)).users.sync({ project: project.slug, users: people });
+  const first = (await prisma.ssoIdentity.findUniqueOrThrow({ where: { projectId_externalId: { projectId: project.id, externalId: "p-00" } } })).userId;
+  const kept = await post(project, owner.id, "Kept");
+  const merged = await post(project, owner.id, "Merged");
+  await prisma.post.update({ where: { id: merged.id }, data: { duplicateOfId: kept.id } });
+  await vote(project, kept.id, first, 1);
+  await vote(project, merged.id, first, 2);
+  await conversation(project, 1, "Hello", { userId: first, day: 1 });
+
+  const { company } = await (await callerAs(owner)).companies.page({ project: project.slug, name: "hooli", people: 25 });
+  expect(company?.people).toEqual({ items: [expect.objectContaining({ id: "p-25" })], total: 26 });
+  expect(company?.votes).toEqual({ items: [expect.objectContaining({ title: "Kept", votes: 1 })], total: 1 });
+  expect(company?.conversations.items.map((c) => c.subject)).toEqual(["Hello"]);
+});
