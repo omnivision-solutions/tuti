@@ -2,7 +2,7 @@ import { Prisma, prisma } from "@tuti/db";
 import { portalPostUrl } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 
-import { openSlackToken, type SlackConfig, slackApi, slackConfig, slackEscape, verifySlackRequest } from "@/lib/slack";
+import { openSlackToken, type SlackConfig, slackApi, slackConfig, slackEscape, SLACK_TRANSIENT, verifySlackRequest } from "@/lib/slack";
 import { createPostAlong, MAX_POST_TITLE } from "@/server/operations/create";
 import { OperationError } from "@/server/operations/define";
 import { projectPortal } from "@/server/operations/read";
@@ -39,12 +39,24 @@ type Payload = {
   team?: { id: string } | null;
   enterprise?: { id: string } | null;
   user: { id: string };
-  channel?: { id: string };
+  channel?: { id: string; name?: string };
   message?: { ts: string; thread_ts?: string; user?: string; text?: string };
   view?: { callback_id: string; private_metadata: string; state: { values: Values } };
 };
-/** What the form carries from the message to its submission (Slack keeps it, so nobody can change it on the way). */
-type Origin = { project: string; channel: string; ts: string; thread: string; author: string | null };
+/**
+ * What the form carries from the message to its submission (Slack keeps it, so nobody can change it on the way).
+ * `closed`: a private channel or a DM, where the bot posts status updates only once it's added (optional: forms opened
+ * before it lack it).
+ */
+type Origin = { project: string; channel: string; ts: string; thread: string; author: string | null; closed?: boolean };
+/** Said with "Posted" from a private channel or a DM: the bot can't post its status updates there until it's added. */
+const ADD_THE_APP = "Add the Tuti app to this conversation to get status updates in the thread.";
+
+/**
+ * A private channel or a DM, as an action's payload shows it: a DM's id starts with D, an older private channel's with G,
+ * and Slack names them privategroup, directmessage or mpdm-… there (as in slash commands).
+ */
+const closedChannel = ({ id, name = "" }: { id: string; name?: string }) => /^[DG]/.test(id) || name === "privategroup" || name === "directmessage" || name.startsWith("mpdm-");
 const UNANSWERED = "Slack didn't answer. Try again.";
 const MOVED = "Slack was moved to another project since this form opened. Nothing was posted.";
 
@@ -101,8 +113,6 @@ async function installationOf(payload: Payload) {
   return row ? { projectId: row.projectId, teamId: row.teamId!, botToken: row.botToken! } : null;
 }
 
-/** Slack's errors that pass: asked again, it may answer. */
-const TRANSIENT = new Set(["internal_error", "fatal_error", "service_unavailable", "request_timeout", "ratelimited"]);
 
 /**
  * Someone, as Slack says: null when Slack won't say (user_not_found, user_not_visible, account_inactive…, and asking again
@@ -115,7 +125,7 @@ const userInfo = async (slack: SlackConfig, install: Install, user: string) => {
   if (answer.ok && answer.user) {
     return answer.user;
   }
-  if (TRANSIENT.has(answer.error ?? "")) {
+  if (SLACK_TRANSIENT.has(answer.error ?? "")) {
     throw new SlackUnanswered(answer.error);
   }
   return null;
@@ -268,7 +278,7 @@ async function openForm(slack: SlackConfig, install: Install, payload: Payload) 
   const options = boards.map((board) => ({ text: plain(board.name.slice(0, 75)), value: board.slug }));
   const text = readable(message.text ?? "");
   const title = text.split("\n").find((line) => line.trim())?.trim().slice(0, MAX_POST_TITLE);
-  const origin: Origin = { project: install.projectId, channel: channel.id, ts: message.ts, thread: message.thread_ts ?? message.ts, author: message.user ?? null };
+  const origin: Origin = { project: install.projectId, channel: channel.id, ts: message.ts, thread: message.thread_ts ?? message.ts, author: message.user ?? null, closed: closedChannel(channel) };
   const view = {
     type: "modal",
     callback_id: CALLBACK,
@@ -361,7 +371,7 @@ async function post(slack: SlackConfig, install: Install, payload: Payload, orig
   }
   // No Slack call once the post exists: the answer is this response. Slack doesn't resend a submission; one sent again
   // after a slow answer meets the once-per-message guard above and links to the post.
-  return said(`Posted: <${url}|${slackEscape(title)}>`);
+  return said(`Posted: <${url}|${slackEscape(title)}>${origin.closed ? `\n${ADD_THE_APP}` : ""}`);
 }
 
 /** The form, done with: where its post is, or why there's none. */

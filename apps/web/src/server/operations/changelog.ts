@@ -1705,7 +1705,7 @@ export const publishChangelogEntry = defineOperation({
           .count === 1;
       const deliveries: string[] = [];
       const completed: string[] = [];
-      // Every post it completed, sample and held ones too (the Slack job leaves those out), for their Slack threads.
+      // The real posts it completed, held ones too (the Slack job leaves those out), for their Slack threads.
       const moved: { postId: string; eventId: string; generation: number }[] = [];
       // Its posts as they are now: each locked and read in this transaction, so a status
       // the team changed a moment ago is the one that counts.
@@ -1728,7 +1728,9 @@ export const publishChangelogEntry = defineOperation({
           data: { postId, actorId: actingUserId(actor), from: current.status, to: "COMPLETED", changelogEntryId: entry.id },
           select: { id: true },
         });
-        moved.push({ postId, eventId: event.id, generation: await postGeneration(postId, tx) });
+        if (!current.sample) {
+          moved.push({ postId, eventId: event.id, generation: await postGeneration(postId, tx) });
+        }
         // Sample content, or a post held for approval: no webhook.
         if (current.sample || current.held) {
           continue;

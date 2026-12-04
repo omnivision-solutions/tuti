@@ -25,6 +25,9 @@ export const slackEscape = (text: string) => text.replaceAll("&", "&amp;").repla
 /** Slack answered with an HTTP error (an outage), or was never reached: it did nothing, so the call may be made again. */
 export class SlackUnavailable extends Error {}
 
+/** Slack's errors that pass (its `ok: false` answers): asked again, it may answer. */
+export const SLACK_TRANSIENT = new Set(["internal_error", "fatal_error", "service_unavailable", "request_timeout", "ratelimited"]);
+
 /** Errors before anything reached Slack (unlike a timeout or a reset, after which it may have acted). */
 const UNREACHED = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"]);
 

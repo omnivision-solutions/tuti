@@ -1,6 +1,6 @@
 import { type PostStatus, prisma } from "@tuti/db";
 import { log as logger, type JobInput } from "@tuti/shared";
-import { openSlackToken, slackApi, slackConfig, slackEscape, SlackUnavailable } from "@tuti/shared/slack";
+import { openSlackToken, slackApi, slackConfig, slackEscape, SLACK_TRANSIENT, SlackUnavailable } from "@tuti/shared/slack";
 
 import { portalPostUrl, postGeneration } from "./events";
 import { emailedAs } from "./post-audience";
@@ -32,7 +32,7 @@ export async function queueSlackStatus(postId: string, eventId: string, to: Post
  * A linked post moved to Planned, In progress or Completed (docs/plan.md, Level with UserJot, Slack, SL3): a short reply
  * in each of its Slack threads, with a link to the post. Only through the project's Slack install, and only in threads
  * of its workspace (one from a workspace the project had before gets nothing). Each thread is claimed before it's
- * posted in, so a retry never posts it twice; a Slack outage (an HTTP error: nothing was posted) releases the claim and
+ * posted in, so a retry never posts it twice; a Slack outage (an HTTP error or a transient `ok: false`: nothing was posted) releases the claim and
  * fails the run for a retry, while a refusal (an archived channel, the bot removed) or no answer is logged and let go.
  * Nothing once the post has moved again (its job, one at a time per post, says the newer status).
  */
@@ -73,6 +73,10 @@ export async function slackStatusPosted({ eventId, generation }: JobInput<"slack
   let posted = 0;
   let failed = 0;
   for (const thread of threads) {
+    // Again before each thread: a move made during a slow call before it is said by its own job.
+    if ((await postGeneration(post.id)) !== generation) {
+      break;
+    }
     const claim = { eventId, threadId: thread.id };
     const { count } = await prisma.slackStatusPost.createMany({ data: [claim], skipDuplicates: true });
     if (count === 0) {
@@ -82,7 +86,13 @@ export async function slackStatusPosted({ eventId, generation }: JobInput<"slack
       const { ok, error } = await slackApi(slack, "chat.postMessage", { channel: thread.channelId, thread_ts: thread.threadTs, text, unfurl_links: "false" }, token);
       if (ok) {
         posted++;
+      } else if (SLACK_TRANSIENT.has(error ?? "")) {
+        // Slack failing for now (internal_error, ratelimited…): nothing was posted, so it's tried again.
+        await prisma.slackStatusPost.deleteMany({ where: claim });
+        failed++;
+        log.warn(`Slack couldn't take a status post in thread ${thread.id} for now: ${error}`);
       } else {
+        // For good (not_in_channel: a private channel or DM the app isn't in; channel_not_found; is_archived): let go.
         log.warn(`Slack refused a status post in thread ${thread.id}: ${error}`);
       }
     } catch (error) {

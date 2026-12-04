@@ -8,6 +8,8 @@ import { type SlackFake, startSlackFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { sealSlackToken } from "@/lib/slack";
+import { runOperation } from "@/server/operations/define";
+import { updatePost } from "@/server/operations/manage";
 import { removeSlack } from "@/server/operations/slack";
 import { call } from "@/test/call";
 import { actAs, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
@@ -30,6 +32,8 @@ beforeEach(async () => {
   }
   slack.calls.length = 0;
   slack.failing.clear();
+  slack.outside.clear();
+  slack.refusing.clear();
   owner = await signUp("Olive Owner");
   project = await createProject(owner);
   actAs(owner);
@@ -109,13 +113,39 @@ test("a post that never reached Slack is tried again, one Slack took but never a
   expect(posted()).toHaveLength(2);
 });
 
-test("a thread Slack refuses to post in is let go, not tried again", async () => {
+test("a channel the app isn't in is let go, not tried again; Slack failing for now is", async () => {
   const dark = await fromSlack("Dark mode", "1733300000.000500");
-  slack.refusing.set("chat.postMessage", "is_archived");
+  slack.outside.add("C-FEEDBACK");
   await move(dark.number, "planned");
-  slack.refusing.clear();
+  slack.outside.clear();
   await (await retryOf(dark.id))();
   expect(posted()).toHaveLength(1);
+
+  slack.refusing.set("chat.postMessage", "ratelimited");
+  await move(dark.number, "in_progress");
+  slack.refusing.clear();
+  await (await retryOf(dark.id))();
+  expect(posted()).toHaveLength(3);
+});
+
+test("a move made while a thread's post is slow is said by its own job; the older one stops", async () => {
+  const dark = await fromSlack("Dark mode", "1733300000.001200");
+  const merged = await fromSlack("Night theme", "1733300000.001300");
+  await prisma.post.update({ where: { id: merged.id }, data: { duplicateOfId: dark.id, status: "CLOSED" } });
+  const held = slack.hold("chat.postMessage");
+  const planning = move(dark.number, "planned");
+  await held.reached;
+  await move(dark.number, "in_progress");
+  held.release();
+  await planning;
+  expect(posted().map((p) => p.text.split(":")[0])).toEqual(["Planned", "In progress", "In progress"]);
+});
+
+test("Autopilot's move going out by itself posts nothing", async () => {
+  const dark = await fromSlack("Dark mode", "1733300000.001400");
+  // As the runner applies it, past the router (`quietly`: nobody on the team approved it).
+  await runOperation(updatePost, { actor: { kind: "user", userId: owner.id }, projectId: project.id, quietly: true } as Parameters<typeof runOperation>[1], { number: dark.number, status: "in_progress" });
+  expect(posted()).toEqual([]);
 });
 
 test("nothing is posted for a post held for approval, sample content or a Team only post; a private post's title only in its own thread", async () => {
