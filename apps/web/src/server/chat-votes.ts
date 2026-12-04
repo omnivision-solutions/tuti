@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 import {
   type Ai,
   complete,
@@ -9,7 +9,6 @@ import {
   duplicateText,
   embed,
   judgeDuplicates,
-  log,
   toVectorLiteral,
 } from "@tuti/shared";
 
@@ -96,7 +95,7 @@ async function sayer(projectId: string, languages: (string | null)[]) {
 
 /** The public, published, unmerged post asking for what `request` asks, by meaning, as the decision model judges duplicates; null for none. */
 async function matchingPost(projectId: string, request: string, ai: Ai) {
-  const [vector] = await embed([request]);
+  const [vector] = await embed([request], AbortSignal.timeout(15_000));
   const candidates = await prisma.$queryRaw<{ id: string; title: string; body: string; board: string }[]>`
     SELECT p.id, p.title, p.body, b.name AS board
     FROM post_embedding e
@@ -195,44 +194,42 @@ export async function confirmCard(context: Context, conversationId: string, mess
   }
   const card = claimed.aiCard;
   let number: number;
+  let say: Awaited<ReturnType<typeof sayer>>;
   try {
+    // Its language first: nothing that can fail is left between the vote or post and the transaction that finishes it.
+    const [conversation] = await prisma.$queryRaw<{ language: string | null }[]>`SELECT "language" FROM "conversation" WHERE "id" = ${conversationId}`;
+    say = await sayer(projectId, [conversation?.language ?? null, context.pageLanguage ?? null]);
     number = card.kind === "vote" ? await vote(context, card) : await newPost(context, card);
   } catch (error) {
     // Refused before anything was written (signed out, a limit, gone): the card stays to press again.
     await prisma.$executeRaw`UPDATE conversation_message SET "aiCard" = "aiCard" - 'claimedAt' WHERE id = ${messageId}`;
     throw error;
   }
-  // Done the moment it's voted or posted, so nothing after it can make a press post again. (Its post read again: deleted
-  // meanwhile, it's done all the same, with nothing to link.)
-  const post = await prisma.post.findUnique({ where: { projectId_number: { projectId, number } }, select: { id: true, title: true, heldAt: true } });
-  // ponytail: a crash between the post and this leaves the card claimed: pressed again after CLAIM_MS it posts a second
-  // time. A done marker written in posts.create's own transaction if that ever matters.
-  await prisma.$executeRaw`
-    UPDATE conversation_message SET "aiCard" = ("aiCard" - 'claimedAt') || jsonb_build_object('done', jsonb_build_object('postId', ${post?.id ?? null}::text))
-    WHERE id = ${messageId}`;
-  if (!post) {
-    return { postNumber: number };
-  }
-  const [conversation] = await prisma.$queryRaw<{ language: string | null }[]>`SELECT "language" FROM "conversation" WHERE "id" = ${conversationId}`;
-  const say = await sayer(projectId, [conversation?.language ?? null, context.pageLanguage ?? null]);
-  if (card.kind === "post") {
-    // The team's tags the AI picked (the person can't tag): those still there. A tag deleted meanwhile is left off.
-    await prisma.postTagging
-      .createMany({ data: card.tagIds.map((tagId) => ({ postId: post.id, tagId })), skipDuplicates: true })
-      .catch((error: unknown) => log.warn("Tagging a post made from the AI's card failed", { projectId, postId: post.id, error }));
-  }
-  const values = { title: post.title, board: card.board };
-  const body = say(card.kind === "vote" ? "chatVoted" : post.heldAt ? "chatPostHeld" : "chatPosted", values);
+  // ponytail: a crash, or this transaction failing, after the vote or post leaves the card claimed: pressed again after
+  // CLAIM_MS it votes again (nothing changes) or posts a second time. A done marker written in posts.create's own
+  // transaction if that ever matters.
   await prisma.$transaction(async (tx) => {
     const [locked] = await tx.$queryRaw<{ number: number; userId: string | null; visitorHash: string | null; email: string | null }[]>`
       SELECT "number", "userId", "visitorHash", "email" FROM "conversation" WHERE "id" = ${conversationId} FOR NO KEY UPDATE`;
-    if (!locked) {
+    // Deleted meanwhile (the post, or the conversation): done all the same, with nothing to link or say.
+    const post = await tx.post.findUnique({ where: { projectId_number: { projectId, number } }, select: { id: true, title: true, heldAt: true } });
+    await tx.$executeRaw`
+      UPDATE conversation_message SET "aiCard" = ("aiCard" - 'claimedAt') || jsonb_build_object('done', jsonb_build_object('postId', ${post?.id ?? null}::text))
+      WHERE id = ${messageId}`;
+    if (!locked || !post) {
       return;
+    }
+    if (card.kind === "post" && card.tagIds.length > 0) {
+      // The team's tags the AI picked (the person can't tag): those still there, held till this commits (as posts.setTags holds them).
+      const tags = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM post_tag WHERE "projectId" = ${projectId} AND id IN (${Prisma.join(card.tagIds)}) ORDER BY id FOR SHARE`;
+      await tx.postTagging.createMany({ data: tags.map((tag) => ({ postId: post.id, tagId: tag.id })), skipDuplicates: true });
     }
     await tx.conversationPost.createMany({ data: { conversationId, postId: post.id }, skipDuplicates: true });
     const [{ last }] = await tx.$queryRaw<[{ last: Date | null }]>`
       SELECT MAX("createdAt") AS last FROM "conversation_message" WHERE "conversationId" = ${conversationId}`;
     const at = new Date(Math.max(Date.now(), last ? last.getTime() + 1 : 0));
+    const body = say(card.kind === "vote" ? "chatVoted" : post.heldAt ? "chatPostHeld" : "chatPosted", { title: post.title, board: card.board });
     await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel: "WIDGET", body, createdAt: at } });
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
     await notifyInbox(tx, { projectId, conversationId, ...locked });

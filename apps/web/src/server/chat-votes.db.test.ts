@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { embedPosts } from "@tuti/jobs";
+import { embedPosts, handlers } from "@tuti/jobs";
 import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -10,9 +10,11 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 import { widgetToken } from "@/server/auth/widget-session";
 import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
+import { mailbox } from "@/test/mailbox";
 import { widgetConfirmCard, widgetConversation, widgetStartConversation } from "@/test/widget-messages";
 
 import { runAiTurn } from "./ai-turn";
+import { mailSubdomain } from "./inbound";
 import { createArticle, publishArticle } from "./operations/docs";
 import { upsertProjectUser } from "./project-users";
 
@@ -102,6 +104,13 @@ test("a request matching a post gets a vote card; confirming votes once, links t
   reads(0.9);
   model.decide({ duplicate_0: { duplicate: 0.9, related: 0.05, different: 0.05 } }, REQUEST);
   expect((await ask()).turn).toBe("answered");
+  // Never emailed unseen once they've left, as the AI's answers are: only the widget can confirm it.
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
+  // The project's support address, which replies come from.
+  await mailSubdomain(project.id);
+  await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes' WHERE "projectId" = ${project.id}`;
+  await handlers.sendConversationReplies({}, { info: () => {}, warn: () => {} });
+  expect(mailbox.emails.filter((email) => email.to.includes("e2e-sam@example.com"))).toEqual([]);
   const [, offer] = await thread();
   expect(offer).toMatchObject({
     ai: true,
@@ -203,6 +212,19 @@ test("a message that isn't a feature request gets the docs' answer, no card; wit
   model.reply(answer, undefined, REQUEST);
   expect((await ask()).turn).toBe("answered");
   expect(Object.keys(model.decisions[0]!.questions)).toEqual(["person", "reply"]);
+});
+
+test("where a model fails on the card, the turn answers from the docs as it would have", async () => {
+  const { ask, thread } = await setup();
+  reads(0.9);
+  // The request's embedding, for the match.
+  model.embeddings.failNext(500);
+  model.reply(answer, undefined, REQUEST);
+  expect((await ask()).turn).toBe("answered");
+  expect((await thread()).map((m) => [m.body, m.card])).toEqual([
+    [REQUEST, null],
+    ["There's only the light theme for now.", null],
+  ]);
 });
 
 test("a guest's confirm, where guests can't post or vote, is asked to sign in, and the card stays to press; the AI's line is in the project's language", async () => {
