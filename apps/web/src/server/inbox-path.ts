@@ -325,7 +325,8 @@ export async function handOver(
         return { handedOver: null, changed: { priority: conversation.priority, handledBy: conversation.handledBy } };
       }
       const [automated, replied] = await Promise.all([
-        tx.conversationMessage.count({ where: { conversationId, author: "AI", note: false, createdAt: { gt: new Date(now.getTime() - 60 * 60_000) } } }),
+        // Not the AI's line saying a card was done (chat-votes.ts): it answers their press, not a message.
+        tx.conversationMessage.count({ where: { conversationId, author: "AI", note: false, followsCard: false, createdAt: { gt: new Date(now.getTime() - 60 * 60_000) } } }),
         // The set reply carries its conversation as its requestId: once per conversation.
         tx.conversationMessage.count({ where: { conversationId, author: "AI", requestId: conversationId } }),
       ]);
@@ -430,7 +431,7 @@ export async function handOver(
 }
 
 /** The first of `codes` (BCP 47) the portal's messages are written in, by its language where the region isn't ("pt" is pt-BR); else English. */
-function messagesLanguage(codes: (string | null)[]): Language {
+export function messagesLanguage(codes: (string | null)[]): Language {
   for (const code of codes) {
     const found = code && (isLanguage(code) ? code : LANGUAGE_CODES.find((one) => one.split("-")[0] === code.split("-")[0]!.toLowerCase()));
     if (found) {

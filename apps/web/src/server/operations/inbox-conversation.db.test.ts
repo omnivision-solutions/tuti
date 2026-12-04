@@ -27,6 +27,27 @@ test("inbox.conversation, with credits on, doesn't give a project its free credi
   expect(conversation?.aiPaused).toBe(false);
 });
 
+// The AI's card on a feature request (chat-votes.ts) is never emailed: no email status under it, while the AI's answer
+// beside it says why it isn't emailed (a signed-out visitor's address, never verified).
+test("inbox.conversation gives the AI's card on a feature request no email status", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  const { id } = await prisma.conversation.create({
+    data: { projectId: project.id, number: 1, subject: "Dark mode", email: "e2e-sam@example.com", visitorHash: "matrix-visitor", origin: "WIDGET" },
+  });
+  const asked = await prisma.conversationMessage.create({ data: { projectId: project.id, conversationId: id, author: "USER", channel: "WIDGET", body: "Can you add dark mode?" } });
+  const reply = (body: string, aiCard?: object) =>
+    prisma.conversationMessage.create({ data: { projectId: project.id, conversationId: id, author: "AI", channel: "WIDGET", body, requestId: asked.id, aiCard } });
+  await reply("Our docs say no.");
+  await reply("Add your vote?", { kind: "vote", postId: "p", title: "Dark mode", board: "Feature requests" });
+  const { conversation } = await (await callerAs(owner)).inbox.conversation({ project: project.slug, number: 1 });
+  expect(conversation!.messages.map((m) => [m.body, m.status])).toEqual([
+    ["Can you add dark mode?", null],
+    ["Our docs say no.", "Not emailed: their address isn't verified"],
+    ["Add your vote?", null],
+  ]);
+});
+
 // The panel beside it links their other conversations into the Inbox's list when they're in it: the view it shows, or a
 // search's results (`q`), for the teammate looking.
 test("inbox.conversation's panel says which of their other conversations are in the list beside it: the view, or a search's results", async () => {

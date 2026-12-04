@@ -758,7 +758,14 @@
     "arrow": "矢印",
     "undo": "元に戻す",
     "addScreenshot": "追加",
-    "couldntOpenImage": "画像を開けませんでした"
+    "couldntOpenImage": "画像を開けませんでした",
+    "chatVoteOffer": "すでにリクエストがあります：{board}の「{title}」。投票しますか？",
+    "chatPostOffer": "まだ誰もリクエストしていません。「{title}」として{board}に追加しますか？",
+    "chatVoted": "完了：「{title}」に投票しました。",
+    "chatPosted": "完了：「{title}」を{board}に追加しました。",
+    "chatPostHeld": "完了：チームが承認すると「{title}」が{board}に表示されます。",
+    "chatVotedQuietly": "完了：投票しました。",
+    "chatPostedQuietly": "完了：リクエストをチームに届けました。"
   },
   "editor": {
     "formatting": "書式",

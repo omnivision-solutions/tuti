@@ -6,9 +6,10 @@ import { z } from "zod";
 import { rowLine } from "@/lib/format";
 
 import { type AiAnswer, askPerson } from "./ai-turn";
+import { confirmCard, shownCard } from "./chat-votes";
 import { attachmentLinks, checkUploads, claimUploads, startUpload, type Uploader } from "./attachments";
 import { countEmailedLink } from "./email-link-limits";
-import { OperationError } from "./operations/define";
+import { type Context, OperationError } from "./operations/define";
 import { inboxPath } from "./inbox-path";
 import { addMessage, latestMessages, MAX_MESSAGE_LENGTH, startConversation } from "./operations/conversations";
 import { notifyInboxNow } from "./live";
@@ -140,6 +141,8 @@ export async function widgetConversation(who: Person, number: number): Promise<
       ai: boolean;
       /** The AI's answer from the docs: its sources, and the question its thumbs rate (`helpful`, as they rated it). */
       answer: { questionId: string; sources: AiAnswer["sources"]; helpful: boolean | null } | null;
+      /** The AI's card on a feature request (chat-votes.ts): a vote for a post, or a new post, and whether it's done. */
+      card: ReturnType<typeof shownCard>;
       attachments: { id: string; filename: string; contentType: string; size: number; image: boolean; url: string | null }[];
       /** Imported from another tool, attachments that weren't brought across (shown, so no message is an empty bubble). */
       dropped: number;
@@ -168,6 +171,7 @@ export async function widgetConversation(who: Person, number: number): Promise<
         attachmentsDropped: true,
         importId: true,
         aiAnswer: true,
+        aiCard: true,
         handedOverAt: true,
       },
     }),
@@ -205,6 +209,7 @@ export async function widgetConversation(who: Person, number: number): Promise<
       body: answers.get(m.id)?.text ?? m.body,
       ai: m.author === "AI",
       answer: answers.has(m.id) ? { questionId: answers.get(m.id)!.questionId, sources: answers.get(m.id)!.sources, helpful: rated.get(answers.get(m.id)!.questionId) ?? null } : null,
+      card: m.author === "AI" ? shownCard(m.aiCard) : null,
       original: m.author !== "USER" ? m.teamText : null,
       language: m.author !== "USER" && m.teamText !== null ? m.language : null,
       attachments: m.attachments.map((a) => links.get(a.id)!),
@@ -408,4 +413,16 @@ export async function widgetAskPerson(who: Person, number: number): Promise<Resu
     return { error: "The AI is answering. Try again in a moment." };
   }
   return {};
+}
+
+/**
+ * They confirm the AI's card (`messageId`) in one of their conversations (chat-votes.ts: confirmCard, as the router's
+ * caller, `context`): their vote or post. Anyone else's conversation is missing to them.
+ */
+export async function widgetConfirmCard(context: Context, who: Person, number: number, messageId: string): Promise<Result<{ postNumber: number | null }>> {
+  const conversation = await theirConversation(who, number);
+  if (!conversation) {
+    return { error: "Conversation not found" };
+  }
+  return confirmCard(context, conversation.id, messageId);
 }

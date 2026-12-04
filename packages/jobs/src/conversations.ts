@@ -3,7 +3,7 @@ import { nativeLanguageName } from "@tuti/shared/languages";
 import { noticeText, translationsPendingBefore } from "./conversation-translation";
 import { randomUUID } from "node:crypto";
 
-import { INBOX_CHANNEL, prisma } from "@tuti/db";
+import { INBOX_CHANNEL, Prisma, prisma } from "@tuti/db";
 import { conversationEmail, conversationReplyEmail, deliveredMessageId, emailConfigured, sendEmail } from "@tuti/email";
 import { type JobInput, planIncludes, plansEnabled } from "@tuti/shared";
 import { ses } from "@tuti/shared/ses";
@@ -201,9 +201,9 @@ export const automatedRepliesEmailed = (conversation: { userId: string | null; e
 /**
  * Automated replies that may be emailed: the AI's that answer a user's message, a workflow's set reply among them (they
  * carry a `requestId`; the answer "Ask a person" copies in has none, and isn't emailed), where automatedRepliesEmailed
- * says so. Sent with `Auto-Submitted: auto-replied`.
+ * says so. Never the AI's card on a feature request (`aiCard`): only the widget can confirm it. Sent with `Auto-Submitted: auto-replied`.
  */
-const automated = { author: "AI" as const, requestId: { not: null }, conversation: { OR: [{ userId: { not: null } }, { emailVerified: true }] } };
+const automated = { author: "AI" as const, requestId: { not: null }, aiCard: { equals: Prisma.DbNull }, conversation: { OR: [{ userId: { not: null } }, { emailVerified: true }] } };
 
 /**
  * The team's messages still to email, and automated replies (above): unseen a minute on, not notes, not imported, not
@@ -256,7 +256,7 @@ export async function sendConversationReplies(_: JobInput<"sendConversationRepli
       FROM "conversation_message" m
       JOIN "conversation" c ON c."id" = m."conversationId"
       JOIN "project" p ON p."id" = m."projectId"
-      WHERE (m."author" = 'TEAM' OR (m."author" = 'AI' AND m."requestId" IS NOT NULL AND (c."userId" IS NOT NULL OR c."emailVerified")))
+      WHERE (m."author" = 'TEAM' OR (m."author" = 'AI' AND m."requestId" IS NOT NULL AND m."aiCard" IS NULL AND (c."userId" IS NOT NULL OR c."emailVerified")))
         AND NOT m."note"
         AND m."seenAt" IS NULL
         AND m."importId" IS NULL

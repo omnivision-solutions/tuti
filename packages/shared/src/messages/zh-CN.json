@@ -758,7 +758,14 @@
     "arrow": "箭头",
     "undo": "撤销",
     "addScreenshot": "添加",
-    "couldntOpenImage": "无法打开该图片"
+    "couldntOpenImage": "无法打开该图片",
+    "chatVoteOffer": "已经有人提过这个需求：{board} 中的“{title}”。要投上你的一票吗？",
+    "chatPostOffer": "还没有人提过这个需求。要以“{title}”为标题添加到 {board} 吗？",
+    "chatVoted": "完成：你已为“{title}”投票。",
+    "chatPosted": "完成：“{title}”已添加到 {board}。",
+    "chatPostHeld": "完成：团队批准后，“{title}”会出现在 {board} 中。",
+    "chatVotedQuietly": "完成：你的投票已记录。",
+    "chatPostedQuietly": "完成：团队已收到你的需求。"
   },
   "editor": {
     "formatting": "格式",

@@ -73,7 +73,8 @@ async function setup({ aiFirst = true } = {}) {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   const projectId = project.id;
-  await prisma.project.update({ where: { id: projectId }, data: { supportInbox: true, emailAiFirst: aiFirst } });
+  // Votes from chat on too: an email conversation never gets the card, so its turn never asks whether it's a feature request.
+  await prisma.project.update({ where: { id: projectId }, data: { supportInbox: true, emailAiFirst: aiFirst, chatVotes: true } });
   await prisma.webhook.create({
     data: { projectId, url: receiver.url, secret: "secret", events: ["conversation.created", "conversation.message_created", "conversation.handed_over"], createdById: owner.id },
   });
@@ -134,6 +135,7 @@ test("a new email conversation starts with the AI, which answers from the docs o
   model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   expect(await turn()).toBe("answered");
+  expect(Object.keys(model.decisions[0]!.questions)).toEqual(["person", "reply"]);
   expect(await state()).toEqual({ handledBy: "AI", due: false, thread: [`USER: ${QUESTION}`, "AI: Go to Settings → Export."] });
   const { id } = await conversation();
   expect(await questions()).toEqual([{ source: "INBOX", status: "ANSWERED", conversationId: id, question: QUESTION }]);

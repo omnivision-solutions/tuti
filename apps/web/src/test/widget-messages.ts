@@ -69,3 +69,7 @@ export async function widgetSendMessage(projectSlug: string, auth: WidgetAuth, n
 export async function widgetAskPerson(projectSlug: string, auth: WidgetAuth, number: number) {
   return (await caller(projectSlug, auth)).askPerson({ project: projectSlug, number: Number(number) }).catch((error) => bare(refused(error)));
 }
+
+export async function widgetConfirmCard(projectSlug: string, auth: WidgetAuth, number: number, message: string) {
+  return (await caller(projectSlug, auth)).confirm({ project: projectSlug, number: Number(number), message }).catch((error) => bare(refused(error)));
+}

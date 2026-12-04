@@ -201,6 +201,7 @@ export const getInboxConversation = defineOperation({
               seenAt: true,
               import: { select: { source: true } },
               requestId: true,
+              aiCard: true,
               emailStatus: true,
               emailError: true,
               createdAt: true,
@@ -320,8 +321,9 @@ export const getInboxConversation = defineOperation({
     const importedFrom = (message: Message) => (message.import ? IMPORT_SOURCES[message.import.source.toLowerCase() as ImportSourceKey].name : null);
     // A team reply's email, under it. Imported history was never emailed: no email status for it (docs/plan.md, Switching
     // from Featurebase), but the tool it came from.
-    // A workflow's set reply (the AI's, with a requestId) is emailed only where the address is proven (packages/jobs).
-    const automated = (message: Message) => message.author === "AI" && !!message.requestId;
+    // A workflow's set reply (the AI's, with a requestId) is emailed only where the address is proven (packages/jobs); the
+    // AI's card on a feature request never is (only the widget can confirm it).
+    const automated = (message: Message) => message.author === "AI" && !!message.requestId && message.aiCard === null;
     const emailed = (message: Message) =>
       !(message.author === "TEAM" || automated(message)) || message.note
         ? null

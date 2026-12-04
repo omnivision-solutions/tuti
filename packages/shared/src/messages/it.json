@@ -758,7 +758,14 @@
     "arrow": "Freccia",
     "undo": "Indietro",
     "addScreenshot": "Aggiungi",
-    "couldntOpenImage": "Impossibile aprire l'immagine"
+    "couldntOpenImage": "Impossibile aprire l'immagine",
+    "chatVoteOffer": "Qualcuno l’ha già chiesto: «{title}» in {board}. Aggiungere il tuo voto?",
+    "chatPostOffer": "Nessuno l’ha ancora chiesto. Aggiungerlo a {board} come «{title}»?",
+    "chatVoted": "Fatto: il tuo voto è su «{title}».",
+    "chatPosted": "Fatto: «{title}» è in {board}.",
+    "chatPostHeld": "Fatto: «{title}» sarà in {board} appena il team lo approva.",
+    "chatVotedQuietly": "Fatto: il tuo voto è registrato.",
+    "chatPostedQuietly": "Fatto: il team ha ricevuto la tua richiesta."
   },
   "editor": {
     "formatting": "Formattazione",

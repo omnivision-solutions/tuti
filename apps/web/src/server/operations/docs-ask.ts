@@ -1,4 +1,4 @@
-import { type DocsNoAnswerCause, type DocsQuestionSource, prisma } from "@tuti/db";
+import { type DocsNoAnswerCause, type DocsQuestionSource, Prisma, prisma } from "@tuti/db";
 import { aiFor, lockProject, OutOfCredits } from "@tuti/jobs";
 import { type Ai, answersEnabled, complete, type Language, log } from "@tuti/shared";
 import { z } from "zod";
@@ -213,20 +213,33 @@ export async function earlierTurns(projectId: string, askerId: string, followUpT
   return turns;
 }
 
-/** Logs the question, or refuses it (429) if the asker or the project asked too often in the last hour. */
+/**
+ * Which hourly limit the asker (`askerId`) or the project is past, if any: their questions to the docs and, as one more
+ * each, the AI's cards on feature requests (chat-votes.ts) in conversations with them (their user's, or the
+ * conversation's own id where the asker is the conversation), which ask the models as much.
+ */
+export async function askLimit(db: Pick<typeof prisma, "docsQuestion" | "conversationMessage">, projectId: string, askerId: string): Promise<"asker" | "project" | null> {
+  const since = new Date(Date.now() - 60 * 60 * 1000);
+  const cards = { projectId, aiCard: { not: Prisma.DbNull }, createdAt: { gt: since } };
+  const [byAsker, byProject, cardsByAsker, cardsByProject] = await Promise.all([
+    db.docsQuestion.count({ where: { projectId, askerId, createdAt: { gt: since } } }),
+    db.docsQuestion.count({ where: { projectId, createdAt: { gt: since } } }),
+    db.conversationMessage.count({ where: { ...cards, conversation: { OR: [{ userId: askerId }, { id: askerId }] } } }),
+    db.conversationMessage.count({ where: cards }),
+  ]);
+  return byAsker + cardsByAsker >= ASKS_PER_ASKER_PER_HOUR ? "asker" : byProject + cardsByProject >= ASKS_PER_PROJECT_PER_HOUR ? "project" : null;
+}
+
+/** Logs the question, or refuses it (429) if the asker or the project asked too often in the last hour (askLimit). */
 async function logQuestion(projectId: string, askerId: string, question: string, source: DocsQuestionSource, followsId: string | null, conversationId: string | null) {
   return prisma.$transaction(async (tx) => {
     // One at a time per project, so concurrent questions can't overrun the limits together.
     await lockProject(tx, projectId);
-    const since = new Date(Date.now() - 60 * 60 * 1000);
-    const [byAsker, byProject] = await Promise.all([
-      tx.docsQuestion.count({ where: { projectId, askerId, createdAt: { gt: since } } }),
-      tx.docsQuestion.count({ where: { projectId, createdAt: { gt: since } } }),
-    ]);
-    if (byAsker >= ASKS_PER_ASKER_PER_HOUR) {
+    const limited = await askLimit(tx, projectId, askerId);
+    if (limited === "asker") {
       throw new OperationError(429, "rate_limited", "You've asked a lot of questions in the last hour. Try again later.");
     }
-    if (byProject >= ASKS_PER_PROJECT_PER_HOUR) {
+    if (limited === "project") {
       throw new OperationError(429, "rate_limited", "These docs have had a lot of questions in the last hour. Try again later.");
     }
     // FAILED until it's answered, so a question that never finishes stays logged as failed.

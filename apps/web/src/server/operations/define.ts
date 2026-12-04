@@ -299,8 +299,8 @@ export async function authorize<C extends Context>(
   return context;
 }
 
-/** Checks an operation's input: 400 with its first issue. */
-function parsed<I extends z.ZodType>(operation: Operation<I, unknown>, input: unknown): z.infer<I> {
+/** Checks an operation's input: 400 with its first issue (runOperation's, and createPostAlong's). */
+export function parsed<I extends z.ZodType>(operation: Operation<I, unknown>, input: unknown): z.infer<I> {
   const result = operation.input.safeParse(input);
   if (!result.success) {
     const [issue] = result.error.issues;
