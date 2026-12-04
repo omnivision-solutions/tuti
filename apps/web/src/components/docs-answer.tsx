@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircleIcon, SparklesIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { ExternalLinkIcon, FileTextIcon, MessageCircleIcon, SparklesIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useRef, useState, useTransition } from "react";
@@ -228,13 +228,28 @@ export function AnswerSources({
           const page = inPlace === null && source.url !== null ? webPage(source.url) : undefined;
           return (
             <li key={`${index} ${source.slug}`}>
-              {source.url === null || page === null ? (
+              {source.kind === "file" ? (
+                // A file the team uploaded: read as a file, never a link.
+                <span lang={lang} className="break-words">
+                  <FileTextIcon aria-hidden className="mr-1.5 inline size-3.5 align-[-0.125em] text-muted-foreground" />
+                  <span className="sr-only">{t("file")} </span>
+                  {source.title}
+                </span>
+              ) : source.url === null || page === null ? (
                 <span lang={lang} className="break-words">
                   {source.title}
                 </span>
               ) : page ? (
                 <a href={page} target="_blank" rel="noopener noreferrer" lang={lang} className="break-words text-primary hover:underline">
                   {source.title}
+                  {/* A team's website page leaves the help center: its host says where to. */}
+                  {source.kind === "website" && (
+                    <span className="ml-1.5 whitespace-nowrap text-muted-foreground">
+                      {new URL(page).host.replace(/^www\./, "")}
+                      <ExternalLinkIcon aria-hidden className="ml-1 inline size-3.5 align-[-0.125em]" />
+                      <span className="sr-only"> ({t("opensNewTab")})</span>
+                    </span>
+                  )}
                 </a>
               ) : (
                 <Link href={inPlace ?? at(`/docs/${source.slug}`)} onClick={onOpen} lang={lang} className="break-words text-primary hover:underline">
