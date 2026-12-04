@@ -59,7 +59,12 @@ export const createTag = defineOperation({
   run: async ({ projectId }, { name }) => {
     // Two people making one name at once (each from a post's picker) both get the one tag.
     try {
-      return await prisma.postTag.create({ data: { projectId, name }, select: tagSelect });
+      return await prisma.$transaction(async (tx) => {
+        // The project first, as its foreign key would take it: an import page holding it (and making tags by name) goes
+        // first, rather than each waiting on the other (this name in the unique index, the page's hold on the project).
+        await tx.$queryRaw`SELECT 1 FROM project WHERE id = ${projectId} FOR KEY SHARE`;
+        return tx.postTag.create({ data: { projectId, name }, select: tagSelect });
+      });
     } catch (error) {
       const existing = isUniqueViolation(error) && (await byName(projectId, name));
       if (existing) {
