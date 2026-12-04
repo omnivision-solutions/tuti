@@ -11,7 +11,7 @@ import { widgetToken } from "@/server/auth/widget-session";
 import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
-import { widgetConfirmCard, widgetConversation, widgetStartConversation } from "@/test/widget-messages";
+import { widgetConfirmCard, widgetConversation, widgetSendMessage, widgetStartConversation } from "@/test/widget-messages";
 
 import { runAiTurn } from "./ai-turn";
 import { mailSubdomain } from "./inbound";
@@ -94,7 +94,7 @@ const answer = JSON.stringify({ answer: "There's only the light theme for now.",
 const reads = (feature: number) => model.decide({ person: 0.05, reply: 0.9, feature }, REQUEST);
 
 test("a request matching a post gets a vote card; confirming votes once, links the conversation and the AI says so", async () => {
-  const { project, owner, userId, ask, thread, confirm, linked } = await setup();
+  const { project, owner, userId, ask, thread, confirm, linked, conversation } = await setup();
   const board = project.boards[0]!;
   const post = await prisma.post.create({
     data: { projectId: project.id, boardId: board.id, authorId: owner.id, number: 1, title: "Dark mode", body: "", voteCount: 1, votes: { create: { userId: owner.id, projectId: project.id } } },
@@ -105,13 +105,21 @@ test("a request matching a post gets a vote card; confirming votes once, links t
   reads(0.9);
   model.decide({ duplicate_0: { duplicate: 0.9, related: 0.05, different: 0.05 } }, REQUEST);
   expect((await ask()).turn).toBe("answered");
-  // Never emailed unseen once they've left, as the AI's answers are: only the widget can confirm it.
+  // Never emailed unseen once they've left, as the AI's answers are: only the widget can confirm it. The team's reply
+  // after it is emailed, alone.
+  const { id: conversationId } = await conversation();
+  const card = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId, author: "AI" }, select: { id: true } });
+  await prisma.conversationMessage.create({ data: { projectId: project.id, conversationId, author: "TEAM", authorId: owner.id, channel: "APP", body: "We're on it." } });
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
   // The project's support address, which replies come from.
   await mailSubdomain(project.id);
   await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes' WHERE "projectId" = ${project.id}`;
   await handlers.sendConversationReplies({}, { info: () => {}, warn: () => {} });
-  expect(mailbox.emails.filter((email) => email.to.includes("e2e-sam@example.com"))).toEqual([]);
+  const emailed = mailbox.emails.filter((email) => email.to.includes("e2e-sam@example.com"));
+  expect(emailed).toHaveLength(1);
+  expect(emailed[0]!.text).toContain("We're on it.");
+  expect(emailed[0]!.text).not.toContain("Add your vote?");
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: card.id }, select: { emailStatus: true } })).toEqual({ emailStatus: null });
   const [, offer] = await thread();
   expect(offer).toMatchObject({
     ai: true,
@@ -130,6 +138,7 @@ test("a request matching a post gets a vote card; confirming votes once, links t
   expect((await thread()).map((m) => [m.ai, m.body, m.card?.done ?? null])).toEqual([
     [false, REQUEST, null],
     [true, offer!.body, true],
+    [false, "We're on it.", null],
     [true, "Done: your vote is on “Dark mode”.", null],
   ]);
   expect(await prisma.post.findUniqueOrThrow({ where: { id: post.id }, select: { voteCount: true } })).toEqual({ voteCount: 2 });
@@ -292,6 +301,27 @@ test("posts.create with a step in its transaction checks its input as runOperati
     message: "Title is too short",
   });
   expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
+});
+
+test("a message sent before confirming still gets its turn: the AI's Done line, written after it, is neither its reply nor its question", async () => {
+  const { project, auth, ask, thread, confirm, conversation } = await setup();
+  const question = "How do I switch to the light theme?";
+  // A follow-up is searched with the question before it.
+  model.embeddings.setVector(`${REQUEST}\n${question}`, along(1));
+  reads(0.9);
+  model.reply("Dark mode", undefined, REQUEST);
+  await ask();
+  const [, offer] = await thread();
+  // They ask something else, then press the card before the AI's turn for it runs.
+  expect(await widgetSendMessage(project.slug, auth, 1, question)).toEqual({});
+  expect(await confirm(offer!.id)).toEqual({ postNumber: 1 });
+
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.1 }, question);
+  model.reply(answer, undefined, question);
+  expect(await runAiTurn((await conversation()).id)).toBe("answered");
+  expect((await thread()).map((m) => m.body)).toEqual([REQUEST, offer!.body, question, "Done: “Dark mode” is on Feature requests.", "There's only the light theme for now."]);
+  // Asked their message alone: the Done line isn't taken for a reply to it.
+  expect(model.decisions.at(-1)!.state).toMatchObject({ message: question });
 });
 
 test("where a model fails on the card, the turn answers from the docs as it would have", async () => {

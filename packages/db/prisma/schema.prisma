@@ -1803,6 +1803,9 @@ model ConversationMessage {
   /// or `{ kind: "post", title, boardId, board, tagIds }`, with `claimedAt` while a confirm runs, `done`
   /// (`{ postId }`) once it has voted or posted, and `told` once the AI has said so.
   aiCard             Json?
+  /// The AI's line saying a card was done ("Done: your vote is on …"): never a turn's question or reply (ai-turn.ts), as it
+  /// comes after whatever the person wrote meanwhile.
+  followsCard        Boolean        @default(false)
   createdAt          DateTime       @default(now())
 
   project      Project                  @relation(fields: [projectId], references: [id], onDelete: Cascade)

@@ -258,7 +258,7 @@ async function finish(context: Context, conversationId: string, messageId: strin
       SELECT MAX("createdAt") AS last FROM "conversation_message" WHERE "conversationId" = ${conversationId}`;
     const at = new Date(Math.max(Date.now(), last ? last.getTime() + 1 : 0));
     const body = say(card.kind === "vote" ? "chatVoted" : post.heldAt ? "chatPostHeld" : "chatPosted", { title: post.title, board: card.board });
-    await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel: "WIDGET", body, createdAt: at } });
+    await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel: "WIDGET", body, followsCard: true, createdAt: at } });
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
     await notifyInbox(tx, { projectId, conversationId, ...locked });
     return { postNumber: post.number };

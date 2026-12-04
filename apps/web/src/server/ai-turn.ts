@@ -316,8 +316,9 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
       userId: true,
       language: true,
       messages: {
-        // Tuti's own lines (W8's notes, before W16) are nobody's turn.
-        where: { note: false, author: { in: ["USER", "TEAM", "AI"] } },
+        // Tuti's own lines (W8's notes, before W16) are nobody's turn, nor the AI's line saying a card was done
+        // (chat-votes.ts), written after whatever the person sent meanwhile: that message still has its turn.
+        where: { note: false, followsCard: false, author: { in: ["USER", "TEAM", "AI"] } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: MESSAGES_READ,
         select: { id: true, author: true, body: true, channel: true, createdAt: true, handedOverAt: true, pageLanguage: true },
@@ -450,7 +451,7 @@ export async function askPerson(projectId: string, conversation: { id: string; n
   }
   const messages = (
     await prisma.conversationMessage.findMany({
-      where: { conversationId: conversation.id, note: false, author: { in: ["USER", "TEAM", "AI"] } },
+      where: { conversationId: conversation.id, note: false, followsCard: false, author: { in: ["USER", "TEAM", "AI"] } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: MESSAGES_READ,
       select: { id: true, author: true, body: true, channel: true, createdAt: true, handedOverAt: true, pageLanguage: true },
