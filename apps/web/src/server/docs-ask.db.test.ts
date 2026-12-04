@@ -306,9 +306,24 @@ describe("a knowledge source (a website's pages, a file)", () => {
 
     const answer = await ask();
     const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article?: string; webPage?: string }[] };
-    // Six slots: the article first, then five of the site's sections, each page once.
+    // Six slots: the article first (it leaves four of the articles' empty), then five of the site's sections, each page once.
     expect(sent.sections.map((section) => section.article ?? section.webPage)).toEqual(["Inviting your team", ...[0, 1, 2, 3, 4].map((i) => `Team ${i}`)]);
     expect(answer.sources.map((source) => source.slug)).toEqual([inviting, "https://acme.example/team-0"]);
+  });
+
+  test("a close source's section still reaches the model, after the articles, however many articles loosely match", async () => {
+    const slugs = [];
+    for (let i = 0; i < 6; i++) {
+      slugs.push(await write(`Plans ${i}`, `Plan detail ${i}.`, 0.5 - i * 0.01));
+    }
+    await addSource("WEBSITE", [{ page: "https://acme.example/pricing", title: "Pricing", text: "Teams invite colleagues on any plan.", similarity: 0.85 }]);
+    model.reply(reply("Teams invite colleagues on any plan.", ["s5", "s6"]));
+
+    const answer = await ask();
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article?: string; webPage?: string }[] };
+    // Six slots: the five closest articles, then the source (one passes the threshold, so it takes one of its two).
+    expect(sent.sections.map((section) => section.article ?? section.webPage)).toEqual([...[0, 1, 2, 3, 4].map((i) => `Plans ${i}`), "Pricing"]);
+    expect(answer.sources.map((source) => source.slug)).toEqual([slugs[4], "https://acme.example/pricing"]);
   });
 
   test("a source removed, before or while the model writes, is never cited", async () => {

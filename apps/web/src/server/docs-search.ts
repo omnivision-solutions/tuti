@@ -403,18 +403,21 @@ export async function answerSections(
     operationsByMeaning(projectId, vector, ANSWER_MIN_SIMILARITY, limit, reader),
     knowledgeSections(projectId, vector, limit),
   ]);
-  // Articles (and operations) claim the slots first, closest first; the sources' closest sections fill what's left, after
-  // them: where both answer, the articles come first, and however many sources' sections are closer, they're never left out.
+  // Up to SOURCE_SLOTS for the sources' closest sections, the rest for articles (and operations), closest first; either
+  // side fills what the other leaves empty. Neither crowds the other out, and where both answer the articles come first.
   const docs = [
     ...articles.map(({ distance, ...section }) => ({ distance, section })),
     ...translated.map(({ distance, ...section }) => ({ distance, section })),
     ...operations.map((entry) => ({ distance: entry.distance, section: operationSection(entry) })),
   ]
     .sort((a, b) => a.distance - b.distance)
-    .slice(0, limit)
+    .slice(0, limit - Math.min(SOURCE_SLOTS, knowledge.length))
     .map(({ section }) => section);
   return [...docs, ...knowledge.slice(0, limit - docs.length)];
 }
+
+/** How many of an answer's sections are kept for the team's websites and files, when theirs pass the threshold. */
+const SOURCE_SLOTS = 2;
 
 /**
  * The project's knowledge sources' sections (websites' pages and files) closest to the question's `vector`, as answerSections's.
