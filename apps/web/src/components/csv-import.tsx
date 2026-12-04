@@ -4,7 +4,7 @@ import { XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { SettingBlock, SettingRow, SettingsCard } from "@/components/settings-card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,17 +12,19 @@ import { Switch } from "@/components/ui/switch";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { CSV_FILES } from "@/lib/import-parts";
 import { uploadFile } from "@/lib/upload-image";
+import { cn } from "@/lib/utils";
 
 type Kind = keyof typeof CSV_FILES;
 const KINDS = Object.keys(CSV_FILES) as Kind[];
 /** The select's value for a column left out (a field's name never is). */
 const LEAVE_OUT = "";
 
-/** A picked file: being read, refused (`error`), or read with its columns and the mapping the team is correcting. */
-type CsvFile =
+/** A picked file (`name`): being read, refused (`error`), or read with its columns and the mapping the team is correcting. */
+type Read =
   | { state: "reading" }
   | { state: "error"; error: string }
   | { state: "mapped"; mediaId: string; columns: { name: string; values: string[] }[]; options: string[]; fields: (string | null)[]; error?: string };
+type CsvFile = Read & { name: string };
 
 /**
  * Settings → Import's CSV files: People, Posts and Comments, each optional, uploaded as an article's attachments are, then
@@ -46,15 +48,17 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
   }, [pending]);
   const set = (kind: Kind, file: CsvFile | undefined) => setFiles((all) => ({ ...all, [kind]: file }));
 
-  // A file's input is off while it's read, so nothing picked after it can be overwritten by it.
+  // A file's input takes no pick while it's read, so nothing picked after it can be overwritten by it. Emptied once
+  // picked (its name is said beside it), so picking the same file again, fixed after a refusal, reads it again.
   const pick = async (kind: Kind, input: HTMLInputElement) => {
     const file = input.files?.[0];
-    setError(null);
+    input.value = "";
     if (!file) {
-      return set(kind, undefined);
+      return;
     }
-    set(kind, { state: "reading" });
-    const read = async (): Promise<CsvFile> => {
+    setError(null);
+    set(kind, { name: file.name, state: "reading" });
+    const read = async (): Promise<Read> => {
       const uploaded = await uploadFile(trpc, projectSlug, file);
       if ("error" in uploaded) {
         return { state: "error", error: uploaded.error || "The upload failed. Try again." };
@@ -62,18 +66,12 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
       const mapping = await trpc.imports.csvMapping.mutate({ project: projectSlug, mediaId: uploaded.mediaId, kind });
       return { state: "mapped", mediaId: uploaded.mediaId, columns: mapping.columns, options: mapping.fields, fields: mapping.columns.map((column) => column.field) };
     };
-    const result = await read().catch((error: unknown): CsvFile => ({ state: "error", error: errorMessage(error) }));
-    // Refused, the same file can be picked again (an input fires no change for the file it holds).
-    if (result.state === "error") {
-      input.value = "";
-    }
-    set(kind, result);
+    const result = await read().catch((error: unknown): Read => ({ state: "error", error: errorMessage(error) }));
+    set(kind, { name: file.name, ...result });
   };
   const remove = (kind: Kind) => {
-    const input = document.getElementById(`csv-${kind}`) as HTMLInputElement;
-    input.value = "";
     set(kind, undefined);
-    input.focus();
+    document.getElementById(`csv-${kind}`)?.focus();
   };
 
   const mapped = KINDS.flatMap((kind) => (files[kind]?.state === "mapped" ? [[kind, files[kind]] as const] : []));
@@ -117,6 +115,7 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
           const file = files[kind];
           const fileError = file?.state === "error" ? file.error : file?.state === "mapped" ? file.error : undefined;
           const id = `csv-${kind}`;
+          const busy = pending || file?.state === "reading";
           // The file's fields by name, then Leave out.
           const items: Record<string, string> = file?.state === "mapped" ? { ...Object.fromEntries(file.options.map((option) => [option, (CSV_FILES[kind].fields as Record<string, string>)[option] ?? option])), [LEAVE_OUT]: "Leave out" } : {};
           return (
@@ -124,16 +123,26 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
               <SettingRow label={CSV_FILES[kind].label} htmlFor={id} info={CSV_FILES[kind].info}>
                 <div className="flex w-72 flex-col gap-1.5">
                   <div className="flex items-center gap-1">
+                    {/* Native, out of sight but focusable (its ring on the button beside it); aria-disabled, not disabled, so it keeps focus while it's read. */}
                     <input
                       id={id}
                       type="file"
                       accept=".csv,text/csv"
-                      disabled={pending || file?.state === "reading"}
+                      aria-disabled={busy || undefined}
                       aria-invalid={fileError ? true : undefined}
                       aria-describedby={fileError ? `${id}-error` : undefined}
+                      onClick={(event) => busy && event.preventDefault()}
                       onChange={(event) => void pick(kind, event.target)}
-                      className="w-full min-w-0 text-sm file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-input file:bg-card file:px-2.5 file:py-1.5 file:text-sm file:font-medium file:text-foreground"
+                      className="peer sr-only"
                     />
+                    <span
+                      aria-hidden
+                      onClick={() => !busy && document.getElementById(id)?.click()}
+                      className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 cursor-pointer peer-focus-visible:border-ring peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50", busy && "cursor-not-allowed opacity-50")}
+                    >
+                      Choose file
+                    </span>
+                    <span className="min-w-0 flex-1 truncate px-1.5 text-sm text-muted-foreground">{file?.name ?? "No file chosen"}</span>
                     {file && file.state !== "reading" && (
                       <Button type="button" variant="ghost" size="icon-sm" disabled={pending} aria-label={`Remove the ${kind} file`} onClick={() => remove(kind)}>
                         <XIcon aria-hidden />

@@ -40,7 +40,7 @@ test("Settings → Import brings CSV files: each mapped by the AI and corrected,
   // A posts file with a row without a title: refused under it, as the server says it, and nothing starts.
   const posts = owner.getByRole("group", { name: "Posts" });
   await nextDecision(columns(POSTS, ["title", "details"]), `Broken ${tag}`);
-  await posts.getByLabel("Posts", { exact: true }).setInputFiles(csv("bad.csv", `Title,Details\nDark mode,Broken ${tag}\n,No title\n`));
+  await posts.getByLabel("Posts", { exact: true }).setInputFiles(csv("posts.csv", `Title,Details\nDark mode,Broken ${tag}\n,No title\n`));
   await expect(posts.getByRole("combobox", { name: "Title" })).toContainText("Title");
   await start.click();
   await expect(posts.getByText(/^The posts file: .*row 3/i)).toBeVisible();
