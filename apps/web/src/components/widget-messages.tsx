@@ -978,8 +978,11 @@ function AiCardFooter({
   const vote = card.kind === "vote";
   const confirm = (button: HTMLElement) =>
     startTransition(async () => {
-      focusNext.current = document.activeElement === button;
+      const focused = document.activeElement === button;
       const result = await widgetConfirmCard(projectSlug, auth, number, message).catch((): { error: string; code?: string } => ({ error: t("couldntSend") }));
+      // Only where this press replaces the button: after one that failed (offline, busy), a card done later by a live
+      // update leaves the focus where they've gone. (A not_found that isn't done, its board gone, is never done.)
+      focusNext.current = focused && (!("error" in result) || result.code === "unauthorized" || result.code === "not_found");
       setRefused("error" in result ? result : undefined);
       if (!("error" in result) || result.code === "not_found") {
         // The card done, and the AI's line saying so (or gone, as the card now says).
