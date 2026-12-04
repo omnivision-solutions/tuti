@@ -121,6 +121,13 @@ test("people's properties within what Users keeps: 50 columns (the company among
   expect(rowsProblem("people", table, ["email", null])).toBeNull();
 });
 
+test("two columns of one property name (as it's kept: trimmed), or one named as the company's, are refused", () => {
+  expect(mappingProblem("people", ["Email", "Plan", " Plan "], ["email", "property", "property"])).toBe("Two columns would be the property “Plan”: rename one, or leave it out.");
+  expect(mappingProblem("people", ["Email", "Org", "company"], ["email", "company", "property"])).toBe("Two columns would be the property “company”: rename one, or leave it out.");
+  // Its case is its own; a column left out takes no name.
+  expect(mappingProblem("people", ["Email", "Plan", "plan", "Plan"], ["email", "property", "property", null])).toBeNull();
+});
+
 test("the parser stops once a file is past the limits, before it's built whole; blank rows are only counted", () => {
   expect(() => parseCsv(",".repeat(1_000_000) + "x")).toThrow("The file has more than 100 columns: up to 100 come in.");
   expect(parseCsv(`x${",".repeat(CSV_LIMITS.columns - 1)}`)[0]).toHaveLength(CSV_LIMITS.columns);
