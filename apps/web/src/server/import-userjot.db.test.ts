@@ -890,6 +890,13 @@ test("inbox: one assigned to a teammate UserJot no longer has is held by the pla
   expect(conversation.messages[0]!.authorId).toBe(conversation.heldBy!.id);
 });
 
+test("inbox: one assigned to a teammate UserJot no longer has who never wrote in it is held by a placeholder named as there, for their address", async () => {
+  fake.fixtures.conversations.find((c) => c.id === "conv_hello")!.assignee = { id: "ident_dana", type: "team", name: "Dana Gone", email: "e2e-userjot-dana@example.com", avatar_url: null, member: null };
+  await importParts(["contacts", "inbox"]);
+  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id, subject: "Exporting" }, select: { heldBy: { select: { name: true, placeholderFor: true } } } });
+  expect(conversation.heldBy).toEqual({ name: "Dana Gone", placeholderFor: "e2e-userjot-dana@example.com" });
+});
+
 test("inbox: one brought before and listed as spam since is left as it was, counted as already here", async () => {
   await importParts(["contacts", "inbox"]);
   fake.fixtures.conversations.find((c) => c.id === "conv_hello")!.status = "spam";

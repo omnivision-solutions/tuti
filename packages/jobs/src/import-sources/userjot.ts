@@ -414,6 +414,7 @@ const conversationOf = (c: UserjotConversation, timeline: UserjotEntry[]): Featu
     snoozedUntil: c.snoozed_until,
     // A teammate without a member there by their identity, as their messages' author (partAuthorOf): one placeholder.
     adminAssigneeId: c.assignee?.type === "team" ? (c.assignee.member?.id ?? c.assignee.id) : null,
+    adminAssignee: c.assignee?.type === "team" ? { name: c.assignee.name, email: c.assignee.email } : null,
     participants: c.participants.filter((p) => p.type === "customer").map((p) => ({ id: personId(p), type: "customer" })),
     source: { channel, subject: c.subject },
     createdAt: c.created_at,
