@@ -58,30 +58,32 @@ test("records whose names differ in case are one page: each record's facts, thei
   });
   await prisma.user.update({ where: { id: dee }, data: { deletedAt: new Date() } });
 
-  const export_ = await post(project, owner.id, "CSV export");
-  const darkMode = await post(project, owner.id, "Dark mode");
-  const bobs = await post(project, bob, "Bob's own idea");
-  await vote(project, export_.id, ada, 1);
-  await vote(project, export_.id, bob, 2);
-  await vote(project, darkMode.id, ada, 3);
-  await vote(project, darkMode.id, dee, 4);
-  // Everyone votes for their own: not counted.
-  await vote(project, bobs.id, bob, 5);
-  await conversation(project, 1, "Invoices", { userId: ada, day: 1 });
-  // From Bob's address, verified, signed out.
-  await conversation(project, 2, "Seats", { email: "e2e-bob@example.com", day: 2 });
-  await conversation(project, 3, "Cheap pills", { userId: ada, spam: true, day: 3 });
-  await conversation(project, 4, "Dee's question", { userId: dee, day: 4 });
-
+  const [export_, darkMode, bobs] = await Promise.all([post(project, owner.id, "CSV export"), post(project, owner.id, "Dark mode"), post(project, bob, "Bob's own idea")]);
   // Another project's Acme, its people, votes and conversations: never on this one's page.
   const otherOwner = await signUp();
   const other = await createProject(otherOwner);
-  await prisma.project.update({ where: { id: other.id }, data: { textCompaniesMovedAt: new Date() } });
-  const eve = await upsertProjectUser(other.id, "eve", { name: "Eve" });
-  const theirs = await prisma.company.create({ data: { projectId: other.id, name: "acme" } });
-  await prisma.companyMember.create({ data: { companyId: theirs.id, userId: eve, source: "API" } });
-  await vote(other, (await post(other, owner.id, "Their post")).id, eve, 6);
-  await conversation(other, 1, "Their conversation", { userId: eve, day: 6 });
+  const [eve, theirs, theirPost] = await Promise.all([
+    upsertProjectUser(other.id, "eve", { name: "Eve" }),
+    prisma.company.create({ data: { projectId: other.id, name: "acme" } }),
+    post(other, owner.id, "Their post"),
+    prisma.project.update({ where: { id: other.id }, data: { textCompaniesMovedAt: new Date() } }),
+  ]);
+  await Promise.all([
+    vote(project, export_.id, ada, 1),
+    vote(project, export_.id, bob, 2),
+    vote(project, darkMode.id, ada, 3),
+    vote(project, darkMode.id, dee, 4),
+    // Everyone votes for their own: not counted.
+    vote(project, bobs.id, bob, 5),
+    conversation(project, 1, "Invoices", { userId: ada, day: 1 }),
+    // From Bob's address, verified, signed out.
+    conversation(project, 2, "Seats", { email: "e2e-bob@example.com", day: 2 }),
+    conversation(project, 3, "Cheap pills", { userId: ada, spam: true, day: 3 }),
+    conversation(project, 4, "Dee's question", { userId: dee, day: 4 }),
+    prisma.companyMember.create({ data: { companyId: theirs.id, userId: eve, source: "API" } }),
+    vote(other, theirPost.id, eve, 6),
+    conversation(other, 1, "Their conversation", { userId: eve, day: 6 }),
+  ]);
 
   const { company } = await page("acme");
   expect(company).toEqual({
@@ -132,10 +134,13 @@ test("each part pages by its own offset, 25 at a time; a merged post's votes are
   await (await callerAs(owner)).users.sync({ project: project.slug, users: people });
   const first = (await prisma.ssoIdentity.findUniqueOrThrow({ where: { projectId_externalId: { projectId: project.id, externalId: "p-00" } } })).userId;
   // 26 posts they voted on and 26 conversations, the oldest first.
-  for (let day = 1; day <= 26; day++) {
-    await vote(project, (await post(project, owner.id, `Post ${day}`)).id, first, day);
-    await conversation(project, day, `Conversation ${day}`, { userId: first, day });
-  }
+  await Promise.all(
+    Array.from({ length: 26 }, async (_, i) => {
+      const day = i + 1;
+      await vote(project, (await post(project, owner.id, `Post ${day}`)).id, first, day);
+      await conversation(project, day, `Conversation ${day}`, { userId: first, day });
+    }),
+  );
   const kept = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, title: "Post 26" } });
   const merged = await post(project, owner.id, "Merged");
   await prisma.post.update({ where: { id: merged.id }, data: { duplicateOfId: kept.id } });
