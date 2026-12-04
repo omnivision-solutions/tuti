@@ -113,6 +113,11 @@ export async function queueKnowledgeRead(sourceId: string, claimedAt: Date, fire
   try {
     await enqueue("readKnowledgeSource", input);
   } catch (error) {
+    // A crawl whose next run couldn't be queued would go on with nothing left to read or cancel it: cancelled here.
+    const key = process.env.FIRECRAWL_API_KEY?.trim();
+    if (firecrawlId && key) {
+      await cancelCrawl(firecrawlId, key);
+    }
     await releaseRead(sourceId, claimedAt, { state: "FAILED", error: "Tuti couldn't start reading it. Try again." });
     throw error;
   }

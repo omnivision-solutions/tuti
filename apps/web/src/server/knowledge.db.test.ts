@@ -311,6 +311,21 @@ test("a source removed, or its project deleted, while its Firecrawl crawl runs h
   }
 });
 
+test("a crawl whose next run can't be queued is cancelled, and the source says the read failed", async () => {
+  withFirecrawl();
+  firecrawlRead.waitMs = 0;
+  firecrawl.scrapingFor = 5;
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
+  await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log).catch(() => {});
+
+  const [read] = firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"));
+  expect(firecrawl.requests).toEqual(["POST /v2/crawl", read, read!.replace(/^GET/, "DELETE")]);
+  expect(await sourceOf(source.id)).toMatchObject({ state: "FAILED" });
+  // Never read: the hourly job would start it in a later test.
+  await prisma.knowledgeSource.delete({ where: { id: source.id } });
+});
+
 test("a read that died mid-crawl has its crawl cancelled: the next read starts its own", async () => {
   withFirecrawl();
   const id = await addWebsite();
