@@ -771,7 +771,8 @@
     "chatVotedCard": "Zagłosowano",
     "chatPostedCard": "Opublikowano",
     "chatSignInToVote": "<link>Zaloguj się</link>, aby dodać swój głos.",
-    "chatSignInToPost": "<link>Zaloguj się</link>, aby to opublikować."
+    "chatSignInToPost": "<link>Zaloguj się</link>, aby to opublikować.",
+    "chatCardGone": "Ten wpis nie jest już dostępny."
   },
   "editor": {
     "formatting": "Formatowanie",

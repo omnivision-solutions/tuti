@@ -771,7 +771,8 @@
     "chatVotedCard": "已投票",
     "chatPostedCard": "已发布",
     "chatSignInToVote": "<link>登录</link>后即可投票。",
-    "chatSignInToPost": "<link>登录</link>后即可发布。"
+    "chatSignInToPost": "<link>登录</link>后即可发布。",
+    "chatCardGone": "该帖子已不可用。"
   },
   "editor": {
     "formatting": "格式",

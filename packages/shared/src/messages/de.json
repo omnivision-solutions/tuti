@@ -771,7 +771,8 @@
     "chatVotedCard": "Abgestimmt",
     "chatPostedCard": "Gepostet",
     "chatSignInToVote": "<link>Melde dich an</link>, um deine Stimme abzugeben.",
-    "chatSignInToPost": "<link>Melde dich an</link>, um es zu posten."
+    "chatSignInToPost": "<link>Melde dich an</link>, um es zu posten.",
+    "chatCardGone": "Dieser Beitrag ist nicht mehr verfügbar."
   },
   "editor": {
     "formatting": "Formatierung",

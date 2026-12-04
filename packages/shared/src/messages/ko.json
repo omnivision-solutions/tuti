@@ -771,7 +771,8 @@
     "chatVotedCard": "투표함",
     "chatPostedCard": "게시됨",
     "chatSignInToVote": "투표하려면 <link>로그인</link>하세요.",
-    "chatSignInToPost": "게시하려면 <link>로그인</link>하세요."
+    "chatSignInToPost": "게시하려면 <link>로그인</link>하세요.",
+    "chatCardGone": "이 게시물은 더 이상 볼 수 없습니다."
   },
   "editor": {
     "formatting": "서식",

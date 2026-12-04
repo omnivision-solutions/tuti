@@ -1702,7 +1702,7 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await expect(widget.getByText("Answering…")).toHaveCount(0);
 });
 
-test("a feature request in the widget's Messages gets the AI's vote card: someone the page signs in adds their vote; a visitor is asked to sign in", async ({ browser }, testInfo) => {
+test("a feature request in the widget's Messages gets the AI's card: someone the page signs in adds their vote, then posts what nobody has asked for; a visitor is asked to sign in", async ({ browser }, testInfo) => {
   // The AI's turn waits a few seconds for more messages, once per person.
   test.setTimeout(120_000);
   const checkpoint = checkpoints(testInfo);
@@ -1745,7 +1745,11 @@ test("a feature request in the widget's Messages gets the AI's vote card: someon
   await expect(visitorCard).toContainText("AI ·", { timeout: 30_000 });
   await visitorCard.getByRole("button", { name: "Add my vote" }).click();
   await expect(visitorCard.getByRole("alert")).toHaveText("Sign in to add your vote.");
-  await expect(visitorCard.getByRole("link", { name: "Sign in" })).toHaveAttribute("target", "_blank");
+  // On the portal, in a new tab, coming back to the post to vote there.
+  const signIn = visitorCard.getByRole("link", { name: "Sign in" });
+  await expect(signIn).toHaveAttribute("target", "_blank");
+  await expect(signIn).toHaveAttribute("href", new RegExp(`/sign-in\\?next=${encodeURIComponent(`/feedback/feature-requests/dark-mode-${slug}-1`)}$`));
+  await expect(signIn).toBeFocused();
   await expect(visitorCard.getByRole("button", { name: "Add my vote" })).toHaveCount(0);
   await checkpoint(visitor, "widget-vote-card-sign-in");
 
@@ -1766,10 +1770,32 @@ test("a feature request in the widget's Messages gets the AI's vote card: someon
   await expect(addVote).toBeInViewport();
   await checkpoint(sam, "widget-vote-card-phone");
   await addVote.click();
-  await expect(card.getByText("Voted", { exact: true })).toBeVisible();
+  const voted = card.getByText("Voted", { exact: true });
+  await expect(voted).toBeVisible();
+  // The focus moves from the button to what replaced it.
+  await expect(voted).toBeFocused();
   await expect(addVote).toHaveCount(0);
   await expect(thread.getByRole("listitem").last()).toContainText(`Done: your vote is on “${title}”.`);
   await checkpoint(sam, "widget-vote-card-voted-phone");
+
+  // Something nobody has asked for: a new post's card. Pressing it failing (here, the request is cut off) says so, and
+  // it can be pressed again: Posted.
+  const slackAsks = `Can you add a Slack integration? ${slug}`;
+  const slackTitle = `Slack integration ${slug}`;
+  await nextDecision({ person: 0.05, reply: 0.9, feature: 0.9 }, slackAsks);
+  await nextModelReply(slackTitle, slackAsks);
+  await asSam.getByRole("textbox", { name: "Reply" }).fill(slackAsks);
+  await asSam.getByRole("button", { name: "Send" }).click();
+  const postCard = thread.getByRole("listitem").filter({ hasText: `Nobody's asked for this yet. Add it to Feature requests as “${slackTitle}”?` });
+  await expect(postCard).toContainText("AI ·", { timeout: 30_000 });
+  const confirms = "**/api/trpc/widgetMessages.confirm**";
+  await sam.route(confirms, (route) => route.abort());
+  await postCard.getByRole("button", { name: "Post it" }).click();
+  await expect(postCard.getByRole("alert")).toHaveText("Couldn't send it. Check your connection and try again.");
+  await sam.unroute(confirms);
+  await postCard.getByRole("button", { name: "Post it" }).click();
+  await expect(postCard.getByText("Posted", { exact: true })).toBeVisible();
+  await expect(thread.getByRole("listitem").last()).toContainText(`Done: “${slackTitle}” is on Feature requests.`);
 });
 
 test("someone signed in on the portal opens What's new in its widget: what's new to them stays marked while their visit is recorded", async ({ browser }, testInfo) => {

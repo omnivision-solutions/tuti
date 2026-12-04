@@ -143,7 +143,8 @@ test("a request matching a post gets a vote card; confirming votes once, links t
   expect(offer).toMatchObject({
     ai: true,
     body: "Someone's asked for this already: “Dark mode” on Feature requests. Add your vote?",
-    card: { kind: "vote", title: "Dark mode", board: "Feature requests", done: false },
+    // Its sign-in leads to the post on the portal.
+    card: { kind: "vote", title: "Dark mode", board: "Feature requests", done: false, gone: false, path: "/feedback/feature-requests/dark-mode-1" },
   });
   // Nothing written until they confirm.
   expect(await prisma.vote.count({ where: { postId: post.id } })).toBe(1);
@@ -183,7 +184,8 @@ test("with no match, a new-post card with the tags the decision model picks; two
   const [, offer] = await thread();
   expect(offer).toMatchObject({
     body: "Nobody's asked for this yet. Add it to Feature requests as “Dark mode”?",
-    card: { kind: "post", title: "Dark mode", board: "Feature requests", done: false },
+    // Its sign-in leads to the board, with the title to post.
+    card: { kind: "post", title: "Dark mode", board: "Feature requests", done: false, gone: false, path: "/feedback/feature-requests?title=Dark+mode" },
   });
   expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(1);
 
@@ -337,7 +339,8 @@ test("a vote card whose post was merged before it's pressed into one they can't 
   expect(await prisma.vote.count({ where: { postId: secret.id, userId: setUp.userId } })).toBe(0);
   expect(await setUp.linked()).toEqual([]);
   const shown = await setUp.thread();
-  expect(shown[1]!.card).toMatchObject({ done: true });
+  // Done, but with nothing voted for: the widget says it's gone, not "Voted".
+  expect(shown[1]!.card).toMatchObject({ done: true, gone: true });
   expect(JSON.stringify(shown)).not.toContain("Secret roadmap");
 });
 
@@ -401,7 +404,8 @@ test("its post deleted since, the card still finishes, once, naming nothing", as
   expect(pressed).toEqual({ postNumber: null });
   expect(await linked()).toEqual([]);
   expect(shown.at(-1)).toMatchObject({ body: "Done: your vote is in." });
-  expect(shown[1]!.card).toMatchObject({ done: true });
+  // Voted before it went: "Voted", and no post to sign in to.
+  expect(shown[1]!.card).toMatchObject({ done: true, gone: false, path: null });
   expect(await confirm(offer.id)).toEqual({ postNumber: null });
   expect(await thread()).toHaveLength(shown.length);
 });

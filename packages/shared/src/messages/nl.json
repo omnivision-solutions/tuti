@@ -771,7 +771,8 @@
     "chatVotedCard": "Gestemd",
     "chatPostedCard": "Geplaatst",
     "chatSignInToVote": "<link>Log in</link> om je stem toe te voegen.",
-    "chatSignInToPost": "<link>Log in</link> om het te plaatsen."
+    "chatSignInToPost": "<link>Log in</link> om het te plaatsen.",
+    "chatCardGone": "Dat bericht is niet meer beschikbaar."
   },
   "editor": {
     "formatting": "Opmaak",

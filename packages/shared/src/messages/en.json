@@ -771,7 +771,8 @@
     "chatVotedCard": "Voted",
     "chatPostedCard": "Posted",
     "chatSignInToVote": "<link>Sign in</link> to add your vote.",
-    "chatSignInToPost": "<link>Sign in</link> to post it."
+    "chatSignInToPost": "<link>Sign in</link> to post it.",
+    "chatCardGone": "That post isn't available any more."
   },
   "editor": {
     "formatting": "Formatting",

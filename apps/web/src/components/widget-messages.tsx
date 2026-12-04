@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { useWidgetSignIn } from "@/components/widget-feedback";
+import { signInTo, useWidgetSignIn } from "@/components/widget-feedback";
 import { FAILED, ListStatus, LOADING } from "@/components/widget-list-status";
 import { backAtParts, replyTimeUnit, replyWhere, subjectFrom, timeAgo } from "@/lib/format";
 import { useLocale, useTranslations } from "next-intl";
@@ -944,7 +944,8 @@ function Conversation({
 
 /**
  * Under the AI's card on a feature request (server/chat-votes.ts; its question is the message): "Add my vote" or "Post it",
- * "Voted" or "Posted" once done; someone the widget doesn't know is asked to sign in instead.
+ * "Voted" or "Posted" once done; someone the widget doesn't know is asked to sign in instead, on the portal where they'd do
+ * it themselves (the post, or its board with the title). The focus on the button moves to what replaces it.
  */
 function AiCardFooter({
   projectSlug,
@@ -966,21 +967,30 @@ function AiCardFooter({
   const at = usePortalHref();
   const [pending, startTransition] = useTransition();
   const [refused, setRefused] = useState<{ error: string; code?: string }>();
+  // Whether the button had the focus when pressed: what replaces it takes it as it mounts.
+  const focusNext = useRef(false);
+  const takeFocus = (node: HTMLElement | null) => {
+    if (node && focusNext.current) {
+      focusNext.current = false;
+      node.focus();
+    }
+  };
   const vote = card.kind === "vote";
-  const confirm = () =>
+  const confirm = (button: HTMLElement) =>
     startTransition(async () => {
-      const result = await widgetConfirmCard(projectSlug, auth, number, message).catch(() => ({ error: t("couldntSend") }));
+      focusNext.current = document.activeElement === button;
+      const result = await widgetConfirmCard(projectSlug, auth, number, message).catch((): { error: string; code?: string } => ({ error: t("couldntSend") }));
       setRefused("error" in result ? result : undefined);
-      if (!("error" in result)) {
-        // The card done, and the AI's line saying so.
+      if (!("error" in result) || result.code === "not_found") {
+        // The card done, and the AI's line saying so (or gone, as the card now says).
         await reload();
       }
     });
   if (card.done) {
     return (
-      <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
-        <CheckIcon aria-hidden className="size-4" />
-        {vote ? t("chatVotedCard") : t("chatPostedCard")}
+      <p ref={takeFocus} tabIndex={-1} className="mt-2 flex items-center gap-1.5 text-sm font-medium text-muted-foreground outline-none">
+        {!card.gone && <CheckIcon aria-hidden className="size-4" />}
+        {card.gone ? t("chatCardGone") : vote ? t("chatVotedCard") : t("chatPostedCard")}
       </p>
     );
   }
@@ -989,7 +999,13 @@ function AiCardFooter({
       <p role="alert" className="mt-2 text-sm text-muted-foreground">
         {t.rich(vote ? "chatSignInToVote" : "chatSignInToPost", {
           link: (chunks) => (
-            <a href={at("/sign-in")} target="_blank" rel="noreferrer" className="font-medium text-foreground underline underline-offset-4">
+            <a
+              ref={takeFocus}
+              href={at(card.path ? signInTo(card.path) : "/sign-in")}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-foreground underline underline-offset-4"
+            >
               {chunks}
             </a>
           ),
@@ -999,7 +1015,7 @@ function AiCardFooter({
   }
   return (
     <div className="mt-2 flex flex-col items-start gap-1">
-      <Button size="sm" disabled={pending} focusableWhenDisabled onClick={confirm}>
+      <Button variant="outline" size="sm" disabled={pending} focusableWhenDisabled onClick={(event) => confirm(event.currentTarget)}>
         {vote ? <ThumbsUpIcon data-icon="inline-start" /> : <SquarePenIcon data-icon="inline-start" />}
         {vote ? t("chatAddVote") : t("chatPostIt")}
       </Button>

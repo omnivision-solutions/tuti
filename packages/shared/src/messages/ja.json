@@ -771,7 +771,8 @@
     "chatVotedCard": "投票済み",
     "chatPostedCard": "投稿済み",
     "chatSignInToVote": "投票するには<link>ログイン</link>してください。",
-    "chatSignInToPost": "投稿するには<link>ログイン</link>してください。"
+    "chatSignInToPost": "投稿するには<link>ログイン</link>してください。",
+    "chatCardGone": "この投稿はもう利用できません。"
   },
   "editor": {
     "formatting": "書式",
