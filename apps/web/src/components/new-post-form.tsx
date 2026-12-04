@@ -113,6 +113,10 @@ export function NewPostForm({
   const [similar, setSimilar] = useState<SimilarPost[]>([]);
   const [shot, setShot] = useState<Shot | null>(null);
   const [editingShot, setEditingShot] = useState(false);
+  // The shot's upload, kept for a retry after a post that didn't go (one upload per screenshot, within the hourly limit).
+  const uploadedShot = useRef<{ shot: Shot; mediaId: string } | null>(null);
+  // Each preview's address goes once it's replaced or removed (kept while the form is, whatever it shows meanwhile).
+  useEffect(() => () => void (shot && URL.revokeObjectURL(shot.url)), [shot]);
   const widget = useTranslations("widget");
   const latestQuery = useRef(0);
   // The title last looked for (prefilled, or typed).
@@ -143,11 +147,15 @@ export function NewPostForm({
     let content = value("content") || undefined;
     if (shot) {
       const file = new File([shot.blob], `screenshot.${shot.blob.type.split("/")[1]}`, { type: shot.blob.type });
-      const uploaded = await uploadImage(client, projectSlug, file, widgetCall(widgetToken)).catch(() => ({ error: "", reason: "failed" as const }));
+      const uploaded =
+        uploadedShot.current?.shot === shot
+          ? uploadedShot.current
+          : await uploadImage(client, projectSlug, file, widgetCall(widgetToken)).catch(() => ({ error: "", reason: "failed" as const }));
       if ("error" in uploaded) {
         // The server's refusal (a limit) in its words; anything else, ours.
         return { error: uploaded.reason ? widget("couldntUpload") : uploaded.error };
       }
+      uploadedShot.current = { shot, mediaId: uploaded.mediaId };
       // At the end of the post: after its details, or the post's only content.
       const doc = content ? (JSON.parse(content) as { type: string; content?: unknown[] }) : { type: "doc", content: [] };
       doc.content = [...(doc.content ?? []), { type: "image", attrs: { mediaId: uploaded.mediaId, alt: widget("screenshot") } }];

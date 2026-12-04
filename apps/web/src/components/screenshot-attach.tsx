@@ -68,8 +68,12 @@ export function ScreenshotAttach({ shot, onShot, onEditing }: { shot: Shot | nul
     onEditing(!!next);
   };
 
-  // Each preview's address goes once it's replaced or removed.
-  useEffect(() => () => void (shot && URL.revokeObjectURL(shot.url)), [shot]);
+  // Gone with its editor open (the person signed out meanwhile): the post no longer waits.
+  const editing = useRef(onEditing);
+  useEffect(() => {
+    editing.current = onEditing;
+  });
+  useEffect(() => () => editing.current(false), []);
   useEffect(() => {
     const focus = focusAfter.current;
     focusAfter.current = null;
@@ -234,9 +238,11 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           {cancel}
         </Button>
+        {/* Secondary: Submit post is the tab's one primary. */}
         <Button
           type="button"
           size="sm"
+          variant="secondary"
           disabled={!!draft}
           onClick={() =>
             // WebP where the browser writes it, else JPEG (Safari's PNG of a photo can pass the upload's size cap).

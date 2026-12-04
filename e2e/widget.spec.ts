@@ -601,6 +601,13 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   await editor.getByRole("button", { name: "Add" }).click();
   await expect(widget.getByRole("img", { name: "Screenshot" })).toBeVisible();
   await expect(widget.getByRole("button", { name: "Remove Screenshot" })).toBeFocused();
+  // An upload that fails keeps the post and its screenshot, and says so.
+  await visitor.route(PANEL_CALLS, (route) => (callsTrpc(route.request(), "uploads.create") ? route.abort() : route.continue()));
+  await widget.getByRole("button", { name: "Submit post" }).click();
+  await expect(widget.getByText("Couldn't upload it")).toBeVisible();
+  await expect(widget.getByRole("img", { name: "Screenshot" })).toBeVisible();
+  await expect(widget.getByText("Feedback posted")).toHaveCount(0);
+  await visitor.unroute(PANEL_CALLS);
   await widget.getByRole("button", { name: "Submit post" }).click();
   await expect(widget.getByText("Feedback posted")).toBeVisible();
   await expect(widget.getByRole("img", { name: "Screenshot" })).toHaveCount(0);
