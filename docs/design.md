@@ -210,7 +210,7 @@ the list picks none to approve at once.
   is its subject (no way back: the list is beside it), with Close, More actions and the details toggle. With less room, the list or the
   conversation ("Inbox ›" before its subject; "‹ Inbox" on phones, its subject on a line of its own under the header).
   Opening the app sidebar can switch to this single-pane layout without changing the sidebar preference. A row reads in three
-  lines: who and their company on one (cut short, in full on hover) with,
+  lines: who and their companies (comma-separated) on one (cut short, in full on hover) with,
   at the right, the assignee's face (their name on hover, and in the row's name to the ear) and its age, short ("4m": how long they've waited, or since
   the latest message); the subject and the latest message's first line on separate lines, cut
   short, after a small "Needs reply" (the highlight colour) when it needs one (not in the Needs
@@ -259,8 +259,9 @@ the list picks none to approve at once.
   kept for the browser; without room for it (38rem beside a 480px conversation) its toggle opens the same controls and context in a sheet,
   leaving room for the conversation even with the app sidebar open. The toggle uses the same rem threshold
   and current root font size as the CSS, so the sheet stays reachable with larger text.
-  The sections, each with an icon, count and chevron and a line above it: Customer details (who they are, all their
-  properties, groups, posts and votes), Other conversations, Activity, Linked posts, Looks related and Conversation
+  The sections, each with an icon, count and chevron and a line above it: Customer details (who they are; their
+  companies under their address, comma-separated, each opening its page in Users; their properties, leaving out
+  `company` when it names one of those companies; groups, posts and votes), Other conversations, Activity, Linked posts, Looks related and Conversation
   attributes. Customer details and Activity start open (what happened to it is what the team looks for beside a
   conversation), and the posts once there are some; the rest start folded. Activity is a timeline, newest first, like
   Other conversations: All, Workflows and People as small pills (buttons, `aria-pressed`) above it; each row a dot by who

@@ -120,7 +120,12 @@ test("beside a conversation, the `company` property isn't listed again when the 
     renderToStaticMarkup(await Panel({ projectId: project.id, slug: project.slug, person: { userId, email: null, emailVerified: true }, besides: 1 }));
   const adaPanel = await panel(ada);
   expect(adaPanel).toContain("/users/companies/acme\"");
+  // Her only property is that company: no Properties beside the conversation, not even an empty one…
   expect(adaPanel).not.toContain("<dt");
+  expect(adaPanel).not.toContain(">Properties<");
+  // …while her own page in Users (no companies line there) keeps it in its card.
+  const adaPage = renderToStaticMarkup(await Panel({ projectId: project.id, slug: project.slug, person: { userId: ada, email: null, emailVerified: true }, page: true }));
+  expect(adaPage).toMatch(/<dt[^>]*>Company<\/dt><dd[^>]*> ?acme<\/dd>/);
   const beaPanel = await panel(bea);
   expect(beaPanel).toContain("/users/companies/Hooli");
   expect(beaPanel).toMatch(/<dt[^>]*>Company<\/dt><dd[^>]*>Initech<\/dd>/);
