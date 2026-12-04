@@ -12,6 +12,9 @@ export type FakeSlackInstall = {
   user: { id: string; admin?: boolean; owner?: boolean; orgAdmin?: boolean; orgOwner?: boolean };
 };
 
+/** Someone in a workspace, as users.info gives them (`email`: their profile's; `guest`: a single- or multi-channel guest; `external`: from a shared channel's other organisation; `bot`: an app's bot user; `refused`: the error Slack answers about them, as internal_error). */
+export type FakeSlackUser = { email?: string; name?: string; guest?: boolean; external?: boolean; bot?: boolean; refused?: string };
+
 export type SlackFake = {
   /** For SLACK_URL (Slack's authorize page and Web API both live under it), and the app's client and signing secret. */
   env: { SLACK_URL: string; SLACK_CLIENT_ID: string; SLACK_CLIENT_SECRET: string; SLACK_SIGNING_SECRET: string };
@@ -21,6 +24,11 @@ export type SlackFake = {
   // other processes: its next visit to the authorize page comes back to `redirect_uri` with a code for that install.
   /** Every Web API method called, in order, with its bot token (null for oauth.v2.access). */
   calls: { method: string; token: string | null; body: Record<string, string> }[];
+  /** People users.info knows, by their Slack user id (besides each install's installer). */
+  users: Map<string, FakeSlackUser>;
+  /** Where interactivity payloads' `response_url` points: what's posted there (an ephemeral reply) lands in `responses`. */
+  responseUrl: string;
+  responses: Record<string, unknown>[];
   /** Web API methods Slack answers with a 500 (an outage), until taken out. */
   failing: Set<string>;
   /** Web API methods Slack refuses, as it does: HTTP 200 with `ok: false` and this error (internal_error, missing_scope…), until taken out. */
@@ -41,7 +49,7 @@ export function signSlackRequest(secret: string, body: string, timestamp = Math.
 
 /**
  * A local stand-in for Slack: the OAuth authorize page (`/oauth/v2/authorize`, back to `redirect_uri` with a code and
- * the `state`), and the Web API's `oauth.v2.access`, `auth.revoke`, `auth.test` and `users.info` (`/api/<method>`), answering as Slack
+ * the `state`), and the Web API's `oauth.v2.access`, `auth.revoke`, `auth.test`, `users.info` and `views.open` (`/api/<method>`), answering as Slack
  * does: HTTP 200 with `ok: false` and an `error` when it refuses.
  */
 export async function startSlackFake(): Promise<SlackFake> {
@@ -57,6 +65,8 @@ export async function startSlackFake(): Promise<SlackFake> {
   const calls: SlackFake["calls"] = [];
   const failing = new Set<string>();
   const refusing = new Map<string, string>();
+  const users = new Map<string, FakeSlackUser>();
+  const responses: Record<string, unknown>[] = [];
   const holds = new Map<string, { arrived(): void; released: Promise<void> }>();
   const hold = (method: string) => {
     let arrived!: () => void;
@@ -76,6 +86,10 @@ export async function startSlackFake(): Promise<SlackFake> {
         const { forwardedFor, ...install } = JSON.parse(raw) as FakeSlackInstall & { forwardedFor: string };
         nextFor.set(forwardedFor, install);
         return send(200, {});
+      }
+      if (req.method === "POST" && url.pathname === "/_fake/response") {
+        responses.push(JSON.parse(raw) as Record<string, unknown>);
+        return send(200, { ok: true });
       }
       const forwardedFor = String(req.headers["x-forwarded-for"] ?? "");
       const next = nextFor.get(forwardedFor);
@@ -140,6 +154,23 @@ export async function startSlackFake(): Promise<SlackFake> {
         return send(200, { ok: true, team: install.team?.name, team_id: install.team?.id, enterprise_id: install.enterprise?.id, user_id: "UBOT", bot_id: "BFAKE" });
       }
       if (method === "users.info") {
+        const known = users.get(body.user ?? "");
+        if (known?.refused) {
+          return send(200, { ok: false, error: known.refused });
+        }
+        if (known) {
+          return send(200, {
+            ok: true,
+            user: {
+              id: body.user,
+              team_id: known.external ? "T-ELSEWHERE" : (install.team?.id ?? install.enterprise?.id),
+              real_name: known.name ?? "",
+              is_restricted: Boolean(known.guest),
+              is_bot: Boolean(known.bot),
+              profile: { real_name: known.name ?? "", ...(known.email && { email: known.email }) },
+            },
+          });
+        }
         const { user } = install;
         if (body.user !== user.id) {
           return send(200, { ok: false, error: "user_not_found" });
@@ -155,11 +186,14 @@ export async function startSlackFake(): Promise<SlackFake> {
           },
         });
       }
-      // views.open and chat.postMessage come with the message action and status updates (SL2, SL3).
+      if (method === "views.open") {
+        return send(200, { ok: true, view: { id: `V-${randomUUID()}` } });
+      }
+      // chat.postMessage comes with status updates (SL3).
       send(200, { ok: false, error: "unknown_method" });
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   env.SLACK_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { env, code, calls, failing, refusing, hold, close: () => new Promise((resolve) => server.close(() => resolve())) };
+  return { env, code, calls, users, responseUrl: `${env.SLACK_URL}/_fake/response`, responses, failing, refusing, hold, close: () => new Promise((resolve) => server.close(() => resolve())) };
 }

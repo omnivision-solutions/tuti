@@ -59,6 +59,11 @@ export type Context = {
   pageLanguage?: string;
   /** For `access: "public"` operations: the request came to the app's own host (not a portal's, nor a host Tuti doesn't serve). */
   onApp?: boolean;
+  /**
+   * Trusted server code only (Slack's "Send to Tuti"): the user a post is written as, by the actor, a teammate, on their
+   * behalf. Never from a request: the router doesn't set it.
+   */
+  writesAs?: string;
 };
 
 type Fields<I extends z.ZodType> = {

@@ -73,13 +73,16 @@ export const guestDetails = z
 /**
  * Who writes it: the signed-in person; for an API key, someone from the project's
  * app when `author` is given (created on first sight; see namedProjectUser), otherwise the key's creator. A guest (where
- * authorize let one in: `guest` says what they're doing, and what they typed) as their guest user (guests.ts: guestUser).
+ * authorize let one in: `guest` says what they're doing, and what they typed) as their guest user (guests.ts: guestUser). Trusted server code's `writesAs` (Slack's "Send to Tuti") before all that.
  */
 export async function authorId(
-  context: { actor: Actor; projectId: string },
+  context: { actor: Actor; projectId: string; writesAs?: string },
   input: z.infer<typeof author>,
   guest?: { kind: GuestActionKind; details?: z.infer<typeof guestDetails> },
 ) {
+  if (context.writesAs) {
+    return context.writesAs;
+  }
   if (context.actor.kind === "visitor" && guest && !input) {
     return guestUser(context, guest.kind, guest.details);
   }

@@ -521,6 +521,7 @@ model Project {
   apiKeys                  ApiKey[]
   githubInstallation       GithubInstallation?
   slackInstallation        SlackInstallation?
+  slackThreads             SlackThread[]
   postLinks                PostLink[]
   webhooks                 Webhook[]
   media                    Media[]                  @relation("projectMedia")
@@ -924,6 +925,27 @@ model SlackInstallation {
   @@map("slack_installation")
 }
 
+/// A post made from a Slack message by "Send to Tuti" (docs/plan.md, Level with UserJot, Slack, SL2): where the message
+/// is, so status changes are posted in its thread (SL3). One post per message.
+model SlackThread {
+  id        String   @id @default(cuid())
+  projectId String
+  postId    String   @unique
+  /// The workspace (or organisation, for an organisation-wide install) whose install it came through.
+  teamId    String
+  channelId String
+  /// The message's own ts, and the thread it's in (its own ts when it isn't a reply): where updates are posted.
+  messageTs String
+  threadTs  String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  post    Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, channelId, messageTs])
+  @@map("slack_thread")
+}
+
 /// A repository the team added to a project: its pull requests and releases link to and close that
 /// project's posts. One project per repository, so `tuti#12` in it always means one post.
 model GithubRepository {
@@ -1275,6 +1297,7 @@ model Post {
 
   links             PostLink[]
   codeChangeActions CodeChangeAction[]
+  slackThread       SlackThread?
   taggings          PostTagging[]
 
   @@unique([projectId, number])

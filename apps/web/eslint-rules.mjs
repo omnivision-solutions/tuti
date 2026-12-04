@@ -82,11 +82,11 @@ const EXEMPT = [
   // Routes that stay routes (T10): the GitHub connect flow keeps its guards against other sites (the same-site check,
   // the signed state and cookies, server/github-connect.ts); who may connect is the router's.
   { files: /^src\/app\/api\/github\/(install|setup|use|callback)\/route\.ts$/, imports: /^server\/github-connect\.ts$/ },
-  // Left as they are: the job endpoints, the public widget feed, signed email links, webhooks, health, widget.js, media,
+  // Left as they are: the job endpoints, the public widget feed, signed email links, webhooks (Slack's interactivity too), health, widget.js, media,
   // plans, the licence refresh, AppSumo's redirect, the sign-in card.
   {
     files:
-      /^src\/app\/(api\/(autopilot\/due|inbox\/due|widget\/latest|stripe\/webhook|github\/webhook|appsumo\/webhook|appsumo\/redirect|email\/events|inbound\/email|health|widget\.js|media|plans|license\/refresh)\/|portal\/\[project\]\/\(site\)\/(changelog\/subscription\/(confirm|emails-on|unsubscribe)|unsubscribe\/confirm)\/|app\/\(account-pages\)\/(auth\/card\.png|admin\/email\/resume\/confirm)\/)/,
+      /^src\/app\/(api\/(autopilot\/due|inbox\/due|widget\/latest|stripe\/webhook|github\/webhook|slack\/interactivity|appsumo\/webhook|appsumo\/redirect|email\/events|inbound\/email|health|widget\.js|media|plans|license\/refresh)\/|portal\/\[project\]\/\(site\)\/(changelog\/subscription\/(confirm|emails-on|unsubscribe)|unsubscribe\/confirm)\/|app\/\(account-pages\)\/(auth\/card\.png|admin\/email\/resume\/confirm)\/)/,
     imports: /./,
   },
   // Left as they are too ("Routes that stay routes": email links with their own signed token), the pages those links

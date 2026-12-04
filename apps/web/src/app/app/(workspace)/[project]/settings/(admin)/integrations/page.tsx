@@ -131,8 +131,8 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
             <HashIcon aria-hidden className="size-6 shrink-0" />
             <div className="flex min-w-0 flex-1 flex-col">
               <h2 className="font-medium wrap-anywhere">{slack.workspace ? `Slack · ${slack.workspace}` : "Slack"}</h2>
-              {/* Connected says only that until messages become posts (SL2); moved by a Slack admin, said here until Slack is added again. */}
-              <p className="text-sm text-muted-foreground">{slack.workspace ? "Connected" : slack.disconnected ? "Slack was disconnected: a Slack admin added it to another project" : "Turn messages into posts"}</p>
+              {/* Moved by a Slack admin: said here until Slack is added again. */}
+              <p className="text-sm text-muted-foreground">{slack.disconnected ? "Slack was disconnected: a Slack admin added it to another project" : "Turn messages into posts"}</p>
             </div>
             <SlackAction projectSlug={slug} workspace={slack.workspace} />
           </div>

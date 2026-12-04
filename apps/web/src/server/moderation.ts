@@ -22,12 +22,13 @@ import { judgeWriting, SPAM_HOLD_MS } from "./spam-models";
 export type Hold = "publish" | "hold" | "ask";
 
 export async function holdsNew(
-  context: { actor: Actor; projectId: string },
+  context: { actor: Actor; projectId: string; writesAs?: string },
   userId: string,
   writing: { kind: "post" | "comment"; subject: string; text: string },
 ): Promise<Hold> {
   const { actor, projectId } = context;
-  if (actor.kind === "apiKey") {
+  // A key, or a teammate writing on someone's behalf (Slack's "Send to Tuti"): the team's own choice.
+  if (actor.kind === "apiKey" || context.writesAs) {
     return "publish";
   }
   const [project, member, user] = await Promise.all([
