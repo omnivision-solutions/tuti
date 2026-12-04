@@ -12,12 +12,13 @@ import { expect, test } from "vitest";
 
 const app = fileURLToPath(new URL(".", import.meta.url));
 
-/** Not a person, or answering one by its own signature or secret: Better Auth, the webhooks, the job endpoints, health, the widget's script, media's signed links. */
+/** Not a person, or answering one by its own signature or secret: Better Auth, the webhooks and Slack's interactivity, the job endpoints, health, the widget's script, media's signed links. */
 const NOT_A_PERSON = [
   "api/auth/[...all]",
   "api/stripe/webhook",
   "api/github/webhook",
   "api/appsumo/webhook",
+  "api/slack/interactivity",
   "api/email/events",
   "api/inbound/email",
   "api/autopilot/due",

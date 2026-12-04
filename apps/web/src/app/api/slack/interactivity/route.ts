@@ -1,0 +1,243 @@
+import { Prisma, prisma } from "@tuti/db";
+import { log } from "@tuti/shared";
+
+import { openSlackToken, type SlackConfig, slackApi, slackConfig, verifySlackRequest } from "@/lib/slack";
+import { createPostAlong, MAX_POST_TITLE } from "@/server/operations/create";
+import { OperationError } from "@/server/operations/define";
+import { upsertProjectUser } from "@/server/project-users";
+
+/**
+ * The Slack app's interactivity Request URL (docs/plan.md, Level with UserJot, Slack, SL2): the message shortcut "Send to
+ * Tuti" opens a form (title, board, details), and its submission makes the post, as the message's author, linked to the
+ * message (SlackThread). Every request is checked against the signing secret and its time, and acts only in the project
+ * of the install of the workspace that sent it; only someone on that project's team (by the email Slack gives) may.
+ */
+
+const CALLBACK = "send_to_tuti";
+const REFUSED = "Only the team on Tuti can send messages to it.";
+
+type SlackUser = {
+  id: string;
+  real_name?: string;
+  deleted?: boolean;
+  is_bot?: boolean;
+  is_restricted?: boolean;
+  is_ultra_restricted?: boolean;
+  is_stranger?: boolean;
+  profile?: { email?: string; real_name?: string };
+};
+type Values = Record<string, Record<string, { value?: string | null; selected_option?: { value: string } | null }>>;
+type Payload = {
+  type: string;
+  callback_id?: string;
+  trigger_id?: string;
+  response_url?: string;
+  team?: { id: string } | null;
+  enterprise?: { id: string } | null;
+  user: { id: string };
+  channel?: { id: string };
+  message?: { ts: string; thread_ts?: string; user?: string; text?: string };
+  view?: { callback_id: string; private_metadata: string; state: { values: Values } };
+};
+/** What the form carries from the message to its submission (Slack keeps it, so nobody can change it on the way). */
+type Origin = { channel: string; ts: string; thread: string; author: string | null };
+
+export async function POST(request: Request) {
+  const slack = slackConfig();
+  if (!slack) {
+    return new Response(null, { status: 404 });
+  }
+  const raw = await request.text();
+  if (!verifySlackRequest(slack.signingSecret, request.headers, raw)) {
+    return Response.json({ error: "Bad signature" }, { status: 401 });
+  }
+  let payload: Payload;
+  try {
+    payload = JSON.parse(new URLSearchParams(raw).get("payload") ?? "") as Payload;
+  } catch {
+    return Response.json({ error: "No payload" }, { status: 400 });
+  }
+  const installation = await installationOf(payload);
+  // Not this server's (removed, or moved to another project's install): Slack says it failed.
+  if (!installation) {
+    return new Response(null, { status: 404 });
+  }
+  const install = { ...installation, token: openSlackToken(installation.botToken) };
+  if (payload.type === "message_action" && payload.callback_id === CALLBACK) {
+    return openForm(slack, install, payload);
+  }
+  if (payload.type === "view_submission" && payload.view?.callback_id === CALLBACK) {
+    return submit(slack, install, payload);
+  }
+  return new Response(null, { status: 200 });
+}
+
+type Install = { projectId: string; teamId: string; token: string };
+
+/**
+ * The install a request belongs to: its workspace's (`team_id`), else its organisation's (`enterprise_id`) for an
+ * organisation-wide install. A workspace's own install wins over an organisation-wide one covering it on another project:
+ * the workspace's admins chose it for themselves.
+ */
+async function installationOf(payload: Payload) {
+  const ids = [payload.team?.id, payload.enterprise?.id].filter((id): id is string => Boolean(id));
+  const rows = await prisma.slackInstallation.findMany({ where: { teamId: { in: ids }, botToken: { not: null } }, select: { projectId: true, teamId: true, botToken: true } });
+  const row = rows.find((r) => r.teamId === payload.team?.id) ?? rows[0];
+  return row ? { projectId: row.projectId, teamId: row.teamId!, botToken: row.botToken! } : null;
+}
+
+const userInfo = async (slack: SlackConfig, install: Install, user: string) => {
+  const { ok, user: found } = await slackApi<{ user?: SlackUser }>(slack, "users.info", { user }, install.token);
+  return ok ? (found ?? null) : null;
+};
+
+/** The project's team member whose address it is: verified, or the one the project's invite was sent to (as imports match admins). */
+async function memberByEmail(projectId: string, email: string) {
+  const [member] = await prisma.$queryRaw<{ userId: string }[]>`
+    SELECT m."userId" FROM team_member m JOIN "user" u ON u.id = m."userId"
+    WHERE m."projectId" = ${projectId} AND lower(u.email) = ${email}
+      AND (u."emailVerified" OR EXISTS (SELECT 1 FROM invitation i WHERE i."projectId" = m."projectId" AND i."acceptedById" = u.id AND i.email = ${email}))
+    LIMIT 1`;
+  return member?.userId ?? null;
+}
+
+/** The team member the Slack user running the action is (by the email Slack gives), or null: a guest, someone from a shared channel's other organisation, or nobody on the team. */
+async function teammate(slack: SlackConfig, install: Install, slackUserId: string) {
+  const user = await userInfo(slack, install, slackUserId);
+  const email = user?.profile?.email?.trim().toLowerCase();
+  if (!user || !email || user.deleted || user.is_bot || user.is_restricted || user.is_ultra_restricted || user.is_stranger) {
+    return null;
+  }
+  return memberByEmail(install.projectId, email);
+}
+
+/**
+ * Who the message's author is here: the team member, or the project's user, with their Slack email; else a person of the
+ * project's for their Slack account (as imports make), with their name and email. A message without one (a bot's) is
+ * the teammate's.
+ */
+async function authorOf(slack: SlackConfig, install: Install, slackUserId: string | null, teammateId: string) {
+  if (!slackUserId) {
+    return teammateId;
+  }
+  const user = await userInfo(slack, install, slackUserId);
+  if (!user) {
+    throw new Error("Slack didn't answer users.info for a message's author");
+  }
+  const email = user.profile?.email?.trim().toLowerCase() || null;
+  if (email) {
+    const member = await memberByEmail(install.projectId, email);
+    if (member) {
+      return member;
+    }
+    // Never one an import made of a lead: their address is unproven.
+    const [known] = await prisma.$queryRaw<{ userId: string }[]>`
+      SELECT "userId" FROM sso_identity s WHERE "projectId" = ${install.projectId} AND email = ${email}
+        AND NOT EXISTS (SELECT 1 FROM imported_record r WHERE r."projectId" = s."projectId" AND r.kind = 'lead' AND r."localId" = s."userId")
+      ORDER BY "createdAt" ASC LIMIT 1`;
+    if (known) {
+      return known.userId;
+    }
+  }
+  const name = (user.real_name || user.profile?.real_name || "").trim().slice(0, 100) || undefined;
+  return upsertProjectUser(install.projectId, `slack:${slackUserId}`, { name, ...(email && { email }) });
+}
+
+/** Tells the person who ran the action, and only them, in Slack. */
+async function replyPrivately(payload: Payload, text: string) {
+  if (!payload.response_url) {
+    return;
+  }
+  await fetch(payload.response_url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ response_type: "ephemeral", text }),
+    signal: AbortSignal.timeout(10_000),
+  }).catch((error: unknown) => log.warn("Replying in Slack failed", { error: String(error) }));
+}
+
+const plain = (text: string) => ({ type: "plain_text", text });
+
+/** "Send to Tuti" on a message: the form, for a teammate; anyone else is told they can't. */
+async function openForm(slack: SlackConfig, install: Install, payload: Payload) {
+  const { message, channel, trigger_id: trigger } = payload;
+  if (!message || !channel || !trigger) {
+    return new Response(null, { status: 200 });
+  }
+  if (!(await teammate(slack, install, payload.user.id))) {
+    await replyPrivately(payload, REFUSED);
+    return new Response(null, { status: 200 });
+  }
+  const boards = await prisma.board.findMany({ where: { projectId: install.projectId }, orderBy: { createdAt: "asc" }, select: { slug: true, name: true }, take: 100 });
+  const options = boards.map((board) => ({ text: plain(board.name.slice(0, 75)), value: board.slug }));
+  const text = message.text ?? "";
+  const title = text.split("\n").find((line) => line.trim())?.trim().slice(0, MAX_POST_TITLE);
+  const origin: Origin = { channel: channel.id, ts: message.ts, thread: message.thread_ts ?? message.ts, author: message.user ?? null };
+  const view = {
+    type: "modal",
+    callback_id: CALLBACK,
+    private_metadata: JSON.stringify(origin),
+    title: plain("Send to Tuti"),
+    submit: plain("Post"),
+    close: plain("Cancel"),
+    blocks: [
+      { type: "input", block_id: "title", label: plain("Title"), element: { type: "plain_text_input", action_id: "title", max_length: MAX_POST_TITLE, ...(title && { initial_value: title }) } },
+      { type: "input", block_id: "board", label: plain("Board"), element: { type: "static_select", action_id: "board", options, ...(options[0] && { initial_option: options[0] }) } },
+      {
+        type: "input",
+        block_id: "details",
+        optional: true,
+        label: plain("Details"),
+        element: { type: "plain_text_input", action_id: "details", multiline: true, ...(text && { initial_value: text.slice(0, 3000) }) },
+      },
+    ],
+  };
+  const opened = await slackApi(slack, "views.open", { trigger_id: trigger, view: JSON.stringify(view) }, install.token).catch((error: unknown) => ({ ok: false, error: String(error) }));
+  if (!opened.ok) {
+    log.warn("Slack didn't open the Send to Tuti form", { error: opened.error });
+  }
+  return new Response(null, { status: 200 });
+}
+
+const fieldErrors = (errors: Record<string, string>) => Response.json({ response_action: "errors", errors });
+
+/** The form's submission: the post on the picked board, as the message's author, once per message. */
+async function submit(slack: SlackConfig, install: Install, payload: Payload) {
+  const { state, private_metadata: metadata } = payload.view!;
+  const { values } = state;
+  const origin = JSON.parse(metadata) as Origin;
+  const title = values.title?.title?.value?.trim() ?? "";
+  const board = values.board?.board?.selected_option?.value ?? "";
+  const details = values.details?.details?.value ?? "";
+  if (title.length < 3) {
+    return fieldErrors({ title: "Title is too short" });
+  }
+  const userId = await teammate(slack, install, payload.user.id);
+  if (!userId) {
+    return fieldErrors({ title: REFUSED });
+  }
+  const writesAs = await authorOf(slack, install, origin.author, userId);
+  const { projectId } = install;
+  let url: string;
+  try {
+    ({ url } = await createPostAlong({ actor: { kind: "user", userId }, projectId, writesAs }, { board, title, body: details }, async (tx, postId) => {
+      await tx.slackThread.create({ data: { projectId, postId, teamId: install.teamId, channelId: origin.channel, messageTs: origin.ts, threadTs: origin.thread } });
+    }));
+  } catch (error) {
+    // Made already (Slack sent it again, or it was submitted twice): the form closes, and nothing more is made.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return new Response(null, { status: 200 });
+    }
+    if (error instanceof OperationError) {
+      return fieldErrors(error.status === 404 ? { board: error.message } : { details: error.message });
+    }
+    throw error;
+  }
+  return Response.json({
+    response_action: "update",
+    view: { type: "modal", title: plain("Send to Tuti"), close: plain("Done"), blocks: [{ type: "section", text: { type: "mrkdwn", text: `Posted: <${url}|${escape(title)}>` } }] },
+  });
+}
+
+/** Text in Slack's mrkdwn, as Slack escapes it. */
+const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");

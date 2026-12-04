@@ -98,6 +98,8 @@ describe("Add to Slack", () => {
     expect(row.botToken).not.toContain("xoxb");
     expect(openSlackToken(row.botToken!)).toMatch(/^xoxb-fake-/);
     expect(await status(project.id, owner)).toEqual({ workspace: "Acme", disconnected: false });
+    // The card's line: what Slack does here, now that it's added.
+    expect((await integrationsPage(project.slug)).texts).toEqual(expect.arrayContaining(["Slack · Acme", "Turn messages into posts"]));
   });
 
   test("a state another admin started, or none of ours, connects nothing", async () => {

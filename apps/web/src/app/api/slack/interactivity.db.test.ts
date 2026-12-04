@@ -1,0 +1,167 @@
+import { randomUUID } from "node:crypto";
+
+import { prisma } from "@tuti/db";
+import { type FakeSlackInstall, type SlackFake, signSlackRequest, startSlackFake } from "@tuti/testkit";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { sealSlackToken } from "@/lib/slack";
+import { createProject, signUp, type TestUser } from "@/test/helpers";
+
+import { POST as interactivity } from "./interactivity/route";
+
+let slack: SlackFake;
+let owner: TestUser;
+let project: Awaited<ReturnType<typeof createProject>>;
+let team: string;
+
+beforeAll(async () => {
+  slack = await startSlackFake();
+});
+afterAll(() => slack.close());
+beforeEach(async () => {
+  for (const [name, value] of Object.entries(slack.env)) {
+    vi.stubEnv(name, value);
+  }
+  slack.calls.length = 0;
+  slack.responses.length = 0;
+  slack.users.clear();
+  owner = await signUp("Olive Owner");
+  project = await createProject(owner);
+  team = `T-${randomUUID()}`;
+  await install(project.id, { team: { id: team, name: "Acme" }, user: { id: "U-INSTALLER" } });
+  slack.users.set("U-OLIVE", { email: owner.email.toUpperCase(), name: "Olive Owner" });
+});
+afterEach(() => vi.unstubAllEnvs());
+
+/** Slack added to `projectId` (its bot token one the fake knows), as Add to Slack leaves it. */
+async function install(projectId: string, who: FakeSlackInstall) {
+  const exchange = await fetch(`${slack.env.SLACK_URL}/api/oauth.v2.access`, {
+    method: "POST",
+    body: new URLSearchParams({ client_id: slack.env.SLACK_CLIENT_ID, client_secret: slack.env.SLACK_CLIENT_SECRET, code: slack.code(who) }),
+  });
+  const { access_token: token } = (await exchange.json()) as { access_token: string };
+  const id = (who.team ?? who.enterprise)!.id;
+  await prisma.slackInstallation.create({ data: { projectId, teamId: id, teamName: "Acme", enterpriseInstall: !who.team, botToken: sealSlackToken(token) } });
+}
+
+/** What Slack sends the Request URL: the payload, form-encoded, signed (`timestamp`: when, in seconds). */
+async function send(payload: object, { secret = slack.env.SLACK_SIGNING_SECRET, timestamp }: { secret?: string; timestamp?: number } = {}) {
+  const body = new URLSearchParams({ payload: JSON.stringify(payload) }).toString();
+  const headers = { "content-type": "application/x-www-form-urlencoded", ...signSlackRequest(secret, body, timestamp) };
+  return interactivity(new Request("http://tuti.localhost:3100/api/slack/interactivity", { method: "POST", body, headers }));
+}
+
+const MESSAGE = { ts: "1733300000.000100", user: "U-CUSTOMER", text: "Dark mode please\nThe dashboard is too bright at night." };
+
+/** "Send to Tuti" on MESSAGE, run by `user` from workspace `from` (an organisation's id too, for an org-wide install). */
+const shortcut = (user = "U-OLIVE", from: { team?: string; enterprise?: string } = { team }) => ({
+  type: "message_action",
+  callback_id: "send_to_tuti",
+  trigger_id: `trigger-${randomUUID()}`,
+  response_url: slack.responseUrl,
+  team: from.team ? { id: from.team } : null,
+  enterprise: from.enterprise ? { id: from.enterprise } : null,
+  user: { id: user },
+  channel: { id: "C-FEEDBACK" },
+  message: MESSAGE,
+});
+
+const viewsOpened = () => slack.calls.filter((c) => c.method === "views.open");
+
+/** The form views.open was last given. */
+const lastForm = () => JSON.parse(viewsOpened().at(-1)!.body.view!) as { private_metadata: string; blocks: { block_id: string; element: Record<string, unknown> }[] };
+
+/** The form's submission, with what it was opened with (`metadata`) and what was picked. */
+const submission = (metadata: string, fields: { title: string; board: string; details?: string }, user = "U-OLIVE") => ({
+  type: "view_submission",
+  team: { id: team },
+  user: { id: user },
+  view: {
+    callback_id: "send_to_tuti",
+    private_metadata: metadata,
+    state: {
+      values: {
+        title: { title: { value: fields.title } },
+        board: { board: { selected_option: { value: fields.board } } },
+        details: { details: { value: fields.details ?? null } },
+      },
+    },
+  },
+});
+
+describe("Send to Tuti", () => {
+  test("a message becomes a post on the picked board, as its author, linked to the message, once", async () => {
+    await prisma.board.create({ data: { projectId: project.id, slug: "bugs", name: "Bugs" } });
+    slack.users.set("U-CUSTOMER", { email: "e2e-casey@example.com", name: "Casey Customer" });
+    expect((await send(shortcut())).status).toBe(200);
+    const form = lastForm();
+    expect(form.blocks.find((b) => b.block_id === "title")!.element.initial_value).toBe("Dark mode please");
+    expect(form.blocks.find((b) => b.block_id === "details")!.element.initial_value).toBe(MESSAGE.text);
+
+    const submit = () => send(submission(form.private_metadata, { title: "Dark mode", board: "bugs", details: "Too bright at night" }));
+    const answer = (await (await submit()).json()) as { response_action: string };
+    expect(answer.response_action).toBe("update");
+    // Sent again (Slack retrying, or submitted twice): nothing more is made.
+    expect((await submit()).status).toBe(200);
+
+    const posts = await prisma.post.findMany({ where: { projectId: project.id }, include: { board: true, author: true, slackThread: true } });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ title: "Dark mode", body: "Too bright at night", heldAt: null, board: { slug: "bugs" }, author: { name: "Casey Customer" } });
+    expect(posts[0]!.slackThread).toMatchObject({ teamId: team, channelId: "C-FEEDBACK", messageTs: MESSAGE.ts, threadTs: MESSAGE.ts });
+    expect(await prisma.ssoIdentity.findFirst({ where: { projectId: project.id, userId: posts[0]!.authorId } })).toMatchObject({ externalId: "slack:U-CUSTOMER", email: "e2e-casey@example.com" });
+  });
+
+  test("a message's author already known by their Slack email (a teammate, or the project's user) is them", async () => {
+    slack.users.set("U-CUSTOMER", { email: owner.email, name: "Someone" });
+    await send(shortcut());
+    await send(submission(lastForm().private_metadata, { title: "Dark mode", board: "feature-requests" }));
+    expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id }, select: { authorId: true } })).toEqual({ authorId: owner.id });
+  });
+
+  test("a Slack user not on the team, or a guest with a teammate's address, is told they can't, and no form opens", async () => {
+    slack.users.set("U-STRANGER", { email: "e2e-stranger@example.com" });
+    slack.users.set("U-GUEST", { email: owner.email, guest: true });
+    slack.users.set("U-EXTERNAL", { email: owner.email, external: true });
+    for (const user of ["U-STRANGER", "U-GUEST", "U-EXTERNAL"]) {
+      const before = slack.responses.length;
+      expect((await send(shortcut(user))).status).toBe(200);
+      expect(slack.responses.slice(before)).toEqual([{ response_type: "ephemeral", text: "Only the team on Tuti can send messages to it." }]);
+    }
+    expect(viewsOpened()).toHaveLength(0);
+    // Nor does a submission from them make anything.
+    await send(shortcut());
+    const answer = await (await send(submission(lastForm().private_metadata, { title: "Dark mode", board: "feature-requests" }, "U-STRANGER"))).json();
+    expect(answer).toMatchObject({ response_action: "errors" });
+    expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
+  });
+
+  test("a request with a bad signature or an old time is refused", async () => {
+    expect((await send(shortcut(), { secret: "another-secret" })).status).toBe(401);
+    expect((await send(shortcut(), { timestamp: Math.floor(Date.now() / 1000) - 6 * 60 })).status).toBe(401);
+    expect(viewsOpened()).toHaveLength(0);
+  });
+
+  test("a request from another workspace acts only there: none without an install, and its own project's team otherwise", async () => {
+    expect((await send(shortcut("U-OLIVE", { team: `T-${randomUUID()}` }))).status).toBe(404);
+    // Another project's workspace: Olive isn't on that project's team.
+    const other = await createProject(await signUp("Oscar Other"));
+    const elsewhere = `T-${randomUUID()}`;
+    await install(other.id, { team: { id: elsewhere, name: "Elsewhere" }, user: { id: "U-INSTALLER" } });
+    await send(shortcut("U-OLIVE", { team: elsewhere }));
+    expect(slack.responses.at(-1)).toMatchObject({ text: "Only the team on Tuti can send messages to it." });
+    expect(viewsOpened()).toHaveLength(0);
+  });
+
+  test("a workspace's own install wins over an organisation-wide one covering it on another project", async () => {
+    const organisation = `E-${randomUUID()}`;
+    const other = await createProject(await signUp("Oscar Other"));
+    await install(other.id, { team: null, enterprise: { id: organisation, name: "Acme Org" }, user: { id: "U-INSTALLER" } });
+    // Olive is on this project's team (the workspace's install), not the organisation's project.
+    await send(shortcut("U-OLIVE", { team, enterprise: organisation }));
+    expect(viewsOpened()).toHaveLength(1);
+    // A workspace with no install of its own: the organisation's.
+    await send(shortcut("U-OLIVE", { team: `T-${randomUUID()}`, enterprise: organisation }));
+    expect(viewsOpened()).toHaveLength(1);
+    expect(slack.responses.at(-1)).toMatchObject({ text: "Only the team on Tuti can send messages to it." });
+  });
+});
