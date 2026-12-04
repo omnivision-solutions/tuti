@@ -765,7 +765,13 @@
     "chatPosted": "C’est fait : « {title} » est dans {board}.",
     "chatPostHeld": "C’est fait : « {title} » apparaîtra dans {board} dès que l’équipe l’aura approuvé.",
     "chatVotedQuietly": "C’est fait : votre vote est pris en compte.",
-    "chatPostedQuietly": "C’est fait : l’équipe a bien reçu votre demande."
+    "chatPostedQuietly": "C’est fait : l’équipe a bien reçu votre demande.",
+    "chatAddVote": "Ajouter mon vote",
+    "chatPostIt": "Le publier",
+    "chatVotedCard": "Voté",
+    "chatPostedCard": "Publié",
+    "chatSignInToVote": "<link>Connectez-vous</link> pour ajouter votre vote.",
+    "chatSignInToPost": "<link>Connectez-vous</link> pour le publier."
   },
   "editor": {
     "formatting": "Mise en forme",

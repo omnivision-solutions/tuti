@@ -765,7 +765,13 @@
     "chatPosted": "Klaar: ‘{title}’ staat in {board}.",
     "chatPostHeld": "Klaar: ‘{title}’ komt in {board} zodra het team het goedkeurt.",
     "chatVotedQuietly": "Klaar: je stem is geteld.",
-    "chatPostedQuietly": "Klaar: het team heeft je verzoek."
+    "chatPostedQuietly": "Klaar: het team heeft je verzoek.",
+    "chatAddVote": "Mijn stem toevoegen",
+    "chatPostIt": "Plaatsen",
+    "chatVotedCard": "Gestemd",
+    "chatPostedCard": "Geplaatst",
+    "chatSignInToVote": "<link>Log in</link> om je stem toe te voegen.",
+    "chatSignInToPost": "<link>Log in</link> om het te plaatsen."
   },
   "editor": {
     "formatting": "Opmaak",

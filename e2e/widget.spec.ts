@@ -1613,7 +1613,7 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
   await expect(widget.getByText("Ask anything: you'll get an answer right away, and a person if you need one.")).toBeVisible();
-  await nextDecision({ person: 0.05, reply: 0.9 }, question);
+  await nextDecision({ person: 0.05, reply: 0.9, feature: 0.05 }, question);
   // The answer held till "Answering…" is seen, so the turn can't finish first.
   const writing = `writing-${slug}`;
   await heldModelReply(JSON.stringify({ answer: "Owners and admins send invites from the Team page.", sources: ["s1"] }), question, writing);
@@ -1640,7 +1640,7 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await checkpoint(visitor, "widget-messages-ai-answer");
 
   // A follow-up in the reply box: answered in the thread too, Ask a person under it.
-  await nextDecision({ person: 0.05, reply: 0.9 }, followUp);
+  await nextDecision({ person: 0.05, reply: 0.9, feature: 0.05 }, followUp);
   await nextModelReply(JSON.stringify({ answer: "Yes: pick Admin when you invite them.", sources: ["s1"] }), followUp);
   await widget.getByRole("textbox", { name: "Reply" }).fill(followUp);
   await widget.getByRole("button", { name: "Send" }).click();
@@ -1700,6 +1700,73 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await expect(thread).toContainText("Can I pay by invoice?");
   await expect(widget.getByText(/^We'll reply here/)).toBeVisible();
   await expect(widget.getByText("Answering…")).toHaveCount(0);
+});
+
+test("a feature request in the widget's Messages gets the AI's vote card: someone the page signs in adds their vote; a visitor is asked to sign in", async ({ browser }, testInfo) => {
+  // The AI's turn waits a few seconds for more messages, once per person.
+  test.setTimeout(120_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/support", { inbox: true }, "PATCH");
+  // The post their requests match, by meaning (the decision model then calls it the same).
+  const visitorAsks = `Could you add a dark theme? ${slug}`;
+  const samAsks = `Please add dark mode, my eyes hurt at night ${slug}`;
+  const title = `Dark mode ${slug}`;
+  await similar(visitorAsks, title, 0.9);
+  await similar(samAsks, title, 0.9);
+  await api("/posts", { board: "feature-requests", title });
+  const asks = async (request: string) => {
+    await nextDecision({ person: 0.05, reply: 0.9, feature: 0.9 }, request);
+    await nextDecision({ duplicate_0: { duplicate: 0.9, related: 0.05, different: 0.05 } }, request);
+  };
+  const offer = `Someone's asked for this already: “${title}” on Feature requests. Add your vote?`;
+  const open = async (page: Page) => {
+    await page.goto(sitePage("customer.localhost", slug));
+    await page.getByRole("button", { name: "Feedback" }).click();
+    const widget = page.frameLocator('iframe[title="Feedback"]');
+    await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
+    return widget;
+  };
+
+  // A visitor the page doesn't sign in: the card, and pressing it asks them to sign in (guests are off).
+  const visitor = await (await browser.newContext()).newPage();
+  const asVisitor = await open(visitor);
+  await asks(visitorAsks);
+  await asVisitor.getByRole("textbox", { name: "Your email" }).fill(`e2e-visitor-${slug}@example.com`);
+  await asVisitor.getByRole("textbox", { name: "Message" }).fill(visitorAsks);
+  await asVisitor.getByRole("button", { name: "Send" }).click();
+  const visitorCard = asVisitor.getByRole("list", { name: "Messages" }).getByRole("listitem").filter({ hasText: offer });
+  await expect(visitorCard).toContainText("AI ·", { timeout: 30_000 });
+  await visitorCard.getByRole("button", { name: "Add my vote" }).click();
+  await expect(visitorCard.getByRole("alert")).toHaveText("Sign in to add your vote.");
+  await expect(visitorCard.getByRole("link", { name: "Sign in" })).toHaveAttribute("target", "_blank");
+  await expect(visitorCard.getByRole("button", { name: "Add my vote" })).toHaveCount(0);
+  await checkpoint(visitor, "widget-vote-card-sign-in");
+
+  // Someone the customer's page signs in, on a phone: their card, then their vote, and the AI says so.
+  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.getByRole("switch", { name: "Single sign-on" }).click();
+  ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
+  const sam = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const asSam = await open(sam);
+  await asks(samAsks);
+  await asSam.getByRole("button", { name: "New message" }).click();
+  await asSam.getByRole("textbox", { name: "Message" }).fill(samAsks);
+  await asSam.getByRole("button", { name: "Send" }).click();
+  const thread = asSam.getByRole("list", { name: "Messages" });
+  const card = thread.getByRole("listitem").filter({ hasText: offer });
+  await expect(card).toContainText("AI ·", { timeout: 30_000 });
+  const addVote = card.getByRole("button", { name: "Add my vote" });
+  await expect(addVote).toBeInViewport();
+  await checkpoint(sam, "widget-vote-card-phone");
+  await addVote.click();
+  await expect(card.getByText("Voted", { exact: true })).toBeVisible();
+  await expect(addVote).toHaveCount(0);
+  await expect(thread.getByRole("listitem").last()).toContainText(`Done: your vote is on “${title}”.`);
+  await checkpoint(sam, "widget-vote-card-voted-phone");
 });
 
 test("someone signed in on the portal opens What's new in its widget: what's new to them stays marked while their visit is recorded", async ({ browser }, testInfo) => {

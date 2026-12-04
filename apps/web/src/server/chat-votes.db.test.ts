@@ -57,8 +57,8 @@ const along = (similarity: number) => [similarity, Math.sqrt(1 - similarity ** 2
 async function setup() {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
-  // On (off by default until the widget shows the card, AV2).
-  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true, chatVotes: true } });
+  // Votes from chat on, as by default.
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
   const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
   // A published article near the request, so the AI answers here (a message that isn't a feature request gets its answer).
   const text = "Settings → Appearance has the light theme.";

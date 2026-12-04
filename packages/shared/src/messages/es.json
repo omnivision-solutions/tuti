@@ -765,7 +765,13 @@
     "chatPosted": "Hecho: «{title}» está en {board}.",
     "chatPostHeld": "Hecho: «{title}» aparecerá en {board} cuando el equipo lo apruebe.",
     "chatVotedQuietly": "Hecho: tu voto está registrado.",
-    "chatPostedQuietly": "Hecho: el equipo tiene tu petición."
+    "chatPostedQuietly": "Hecho: el equipo tiene tu petición.",
+    "chatAddVote": "Añadir mi voto",
+    "chatPostIt": "Publicarlo",
+    "chatVotedCard": "Votado",
+    "chatPostedCard": "Publicado",
+    "chatSignInToVote": "<link>Inicia sesión</link> para añadir tu voto.",
+    "chatSignInToPost": "<link>Inicia sesión</link> para publicarlo."
   },
   "editor": {
     "formatting": "Formato",

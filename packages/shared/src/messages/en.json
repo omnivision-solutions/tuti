@@ -765,7 +765,13 @@
     "chatPosted": "Done: “{title}” is on {board}.",
     "chatPostHeld": "Done: “{title}” will be on {board} once the team approves it.",
     "chatVotedQuietly": "Done: your vote is in.",
-    "chatPostedQuietly": "Done: the team has your request."
+    "chatPostedQuietly": "Done: the team has your request.",
+    "chatAddVote": "Add my vote",
+    "chatPostIt": "Post it",
+    "chatVotedCard": "Voted",
+    "chatPostedCard": "Posted",
+    "chatSignInToVote": "<link>Sign in</link> to add your vote.",
+    "chatSignInToPost": "<link>Sign in</link> to post it."
   },
   "editor": {
     "formatting": "Formatting",

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { ChevronLeftIcon, ChevronRightIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { AttachButton, type StartUpload, UploadList, useUploads } from "@/components/attachment-uploads";
@@ -890,6 +890,7 @@ function Conversation({
                     words={{ attachments: t("attachments"), dropped: t("attachmentsDropped", { count: m.dropped }) }}
                   />
                   {m.answer && <AiAnswerFooter projectSlug={projectSlug} answer={m.answer} />}
+                  {m.card && <AiCardFooter projectSlug={projectSlug} auth={auth} number={number} message={m.id} card={m.card} reload={reload} />}
                 </div>
               </li>
             ))}
@@ -937,6 +938,72 @@ function Conversation({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Under the AI's card on a feature request (server/chat-votes.ts; its question is the message): "Add my vote" or "Post it",
+ * "Voted" or "Posted" once done; someone the widget doesn't know is asked to sign in instead.
+ */
+function AiCardFooter({
+  projectSlug,
+  auth,
+  number,
+  message,
+  card,
+  reload,
+}: {
+  projectSlug: string;
+  auth: WidgetAuth;
+  number: number;
+  message: string;
+  card: NonNullable<Opened["messages"][number]["card"]>;
+  reload: () => Promise<void>;
+}) {
+  const { widgetConfirmCard } = useMessages();
+  const t = useTranslations("widget");
+  const at = usePortalHref();
+  const [pending, startTransition] = useTransition();
+  const [refused, setRefused] = useState<{ error: string; code?: string }>();
+  const vote = card.kind === "vote";
+  const confirm = () =>
+    startTransition(async () => {
+      const result = await widgetConfirmCard(projectSlug, auth, number, message).catch(() => ({ error: t("couldntSend") }));
+      setRefused("error" in result ? result : undefined);
+      if (!("error" in result)) {
+        // The card done, and the AI's line saying so.
+        await reload();
+      }
+    });
+  if (card.done) {
+    return (
+      <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+        <CheckIcon aria-hidden className="size-4" />
+        {vote ? t("chatVotedCard") : t("chatPostedCard")}
+      </p>
+    );
+  }
+  if (refused?.code === "unauthorized") {
+    return (
+      <p role="alert" className="mt-2 text-sm text-muted-foreground">
+        {t.rich(vote ? "chatSignInToVote" : "chatSignInToPost", {
+          link: (chunks) => (
+            <a href={at("/sign-in")} target="_blank" rel="noreferrer" className="font-medium text-foreground underline underline-offset-4">
+              {chunks}
+            </a>
+          ),
+        })}
+      </p>
+    );
+  }
+  return (
+    <div className="mt-2 flex flex-col items-start gap-1">
+      <Button size="sm" disabled={pending} focusableWhenDisabled onClick={confirm}>
+        {vote ? <ThumbsUpIcon data-icon="inline-start" /> : <SquarePenIcon data-icon="inline-start" />}
+        {vote ? t("chatAddVote") : t("chatPostIt")}
+      </Button>
+      {refused && <SendError error={refused.error} alert />}
     </div>
   );
 }

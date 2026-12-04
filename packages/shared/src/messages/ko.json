@@ -765,7 +765,13 @@
     "chatPosted": "완료: “{title}”이(가) {board}에 올라갔어요.",
     "chatPostHeld": "완료: 팀이 승인하면 “{title}”이(가) {board}에 올라가요.",
     "chatVotedQuietly": "완료: 투표했어요.",
-    "chatPostedQuietly": "완료: 요청이 팀에 전달됐어요."
+    "chatPostedQuietly": "완료: 요청이 팀에 전달됐어요.",
+    "chatAddVote": "내 투표 추가",
+    "chatPostIt": "게시하기",
+    "chatVotedCard": "투표함",
+    "chatPostedCard": "게시됨",
+    "chatSignInToVote": "투표하려면 <link>로그인</link>하세요.",
+    "chatSignInToPost": "게시하려면 <link>로그인</link>하세요."
   },
   "editor": {
     "formatting": "서식",

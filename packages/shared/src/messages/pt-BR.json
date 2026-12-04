@@ -765,7 +765,13 @@
     "chatPosted": "Pronto: “{title}” está em {board}.",
     "chatPostHeld": "Pronto: “{title}” vai aparecer em {board} assim que a equipe aprovar.",
     "chatVotedQuietly": "Pronto: seu voto foi registrado.",
-    "chatPostedQuietly": "Pronto: a equipe recebeu seu pedido."
+    "chatPostedQuietly": "Pronto: a equipe recebeu seu pedido.",
+    "chatAddVote": "Adicionar meu voto",
+    "chatPostIt": "Publicar",
+    "chatVotedCard": "Votado",
+    "chatPostedCard": "Publicado",
+    "chatSignInToVote": "<link>Entre</link> para adicionar seu voto.",
+    "chatSignInToPost": "<link>Entre</link> para publicar."
   },
   "editor": {
     "formatting": "Formatação",
