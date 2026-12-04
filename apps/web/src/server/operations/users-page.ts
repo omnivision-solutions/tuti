@@ -130,7 +130,7 @@ export const getCompanyPage = defineOperation({
           }),
         ),
         people: part(z.object({ id: z.string(), name: z.string(), email: z.string().nullable(), image: z.string().nullable() })),
-        /** The posts its people voted on (not their own), each once with how many of them did, latest vote first. */
+        /** The posts its people voted on (not their own), each once with how many of them did (people, not accounts), latest vote first. */
         votes: part(z.object({ number: z.number().int(), title: z.string(), status: z.enum(Object.values(PostStatus) as [PostStatus, ...PostStatus[]]), votes: z.number().int() })),
         /** Its people's conversations, as their own pages list them, latest first, with whose each is. */
         conversations: part(
@@ -176,7 +176,7 @@ export const getCompanyPage = defineOperation({
       prisma.$queryRaw<{ id: string; name: string; email: string | null; image: string | null }[]>`
         WITH ${person} SELECT "externalId" AS id, name, email, image FROM person ORDER BY name, "externalId" ${page(input.people)}`,
       prisma.$queryRaw<{ number: number; title: string; status: PostStatus; votes: number }[]>`
-        WITH ${person} SELECT p.number, p.title, p.status, count(DISTINCT v."userId")::int AS votes FROM ${voted}
+        WITH ${person} SELECT p.number, p.title, p.status, count(DISTINCT q."externalId")::int AS votes FROM ${voted}
         GROUP BY p.id ORDER BY max(v."createdAt") DESC, p.number DESC ${page(input.votes)}`,
       prisma.$queryRaw<{ number: number; subject: string; status: "OPEN" | "WAITING" | "CLOSED"; lastMessageAt: Date; who: string }[]>`
         WITH ${person} SELECT c.number, c.subject, c.status, c."lastMessageAt", (SELECT q.name FROM person q WHERE ${theirs} ORDER BY q.name LIMIT 1) AS who

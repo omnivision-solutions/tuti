@@ -157,3 +157,15 @@ test("each part pages by its own offset, 25 at a time; a merged post's votes are
   const firstPage = (await (await callerAs(owner)).companies.page({ project: project.slug, name: "hooli" })).company;
   expect(firstPage?.votes.items.map((p) => p.title)).toEqual(["Held", ...Array.from({ length: 24 }, (_, i) => `Post ${26 - i}`)]);
 });
+
+test("a post's count is of people: one voting from their app's account and a portal account with their address verified counts once", async () => {
+  await prisma.project.update({ where: { id: project.id }, data: { textCompaniesMovedAt: new Date() } });
+  const ada = await upsertProjectUser(project.id, "ada", { name: "Ada", email: "e2e-ada@example.com" });
+  const portal = await prisma.user.create({ data: { id: crypto.randomUUID(), name: "Ada", email: "e2e-ada@example.com", emailVerified: true } });
+  const acme = await prisma.company.create({ data: { projectId: project.id, name: "Acme" } });
+  await prisma.companyMember.create({ data: { companyId: acme.id, userId: ada, source: "API" } });
+  const darkMode = await post(project, owner.id, "Dark mode");
+  await Promise.all([vote(project, darkMode.id, ada, 1), vote(project, darkMode.id, portal.id, 2)]);
+
+  expect((await page("acme")).company?.votes).toEqual({ items: [expect.objectContaining({ title: "Dark mode", votes: 1 })], total: 1 });
+});
