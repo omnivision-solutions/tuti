@@ -65,7 +65,9 @@ export function SlackAction({ projectSlug, workspace }: { projectSlug: string; w
                     await trpc.slack.remove.mutate({ project: projectSlug });
                   } catch (error) {
                     toast.error(errorMessage(error));
-                    // Removed or moved meanwhile (by another admin): the card shows how it is now.
+                    // Removed or moved meanwhile (by another admin): the card shows how it is now, with focus on Add to
+                    // Slack if it turned (still connected, it stays on Remove).
+                    removed.current = true;
                     startTransition(() => setOpen(false));
                     router.refresh();
                     return;

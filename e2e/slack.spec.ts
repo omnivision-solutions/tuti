@@ -41,4 +41,22 @@ test("an admin adds Slack to a project from Settings → Integrations, and remov
   // Focus moves to Add to Slack, which took Remove's place.
   await expect(owner.getByRole("link", { name: "Add to Slack" })).toBeFocused();
   await expect(owner.getByRole("heading", { name: "Slack · Acme Corp" })).toHaveCount(0);
+
+  // Added again, then removed behind this page's back (another admin, elsewhere): its Remove is refused, and the card
+  // turns, with focus on Add to Slack.
+  await fetch(`${process.env.E2E_SLACK_URL}/_fake/next-install`, {
+    method: "POST",
+    body: JSON.stringify({ forwardedFor: owner.ip, team: { id: `T-${randomUUID()}`, name: "Acme Corp" }, user: { id: "U-OLIVE" } }),
+  });
+  await owner.getByRole("link", { name: "Add to Slack" }).click();
+  await expect(owner.getByRole("heading", { name: "Slack · Acme Corp" })).toBeVisible();
+  const elsewhere = await owner.evaluate(
+    (project) => fetch("/api/trpc/slack.remove", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ json: { project } }) }).then((r) => r.status),
+    slug,
+  );
+  expect(elsewhere).toBe(200);
+  await owner.getByRole("button", { name: "Remove" }).click();
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await expect(owner.getByText("Slack isn't connected")).toBeVisible();
+  await expect(owner.getByRole("link", { name: "Add to Slack" })).toBeFocused();
 });

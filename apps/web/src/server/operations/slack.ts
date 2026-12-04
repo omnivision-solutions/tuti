@@ -23,6 +23,16 @@ function config() {
   return slack;
 }
 
+/**
+ * One project's Slack install at a time: adding (and an admin's move, which takes both projects', in order) and Remove,
+ * so Remove never revokes a token a move just handed on, nor deletes an install that replaced the one it read.
+ */
+export async function lockSlackInstalls(tx: Prisma.TransactionClient, projectIds: string[]) {
+  for (const id of [...new Set(projectIds)].sort()) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(50, hashtext(${id}))`;
+  }
+}
+
 /** Another project took the workspace between the admin check and the move. */
 class TakenMeanwhile extends Error {}
 const redirectUri = () => new URL("/api/slack/oauth", appUrl()).href;
@@ -133,6 +143,7 @@ export const finishSlack = defineOperation({
     };
     try {
       await prisma.$transaction(async (tx) => {
+        await lockSlackInstalls(tx, takeover ? [projectId, holder.projectId] : [projectId]);
         if (takeover) {
           // Only from the project that held it when the admin was checked: one that took it since keeps it (taken, below).
           const { count } = await tx.slackInstallation.updateMany({
@@ -175,8 +186,8 @@ export const getSlackStatus = defineOperation({
 });
 
 /**
- * Settings → Integrations' Remove: the token is revoked with Slack (best effort: one Slack doesn't revoke is logged, and
- * still deleted here), then deleted. An admin's move never revokes: the new project may hold the same token.
+ * Settings → Integrations' Remove: the token is deleted, then revoked with Slack (best effort: one Slack doesn't revoke is
+ * logged). An admin's move never revokes: the new project may hold the same token.
  */
 export const removeSlack = defineOperation({
   name: "slack.remove",
@@ -189,21 +200,30 @@ export const removeSlack = defineOperation({
   input: z.object({}),
   output: z.object({}),
   run: async ({ projectId }) => {
-    const installation = await prisma.slackInstallation.findUnique({ where: { projectId }, select: { botToken: true } });
+    // The token read and deleted under the project's lock, so a move or reinstall can't land in between; revoked once
+    // that's committed (no transaction held across Slack), only if this removed it.
+    const token = await prisma.$transaction(async (tx) => {
+      await lockSlackInstalls(tx, [projectId]);
+      const installation = await tx.slackInstallation.findUnique({ where: { projectId }, select: { botToken: true } });
+      if (!installation?.botToken) {
+        return null;
+      }
+      const { count } = await tx.slackInstallation.deleteMany({ where: { projectId, botToken: installation.botToken } });
+      return count === 1 ? installation.botToken : null;
+    });
+    if (!token) {
+      throw new OperationError(409, "not_connected", "Slack isn't connected");
+    }
     const slack = slackConfig();
-    if (installation?.botToken && slack) {
+    if (slack) {
       try {
-        const { ok, error } = await slackApi(slack, "auth.revoke", {}, openSlackToken(installation.botToken));
+        const { ok, error } = await slackApi(slack, "auth.revoke", {}, openSlackToken(token));
         if (!ok) {
           log.warn("Slack didn't revoke a removed install's token", { projectId, error });
         }
       } catch (error) {
         log.warn("Revoking a removed Slack install's token failed", { projectId, error: String(error) });
       }
-    }
-    const { count } = await prisma.slackInstallation.deleteMany({ where: { projectId, botToken: { not: null } } });
-    if (count === 0) {
-      throw new OperationError(409, "not_connected", "Slack isn't connected");
     }
     return {};
   },

@@ -7,9 +7,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, onTestFin
 import IntegrationsSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/integrations/page";
 import { SlackAction } from "@/components/slack-connection";
 import { openSlackToken } from "@/lib/slack";
-import { getSlackStatus, removeSlack } from "@/server/operations/slack";
+import { getSlackStatus, lockSlackInstalls, removeSlack } from "@/server/operations/slack";
 import { call } from "@/test/call";
-import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 
 import { GET as install } from "./install/route";
 import { GET as oauth } from "./oauth/route";
@@ -211,6 +211,36 @@ test("Settings → Integrations has Slack's card only where the server has a Sla
     expect(soon(without)).toBe(4);
     vi.stubEnv(name, slack.env[name as keyof SlackFake["env"]]);
   }
+});
+
+test("Remove while a Slack admin's move is landing: the move wins, Remove says Slack isn't connected and revokes nothing", async () => {
+  await addSlack(project.slug, ACME);
+  const { other, otherOwner } = await otherProject();
+  const state = await start(other.slug);
+  const calls = slack.calls.length;
+  // The project's install held (as a move or Remove holds it), so the move and then Remove queue behind it, in that order.
+  let locked!: () => void;
+  let release!: () => void;
+  const isLocked = new Promise<void>((resolve) => (locked = resolve));
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const holding = prisma.$transaction(async (tx) => {
+    await lockSlackInstalls(tx, [project.id]);
+    locked();
+    await released;
+  });
+  await isLocked;
+  const moving = finish(state, { ...ACME, user: { id: "U-ADMIN", admin: true } });
+  await untilWaitingOnLock(1);
+  const removing = call(removeSlack, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, {}).catch((error: unknown) => error);
+  await untilWaitingOnLock(2);
+  release();
+  await holding;
+  expect(await moving).toBe(integrations(other.slug, "connected"));
+  expect(await removing).toMatchObject({ status: 409 });
+  // The moved install's token is the new project's, and never revoked.
+  expect(slack.calls.slice(calls).map((c) => c.method)).not.toContain("auth.revoke");
+  expect(await status(other.id, otherOwner)).toEqual({ workspace: "Acme", disconnected: false });
+  expect(await status(project.id, owner)).toEqual({ workspace: null, disconnected: true });
 });
 
 test("Slack failing to revoke the token still removes it here", async () => {
