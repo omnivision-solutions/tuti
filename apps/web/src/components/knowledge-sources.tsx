@@ -95,10 +95,13 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
     });
   const busy = pending || uploading;
 
+  // Each action clears the card's announcement, so the read it starts is read out when it ends even if its words are
+  // the last one's (a live region says only what changes).
   // Not a form action: React would empty the field before a refusal is shown.
   const addWebsite = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
+    setAnnounced("");
     startAdding(async () => {
       setError(null);
       const { error } = await save(() => client.knowledge.addWebsite.mutate({ project: projectSlug, url: String(formData.get("url") ?? "") }));
@@ -117,14 +120,13 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
       return;
     }
     setError(null);
+    setAnnounced("");
     const refused = fileRefusal(file.size, { count: sources.length, max, maxBytes });
     if (refused) {
       setError({ message: refused });
       return;
     }
     setUploading(true);
-    // Said again once "Uploading…" is gone, an earlier read's announcement would be read out again.
-    setAnnounced("");
     startAdding(async () => {
       const uploaded = await uploadFile(client, projectSlug, file).catch(() => ({ error: "The upload failed. Try again." }));
       setUploading(false);
@@ -211,7 +213,7 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
       ) : (
         <ul aria-label="Sources" className="flex flex-col divide-y">
           {sources.map((source) => (
-            <SourceRow key={source.id} projectSlug={projectSlug} source={source} onRemove={() => confirmRemove(source)} />
+            <SourceRow key={source.id} projectSlug={projectSlug} source={source} onReadAgain={() => setAnnounced("")} onRemove={() => confirmRemove(source)} />
           ))}
         </ul>
       )}
@@ -273,17 +275,19 @@ export function fileRefusal(size: number, { count, max, maxBytes }: { count: num
 const actionsId = (source: KnowledgeSource) => `source-actions-${source.id}`;
 
 /** A source: its name, its state, and its ⋯ menu: Read again (a website, or a file whose read failed) and Remove (the card's confirm). */
-function SourceRow({ projectSlug, source, onRemove }: { projectSlug: string; source: KnowledgeSource; onRemove: () => void }) {
+function SourceRow({ projectSlug, source, onReadAgain, onRemove }: { projectSlug: string; source: KnowledgeSource; onReadAgain: () => void; onRemove: () => void }) {
   const [pending, startAction] = useTransition();
   const { client, save } = useRefreshingSave();
   const Icon = source.kind === "WEBSITE" ? GlobeIcon : FileTextIcon;
-  const readAgain = () =>
+  const readAgain = () => {
+    onReadAgain();
     startAction(async () => {
       const { error } = await save(() => client.knowledge.readAgain.mutate({ project: projectSlug, id: source.id }));
       if (error) {
         toast.error(error);
       }
     });
+  };
   return (
     <li className="flex items-center gap-3 px-4 py-3 @min-[34rem]/settings:px-5">
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />

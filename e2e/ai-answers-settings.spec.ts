@@ -106,6 +106,8 @@ test("an owner adds a website to Settings → AI answers' Sources, sees it read 
   await sources.getByRole("textbox", { name: "Website address" }).fill(site);
   await sources.getByRole("button", { name: "Add website" }).click();
   await expect(sources.getByText("That's a source already")).toBeVisible();
+  // The action cleared the read's announcement, so a read ending in the same words is still read out.
+  await expect(sources.getByRole("status")).toHaveText("");
 
   // Read again just after a read that worked: refused, in a toast.
   await row.getByRole("button", { name: `Actions for ${name}` }).click();
