@@ -106,6 +106,9 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
   const tooOld = new Set(items.filter((c) => c.state === "closed" && days !== null && lastActive(c).getTime() < started - days * DAY_MS).map((c) => c.id));
   const kept = items.filter((c) => !tooOld.has(c.id) && !c.spam);
   const known = await recorded(prisma, job, kept.map((c) => c.id));
+  // Listed as spam, but brought by an earlier import: already here, as it was brought, not counted as spam.
+  const listedSpam = items.filter((c) => c.spam);
+  const spamHere = await recorded(prisma, job, listedSpam.map((c) => c.id));
   const here = await broughtBefore(prisma, job, [...known.keys()]);
   const changed = (c: FeaturebaseConversation) => {
     const before = here.get(c.id);
@@ -152,7 +155,7 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
       }
       tally(job.counts, "conversations", null, fresh.length);
       // Read again, the list page was counted the first time: only what it reads now counts.
-      const already = (again ? 0 : known.size) + read.filter((r) => !known.has(r.conversation.id)).length - fresh.length;
+      const already = (again ? 0 : known.size + spamHere.size) + read.filter((r) => !known.has(r.conversation.id)).length - fresh.length;
       if (already > 0) {
         tally(job.counts, "conversations", ALREADY_HERE, already);
       }
@@ -168,7 +171,7 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
           update: { countedIn: job.id },
         });
       }
-      const spam = (again ? 0 : items.filter((c) => c.spam).length) + newlySpam.length;
+      const spam = (again ? 0 : items.filter((c) => c.spam).length - spamHere.size) + newlySpam.length;
       if (spam > 0) {
         tally(job.counts, "conversations", "marked as spam", spam);
       }

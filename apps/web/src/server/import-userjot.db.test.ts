@@ -876,6 +876,13 @@ test("inbox: one marked as spam when it's read is counted once, however often it
   expect(done.counts.conversations).toEqual({ imported: 2, leftOut: { "marked as spam": 2 } });
 });
 
+test("inbox: one brought before and listed as spam since is left as it was, counted as already here", async () => {
+  await importParts(["contacts", "inbox"]);
+  fake.fixtures.conversations.find((c) => c.id === "conv_hello")!.status = "spam";
+  const again = await importParts(["contacts", "inbox"]);
+  expect(again.counts.conversations).toEqual({ imported: 0, leftOut: { "already brought across earlier": 3, "marked as spam": 1 } });
+});
+
 test("inbox: one brought before and marked as spam since is left as it was, counted as already here", async () => {
   await importParts(["contacts", "inbox"]);
   const hello = fake.fixtures.conversations.find((c) => c.id === "conv_hello")!;
