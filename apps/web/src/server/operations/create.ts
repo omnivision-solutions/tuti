@@ -9,7 +9,7 @@ import { namedProjectUser } from "@/server/project-users";
 
 import { attachMedia, displayDoc, MediaGoneError, readContent } from "../content";
 import { emitEvent } from "../events";
-import { actingUserId, type Actor, defineOperation, OperationError } from "./define";
+import { actingUserId, type Actor, authorize, type Context, defineOperation, OperationError, parsed } from "./define";
 import { actorPostViewer, fromApiVisibility, seesBoard, VISIBILITIES, visibleComments } from "../post-visibility";
 import { commentShape, findVisiblePost, postNumber, postShape, postSummarySelect, projectPortal, summary } from "./read";
 import { actorOnTeam, onTeam, writesAsReader } from "../session";
@@ -122,6 +122,20 @@ export const describedAuthor = author
   )
   .meta({ examples: [{ id: "user-42", name: "Sam", email: "sam@example.com" }] });
 
+const createPostInput = z.object({
+  board: z.string().min(1).describe("The slug of the board to post on (boards.list)").meta({ examples: ["feature-requests"] }),
+  title: z.string().trim().min(3, "Title is too short").max(MAX_POST_TITLE).describe("Its title, 3 to 120 characters").meta({ examples: ["Dark mode"] }),
+  ...describedContent,
+  author: describedAuthor,
+  visibility: z
+    .enum(VISIBILITIES)
+    .optional()
+    .describe("Who sees it besides the team: public (everyone), private (its author and the team) or team (the team only). Its board's choice unless the team says; the team's only")
+    .meta({ examples: ["public"] }),
+
+  guest: guestDetails,
+});
+
 export const createPost = defineOperation({
   name: "posts.create",
   title: "Create a post",
@@ -132,19 +146,7 @@ export const createPost = defineOperation({
   access: "anyone",
   guests: true,
   errors: [404, 409],
-  input: z.object({
-    board: z.string().min(1).describe("The slug of the board to post on (boards.list)").meta({ examples: ["feature-requests"] }),
-    title: z.string().trim().min(3, "Title is too short").max(MAX_POST_TITLE).describe("Its title, 3 to 120 characters").meta({ examples: ["Dark mode"] }),
-    ...describedContent,
-    author: describedAuthor,
-    visibility: z
-      .enum(VISIBILITIES)
-      .optional()
-      .describe("Who sees it besides the team: public (everyone), private (its author and the team) or team (the team only). Its board's choice unless the team says; the team's only")
-      .meta({ examples: ["public"] }),
-
-    guest: guestDetails,
-  }),
+  input: createPostInput,
   output: z.object(postShape).describe("The post created"),
   example: {
     board: "feature-requests",
@@ -152,72 +154,86 @@ export const createPost = defineOperation({
     body: "The dashboard is too bright at night.",
     author: { id: "user-42", name: "Sam", email: "sam@example.com" },
   },
-  run: async (context, input) => {
-    const { projectId } = context;
-    const [board, viewer] = await Promise.all([
-      prisma.board.findFirst({ where: { projectId, slug: input.board }, select: { id: true, postVisibility: true, off: true } }),
-      actorPostViewer(context.actor, projectId),
-    ]);
-    // A Team only board, or one turned off, is the team's: nobody else sees it or posts there (post-visibility.ts).
-    if (!board || !seesBoard(viewer, board)) {
-      throw new OperationError(404, "not_found", "Board not found");
-    }
-    if (input.visibility && !viewer.team) {
-      throw new OperationError(403, "forbidden", "Only your team can choose who sees a post");
-    }
-    const text = await readContent("post", input, { projectId, maxLength: MAX_TEXT_LENGTH });
-    if (text.error !== undefined) {
-      throw new OperationError(400, "invalid_content", text.error);
-    }
-    const userId = await authorId(context, input.author, { kind: "post", details: input.guest });
-    // Before anything is written: a lookup failing after the post is saved would fail a request that did save it.
-    const { holdsNew, spamCheckDue, writingCheckAfter } = await moderation();
-    const [portal, hold] = await Promise.all([projectPortal(projectId), holdsNew(context, userId, { kind: "post", subject: input.title, text: text.text })]);
-    const held = hold !== "publish";
-
-    const post = await saving(() =>
-      prisma.$transaction(async (tx) => {
-      // Locks the project row, so concurrent posts get distinct numbers.
-      const { postCount: number } = await tx.project.update({
-        where: { id: projectId },
-        data: { postCount: { increment: 1 } },
-        select: { postCount: true },
-      });
-      // Authors automatically upvote their own post.
-      const created = await tx.post.create({
-        data: {
-          projectId,
-          boardId: board.id,
-          authorId: userId,
-          number,
-          title: input.title,
-          body: text.text,
-          content: text.doc,
-          visibility: input.visibility ? fromApiVisibility(input.visibility) : board.postVisibility,
-          voteCount: 1,
-          votes: { create: { userId, projectId } },
-          heldAt: held ? new Date() : null,
-          spamCheckDueAt: hold === "ask" ? spamCheckDue() : null,
-        },
-        select: { ...postSummarySelect, id: true },
-      });
-      await attachMedia(tx, projectId, text.mediaIds);
-      return created;
-      }),
-    );
-
-    const created = summary(post, portal);
-    // Its news is emailed to them: in this page's language where they have none (rememberPageLanguage).
-    await rememberPageLanguage(context.actor, userId, projectId, context.pageLanguage);
-    // Held for approval: published, with all this, when the team approves it (posts.approve).
-    if (!held) {
-      await postPublished(projectId, post.id, created);
-    } else if (hold === "ask") {
-      writingCheckAfter("post", post.id);
-    }
-    return created;
-  },
+  run: (context, input) => postAs(context, input),
 });
+
+/** posts.create's run; `alongside` writes in its transaction, with the post (createPostAlong). */
+async function postAs(context: Context, input: z.infer<typeof createPostInput>, alongside?: (tx: Prisma.TransactionClient, postId: string) => Promise<void>) {
+  const { projectId } = context;
+  const [board, viewer] = await Promise.all([
+    prisma.board.findFirst({ where: { projectId, slug: input.board }, select: { id: true, postVisibility: true, off: true } }),
+    actorPostViewer(context.actor, projectId),
+  ]);
+  // A Team only board, or one turned off, is the team's: nobody else sees it or posts there (post-visibility.ts).
+  if (!board || !seesBoard(viewer, board)) {
+    throw new OperationError(404, "not_found", "Board not found");
+  }
+  if (input.visibility && !viewer.team) {
+    throw new OperationError(403, "forbidden", "Only your team can choose who sees a post");
+  }
+  const text = await readContent("post", input, { projectId, maxLength: MAX_TEXT_LENGTH });
+  if (text.error !== undefined) {
+    throw new OperationError(400, "invalid_content", text.error);
+  }
+  const userId = await authorId(context, input.author, { kind: "post", details: input.guest });
+  // Before anything is written: a lookup failing after the post is saved would fail a request that did save it.
+  const { holdsNew, spamCheckDue, writingCheckAfter } = await moderation();
+  const [portal, hold] = await Promise.all([projectPortal(projectId), holdsNew(context, userId, { kind: "post", subject: input.title, text: text.text })]);
+  const held = hold !== "publish";
+
+  const post = await saving(() =>
+    prisma.$transaction(async (tx) => {
+    // Locks the project row, so concurrent posts get distinct numbers.
+    const { postCount: number } = await tx.project.update({
+      where: { id: projectId },
+      data: { postCount: { increment: 1 } },
+      select: { postCount: true },
+    });
+    // Authors automatically upvote their own post.
+    const created = await tx.post.create({
+      data: {
+        projectId,
+        boardId: board.id,
+        authorId: userId,
+        number,
+        title: input.title,
+        body: text.text,
+        content: text.doc,
+        visibility: input.visibility ? fromApiVisibility(input.visibility) : board.postVisibility,
+        voteCount: 1,
+        votes: { create: { userId, projectId } },
+        heldAt: held ? new Date() : null,
+        spamCheckDueAt: hold === "ask" ? spamCheckDue() : null,
+      },
+      select: { ...postSummarySelect, id: true },
+    });
+    await attachMedia(tx, projectId, text.mediaIds);
+    await alongside?.(tx, created.id);
+    return created;
+    }),
+  );
+
+  const created = summary(post, portal);
+  // Its news is emailed to them: in this page's language where they have none (rememberPageLanguage).
+  await rememberPageLanguage(context.actor, userId, projectId, context.pageLanguage);
+  // Held for approval: published, with all this, when the team approves it (posts.approve).
+  if (!held) {
+    await postPublished(projectId, post.id, created);
+  } else if (hold === "ask") {
+    writingCheckAfter("post", post.id);
+  }
+  return created;
+}
+
+/**
+ * posts.create for trusted server code that writes something with the post, in its transaction, so the two commit
+ * together or not at all (chat-votes.ts: the AI's card, marked done by the post it made). Checked as runOperation
+ * checks it: the input, then the caller's access; held and checked for spam as any other post.
+ */
+export async function createPostAlong(context: Context, input: z.input<typeof createPostInput>, alongside: (tx: Prisma.TransactionClient, postId: string) => Promise<void>) {
+  const data = parsed(createPost, input);
+  return postAs(await authorize(createPost, context), data, alongside);
+}
 
 /** What a new post sets off once it's published (written, or approved): its embedding and duplicate check, and webhooks. */
 export async function postPublished(projectId: string, postId: string, created: ReturnType<typeof summary>) {

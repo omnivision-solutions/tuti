@@ -214,6 +214,67 @@ test("a message that isn't a feature request gets the docs' answer, no card; wit
   expect(Object.keys(model.decisions[0]!.questions)).toEqual(["person", "reply"]);
 });
 
+test("a confirm whose finish fails after the post is made is finished by the next press, after its claim runs out: one post, the card done, the conversation linked", async () => {
+  const { project, ask, thread, confirm, linked, conversation } = await setup();
+  reads(0.9);
+  model.reply("Dark mode", undefined, REQUEST);
+  await ask();
+  const [, offer] = await thread();
+  // The finish fails once the post is made: the database refuses the conversation's link (as a lost connection would).
+  const { id } = await conversation();
+  await prisma.$executeRawUnsafe(`CREATE FUNCTION refuse_link() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`);
+  await prisma.$executeRawUnsafe(`CREATE TRIGGER refuse_link BEFORE INSERT ON conversation_post FOR EACH ROW WHEN (NEW."conversationId" = '${id}') EXECUTE FUNCTION refuse_link()`);
+  expect(await confirm(offer!.id)).toHaveProperty("error");
+  await prisma.$executeRawUnsafe(`DROP TRIGGER refuse_link ON conversation_post`);
+  expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(1);
+
+  // Pressed again once a claim it may have left has run out.
+  await prisma.$executeRaw`UPDATE conversation_message SET "aiCard" = jsonb_set("aiCard", '{claimedAt}', to_jsonb(now() - interval '1 hour')) WHERE id = ${offer!.id}`;
+  expect(await confirm(offer!.id)).toEqual({ postNumber: 1 });
+  expect(await confirm(offer!.id)).toEqual({ postNumber: 1 });
+  expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(1);
+  expect(await linked()).toEqual([1]);
+  expect((await thread()).map((m) => [m.body, m.card?.done ?? null])).toEqual([
+    [REQUEST, null],
+    [offer!.body, true],
+    ["Done: “Dark mode” is on Feature requests.", null],
+  ]);
+});
+
+test("the vote card never offers a post the person can't see: private, held, merged, on a board turned off or Team only", async () => {
+  const { project, owner, ask, thread } = await setup();
+  const [off, team] = await Promise.all([
+    prisma.board.create({ data: { projectId: project.id, slug: "old", name: "Old", off: true } }),
+    prisma.board.create({ data: { projectId: project.id, slug: "internal", name: "Internal", postVisibility: "TEAM" } }),
+  ]);
+  const titles = ["Private dark mode", "Held dark mode", "Merged dark mode", "Dark mode, turned off", "Dark mode, Team only"];
+  const posts = [];
+  for (const [k, title] of titles.entries()) {
+    model.embeddings.setVector(title, along(0.9));
+    posts.push(await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: k + 1, title, body: "" } }));
+  }
+  await prisma.project.update({ where: { id: project.id }, data: { postCount: titles.length } });
+  // Embedded while public, then made what each can't be seen as (a held or merged one is embedded before it's held or merged).
+  await embedPosts(posts);
+  const [secret, held, merged, offBoard, teamBoard] = posts;
+  await prisma.post.update({ where: { id: secret!.id }, data: { visibility: "PRIVATE" } });
+  await prisma.post.update({ where: { id: held!.id }, data: { heldAt: new Date() } });
+  await prisma.post.update({ where: { id: merged!.id }, data: { duplicateOfId: secret!.id } });
+  await prisma.post.update({ where: { id: offBoard!.id }, data: { boardId: off.id } });
+  // Public itself, but on a board that's the team's alone.
+  await prisma.post.update({ where: { id: teamBoard!.id }, data: { boardId: team.id } });
+
+  reads(0.9);
+  // Asked about any of them, the decision model would call it a match.
+  model.otherwiseDecide({ "*": { duplicate: 0.9, related: 0.05, different: 0.05 } }, REQUEST);
+  model.reply("Dark mode", undefined, REQUEST);
+  expect((await ask()).turn).toBe("answered");
+  const shown = await thread();
+  expect(shown[1]!.card).toMatchObject({ kind: "post", title: "Dark mode" });
+  const said = JSON.stringify(shown);
+  expect(titles.filter((title) => said.includes(title))).toEqual([]);
+});
+
 test("where a model fails on the card, the turn answers from the docs as it would have", async () => {
   const { ask, thread } = await setup();
   reads(0.9);
@@ -230,12 +291,14 @@ test("where a model fails on the card, the turn answers from the docs as it woul
 test("a guest's confirm, where guests can't post or vote, is asked to sign in, and the card stays to press; the AI's line is in the project's language", async () => {
   const { project, ask, thread, confirm } = await setup();
   await prisma.project.update({ where: { id: project.id }, data: { language: "de" } });
+  // The board's name in German, as the team wrote it: as the portal names it.
+  await prisma.board.update({ where: { id: project.boards[0]!.id }, data: { translations: { de: { name: "Funktionswünsche", auto: false, source: null } } } });
   reads(0.9);
   model.reply("Dunkelmodus", undefined, REQUEST);
   const { visitor } = await ask({}, "e2e-guest@example.com");
   const guest = { visitor };
   const [, offer] = await thread(guest);
-  expect(offer).toMatchObject({ body: "Das hat noch niemand gewünscht. Als „Dunkelmodus“ zu Feature requests hinzufügen?", card: { kind: "post", done: false } });
+  expect(offer).toMatchObject({ body: "Das hat noch niemand gewünscht. Als „Dunkelmodus“ zu Funktionswünsche hinzufügen?", card: { kind: "post", done: false } });
   expect(await confirm(offer!.id, guest)).toEqual({ error: "Sign in to do this" });
   expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
   // Not claimed: the press after signing in isn't told it's busy.

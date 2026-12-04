@@ -1800,8 +1800,8 @@ model ConversationMessage {
   /// `docs_question` (the thumbs) and what the widget shows of it (the body carries the sources as text, for email).
   aiAnswer           Json?
   /// The AI's offer on a feature request in the widget (server/chat-votes.ts): `{ kind: "vote", postId, title, board }`
-  /// or `{ kind: "post", title, boardId, board, tagIds }`, with `claimedAt` while a confirm runs and `done`
-  /// (`{ postId }`) once it has.
+  /// or `{ kind: "post", title, boardId, board, tagIds }`, with `claimedAt` while a confirm runs, `done`
+  /// (`{ postId }`) once it has voted or posted, and `told` once the AI has said so.
   aiCard             Json?
   createdAt          DateTime       @default(now())
 

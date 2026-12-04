@@ -17,7 +17,8 @@ import { createTranslator } from "next-intl";
 
 import { messagesLanguage } from "./inbox-path";
 import { notifyInbox } from "./live";
-import { createPost, MAX_POST_TITLE } from "./operations/create";
+import { boardNames } from "./portal-labels";
+import { createPostAlong, MAX_POST_TITLE } from "./operations/create";
 import { type Context, OperationError, runOperation } from "./operations/define";
 import { setVote } from "./operations/more";
 import { PORTAL_BOARDS, SIGNED_OUT_VIEWER, visiblePostsSql } from "./post-visibility";
@@ -35,7 +36,7 @@ export type AiCard =
   | { kind: "vote"; postId: string; title: string; board: string }
   // No body: what they wrote in the chat stays private (it may name their account), the title alone goes on the board.
   | { kind: "post"; title: string; boardId: string; board: string; tagIds: string[] };
-type StoredCard = AiCard & { claimedAt?: string; done?: { postId: string | null } };
+type StoredCard = AiCard & { claimedAt?: string; done?: { postId: string | null }; told?: true };
 
 /** At least this sure the message asks for a feature, the AI offers a card. */
 export const FEATURE_AT = 0.5;
@@ -62,18 +63,24 @@ export const FEATURE = {
  * nothing to offer (no match and no board on the portal). Throws where a model fails: the turn answers as it would have.
  */
 export async function chatCard(projectId: string, request: string, ai: Ai, languages: (string | null)[]): Promise<{ body: string; card: AiCard } | null> {
-  const say = await sayer(projectId, languages);
+  const { say, boardName } = await sayer(projectId, languages);
   const match = await matchingPost(projectId, request, ai);
   if (match) {
+    const board = boardName(match);
     return {
-      body: say("chatVoteOffer", { title: match.title, board: match.board }),
-      card: { kind: "vote", postId: match.id, title: match.title, board: match.board },
+      body: say("chatVoteOffer", { title: match.title, board }),
+      card: { kind: "vote", postId: match.id, title: match.title, board },
     };
   }
-  const board = await prisma.board.findFirst({ where: { projectId, ...PORTAL_BOARDS }, orderBy: { createdAt: "asc" }, select: { id: true, name: true } });
-  if (!board) {
+  const first = await prisma.board.findFirst({
+    where: { projectId, ...PORTAL_BOARDS },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, description: true, translations: true },
+  });
+  if (!first) {
     return null;
   }
+  const board = { id: first.id, name: boardName(first) };
   const title = await postTitle(request, ai);
   const tagIds = await pickTags(projectId, request, ai);
   return {
@@ -84,25 +91,31 @@ export async function chatCard(projectId: string, request: string, ai: Ai, langu
 
 /**
  * The AI's lines in the widget's messages (`widget.chat…`), in the first of `languages` (the conversation's, the page's) it
- * has, else the project's, as its away message is (inbox-path.ts).
+ * has, else the project's, as its away message is (inbox-path.ts); and a board's name in that language where the team
+ * has it translated, as the portal names it (boardNames).
  */
 async function sayer(projectId: string, languages: (string | null)[]) {
   const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { language: true } });
   const language = messagesLanguage([...languages, project.language]);
   const t = createTranslator({ locale: language, messages: MESSAGES[language], namespace: "widget" });
-  return (key: "chatVoteOffer" | "chatPostOffer" | "chatVoted" | "chatPosted" | "chatPostHeld", values: { title: string; board: string }) => t(key, values);
+  const named = await boardNames({ language, defaultLanguage: project.language });
+  return {
+    say: (key: "chatVoteOffer" | "chatPostOffer" | "chatVoted" | "chatPosted" | "chatPostHeld", values: { title: string; board: string }) => t(key, values),
+    boardName: (board: { name: string; description: string | null; translations: unknown }) => named(board).name,
+  };
 }
 
 /** The public, published, unmerged post asking for what `request` asks, by meaning, as the decision model judges duplicates; null for none. */
 async function matchingPost(projectId: string, request: string, ai: Ai) {
   const [vector] = await embed([request], AbortSignal.timeout(15_000));
-  const candidates = await prisma.$queryRaw<{ id: string; title: string; body: string; board: string }[]>`
-    SELECT p.id, p.title, p.body, b.name AS board
+  // Only what anyone reading the portal sees: a public post, published, unmerged, on a board that's on and not Team only.
+  const candidates = await prisma.$queryRaw<{ id: string; title: string; body: string; name: string; description: string | null; translations: unknown }[]>`
+    SELECT p.id, p.title, p.body, b.name, b.description, b.translations
     FROM post_embedding e
     JOIN post p ON p.id = e."postId"
     JOIN board b ON b.id = p."boardId"
     WHERE e."projectId" = ${projectId}
-      AND p."duplicateOfId" IS NULL AND ${visiblePostsSql(SIGNED_OUT_VIEWER)}
+      AND p."duplicateOfId" IS NULL AND ${visiblePostsSql(SIGNED_OUT_VIEWER)} AND b."postVisibility" <> 'TEAM'
       AND 1 - (e.embedding <=> ${toVectorLiteral(vector!)}::vector) >= ${DUPLICATE_CANDIDATE_MIN_SIMILARITY}
     ORDER BY e.embedding <=> ${toVectorLiteral(vector!)}::vector
     LIMIT ${CANDIDATES}`;
@@ -162,18 +175,18 @@ export function shownCard(stored: unknown): { kind: "vote" | "post"; title: stri
   return { kind: card.kind, title: card.title, board: card.board, done: !!card.done };
 }
 
-/** How long a confirm holds a card: one that crashed midway may be pressed again after it. */
+/** How long a confirm holds a card: one that crashed before its vote or post may be pressed again after it. */
 const CLAIM_MS = 2 * 60_000;
 
 /**
  * The conversation's person confirms the AI's card on `messageId` (their own conversation: widget-inbox.ts checks):
  * their vote, or their post with the card's tags, through votes.set and posts.create as the caller (`context`), so the
- * portal's limits, spam check and hold apply and only someone who may vote or post there can. Then the conversation
- * is linked to the post and the AI says so. The card is claimed first, so presses at once do it once; one done already
- * answers as done. Returns the post's number.
+ * portal's limits, spam check and hold apply and only someone who may vote or post there can. Then it's finished (finish):
+ * the conversation linked to the post and the AI saying so. The card is claimed first, so presses at once do it once, and
+ * a new post marks it done in the post's own transaction, so a card makes one post however it's pressed; a press on a
+ * card done finishes what's left (a finish that failed) and answers as done. Returns the post's number.
  */
 export async function confirmCard(context: Context, conversationId: string, messageId: string): Promise<{ postNumber: number }> {
-  const { projectId } = context;
   const [claimed] = await prisma.$queryRaw<{ aiCard: StoredCard }[]>`
     UPDATE conversation_message SET "aiCard" = "aiCard" || jsonb_build_object('claimedAt', now())
     WHERE id = ${messageId} AND "conversationId" = ${conversationId} AND author = 'AI' AND "aiCard" IS NOT NULL
@@ -187,38 +200,53 @@ export async function confirmCard(context: Context, conversationId: string, mess
       throw new OperationError(404, "not_found", "There's nothing to confirm here");
     }
     if (card.done) {
-      const post = card.done.postId ? await prisma.post.findUnique({ where: { id: card.done.postId }, select: { number: true } }) : null;
-      return { postNumber: post?.number ?? 0 };
+      return finish(context, conversationId, messageId);
     }
     throw new OperationError(409, "busy", "This is being done. Try again in a moment.");
   }
   const card = claimed.aiCard;
-  let number: number;
-  let say: Awaited<ReturnType<typeof sayer>>;
   try {
-    // Its language first: nothing that can fail is left between the vote or post and the transaction that finishes it.
-    const [conversation] = await prisma.$queryRaw<{ language: string | null }[]>`SELECT "language" FROM "conversation" WHERE "id" = ${conversationId}`;
-    say = await sayer(projectId, [conversation?.language ?? null, context.pageLanguage ?? null]);
-    number = card.kind === "vote" ? await vote(context, card) : await newPost(context, card);
+    if (card.kind === "vote") {
+      await vote(context, card);
+      // Voting again changes nothing, so it's done once voted (finish writes the rest).
+      await prisma.$executeRaw`
+        UPDATE conversation_message SET "aiCard" = "aiCard" || jsonb_build_object('done', jsonb_build_object('postId', ${card.postId}::text))
+        WHERE id = ${messageId} AND "aiCard"->'done' IS NULL`;
+    } else {
+      await newPost(context, card, messageId);
+    }
   } catch (error) {
-    // Refused before anything was written (signed out, a limit, gone): the card stays to press again.
-    await prisma.$executeRaw`UPDATE conversation_message SET "aiCard" = "aiCard" - 'claimedAt' WHERE id = ${messageId}`;
-    throw error;
+    // Done all the same (the post made, by this press or another, before a later step failed): finished below. Else
+    // refused before anything was written (signed out, a limit, gone): the card stays to press again.
+    const now = await prisma.conversationMessage.findUnique({ where: { id: messageId }, select: { aiCard: true } });
+    if (!(now?.aiCard as StoredCard | null | undefined)?.done) {
+      await prisma.$executeRaw`UPDATE conversation_message SET "aiCard" = "aiCard" - 'claimedAt' WHERE id = ${messageId}`;
+      throw error;
+    }
   }
-  // ponytail: a crash, or this transaction failing, after the vote or post leaves the card claimed: pressed again after
-  // CLAIM_MS it votes again (nothing changes) or posts a second time. A done marker written in posts.create's own
-  // transaction if that ever matters.
-  await prisma.$transaction(async (tx) => {
+  return finish(context, conversationId, messageId);
+}
+
+/**
+ * Finishes a card done: the conversation linked to its post, a new post's tags, and the AI's line saying so (`told`), once.
+ * Every step may run again (a finish that failed is finished by the next press); none runs twice.
+ */
+async function finish(context: Context, conversationId: string, messageId: string): Promise<{ postNumber: number }> {
+  const { projectId } = context;
+  const [conversation] = await prisma.$queryRaw<{ language: string | null }[]>`SELECT "language" FROM "conversation" WHERE "id" = ${conversationId}`;
+  const { say } = await sayer(projectId, [conversation?.language ?? null, context.pageLanguage ?? null]);
+  return prisma.$transaction(async (tx) => {
+    // The conversation, then the card: one finish at a time.
     const [locked] = await tx.$queryRaw<{ number: number; userId: string | null; visitorHash: string | null; email: string | null }[]>`
       SELECT "number", "userId", "visitorHash", "email" FROM "conversation" WHERE "id" = ${conversationId} FOR NO KEY UPDATE`;
-    // Deleted meanwhile (the post, or the conversation): done all the same, with nothing to link or say.
-    const post = await tx.post.findUnique({ where: { projectId_number: { projectId, number } }, select: { id: true, title: true, heldAt: true } });
-    await tx.$executeRaw`
-      UPDATE conversation_message SET "aiCard" = ("aiCard" - 'claimedAt') || jsonb_build_object('done', jsonb_build_object('postId', ${post?.id ?? null}::text))
-      WHERE id = ${messageId}`;
-    if (!locked || !post) {
-      return;
+    const [message] = await tx.$queryRaw<{ aiCard: StoredCard }[]>`SELECT "aiCard" FROM conversation_message WHERE id = ${messageId} FOR UPDATE`;
+    const card = message!.aiCard;
+    // Deleted meanwhile, the post has nothing to link or say.
+    const post = card.done?.postId ? await tx.post.findUnique({ where: { id: card.done.postId }, select: { id: true, number: true, title: true, heldAt: true } }) : null;
+    if (card.told || !locked || !post) {
+      return { postNumber: post?.number ?? 0 };
     }
+    await tx.$executeRaw`UPDATE conversation_message SET "aiCard" = ("aiCard" - 'claimedAt') || '{"told": true}'::jsonb WHERE id = ${messageId}`;
     if (card.kind === "post" && card.tagIds.length > 0) {
       // The team's tags the AI picked (the person can't tag): those still there, held till this commits (as posts.setTags holds them).
       const tags = await tx.$queryRaw<{ id: string }[]>`
@@ -233,8 +261,8 @@ export async function confirmCard(context: Context, conversationId: string, mess
     await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel: "WIDGET", body, createdAt: at } });
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
     await notifyInbox(tx, { projectId, conversationId, ...locked });
+    return { postNumber: post.number };
   });
-  return { postNumber: number };
 }
 
 /** Their vote for the card's post, as votes.set; its number. */
@@ -247,11 +275,21 @@ async function vote(context: Context, card: Extract<AiCard, { kind: "vote" }>): 
   return post.number;
 }
 
-/** Their post on the card's board with its title, as posts.create; its number. */
-async function newPost(context: Context, card: Extract<AiCard, { kind: "post" }>): Promise<number> {
+/**
+ * Their post on the card's board with its title, as posts.create, marking the card done in the post's own transaction:
+ * where another press marked it first (one slower than CLAIM_MS), this one's post is rolled back.
+ */
+async function newPost(context: Context, card: Extract<AiCard, { kind: "post" }>, messageId: string): Promise<void> {
   const board = await prisma.board.findFirst({ where: { id: card.boardId, projectId: context.projectId }, select: { slug: true } });
   if (!board) {
     throw new OperationError(404, "not_found", "That board is gone");
   }
-  return (await runOperation(createPost, context, { board: board.slug, title: card.title })).number;
+  await createPostAlong(context, { board: board.slug, title: card.title }, async (tx, postId) => {
+    const [message] = await tx.$queryRaw<{ done: unknown }[]>`SELECT "aiCard"->'done' AS done FROM conversation_message WHERE id = ${messageId} FOR UPDATE`;
+    if (message?.done) {
+      throw new OperationError(409, "busy", "This is done already");
+    }
+    await tx.$executeRaw`
+      UPDATE conversation_message SET "aiCard" = "aiCard" || jsonb_build_object('done', jsonb_build_object('postId', ${postId}::text)) WHERE id = ${messageId}`;
+  });
 }
