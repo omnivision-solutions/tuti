@@ -288,7 +288,12 @@
     "confirmToHear": "确认你的邮箱，即可在你投票的想法有进展和发布时收到通知。",
     "unsubscribed": "你已退订这些邮件。",
     "readChangelog": "查看更新日志",
-    "rss": "RSS"
+    "rss": "RSS",
+    "waitingForApproval": "等待审核",
+    "voteAsGuest": "以访客身份投票",
+    "guestName": "姓名（可选）",
+    "guestEmail": "邮箱（可选）",
+    "guestSignIn": "已有账号？<link>登录</link>"
   },
   "roadmap": {
     "description": "已计划的、正在构建的和已完成的。",

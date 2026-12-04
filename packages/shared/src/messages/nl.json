@@ -288,7 +288,12 @@
     "confirmToHear": "Bevestig je e-mailadres om te horen hoe de ideeën waarop je stemt vorderen en wanneer ze zijn uitgebracht.",
     "unsubscribed": "Je hebt je afgemeld voor deze e-mails.",
     "readChangelog": "Nieuws lezen",
-    "rss": "RSS"
+    "rss": "RSS",
+    "waitingForApproval": "Wacht op goedkeuring",
+    "voteAsGuest": "Stemmen als gast",
+    "guestName": "Naam (optioneel)",
+    "guestEmail": "E-mail (optioneel)",
+    "guestSignIn": "Heb je een account? <link>Inloggen</link>"
   },
   "roadmap": {
     "description": "Wat gepland is, waar we aan bouwen en wat klaar is.",

@@ -42,7 +42,7 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
   const q = first(searchParams.q)?.trim().slice(0, 255) || undefined;
   const page = Number(first(searchParams.page));
   // Everything the page shows, as the reader sees it (feedback.portalOverview).
-  const { project, boards, results, tops, shipped, you, voter, reach } = await (await serverCaller()).feedback.portalOverview({
+  const { project, boards, results, tops, shipped, you, voter, reach, guests, guest } = await (await serverCaller()).feedback.portalOverview({
     project: slug,
     q,
     // Past what any of them can be, a value is none (parsePostFilters' fallback), never a refused read.
@@ -68,7 +68,7 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
     post.status === "COMPLETED" ? (
       <VoteCount count={post.voteCount} shape={shape} />
     ) : (
-      <VoteButton shape={shape} project={slug} number={post.number} count={post.voteCount} voted={post.voted} disabled={!voter} signedOut={!session} />
+      <VoteButton shape={shape} project={slug} number={post.number} count={post.voteCount} voted={post.voted} disabled={!voter && !guests} signedOut={!session} guest={guests ? (guest ? "known" : "ask") : undefined} />
     );
   const search = (className?: string) => <BoardSearch action={at("/feedback")} q={q ?? ""} className={className} />;
   const newPost = (round: boolean) => (

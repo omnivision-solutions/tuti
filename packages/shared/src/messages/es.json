@@ -288,7 +288,12 @@
     "confirmToHear": "Confirma tu correo para enterarte a medida que avancen las ideas que votas y cuando se lancen.",
     "unsubscribed": "Has cancelado la suscripción a estos correos.",
     "readChangelog": "Ver las novedades",
-    "rss": "RSS"
+    "rss": "RSS",
+    "waitingForApproval": "Pendiente de aprobación",
+    "voteAsGuest": "Votar como invitado",
+    "guestName": "Nombre (opcional)",
+    "guestEmail": "Correo (opcional)",
+    "guestSignIn": "¿Tienes una cuenta? <link>Inicia sesión</link>"
   },
   "roadmap": {
     "description": "Lo planificado, lo que estamos construyendo y lo terminado.",

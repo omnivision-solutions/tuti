@@ -10,6 +10,7 @@ import { currentPostViewer } from "../portal-access";
 import { boardNames } from "../portal-labels";
 import { boardPosts, boardStatusCounts, boardsWithCounts, emailReach, recentlyShipped } from "../post-lists";
 import { seesBoard } from "../post-visibility";
+import { existingGuest, guestsOn } from "../guests";
 import { getSession } from "../session";
 import { type Context, defineOperation } from "./define";
 
@@ -34,7 +35,16 @@ const listedBoard = portalBoard.extend({ description: z.string().nullable(), _co
 /** An idea as a line shows it (the overview's top ideas, a search's results): its title, status and votes, and whether the reader voted. */
 const idea = z.object({ number: z.number(), title: z.string(), status: z.enum(POST_STATUSES), voteCount: z.number(), voted: z.boolean(), board: z.object({ slug: z.string() }) });
 /** An idea as a board's list shows it: a line of it, who posted it and when, its comments' count. */
-const card = idea.extend({ body: z.string(), commentCount: z.number(), sample: z.boolean(), visibility: z.enum(POST_VISIBILITIES), createdAt: date, author: person });
+const card = idea.extend({
+  body: z.string(),
+  commentCount: z.number(),
+  sample: z.boolean(),
+  visibility: z.enum(POST_VISIBILITIES),
+  createdAt: date,
+  author: person,
+  /** Waiting for the team's approval (heldAt): only its author and the team see it. */
+  held: z.boolean(),
+});
 /** A shipped idea under the list, and when it shipped. */
 const shippedIdea = z.object({ number: z.number(), title: z.string(), shippedAt: date, board: z.object({ slug: z.string() }) });
 /** Where the reader stands for Get updates: signed in (their address, to confirm it), may vote, would the shipped email reach them. */
@@ -42,6 +52,10 @@ const readerFields = {
   you: z.object({ email: z.string() }).nullable(),
   voter: z.boolean(),
   reach: z.object({ status: z.enum(REACH) }).nullable(),
+  /** Signed out where the project takes guests (server/guests.ts): they may vote and post as one. */
+  guests: z.boolean(),
+  /** They've been a guest here already: their name and email aren't asked for again. */
+  guest: z.boolean(),
 };
 
 type ListedPost = Awaited<ReturnType<typeof boardPosts>>["posts"][number];
@@ -55,6 +69,7 @@ const asCard = (post: ListedPost) => ({
   visibility: post.visibility,
   createdAt: post.createdAt,
   author: post.author,
+  held: !!post.heldAt,
 });
 type Listed = Awaited<ReturnType<typeof boardsWithCounts>>[number];
 /** A board as Feedback lists it (boardsWithCounts): never its id or its translations. */
@@ -78,8 +93,10 @@ const SHIPPED_SHOWN = 3;
  * Who's reading: signed in or not, their address (Get updates' confirm link), and whether they may vote here (not
  * someone a project's single sign-on signed in elsewhere), with whether the shipped email would reach them (Get updates).
  */
-async function reader({ projectId }: Context) {
+async function reader({ projectId, actor }: Context, guestId: string | null) {
   const session = await getSession();
+  // Not by their guest key: a first visit's page has none yet (proxy.ts sets the cookie as it answers), their first vote has.
+  const guests = !session && actor.kind === "visitor" && (await guestsOn(projectId));
   const voter = session && (await canActIn(session.user.id, projectId)) ? session.user.id : null;
   const reach = voter ? await emailReach(projectId, voter) : undefined;
   return {
@@ -87,7 +104,19 @@ async function reader({ projectId }: Context) {
     voter: !!voter,
     // Its status only: never the address or unsubscribe token an emailed one carries.
     reach: reach ? { status: reach.status } : null,
+    guests,
+    guest: !!guestId,
   };
+}
+
+/**
+ * Who's reading, as a viewer of posts (currentPostViewer); signed out, the guest they've been here (server/guests.ts):
+ * their own posts (held ones too) and votes are theirs. With that guest's id (never sent).
+ */
+async function viewing(context: Context) {
+  const viewer = await currentPostViewer(context.projectId);
+  const guestId = viewer.team || viewer.userId ? null : await existingGuest(context);
+  return { viewer: guestId ? { team: false, userId: guestId } : viewer, guestId };
 }
 
 /** Boards' names and descriptions in the page's language where they're translated (docs/plan.md L14). */
@@ -121,8 +150,8 @@ export const getPortalFeedback = defineOperation({
   }),
   run: async (context, input) => {
     const { projectId } = context;
-    const viewer = await currentPostViewer(projectId);
-    const [boards, who, portal] = await Promise.all([boardsWithCounts(projectId, viewer), reader(context), project(projectId)]);
+    const { viewer, guestId } = await viewing(context);
+    const [boards, who, portal] = await Promise.all([boardsWithCounts(projectId, viewer), reader(context, guestId), project(projectId)]);
     const q = input.q?.trim().slice(0, 255) || undefined;
     const filters = parsePostFilters(asParams(input), TEAM_SORTS, "trending");
     const several = boards.length > 1;
@@ -176,7 +205,7 @@ export const getPortalBoard = defineOperation({
   }),
   run: async (context, input) => {
     const { projectId } = context;
-    const viewer = await currentPostViewer(projectId);
+    const { viewer, guestId } = await viewing(context);
     const found = await prisma.board.findFirst({
       where: { projectId, slug: input.board },
       // What the page shows of it (and what decides who sees it): never its whole row.
@@ -196,13 +225,13 @@ export const getPortalBoard = defineOperation({
     });
     // A Team only board, or one turned off, is the team's: not on the portal for anyone else (post-visibility.ts).
     const board = found && seesBoard(viewer, found) ? found : null;
-    const empty = { project: null, board: null, moved: null, posts: [], more: false, shipped: [], boards: [], counts: {}, you: null, voter: false, reach: null, uploads: null, tab: null };
+    const empty = { project: null, board: null, moved: null, posts: [], more: false, shipped: [], boards: [], counts: {}, you: null, voter: false, reach: null, guests: false, guest: false, uploads: null, tab: null };
     if (!board) {
       // An old address of a board that has since moved? Not to the team's own board, but for the team: its new address is the team's too.
       const moved = !found && (await prisma.boardRedirect.findFirst({ where: { projectId, slug: input.board }, select: { board: { select: { slug: true, postVisibility: true, off: true, projectId: true } } } }));
       return { ...empty, moved: moved && seesBoard(viewer, moved.board) ? moved.board.slug : null };
     }
-    const [who, named] = await Promise.all([reader(context), names(context)]);
+    const [who, named] = await Promise.all([reader(context, guestId), names(context)]);
     const q = input.q?.trim().slice(0, 255) || undefined;
     // Mine (`?sort=mine`): what they posted or voted for, newest first; only for someone who may vote here.
     const mine = !!who.voter && input.sort === "mine";

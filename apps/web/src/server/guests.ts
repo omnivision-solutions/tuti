@@ -157,14 +157,20 @@ async function handOverGuest(from: string, userId: string) {
   log.error("Handing a guest's posts and votes over on sign-in gave up: they kept changing", { guestId: from, userId });
 }
 
-/** The guest an operation's caller already is (guestUser made them), for what follows an action (an upload's finish); 401 for none. */
-export async function knownGuest({ actor, projectId }: { actor: Actor; projectId: string }): Promise<string> {
-  const guest =
-    actor.kind === "visitor" && actor.guest
-      ? await prisma.user.findUnique({ where: { guestProjectId_guestKey: { guestProjectId: projectId, guestKey: actor.guest } }, select: { id: true } })
-      : null;
+/** The guest an operation's caller already is (guestUser made them), or null: not a guest, or not one here yet. */
+export async function existingGuest({ actor, projectId }: { actor: Actor; projectId: string }): Promise<string | null> {
+  if (actor.kind !== "visitor" || !actor.guest) {
+    return null;
+  }
+  const guest = await prisma.user.findUnique({ where: { guestProjectId_guestKey: { guestProjectId: projectId, guestKey: actor.guest } }, select: { id: true } });
+  return guest?.id ?? null;
+}
+
+/** existingGuest, for what follows an action (an upload's finish); 401 for none. */
+export async function knownGuest(context: { actor: Actor; projectId: string }): Promise<string> {
+  const guest = await existingGuest(context);
   if (!guest) {
     throw new OperationError(401, "unauthorized", "Sign in to do this");
   }
-  return guest.id;
+  return guest;
 }

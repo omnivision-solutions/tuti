@@ -288,7 +288,12 @@
     "confirmToHear": "Bestätige deine E-Mail-Adresse, um zu erfahren, wenn Ideen, für die du stimmst, vorankommen und sobald sie veröffentlicht sind.",
     "unsubscribed": "Du hast diese E-Mails abbestellt.",
     "readChangelog": "Neuigkeiten lesen",
-    "rss": "RSS"
+    "rss": "RSS",
+    "waitingForApproval": "Wartet auf Freigabe",
+    "voteAsGuest": "Als Gast abstimmen",
+    "guestName": "Name (optional)",
+    "guestEmail": "E-Mail (optional)",
+    "guestSignIn": "Schon ein Konto? <link>Anmelden</link>"
   },
   "roadmap": {
     "description": "Was geplant ist, woran wir arbeiten und was fertig ist.",

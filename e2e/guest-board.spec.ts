@@ -1,0 +1,60 @@
+import { randomUUID } from "node:crypto";
+
+import { checkpoints } from "./checkpoint";
+import { query } from "./db";
+import { APP_URL, portalUrl } from "./env";
+import { expect, test } from "./fixtures";
+import { apiFor, createProject, newPerson, signUp, trpcRequest } from "./helpers";
+
+test("a guest votes and posts on the portal's board, asked for a name and email once, and sees their held post waiting for approval", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await (await apiFor(owner, slug))("/posts", { board: "feature-requests", title: "Dark mode" });
+  // Settings → Feedback's switch is guest-settings.spec.ts's; guests' posts are held, as by default.
+  await query(`UPDATE project SET "guestsOn" = true WHERE slug = $1`, [slug]);
+
+  // The first vote asks for a name and email, both optional.
+  const guest = await newPerson(browser, portalUrl(slug));
+  await guest.goto("/feedback/feature-requests");
+  const darkMode = guest.getByRole("listitem").filter({ hasText: "Dark mode" });
+  await darkMode.getByRole("button", { name: "Upvote (1 vote)" }).click();
+  const asking = guest.getByRole("dialog", { name: "Vote as a guest" });
+  await asking.getByLabel("Name (optional)").fill("Sam Guest");
+  await checkpoint(guest, "vote-as-guest", { fullPage: false });
+  const voted = trpcRequest(guest, "votes.set");
+  await asking.getByRole("button", { name: "Upvote" }).click();
+  await voted;
+  await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+
+  // Known now: posting asks nothing more. Their post is held, and says so to them.
+  await guest.getByRole("button", { name: "New post" }).click();
+  const box = guest.getByRole("dialog", { name: "Share an idea" });
+  await box.getByLabel("Title").fill("Offline mode");
+  await expect(box.getByLabel("Name (optional)")).toBeHidden();
+  await box.getByRole("button", { name: "Submit post" }).click();
+  const offline = guest.getByRole("listitem").filter({ hasText: "Offline mode" });
+  await expect(offline.getByText("Waiting for approval")).toBeVisible();
+  await expect(offline).toContainText("Sam Guest");
+  await checkpoint(guest, "held-post", { toasts: false });
+  await guest.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(guest, "held-post-phone", { toasts: false });
+
+  // Nobody else sees it. A new guest on a phone posts with the name and email fields in the form.
+  const other = await newPerson(browser, portalUrl(slug));
+  await other.setViewportSize({ width: 390, height: 844 });
+  await other.goto("/feedback/feature-requests");
+  await expect(other.getByRole("link", { name: "Dark mode" })).toBeVisible();
+  await expect(other.getByRole("link", { name: "Offline mode" })).toBeHidden();
+  await other.getByRole("button", { name: "New post" }).click();
+  const form = other.getByRole("dialog", { name: "Share an idea" });
+  await form.getByLabel("Title").fill("Export to CSV");
+  await form.getByLabel("Name (optional)").fill("Riley");
+  await form.getByLabel("Email (optional)").fill("e2e-riley@example.com");
+  await checkpoint(other, "post-as-guest-phone", { fullPage: false });
+  await form.getByRole("button", { name: "Submit post" }).click();
+  const exported = other.getByRole("listitem").filter({ hasText: "Export to CSV" });
+  await expect(exported.getByText("Waiting for approval")).toBeVisible();
+  await expect(exported).toContainText("Riley");
+});

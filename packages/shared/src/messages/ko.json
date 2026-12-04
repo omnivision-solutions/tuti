@@ -288,7 +288,12 @@
     "confirmToHear": "이메일을 인증하면 투표한 아이디어가 진행될 때와 출시될 때 알려 드립니다.",
     "unsubscribed": "이 이메일의 수신을 거부했습니다.",
     "readChangelog": "업데이트 보기",
-    "rss": "RSS"
+    "rss": "RSS",
+    "waitingForApproval": "승인 대기 중",
+    "voteAsGuest": "게스트로 투표",
+    "guestName": "이름(선택)",
+    "guestEmail": "이메일(선택)",
+    "guestSignIn": "계정이 있으신가요? <link>로그인</link>"
   },
   "roadmap": {
     "description": "계획된 것, 만들고 있는 것, 완료된 것.",

@@ -288,7 +288,12 @@
     "confirmToHear": "メールアドレスを確認すると、投票したアイデアに進捗があったときとリリース時にお知らせします。",
     "unsubscribed": "これらのメールの配信を停止しています。",
     "readChangelog": "更新情報を見る",
-    "rss": "RSS"
+    "rss": "RSS",
+    "waitingForApproval": "承認待ち",
+    "voteAsGuest": "ゲストとして投票",
+    "guestName": "名前（任意）",
+    "guestEmail": "メールアドレス（任意）",
+    "guestSignIn": "アカウントをお持ちですか？<link>サインイン</link>"
   },
   "roadmap": {
     "description": "予定しているもの、開発中のもの、完了したもの。",

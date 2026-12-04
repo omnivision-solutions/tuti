@@ -13,7 +13,7 @@ import { postButtonText } from "@/components/new-post-menu";
 import { ShareIdeaBox } from "@/components/new-post-form";
 import { PortalAvatar } from "@/components/portal-avatar";
 import { StatusLabel } from "@/components/post-status-badge";
-import { SampleBadge } from "@/components/sample-badge";
+import { HeldBadge, SampleBadge } from "@/components/sample-badge";
 import { BoardPillRow, BoardSwitcher } from "@/components/board-switcher";
 import { FilterPills } from "@/components/filter-pills";
 import { PortalPageHeader } from "@/components/portal-page-header";
@@ -88,9 +88,11 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
   if (!read?.board || !read.project || !read.tab) {
     notFound();
   }
-  const { board: named, project, posts, more, shipped, boards, counts, you, voter, reach, uploads, tab } = read;
+  const { board: named, project, posts, more, shipped, boards, counts, you, voter, reach, uploads, tab, guests, guest } = read;
   const board = named;
   const session = you && { user: you };
+  // Signed out where the project takes guests: votes and posts as one, asked their name and email the first time.
+  const asGuest = guests ? (guest ? "known" : "ask") : undefined;
   const mine = tab === "mine";
   const filters = parsePostFilters(searchParams, TEAM_SORTS, mine ? "new" : "trending");
   // A search looks through every status (it's for one idea, shipped or not), unless the address asks for one; so does Mine.
@@ -162,7 +164,8 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
     // status pills, the search, Get updates and the board's button; on wide screens a rail beside the list with the boards
     // (two or more) and the latest shipped idea.
     <NewIdea
-      signedIn={!!session}
+      signedIn={!!session || guests}
+      guest={asGuest}
       opened={searchParams.new !== undefined}
       projectSlug={projectSlug}
       boardSlug={boardSlug}
@@ -290,6 +293,7 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
                             </span>
                           )}
                         </span>
+                        {post.held && <HeldBadge />}
                         {post.sample && <SampleBadge />}
                         <VisibilityBadge visibility={post.visibility} />
                       </div>
@@ -297,7 +301,7 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
                     {post.status === "COMPLETED" ? (
                       <VoteCount count={post.voteCount} shape="box" />
                     ) : (
-                      <VoteButton shape="box" project={projectSlug} number={post.number} count={post.voteCount} voted={post.voted} disabled={!voter} signedOut={!session} />
+                      <VoteButton shape="box" project={projectSlug} number={post.number} count={post.voteCount} voted={post.voted} disabled={!voter && !guests} signedOut={!session} guest={asGuest} />
                     )}
                   </li>
                 ))}

@@ -76,6 +76,9 @@ function cookieJar(headers: Headers): (name: string) => string | undefined {
   return value;
 }
 
+/** The reader's id cookie on a request (lib/reader-cookie.ts): the guest someone signed out would be (server/guests.ts). */
+export const readerCookie = (headers: Headers) => cookieJar(headers)(READER_COOKIE);
+
 /** The reader's cookies on a request (ReaderCookies). */
 export function readerCookies(headers: Headers): ReaderCookies {
   const value = cookieJar(headers);
@@ -167,7 +170,7 @@ async function whoCalls(headers: Headers, refresh: boolean): Promise<TrpcContext
     ? { kind: "session", userId: session.user.id, sessionId: session.session.id, boundTo: session.session.boundTo ?? "", via: "cookie" }
     : person && { kind: "visitor", token: person.token };
   // Signed out (with or without the widget's visitor token): a widget's sign-in hands over the guest either finds.
-  const guestCookie = who?.kind === "session" ? undefined : cookieJar(headers)(READER_COOKIE);
+  const guestCookie = who?.kind === "session" ? undefined : readerCookie(headers);
   return { who, reader, sameSite: fromOwnSite(headers), memberships, ...(guestCookie && { guestCookie }) };
 }
 

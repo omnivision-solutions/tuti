@@ -310,6 +310,7 @@ export function boardPosts(
         sample: true,
         visibility: true,
         createdAt: true,
+        heldAt: true,
         author: { select: { name: true, image: true } },
         board: { select: { slug: true } },
         votes: { where: { userId: userId ?? "" }, select: { userId: true } },
