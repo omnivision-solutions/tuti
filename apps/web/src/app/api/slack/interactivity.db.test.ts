@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@tuti/db";
 import { upsertProjectUser } from "@tuti/jobs";
 import { type FakeSlackInstall, type SlackFake, signSlackRequest, startSlackFake } from "@tuti/testkit";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { sealSlackToken } from "@/lib/slack";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
@@ -123,7 +123,7 @@ describe("Send to Tuti", () => {
     expect(await prisma.ssoIdentity.findFirst({ where: { projectId: project.id, userId: posts[0]!.authorId } })).toMatchObject({ externalId: "slack:U-CUSTOMER", email: "e2e-casey@example.com" });
   });
 
-  test("the message's author: a teammate or the project's user by their Slack email (never an imported lead's), a bot's message the teammate's", async () => {
+  test("the message's author: a teammate or the project's user by their Slack email (never an imported lead's), else their own person; a bot's message the teammate's", async () => {
     const userWith = (externalId: string, email: string) => upsertProjectUser(project.id, externalId, { email });
     const customer = await userWith("app-casey", "e2e-casey@example.com");
     const lead = await userWith("lead-lee", "e2e-lee@example.com");
@@ -145,6 +145,8 @@ describe("Send to Tuti", () => {
     expect(await prisma.ssoIdentity.findFirst({ where: { userId: notLead } })).toMatchObject({ externalId: "slack:U-LEE" });
     expect(await authorOf(4, "U-OUTSIDE")).not.toBe(customer);
     expect(await authorOf(5)).toBe(owner.id);
+    // Someone Slack says nothing about: a person of their own, by their Slack id.
+    expect(await prisma.ssoIdentity.findFirst({ where: { userId: await authorOf(6, "U-UNKNOWN") } })).toMatchObject({ externalId: "slack:U-UNKNOWN", email: null });
   });
 
   test("a reply is linked to its thread, and the form shows the message as people read it", async () => {
@@ -174,9 +176,26 @@ describe("Send to Tuti", () => {
     expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
   });
 
+  test("a submission the post can't be made from says why on its field, and makes nothing", async () => {
+    await send(shortcut());
+    const { private_metadata: metadata } = lastForm();
+    const errorsFor = async (fields: { title: string; board: string }) => ((await (await send(submission(metadata, fields))).json()) as { errors: object }).errors;
+    expect(await errorsFor({ title: "Hi", board: "feature-requests" })).toEqual({ title: "Title is too short" });
+    // The board deleted since the form opened.
+    expect(await errorsFor({ title: "Dark mode", board: "gone" })).toEqual({ board: "Board not found" });
+    expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
+    expect(await prisma.slackThread.count({ where: { projectId: project.id } })).toBe(0);
+    expect(await prisma.ssoIdentity.count({ where: { projectId: project.id } })).toBe(0);
+  });
+
   test("a request with a bad signature or an old time is refused", async () => {
     expect((await send(shortcut(), { secret: "another-secret" })).status).toBe(401);
-    expect((await send(shortcut(), { timestamp: Math.floor(Date.now() / 1000) - 6 * 60 })).status).toBe(401);
+    // Signed six minutes before the clock reads now.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-04T12:06:00Z") });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    expect((await send(shortcut(), { timestamp: Date.parse("2026-12-04T12:00:00Z") / 1000 })).status).toBe(401);
     expect(viewsOpened()).toHaveLength(0);
   });
 
@@ -194,7 +213,10 @@ describe("Send to Tuti", () => {
   test("a workspace's own install wins over an organisation-wide one covering it on another project", async () => {
     const organisation = `E-${randomUUID()}`;
     const other = await createProject(await signUp("Oscar Other"));
+    // The organisation's install first, then the workspace's (rows come back in either order).
+    await prisma.slackInstallation.delete({ where: { projectId: project.id } });
     await install(other.id, { team: null, enterprise: { id: organisation, name: "Acme Org" }, user: { id: "U-INSTALLER" } });
+    await install(project.id, { team: { id: team, name: "Acme" }, user: { id: "U-INSTALLER" } });
     // Olive is on this project's team (the workspace's install), not the organisation's project.
     await send(shortcut("U-OLIVE", { team, enterprise: organisation }));
     expect(viewsOpened()).toHaveLength(1);

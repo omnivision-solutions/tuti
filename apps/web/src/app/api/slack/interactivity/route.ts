@@ -122,9 +122,10 @@ async function authorOf(slack: SlackConfig, install: Install, slackUserId: strin
   if (!slackUserId) {
     return teammateId;
   }
+  // One Slack won't say anything about is still someone: a person of the project's for their Slack account.
   const user = await userInfo(slack, install, slackUserId);
   if (!user) {
-    throw new Error("Slack didn't answer users.info for a message's author");
+    return upsertProjectUser(install.projectId, `slack:${slackUserId}`, {});
   }
   // Someone from a shared channel's other organisation: their address is their organisation's word, not this workspace's.
   const email = (!user.is_stranger && user.profile?.email?.trim().toLowerCase()) || null;
@@ -261,8 +262,12 @@ async function submit(slack: SlackConfig, install: Install, payload: Payload) {
   if (!userId) {
     return fieldErrors({ title: REFUSED });
   }
-  const writesAs = await authorOf(slack, install, origin.author, userId);
   const { projectId } = install;
+  // Before the author is made: nobody is made for a post that can't be.
+  if (!(await prisma.board.findFirst({ where: { projectId, slug: board }, select: { id: true } }))) {
+    return fieldErrors({ board: "Board not found" });
+  }
+  const writesAs = await authorOf(slack, install, origin.author, userId);
   let url: string;
   try {
     ({ url } = await createPostAlong({ actor: { kind: "user", userId }, projectId, writesAs }, { board, title, body: details }, async (tx, postId) => {
