@@ -45,7 +45,9 @@ export function HeldPostActions({ projectSlug, number, title, commentId }: { pro
         near?.querySelector<HTMLElement>("[data-approve]"),
         near?.querySelector<HTMLElement>(commentId ? "a, button" : "a"),
       ].find((el) => el?.isConnected) ??
-      document.querySelector<HTMLElement>('nav:is([aria-label="Statuses"], [aria-label="Waiting on you"]) [aria-current="page"], [role="textbox"][aria-label="Comment"]');
+      document.querySelector<HTMLElement>('nav:is([aria-label="Statuses"], [aria-label="Waiting on you"]) [aria-current="page"], [role="textbox"][aria-label="Comment"]') ??
+      // Home's last one gone (its pill with it): the section's heading.
+      document.querySelector<HTMLElement>('section[aria-label="Waiting on you"] h2');
   };
   // Approved: unmounted with its row. Focus was on it, so it would be lost to the page.
   useEffect(
