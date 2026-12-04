@@ -166,6 +166,15 @@ test("Feedback's Awaiting approval lists and counts the held posts; the other ta
   expect([counts.all, counts.statuses.OPEN, counts.held]).toEqual([1, 1, 2]);
   expect((await caller.feedback.list({ project: project.slug, status: "OPEN" })).posts.map((p) => p.title)).toEqual(["Dark mode"]);
   expect((await list({ board: bugs.slug })).counts.held).toBe(1);
+  // The menu's and Manage boards' counts are of what each board lists: none held.
+  expect((await caller.feedback.menu({ project: project.slug })).boards.map((b) => [b.slug, b.posts])).toEqual([
+    [ideas.slug, 1],
+    ["bugs", 0],
+  ]);
+  expect((await caller.boards.page({ project: project.slug })).boards.map((b) => [b.slug, b.posts])).toEqual([
+    [ideas.slug, 1],
+    ["bugs", 0],
+  ]);
 });
 
 test("a portal board's sidebar counts each board's ideas not done yet, and Mine lists only what they posted or voted for", async () => {

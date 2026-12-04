@@ -7,6 +7,7 @@ import { BOARD_TEXT_LIMITS } from "@/lib/board-texts";
 import { ACTIVE_STATUSES } from "@/lib/post-filters";
 import { SLUG_PATTERN } from "@/lib/project-slugs";
 import { portalAddress } from "@/server/custom-domains";
+import { PUBLISHED } from "@/server/post-visibility";
 
 import { teamPostCounts } from "../post-lists";
 import { actingUserId, type Context, defineOperation, OperationError } from "./define";
@@ -66,7 +67,7 @@ export const getFeedbackMenu = defineOperation({
     const { projectId } = context;
     const [boards, perBoard, counts, project, admin] = await Promise.all([
       prisma.board.findMany({ where: { projectId }, orderBy: { createdAt: "asc" }, select: { id: true, slug: true, name: true } }),
-      prisma.post.groupBy({ by: ["boardId"], where: { projectId, duplicateOfId: null }, _count: true }),
+      prisma.post.groupBy({ by: ["boardId"], where: { projectId, duplicateOfId: null, ...PUBLISHED }, _count: true }),
       input.counts === false ? null : teamPostCounts(projectId, {}),
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true } }),
       isAdmin(context),
@@ -130,7 +131,7 @@ export const getBoardsPage = defineOperation({
         orderBy: { createdAt: "asc" },
         select: { id: true, name: true, slug: true, description: true, postButton: true, titlePlaceholder: true, detailsPlaceholder: true, postVisibility: true, off: true, translations: true },
       }),
-      prisma.post.groupBy({ by: ["boardId", "status"], where: { projectId, duplicateOfId: null }, _count: true }),
+      prisma.post.groupBy({ by: ["boardId", "status"], where: { projectId, duplicateOfId: null, ...PUBLISHED }, _count: true }),
       isAdmin(context),
     ]);
     const count = (id: string, statuses?: PostStatus[]) => counts.filter((c) => c.boardId === id && (!statuses || statuses.includes(c.status))).reduce((n, c) => n + c._count, 0);

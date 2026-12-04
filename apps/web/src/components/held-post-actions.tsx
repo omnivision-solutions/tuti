@@ -62,7 +62,6 @@ export function HeldPostActions({ projectSlug, number, title }: { projectSlug: s
         (failed: unknown) => errorMessage(failed),
       );
       if (error) {
-        handOff.current = null;
         toast.error(error);
         // Refused as already approved or rejected by someone else, say: the list as it is now.
         startApprove(() => router.refresh());
