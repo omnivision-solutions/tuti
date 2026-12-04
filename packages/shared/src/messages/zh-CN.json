@@ -329,6 +329,8 @@
     "postIt": "请将其作为反馈发布，让团队看到。",
     "postAsFeedback": "作为反馈发布",
     "sources": "来源",
+    "file": "文件",
+    "opensNewTab": "在新标签页中打开",
     "passed": "我们已转给团队。他们的回复会显示在消息中。",
     "openMessages": "打开消息",
     "askPerson": "询问真人",

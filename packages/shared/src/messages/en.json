@@ -329,6 +329,8 @@
     "postIt": "Post it as feedback so the team sees it.",
     "postAsFeedback": "Post this as feedback",
     "sources": "Sources",
+    "file": "File",
+    "opensNewTab": "opens in a new tab",
     "passed": "We've passed this to the team. Their reply will show in Messages.",
     "openMessages": "Open Messages",
     "askPerson": "Ask a person",

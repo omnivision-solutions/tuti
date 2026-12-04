@@ -22,16 +22,20 @@ test("a source opening on its own page links only a web page's address; any othe
   expect(html).toContain('<span class="break-words">Data</span>');
 });
 
-test("a website's page opens at its own address in a new tab, wherever the answer is; a file is its name", () => {
+test("a website's page opens at its own address in a new tab, saying so with its host (in the reader's language, not the page's), wherever the answer is; a file reads as a file, not a link; an article as before", () => {
   const sources = [
-    { slug: "https://acme.example/pricing", title: "Pricing", url: "https://acme.example/pricing", kind: "website" as const },
-    { slug: "handbook.pdf", title: "handbook.pdf", url: null, kind: "file" as const },
+    { slug: "billing", title: "Billing", url: "https://acme.tuti.example/docs/billing" },
+    { slug: "https://www.acme.example/pricing", title: "Pricing", url: "https://www.acme.example:8443/pricing", kind: "website" as const, language: "de" },
+    { slug: "handbook.pdf", title: "handbook.pdf", url: null, kind: "file" as const, language: "de" },
   ];
   for (const href of [undefined, (slug: string) => `/widget/docs/${slug}`]) {
-    const html = renderToStaticMarkup(createElement(AnswerSources, { sources, href }));
-    expect(html).toContain('<a href="https://acme.example/pricing" target="_blank" rel="noopener noreferrer"');
-    expect(html).toContain('<span class="break-words">handbook.pdf</span>');
-    expect(html).not.toContain("/docs/https");
+    const [article, page, file] = renderToStaticMarkup(createElement(AnswerSources, { sources, href })).split("<li>").slice(1);
+    expect(article).toMatch(/^<a [^>]*href="(\/docs|\/widget\/docs)\/billing">Billing<\/a>/);
+    expect(page).toContain('<a href="https://www.acme.example:8443/pricing" target="_blank" rel="noopener noreferrer"');
+    expect(page).toMatch(/Pricing<span [^>]*> acme\.example<svg[^>]*aria-hidden[^>]*>.*<span lang="en" class="sr-only"> \(opens in a new tab\)<\/span>/);
+    expect(file).not.toContain("<a ");
+    expect(file).toMatch(/<svg[^>]*aria-hidden[^>]*>.*<span lang="en" class="sr-only">File <\/span>handbook\.pdf<\/span>/);
+    expect(page + file).not.toContain("/docs/https");
   }
 });
 

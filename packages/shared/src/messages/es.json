@@ -329,6 +329,8 @@
     "postIt": "Publícalo como sugerencia para que lo vea el equipo.",
     "postAsFeedback": "Publicarlo como sugerencia",
     "sources": "Fuentes",
+    "file": "Archivo",
+    "opensNewTab": "se abre en una pestaña nueva",
     "passed": "Se lo hemos pasado al equipo. Su respuesta aparecerá en Mensajes.",
     "openMessages": "Abrir Mensajes",
     "askPerson": "Preguntar a una persona",
