@@ -55,6 +55,7 @@ export { type ImportPart, IMPORT_SOURCES, type ImportSourceDefinition } from "./
 export { crawlBudget, crawlPace, SiteError } from "./import-sources/website";
 export { FEEDBACK_PAGE } from "./import-feedback";
 export { NOLT_PAGE } from "./import-sources/nolt";
+export { CSV_FIELDS, CSV_KINDS, CSV_PAGE, csvFile, CsvError, type CsvImportState, type CsvKind, type CsvMapping, csvMappingOf, mappingProblem, rowsProblem } from "./import-sources/csv";
 export { cutImportedQuotes } from "./import-inbox";
 export { isUniqueViolation, placeholderEmail, syncUsers, syncUsersIn, TooManyProperties, upsertProjectUser, type UserDetails } from "./project-users";
 export { companyWithId, type CompanyDetails, MAX_COMPANIES_PER_PERSON, moveProjectTextCompanies, saveCompany } from "./companies";
@@ -71,7 +72,7 @@ export { resumePause, resumeToken, tellPaused } from "./email-pause";
 export { cappedProjects, claimProjectEmail, type EmailClaim, emailsThisMonth, monthlyLimitReached, NEW_PROJECT_EMAILS_PER_DAY, nextMonth, pauseIfOverLimits, pausing, releaseProjectEmail } from "./email-limits";
 export { checkEmailDomain, dropEmailDomain, forgetIdentity, UNVERIFIED_FOR_MS, withEmailDomainLocks } from "./email-domains";
 export { inboxDue, inboxDueToken } from "./inbox-due";
-export { aiFor, duplicatesMeter, imagesMeter, screenshotsMeter } from "./ai-usage";
+export { aiFor, duplicatesMeter, imagesMeter, importsMeter, screenshotsMeter } from "./ai-usage";
 export { ANNOUNCEMENT_WAITS_MS, applyGlossaryChanges, behindOf, type GlossaryChanges, type GlossaryPlan, glossaryRetranslation, languageTranslationSize, planGlossaryChanges, type BehindList, type Draft, entryTranslationsPending, languageTranslationsDone, lostAfterMs, markProductSettingBehind, nameBatch, nameVersion, otherReasons, PRODUCT_SETTING_CHANGED, queueArticleTranslations, removedChanged, queueChangelogTranslations, queueEntryVersion, queueLanguageTranslations, queueVersion, retryBatch, retryDelay, sourceAdded, sourceChanged, translateArticle, translateChangelogEntry, TRANSLATION_WAITS, translationInstructions, translationSource, versionPublished } from "./article-translation";
 export { composerTranslation, DEFAULT_TEAM_LANGUAGE, languageCode, noticeText, noticeWait, replyTranslation, sameLanguage, translateMessage, translationFailed, translationPending, translationSettings } from "./conversation-translation";
 export { allowedHosts, dropChangedScreenshotProfile, LANDING_SHOT, SCREENSHOT_ERRORS, SCREENSHOT_SECRET, screenshotTask, settleStaleScreenshotRuns, type ShotResult, startScreenshots, takeScreenshots, WINDOWS, withoutLink } from "./screenshots";

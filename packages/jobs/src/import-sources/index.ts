@@ -21,6 +21,7 @@ import { ferndeskSource } from "./ferndesk";
 import { websiteSource } from "./website";
 import { frillSource } from "./frill";
 import { noltSource } from "./nolt";
+import { csvSource } from "./csv";
 
 /**
  * How the import's part jobs read a source (packages/jobs/src/import-*.ts): each a page at a time (`cursor` null: the
@@ -85,8 +86,8 @@ export type ImportConnection = {
 export type ImportSourceDefinition = {
   /** As the team's messages say it. */
   name: string;
-  /** What the team gives it: an API key, or the address of a public site. */
-  credential: "key" | "url";
+  /** What the team gives it: an API key, the address of a public site, or files it uploaded (named in connect's `state`). */
+  credential: "key" | "url" | "file";
   /**
    * Reading stops past `deadline` (ms since the epoch). `state`: what its `find` kept on the import (none yet, or a
    * check). `projectId`: the project it imports into (none for the start's check).
@@ -111,4 +112,5 @@ export const IMPORT_SOURCES: Record<ImportSource, ImportSourceDefinition> = {
   WEBSITE: websiteSource,
   FRILL: frillSource,
   NOLT: noltSource,
+  CSV: csvSource,
 };

@@ -215,6 +215,19 @@ export const IMPORT_SOURCES = {
       help: "In Nolt, your board's Settings → APIs. It's kept only while the import runs.",
     },
   },
+  csv: {
+    name: "CSV files",
+    description: "Bring your people, posts with their votes, and comments across from a spreadsheet's CSV files.",
+    parts: ["contacts", "feedback"],
+    // A spreadsheet doesn't say who may see each post.
+    askPostVisibility: true,
+    partDescriptions: {
+      contacts: "The people in your people file, with their company and other columns, as Users.",
+      feedback: "Your posts with their boards, statuses, tags and voters, and their comments, with their dates. Nothing is emailed.",
+    },
+    partBrings: { contacts: "Your people", feedback: "Your posts, votes and comments" },
+    credential: { kind: "file", help: "Up to three CSV files: people, posts and comments. They're deleted about a day after the import ends." },
+  },
 } as const satisfies Record<Lowercase<ImportSource>, ImportSourceInfo>;
 
 export type ImportSourceInfo = {
@@ -229,7 +242,8 @@ export type ImportSourceInfo = {
   askPublish?: true;
   /** Its API doesn't say who may see each post: picking Feedback asks whether its posts come onto a Public board or a Private one. */
   askPostVisibility?: true;
-  credential: { kind: "key"; keysUrl: string; help: string } | { kind: "url"; help: string };
+  /** An API key (`keysUrl`: where it's made), a site's address, or uploaded files (CSV: imports.start's `csv`). */
+  credential: { kind: "key"; keysUrl: string; help: string } | { kind: "url"; help: string } | { kind: "file"; help: string };
 };
 export type ImportSourceKey = keyof typeof IMPORT_SOURCES;
 
@@ -413,7 +427,11 @@ export function importNote(run: ImportView) {
     return run.state === "failed" ? run.error : null;
   }
   // Whatever it waits for: the tool's rate limit, its trouble or silence, or a failure of Tuti's own (the database).
-  const waiting = run.resumesAt && `Paused for now, waiting for ${IMPORT_SOURCES[run.source].name} to answer again (or for a hiccup of Tuti's to pass). It picks up again by itself.`;
+  const waiting =
+    run.resumesAt &&
+    (IMPORT_SOURCES[run.source].credential.kind === "file"
+      ? "Paused for now: Tuti couldn't read your files. It picks up again by itself."
+      : `Paused for now, waiting for ${IMPORT_SOURCES[run.source].name} to answer again (or for a hiccup of Tuti's to pass). It picks up again by itself.`);
   return [importAt(run) && `${importAt(run)}.`, waiting].filter(Boolean).join(" ") || null;
 }
 

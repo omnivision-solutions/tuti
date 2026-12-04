@@ -1,5 +1,5 @@
 
-import { imageKey, imageWidths } from "@tuti/content/media";
+import { fileKey, imageKey, imageWidths } from "@tuti/content/media";
 import { Prisma, type TeamRole, prisma } from "@tuti/db";
 import { importsSettled, languageTranslationsDone, translationSource } from "@tuti/jobs";
 import { contentHash } from "@tuti/shared";
@@ -244,6 +244,9 @@ async function createFixture(own: "domain" | "site" = "domain") {
   for (const width of imageWidths(32)) {
     s3.objects.set(imageKey(image.id, width), { body: await sharp({ create: { width, height: 20, channels: 3, background: "#3a7" } }).webp().toBuffer(), contentType: "image/webp" });
   }
+  // An uploaded CSV file (imports.csvMapping), made two hours ago so it counts toward no hourly upload limit.
+  const csv = await prisma.media.create({ data: { projectId, uploaderId: users.OWNER.id, size: 40, status: "READY", filename: "people.csv", createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) } });
+  s3.objects.set(fileKey(csv.id), { body: Buffer.from("Email,Name\ne2e-csv@example.com,Casey\n"), contentType: "text/csv" });
   const apiKey = await prisma.apiKey.create({
     data: { projectId, name: "Key", scope: "READ", keyHash: crypto.randomUUID(), prefix: "tuti_x", createdById: users.OWNER.id },
   });
@@ -427,6 +430,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     apiKeyId: apiKey.id,
     mediaId: upload.id,
     imageId: image.id,
+    csvId: csv.id,
     emailInvitationId: emailInvitation.id,
     boardId: board.id,
     emptyBoardId: emptyBoard.id,
@@ -1244,6 +1248,17 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     scope: "write",
     takesIds: true,
     call: (caller, slug, f) => caller.images.generate({ project: slug, prompt: "A lighthouse", width: 320, height: 200, references: [f.imageId] }),
+  },
+  // The decision model maps it, where it's allowed (done() forgets the answers after each case).
+  "imports.csvMapping": {
+    allowed: "ADMIN",
+    scope: "write",
+    // Another project's team can't read this project's upload.
+    takesIds: true,
+    call: (caller, slug, f) => {
+      model.otherwiseDecide({ "*": { email: 0.9, name: 0.04, company: 0.03, property: 0.02, none: 0.01 } }, '"file":"people"');
+      return caller.imports.csvMapping({ project: slug, mediaId: f.csvId, kind: "people" });
+    },
   },
   "imports.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.imports.get({ project: slug }) },
   // Against the Featurebase fake; its pages come across in the background, waited for so the next case starts clean. A

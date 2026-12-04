@@ -37,6 +37,11 @@ export async function duplicatesMeter(projectId: string): Promise<Meter | null> 
   return (await aiPaused(projectId)) ? null : meter(projectId, "duplicates");
 }
 
+/** The meter for an import's AI (a CSV file's mapping), recorded and charged as `imports`; null once credits are out. */
+export async function importsMeter(projectId: string): Promise<Meter | null> {
+  return (await aiPaused(projectId)) ? null : meter(projectId, "imports");
+}
+
 /** The meter for screenshot runs in `projectId`, recorded and charged as `screenshots` (what each browser session cost). */
 export const screenshotsMeter = (projectId: string): Meter => meter(projectId, "screenshots");
 

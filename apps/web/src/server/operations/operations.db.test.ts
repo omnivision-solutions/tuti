@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { originalKey } from "@tuti/content";
+import { fileKey, originalKey } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { billingFile, type BrowserUseFake, configFile, type DnsFake, FAKE_FEATUREBASE_KEY, type FeaturebaseFake, startBrowserUseFake, startFeaturebaseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, startWebhookReceiver, type StripeFake, type WebhookReceiver } from "@tuti/testkit";
 import { type ApiDoc, readSpec, settle } from "@tuti/shared/api-reference";
@@ -308,6 +308,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "groups.values": () => ({ property: "plan" }),
   "home.page": () => ({}),
   "images.generate": () => ({ prompt: "A lighthouse", width: 320, height: 200 }),
+  // The decision model maps it (scripted below).
+  "imports.csvMapping": (f) => ({ mediaId: f.csvId, kind: "people" }),
   "imports.get": () => ({}),
   // People only: every key is refused (below).
   // Against the Featurebase fake (its pages come across in the background, waited for below).
@@ -864,6 +866,9 @@ async function createFixture(own: "domain" | "site" = "domain") {
   const upload = await prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 4 } });
   fixtureUpload = upload.id;
   s3.objects.set(originalKey(upload.id), { body: Buffer.from("fake"), contentType: "image/png" });
+  // An uploaded CSV file (imports.csvMapping), made two hours ago so it counts toward no hourly upload limit.
+  const csv = await prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 40, status: "READY", filename: "people.csv", createdAt: new Date(Date.now() - 2 * 60 * 60_000) } });
+  s3.objects.set(fileKey(csv.id), { body: Buffer.from("Email,Name\ne2e-csv@example.com,Casey\n"), contentType: "text/csv" });
   const screenshotRun = await prisma.screenshotRun.create({
     data: { projectId: project.id, startedById: owner.id, state: "DONE", screenshots: { create: { projectId: project.id, position: 0, show: marker, failed: "Not reached" } } },
   });
@@ -893,6 +898,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     translationVersion: contentHash(JSON.stringify([translation.title, translation.content, translation.draft, translationSource(matrixArticle).hash])),
     screenshotRunId: screenshotRun.id,
     uploadId: upload.id,
+    csvId: csv.id,
     linkId: link.id,
     commentId: comment.id,
     companyId: company.id,
@@ -1058,7 +1064,7 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   // Uploads, for the uploads.* procedures and the widget's attachments.
   for (const [key, value] of Object.entries(s3.env)) {
     // The editor's Publish keeps the cover it composes as an upload; a reply's attachment is one too.
-    vi.stubEnv(key, operation.name.startsWith("uploads.") || ["widgetMessages.upload", "changelog.publishWithCover", "conversations.upload"].includes(operation.name) ? value : "");
+    vi.stubEnv(key, operation.name.startsWith("uploads.") || ["widgetMessages.upload", "changelog.publishWithCover", "conversations.upload", "imports.csvMapping"].includes(operation.name) ? value : "");
   }
   // GitHub (the fake) for Refresh list, which reads the installation's repositories with the App's own access.
   for (const [key, value] of Object.entries(github.env)) {
@@ -1106,6 +1112,9 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
       ? createCaller(await requestContext(new Headers({ authorization: `Bearer ${/session_token=([^;]+)/.exec(owner.cookie)![1]!}`, "tuti-client": "mobile" })))
       : await callerAs(operation.name === "team.leave" ? teammate : owner)
   ) as unknown as Record<string, Record<string, (input: unknown) => Promise<unknown>>>;
+  if (operation.name === "imports.csvMapping") {
+    model.decide({ "*": { email: 0.9, name: 0.04, company: 0.03, property: 0.02, none: 0.01 } });
+  }
   const untouched = operation.method === "GET" ? await everyTable() : null;
   await caller[group]![name]!({ project: project.slug, ...cases[operation.name as OperationName](fixture) });
   if (operation.name === "imports.start") {

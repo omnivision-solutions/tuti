@@ -3596,6 +3596,8 @@ enum ImportSource {
   WEBSITE
   FRILL
   NOLT
+  /// Up to three uploaded CSV files: people, posts and comments (packages/jobs import-sources/csv.ts).
+  CSV
 }
 
 enum ImportState {

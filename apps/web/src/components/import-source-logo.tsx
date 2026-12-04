@@ -1,4 +1,4 @@
-import { GlobeIcon, PackageIcon, SparklesIcon } from "lucide-react";
+import { FileSpreadsheetIcon, GlobeIcon, PackageIcon, SparklesIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -16,6 +16,7 @@ const tile = (fill: string, children: ReactNode, viewBox = "0 0 24 24") => (
 export const IMPORT_SOURCE_LOGOS: Record<string, () => ReactNode> = {
   fresh: () => <SparklesIcon className="size-4.5" />,
   website: () => <GlobeIcon className="size-4.5" />,
+  csv: () => <FileSpreadsheetIcon className="size-4.5" />,
   featurebase: () =>
     tile(
       "#5048e5",
