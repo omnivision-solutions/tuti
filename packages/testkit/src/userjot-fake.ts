@@ -397,7 +397,11 @@ const listed = ({ body: _body, html: _html, keywords: _keywords, live: _live, st
 const ROUTES: Route[] = [
   [/^\/workspace$/, (_, __, f, send) => send(200, { workspace: f.workspace })],
   [/^\/members$/, (_, q, f, __, paged) => paged("members", f.members.filter((row) => (q.get("type") ? row.type === q.get("type") : ["user", "admin", "owner"].includes(String(row.type)))))],
-  [/^\/members\/([^/]+)$/, ([id], _, f, send) => (byId(f.members, id) ? send(200, { member: byId(f.members, id) }) : notFound(send, "Member"))],
+  // Guests and anonymous people aren't returned, as UserJot's own GET /members/{id}.
+  [/^\/members\/([^/]+)$/, ([id], _, f, send) => {
+    const member = byId(f.members, id);
+    return member && ["user", "admin", "owner"].includes(String(member.type)) ? send(200, { member }) : notFound(send, "Member");
+  }],
   [/^\/companies$/, (_, __, f, ___, paged) => paged("companies", f.companies)],
   [
     /^\/companies\/([^/]+)\/members$/,

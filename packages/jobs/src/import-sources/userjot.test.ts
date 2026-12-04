@@ -195,6 +195,14 @@ test("a request deleted between two pages of comments moves nothing: the next re
   }
 });
 
+test("a contact read by id: a user as a contact, a teammate, a guest or an id UserJot doesn't have as none", async () => {
+  const read = readers();
+  expect(await read.contact!("mem_mira")).toMatchObject({ id: "mem_mira", email: "e2e-userjot-mira@example.com", name: "Mira Fenwick" });
+  expect(await read.contact!("mem_admin")).toBeNull();
+  expect(await read.contact!("mem_guest")).toBeNull();
+  expect(await read.contact!("mem_gone")).toBeNull();
+});
+
 test("a private request without an author is seen by nobody it names: it stays out, never public", async () => {
   fake.fixtures.requests[1]!.author = null;
   const { items } = await readers().posts!(null);
