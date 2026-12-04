@@ -163,7 +163,6 @@ export async function startSlackFake(): Promise<SlackFake> {
               team_id: known.external ? "T-ELSEWHERE" : (install.team?.id ?? install.enterprise?.id),
               real_name: known.name ?? "",
               is_restricted: Boolean(known.guest),
-              is_stranger: Boolean(known.external) || undefined,
               profile: { real_name: known.name ?? "", ...(known.email && { email: known.email }) },
             },
           });

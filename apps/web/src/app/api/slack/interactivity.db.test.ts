@@ -188,6 +188,20 @@ describe("Send to Tuti", () => {
     expect(await prisma.ssoIdentity.count({ where: { projectId: project.id } })).toBe(0);
   });
 
+  test("a teammate's address counts only verified, or as the project's invite was sent to it", async () => {
+    const unverified = await signUp("Uma Unverified", undefined, { verified: false });
+    await prisma.teamMember.create({ data: { projectId: project.id, userId: unverified.id, role: "MEMBER" } });
+    slack.users.set("U-UMA", { email: unverified.email });
+    await send(shortcut("U-UMA"));
+    expect(viewsOpened()).toHaveLength(0);
+    expect(slack.responses.at(-1)).toMatchObject({ text: "Only the team on Tuti can send messages to it." });
+    await prisma.invitation.create({
+      data: { projectId: project.id, email: unverified.email, tokenHash: randomUUID(), createdById: owner.id, expiresAt: new Date(), acceptedAt: new Date(), acceptedById: unverified.id },
+    });
+    await send(shortcut("U-UMA"));
+    expect(viewsOpened()).toHaveLength(1);
+  });
+
   test("a request with a bad signature or an old time is refused", async () => {
     expect((await send(shortcut(), { secret: "another-secret" })).status).toBe(401);
     // Signed six minutes before the clock reads now.

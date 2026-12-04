@@ -20,6 +20,8 @@ const REFUSED = "Only the team on Tuti can send messages to it.";
 
 type SlackUser = {
   id: string;
+  team_id?: string;
+  enterprise_user?: { enterprise_id?: string };
   real_name?: string;
   deleted?: boolean;
   is_bot?: boolean;
@@ -64,7 +66,9 @@ export async function POST(request: Request) {
   if (!installation) {
     return new Response(null, { status: 404 });
   }
-  const install = { ...installation, token: openSlackToken(installation.botToken) };
+  // The workspace and organisation the request came from, and the install's: anyone else is from a shared channel's other organisation.
+  const home = new Set([payload.team?.id, payload.enterprise?.id, installation.teamId].filter((id): id is string => Boolean(id)));
+  const install = { ...installation, token: openSlackToken(installation.botToken), home };
   if (payload.type === "message_action" && payload.callback_id === CALLBACK) {
     return openForm(slack, install, payload);
   }
@@ -74,7 +78,11 @@ export async function POST(request: Request) {
   return new Response(null, { status: 200 });
 }
 
-type Install = { projectId: string; teamId: string; token: string };
+type Install = { projectId: string; teamId: string; token: string; home: Set<string> };
+
+/** Someone from a shared channel's other organisation (Slack Connect): their address is their organisation's word, not this workspace's. */
+const outsider = (install: Install, user: SlackUser) =>
+  Boolean(user.is_stranger) || !(install.home.has(user.team_id ?? "") || install.home.has(user.enterprise_user?.enterprise_id ?? ""));
 
 /**
  * The install a request belongs to: its workspace's (`team_id`), else its organisation's (`enterprise_id`) for an
@@ -107,7 +115,7 @@ async function memberByEmail(projectId: string, email: string) {
 async function teammate(slack: SlackConfig, install: Install, slackUserId: string) {
   const user = await userInfo(slack, install, slackUserId);
   const email = user?.profile?.email?.trim().toLowerCase();
-  if (!user || !email || user.deleted || user.is_bot || user.is_restricted || user.is_ultra_restricted || user.is_stranger) {
+  if (!user || !email || user.deleted || user.is_bot || user.is_restricted || user.is_ultra_restricted || outsider(install, user)) {
     return null;
   }
   return memberByEmail(install.projectId, email);
@@ -127,8 +135,7 @@ async function authorOf(slack: SlackConfig, install: Install, slackUserId: strin
   if (!user) {
     return upsertProjectUser(install.projectId, `slack:${slackUserId}`, {});
   }
-  // Someone from a shared channel's other organisation: their address is their organisation's word, not this workspace's.
-  const email = (!user.is_stranger && user.profile?.email?.trim().toLowerCase()) || null;
+  const email = (!outsider(install, user) && user.profile?.email?.trim().toLowerCase()) || null;
   if (email) {
     const member = await memberByEmail(install.projectId, email);
     if (member) {
