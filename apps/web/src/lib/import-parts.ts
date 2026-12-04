@@ -225,7 +225,7 @@ export const IMPORT_SOURCES = {
     partDescriptions: {
       contacts: "Your users, with their traits, and their companies, as Users and Companies.",
       feedback:
-        "Your boards, posts, votes and comments, with their dates, tags and images; internal comments as notes, merged posts as duplicates. Private boards come turned off, and posts and comments waiting for approval come held for you to approve.",
+        "Your boards, posts, votes and comments, with their dates, tags and images; internal comments as notes, merged posts as duplicates. Private boards come turned off, and posts and comments waiting for approval come held for you to approve, as far back as UserJot's activity list reaches.",
       changelog: "Your entries, published at their dates (drafts and scheduled ones as drafts), with their covers, images and videos, by their first author; tags like New, Improved and Fixed become Tuti's, and each is linked to the posts it shipped (a published one only to those already completed) when Feedback comes in with it or before. Nothing is emailed.",
     },
     partBrings: { contacts: "Your users and their companies", feedback: "Your boards, posts, votes and comments", changelog: "Your entries, with their covers and images" },
