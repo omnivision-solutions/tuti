@@ -56,6 +56,8 @@ type Actor = TeamRole | "signed out" | "other project's owner" | "other project'
 
 /** Runs `fn` with these env vars, then puts them back. */
 /** With Amazon SES (the fake) on: the fixture's project sends from its own verified domain (see createFixture). */
+/** A Slack app on this server (its authorize page is built, never visited). */
+const SLACK_APP = { SLACK_CLIENT_ID: "matrix-client", SLACK_CLIENT_SECRET: "matrix-secret", SLACK_SIGNING_SECRET: "matrix-signing" };
 const withSes = <T>(fn: () => Promise<T>): Promise<T> => withEnv({ ...ses.env, SUPPORT_EMAIL_DOMAIN: "tuti.email" }, fn);
 
 async function withEnv<T>(vars: Record<string, string>, fn: () => Promise<T>): Promise<T> {
@@ -1649,6 +1651,23 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   },
   "site.set": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.set({ project: slug, url: `${site.origin}/help` }) },
   "site.verify": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.verify({ project: slug }) },
+  // Adding Slack (the /api/slack routes): owners and admins, as Settings → Integrations. Slack's authorize page needs the
+  // app's settings; a state that isn't ours finishes nothing.
+  "slack.connect": { allowed: "ADMIN", scope: "read", call: (caller, slug) => withEnv(SLACK_APP, () => caller.slack.connect({ project: slug })) },
+  "slack.finish": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.slack.finish({ project: slug, state: "not-a-state" }) },
+  // Back for the next caller once one removed it.
+  "slack.remove": {
+    allowed: "ADMIN",
+    scope: "write",
+    seed: (f) =>
+      prisma.slackInstallation.upsert({
+        where: { projectId: f.projectId },
+        create: { projectId: f.projectId, teamId: `T-${f.projectId}`, teamName: "Acme", botToken: "sealed" },
+        update: {},
+      }),
+    call: (caller, slug) => caller.slack.remove({ project: slug }),
+  },
+  "slack.status": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.slack.status({ project: slug }) },
   "spam.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.spam.get({ project: slug }) },
   "spam.try": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.spam.try({ project: slug, name: "Kim", sender: "e2e-matrix-kim@example.com", subject: "Hi", text: "Hello" }) },
   // Removing a rule by its id: the fixture's, put back before each call that may remove it.

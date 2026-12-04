@@ -1,0 +1,131 @@
+import { randomUUID } from "node:crypto";
+
+import { prisma } from "@tuti/db";
+import { type FakeSlackInstall, type SlackFake, startSlackFake } from "@tuti/testkit";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { openSlackToken } from "@/lib/slack";
+import { getSlackStatus, removeSlack } from "@/server/operations/slack";
+import { call } from "@/test/call";
+import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
+
+import { GET as install } from "./install/route";
+import { GET as oauth } from "./oauth/route";
+
+let slack: SlackFake;
+let owner: TestUser;
+let project: Awaited<ReturnType<typeof createProject>>;
+
+beforeAll(async () => {
+  slack = await startSlackFake();
+});
+afterAll(() => slack.close());
+beforeEach(async () => {
+  for (const [name, value] of Object.entries(slack.env)) {
+    vi.stubEnv(name, value);
+  }
+  ACME = workspace();
+  owner = await signUp("Olive Owner");
+  project = await createProject(owner);
+  actAs(owner);
+});
+afterEach(() => vi.unstubAllEnvs());
+
+const APP = "http://tuti.localhost:3100";
+const location = (response: Response) => response.headers.get("location") ?? "";
+/** A request from one of the app's own pages, as Add to Slack is. */
+const FROM_APP = { headers: { "sec-fetch-site": "same-origin" } };
+
+/** Add to Slack's state, as the signed-in person starts it for `slug`. */
+async function start(slug: string) {
+  const started = location(await install(new Request(`${APP}/api/slack/install?project=${slug}`, FROM_APP)));
+  expect(started).toMatch(new RegExp(`^${slack.env.SLACK_URL}/oauth/v2/authorize\\?`));
+  return new URL(started).searchParams.get("state")!;
+}
+
+/** Slack's authorize page coming back to the Redirect URL with a code for `who`: where the person lands. */
+const finish = async (state: string, who: FakeSlackInstall) =>
+  location(await oauth(new Request(`${APP}/api/slack/oauth?code=${slack.code(who)}&state=${encodeURIComponent(state)}`)));
+
+/** Adds Slack to `slug` as the signed-in person, installed by `who` on Slack's side: where they land. */
+const addSlack = async (slug: string, who: FakeSlackInstall) => finish(await start(slug), who);
+
+/** A workspace of its own (tests share the file's database), installed by a member who isn't its admin. */
+const workspace = (): FakeSlackInstall => ({ team: { id: `T-${randomUUID()}`, name: "Acme" }, user: { id: "U-MEMBER" } });
+let ACME: FakeSlackInstall;
+const integrations = (slug: string, result: string) => `${APP}/app/${slug}/settings/integrations?slack=${result}`;
+const status = (projectId: string, user: TestUser) => call(getSlackStatus, { actor: { kind: "user", userId: user.id }, projectId }, {});
+
+/** A second project, with its own owner, signed in as them. */
+async function otherProject() {
+  const otherOwner = await signUp("Oscar Other");
+  const other = await createProject(otherOwner);
+  actAs(otherOwner);
+  return { other, otherOwner };
+}
+
+describe("Add to Slack", () => {
+  test("connects the workspace, keeping the bot's token encrypted", async () => {
+    expect(await addSlack(project.slug, ACME)).toBe(integrations(project.slug, "connected"));
+    const row = await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: project.id } });
+    expect(row).toMatchObject({ teamId: ACME.team!.id, teamName: "Acme", enterpriseInstall: false, disconnectedAt: null });
+    expect(row.botToken).not.toContain("xoxb");
+    expect(openSlackToken(row.botToken!)).toMatch(/^xoxb-fake-/);
+    expect(await status(project.id, owner)).toEqual({ workspace: "Acme", disconnected: false });
+  });
+
+  test("a state another admin started, or none of ours, connects nothing", async () => {
+    const state = await start(project.slug);
+    const admin = await addMember(project.id, "ADMIN");
+    actAs(admin);
+    expect(await finish(state, ACME)).toBe(integrations(project.slug, "expired"));
+    expect(await finish("not-a-state", ACME)).toBe(`${APP}/app`);
+    expect(await prisma.slackInstallation.count({ where: { projectId: project.id } })).toBe(0);
+  });
+
+  test("another project's install from the same workspace is refused, without naming the project that has it", async () => {
+    await addSlack(project.slug, ACME);
+    const { other } = await otherProject();
+    const landed = await addSlack(other.slug, { ...ACME, user: { id: "U-OTHER" } });
+    expect(landed).toBe(integrations(other.slug, "taken"));
+    expect(landed).not.toContain(project.slug);
+    // The admin check asked Slack about the person who installed, with the new install's token.
+    expect(slack.calls.at(-1)).toMatchObject({ method: "users.info", body: { user: "U-OTHER" }, token: expect.stringMatching(/^xoxb-fake-/) });
+    expect(await prisma.slackInstallation.findUnique({ where: { teamId: ACME.team!.id }, select: { projectId: true } })).toEqual({ projectId: project.id });
+    expect(await prisma.slackInstallation.count({ where: { projectId: other.id } })).toBe(0);
+  });
+
+  test("the workspace's admin or owner moves it to their project: the old project's token is deleted, and it says Slack was disconnected", async () => {
+    for (const roles of [{ admin: true }, { owner: true }]) {
+      ACME = workspace();
+      actAs(owner);
+      await addSlack(project.slug, ACME);
+      const { other, otherOwner } = await otherProject();
+      expect(await addSlack(other.slug, { ...ACME, user: { id: "U-ADMIN", ...roles } })).toBe(integrations(other.slug, "connected"));
+      expect(await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamId: null, botToken: null, disconnectedAt: expect.any(Date) });
+      expect(await status(project.id, owner)).toEqual({ workspace: null, disconnected: true });
+      expect(await status(other.id, otherOwner)).toEqual({ workspace: "Acme", disconnected: false });
+    }
+  });
+
+  test("an organisation-wide install is moved only by the organisation's admin or owner, not a workspace admin", async () => {
+    const grid: FakeSlackInstall = { team: null, enterprise: { id: `E-${randomUUID()}`, name: "Grid" }, user: { id: "U-ORG" } };
+    expect(await addSlack(project.slug, grid)).toBe(integrations(project.slug, "connected"));
+    expect(await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamId: grid.enterprise!.id, enterpriseId: grid.enterprise!.id, enterpriseInstall: true });
+    const { other } = await otherProject();
+    expect(await addSlack(other.slug, { ...grid, user: { id: "U-WS-ADMIN", admin: true, owner: true } })).toBe(integrations(other.slug, "taken"));
+    expect(await addSlack(other.slug, { ...grid, user: { id: "U-ORG-ADMIN", orgAdmin: true } })).toBe(integrations(other.slug, "connected"));
+    expect(await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamId: null, botToken: null });
+  });
+});
+
+test("Remove deletes the token, and the workspace is free for another project", async () => {
+  await addSlack(project.slug, ACME);
+  const actor = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  expect(await call(removeSlack, actor, {})).toEqual({});
+  expect(await prisma.slackInstallation.count({ where: { projectId: project.id } })).toBe(0);
+  expect(await status(project.id, owner)).toEqual({ workspace: null, disconnected: false });
+  await expect(call(removeSlack, actor, {})).rejects.toMatchObject({ status: 409 });
+  const { other } = await otherProject();
+  expect(await addSlack(other.slug, ACME)).toBe(integrations(other.slug, "connected"));
+});

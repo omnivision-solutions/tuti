@@ -11,17 +11,20 @@ import { SettingBlock, SettingsCard, SettingsPane } from "@/components/settings-
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { SlackRemoveButton } from "@/components/slack-remove";
 import { ACCOUNTS_COOKIE, githubConfig } from "@/lib/github";
+import { slackConfig } from "@/lib/slack";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Integrations · Settings" };
 
 /** What's on the way (docs/plan.md, Later), so a team sees it's coming. */
-const COMING_SOON = [
+const comingSoon = () => [
   { name: "GitLab", icon: GitMergeIcon },
   { name: "Linear", icon: SquareKanbanIcon },
   { name: "Jira", icon: TicketIcon },
-  { name: "Slack", icon: HashIcon },
+  // Slack's own card replaces its tile where the server has a Slack app.
+  ...(slackConfig() ? [] : [{ name: "Slack", icon: HashIcon }]),
 ];
 
 /** GitHub's row, padded as a `SettingRow`. */
@@ -33,10 +36,16 @@ const GITHUB_RESULTS: Record<string, string> = {
   unconfirmed: "GitHub couldn't confirm that you can use that installation. Try connecting again.",
 };
 
-/** Settings → Integrations: GitHub (a row to connect it, or to its settings once connected), and the tools on the way as a line of tiles. */
+const SLACK_RESULTS: Record<string, string> = {
+  taken: "That Slack workspace is connected to another project. A Slack admin can move it here.",
+  expired: "That took too long. Try adding Slack again.",
+  unconfirmed: "Slack didn't confirm the install. Try adding Slack again.",
+};
+
+/** Settings → Integrations: GitHub (a row to connect it, or to its settings once connected), Slack (where the server has its app), and the tools on the way as a line of tiles. */
 export default async function IntegrationsSettingsPage(props: PageProps<"/app/[project]/settings/integrations">) {
   const { project: slug } = await props.params;
-  const { github: githubResult } = await props.searchParams;
+  const { github: githubResult, slack: slackResult } = await props.searchParams;
   const github = githubConfig();
   const trpc = await serverCaller();
   // Owners and admins only (settings.integrations): anyone else gets a 404. Back from "Connect GitHub", with the accounts
@@ -45,6 +54,9 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
     project: slug,
     ...(githubResult === "choose" && { accounts: (await cookies()).get(ACCOUNTS_COOKIE)?.value ?? "" }),
   });
+  // Shown only where the server has a Slack app, as GitHub's Connect.
+  const slack = slackConfig() && (await trpc.slack.status({ project: slug }));
+  const slackNotice = slack && ((typeof slackResult === "string" ? SLACK_RESULTS[slackResult] : undefined) || (slack.disconnected && "Slack was disconnected: a Slack admin added it to another project."));
 
   // As GitHub's own page: Autopilot reads pull requests only while the project has it on.
   const githubFor = codeChangesEnabled() && analyseCodeChanges ? "Pull requests for the changelog and Autopilot" : "Pull requests for the changelog";
@@ -54,6 +66,11 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
       {typeof githubResult === "string" && GITHUB_RESULTS[githubResult] && (
         <Alert variant={githubResult === "disconnected" ? "default" : "destructive"}>
           <AlertDescription>{GITHUB_RESULTS[githubResult]}</AlertDescription>
+        </Alert>
+      )}
+      {slackNotice && (
+        <Alert variant={slackResult ? "destructive" : "default"}>
+          <AlertDescription>{slackNotice}</AlertDescription>
         </Alert>
       )}
       <SettingsCard>
@@ -107,12 +124,30 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
           </>
         )}
       </SettingsCard>
+      {slack && (
+        <SettingsCard>
+          <div className={ROW}>
+            <HashIcon aria-hidden className="size-6 shrink-0" />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <h2 className="font-medium wrap-anywhere">{slack.workspace ? `Slack · ${slack.workspace}` : "Slack"}</h2>
+              <p className="text-sm text-muted-foreground">Turn messages into posts</p>
+            </div>
+            {slack.workspace ? (
+              <SlackRemoveButton projectSlug={slug} />
+            ) : (
+              <a href={`/api/slack/install?${new URLSearchParams({ project: slug })}`} className={buttonVariants({ variant: "outline", size: "sm", className: "shrink-0" })}>
+                Add to Slack
+              </a>
+            )}
+          </div>
+        </SettingsCard>
+      )}
       <section aria-labelledby="soon-heading" className="@container flex flex-col gap-2">
         <h2 id="soon-heading" className="text-base font-semibold">
           Coming soon
         </h2>
         <ul className="grid grid-cols-2 gap-2 @min-[34rem]:grid-cols-4">
-          {COMING_SOON.map(({ name, icon: Icon }) => (
+          {comingSoon().map(({ name, icon: Icon }) => (
             <li key={name} className="flex min-w-0 items-center gap-2.5 rounded-xl border bg-card px-3 py-2.5 font-medium">
               <Icon aria-hidden className="size-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">{name}</span>

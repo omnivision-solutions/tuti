@@ -491,6 +491,12 @@ import {
   verifySite,
 } from "./site";
 import {
+  connectSlack,
+  finishSlack,
+  getSlackStatus,
+  removeSlack,
+} from "./slack";
+import {
   getSpamSettings,
   trySpamFilter,
   updateSpamSettings,
@@ -672,6 +678,10 @@ export const all = [
   setNewConversationEmails,
   getGithubConnect,
   finishGithubConnect,
+  connectSlack,
+  finishSlack,
+  getSlackStatus,
+  removeSlack,
   getInboxLive,
   getWidgetLive,
   widgetMessagesHere,
