@@ -9,11 +9,11 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 
 import { widgetToken } from "@/server/auth/widget-session";
 import { call } from "@/test/call";
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { actAs, callerAs, createProject, signUp } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { widgetConfirmCard, widgetConversation, widgetSendMessage, widgetStartConversation } from "@/test/widget-messages";
 
-import { runAiTurn } from "./ai-turn";
+import { runAiTurn, userWaits } from "./ai-turn";
 import { mailSubdomain } from "./inbound";
 import { createPostAlong } from "./operations/create";
 import { createArticle, publishArticle } from "./operations/docs";
@@ -338,6 +338,18 @@ test("a vote card whose post was merged before it's pressed into one they can't 
   const shown = await setUp.thread();
   expect(shown[1]!.card).toMatchObject({ done: true });
   expect(JSON.stringify(shown)).not.toContain("Secret roadmap");
+});
+
+test("handed to the team, a person who writes and then presses a card still waits on the team: Hand back to the AI is refused", async () => {
+  const { setUp, offer } = await voteCard();
+  const { project, owner, auth, confirm, conversation } = setUp;
+  const caller = await callerAs(owner);
+  await caller.conversations.update({ project: project.slug, number: 1, handledBy: "team" });
+  expect(await widgetSendMessage(project.slug, auth, 1, "Can someone call me about this?")).toEqual({});
+  expect(await confirm(offer.id)).toEqual({ postNumber: 1 });
+  expect(await userWaits((await conversation()).id)).toBe(true);
+  await expect(caller.conversations.update({ project: project.slug, number: 1, handledBy: "ai", ifNobodyWaits: true })).rejects.toThrow("Reply first: they're waiting on your team.");
+  expect(await conversation()).toMatchObject({ handledBy: "TEAM" });
 });
 
 test("the AI's Done line doesn't count against the automated replies' cap: a conversation one short of it still gets its next answer", async () => {

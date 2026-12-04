@@ -114,7 +114,8 @@ export const awaitsReply = (latest: { author: string } | null) => latest?.author
 export async function userWaits(conversationId: string, db: Pick<typeof prisma, "conversationMessage" | "conversationEvent"> = prisma): Promise<boolean> {
   const latest = (author?: "USER") =>
     db.conversationMessage.findFirst({
-      where: { conversationId, note: false, ...(author ? { author } : { author: { in: ["USER", "TEAM", "AI"] } }) },
+      // Not the AI's line saying a card was done (chat-votes.ts): it answers their press, not what they wrote.
+      where: { conversationId, note: false, followsCard: false, ...(author ? { author } : { author: { in: ["USER", "TEAM", "AI"] } }) },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { author: true, createdAt: true, handedOverAt: true },
     });
