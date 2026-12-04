@@ -258,8 +258,14 @@ export function WidgetFeedback({
   const client = useTRPCClient();
   const token = signedIn?.token ?? null;
   const viewer = portalSignedIn || !!signedIn;
-  // As the list last answered; known once they've voted as one.
+  // As the list last answered; known once they've voted as one. Someone signed in or out: asked again until the list says
+  // (their guest may have become an account's).
   const [guests, setGuests] = useState(initialGuests);
+  const [guestsFor, setGuestsFor] = useState(token);
+  if (token !== guestsFor) {
+    setGuestsFor(token);
+    setGuests((before) => (before === "known" ? "ask" : before));
+  }
   // Their guest's visitor token: kept from before (none as the page is read), or made on their first vote or post.
   const storedGuest = useSyncExternalStore(unchanging, () => guestTokens.read(projectSlug), () => null);
   const [madeGuest, setMadeGuest] = useState<string | null>(null);
@@ -276,7 +282,7 @@ export function WidgetFeedback({
             }
             return made;
           },
-          // Failed (the network, the server): acting without it, the server's refusal says so; the next try asks again.
+          // Failed (the network, the server): nothing's sent (see `vote`, and the form's); the next try asks again.
           () => {
             making.current = null;
             return null;
@@ -347,7 +353,12 @@ export function WidgetFeedback({
         vote={async (voted, details) => {
           const at = identity;
           // As the widget's person: their token, or (on the portal's own site) its signed-in session; else as a guest.
-          return client.votes.set.mutate({ project: projectSlug, number: post.number, voted, ...(details && { guest: details }) }, as(guest ? await widgetGuest() : null)).then(
+          const guestNow = guest ? await widgetGuest() : null;
+          // No token (it couldn't be made): not sent, rather than as whoever the panel's cookie is.
+          if (guest && !guestNow) {
+            return { error: t("couldntSend") };
+          }
+          return client.votes.set.mutate({ project: projectSlug, number: post.number, voted, ...(details && { guest: details }) }, as(guestNow)).then(
             (result) => {
               answered(at, [{ id: post.id, voteCount: result.votes, voted }], performance.now());
               if (guest) {

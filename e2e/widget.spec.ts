@@ -3881,6 +3881,11 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await otherPanel.getByLabel("Name (optional)").fill("Riley");
   await otherPanel.getByLabel("Email (optional)").fill("e2e-riley@example.com");
   await checkpoint(other, "widget-post-as-guest-phone", { fullPage: false });
+  // Their guest's token can't be made (the network): nothing's sent, and it says so; the next try makes it.
+  await other.route("**/api/trpc/widgetSession.guest*", (route) => route.abort());
+  await otherPanel.getByRole("button", { name: "Submit post" }).click();
+  await expect(otherPanel.getByText("Couldn't send it. Check your connection and try again.")).toBeVisible();
+  await other.unroute("**/api/trpc/widgetSession.guest*");
   await otherPanel.getByRole("button", { name: "Submit post" }).click();
   const exported = otherIdeas.getByRole("listitem").filter({ hasText: "Export to CSV" });
   await expect(exported.getByText("Waiting for approval")).toBeVisible();

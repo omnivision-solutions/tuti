@@ -423,6 +423,8 @@ test("with guests on, the widget makes a visitor a guest's token, and its list t
       ["Guest idea", true, true],
     ]),
   );
+  // The similar ideas as they type say so too.
+  expect((await asSam.posts.similar({ project: project.slug, title: "Dark mode" })).posts).toContainEqual(expect.objectContaining({ title: "Dark mode", voted: true }));
   // Mine is theirs too.
   expect((await list(sam, true)).ideas.map((idea) => idea.title).sort()).toEqual(["Dark mode", "Guest idea"]);
   const others = await list(someoneElse);

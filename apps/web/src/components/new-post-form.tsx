@@ -162,8 +162,13 @@ export function NewPostForm({
       const field = formData.get(name);
       return typeof field === "string" ? field : undefined;
     };
-    // As the widget's guest (their visitor token), else its person's token or the page's session.
-    const as = guest && widgetGuest && !widgetToken ? widgetCall(null, await widgetGuest()) : widgetCall(widgetToken);
+    // As the widget's guest (their guest token), else its person's token or the page's session. No token (it couldn't be
+    // made): not sent, rather than as whoever the panel's cookie is.
+    const guestNow = guest && widgetGuest && !widgetToken ? await widgetGuest() : undefined;
+    if (guestNow === null) {
+      return { error: widget("couldntSend") };
+    }
+    const as = widgetCall(widgetToken, guestNow);
     let content = value("content") || undefined;
     if (shot) {
       const file = new File([shot.blob], `screenshot.${shot.blob.type.split("/")[1]}`, { type: shot.blob.type });
