@@ -460,10 +460,13 @@ async function linksTo(job: ImportJob, portal: string, html: string[]): Promise<
   };
   const keys = links.flatMap((link) => translationKey(link) || []);
   const records = keys.length > 0 ? await prisma.importedRecord.findMany({ where: { projectId: job.projectId, source: job.source, kind: "translation-ref", externalId: { in: keys } }, select: { externalId: true, localId: true } }) : [];
-  const versions = await prisma.articleTranslation.findMany({
-    where: { id: { in: records.map((record) => record.localId) }, article: { deletedAt: null } },
-    select: { id: true, language: true, slug: true, article: { select: { slug: true } } },
-  });
+  const versions =
+    records.length > 0
+      ? await prisma.articleTranslation.findMany({
+          where: { id: { in: records.map((record) => record.localId) }, article: { deletedAt: null } },
+          select: { id: true, language: true, slug: true, article: { select: { slug: true } } },
+        })
+      : [];
   const translations = new Map(records.flatMap((record) => versions.filter((row) => row.id === record.localId).map((row) => [record.externalId, row] as const)));
   const [articles, collections] = await Promise.all([lookup("article"), lookup("collection")]);
   return (href) => {

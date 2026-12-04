@@ -293,6 +293,7 @@ export const userjotSource: ImportSourceDefinition = {
     const languagesOf = new Map<string, { own: string; locales: UserjotArticleRow["locales"] }>();
     /** The help center's hosts its listed articles' addresses are on (with the workspace's: docsHosts). */
     const hosts = new Set<string>();
+    let workspaceUrl: Promise<string | null> | undefined;
     const addHost = (address: string | null | undefined) => {
       if (URL.canParse(address ?? "")) {
         hosts.add(new URL(address!).hostname);
@@ -351,8 +352,9 @@ export const userjotSource: ImportSourceDefinition = {
           )),
         language,
         // Its address (a verified custom domain, else its userjot.com subdomain) and those of the articles listed so far.
+        // The workspace read once per connection.
         docsHosts: async () => {
-          addHost((await get<{ workspace: { url: string | null } }>("workspace")).workspace.url);
+          addHost((await (workspaceUrl ??= get<{ workspace: { url: string | null } }>("workspace").then((body) => body.workspace.url))));
           return hosts;
         },
         // Every collection in one list, each with its name in the help center's other languages: those its articles are in.

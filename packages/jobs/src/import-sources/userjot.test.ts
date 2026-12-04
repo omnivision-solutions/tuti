@@ -184,6 +184,9 @@ test("the help center's hosts are its workspace's address and its listed article
   const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
   await read.articles!(null);
   expect([...(await read.docsHosts!())].sort()).toEqual(["example.userjot.com", "help.acme.example"]);
+  // Asked again for each article: the workspace is read once.
+  await read.docsHosts!();
+  expect(fake.requests.filter((request) => request.startsWith("GET /v1/workspace"))).toHaveLength(1);
 });
 
 test("an article unpublished between the list's read and its text's is read again, not taken for gone", async () => {
