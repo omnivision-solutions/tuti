@@ -102,7 +102,7 @@ export function HeldPostActions({ projectSlug, number, title }: { projectSlug: s
         <span className="max-sm:sr-only">Approve</span>
       </Button>
       <AlertDialog open={asking} onOpenChange={setAsking}>
-        <Button variant="outline" size="sm" disabled={approving} onClick={() => setAsking(true)} aria-label={`Reject ${title}`} className="max-sm:size-8 max-sm:px-0">
+        <Button variant="outline" size="sm" disabled={approving} focusableWhenDisabled onClick={() => setAsking(true)} aria-label={`Reject ${title}`} className="max-sm:size-8 max-sm:px-0">
           <XIcon />
           <span className="max-sm:sr-only">Reject</span>
         </Button>

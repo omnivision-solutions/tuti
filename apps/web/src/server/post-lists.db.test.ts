@@ -171,10 +171,12 @@ test("Feedback's Awaiting approval lists and counts the held posts; the other ta
     [ideas.slug, 1],
     ["bugs", 0],
   ]);
-  expect((await caller.boards.page({ project: project.slug })).boards.map((b) => [b.slug, b.posts])).toEqual([
-    [ideas.slug, 1],
-    ["bugs", 0],
+  // Bugs' only post is held: it lists none, but it isn't empty, so it can't be deleted (boards.delete refuses).
+  expect((await caller.boards.page({ project: project.slug })).boards.map((b) => [b.slug, b.posts, b.held])).toEqual([
+    [ideas.slug, 1, 1],
+    ["bugs", 0, 1],
   ]);
+  await expect(caller.boards.delete({ project: project.slug, board: bugs.id })).rejects.toMatchObject({ code: "CONFLICT" });
 });
 
 test("a portal board's sidebar counts each board's ideas not done yet, and Mine lists only what they posted or voted for", async () => {
