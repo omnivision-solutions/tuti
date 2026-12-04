@@ -119,6 +119,7 @@ export const APP_ROUTES = [
   "[project]/team",
   "[project]/users",
   "[project]/users/[user]",
+  "[project]/users/companies/[company]",
 ];
 
 /**

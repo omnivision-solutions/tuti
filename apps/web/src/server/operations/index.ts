@@ -542,6 +542,7 @@ import {
   syncUsersOperation,
 } from "./users";
 import {
+  getCompanyPage,
   getUserPage,
   getUsersPage,
 } from "./users-page";
@@ -869,6 +870,7 @@ export const all = [
   listUsers,
   listCompanies,
   getCompany,
+  getCompanyPage,
   upsertCompany,
   setCompanyMembers,
   getUsersPage,

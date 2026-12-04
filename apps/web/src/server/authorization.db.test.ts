@@ -1058,6 +1058,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "comments.list": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.comments.list({ project: slug, number: 1 }) },
   "companies.get": { allowed: "MEMBER", scope: "read", takesIds: true, call: (caller, slug, f) => caller.companies.get({ project: slug, company: f.companyId }) },
   "companies.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.companies.list({ project: slug }) },
+  "companies.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.companies.page({ project: slug, name: "Matrix company" }) },
   "companies.setMembers": {
     allowed: "ADMIN",
     scope: "write",

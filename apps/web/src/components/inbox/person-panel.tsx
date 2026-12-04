@@ -14,7 +14,7 @@ import type { PersonPanelData } from "@/server/operations/conversation-person";
 import { ViewerDate } from "@/components/inbox/viewer-date";
 
 /** A part of what they did. `card`: on their own page (a pane), a part of its own with a heading. */
-function Section({ title, count, card = false, big = false, children }: { title: string; count?: number; card?: boolean; big?: boolean; children: ReactNode }) {
+export function Section({ title, count, card = false, big = false, children }: { title: string; count?: number; card?: boolean; big?: boolean; children: ReactNode }) {
   if (card) {
     return (
       <section aria-label={title} className="flex flex-col gap-3">
@@ -38,7 +38,7 @@ function Section({ title, count, card = false, big = false, children }: { title:
 }
 
 /** Links to what they did; `rows`: on their own page, rows with lines between them. */
-function Links({ items, empty, rows = false }: { items: { href: string; title: string; meta: ReactNode }[]; empty: string; rows?: boolean }) {
+export function Links({ items, empty, rows = false }: { items: { href: string; title: string; meta: ReactNode }[]; empty: string; rows?: boolean }) {
   if (items.length === 0) {
     return <p className="text-sm text-muted-foreground">{empty}</p>;
   }
