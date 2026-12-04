@@ -167,7 +167,11 @@ export type FeaturebaseBoard = {
 };
 
 /** Who wrote a post or comment: admins by their admin id, customers and leads by their contact id. */
-export type FeaturebaseAuthor = { id: string | null; name?: string | null; email?: string | null; type: "admin" | "customer" | "lead" | "guest" | "integration" | "bot" } | null;
+/**
+ * `guest`: the source says they're someone not signed in (UserJot's guests and anonymous people): they come as Tuti's
+ * guests (authorOf), their typed address kept but never emailed.
+ */
+export type FeaturebaseAuthor = { id: string | null; name?: string | null; email?: string | null; type: "admin" | "customer" | "lead" | "guest" | "integration" | "bot"; guest?: boolean } | null;
 
 /** A Featurebase post (GET /v2/posts). */
 export type FeaturebasePost = {
@@ -187,10 +191,16 @@ export type FeaturebasePost = {
   access?: { userIds?: string[]; companyExternalIds?: string[] } | null;
   /** Its tags, brought by name. */
   tags?: { name?: string | null }[] | null;
+  /** The post it was merged into (its id): it comes as that one's duplicate, once both are here. */
+  duplicateOf?: string | null;
+  /** Others were merged into it: never held (Tuti never merges into a held post). */
+  hasDuplicates?: boolean;
+  /** Held for approval (`heldAt`): set by the posts step from the source's approvals list (ImportReaders.approvals). */
+  held?: boolean;
 };
 
 /** A post's voter (GET /v2/posts/{id}/voters): a contact (or admin), with when they were made, not when they voted. */
-export type FeaturebaseVoter = FeaturebaseContact & { type: NonNullable<FeaturebaseAuthor>["type"]; createdAt?: string | null };
+export type FeaturebaseVoter = FeaturebaseContact & { type: NonNullable<FeaturebaseAuthor>["type"]; createdAt?: string | null; guest?: boolean };
 
 /** A Featurebase comment (GET /v2/comments): flat, replies naming their parent. */
 export type FeaturebaseComment = {
@@ -205,6 +215,12 @@ export type FeaturebaseComment = {
   inReview: boolean;
   isSpam: boolean;
   isDeleted: boolean;
+  /** The comment it replies to (its id), kept as its parent when that one came as a comment. */
+  parentId?: string | null;
+  /** Pinned on its post: pinned here when it comes as a top-level, published comment on a post that isn't a duplicate. */
+  pinned?: boolean;
+  /** Held for approval (`heldAt`): set by the comments step from the source's approvals list. */
+  held?: boolean;
 };
 
 /** A help center's collection (GET /v2/help_center/collections), in its default locale. `parentId` null: at the top. */
@@ -221,6 +237,8 @@ export type FeaturebaseCollection = {
   /** An emoji, one of Featurebase's predefined icons (Heroicons' names: "CreditCardIcon"), or an image's address. */
   icon?: { type: string; value: string } | null;
   createdAt?: string | null;
+  /** Its name and description in the source's other languages (another source's: Featurebase's list doesn't carry them). */
+  versions?: { locale: string; name?: string | null; description?: string | null }[] | null;
 };
 
 /** A help center's article (GET /v2/help_center/articles?state=all), in its default locale: its live version, if it has one. */
@@ -257,13 +275,30 @@ export type FeaturebaseArticle = {
   url?: string | null;
   /** Its versions in the help center's other languages, published there. */
   versions?: ArticleVersion[] | null;
+  /** Words readers search for (another source's; Tuti keeps up to 20). */
+  keywords?: string[] | null;
+  /** Kept out of search engines. */
+  noindex?: boolean;
+  /** Readable by its link only, in no list or search. */
+  unlisted?: boolean;
+  /** Only the team may read it: published for the team where the plan has reader groups, else a draft. */
+  teamOnly?: boolean;
 };
 
 /** An article's version in one of Featurebase's locales (its `translations`). */
 export type FeaturebaseArticleTranslation = { title?: string | null; description?: string | null; body?: string | null; slug?: string | null; featurebaseUrl?: string | null; externalUrl?: string | null };
 
-/** An article in another of the source's languages (`locale`, as the source says it), published there. */
-export type ArticleVersion = { locale: string; title?: string | null; description?: string | null; body?: string | null; slug?: string | null; url?: string | null };
+/** An article in another of the source's languages (`locale`, as the source says it), published there unless `draft`. */
+export type ArticleVersion = {
+  locale: string;
+  title?: string | null;
+  description?: string | null;
+  body?: string | null;
+  slug?: string | null;
+  url?: string | null;
+  /** A draft in that language (another source's): it comes as a draft translation, even of a published article. */
+  draft?: boolean;
+};
 
 /** A changelog entry (GET /v2/changelogs?state=all), in the default locale: its live version, if it has one. */
 export type FeaturebaseChangelog = {

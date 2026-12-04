@@ -61,7 +61,7 @@ export { FEEDBACK_PAGE } from "./import-feedback";
 export { NOLT_PAGE } from "./import-sources/nolt";
 export { CSV_FIELDS, CSV_KINDS, CSV_PAGE, csvFile, CsvError, type CsvImportState, type CsvKind, type CsvMapping, csvMappingOf, mappingProblem, rowsProblem } from "./import-sources/csv";
 export { cutImportedQuotes } from "./import-inbox";
-export { isUniqueViolation, placeholderEmail, syncUsers, syncUsersIn, TooManyProperties, upsertProjectUser, type UserDetails } from "./project-users";
+export { GUEST_NAME, isUniqueViolation, placeholderEmail, syncUsers, syncUsersIn, TooManyProperties, upsertProjectUser, type UserDetails } from "./project-users";
 export { addCompanyMembers, COMPANY_DOMAIN, companyWithId, type CompanyDetails, MAX_COMPANIES_PER_PERSON, moveProjectTextCompanies, saveCompany } from "./companies";
 import { moveTextCompanies } from "./companies";
 export { lockConflict, withLockRetries } from "./lock-retries";

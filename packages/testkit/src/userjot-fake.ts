@@ -24,10 +24,23 @@ export type UserjotFixtures = {
   changelogs: Row[];
   changelogRequests: Record<string, string[]>;
   collections: Row[];
-  /** Each with its `body` and `html` (the single article's; lists leave them out). */
+  /** A collection's name and description in another language, by `<id>:<locale>` (without one, it falls back to its own). */
+  collectionNames: Record<string, Row>;
+  /**
+   * Each in its default language, with its `body` and `html` (the single article's; lists leave them out): what readers
+   * see of a published one, and its draft unless `articleTexts` has another.
+   */
   articles: Row[];
+  /** An article's text in a language and state, by `<id>:<locale>:<published|draft>`, over its row (a language in its `locales`). */
+  articleTexts: Record<string, Row>;
   conversations: Row[];
   timeline: Record<string, Row[]>;
+  /** Requests and comments held for approval: left out of the activity list. */
+  held: string[];
+  /** When a request or comment was approved (its `created` event's date there), by id; else when it was made. */
+  approvedAt: Record<string, string>;
+  /** How far back the activity list reaches (its window starts no earlier); null: as far as asked. */
+  activityFrom: string | null;
 };
 
 /** Where the fixtures' images are: written into what the fake sends as its own `<url>/files/`. */
@@ -60,7 +73,9 @@ const MIRA = member("mem_mira", "user", "Mira", "Fenwick", "e2e-userjot-mira@exa
 });
 const TOBIAS = member("mem_tobias", "user", "Tobias", "Quill", "e2e-userjot-tobias@example.com", { traits: { plan: null } });
 const JUNO = member("mem_juno", "user", "Juno", null, null);
-const GUEST = member("mem_guest", "guest", null, null, "e2e-userjot-guest@example.com");
+const GUEST = member("mem_guest", "guest", "Gale", null, "e2e-userjot-guest@example.com");
+/** Not in the members' list either: someone who left no name or address. */
+const ANON = member("mem_anon", "anonymous", null, null, null);
 const brief = ({ id, external_id, type, email, first_name, last_name, avatar_url, traits, created_at }: Row) => ({ id, external_id, type, email, first_name, last_name, avatar_url, traits, created_at });
 
 const BOARD = { id: "board_features", name: "Features", slug: "features", color: "blue", type: "public", order: 0 };
@@ -155,6 +170,26 @@ const changelog = (id: string, title: string, publish_at: string, rest: Row): Ro
   authors: [],
   ...rest,
 });
+const collection = (id: string, slug: string, name: string, rest: Row = {}): Row => ({
+  id,
+  slug,
+  path: `/collections/${slug}`,
+  url: `https://example.userjot.com/help/collections/${slug}`,
+  name,
+  description: null,
+  icon: null,
+  parent_id: null,
+  position: 0,
+  article_count: 1,
+  locale: "en",
+  original_locale: "en",
+  created_at: CREATED,
+  updated_at: CREATED,
+  ...rest,
+});
+const locales = (...rows: [string, string, number, number | null][]) =>
+  rows.map(([locale, status, version, published_version]) => ({ locale, status, version, published_version, published_at: published_version ? CREATED : null }));
+
 const actor = (type: string, who: Row | null, name: string, email: string | null = null) => ({
   id: who ? `ident_${String(who.id)}` : `ident_${name.toLowerCase()}`,
   type,
@@ -199,9 +234,13 @@ const entry = (id: string, conversationId: string, type: string, by: Row, create
 
 /**
  * Made-up UserJot data: an owner and an admin (the team), three users (one with an id in the team's app, traits and an
- * avatar; one with an address only; one with neither) and a guest (not in the members' list); two companies, one with
- * an external id and traits; two boards (one private), a tag, requests with votes and comments; changelog entries
- * linked to a request, one scheduled and a draft; a help collection with an article; conversations (widget, email, the team's and spam) with their timelines.
+ * avatar; one with an address only; one with neither), a guest and an anonymous person (not in the members' list); two
+ * companies, one with an external id and traits; two boards (one private), a tag, requests (one merged into another)
+ * with votes and comments, all approved (`held`: none); changelog entries linked to a request, one scheduled and a
+ * draft; a help center (two collections, one inside the other, with a name in German; a published article with
+ * UserJot's blocks, an image, keywords, unpublished changes, a German version and a French draft; an unlisted one kept
+ * from search engines that links to the others; one for the team; a draft); conversations (widget, email, the team's
+ * and spam) with their timelines.
  */
 export function userjotFixtures(): UserjotFixtures {
   return {
@@ -214,7 +253,7 @@ export function userjotFixtures(): UserjotFixtures {
       modules: { feedback: true, roadmap: true, changelog: true, conversations: true, help_center: true },
       setup: { open_steps: [] },
     },
-    members: [OWNER, ADMIN, MIRA, TOBIAS, JUNO, GUEST],
+    members: [OWNER, ADMIN, MIRA, TOBIAS, JUNO, GUEST, ANON],
     companies: [
       {
         id: "co_acme",
@@ -232,14 +271,31 @@ export function userjotFixtures(): UserjotFixtures {
     boards: [BOARD, BUGS],
     tags: [TAG],
     requests: [
-      request("req_dark", "Dark mode", BOARD, MIRA, "2025-02-01T10:00:00.000Z", { body: "Night owls need it.", status: "planned", tags: [TAG], vote_count: 2, comment_count: 1 }),
+      request("req_dark", "Dark mode", BOARD, MIRA, "2025-02-01T10:00:00.000Z", {
+        body: `Night owls need **it**.`,
+        status: "planned",
+        tags: [TAG],
+        attachments: [{ id: "att_dark", url: `${FILES}dark.png` }],
+        vote_count: 4,
+        comment_count: 3,
+        merged_request_count: 1,
+      }),
       request("req_crash", "Crash on login", BUGS, TOBIAS, "2025-02-02T10:00:00.000Z", { visibility: "private", status: "in_progress" }),
-      request("req_guest", "Guest idea", BOARD, GUEST, "2025-02-03T10:00:00.000Z"),
+      request("req_guest", "Guest idea", BOARD, GUEST, "2025-02-03T10:00:00.000Z", { status: "review" }),
+      // Merged into Dark mode: its vote and comment are listed there.
+      request("req_dupe", "Night theme", BOARD, JUNO, "2025-02-04T10:00:00.000Z", { merged_into: { id: "req_dark", identifier: "UJ-dark", slug: "req_dark", url: "https://example.userjot.com/p/req_dark", title: "Dark mode" } }),
     ],
     votes: {
       req_dark: [
-        { id: "vote_1", request_id: "req_dark", voter: brief(MIRA), created_at: "2025-02-01T10:00:00.000Z" },
-        { id: "vote_2", request_id: "req_dark", voter: brief(TOBIAS), created_at: "2025-02-05T10:00:00.000Z" },
+        { id: "vote_1", request_id: "req_dark", voter: brief(MIRA), created_at: "2025-02-01T10:00:00.000Z", merged_from_request_id: null },
+        { id: "vote_2", request_id: "req_dark", voter: brief(TOBIAS), created_at: "2025-02-05T10:00:00.000Z", merged_from_request_id: null },
+        { id: "vote_3", request_id: "req_dark", voter: brief(JUNO), created_at: "2025-02-04T10:00:00.000Z", merged_from_request_id: "req_dupe" },
+        { id: "vote_4", request_id: "req_dark", voter: brief(GUEST), created_at: "2025-02-08T10:00:00.000Z", merged_from_request_id: null },
+      ],
+      // Its own list too: Tobias voted on both, counted once.
+      req_dupe: [
+        { id: "vote_3", request_id: "req_dupe", voter: brief(JUNO), created_at: "2025-02-04T10:00:00.000Z", merged_from_request_id: null },
+        { id: "vote_5", request_id: "req_dupe", voter: brief(TOBIAS), created_at: "2025-02-04T12:00:00.000Z", merged_from_request_id: null },
       ],
     },
     comments: {
@@ -249,7 +305,11 @@ export function userjotFixtures(): UserjotFixtures {
           replies: [comment("cmt_reply", "req_dark", MIRA, "Thanks!", "2025-02-07T10:00:00.000Z", { parent_id: "cmt_plan" })],
         }),
         comment("cmt_note", "req_dark", OWNER, "Big customer asked too.", "2025-02-06T11:00:00.000Z", { visibility: "internal" }),
+        // Made on Night theme, pinned there, and moved here by the merge.
+        comment("cmt_dupe", "req_dark", JUNO, "Same here.", "2025-02-04T11:00:00.000Z", { pinned: true, merged_from_request_id: "req_dupe" }),
       ],
+      req_dupe: [comment("cmt_dupe", "req_dupe", JUNO, "Same here.", "2025-02-04T11:00:00.000Z", { pinned: true })],
+      req_guest: [comment("cmt_anon", "req_guest", ANON, "Me too.", "2025-02-09T10:00:00.000Z")],
     },
     changelogs: [
       {
@@ -286,24 +346,30 @@ export function userjotFixtures(): UserjotFixtures {
     ],
     changelogRequests: { cl_dark: ["req_dark"], cl_soon: ["req_dark"], cl_draft: ["req_crash"] },
     collections: [
-      {
-        id: "col_start",
-        slug: "getting-started",
-        path: "/collections/getting-started",
-        url: "https://example.userjot.com/help/collections/getting-started",
-        name: "Getting started",
-        description: null,
-        icon: null,
-        parent_id: null,
-        position: 0,
-        article_count: 1,
-        locale: "en",
-        original_locale: "en",
-        created_at: CREATED,
-        updated_at: CREATED,
-      },
+      collection("col_start", "getting-started", "Getting started", { icon: "Rocket", description: "The basics." }),
+      collection("col_advanced", "advanced", "Advanced", { icon: "⚙️", parent_id: "col_start" }),
     ],
-    articles: [article("art_welcome", "Welcome", "col_start", "Start here.")],
+    collectionNames: { "col_start:de": { name: "Erste Schritte", description: "Die Grundlagen.", locale: "de" } },
+    articles: [
+      article("art_welcome", "Welcome", "col_start", `Start here.\n\n<Note>\nRead **this** first.\n</Note>\n\n![The dashboard](${FILES}guide.png)\n\nThen see [setup](/articles/setup).`, {
+        description: "Where to begin.",
+        keywords: ["intro", "first steps"],
+        version: 2,
+        locales: locales(["en", "published", 2, 1], ["de", "published", 1, 1], ["fr", "draft", 1, null]),
+      }),
+      article("art_setup", "Setup", "col_advanced", `<Accordion title="Before you start">\nHave your <kbd>API</kbd> key.\n</Accordion>\n\nBack to [the basics](https://example.userjot.com/help/collections/getting-started).`, {
+        visibility: "unlisted",
+        allow_indexing: false,
+        position: 1,
+      }),
+      article("art_internal", "Internal runbook", "col_start", "For the team only.", { visibility: "team", position: 2 }),
+      article("art_draft", "Coming soon", "col_start", "Not ready.", { status: "draft", published_version: null, published_at: null, position: 3, locales: locales(["en", "draft", 1, null]) }),
+    ],
+    articleTexts: {
+      "art_welcome:en:draft": { title: "Welcome!", body: "Start here, now with more." },
+      "art_welcome:fr:draft": { title: "Bienvenue", slug: "bienvenue", body: "Commencez ici." },
+      "art_welcome:de:published": { title: "Willkommen", slug: "willkommen", description: "Wo man anfängt.", body: "Fang hier an.", url: "https://example.userjot.com/de/help/articles/willkommen" },
+    },
     conversations: [
       // Open, snoozed, assigned to the admin.
       conversation("conv_hello", "widget", "open", "Exporting", [participant(MIRA)], "2025-04-01T10:00:00.000Z", { assignee: actor("team", ADMIN, "Arlo Admin"), snoozed_until: "2099-01-01T09:00:00.000Z" }),
@@ -313,6 +379,9 @@ export function userjotFixtures(): UserjotFixtures {
       conversation("conv_team", "team", "archived", "Your trial", [participant(TOBIAS)], "2025-04-03T10:00:00.000Z"),
       conversation("conv_spam", "email", "spam", "Cheap watches", [participant(null, "e2e-userjot-spam@example.com", "Spammer")], "2025-04-04T10:00:00.000Z"),
     ],
+    held: [],
+    approvedAt: {},
+    activityFrom: null,
     timeline: {
       conv_hello: [
         entry("tl_1", "conv_hello", "message", actor("customer", MIRA, "Mira Fenwick"), "2025-04-01T10:00:00.000Z", "Can I **export**?", [
@@ -355,7 +424,7 @@ export type UserjotFake = {
 
 type Send = (code: number, body: unknown) => void;
 /** A route: its path's pattern (its groups the path's ids) and what it answers. */
-type Route = [RegExp, (match: string[], query: URLSearchParams, fixtures: UserjotFixtures, send: Send, paged: (key: string, rows: Row[]) => void) => void];
+type Route = [RegExp, (match: string[], query: URLSearchParams, fixtures: UserjotFixtures, send: Send, paged: (key: string, rows: Row[]) => void, pageSize: number) => void];
 
 const notFound = (send: Send, what: string) => send(404, { error: { code: "not_found", message: `${what} not found` } });
 const byId = (rows: Row[], id: string | undefined): Row | undefined => rows.find((row) => row.id === id);
@@ -366,7 +435,11 @@ const listed = ({ body: _body, html: _html, keywords: _keywords, live: _live, st
 const ROUTES: Route[] = [
   [/^\/workspace$/, (_, __, f, send) => send(200, { workspace: f.workspace })],
   [/^\/members$/, (_, q, f, __, paged) => paged("members", f.members.filter((row) => (q.get("type") ? row.type === q.get("type") : ["user", "admin", "owner"].includes(String(row.type)))))],
-  [/^\/members\/([^/]+)$/, ([id], _, f, send) => (byId(f.members, id) ? send(200, { member: byId(f.members, id) }) : notFound(send, "Member"))],
+  // Guests and anonymous people aren't returned, as UserJot's own GET /members/{id}.
+  [/^\/members\/([^/]+)$/, ([id], _, f, send) => {
+    const member = byId(f.members, id);
+    return member && ["user", "admin", "owner"].includes(String(member.type)) ? send(200, { member }) : notFound(send, "Member");
+  }],
   [/^\/companies$/, (_, __, f, ___, paged) => paged("companies", f.companies)],
   [
     /^\/companies\/([^/]+)\/members$/,
@@ -385,14 +458,58 @@ const ROUTES: Route[] = [
   [/^\/requests\/([^/]+)$/, ([id], _, f, send) => (byId(f.requests, id) ? send(200, { request: byId(f.requests, id) }) : notFound(send, "Request"))],
   [/^\/requests\/([^/]+)\/votes$/, ([id], _, f, send, paged) => (byId(f.requests, id) ? paged("votes", f.votes[id!] ?? []) : notFound(send, "Request"))],
   [/^\/requests\/([^/]+)\/comments$/, ([id], _, f, send, paged) => (byId(f.requests, id) ? paged("comments", f.comments[id!] ?? []) : notFound(send, "Request"))],
+  // Only requests' and comments' `created` events here, approved ones, dated when they were approved, in the window asked
+  // (a cursor keeps its window).
+  [
+    /^\/activity$/,
+    (_, q, f, send, __, pageSize) => {
+      const cursor = q.get("cursor") ? (JSON.parse(Buffer.from(q.get("cursor")!, "base64url").toString()) as { at: number; since: string; until: string }) : null;
+      const until = cursor?.until ?? new Date(Math.min(Date.parse(q.get("until") ?? "9999-01-01"), Date.now())).toISOString();
+      const asked = q.get("since") ?? new Date(Date.parse(until) - 86_400_000).toISOString();
+      const since = cursor?.since ?? (f.activityFrom && f.activityFrom > asked ? f.activityFrom : asked);
+      const types = q.getAll("types");
+      const dated = (row: Row) => f.approvedAt[String(row.id)] ?? String(row.created_at);
+      const events = [
+        ...f.requests.map((row) => ({ id: `act_${String(row.id)}`, type: "request.created", created_at: dated(row), data: { request: row } })),
+        ...Object.values(f.comments)
+          .flat()
+          .flatMap((row) => [row, ...((row.replies as Row[] | undefined) ?? [])])
+          .filter((row) => row.visibility === "public")
+          .map((row) => ({ id: `act_${String(row.id)}`, type: "request.comment.created", created_at: dated(row), data: { comment: row } })),
+      ]
+        .filter((event) => !f.held.includes(String((event.data as { request?: Row; comment?: Row }).request?.id ?? (event.data as { comment?: Row }).comment?.id)))
+        .filter((event) => (types.length === 0 || types.includes(event.type)) && event.created_at >= since && event.created_at < until)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at));
+      const start = cursor?.at ?? 0;
+      const end = start + Math.min(Number(q.get("limit") ?? 25), 100, pageSize);
+      send(200, {
+        window: { since, until },
+        events: events.slice(start, end),
+        next_cursor: end < events.length ? Buffer.from(JSON.stringify({ at: end, since, until })).toString("base64url") : null,
+      });
+    },
+  ],
   [/^\/changelogs$/, (_, q, f, __, paged) => paged("changelogs", f.changelogs.filter((row) => !q.get("status") || row.status === q.get("status")))],
   [
     /^\/changelogs\/([^/]+)\/requests$/,
     ([id], _, f, send) => (byId(f.changelogs, id) ? send(200, { requests: (f.changelogRequests[id!] ?? []).flatMap((r) => [byId(f.requests, r)].filter((row) => row !== undefined)) }) : notFound(send, "Changelog")),
   ],
-  [/^\/help\/collections$/, (_, __, f, send) => send(200, { collections: f.collections })],
+  [/^\/help\/collections$/, (_, q, f, send) => send(200, { collections: f.collections.map((row) => ({ ...row, ...f.collectionNames[`${String(row.id)}:${q.get("locale")}`] })) })],
   [/^\/help\/articles$/, (_, q, f, __, paged) => paged("articles", f.articles.filter((row) => !q.get("collection_id") || row.collection_id === q.get("collection_id")).map(listed))],
-  [/^\/help\/articles\/([^/]+)$/, ([id], _, f, send) => (byId(f.articles, id) ? send(200, { article: byId(f.articles, id) }) : notFound(send, "Article"))],
+  // A language it's in (its default without one), its draft unless asked for what readers see (404 when that isn't published).
+  [
+    /^\/help\/articles\/([^/]+)$/,
+    ([id], q, f, send) => {
+      const row = byId(f.articles, id);
+      const locale = q.get("locale") ?? String(row?.default_locale);
+      const state = q.get("state") ?? "draft";
+      const there = (row?.locales as Row[] | undefined)?.find((l) => l.locale === locale);
+      if (!row || !there || (state === "published" && there.status !== "published")) {
+        return notFound(send, "Article");
+      }
+      send(200, { article: { ...row, ...f.articleTexts[`${id}:${locale}:${state}`], locale, state } });
+    },
+  ],
   // Spam only when asked for (its default leaves it out).
   [/^\/conversations$/, (_, q, f, __, paged) => paged("conversations", f.conversations.filter((row) => (q.getAll("statuses").length > 0 ? q.getAll("statuses") : ["open", "resolved", "archived"]).includes(String(row.status))))],
   [/^\/conversations\/([^/]+)$/, ([id], _, f, send) => (byId(f.conversations, id) ? send(200, { conversation: byId(f.conversations, id) }) : notFound(send, "Conversation"))],
@@ -406,6 +523,7 @@ export async function startUserjotFake(): Promise<UserjotFake> {
     ["dark.png", PNG],
     ["cover.png", PNG],
     ["screenshot.png", PNG],
+    ["guide.png", PNG],
   ]);
   let failing: { status: number; times: number; headers: Record<string, string> } | undefined;
   const server = createServer((req, res) => {
@@ -439,7 +557,7 @@ export async function startUserjotFake(): Promise<UserjotFake> {
     if (!route) {
       return notFound(send, `the fake doesn't serve ${req.method} ${path}:`);
     }
-    route[1](route[0].exec(path.slice(3))!.slice(1).map(decodeURIComponent), query, fake.fixtures, send, paged);
+    route[1](route[0].exec(path.slice(3))!.slice(1).map(decodeURIComponent), query, fake.fixtures, send, paged, fake.pageSize);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

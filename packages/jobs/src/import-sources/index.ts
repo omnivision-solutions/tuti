@@ -38,6 +38,14 @@ export type ImportReaders = Partial<{
   /** Companies as records, each with a page of its members (a company with more comes again, `first` false), after the contacts. */
   companies: (cursor: string | null) => Promise<Page<ImportCompany>>;
   boards: () => Promise<FeaturebaseBoard[]>;
+  /**
+   * A source whose posts and comments don't say whether they're held for approval (UserJot's): a page of the list of
+   * those published (approved), by id, read from `since` (none: its oldest post's date) to now, or on from `cursor` (the
+   * same read's next page). `window`: the period read (`since` later than asked: the list doesn't reach back that far,
+   * so what's older is taken as published). Read by Feedback's first step, then on from where it ended before each
+   * page of posts or comments is judged (import-feedback.ts).
+   */
+  approvals: (cursor: string | null, since?: string) => Promise<{ ids: string[]; next: string | null; window: { since: string; until: string } }>;
   /** Oldest first. */
   posts: (cursor: string | null) => Promise<Page<FeaturebasePost>>;
   /** Null: the post is gone. */
@@ -60,6 +68,8 @@ export type ImportReaders = Partial<{
   articleExists: (id: string) => Promise<boolean>;
   /** A source whose list doesn't carry an article's other languages (`versions`): its versions published there, read with its text. */
   articleVersions: (item: FeaturebaseArticle) => Promise<ArticleVersion[]>;
+  /** A source whose links count only on its help center's own hosts (docsLink's `hosts`): those hosts. */
+  docsHosts: () => Promise<ReadonlySet<string>>;
   /** The help center's default language, as the source names it (`de`, `pt-BR`); null when it doesn't say. */
   language: () => Promise<string | null>;
   conversations: (cursor: string | null, limit: number) => Promise<Page<FeaturebaseConversation>>;
@@ -115,9 +125,10 @@ export type ImportSourceDefinition = {
   /**
    * What a link in its help center's content points at, by its address's path (and the whole address, `url`, for a
    * source whose ids are addresses): an article or collection (`kind`, or
-   * either) by its id or its `ref` (FeaturebaseArticle's), null for neither. Without it, links stay as they are.
+   * either) by its id or its `ref` (FeaturebaseArticle's), null for neither; `language`: a translation's, as the address
+   * names it, its `ref` that version's. `hosts`: its reader docsHosts', where it has one. Without it, links stay as they are.
    */
-  docsLink?: (path: string, url: URL) => { kind?: "article" | "collection"; ref: string } | null;
+  docsLink?: (path: string, url: URL, hosts: ReadonlySet<string>) => { kind?: "article" | "collection"; ref: string; language?: string } | null;
 };
 
 /** Every source, by the import row's `source`: adding one is its enum value, its file and its line here. */

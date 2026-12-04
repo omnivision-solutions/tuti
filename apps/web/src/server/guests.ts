@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
-import { GUEST_LIMIT_WINDOW_MS, lockProject, placeholderEmail } from "@tuti/jobs";
+import { GUEST_LIMIT_WINDOW_MS, GUEST_NAME, lockProject, placeholderEmail } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { headers } from "next/headers";
 
@@ -41,9 +41,6 @@ const LIMITED: Record<GuestActionKind, string> = {
   comment: "You've commented a lot in the last hour. Try again later.",
   upload: "You've uploaded a lot of images in the last hour. Try again later.",
 };
-
-/** A guest's name till they type one. */
-const GUEST_NAME = "Guest";
 
 /** The name and email a guest typed, both optional. */
 export type GuestDetails = { name?: string; email?: string };

@@ -78,6 +78,8 @@ test("each part's place: done before the step under way, the next one after it, 
   // A part's later step is still that part.
   expect(states(run("running", "votes"))).toEqual(["team done", "contacts done", "feedback now", "docs next", "inbox waiting"]);
   expect(importProgress(run("running", "votes"))[2]).toMatchObject({ step: "votes", brought: [["4", "posts"], ["1", "image"]], leftOut: [] });
+  // Reading which posts are approved is part of the posts.
+  expect(importProgress(run("running", "approvals"))[2]).toMatchObject({ state: "now", step: "posts" });
   expect(importProgress(run("running", "docs-content"))[3]).toMatchObject({ state: "now", brought: [], leftOut: ["2 images in articles too large"], leftOutCount: 2 });
   // An import from before they were counted apart, without feedback: its images are the help center's.
   const older = { state: "done", step: null, parts: ["docs"], counts: { articles: { imported: 3, leftOut: {} }, images: { imported: 0, leftOut: { "too large": 1 } } } } as never;

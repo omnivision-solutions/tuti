@@ -1,7 +1,8 @@
+import { htmlToContent } from "@tuti/content/html";
 import { FAKE_USERJOT_KEY, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { userjot, UserjotError, userjotMarkdown, userjotSource } from "./userjot";
+import { USERJOT_PAGE, userjot, userjotDocsLink, UserjotError, userjotHtml, userjotMarkdown, userjotSource } from "./userjot";
 
 let fake: UserjotFake;
 const waits: number[] = [];
@@ -107,11 +108,105 @@ test("a company deleted in UserJot after the list was read and before its member
   expect(page.next).toBeNull();
 });
 
-test("each part's check reads its lists once: Contacts its users and its companies", async () => {
+test("each part's check reads its lists once: Contacts its users and its companies, Feedback its requests and its activity", async () => {
   const { checks } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
   await checks.team!();
   await checks.contacts!();
-  expect(fake.requests.sort()).toEqual(["GET /v1/companies?limit=1", "GET /v1/members?type=admin&limit=1", "GET /v1/members?type=user&limit=1"]);
+  await checks.feedback!();
+  expect(fake.requests.sort()).toEqual([
+    "GET /v1/activity?types=request.created&types=request.comment.created&limit=1",
+    "GET /v1/companies?limit=1",
+    "GET /v1/members?type=admin&limit=1",
+    "GET /v1/members?type=user&limit=1",
+    "GET /v1/requests?limit=1",
+  ]);
+});
+
+test("requests: statuses by Tuti's names, a private one its author's, merges both ways, Markdown and attachments as HTML; guests and anonymous people as guests", async () => {
+  const { items } = await readers().posts!(null);
+  expect(items.map((post) => [post.id, post.status.name, post.access, post.duplicateOf, post.hasDuplicates, post.author?.type, post.author?.guest])).toEqual([
+    ["req_dark", "planned", null, null, true, "customer", undefined],
+    ["req_crash", "in progress", { userIds: ["mem_tobias"] }, null, false, "lead", undefined],
+    ["req_guest", "under review", null, null, false, "guest", true],
+    ["req_dupe", "open", null, "req_dark", false, "lead", undefined],
+  ]);
+  expect(items[0]!.content).toMatch(/^<p>Night owls need <strong>it<\/strong>.<\/p>\s*<p><img src="http:\/\/127\.0\.0\.1:\d+\/files\/dark\.png"><\/p>$/);
+  expect((await readers().boards!()).map((board) => [board.name, board.off])).toEqual([
+    ["Features", false],
+    ["Bugs", true],
+  ]);
+});
+
+test("comments: a merged request's are read on the one it was merged into, replies with their parent, a pin moved by a merge not a pin", async () => {
+  const { items } = await readers().comments!(null);
+  expect(items.map((comment) => [comment.id, comment.postId, comment.parentId, comment.isPrivate, comment.pinned, comment.author?.type])).toEqual([
+    ["cmt_dupe", "req_dark", null, false, false, "lead"],
+    ["cmt_plan", "req_dark", null, false, true, "admin"],
+    ["cmt_note", "req_dark", null, true, false, "admin"],
+    ["cmt_reply", "req_dark", "cmt_plan", false, false, "customer"],
+    ["cmt_anon", "req_guest", null, false, false, "guest"],
+  ]);
+  expect(fake.requests.some((request) => request.startsWith("GET /v1/requests/req_dupe/comments"))).toBe(false);
+});
+
+test("a request's comments past one page come a page each over further pages, each page reading its requests once", async () => {
+  fake.pageSize = 2;
+  const pages: string[][] = [];
+  for (let cursor: string | null = null, first = true; first || cursor; first = false) {
+    const before = fake.requests.length;
+    const page = await readers().comments!(cursor);
+    expect(fake.requests.slice(before).filter((request) => request.startsWith("GET /v1/requests?"))).toHaveLength(1);
+    pages.push(page.items.map((comment) => comment.id));
+    cursor = page.next;
+  }
+  expect(pages).toEqual([["cmt_plan", "cmt_note", "cmt_reply"], ["cmt_dupe"], [], ["cmt_anon"]]);
+});
+
+test("a request's further comments are found again by its id when the list moved since", async () => {
+  fake.pageSize = 2;
+  const first = await readers().comments!(null);
+  // A request listed before it since: req_dark is now second.
+  fake.fixtures.requests.unshift({ ...fake.fixtures.requests[0]!, id: "req_new", merged_into: null });
+  const second = await readers().comments!(first.next);
+  expect(second.items.map((comment) => comment.id)).toEqual(["cmt_dupe"]);
+  expect(fake.requests.some((request) => request.startsWith("GET /v1/requests/req_new/comments"))).toBe(false);
+});
+
+test("a request deleted between two pages of comments moves nothing: the next request's comments still come", async () => {
+  // One request a page.
+  const pageOf = USERJOT_PAGE.commentRequests;
+  USERJOT_PAGE.commentRequests = 1;
+  const anon = fake.fixtures.comments.req_guest![0]!;
+  fake.fixtures.comments.req_crash = [{ ...anon, id: "cmt_crash", request_id: "req_crash", replies: [] }];
+  try {
+    const first = await readers().comments!(null);
+    expect(first.items.map((comment) => comment.id)).toEqual(["cmt_dupe", "cmt_plan", "cmt_note", "cmt_reply"]);
+    // The request read first is deleted: every later one moves back a place.
+    fake.fixtures.requests.splice(fake.fixtures.requests.findIndex((request) => request.id === "req_dark"), 1);
+    const ids: string[] = [];
+    for (let cursor = first.next; cursor; ) {
+      const page = await readers().comments!(cursor);
+      ids.push(...page.items.map((comment) => comment.id));
+      cursor = page.next;
+    }
+    expect(ids).toEqual(["cmt_crash", "cmt_anon"]);
+  } finally {
+    USERJOT_PAGE.commentRequests = pageOf;
+  }
+});
+
+test("a contact read by id: a user as a contact, a teammate, a guest or an id UserJot doesn't have as none", async () => {
+  const read = readers();
+  expect(await read.contact!("mem_mira")).toMatchObject({ id: "mem_mira", email: "e2e-userjot-mira@example.com", name: "Mira Fenwick" });
+  expect(await read.contact!("mem_admin")).toBeNull();
+  expect(await read.contact!("mem_guest")).toBeNull();
+  expect(await read.contact!("mem_gone")).toBeNull();
+});
+
+test("a private request without an author is seen by nobody it names: it stays out, never public", async () => {
+  fake.fixtures.requests[1]!.author = null;
+  const { items } = await readers().posts!(null);
+  expect(items[1]).toMatchObject({ id: "req_crash", access: { userIds: [""] } });
 });
 
 test("a changelog's video link alone in its paragraph becomes an embed; one in a code block stays as written", () => {
@@ -122,6 +217,111 @@ test("a changelog's video link alone in its paragraph becomes an embed; one in a
   expect(html).toContain('See <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">Video</a> here.');
   // Indented four spaces: a code block too.
   expect(userjotMarkdown(`Code:\n\n    ${link}\n`)).toBe(`<p>Code:</p>\n<pre><code>${link}\n</code></pre>\n`);
+});
+
+test("an article's Markdown comes as HTML with its callouts as quotes, its accordions as details and its keys as code, nothing inside them lost; a heading's anchor left off", async () => {
+  const html = userjotHtml(
+    [
+      "## Setting up {#setup}",
+      "",
+      "Press <kbd>Ctrl</kbd> + <kbd>K</kbd>.",
+      "",
+      "<Note>",
+      "A **bold** note.",
+      "",
+      "- one",
+      "- two",
+      "</Note>",
+      "",
+      '<Accordion title="More <here>">',
+      "Inside it.",
+      "",
+      "<Warning>Careful!</Warning>",
+      "</Accordion>",
+      "",
+      "<Tip>A tip.</Tip>",
+    ].join("\n"),
+  );
+  const content = await htmlToContent("article", html);
+  if ("error" in content) {
+    throw new Error(content.error);
+  }
+  expect(content.text).not.toContain("{#setup}");
+  expect(content.doc.content?.map((node) => node.type)).toEqual(["heading", "paragraph", "blockquote", "details", "blockquote"]);
+  expect(content.doc.content?.[1]?.content?.find((node) => node.text === "Ctrl")?.marks).toEqual([{ type: "code" }]);
+  expect(JSON.stringify(content.doc.content?.[2])).toContain('"bulletList"');
+  const details = JSON.stringify(content.doc.content?.[3]);
+  for (const words of ["More <here>", "Inside it.", "Careful!"]) {
+    expect(details).toContain(JSON.stringify(words).slice(1, -1));
+  }
+  expect(details).toContain('"blockquote"');
+  expect(content.text).toContain("A tip.");
+});
+
+test("links to help pages are found by their slug: relative, or on the help center's own hosts (a translation's with its language); not another site's or another UserJot help center's", () => {
+  const hosts = new Set(["acme.userjot.com", "help.acme.example"]);
+  const link = (href: string) => {
+    const url = new URL(href, "https://source.invalid");
+    return userjotDocsLink(url.pathname, url, hosts);
+  };
+  expect(link("/articles/setup")).toEqual({ kind: "article", ref: "setup" });
+  expect(link("https://acme.userjot.com/help/collections/basics/")).toEqual({ kind: "collection", ref: "basics" });
+  expect(link("https://help.acme.example/help/articles/setup.md")).toEqual({ kind: "article", ref: "setup" });
+  expect(link("https://help.acme.example/de/help/articles/einrichtung")).toEqual({ kind: "article", ref: "einrichtung", language: "de" });
+  expect(link("https://support.other.example/help/articles/setup")).toBeNull();
+  expect(link("https://feedback.userjot.com/help/articles/setup")).toBeNull();
+  expect(link("/pricing")).toBeNull();
+});
+
+test("the help center's hosts are its workspace's address and its listed articles'", async () => {
+  fake.fixtures.workspace.url = "https://help.acme.example";
+  const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  await read.articles!(null);
+  expect([...(await read.docsHosts!())].sort()).toEqual(["example.userjot.com", "help.acme.example"]);
+  // Asked again for each article: the workspace is read once.
+  await read.docsHosts!();
+  expect(fake.requests.filter((request) => request.startsWith("GET /v1/workspace"))).toHaveLength(1);
+});
+
+test("a workspace read that failed is tried again on the next ask", async () => {
+  const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  // A 404 isn't retried: the ask fails at once.
+  fake.failNext(404);
+  await expect(read.docsHosts!()).rejects.toThrow();
+  expect([...(await read.docsHosts!())]).toContain("example.userjot.com");
+});
+
+test("an article unpublished between the list's read and its text's is read again, not taken for gone", async () => {
+  const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  const [listed] = (await read.articles!(null)).items.filter((a) => a.id === "art_setup");
+  Object.assign(fake.fixtures.articles.find((a) => a.id === "art_setup")!, { status: "unpublished", locales: [{ locale: "en", status: "unpublished", version: 1, published_version: null, published_at: null }] });
+  await expect(read.article!(listed!)).rejects.toMatchObject({ status: 0 });
+  // Deleted: gone.
+  fake.fixtures.articles = fake.fixtures.articles.filter((a) => a.id !== "art_setup");
+  expect(await read.article!(listed!)).toBeNull();
+});
+
+test("a block or a heading's anchor in a code example, fenced, indented or inline, stays as written", () => {
+  const example = '<Note>Read this.</Note>\n## Title {#anchor}';
+  const fenced = userjotHtml(`Write:\n\n\`\`\`md\n${example}\n\`\`\``);
+  expect(fenced).toContain("&lt;Note&gt;Read this.&lt;/Note&gt;\n## Title {#anchor}");
+  expect(fenced).not.toContain("<blockquote>");
+  const indented = userjotHtml(`Write:\n\n${example.split("\n").map((line) => `    ${line}`).join("\n")}\n`);
+  expect(indented).toContain("&lt;Note&gt;Read this.&lt;/Note&gt;\n## Title {#anchor}");
+  expect(userjotHtml("Inline: `<Tip>a tip</Tip>`.")).toContain("<code>&lt;Tip&gt;a tip&lt;/Tip&gt;</code>");
+});
+
+test("an article whose text looks like the converter's own placeholders converts as written", () => {
+  expect(userjotHtml("Blocks use `data-userjot-block=` inside.")).toContain("<code>data-userjot-block=</code>");
+  expect(userjotHtml('<Note><div data-userjot-block="0"></div>Kept.</Note>')).toContain("Kept.");
+});
+
+test("the final check finds an article by the list, one in no default-language version too; one gone from it is gone", async () => {
+  const [welcome] = fake.fixtures.articles;
+  fake.fixtures.articles.push({ ...welcome, id: "art_fr_only", default_locale: "en", locale: "fr", original_locale: "fr", locales: [{ locale: "fr", status: "draft", version: 1, published_version: null, published_at: null }] });
+  const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  expect(await read.articleExists!("art_fr_only")).toBe(true);
+  expect(await read.articleExists!("art_trashed")).toBe(false);
 });
 
 test("a conversation's timeline: a lapsed snooze is open, the automation's message the AI's, a teammate without a member by their identity, an internal message a note, other entries left out; someone who wrote without being on it is read as their member", async () => {
