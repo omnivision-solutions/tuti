@@ -154,10 +154,10 @@ describe("Send to Tuti", () => {
   });
 
   test("a reply is linked to its thread, and the form shows the message as people read it", async () => {
-    const reply = { ts: "1733300000.000300", thread_ts: "1733300000.000100", user: "U-OLIVE", text: "Q&amp;A page &lt; 2s, see <https://example.com/qa|the page> cc <@UDANA|dana> <@USAM> <#C1|general>" };
+    const reply = { ts: "1733300000.000300", thread_ts: "1733300000.000100", user: "U-OLIVE", text: "Q&amp;A page &lt; 2s, see <https://example.com/qa|the page> cc <@UDANA|dana> <@USAM> <#C1|general> by <!date^1733300000^{date_short}|Dec 4>" };
     await send(shortcut("U-OLIVE", { team }, reply));
     const form = lastForm();
-    expect(form.blocks.find((b) => b.block_id === "details")!.element.initial_value).toBe("Q&A page < 2s, see the page cc @dana @someone #general");
+    expect(form.blocks.find((b) => b.block_id === "details")!.element.initial_value).toBe("Q&A page < 2s, see the page cc @dana @someone #general by Dec 4");
     await send(submission(form.private_metadata, { title: "Faster Q&A", board: "feature-requests" }));
     expect(await prisma.slackThread.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ messageTs: reply.ts, threadTs: reply.thread_ts });
   });
@@ -199,7 +199,7 @@ describe("Send to Tuti", () => {
     expect(viewsOpened()).toHaveLength(0);
     expect(slack.responses.at(-1)).toMatchObject({ text: "Only the team on Tuti can send messages to it." });
     await prisma.invitation.create({
-      data: { projectId: project.id, email: unverified.email, tokenHash: randomUUID(), createdById: owner.id, expiresAt: new Date(), acceptedAt: new Date(), acceptedById: unverified.id },
+      data: { projectId: project.id, email: unverified.email.toUpperCase(), tokenHash: randomUUID(), createdById: owner.id, expiresAt: new Date(), acceptedAt: new Date(), acceptedById: unverified.id },
     });
     await send(shortcut("U-UMA"));
     expect(viewsOpened()).toHaveLength(1);
