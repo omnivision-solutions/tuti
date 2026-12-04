@@ -133,7 +133,7 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
               <p className="text-sm text-muted-foreground">Turn messages into posts</p>
             </div>
             {slack.workspace ? (
-              <SlackRemoveButton projectSlug={slug} />
+              <SlackRemoveButton projectSlug={slug} workspace={slack.workspace} />
             ) : (
               <a href={`/api/slack/install?${new URLSearchParams({ project: slug })}`} className={buttonVariants({ variant: "outline", size: "sm", className: "shrink-0" })}>
                 Add to Slack

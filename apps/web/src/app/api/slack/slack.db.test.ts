@@ -83,6 +83,25 @@ describe("Add to Slack", () => {
     expect(await prisma.slackInstallation.count({ where: { projectId: project.id } })).toBe(0);
   });
 
+  test("only the app's own pages start it: another site, a portal or a link from a chat or mail app goes nowhere", async () => {
+    for (const site of ["cross-site", "same-site", "none", undefined]) {
+      const fromElsewhere: RequestInit = { headers: site ? { "sec-fetch-site": site } : {} };
+      expect(location(await install(new Request(`${APP}/api/slack/install?project=${project.slug}`, fromElsewhere)))).toBe(`${APP}/app`);
+    }
+  });
+
+  test("Slack not confirming the install (no code, one it doesn't know, or not answering) keeps nothing; cancelling on Slack goes back as it was", async () => {
+    const back = (query: string, state: string) => oauth(new Request(`${APP}/api/slack/oauth?${query}&state=${encodeURIComponent(state)}`)).then(location);
+    expect(await back("", await start(project.slug))).toBe(integrations(project.slug, "unconfirmed"));
+    expect(await back("code=not-a-code", await start(project.slug))).toBe(integrations(project.slug, "unconfirmed"));
+    const state = await start(project.slug);
+    vi.stubEnv("SLACK_URL", "http://127.0.0.1:1");
+    expect(await finish(state, ACME)).toBe(integrations(project.slug, "unconfirmed"));
+    vi.stubEnv("SLACK_URL", slack.env.SLACK_URL);
+    expect(await back("error=access_denied", await start(project.slug))).toBe(`${APP}/app/${project.slug}/settings/integrations`);
+    expect(await prisma.slackInstallation.count({ where: { projectId: project.id } })).toBe(0);
+  });
+
   test("another project's install from the same workspace is refused, without naming the project that has it", async () => {
     await addSlack(project.slug, ACME);
     const { other } = await otherProject();
