@@ -44,6 +44,13 @@ test("Settings → Import brings CSV files: each mapped by the AI and corrected,
   await expect(posts.getByRole("combobox", { name: "Title" })).toContainText("Title");
   await start.click();
   await expect(posts.getByText(/^The posts file: .*row 3/i)).toBeVisible();
+  await expect(posts.getByLabel("Posts", { exact: true })).toBeFocused();
+  // Another tool and back: the files, their mappings and the refusal are still there.
+  await owner.getByRole("radio", { name: "Nolt", exact: true }).check();
+  await expect(posts).toBeHidden();
+  await owner.getByRole("radio", { name: "CSV files", exact: true }).check();
+  await expect(posts.getByText(/^The posts file: .*row 3/i)).toBeVisible();
+  await expect(people.getByRole("combobox", { name: "Plan" })).toContainText("Property");
   await expect(people.getByText(/^The people file/)).toHaveCount(0);
 
   // Removed, its columns go; then the right posts file, its voters a column of addresses; the team leaves its boards out, so both posts come onto one.

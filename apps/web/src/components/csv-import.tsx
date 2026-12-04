@@ -2,7 +2,7 @@
 
 import { XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
@@ -36,6 +36,14 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
   const [publicPosts, setPublicPosts] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // A refused file's input, focused once the start is over (it's off till then).
+  const refused = useRef<Kind | null>(null);
+  useEffect(() => {
+    if (!pending && refused.current) {
+      document.getElementById(`csv-${refused.current}`)?.focus();
+      refused.current = null;
+    }
+  }, [pending]);
   const set = (kind: Kind, file: CsvFile | undefined) => setFiles((all) => ({ ...all, [kind]: file }));
 
   // A file's input is off while it's read, so nothing picked after it can be overwritten by it.
@@ -90,7 +98,7 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
           if (kind && file?.state === "mapped") {
             set(kind, { ...file, error: message });
             // Said under its file, maybe out of view: focus goes there (the input is described by it).
-            document.getElementById(`csv-${kind}`)?.focus();
+            refused.current = kind;
           } else {
             setError(message);
           }

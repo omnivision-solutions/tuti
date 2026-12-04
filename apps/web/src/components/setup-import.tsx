@@ -483,7 +483,12 @@ export function SetupImport({
             <ImportProgress projectSlug={projectSlug} run={shown} invitations={shown.invitationsToSend} />
           </div>
         )}
-        {source && !running && from === "csv" && <CsvImport projectSlug={projectSlug} onStarted={setStarted} again={shown?.state === "done"} />}
+        {/* Kept while another tool is picked, so its files, mappings and any refusal are there on coming back. */}
+        {!running && tools.some(([key]) => key === "csv") && (
+          <div className={from === "csv" ? "contents" : "hidden"}>
+            <CsvImport projectSlug={projectSlug} onStarted={setStarted} again={shown?.state === "done"} />
+          </div>
+        )}
         {source && !running && from !== "csv" && (
           <>
             {partsCard}
