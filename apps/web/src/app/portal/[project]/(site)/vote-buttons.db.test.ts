@@ -178,6 +178,11 @@ test("with guests on, a post's page votes and comments as a guest, asking a name
   await asSky.votes.set({ project: project.slug, number: post.number, voted: true, guest: { email: "e2e-sky@example.com" } });
   await asSky.votes.set({ project: project.slug, number: post.number, voted: false });
   expect(await page(sky)).not.toContain("Name (optional)");
+  // Neither given, a vote kept: known by what they did.
+  const quinn = randomUUID();
+  const asQuinn = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${quinn}` })));
+  await asQuinn.votes.set({ project: project.slug, number: post.number, voted: true, guest: {} });
+  expect(await page(quinn)).not.toContain("Name (optional)");
   const others = await page(someoneElse);
   expect(others).not.toContain("Me too, please");
   expect(others).not.toContain("Waiting for approval");
