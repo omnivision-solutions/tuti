@@ -1,0 +1,125 @@
+import { prisma } from "@tuti/db";
+import { importsSettled } from "@tuti/jobs";
+import { FAKE_USERJOT_KEY, type S3Fake, startS3Fake, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+
+import { getImport, startImport } from "@/server/operations/imports";
+import { syncUsersOperation } from "@/server/operations/users";
+import { call } from "@/test/call";
+import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+
+/** Imports from UserJot (docs/plan.md, Import from UserJot, U1), against the UserJot and S3 fakes. */
+
+let fake: UserjotFake;
+let s3: S3Fake;
+let owner: TestUser;
+let project: Awaited<ReturnType<typeof createProject>>;
+
+beforeAll(async () => {
+  [fake, s3] = await Promise.all([startUserjotFake(), startS3Fake()]);
+});
+afterAll(() => Promise.all([fake.close(), s3.close()]));
+beforeEach(async () => {
+  for (const [name, value] of Object.entries({ ...fake.env, ...s3.env, WEBHOOK_ALLOW_PRIVATE_URLS: "true" })) {
+    vi.stubEnv(name, value);
+  }
+  // Two to a page, so every list (and a company's members) takes several.
+  Object.assign(fake, { fixtures: userjotFixtures(), pageSize: 2 });
+  owner = await signUp("Pat Owner");
+  project = await createProject(owner);
+  actAs(owner);
+});
+
+const asOwner = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
+const start = (parts: string[], key = FAKE_USERJOT_KEY) => call(startImport, asOwner(), { source: "userjot", key, parts: parts as never });
+async function importParts(parts: string[]) {
+  await start(parts);
+  await importsSettled();
+  return (await call(getImport, asOwner(), {})).import!;
+}
+const refusal = (promise: Promise<unknown>) => promise.then(() => null, (error: { status: number; code: string; message: string }) => ({ status: error.status, code: error.code, message: error.message }));
+
+const usersOf = () =>
+  prisma.ssoIdentity.findMany({
+    where: { projectId: project.id },
+    orderBy: { externalId: "asc" },
+    select: { externalId: true, email: true, properties: true, user: { select: { name: true, image: true } } },
+  });
+const companiesOf = () =>
+  prisma.company.findMany({
+    where: { projectId: project.id },
+    orderBy: { name: "asc" },
+    select: { externalId: true, name: true, domain: true, properties: true, members: { orderBy: { user: { name: "asc" } }, select: { source: true, user: { select: { name: true } } } } },
+  });
+
+test("a token UserJot refuses is refused, nothing started", async () => {
+  expect(await refusal(start(["contacts"], "uj_live_wrong"))).toMatchObject({ status: 400, code: "bad_key" });
+  expect(await refusal(start(["contacts", "feedback"]))).toMatchObject({ status: 400, code: "invalid_input", message: "UserJot has no Feedback to bring" });
+  expect(await prisma.dataImport.count({ where: { projectId: project.id } })).toBe(0);
+});
+
+test("team: owners and admins as unsent invitations", async () => {
+  const done = await importParts(["team"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { invitations: { imported: 2, leftOut: {} } } });
+  expect(await prisma.invitation.findMany({ where: { projectId: project.id }, orderBy: { email: "asc" }, select: { email: true, role: true, sentAt: true } })).toEqual([
+    { email: "e2e-userjot-arlo@example.com", role: "MEMBER", sentAt: null },
+    { email: "e2e-userjot-olive@example.com", role: "MEMBER", sentAt: null },
+  ]);
+});
+
+test("contacts: users, a customer by their external id, else by their address as a lead; traits as properties; companies with their members; importing twice adds nothing", async () => {
+  const done = await importParts(["contacts"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { contacts: { imported: 3, leftOut: {} }, companies: { imported: 2, leftOut: {} } } });
+  const users = await usersOf();
+  expect(users).toEqual([
+    // Their id in the team's app, so its SSO finds them; traits as properties (a null one left out).
+    {
+      externalId: "app-user-42",
+      email: "e2e-userjot-mira@example.com",
+      properties: expect.objectContaining({ plan: "pro", monthlySpend: 120, isTrialing: false, seats: 5 }),
+      user: { name: "Mira Fenwick", image: expect.stringMatching(/\/files\/mira\.png$/) },
+    },
+    { externalId: "userjot:mem_juno", email: null, properties: expect.anything(), user: { name: "Juno", image: null } },
+    { externalId: "userjot:mem_tobias", email: "e2e-userjot-tobias@example.com", properties: expect.not.objectContaining({ plan: expect.anything() }), user: { name: "Tobias Quill", image: null } },
+  ]);
+  // Without an external id their address is unproven: a lead's, never matched to anyone by it.
+  expect(await prisma.importedRecord.findMany({ where: { projectId: project.id, kind: "lead" }, orderBy: { externalId: "asc" }, select: { externalId: true } })).toEqual([
+    { externalId: "mem_juno" },
+    { externalId: "mem_tobias" },
+  ]);
+  const companies = [
+    {
+      externalId: "acme",
+      name: "Acme",
+      domain: "acme.example",
+      properties: { plan: "enterprise", monthlySpend: 4800, industry: "Software", companySize: 120 },
+      // The teammate at it isn't a contact, so isn't brought; its members are the API's, as companies.setMembers puts them.
+      members: [
+        { source: "API", user: { name: "Mira Fenwick" } },
+        { source: "API", user: { name: "Tobias Quill" } },
+      ],
+    },
+    { externalId: null, name: "Globex", domain: null, properties: {}, members: [{ source: "API", user: { name: "Juno" } }] },
+  ];
+  expect(await companiesOf()).toEqual(companies);
+
+  const again = await importParts(["contacts"]);
+  expect(again.counts).toEqual({ contacts: { imported: 0, leftOut: { "already brought across earlier": 3 } }, companies: { imported: 0, leftOut: { "already brought across earlier": 2 } } });
+  expect(await usersOf()).toEqual(users);
+  expect(await companiesOf()).toEqual(companies);
+});
+
+test("a user without an external id whose address someone here has stays a person of their own: an address in UserJot proves nothing", async () => {
+  await call(syncUsersOperation, asOwner(), { users: [{ id: "app-tobias", name: "The real Tobias", email: "e2e-userjot-tobias@example.com" }] });
+  await importParts(["contacts"]);
+  expect((await usersOf()).filter((user) => user.email === "e2e-userjot-tobias@example.com").map((user) => [user.externalId, user.user.name])).toEqual([
+    ["app-tobias", "The real Tobias"],
+    ["userjot:mem_tobias", "Tobias Quill"],
+  ]);
+});
+
+test("a rate limit is waited out, as UserJot's Retry-After says", async () => {
+  fake.failNext(429, 1, { "retry-after": "1" });
+  const done = await importParts(["contacts"]);
+  expect(done).toMatchObject({ state: "done", counts: { contacts: { imported: 3 } } });
+});

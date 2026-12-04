@@ -22,6 +22,7 @@ import { websiteSource } from "./website";
 import { frillSource } from "./frill";
 import { noltSource } from "./nolt";
 import { csvSource } from "./csv";
+import { userjotSource } from "./userjot";
 
 /**
  * How the import's part jobs read a source (packages/jobs/src/import-*.ts): each a page at a time (`cursor` null: the
@@ -34,6 +35,8 @@ export type ImportReaders = Partial<{
   admins: () => Promise<FeaturebaseAdmin[]>;
   contacts: (cursor: string | null) => Promise<Page<FeaturebaseContact>>;
   contact: (id: string) => Promise<FeaturebaseContact | null>;
+  /** Companies as records, each with a page of its members (a company with more comes again, `first` false), after the contacts. */
+  companies: (cursor: string | null) => Promise<Page<ImportCompany>>;
   boards: () => Promise<FeaturebaseBoard[]>;
   /** Oldest first. */
   posts: (cursor: string | null) => Promise<Page<FeaturebasePost>>;
@@ -69,6 +72,20 @@ export type ImportReaders = Partial<{
    */
   find: () => Promise<{ state: unknown; done: boolean; progress: string; waitMs?: number }>;
 }>;
+
+/**
+ * A company with some of its members (their contact ids). `first`: its first page of members, so it's counted once;
+ * `properties`: what the source says of it, those Tuti's properties take.
+ */
+export type ImportCompany = {
+  id: string;
+  externalId: string | null;
+  name: string;
+  domain: string | null;
+  properties: Record<string, unknown>;
+  first: boolean;
+  memberIds: string[];
+};
 
 /** The parts an import can bring (IMPORT_PARTS' names). */
 export type ImportPart = "team" | "contacts" | "feedback" | "changelog" | "docs" | "inbox" | "avatars";
@@ -113,4 +130,5 @@ export const IMPORT_SOURCES: Record<ImportSource, ImportSourceDefinition> = {
   FRILL: frillSource,
   NOLT: noltSource,
   CSV: csvSource,
+  USERJOT: userjotSource,
 };

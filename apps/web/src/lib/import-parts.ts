@@ -28,7 +28,7 @@ export const IMPORT_PARTS = {
     media: false,
     see: { label: "See users", page: "users" },
     steps: { contacts: "Contacts" },
-    kinds: ["contacts"],
+    kinds: ["contacts", "companies"],
   },
   feedback: {
     label: "Feedback",
@@ -216,6 +216,22 @@ export const IMPORT_SOURCES = {
       help: "In Nolt, your board's Settings → APIs. It's kept only while the import runs.",
     },
   },
+  userjot: {
+    name: "UserJot",
+    description: "Bring your team, users and their companies across with an API token.",
+    parts: ["team", "contacts", "avatars"],
+    // Its companies are records of their own, with their members.
+    partDescriptions: {
+      contacts: "Your users, with their traits, and their companies, as Users and Companies.",
+    },
+    partBrings: { contacts: "Your users and their companies" },
+    credential: {
+      kind: "key",
+      // UserJot's help article on its API says where tokens are made.
+      keysUrl: "https://feedback.userjot.com/help/articles/rest-api",
+      help: "In UserJot, Settings → MCP & API (owners and admins). It's kept only while the import runs.",
+    },
+  },
   csv: {
     name: "CSV files",
     description: "Bring your people, posts with their votes, and comments across from a spreadsheet's CSV files.",
@@ -320,6 +336,7 @@ export function missingNeed<P extends string>(picked: readonly P[], parts: Recor
 const KINDS: Record<string, [string, string]> = {
   invitations: ["invitation", "invitations"],
   contacts: ["contact", "contacts"],
+  companies: ["company", "companies"],
   boards: ["board", "boards"],
   posts: ["post", "posts"],
   votes: ["vote", "votes"],

@@ -1,0 +1,48 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, test } from "./fixtures";
+import { FAKE_USERJOT_KEY } from "@tuti/testkit";
+
+import { checkpoints } from "./checkpoint";
+import { APP_URL } from "./env";
+import { createProject, signUp } from "./helpers";
+
+test("in Settings → Import from UserJot, a bad token is refused on its row, and a good one brings the team as invitations, the users with their traits and their companies", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Pat Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.goto(`/app/${slug}/settings/import`);
+  await owner.getByRole("radio", { name: "UserJot", exact: true }).check();
+  await expect(owner.getByRole("link", { name: /^Get your API key.*opens in a new tab/ })).toHaveAttribute("href", "https://feedback.userjot.com/help/articles/rest-api");
+  // Only what this import brings so far.
+  for (const part of ["Feedback", "Changelog", "Help center", "Inbox"]) {
+    await expect(owner.getByRole("checkbox", { name: part, exact: true })).toHaveCount(0);
+  }
+  for (const part of ["Team", "Contacts", "Profile pictures"]) {
+    await owner.getByRole("checkbox", { name: part, exact: true }).check();
+  }
+  await checkpoint(owner, "settings-userjot");
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(owner, "settings-userjot-phone");
+  await owner.setViewportSize({ width: 1280, height: 800 });
+
+  const key = owner.getByRole("textbox", { name: "API key" });
+  await key.fill("uj_live_wrong");
+  await owner.getByRole("button", { name: "Start import" }).click();
+  const keyRow = owner.locator('[data-slot="setting-row"]').filter({ has: key });
+  await expect(keyRow.getByRole("alert")).toHaveText("UserJot didn't accept this API key. Check you copied all of it, or make a new one.");
+
+  await key.fill(FAKE_USERJOT_KEY);
+  await owner.getByRole("button", { name: "Start import" }).click();
+  const status = owner.getByRole("status").filter({ hasText: "UserJot" });
+  await expect(status).toContainText("Imported from UserJot. 2 invitations, 3 contacts, 2 companies, 1 profile picture brought across.", { timeout: 30_000 });
+  await checkpoint(owner, "settings-userjot-imported");
+
+  // The customer, by their id in the team's app, with their traits.
+  await owner.goto(`/app/${slug}/users`);
+  await owner.getByRole("link", { name: /Mira Fenwick/ }).first().click();
+  await expect(owner.getByText("app-user-42")).toBeVisible();
+  await expect(owner.getByText("pro", { exact: true })).toBeVisible();
+  await checkpoint(owner, "app-userjot-user");
+});

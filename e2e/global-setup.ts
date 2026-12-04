@@ -3,7 +3,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 
-import { startCannyFake, startCloudflareFake, startDnsFake, startFeaturebaseFake, startFerndeskFake, startFrillFake, startGithubFake, startGoogleFake, startHelpCenterFake, startIntercomFake, startModelFake, startNoltFake, startOpenAIFake, startS3Fake, startSiteFake, startStripeFake, startAppsumoFake, startBrowserUseFake, startSlackFake } from "@tuti/testkit";
+import { startCannyFake, startCloudflareFake, startDnsFake, startFeaturebaseFake, startFerndeskFake, startFrillFake, startGithubFake, startGoogleFake, startHelpCenterFake, startIntercomFake, startModelFake, startNoltFake, startOpenAIFake, startS3Fake, startSiteFake, startStripeFake, startUserjotFake, startAppsumoFake, startBrowserUseFake, startSlackFake } from "@tuti/testkit";
 import { startMigratedPostgres } from "@tuti/testkit/postgres";
 import { startSesFake } from "@tuti/testkit/ses";
 import { startSmtpFake } from "@tuti/testkit/smtp";
@@ -15,7 +15,7 @@ import { MAIL_DIR } from "./mail";
 /**
  * A throwaway Postgres, a local SMTP server (emails land in e2e-mail/), the
  * model fake (the AI provider: AI drafting, decisions, and embeddings for duplicate detection from the OpenAI fake behind it), the S3 fake (image uploads), the
- * DNS fake (custom domains' TXT records), the Cloudflare fake (their certificates), the Featurebase, Canny, Frill and Nolt fakes (imports) and the
+ * DNS fake (custom domains' TXT records), the Cloudflare fake (their certificates), the Featurebase, Canny, Frill, Nolt and UserJot fakes (imports) and the
  * production build of the web app (`pnpm build` first; `pnpm test:e2e` does),
  * with background jobs running inline: twice, as a self-hosted server (APP_URL) and as Tuti's cloud,
  * which sells plans (CLOUD_URL), and as the cloud with a free trial (TRIAL_URL), all on the same database.
@@ -116,6 +116,8 @@ export default async function globalSetup() {
   const frill = await startFrillFake();
   // Nolt's API, for imports: made-up users and feedback, its key FAKE_NOLT_KEY.
   const nolt = await startNoltFake();
+  // UserJot's API, for imports: made-up members and companies, its key FAKE_USERJOT_KEY.
+  const userjot = await startUserjotFake();
   // Browser Use's cloud browser, for Screenshots; journeys steer its runs by what they ask for (FAKE_UNREACHABLE, FAKE_SLOW, FAKE_CANT_SIGN_IN), never by scripting the next run, which a journey beside them could take.
   const browserUse = await startBrowserUseFake();
   process.env.E2E_BROWSER_USE_URL = browserUse.url;
@@ -149,6 +151,7 @@ export default async function globalSetup() {
     ...canny.env,
     ...frill.env,
     ...nolt.env,
+    ...userjot.env,
     ...browserUse.env,
     ...slack.env,
     NODE_ENV: "production",
@@ -165,7 +168,7 @@ export default async function globalSetup() {
 
   return async () => {
     servers.forEach((server) => server.kill());
-    await Promise.all([postgres.stop(), smtp.close(), openai.close(), model.close(), s3.close(), github.close(), google.close(), dns.close(), cloudflare.close(), site.close(), stripe.close(), appsumo.close(), ses.close(), featurebase.close(), intercom.close(), ferndesk.close(), canny.close(), helpCenter.close(), frill.close(), nolt.close(), browserUse.close(), slack.close()]);
+    await Promise.all([postgres.stop(), smtp.close(), openai.close(), model.close(), s3.close(), github.close(), google.close(), dns.close(), cloudflare.close(), site.close(), stripe.close(), appsumo.close(), ses.close(), featurebase.close(), intercom.close(), ferndesk.close(), canny.close(), helpCenter.close(), frill.close(), nolt.close(), userjot.close(), browserUse.close(), slack.close()]);
     // Every scripted reply was used, and nothing asked the model unscripted.
     model.done();
   };

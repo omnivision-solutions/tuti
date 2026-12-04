@@ -1,0 +1,72 @@
+import { FAKE_USERJOT_KEY, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+
+import { userjot, UserjotError, userjotSource } from "./userjot";
+
+let fake: UserjotFake;
+const waits: number[] = [];
+const client = (key = FAKE_USERJOT_KEY, deadline = Infinity) => userjot(key, deadline, async (ms) => void waits.push(ms));
+
+beforeAll(async () => {
+  fake = await startUserjotFake();
+});
+afterAll(() => fake.close());
+beforeEach(() => {
+  vi.stubEnv("USERJOT_API_URL", fake.env.USERJOT_API_URL);
+  Object.assign(fake, { fixtures: userjotFixtures(), pageSize: 100 });
+  fake.requests.length = 0;
+  waits.length = 0;
+});
+
+test("a token UserJot refuses is a refusal (401) and isn't tried again", async () => {
+  const error = await client("uj_live_wrong")("workspace").catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(UserjotError);
+  expect(error).toMatchObject({ status: 401, message: "Invalid API token" });
+  expect(waits).toEqual([]);
+});
+
+test("rate limits and server errors are tried again, as Retry-After says or waiting longer each time; a wait past the page's time is left to the import", async () => {
+  fake.failNext(429, 1, { "retry-after": "3" });
+  await client()("workspace");
+  expect(waits).toEqual([3000]);
+
+  waits.length = 0;
+  fake.failNext(500, 5);
+  expect(await client()("workspace").catch((e: unknown) => e)).toMatchObject({ status: 500, message: "fake failure" });
+  expect(waits).toEqual([500, 1000, 2000, 4000]);
+
+  // Longer than the page has left: not waited here, but said on the error, so the import waits it out (waitBefore).
+  waits.length = 0;
+  fake.failNext(429, 1, { "retry-after": "120" });
+  expect(await client(FAKE_USERJOT_KEY, Date.now() + 60_000)("workspace").catch((e: unknown) => e)).toMatchObject({ status: 429, retryAfterMs: 120_000 });
+  expect(waits).toEqual([]);
+});
+
+const readers = () => userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity }).read;
+
+test("users are customers by their external id, leads by an address alone; owners and admins are the team", async () => {
+  const { items } = await readers().contacts!(null);
+  expect(items.map((contact) => [contact.id, contact.type, contact.userId, contact.name])).toEqual([
+    ["mem_mira", "customer", "app-user-42", "Mira Fenwick"],
+    ["mem_tobias", "lead", null, "Tobias Quill"],
+    ["mem_juno", "lead", null, "Juno"],
+  ]);
+  expect((await readers().admins!()).map((admin) => admin.email)).toEqual(["e2e-userjot-olive@example.com", "e2e-userjot-arlo@example.com"]);
+});
+
+test("companies come one a page with a page of their members, every company and member once, across both lists' pages", async () => {
+  fake.pageSize = 1;
+  const read = readers();
+  const pages: [string, boolean, string[]][] = [];
+  for (let cursor: string | null = null, first = true; first || cursor; first = false) {
+    const page = await read.companies!(cursor);
+    pages.push(...page.items.map((company): [string, boolean, string[]] => [company.name, company.first, company.memberIds]));
+    cursor = page.next;
+  }
+  expect(pages).toEqual([
+    ["Acme", true, ["mem_mira"]],
+    ["Acme", false, ["mem_tobias"]],
+    ["Acme", false, ["mem_admin"]],
+    ["Globex", true, ["mem_juno"]],
+  ]);
+});
