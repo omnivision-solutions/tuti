@@ -359,3 +359,14 @@ test("inbox: a conversation with more than 500 messages comes whole, none said t
   expect(done.counts.conversations).toEqual({ imported: 3, leftOut: { "marked as spam": 1 } });
   expect(await prisma.conversationMessage.count({ where: { conversation: { projectId: project.id, subject: "Exporting" } } })).toBe(520);
 });
+
+test("inbox: a conversation marked as spam after it was listed is left out when it's read, counted as spam", async () => {
+  fake.onRequest = (request) => {
+    if (request.startsWith("GET /v1/conversations/conv_email")) {
+      fake.fixtures.conversations.find((c) => c.id === "conv_email")!.status = "spam";
+    }
+  };
+  const done = await importParts(["contacts", "inbox"]);
+  expect(done.counts.conversations).toEqual({ imported: 2, leftOut: { "marked as spam": 2 } });
+  expect((await conversationsOf()).map((c) => c.subject)).toEqual(["Exporting", "Your trial"]);
+});

@@ -188,6 +188,7 @@ type UserjotEntry = {
   type: string;
   actor: UserjotActor;
   created_at: string;
+  visibility?: "public" | "internal";
   body?: string;
   attachments?: { name: string; url: string }[];
 };
@@ -205,10 +206,14 @@ const authorOf = (actor: UserjotActor): FeaturebasePartAuthor =>
       ? { id: actor.member?.id ?? actor.id, type: "admin", name: actor.name, email: actor.email }
       : { type: "bot" };
 
-/** A message or note as a conversation part; any other entry (handoffs, assignments, resolved, reopened) isn't one. */
+/**
+ * A message or note as a conversation part; any other entry (handoffs, assignments, resolved, reopened) isn't one. An
+ * internal entry is a note, whatever its type, so the customer never sees it.
+ */
 function partOf(entry: UserjotEntry, channel: string): FeaturebasePart[] {
   const author = authorOf(entry.actor);
-  const partType = entry.type === "note" ? "admin_note" : entry.type !== "message" ? null : author.type === "customer" ? "user_msg" : author.type === "admin" ? "admin_msg" : "bot_msg";
+  const note = entry.type === "note" || (entry.type === "message" && entry.visibility === "internal");
+  const partType = note ? "admin_note" : entry.type !== "message" ? null : author.type === "customer" ? "user_msg" : author.type === "admin" ? "admin_msg" : "bot_msg";
   if (!partType) {
     return [];
   }

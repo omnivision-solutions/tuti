@@ -102,8 +102,9 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
   let cut = false;
   // Closed ones older than Tuti keeps would be deleted by the daily history job: counted, not imported.
   const days = historyKeptDays();
-  const tooOld = (c: FeaturebaseConversation) => c.state === "closed" && days !== null && lastActive(c).getTime() < Date.now() - days * DAY_MS;
-  const kept = items.filter((c) => !tooOld(c) && !c.spam);
+  // Classified once, as the page starts: one crossing the cutoff while files are copied isn't counted both ways.
+  const tooOld = new Set(items.filter((c) => c.state === "closed" && days !== null && lastActive(c).getTime() < started - days * DAY_MS).map((c) => c.id));
+  const kept = items.filter((c) => !tooOld.has(c.id) && !c.spam);
   const known = await recorded(prisma, job, kept.map((c) => c.id));
   const here = await broughtBefore(prisma, job, [...known.keys()]);
   const changed = (c: FeaturebaseConversation) => {
@@ -111,6 +112,8 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
     return before !== undefined && lastActive(c) > before.seen;
   };
   const read: Read[] = [];
+  // Marked as spam since it was listed: left out, counted as spam.
+  let spamSince = 0;
   for (const listed of kept.filter((c) => !known.has(c.id) || changed(c))) {
     if (read.length > 0 && Date.now() - started > READ_FOR_MS) {
       cut = true;
@@ -118,7 +121,9 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
     }
     // Read and its files copied at once: their signed addresses expire within the hour. One deleted since is skipped.
     const conversation = await job.read.conversation!(listed.id);
-    if (conversation) {
+    if (conversation?.spam) {
+      spamSince++;
+    } else if (conversation) {
       read.push(await readConversation(job, conversation, started + COPY_FOR_MS, here.get(listed.id)?.since));
     }
   }
@@ -147,11 +152,11 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
       if (already > 0) {
         tally(job.counts, "conversations", ALREADY_HERE, already);
       }
-      const spam = items.filter((c) => c.spam).length;
-      if (spam > 0 && !again) {
+      const spam = (again ? 0 : items.filter((c) => c.spam).length) + spamSince;
+      if (spam > 0) {
         tally(job.counts, "conversations", "marked as spam", spam);
       }
-      const old = items.filter((c) => !c.spam && tooOld(c)).length;
+      const old = items.filter((c) => !c.spam && tooOld.has(c.id)).length;
       if (old > 0 && !again) {
         tally(job.counts, "conversations", `closed more than ${days} days ago, past what Tuti keeps`, old);
       }
