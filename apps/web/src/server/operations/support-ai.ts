@@ -11,7 +11,7 @@ import { readerOf } from "../portal-access";
 import { assistantSettings } from "./assistant";
 import { addMessage, conversationNumber, findConversation } from "./conversations";
 import { defineOperation, OperationError } from "./define";
-import { answerPrompt, readAnswer, stillUsable } from "./docs-ask";
+import { answerPrompt, readAnswer, sourcesOf, stillUsable } from "./docs-ask";
 import { projectSlug } from "./read";
 
 /**
@@ -75,7 +75,7 @@ export const suggestReply = defineOperation({
       draft: z
         .string()
         .nullable()
-        .describe("The reply, then each article it used, with a link to its page (an AI-only article: its title only); null unless suggested")
+        .describe("The reply, then each article or website page it used, with a link to its page (an AI-only article or a file: its title only); null unless suggested")
         .meta({ examples: ["Use Export on the reports page.\n\n- Exporting reports: https://acme.example.com/docs/exporting-reports"] }),
     })
     .describe("The drafted reply, or why there isn't one"),
@@ -127,12 +127,9 @@ export const suggestReply = defineOperation({
     if (cited.length !== answer.cited.length) {
       return { status: "no_answer" as const, draft: null };
     }
-    // The articles it used, with their links (none for an AI-only article: it has no page).
+    // The articles and sources it used, with their links (none for an AI-only article or a file: they have no page).
     const portal = await portalAddress(await projectSlug(projectId));
-    const seen = new Set<string>();
-    const links = cited
-      .filter((section) => !seen.has(section.articleId) && seen.add(section.articleId))
-      .map((section) => (section.listing === "AI_ONLY" ? `- ${section.title}` : `- ${section.title}: ${portal}/docs/${section.slug}`));
+    const links = sourcesOf(cited, portal).map((source) => (source.url ? `- ${source.title}: ${source.url}` : `- ${source.title}`));
     return { status: "suggested" as const, draft: `${answer.answer}\n\n${links.join("\n")}` };
   },
 });
