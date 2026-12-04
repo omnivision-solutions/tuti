@@ -224,7 +224,7 @@ test("Remove while a Slack admin's move is landing: the move wins, Remove says S
   const isLocked = new Promise<void>((resolve) => (locked = resolve));
   const released = new Promise<void>((resolve) => (release = resolve));
   const holding = prisma.$transaction(async (tx) => {
-    await lockSlackInstalls(tx, [project.id]);
+    await lockSlackInstalls(tx, null, [project.id]);
     locked();
     await released;
   });
@@ -241,6 +241,30 @@ test("Remove while a Slack admin's move is landing: the move wins, Remove says S
   expect(slack.calls.slice(calls).map((c) => c.method)).not.toContain("auth.revoke");
   expect(await status(other.id, otherOwner)).toEqual({ workspace: "Acme", disconnected: false });
   expect(await status(project.id, owner)).toEqual({ workspace: null, disconnected: true });
+});
+
+test("an install of the workspace while Remove revokes its token waits, and gets a token Slack hasn't revoked", async () => {
+  await addSlack(project.slug, ACME);
+  const removedToken = openSlackToken((await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: project.id } })).botToken!);
+  const { other, otherOwner } = await otherProject();
+  const state = await start(other.slug);
+  // Slack held mid-revoke: Remove holds the workspace's lock through it.
+  const revoking = slack.hold("auth.revoke");
+  const removing = call(removeSlack, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, {});
+  await revoking.reached;
+  // A Slack admin adds it to another project meanwhile: their install waits on the workspace.
+  const installing = finish(state, { ...ACME, user: { id: "U-ADMIN", admin: true } });
+  await untilWaitingOnLock(1);
+  revoking.release();
+  expect(await removing).toEqual({});
+  expect(await installing).toBe(integrations(other.slug, "connected"));
+  // Its token, checked with Slack after the revoke, is a live one, and the only one revoked is the removed install's.
+  const token = openSlackToken((await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: other.id } })).botToken!);
+  const revoke = slack.calls.findLastIndex((c) => c.method === "auth.revoke");
+  expect(slack.calls[revoke]).toMatchObject({ token: removedToken });
+  expect(slack.calls.findLastIndex((c) => c.method === "auth.test" && c.token === token)).toBeGreaterThan(revoke);
+  expect(slack.calls.filter((c) => c.method === "auth.revoke" && c.token === token)).toEqual([]);
+  expect(await status(other.id, otherOwner)).toEqual({ workspace: "Acme", disconnected: false });
 });
 
 test("Slack failing to revoke the token still removes it here", async () => {

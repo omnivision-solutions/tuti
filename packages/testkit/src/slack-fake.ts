@@ -25,6 +25,11 @@ export type SlackFake = {
   failing: Set<string>;
   /** Web API methods Slack refuses, as it does: HTTP 200 with `ok: false` and this error (internal_error, missing_scope…), until taken out. */
   refusing: Map<string, string>;
+  /**
+   * Holds the next call of a Web API method (a test holding Slack mid-call): `reached` once it arrives, answered as usual
+   * once `release` is called.
+   */
+  hold(method: string): { reached: Promise<void>; release(): void };
   close(): Promise<void>;
 };
 
@@ -52,11 +57,19 @@ export async function startSlackFake(): Promise<SlackFake> {
   const calls: SlackFake["calls"] = [];
   const failing = new Set<string>();
   const refusing = new Map<string, string>();
+  const holds = new Map<string, { arrived(): void; released: Promise<void> }>();
+  const hold = (method: string) => {
+    let arrived!: () => void;
+    let release!: () => void;
+    const reached = new Promise<void>((resolve) => (arrived = resolve));
+    holds.set(method, { arrived, released: new Promise<void>((resolve) => (release = resolve)) });
+    return { reached, release };
+  };
 
   const server = createServer((req, res) => {
     let raw = "";
     req.on("data", (chunk) => (raw += chunk));
-    req.on("end", () => {
+    req.on("end", async () => {
       const url = new URL(req.url ?? "/", "http://fake");
       const send = (status: number, body: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
       if (req.method === "POST" && url.pathname === "/_fake/next-install") {
@@ -79,6 +92,12 @@ export async function startSlackFake(): Promise<SlackFake> {
       const body = { ...Object.fromEntries(url.searchParams), ...Object.fromEntries(new URLSearchParams(raw)) };
       const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? null;
       calls.push({ method, token, body });
+      const held = holds.get(method);
+      if (held) {
+        holds.delete(method);
+        held.arrived();
+        await held.released;
+      }
       if (failing.has(method)) {
         return send(500, { ok: false, error: "fatal_error" });
       }
@@ -142,5 +161,5 @@ export async function startSlackFake(): Promise<SlackFake> {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   env.SLACK_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { env, code, calls, failing, refusing, close: () => new Promise((resolve) => server.close(() => resolve())) };
+  return { env, code, calls, failing, refusing, hold, close: () => new Promise((resolve) => server.close(() => resolve())) };
 }

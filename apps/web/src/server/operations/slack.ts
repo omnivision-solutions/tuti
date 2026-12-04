@@ -24,17 +24,32 @@ function config() {
 }
 
 /**
- * One project's Slack install at a time: adding (and an admin's move, which takes both projects', in order) and Remove,
- * so Remove never revokes a token a move just handed on, nor deletes an install that replaced the one it read.
+ * One change at a time to a Slack workspace's install and to a project's: adding, an admin's move and Remove each take
+ * the workspace's lock (its team id, or the organisation's for an organisation-wide install), then each project's they
+ * change, sorted, always in that order so a move can't deadlock. Remove revokes inside it, so an install of that
+ * workspace waits and can't be handed the token being revoked; adding checks its token with Slack inside it.
  */
-export async function lockSlackInstalls(tx: Prisma.TransactionClient, projectIds: string[]) {
+export async function lockSlackInstalls(tx: Prisma.TransactionClient, workspaceId: string | null, projectIds: string[]) {
+  if (workspaceId) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(51, hashtext(${workspaceId}))`;
+  }
   for (const id of [...new Set(projectIds)].sort()) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(50, hashtext(${id}))`;
   }
 }
 
-/** Another project took the workspace between the admin check and the move. */
-class TakenMeanwhile extends Error {}
+/**
+ * Held while waiting on the locks and through one Slack call (each times out after 10 s): adding and Remove are rare
+ * admin actions, so holding a transaction across a bounded call is worth never handing on a revoked token.
+ */
+const LOCKED = { timeout: 30_000 };
+
+/** Another project took the workspace since the admin check (taken), or Slack doesn't take the new token (unconfirmed). */
+class Refused extends Error {
+  constructor(readonly result: "taken" | "unconfirmed") {
+    super(result);
+  }
+}
 const redirectUri = () => new URL("/api/slack/oauth", appUrl()).href;
 
 /** "Add to Slack" (/api/slack/install): Slack's authorize page, with a state for this project and this person. */
@@ -117,20 +132,23 @@ export const finishSlack = defineOperation({
       return answer("unconfirmed");
     }
     const token = access.access_token;
-    const holder = await prisma.slackInstallation.findUnique({ where: { teamId: workspace.id }, select: { projectId: true } });
-    const takeover = holder !== null && holder.projectId !== projectId;
-    if (takeover) {
+    // A workspace another project holds moves only for a Slack admin, asked first (outside the lock: it's Slack's say);
+    // who holds it is read again under the lock.
+    const before = await prisma.slackInstallation.findUnique({ where: { teamId: workspace.id }, select: { projectId: true } });
+    let administers = false;
+    if (before !== null && before.projectId !== projectId) {
       // Slack not answering isn't a "no": they can try again.
-      const administers = await installerAdministers(slack, token, access.authed_user.id, organisation).catch((error: unknown) => {
+      const answered = await installerAdministers(slack, token, access.authed_user.id, organisation).catch((error: unknown) => {
         log.warn("Slack's users.info failed", { error: String(error) });
         return null;
       });
-      if (administers === null) {
+      if (answered === null) {
         return answer("unconfirmed");
       }
-      if (!administers) {
+      if (!answered) {
         return answer("taken");
       }
+      administers = true;
     }
     const data = {
       teamId: workspace.id,
@@ -143,22 +161,33 @@ export const finishSlack = defineOperation({
     };
     try {
       await prisma.$transaction(async (tx) => {
-        await lockSlackInstalls(tx, takeover ? [projectId, holder.projectId] : [projectId]);
+        const seen = await tx.slackInstallation.findUnique({ where: { teamId: workspace.id }, select: { projectId: true } });
+        await lockSlackInstalls(tx, workspace.id, seen && seen.projectId !== projectId ? [projectId, seen.projectId] : [projectId]);
+        // Under the lock: who holds it now (a Remove may have freed it, another project taken it meanwhile).
+        const holder = await tx.slackInstallation.findUnique({ where: { teamId: workspace.id }, select: { projectId: true } });
+        const takeover = holder !== null && holder.projectId !== projectId;
+        if (takeover && (!administers || holder.projectId !== seen?.projectId)) {
+          throw new Refused("taken");
+        }
+        // Whether Slack still takes the token: one a Remove of this workspace revoked while this waited doesn't.
+        const { ok } = await slackApi(slack, "auth.test", {}, token).catch(() => ({ ok: false }));
+        if (!ok) {
+          throw new Refused("unconfirmed");
+        }
         if (takeover) {
-          // Only from the project that held it when the admin was checked: one that took it since keeps it (taken, below).
-          const { count } = await tx.slackInstallation.updateMany({
-            where: { teamId: workspace.id, projectId: holder.projectId },
+          await tx.slackInstallation.update({
+            where: { teamId: workspace.id },
             data: { teamId: null, enterpriseId: null, botToken: null, botUserId: null, disconnectedAt: new Date() },
           });
-          if (count === 0) {
-            throw new TakenMeanwhile();
-          }
         }
         await tx.slackInstallation.upsert({ where: { projectId }, update: data, create: { ...data, projectId } });
-      });
+      }, LOCKED);
     } catch (error) {
-      // Another project added the same workspace at the same moment (the unique team id), or took it since the check.
-      if (error instanceof TakenMeanwhile || (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+      if (error instanceof Refused) {
+        return answer(error.result);
+      }
+      // Another project added the same workspace at the same moment (the unique team id).
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         return answer("taken");
       }
       throw error;
@@ -186,8 +215,8 @@ export const getSlackStatus = defineOperation({
 });
 
 /**
- * Settings → Integrations' Remove: the token is deleted, then revoked with Slack (best effort: one Slack doesn't revoke is
- * logged). An admin's move never revokes: the new project may hold the same token.
+ * Settings → Integrations' Remove: the token is revoked with Slack (best effort: one Slack doesn't revoke is logged) and
+ * deleted. An admin's move never revokes: the new project may hold the same token.
  */
 export const removeSlack = defineOperation({
   name: "slack.remove",
@@ -200,30 +229,32 @@ export const removeSlack = defineOperation({
   input: z.object({}),
   output: z.object({}),
   run: async ({ projectId }) => {
-    // The token read and deleted under the project's lock, so a move or reinstall can't land in between; revoked once
-    // that's committed (no transaction held across Slack), only if this removed it.
-    const token = await prisma.$transaction(async (tx) => {
-      await lockSlackInstalls(tx, [projectId]);
-      const installation = await tx.slackInstallation.findUnique({ where: { projectId }, select: { botToken: true } });
-      if (!installation?.botToken) {
-        return null;
-      }
-      const { count } = await tx.slackInstallation.deleteMany({ where: { projectId, botToken: installation.botToken } });
-      return count === 1 ? installation.botToken : null;
-    });
-    if (!token) {
-      throw new OperationError(409, "not_connected", "Slack isn't connected");
-    }
     const slack = slackConfig();
-    if (slack) {
-      try {
-        const { ok, error } = await slackApi(slack, "auth.revoke", {}, openSlackToken(token));
-        if (!ok) {
-          log.warn("Slack didn't revoke a removed install's token", { projectId, error });
-        }
-      } catch (error) {
-        log.warn("Revoking a removed Slack install's token failed", { projectId, error: String(error) });
+    // Under the workspace's and the project's lock: the token read, revoked with Slack, and its row deleted (revoked or
+    // not), so an install of that workspace waits until it's revoked and is never handed the token being revoked. A move
+    // or reinstall that landed first leaves nothing of this to remove.
+    const removed = await prisma.$transaction(async (tx) => {
+      const found = await tx.slackInstallation.findUnique({ where: { projectId }, select: { teamId: true } });
+      await lockSlackInstalls(tx, found?.teamId ?? null, [projectId]);
+      const installation = await tx.slackInstallation.findUnique({ where: { projectId }, select: { teamId: true, botToken: true } });
+      // Gone, moved, or now another workspace's (whose lock this doesn't hold): not this Remove's to do.
+      if (!installation?.botToken || installation.teamId !== found?.teamId) {
+        return 0;
       }
+      if (slack) {
+        try {
+          const { ok, error } = await slackApi(slack, "auth.revoke", {}, openSlackToken(installation.botToken));
+          if (!ok) {
+            log.warn("Slack didn't revoke a removed install's token", { projectId, error });
+          }
+        } catch (error) {
+          log.warn("Revoking a removed Slack install's token failed", { projectId, error: String(error) });
+        }
+      }
+      return (await tx.slackInstallation.deleteMany({ where: { projectId, botToken: installation.botToken } })).count;
+    }, LOCKED);
+    if (removed === 0) {
+      throw new OperationError(409, "not_connected", "Slack isn't connected");
     }
     return {};
   },
