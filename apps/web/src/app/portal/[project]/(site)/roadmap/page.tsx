@@ -44,7 +44,9 @@ export default async function RoadmapPage(props: PageProps<"/portal/[project]/ro
   const read = await (await serverCaller()).roadmap.portal({ project: slug, board: asked });
   const project = { boards: read.boards };
   const boardsBySlug = new Map(project.boards.map((b) => [b.slug, b]));
-  const { voter, columns } = read;
+  const { voter, columns, guests } = read;
+  // Signed out where the project takes guests: votes as one, asked their name and email the first time.
+  const asGuest = guests ? (read.guest ? "known" : "ask") : undefined;
   const counts = new Map(Object.entries(read.counts.boards));
   const voted = new Set(read.voted);
   const entries = new Map(Object.entries(read.shipped));
@@ -72,7 +74,7 @@ export default async function RoadmapPage(props: PageProps<"/portal/[project]/ro
           <>
             {t("description")}
             {/* Said on the cards' vote buttons too. */}
-            {!voter && (
+            {!voter && !guests && (
               <>
                 {" "}
                 {t.rich("signInToVote", { link: (chunks) => <SignInLink className="font-medium text-primary underline underline-offset-[3px]">{chunks}</SignInLink> })}
@@ -187,7 +189,7 @@ export default async function RoadmapPage(props: PageProps<"/portal/[project]/ro
                           {status === "COMPLETED" ? (
                             <VoteCount count={post.voteCount} shape="chip" />
                           ) : (
-                            <VoteButton shape="chip" project={slug} number={post.number} count={post.voteCount} voted={voted.has(post.number)} disabled={!voter} signedOut={!read.signedIn} />
+                            <VoteButton shape="chip" project={slug} number={post.number} count={post.voteCount} voted={voted.has(post.number)} disabled={!voter && !guests} signedOut={!read.signedIn} guest={asGuest} />
                           )}
                         </div>
                         {entry && (

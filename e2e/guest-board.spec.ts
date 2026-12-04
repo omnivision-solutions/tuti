@@ -4,7 +4,7 @@ import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl } from "./env";
 import { expect, test } from "./fixtures";
-import { apiFor, createProject, newPerson, signUp, trpcRequest } from "./helpers";
+import { apiFor, callsTrpc, createProject, newPerson, signUp, trpcRequest } from "./helpers";
 
 test("a guest votes and posts on the portal's board, asked for a name and email once, and sees their held post waiting for approval", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -58,4 +58,43 @@ test("a guest votes and posts on the portal's board, asked for a name and email 
   const exported = other.getByRole("listitem").filter({ hasText: "Export to CSV" });
   await expect(exported.getByText("Waiting for approval")).toBeVisible();
   await expect(exported).toContainText("Riley");
+});
+
+test("a guest votes on the portal's roadmap, asked for a name and email once", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/posts", { board: "feature-requests", title: "Dark mode" });
+  await api("/posts", { board: "feature-requests", title: "Offline mode" });
+  await query(`UPDATE post SET status = 'PLANNED' WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  await query(`UPDATE project SET "guestsOn" = true WHERE slug = $1`, [slug]);
+
+  // On a phone: the first vote asks for a name and email, both optional; the next asks nothing.
+  const guest = await newPerson(browser, portalUrl(slug));
+  await guest.setViewportSize({ width: 390, height: 844 });
+  await guest.goto("/roadmap");
+  const darkMode = guest.getByRole("listitem").filter({ hasText: "Dark mode" });
+  await darkMode.getByRole("button", { name: "Upvote (1 vote)" }).click();
+  const asking = guest.getByRole("dialog", { name: "Vote as a guest" });
+  await asking.getByLabel("Name (optional)").fill("Sam Guest");
+  await checkpoint(guest, "roadmap-vote-as-guest-phone", { fullPage: false });
+  // Saved before the page is opened again.
+  const voted = guest.waitForResponse((response) => callsTrpc(response.request(), "votes.set") && response.ok());
+  await asking.getByRole("button", { name: "Upvote" }).click();
+  await voted;
+  await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  // Another visit: they're known, and their vote is theirs.
+  await guest.reload();
+  await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  const offline = guest.getByRole("listitem").filter({ hasText: "Offline mode" });
+  const again = guest.waitForResponse((response) => callsTrpc(response.request(), "votes.set") && response.ok());
+  await offline.getByRole("button", { name: "Upvote (1 vote)" }).click();
+  await again;
+  await expect(offline.getByRole("button", { name: "Remove vote (2 votes)" })).toBeEnabled();
+  await expect(asking).toBeHidden();
+  await checkpoint(guest, "roadmap-voted-phone");
+  await guest.setViewportSize({ width: 1280, height: 800 });
+  await checkpoint(guest, "roadmap-voted");
 });
