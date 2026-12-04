@@ -37,8 +37,9 @@ test("rate limits and server errors are tried again, as Retry-After says or wait
 
   // Longer than the page has left: not waited here, but said on the error, so the import waits it out (waitBefore).
   waits.length = 0;
-  fake.failNext(429, 1, { "retry-after": "120" });
-  expect(await client(FAKE_USERJOT_KEY, Date.now() + 60_000)("workspace").catch((e: unknown) => e)).toMatchObject({ status: 429, retryAfterMs: 120_000 });
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T00:00:00.000Z") });
+  fake.failNext(429, 1, { "retry-after": "30" });
+  expect(await client(FAKE_USERJOT_KEY, Date.now() + 10_000)("workspace").catch((e: unknown) => e)).toMatchObject({ status: 429, retryAfterMs: 30_000 });
   expect(waits).toEqual([]);
 });
 

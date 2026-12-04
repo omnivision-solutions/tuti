@@ -132,3 +132,18 @@ test("importing again leaves the companies it brought as the team changed them, 
     ["Globex", {}, 1],
   ]);
 });
+
+test("a company without a name is left out, counted once however many pages of members it has; a domain that isn't one is left off", async () => {
+  fake.fixtures.companies.push(
+    { id: "co_blank", external_id: null, name: " ", domain: null, logo_url: null, traits: {}, created_at: "2025-01-01T00:00:00.000Z" },
+    { id: "co_odd", external_id: "odd", name: "Odd Co", domain: "https://odd.example/", logo_url: null, traits: {}, created_at: "2025-01-01T00:00:00.000Z" },
+  );
+  fake.fixtures.companyMembers.co_blank = ["mem_mira", "mem_tobias", "mem_juno"];
+  const done = await importParts(["contacts"]);
+  expect(done.counts.companies).toEqual({ imported: 3, leftOut: { "without a name": 1 } });
+  expect((await companiesOf()).map((company) => [company.name, company.domain])).toEqual([
+    ["Acme", "acme.example"],
+    ["Globex", null],
+    ["Odd Co", null],
+  ]);
+});
