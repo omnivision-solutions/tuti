@@ -84,3 +84,10 @@ test("a company deleted in UserJot between pages: the one in its place is next, 
   expect(second.items.map((company) => [company.name, company.first, company.memberIds])).toEqual([["Initech", true, ["mem_juno"]]]);
   expect(second.next).toBeNull();
 });
+
+test("each part's check reads its lists once: Contacts its users and its companies", async () => {
+  const { checks } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  await checks.team!();
+  await checks.contacts!();
+  expect(fake.requests.sort()).toEqual(["GET /v1/companies?limit=1", "GET /v1/members?type=admin&limit=1", "GET /v1/members?type=user&limit=1"]);
+});

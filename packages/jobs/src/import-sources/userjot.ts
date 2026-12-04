@@ -136,7 +136,8 @@ export const userjotSource: ImportSourceDefinition = {
       checkCredential: () => get("workspace"),
       checks: {
         team: () => get("members", { type: "admin", limit: 1 }),
-        contacts: () => get("members", { type: "user", limit: 1 }),
+        // Its companies too: they're the part's last pages.
+        contacts: () => Promise.all([get("members", { type: "user", limit: 1 }), get("companies", { limit: 1 })]),
         // It reads only what's here: nothing to check.
         avatars: async () => undefined,
       },
