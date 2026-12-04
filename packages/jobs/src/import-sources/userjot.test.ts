@@ -13,7 +13,7 @@ beforeAll(async () => {
 afterAll(() => fake.close());
 beforeEach(() => {
   vi.stubEnv("USERJOT_API_URL", fake.env.USERJOT_API_URL);
-  Object.assign(fake, { fixtures: userjotFixtures(), pageSize: 100 });
+  Object.assign(fake, { fixtures: userjotFixtures(), pageSize: 100, onRequest: undefined });
   fake.requests.length = 0;
   waits.length = 0;
 });
@@ -94,6 +94,17 @@ test("a company deleted in UserJot before its further members are read: the memb
   const second = await readers().companies!(first.next);
   expect(second.items.map((company) => [company.id, company.first, company.memberIds])).toEqual([["co_acme", false, []]]);
   expect(second.next).toBeNull();
+});
+
+test("a company deleted in UserJot after the list was read and before its members are: it's left out, the others come", async () => {
+  fake.onRequest = (request) => {
+    if (request.startsWith("GET /v1/companies/co_acme/members")) {
+      fake.fixtures.companies.splice(fake.fixtures.companies.findIndex((company) => company.id === "co_acme"), 1);
+    }
+  };
+  const page = await readers().companies!(null);
+  expect(page.items.map((company) => company.id)).toEqual(["co_globex"]);
+  expect(page.next).toBeNull();
 });
 
 test("each part's check reads its lists once: Contacts its users and its companies", async () => {

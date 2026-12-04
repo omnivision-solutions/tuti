@@ -280,6 +280,8 @@ export type UserjotFake = {
   requests: string[];
   /** The next `times` requests answer `status` (429, 500, …) with these headers (Retry-After), in UserJot's error envelope. */
   failNext(status: number, times?: number, headers?: Record<string, string>): void;
+  /** Runs as each request arrives, before it's answered (to change the fixtures between two reads). */
+  onRequest?: (request: string) => void;
   close(): Promise<void>;
 };
 
@@ -344,6 +346,7 @@ export async function startUserjotFake(): Promise<UserjotFake> {
       return file ? res.writeHead(200, { "Content-Type": "image/png" }).end(file) : notFound(send, "File");
     }
     fake.requests.push(`${req.method} ${path}${url.search}`);
+    fake.onRequest?.(`${req.method} ${path}${url.search}`);
     if (failing) {
       const { status: code, headers } = failing;
       failing = --failing.times > 0 ? failing : undefined;

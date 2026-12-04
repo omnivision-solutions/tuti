@@ -134,6 +134,14 @@ export const userjotSource: ImportSourceDefinition = {
     let admins: Promise<FeaturebaseAdmin[]> | null = null;
     type Members = { members: UserjotMember[]; next_cursor: string | null };
     const membersOf = (id: string, cursor: string | null) => get<Members>(`companies/${encodeURIComponent(id)}/members`, { limit: PAGE, cursor });
+    // A company deleted in UserJot since it was listed: its members' read answers 404.
+    const GONE: Members = { members: [], next_cursor: null };
+    const gone = (error: unknown): Members => {
+      if (error instanceof UserjotError && error.status === 404) {
+        return GONE;
+      }
+      throw error;
+    };
     const moreOf = (body: Members, cursor: string | null) => (body.members.length > 0 && body.next_cursor && body.next_cursor !== cursor ? body.next_cursor : null);
     return {
       checkCredential: () => get("workspace"),
@@ -162,12 +170,7 @@ export const userjotSource: ImportSourceDefinition = {
           if (held) {
             const [id, after] = held;
             // Deleted in UserJot since: its members so far are all there are.
-            const members = await membersOf(id, after).catch((error: unknown) => {
-              if (error instanceof UserjotError && error.status === 404) {
-                return { members: [], next_cursor: null };
-              }
-              throw error;
-            });
+            const members = await membersOf(id, after).catch(gone);
             const more = moreOf(members, after);
             const left = more ? [[id, more] as [string, string], ...rest] : rest;
             return {
@@ -184,7 +187,11 @@ export const userjotSource: ImportSourceDefinition = {
           const more: [string, string][] = [];
           // One at a time, not all at once against its rate limit.
           for (const company of page.companies) {
-            const members = await membersOf(company.id, null);
+            // Deleted in UserJot since the list was read: it's left out.
+            const members = await membersOf(company.id, null).catch(gone);
+            if (members === GONE) {
+              continue;
+            }
             const after = moreOf(members, null);
             if (after) {
               more.push([company.id, after]);
