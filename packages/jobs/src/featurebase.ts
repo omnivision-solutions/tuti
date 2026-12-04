@@ -221,6 +221,8 @@ export type FeaturebaseCollection = {
   /** An emoji, one of Featurebase's predefined icons (Heroicons' names: "CreditCardIcon"), or an image's address. */
   icon?: { type: string; value: string } | null;
   createdAt?: string | null;
+  /** Its name and description in the source's other languages (another source's: Featurebase's list doesn't carry them). */
+  versions?: { locale: string; name?: string | null; description?: string | null }[] | null;
 };
 
 /** A help center's article (GET /v2/help_center/articles?state=all), in its default locale: its live version, if it has one. */
@@ -257,13 +259,30 @@ export type FeaturebaseArticle = {
   url?: string | null;
   /** Its versions in the help center's other languages, published there. */
   versions?: ArticleVersion[] | null;
+  /** Words readers search for (another source's; Tuti keeps up to 20). */
+  keywords?: string[] | null;
+  /** Kept out of search engines. */
+  noindex?: boolean;
+  /** Readable by its link only, in no list or search. */
+  unlisted?: boolean;
+  /** Only the team may read it: published for the team where the plan has reader groups, else a draft. */
+  teamOnly?: boolean;
 };
 
 /** An article's version in one of Featurebase's locales (its `translations`). */
 export type FeaturebaseArticleTranslation = { title?: string | null; description?: string | null; body?: string | null; slug?: string | null; featurebaseUrl?: string | null; externalUrl?: string | null };
 
-/** An article in another of the source's languages (`locale`, as the source says it), published there. */
-export type ArticleVersion = { locale: string; title?: string | null; description?: string | null; body?: string | null; slug?: string | null; url?: string | null };
+/** An article in another of the source's languages (`locale`, as the source says it), published there unless `draft`. */
+export type ArticleVersion = {
+  locale: string;
+  title?: string | null;
+  description?: string | null;
+  body?: string | null;
+  slug?: string | null;
+  url?: string | null;
+  /** A draft in that language (another source's): it comes as a draft translation, even of a published article. */
+  draft?: boolean;
+};
 
 /** A changelog entry (GET /v2/changelogs?state=all), in the default locale: its live version, if it has one. */
 export type FeaturebaseChangelog = {

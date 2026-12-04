@@ -60,6 +60,8 @@ export type ImportReaders = Partial<{
   articleExists: (id: string) => Promise<boolean>;
   /** A source whose list doesn't carry an article's other languages (`versions`): its versions published there, read with its text. */
   articleVersions: (item: FeaturebaseArticle) => Promise<ArticleVersion[]>;
+  /** A source whose links count only on its help center's own hosts (docsLink's `hosts`): those hosts. */
+  docsHosts: () => Promise<ReadonlySet<string>>;
   /** The help center's default language, as the source names it (`de`, `pt-BR`); null when it doesn't say. */
   language: () => Promise<string | null>;
   conversations: (cursor: string | null, limit: number) => Promise<Page<FeaturebaseConversation>>;
@@ -115,9 +117,10 @@ export type ImportSourceDefinition = {
   /**
    * What a link in its help center's content points at, by its address's path (and the whole address, `url`, for a
    * source whose ids are addresses): an article or collection (`kind`, or
-   * either) by its id or its `ref` (FeaturebaseArticle's), null for neither. Without it, links stay as they are.
+   * either) by its id or its `ref` (FeaturebaseArticle's), null for neither; `language`: a translation's, as the address
+   * names it, its `ref` that version's. `hosts`: its reader docsHosts', where it has one. Without it, links stay as they are.
    */
-  docsLink?: (path: string, url: URL) => { kind?: "article" | "collection"; ref: string } | null;
+  docsLink?: (path: string, url: URL, hosts: ReadonlySet<string>) => { kind?: "article" | "collection"; ref: string; language?: string } | null;
 };
 
 /** Every source, by the import row's `source`: adding one is its enum value, its file and its line here. */

@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
+
 import { parseVideoUrl, videoEmbedUrl } from "@tuti/content";
 import { Marked, type Tokens } from "marked";
 
-import type { FeaturebaseAdmin, FeaturebaseChangelog, FeaturebaseContact, Page } from "../featurebase";
+import type { ArticleVersion, FeaturebaseAdmin, FeaturebaseArticle, FeaturebaseChangelog, FeaturebaseCollection, FeaturebaseContact, Page } from "../featurebase";
 import type { ImportCompany, ImportSourceDefinition } from "./index";
 import { retryAfterMs } from "./website";
 
@@ -132,7 +134,7 @@ type UserjotChangelog = {
  * Its Markdown as HTML: a video embed, a paragraph that is only a link to the video, as an embed (htmlToContent makes it
  * Tuti's). Judged on the parsed paragraphs, so a link alone on a line inside a code block stays as it's written.
  */
-const markdown = new Marked({
+const markdownParser = new Marked({
   renderer: {
     paragraph(token) {
       const [link, ...rest] = token.tokens.filter((t) => !(t.type === "text" && t.raw.trim() === ""));
@@ -141,7 +143,7 @@ const markdown = new Marked({
     },
   },
 });
-export const userjotMarkdown = (body: string) => markdown.parse(body, { async: false });
+export const userjotMarkdown = (body: string) => markdownParser.parse(body, { async: false });
 
 /** Its linked requests, `postIds`, as "Shipped in"; one published for later (scheduled) comes as a draft. */
 const entryOf = (entry: UserjotChangelog, requestIds: string[]): FeaturebaseChangelog => {
@@ -160,6 +162,88 @@ const entryOf = (entry: UserjotChangelog, requestIds: string[]): FeaturebaseChan
     updatedAt: entry.updated_at,
   };
 };
+type UserjotStatus = "draft" | "published" | "unpublished";
+/** An article in one language, without its text (GET /help/articles), with every language it's in (`locales`). */
+type UserjotArticleRow = {
+  id: string;
+  slug: string;
+  url: string;
+  title: string;
+  description: string | null;
+  locale: string;
+  original_locale: string;
+  default_locale: string;
+  status: UserjotStatus;
+  version: number;
+  published_version: number | null;
+  visibility: "public" | "unlisted" | "team";
+  allow_indexing: boolean;
+  collection_id: string | null;
+  position: number | null;
+  author: UserjotMember | null;
+  content_updated_at: string | null;
+  created_at: string;
+  updated_at: string;
+  locales: { locale: string; status: UserjotStatus; version: number; published_version: number | null }[];
+};
+/** One language of an article with its text (GET /help/articles/{id}): Markdown with UserJot's own blocks. */
+type UserjotArticle = UserjotArticleRow & { body: string; keywords: string[] };
+type UserjotCollection = { id: string; slug: string; name: string; description: string | null; icon: string | null; parent_id: string | null; position: number; locale: string; created_at: string };
+
+/** UserJot's blocks in an article: callouts and an accordion, the innermost first (none of them inside). */
+const BLOCK = /<(Note|Tip|Warning|Accordion)((?:\s+[\w-]+\s*=\s*"[^"]*")*)\s*>((?:(?!<(?:Note|Tip|Warning|Accordion)[\s>])[\s\S])*?)<\/\1\s*>/;
+
+/**
+ * An article's Markdown (GitHub's, with UserJot's <Note>, <Tip>, <Warning> and <Accordion title="…"> blocks, `{#id}`
+ * after a heading and <kbd>) as HTML the import reads: callouts as quotes (Tuti has no callout of its own), an accordion
+ * as collapsible details, keys as code, a heading's anchor left off (Tuti makes its own). Each block's Markdown is
+ * rendered on its own and put back in its place, so what's inside it is never lost. Code (blocks and spans, as Markdown
+ * parses them) is set aside first and put back as written, so an example of a block or an anchor stays one.
+ */
+export function userjotHtml(markdown: string): string {
+  const blocks: string[] = [];
+  const codes: string[] = [];
+  // Where each block and each piece of code goes, by a mark no article's text can hold.
+  const mark = randomUUID();
+  let text = "";
+  let from = 0;
+  // ponytail: code nested in a list or an HTML block isn't set aside (its raw isn't the source's); set it aside too if help centers need it.
+  markdownParser.walkTokens(markdownParser.lexer(markdown), (token) => {
+    const at = token.type === "code" || token.type === "codespan" ? markdown.indexOf(token.raw, from) : -1;
+    if (at >= 0) {
+      text += `${markdown.slice(from, at)}${mark}c${codes.push(token.raw) - 1}c`;
+      from = at + token.raw.length;
+    }
+  });
+  text = (text + markdown.slice(from)).replace(/^(#{1,6}[ \t].*?)[ \t]*\{#[^}\s]+\}[ \t]*$/gm, "$1");
+  const code = new RegExp(`${mark}c(\\d+)c`, "g");
+  const restore = (part: string) => part.replace(code, (_, i: string) => codes[Number(i)]!);
+  for (let match = BLOCK.exec(text); match; match = BLOCK.exec(text)) {
+    const [whole, tag, attributes = "", inner = ""] = match;
+    const html = userjotMarkdown(restore(inner.trim()));
+    const title = (/title\s*=\s*"([^"]*)"/.exec(attributes)?.[1] ?? "").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    blocks.push(tag === "Accordion" ? `<details><summary>${title}</summary>${html}</details>` : `<blockquote>${html}</blockquote>`);
+    text = `${text.slice(0, match.index)}\n\n<div data-userjot-block="${mark}-${blocks.length - 1}"></div>\n\n${text.slice(match.index + whole.length)}`;
+  }
+  // A block holds the ones inside it by their marks, always of lower numbers.
+  const placed = new RegExp(`<div data-userjot-block="${mark}-(\\d+)"></div>`, "g");
+  const expand = (html: string, below: number): string => html.replace(placed, (_, i: string) => (Number(i) < below ? expand(blocks[Number(i)]!, Number(i)) : ""));
+  return expand(userjotMarkdown(restore(text)), blocks.length).replace(/<(\/?)kbd>/gi, "<$1code>");
+}
+
+/**
+ * A help page by its address: `/articles/<slug>` or `/collections/<slug>` (under `/help/`, and after a language, as a
+ * translation's: `/de/help/articles/<slug>`), as an article links it (no host) or on one of the help center's own
+ * `hosts`. Another site's page of the same slug isn't one, nor another UserJot help center's.
+ */
+export function userjotDocsLink(path: string, url: URL, hosts: ReadonlySet<string>): { kind: "article" | "collection"; ref: string; language?: string } | null {
+  const [, language, kind, slug] = /^\/(?:([a-z]{2}(?:[-_][A-Za-z]{2,4})?)\/)?(?:[\w-]+\/)?(articles|collections)\/([^/]+?)(?:\.md)?\/?$/.exec(path) ?? [];
+  const ours = url.hostname === "source.invalid" || hosts.has(url.hostname);
+  return slug && ours ? { kind: kind === "articles" ? "article" : "collection", ref: decodeURIComponent(slug), ...(language && { language }) } : null;
+}
+
+/** An icon as Tuti's (a Lucide name, kebab-case); an emoji is left out. */
+const iconOf = (icon: string | null) => (icon && /^[A-Za-z][A-Za-z0-9-]*$/.test(icon) ? { type: "lucide", value: icon.replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/([a-zA-Z])(\d)/g, "$1-$2").toLowerCase() } : null);
 
 const adminOf = (member: UserjotMember): FeaturebaseAdmin => ({ id: member.id, name: nameOf(member), email: member.email, profilePicture: member.avatar_url });
 
@@ -167,6 +251,7 @@ export const userjotSource: ImportSourceDefinition = {
   name: "UserJot",
   credential: "key",
   status: (error) => (error instanceof UserjotError ? error.status : null),
+  docsLink: userjotDocsLink,
   connect: (token, { deadline }) => {
     const get = userjot(token, deadline);
     /** A whole list, every page of it. */
@@ -192,6 +277,61 @@ export const userjotSource: ImportSourceDefinition = {
       }
       throw error;
     };
+    /** Null for what UserJot no longer has, or a help center not started yet (404). */
+    const unlessGone = <T>(read: Promise<T>): Promise<T | null> =>
+      read.catch((error: unknown) => {
+        if (error instanceof UserjotError && error.status === 404) {
+          return null;
+        }
+        throw error;
+      });
+    const articlePath = (id: string) => `help/articles/${encodeURIComponent(id)}`;
+    /** One language of an article, its draft or what readers see; null when it hasn't that. */
+    const articleIn = async (id: string, locale: string | undefined, state: "draft" | "published") =>
+      (await unlessGone(get<{ article: UserjotArticle }>(articlePath(id), { locale, state })))?.article ?? null;
+    /** Each listed article's languages, the first its own (the help center's default, where it's in that), for reading its text. */
+    const languagesOf = new Map<string, { own: string; locales: UserjotArticleRow["locales"] }>();
+    /** The help center's hosts its listed articles' addresses are on (with the workspace's: docsHosts). */
+    const hosts = new Set<string>();
+    let workspaceUrl: Promise<string | null> | undefined;
+    const addHost = (address: string | null | undefined) => {
+      if (URL.canParse(address ?? "")) {
+        hosts.add(new URL(address!).hostname);
+      }
+    };
+    const articleOf = (row: UserjotArticleRow): FeaturebaseArticle => {
+      addHost(row.url);
+      const has = (locale: string) => row.locales.some((l) => l.locale === locale);
+      const own = has(row.default_locale) ? row.default_locale : has(row.original_locale) ? row.original_locale : row.locale;
+      languagesOf.set(row.id, { own, locales: row.locales });
+      const at = row.locales.find((l) => l.locale === own) ?? row;
+      const published = at.status === "published";
+      return {
+        id: row.id,
+        parentId: row.collection_id,
+        title: row.title,
+        description: row.description,
+        slug: row.slug,
+        ref: row.slug,
+        order: row.position,
+        state: published ? "live" : "draft",
+        isPublished: published,
+        // Its draft's version past the one readers see: unpublished changes.
+        isDraftDiffersFromLive: published && at.published_version !== null && at.version > at.published_version,
+        author: row.author && { authorId: row.author.id, name: nameOf(row.author) },
+        noindex: !row.allow_indexing,
+        unlisted: row.visibility === "unlisted",
+        teamOnly: row.visibility === "team",
+        createdAt: row.created_at,
+        updatedAt: row.content_updated_at ?? row.updated_at,
+        url: row.url,
+      };
+    };
+    const textOf = (a: UserjotArticle) => ({ title: a.title, description: a.description, body: userjotHtml(a.body), slug: a.slug, url: a.url });
+    let listed: Promise<Set<string>> | undefined;
+    let defaultLanguage: Promise<string | null> | undefined;
+    const language = () =>
+      (defaultLanguage ??= unlessGone(get<{ articles: UserjotArticleRow[] }>("help/articles", { limit: 1 })).then((body) => body?.articles[0]?.default_locale ?? null));
     const moreOf = (body: Members, cursor: string | null) => (body.members.length > 0 && body.next_cursor && body.next_cursor !== cursor ? body.next_cursor : null);
     return {
       checkCredential: () => get("workspace"),
@@ -200,6 +340,8 @@ export const userjotSource: ImportSourceDefinition = {
         // Its companies too: they're the part's last pages.
         contacts: () => Promise.all([get("members", { type: "user", limit: 1 }), get("companies", { limit: 1 })]),
         changelog: () => get("changelogs", { limit: 1 }),
+        // A workspace that hasn't started its help center (404) has nothing to bring.
+        docs: () => Promise.all([unlessGone(get("help/collections")), unlessGone(get("help/articles", { limit: 1 }))]),
         // It reads only what's here: nothing to check.
         avatars: async () => undefined,
       },
@@ -208,6 +350,92 @@ export const userjotSource: ImportSourceDefinition = {
           (admins ??= Promise.all([all<"members", UserjotMember>("members", "members", { type: "owner" }), all<"members", UserjotMember>("members", "members", { type: "admin" })]).then(
             (lists) => lists.flat().map(adminOf),
           )),
+        language,
+        // Its address (a verified custom domain, else its userjot.com subdomain) and those of the articles listed so far.
+        // The workspace read once per connection.
+        docsHosts: async () => {
+          // Only a read that worked is kept: one that failed is tried again next time.
+          workspaceUrl ??= get<{ workspace: { url: string | null } }>("workspace").then(
+            (body) => body.workspace.url,
+            (error: unknown) => {
+              workspaceUrl = undefined;
+              throw error;
+            },
+          );
+          addHost(await workspaceUrl);
+          return hosts;
+        },
+        // Every collection in one list, each with its name in the help center's other languages: those its articles are in.
+        collections: async (): Promise<Page<FeaturebaseCollection>> => {
+          const own = (await language()) ?? undefined;
+          const read = async (locale?: string) => (await unlessGone(get<{ collections: UserjotCollection[] }>("help/collections", { locale })))?.collections ?? [];
+          const listed = await read(own);
+          // ponytail: the help center's languages are its articles', so each connection reads the whole list once; ask
+          // UserJot for a languages endpoint if help centers grow to thousands of articles.
+          const locales = listed.length === 0 ? [] : [...new Set((await all<"articles", UserjotArticleRow>("help/articles", "articles")).flatMap((a) => a.locales.map((l) => l.locale)))];
+          const others: [string, UserjotCollection[]][] = [];
+          for (const locale of locales.filter((l) => l !== own)) {
+            others.push([locale, await read(locale)]);
+          }
+          return {
+            items: listed.map((c) => ({
+              id: c.id,
+              parentId: c.parent_id,
+              name: c.name,
+              description: c.description,
+              slug: c.slug,
+              ref: c.slug,
+              order: c.position,
+              icon: iconOf(c.icon),
+              createdAt: c.created_at,
+              // Where it has its own words there: a name in another language falls back to the default's.
+              versions: others.flatMap(([locale, list]) => {
+                const there = list.find((t) => t.id === c.id);
+                return there && there.locale === locale && (there.name !== c.name || (there.description ?? "") !== (c.description ?? "")) ? [{ locale, name: there.name, description: there.description }] : [];
+              }),
+            })),
+            next: null,
+          };
+        },
+        // Drafts, unpublished and published ones, each in its own language (its text is read with `article`).
+        articles: async (cursor, limit) => {
+          const body = await unlessGone(get<{ articles: UserjotArticleRow[]; next_cursor: string | null }>("help/articles", { limit: limit ?? PAGE, cursor }));
+          const rows = body?.articles ?? [];
+          return { items: rows.map(articleOf), next: rows.length > 0 && body?.next_cursor && body.next_cursor !== cursor ? body.next_cursor : null };
+        },
+        // What readers see of a published one; a draft's or an unpublished one's draft. One unpublished since the list was
+        // read isn't gone: the page is read again (a failure that passes), and the list then says what it is.
+        article: async (item) => {
+          const own = languagesOf.get(item.id)?.own;
+          const read = await articleIn(item.id, own, item.isPublished ? "published" : "draft");
+          if (!read && item.isPublished && (await articleIn(item.id, own, "draft"))) {
+            throw new UserjotError(0, "An article was unpublished in UserJot while it was read.");
+          }
+          return read && { ...item, ...textOf(read), keywords: read.keywords };
+        },
+        articleDraft: async (id) => {
+          const read = await articleIn(id, languagesOf.get(id)?.own, "draft");
+          return read && { id, ...textOf(read) };
+        },
+        // In the list (trashed ones aren't): an article's text read without its language would miss one not in the default.
+        articleExists: async (id) => (await (listed ??= all<"articles", UserjotArticleRow>("help/articles", "articles").then((rows) => new Set(rows.map((row) => row.id))))).has(id),
+        // Each other language's: what readers see where it's published there, else its draft (a draft translation, its
+        // address not one readers reach).
+        articleVersions: async (item) => {
+          const languages = languagesOf.get(item.id);
+          const versions: ArticleVersion[] = [];
+          for (const { locale, status } of languages?.locales ?? []) {
+            if (locale === languages!.own) {
+              continue;
+            }
+            const live = status === "published";
+            const read = await articleIn(item.id, locale, live ? "published" : "draft");
+            if (read) {
+              versions.push({ locale, ...textOf(read), ...(!live && { url: null, draft: true }) });
+            }
+          }
+          return versions;
+        },
         contacts: async (cursor) => {
           const body = await get<{ members: UserjotMember[]; next_cursor: string | null }>("members", { type: "user", limit: PAGE, cursor });
           return { items: body.members.map(userjotContact), next: body.members.length > 0 && body.next_cursor !== cursor ? body.next_cursor : null };

@@ -1,7 +1,8 @@
+import { htmlToContent } from "@tuti/content/html";
 import { FAKE_USERJOT_KEY, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { userjot, UserjotError, userjotMarkdown, userjotSource } from "./userjot";
+import { userjot, userjotDocsLink, UserjotError, userjotHtml, userjotMarkdown, userjotSource } from "./userjot";
 
 let fake: UserjotFake;
 const waits: number[] = [];
@@ -122,4 +123,109 @@ test("a changelog's video link alone in its paragraph becomes an embed; one in a
   expect(html).toContain('See <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">Video</a> here.');
   // Indented four spaces: a code block too.
   expect(userjotMarkdown(`Code:\n\n    ${link}\n`)).toBe(`<p>Code:</p>\n<pre><code>${link}\n</code></pre>\n`);
+});
+
+test("an article's Markdown comes as HTML with its callouts as quotes, its accordions as details and its keys as code, nothing inside them lost; a heading's anchor left off", async () => {
+  const html = userjotHtml(
+    [
+      "## Setting up {#setup}",
+      "",
+      "Press <kbd>Ctrl</kbd> + <kbd>K</kbd>.",
+      "",
+      "<Note>",
+      "A **bold** note.",
+      "",
+      "- one",
+      "- two",
+      "</Note>",
+      "",
+      '<Accordion title="More <here>">',
+      "Inside it.",
+      "",
+      "<Warning>Careful!</Warning>",
+      "</Accordion>",
+      "",
+      "<Tip>A tip.</Tip>",
+    ].join("\n"),
+  );
+  const content = await htmlToContent("article", html);
+  if ("error" in content) {
+    throw new Error(content.error);
+  }
+  expect(content.text).not.toContain("{#setup}");
+  expect(content.doc.content?.map((node) => node.type)).toEqual(["heading", "paragraph", "blockquote", "details", "blockquote"]);
+  expect(content.doc.content?.[1]?.content?.find((node) => node.text === "Ctrl")?.marks).toEqual([{ type: "code" }]);
+  expect(JSON.stringify(content.doc.content?.[2])).toContain('"bulletList"');
+  const details = JSON.stringify(content.doc.content?.[3]);
+  for (const words of ["More <here>", "Inside it.", "Careful!"]) {
+    expect(details).toContain(JSON.stringify(words).slice(1, -1));
+  }
+  expect(details).toContain('"blockquote"');
+  expect(content.text).toContain("A tip.");
+});
+
+test("links to help pages are found by their slug: relative, or on the help center's own hosts (a translation's with its language); not another site's or another UserJot help center's", () => {
+  const hosts = new Set(["acme.userjot.com", "help.acme.example"]);
+  const link = (href: string) => {
+    const url = new URL(href, "https://source.invalid");
+    return userjotDocsLink(url.pathname, url, hosts);
+  };
+  expect(link("/articles/setup")).toEqual({ kind: "article", ref: "setup" });
+  expect(link("https://acme.userjot.com/help/collections/basics/")).toEqual({ kind: "collection", ref: "basics" });
+  expect(link("https://help.acme.example/help/articles/setup.md")).toEqual({ kind: "article", ref: "setup" });
+  expect(link("https://help.acme.example/de/help/articles/einrichtung")).toEqual({ kind: "article", ref: "einrichtung", language: "de" });
+  expect(link("https://support.other.example/help/articles/setup")).toBeNull();
+  expect(link("https://feedback.userjot.com/help/articles/setup")).toBeNull();
+  expect(link("/pricing")).toBeNull();
+});
+
+test("the help center's hosts are its workspace's address and its listed articles'", async () => {
+  fake.fixtures.workspace.url = "https://help.acme.example";
+  const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  await read.articles!(null);
+  expect([...(await read.docsHosts!())].sort()).toEqual(["example.userjot.com", "help.acme.example"]);
+  // Asked again for each article: the workspace is read once.
+  await read.docsHosts!();
+  expect(fake.requests.filter((request) => request.startsWith("GET /v1/workspace"))).toHaveLength(1);
+});
+
+test("a workspace read that failed is tried again on the next ask", async () => {
+  const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  // A 404 isn't retried: the ask fails at once.
+  fake.failNext(404);
+  await expect(read.docsHosts!()).rejects.toThrow();
+  expect([...(await read.docsHosts!())]).toContain("example.userjot.com");
+});
+
+test("an article unpublished between the list's read and its text's is read again, not taken for gone", async () => {
+  const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  const [listed] = (await read.articles!(null)).items.filter((a) => a.id === "art_setup");
+  Object.assign(fake.fixtures.articles.find((a) => a.id === "art_setup")!, { status: "unpublished", locales: [{ locale: "en", status: "unpublished", version: 1, published_version: null, published_at: null }] });
+  await expect(read.article!(listed!)).rejects.toMatchObject({ status: 0 });
+  // Deleted: gone.
+  fake.fixtures.articles = fake.fixtures.articles.filter((a) => a.id !== "art_setup");
+  expect(await read.article!(listed!)).toBeNull();
+});
+
+test("a block or a heading's anchor in a code example, fenced, indented or inline, stays as written", () => {
+  const example = '<Note>Read this.</Note>\n## Title {#anchor}';
+  const fenced = userjotHtml(`Write:\n\n\`\`\`md\n${example}\n\`\`\``);
+  expect(fenced).toContain("&lt;Note&gt;Read this.&lt;/Note&gt;\n## Title {#anchor}");
+  expect(fenced).not.toContain("<blockquote>");
+  const indented = userjotHtml(`Write:\n\n${example.split("\n").map((line) => `    ${line}`).join("\n")}\n`);
+  expect(indented).toContain("&lt;Note&gt;Read this.&lt;/Note&gt;\n## Title {#anchor}");
+  expect(userjotHtml("Inline: `<Tip>a tip</Tip>`.")).toContain("<code>&lt;Tip&gt;a tip&lt;/Tip&gt;</code>");
+});
+
+test("an article whose text looks like the converter's own placeholders converts as written", () => {
+  expect(userjotHtml("Blocks use `data-userjot-block=` inside.")).toContain("<code>data-userjot-block=</code>");
+  expect(userjotHtml('<Note><div data-userjot-block="0"></div>Kept.</Note>')).toContain("Kept.");
+});
+
+test("the final check finds an article by the list, one in no default-language version too; one gone from it is gone", async () => {
+  const [welcome] = fake.fixtures.articles;
+  fake.fixtures.articles.push({ ...welcome, id: "art_fr_only", default_locale: "en", locale: "fr", original_locale: "fr", locales: [{ locale: "fr", status: "draft", version: 1, published_version: null, published_at: null }] });
+  const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  expect(await read.articleExists!("art_fr_only")).toBe(true);
+  expect(await read.articleExists!("art_trashed")).toBe(false);
 });
