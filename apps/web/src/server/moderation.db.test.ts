@@ -314,12 +314,22 @@ test("rejecting deletes a held post or comment", async () => {
   expect(await prisma.comment.count({ where: { id: published.id } })).toBe(1);
 });
 
-test("this release refuses turning guests on, or holding everyone outside the team: the previous one would publish what they hold", async () => {
-  for (const input of [{ guests: true }, { moderation: "everyone_outside_team" as const }]) {
-    await expect(call(feedbackSettings, team(), input)).rejects.toMatchObject({ status: 409, code: "not_yet" });
-  }
+test("feedback.settings saves guests and every hold, and leaves out what it isn't given", async () => {
   expect(await call(feedbackSettings, team(), {})).toEqual({ guests: false, moderation: "guests", holdComments: false });
-  expect(await call(feedbackSettings, team(), { moderation: "off", holdComments: true })).toEqual({ guests: false, moderation: "off", holdComments: true });
+  expect(await call(feedbackSettings, team(), { guests: true, moderation: "everyone_outside_team", holdComments: true })).toEqual({
+    guests: true,
+    moderation: "everyone_outside_team",
+    holdComments: true,
+  });
+  expect(await call(feedbackSettings, team(), { moderation: "off" })).toEqual({ guests: true, moderation: "off", holdComments: true });
+  expect(await call(feedbackSettings, team(), { guests: false, moderation: "guests" })).toEqual({ guests: false, moderation: "guests", holdComments: true });
+});
+
+test("guests aren't turned on for a private portal", async () => {
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+  await expect(call(feedbackSettings, team(), { guests: true })).rejects.toMatchObject({ status: 409, code: "private_portal" });
+  expect(await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { guestsOn: true } })).toEqual({ guestsOn: false });
+  expect(await call(feedbackSettings, team(), { guests: false, moderation: "everyone_outside_team" })).toMatchObject({ guests: false, moderation: "everyone_outside_team" });
 });
 
 test("the team's API key is never held: its own posts, or those it writes for someone from the app", async () => {

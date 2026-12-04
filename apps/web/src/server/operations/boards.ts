@@ -332,8 +332,8 @@ export const deleteBoard = defineOperation({
   },
 });
 
-const MODERATION = { off: "OFF", guests: "GUESTS", everyone_outside_team: "EVERYONE_OUTSIDE_TEAM" } as const;
-const moderationName = (stored: Moderation) => (Object.keys(MODERATION) as (keyof typeof MODERATION)[]).find((key) => MODERATION[key] === stored)!;
+export const MODERATION = { off: "OFF", guests: "GUESTS", everyone_outside_team: "EVERYONE_OUTSIDE_TEAM" } as const;
+export const moderationName = (stored: Moderation) => (Object.keys(MODERATION) as (keyof typeof MODERATION)[]).find((key) => MODERATION[key] === stored)!;
 
 /**
  * Settings → Feedback's guests and hold for approval (docs/plan.md, Guest posting and voting). Fields left out stay as
@@ -366,10 +366,9 @@ export const feedbackSettings = defineOperation({
     .describe("Feedback's settings, as changed"),
   example: { moderation: "guests", holdComments: true },
   run: async ({ projectId }, input) => {
-    // Not yet: the previous release, still serving requests while this one deploys, would publish what these hold (it
-    // takes no guests, and holds nothing). GM4, the release after, removes this refusal with Settings → Feedback's screen.
-    if (input.guests || input.moderation === "everyone_outside_team") {
-      throw new OperationError(409, "not_yet", input.guests ? "Guests can be turned on from Tuti's next release" : "Holding everyone's posts comes with Tuti's next release");
+    // A private portal takes no guests (authorize refuses them there whatever this says), so they aren't turned on there.
+    if (input.guests && (await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { portalAccess: true } })).portalAccess === "PRIVATE") {
+      throw new OperationError(409, "private_portal", "Guests can't post or vote on a private portal");
     }
     const project = await prisma.project.update({
       where: { id: projectId },

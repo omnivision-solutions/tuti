@@ -3,17 +3,21 @@ import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 
 import { AskingPropertySelect } from "@/components/asking-property-select";
+import { GuestSettings } from "@/components/guest-settings";
 import { SettingsCard, SettingsPane } from "@/components/settings-card";
 import { plural } from "@/lib/format";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Feedback · Settings" };
 
-/** Settings → Feedback and changelog → Feedback: the way to its boards (Feedback → Boards), and the property Feedback totals over each post's voters. */
+/**
+ * Settings → Feedback and changelog → Feedback: the way to its boards (Feedback → Boards), the property Feedback totals over
+ * each post's voters, and guests and the hold for approval.
+ */
 export default async function FeedbackSettingsPage(props: PageProps<"/app/[project]/settings/feedback">) {
   const { project: slug } = await props.params;
   // Owners and admins only (settings.asking's access): anyone else gets a 404. Every board counts, one turned off too.
-  const { property, properties, formats, boards } = await (await serverCaller()).settings.asking({ project: slug });
+  const { property, properties, formats, boards, guests, moderation, holdComments, privatePortal } = await (await serverCaller()).settings.asking({ project: slug });
   return (
     <SettingsPane title="Feedback">
       <SettingsCard>
@@ -29,6 +33,7 @@ export default async function FeedbackSettingsPage(props: PageProps<"/app/[proje
         </Link>
         <AskingPropertySelect projectSlug={slug} property={property} properties={properties} formats={formats} />
       </SettingsCard>
+      <GuestSettings projectSlug={slug} values={{ guests, moderation, holdComments }} privatePortal={privatePortal} />
     </SettingsPane>
   );
 }

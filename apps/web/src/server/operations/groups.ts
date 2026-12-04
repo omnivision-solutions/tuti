@@ -10,6 +10,7 @@ import { propertyFormat, storedPropertyFormats } from "@/lib/property-formats";
 import { readerGroup } from "@/lib/reader-groups";
 
 import { inGroupSql } from "@tuti/jobs";
+import { MODERATION, moderationName } from "./boards";
 import { defineOperation, OperationError } from "./define";
 import { requirePlan } from "./plan";
 
@@ -137,7 +138,8 @@ export async function numberPropertyNames(projectId: string): Promise<string[]> 
 /**
  * Settings → Feedback and changelog → Feedback's "Value of a post", page-shaped (internal): the property Feedback totals over each post's voters (null:
  * none), the users' number properties to pick from, how the team shows each property, and how many boards the project has
- * (every one, a board turned off too: the page's way to Feedback → Boards says so).
+ * (every one, a board turned off too: the page's way to Feedback → Boards says so); and feedback.settings' fields, with
+ * whether the portal is private (guests can't be turned on there).
  */
 export const getAskingSettings = defineOperation({
   name: "settings.asking",
@@ -148,13 +150,40 @@ export const getAskingSettings = defineOperation({
   scope: "read",
   access: "admin",
   input: z.object({}),
-  output: z.object({ property: z.string().nullable(), properties: z.array(z.string()), formats: z.record(z.string(), propertyFormat), boards: z.number() }),
+  output: z.object({
+    property: z.string().nullable(),
+    properties: z.array(z.string()),
+    formats: z.record(z.string(), propertyFormat),
+    boards: z.number(),
+    guests: z.boolean(),
+    moderation: z.enum(Object.keys(MODERATION) as [keyof typeof MODERATION]),
+    holdComments: z.boolean(),
+    privatePortal: z.boolean(),
+  }),
   run: async ({ projectId }) => {
     const [project, properties] = await Promise.all([
-      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { askingProperty: true, propertyFormats: true, _count: { select: { boards: true } } } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: {
+          askingProperty: true,
+          propertyFormats: true,
+          guestsOn: true,
+          moderation: true,
+          moderateComments: true,
+          portalAccess: true,
+          _count: { select: { boards: true } },
+        },
+      }),
       numberPropertyNames(projectId),
     ]);
-    return { property: project.askingProperty, properties, formats: storedPropertyFormats(project.propertyFormats), boards: project._count.boards };
+    return {
+      property: project.askingProperty,
+      properties,
+      formats: storedPropertyFormats(project.propertyFormats),
+      boards: project._count.boards,
+      guests: project.guestsOn,
+      moderation: moderationName(project.moderation),
+      holdComments: project.moderateComments,
+      privatePortal: project.portalAccess === "PRIVATE",
+    };
   },
 });
 

@@ -1,0 +1,64 @@
+import { randomUUID } from "node:crypto";
+
+import { checkpoints } from "./checkpoint";
+import { query } from "./db";
+import { APP_URL } from "./env";
+import { expect, test } from "./fixtures";
+import { createProject, signUp, trpcRequest } from "./helpers";
+
+test("an owner turns guests on and holds everyone outside the team's posts and comments in Settings → Feedback", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.goto(`/app/${slug}/settings/feedback`);
+
+  // Off by default, guests' posts held.
+  const guests = owner.getByRole("switch", { name: "Guests can post and vote" });
+  const hold = owner.getByRole("combobox", { name: "Hold for approval" });
+  const comments = owner.getByRole("switch", { name: "Comments too" });
+  await expect(guests).not.toBeChecked();
+  await expect(hold).toContainText("Guests");
+
+  let saved = trpcRequest(owner, "feedback.settings");
+  await guests.click();
+  await saved;
+  saved = trpcRequest(owner, "feedback.settings");
+  await hold.click();
+  await owner.getByRole("option", { name: "Everyone outside the team" }).click();
+  await saved;
+  saved = trpcRequest(owner, "feedback.settings");
+  await comments.click();
+  await saved;
+  await expect(owner.getByText("Comments are held too")).toBeVisible();
+
+  // Saved: a reload reads them back.
+  await owner.reload();
+  await expect(guests).toBeChecked();
+  await expect(hold).toContainText("Everyone outside the team");
+  await expect(comments).toBeChecked();
+  await checkpoint(owner, "guests-on", { toasts: false });
+
+  // Off hides Comments too.
+  saved = trpcRequest(owner, "feedback.settings");
+  await hold.click();
+  await owner.getByRole("option", { name: "Off" }).click();
+  await saved;
+  await expect(comments).toBeHidden();
+});
+
+test("on a phone, a private portal's guests switch is off and disabled, saying why", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await query(`UPDATE project SET "portalAccess" = 'PRIVATE' WHERE slug = $1`, [slug]);
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.goto(`/app/${slug}/settings/feedback`);
+
+  const guests = owner.getByRole("switch", { name: "Guests can post and vote" });
+  await expect(guests).toBeDisabled();
+  await expect(guests).not.toBeChecked();
+  await expect(guests).toHaveAccessibleDescription("Your portal is private.");
+  await checkpoint(owner, "private-portal-phone");
+});
