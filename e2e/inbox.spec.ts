@@ -160,7 +160,9 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await expect(about).toContainText("e2e-sam@example.com");
   await expect(about).toContainText("id user-42");
   await expect(about).toContainText("Enterprise");
-  await expect(about.getByRole("definition")).toHaveText(["enterprise", "40", "Initech", "x"]);
+  // Their company on its own line, opening its page, rather than again among the properties.
+  await expect(about.getByRole("group", { name: "Company" }).getByRole("link")).toHaveText(["Initech"]);
+  await expect(about.getByRole("definition")).toHaveText(["enterprise", "40", "x"]);
   // Long names wrap inside the panel, never past it.
   const panel = (await about.boundingBox())!;
   const name = (await about.getByText("averyveryveryverylongpropertynamewithoutanyspacesatallinit").boundingBox())!;
@@ -698,6 +700,43 @@ test("on a phone the title keeps Close and details, and the sheet's assignment m
   await expect(title.getByRole("button", { name: "Show details" })).toBeFocused();
   await title.getByRole("button", { name: "Close", exact: true }).click();
   await expect(meta(owner)).toContainText("Closed");
+});
+
+test("beside a conversation, the companies its person is at, each opening its page; on a phone in the details sheet", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/conversations", { user: { id: "ada", name: "Ada Lovelace", email: "e2e-ada@example.com" }, subject: "Invoices", body: "Where are our invoices?" });
+  await api("/users", { users: [{ id: "ada", properties: { company: "Initech" } }] });
+  // At two companies the team's app keeps (which replace the text's), read once the project's text companies are records.
+  for (const [externalId, name] of [["hooli", "Hooli"], ["globex", "Globex Corporation"]]) {
+    const { id } = await api("/companies", { externalId, name, domain: `${externalId}.com` });
+    await api(`/companies/${id}/members`, { users: ["ada"] });
+  }
+  const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+  await db.connect();
+  await db.query(`UPDATE project SET "textCompaniesMovedAt" = now() WHERE slug = $1`, [slug]);
+  await db.end();
+  await owner.goto(`/app/${slug}/inbox/1`);
+  const company = owner.getByRole("complementary", { name: "About them" }).getByRole("group", { name: "Company" });
+  await expect(company.getByRole("link")).toHaveText(["Hooli", "Globex Corporation"]);
+  await expect(company).toHaveText("Hooli, Globex Corporation");
+  // Their `company` property names neither of them (the API's companies replaced it): it stays a property.
+  await expect(owner.getByRole("complementary", { name: "About them" }).getByRole("definition")).toHaveText(["Initech"]);
+  await checkpoint(owner, "person-companies", { fullPage: false });
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.reload();
+  await owner.locator('[data-inbox-conversation] [data-slot="pane-header"]').getByRole("button", { name: "Show details" }).click();
+  const sheet = owner.getByRole("dialog", { name: "Conversation details" });
+  await expect(sheet.getByRole("group", { name: "Company" }).getByRole("link")).toHaveText(["Hooli", "Globex Corporation"]);
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkpoint(owner, "phone-person-companies", { fullPage: false });
+  await sheet.getByRole("link", { name: "Globex Corporation" }).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/users/companies/Globex%20Corporation$`));
+  await expect(owner.getByRole("heading", { name: "Globex Corporation", exact: true })).toBeVisible();
+  await expect(owner.getByRole("region", { name: "People" }).getByRole("listitem")).toHaveText([/^Ada Lovelace/]);
 });
 
 test("the views, the list and the open conversation side by side, each scrolling on its own; on a phone one at a time", async ({ browser }, testInfo) => {

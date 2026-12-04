@@ -1,6 +1,6 @@
 import type { PostStatus } from "@tuti/db";
 import Link from "next/link";
-import { UserIcon, MessagesSquareIcon } from "lucide-react";
+import { Building2Icon, UserIcon, MessagesSquareIcon } from "lucide-react";
 import { DetailSection } from "@/components/inbox/detail-section";
 import type { ReactNode } from "react";
 
@@ -189,6 +189,10 @@ export function PersonPanel({
   // Their own page: what they did in numbers, then who they are beside it in full.
   // Their page's card beside what they did, when it has something (their properties, groups, a note); else what they
   // did takes the width.
+  // Beside a conversation, the companies line stands for their `company` property when it names one of them (by the
+  // name trimmed and lowercase); one naming another company stays a property.
+  const companyKeys = new Set(details.companies.map((company) => company.name.trim().toLowerCase()));
+  const panelProperties = allProperties.filter((property) => !(property.key === "company" && companyKeys.has(property.text.trim().toLowerCase())));
   const hasProfile = !user || !!blocked || !!lookalike || (id !== null && (groups.length > 0 || allProperties.length > 0));
   return page ? (
     <div className="flex flex-col gap-6">
@@ -208,7 +212,8 @@ export function PersonPanel({
           Number(!!name) +
           Number(!!shownEmail) +
           Number(id !== null) +
-          allProperties.length +
+          details.companies.length +
+          panelProperties.length +
           groups.length +
           postCount +
           voteCount
@@ -218,9 +223,25 @@ export function PersonPanel({
       >
         <div className="flex flex-col gap-3">
           {profile}
+          {details.companies.length > 0 && (
+            // The companies they're at, each opening its page in Users.
+            <div role="group" aria-label="Company" className="-mt-2 flex min-w-0 items-baseline gap-1.5 text-sm">
+              <Building2Icon aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground" />
+              <span className="min-w-0 break-words">
+                {details.companies.map((company, i) => (
+                  <span key={company.name}>
+                    {i > 0 && ", "}
+                    <Link href={`/app/${slug}/users/companies/${encodeURIComponent(company.name)}`} className="hover:underline">
+                      {company.name}
+                    </Link>
+                  </span>
+                ))}
+              </span>
+            </div>
+          )}
           {identity}
           {groupBadges}
-          {properties(allProperties, "Properties")}
+          {properties(panelProperties, "Properties")}
           {user && (
             <>
               <Section title="Posts" count={postCount}>

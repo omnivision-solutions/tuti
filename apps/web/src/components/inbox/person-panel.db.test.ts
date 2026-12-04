@@ -97,3 +97,36 @@ test("a user the project's app deleted shows as Deleted user, with no address (t
   expect(html).not.toContain(".invalid");
   expect(html).not.toContain("e2e-dee");
 });
+
+test("before the project's text companies are records, beside a conversation their `company` property is their company, by their account or their verified address", async () => {
+  const project = await createProject(await signUp());
+  const userId = await upsertProjectUser(project.id, "dee-4", { name: "Dee", email: "e2e-dee@example.com", properties: { company: "Acme" } });
+  const companies = async (person: Person) => (await personPanel(project.id, person)).companies;
+  expect(await companies({ userId, email: null, emailVerified: true })).toEqual([{ name: "Acme", domain: null }]);
+  expect(await companies({ userId: null, email: "e2e-dee@example.com", emailVerified: true })).toEqual([{ name: "Acme", domain: null }]);
+  expect(await companies({ userId: null, email: "e2e-dee@example.com", emailVerified: false })).toEqual([]);
+});
+
+test("beside a conversation, the `company` property isn't listed again when the companies line names it, and stays when it names another", async () => {
+  const project = await createProject(await signUp());
+  const ada = await upsertProjectUser(project.id, "ada-5", { name: "Ada", properties: { company: " acme" } });
+  const bea = await upsertProjectUser(project.id, "bea-5", { name: "Bea", properties: { company: "Initech" } });
+  // Bea's company since, set by the team's app (which replaces her text one).
+  const hooli = await prisma.company.create({ data: { projectId: project.id, externalId: "hooli", name: "Hooli" } });
+  await prisma.companyMember.deleteMany({ where: { userId: bea } });
+  await prisma.companyMember.create({ data: { companyId: hooli.id, userId: bea, source: "API" } });
+  await prisma.project.update({ where: { id: project.id }, data: { textCompaniesMovedAt: new Date() } });
+  const panel = async (userId: string) =>
+    renderToStaticMarkup(await Panel({ projectId: project.id, slug: project.slug, person: { userId, email: null, emailVerified: true }, besides: 1 }));
+  const adaPanel = await panel(ada);
+  expect(adaPanel).toContain("/users/companies/acme\"");
+  // Her only property is that company: no Properties beside the conversation, not even an empty one…
+  expect(adaPanel).not.toContain("<dt");
+  expect(adaPanel).not.toContain(">Properties<");
+  // …while her own page in Users (no companies line there) keeps it in its card.
+  const adaPage = renderToStaticMarkup(await Panel({ projectId: project.id, slug: project.slug, person: { userId: ada, email: null, emailVerified: true }, page: true }));
+  expect(adaPage).toMatch(/<dt[^>]*>Company<\/dt><dd[^>]*> ?acme<\/dd>/);
+  const beaPanel = await panel(bea);
+  expect(beaPanel).toContain("/users/companies/Hooli");
+  expect(beaPanel).toMatch(/<dt[^>]*>Company<\/dt><dd[^>]*>Initech<\/dd>/);
+});

@@ -15,6 +15,7 @@ import {
   latestMessages,
   toApiStatus,
 } from "./conversations";
+import { conversationCompanyRecords } from "../inbox-companies";
 import { defineOperation } from "./define";
 import { STATUSES as POST_STATUSES, toApiStatus as toPostStatus } from "./read";
 import { viewsOf } from "./users";
@@ -133,9 +134,11 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   const shownEmail = sso ? sso.email : user?.deletedAt ? null : (user?.email ?? email);
   const verified = sso ? true : user ? user.emailVerified : person.emailVerified;
   // They marked an email from the project as spam (SES's complaint): replies aren't emailed to that address any more.
-  const blocked = shownEmail
-    ? await prisma.emailBlock.findUnique({ where: { projectId_email: { projectId, email: shownEmail.toLowerCase() } }, select: { email: true } })
-    : null;
+  const [blocked, companies] = await Promise.all([
+    shownEmail ? prisma.emailBlock.findUnique({ where: { projectId_email: { projectId, email: shownEmail.toLowerCase() } }, select: { email: true } }) : null,
+    // The companies they're at, as the Inbox list says (conversationCompanyRecords).
+    conversationCompanyRecords(projectId, [{ id: "", userId, email, emailVerified: person.emailVerified, user }]),
+  ]);
   return {
     user,
     name: user?.name ?? person.name ?? null,
@@ -146,6 +149,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
     shownEmail,
     verified,
     blocked: !!blocked,
+    companies: companies.get("") ?? [],
     lookalike,
     others,
     otherCount,
@@ -208,6 +212,16 @@ export const getConversationPerson = defineOperation({
           }),
         )
         .describe("What your app tells Tuti about them, in the order it's stored; empty without SSO"),
+      companies: z
+        .array(
+          z.object({
+            name: z.string().describe("Its name, as your app gave it").meta({ examples: ["Acme"] }),
+            domain: z.string().nullable().describe("Its domain, when your app gave one").meta({ examples: ["acme.com"] }),
+          }),
+        )
+        .describe(
+          "The companies they're at, as your app says (their companies, in the order they joined, or their `company` property until those are records; for someone known by a verified address, those of your user with it); empty when it says none",
+        ),
       groups: z
         .array(
           z.object({
@@ -247,6 +261,7 @@ export const getConversationPerson = defineOperation({
       blocked: details.blocked,
       maybe: details.lookalike,
       properties: Object.entries(view?.properties ?? {}).map(([key, value]) => ({ key, label: headings.get(key)!, value, text: formatProperty(formats, key, value) })),
+      companies: details.companies,
       groups: (view?.groups ?? []).map((key) => ({ key, name: details.groupNames.get(key) ?? key })),
       posts: details.posts.map((p) => ({ ...p, status: toPostStatus(p.status) })),
       postCount: details.postCount,
@@ -288,6 +303,7 @@ export async function personPanel(
     maybe: details.lookalike,
     properties: Object.entries(view?.properties ?? {}).map(([key, value]) => ({ key, label: headings.get(key)!, text: formatProperty(formats, key, value) })),
     groups: (view?.groups ?? []).map((key) => ({ key, name: details.groupNames.get(key) ?? key })),
+    companies: details.companies,
     posts: details.posts,
     postCount: details.postCount,
     votes: details.votes,
@@ -319,6 +335,7 @@ export const personPanelOutput = z.object({
   maybe: z.object({ name: z.string(), id: z.string().nullable() }).nullable(),
   properties: z.array(z.object({ key: z.string(), label: z.string(), text: z.string() })),
   groups: z.array(z.object({ key: z.string(), name: z.string() })),
+  companies: z.array(z.object({ name: z.string(), domain: z.string().nullable() })),
   posts: z.array(panelPost),
   postCount: z.number().int(),
   votes: z.array(panelPost),

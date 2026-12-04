@@ -121,3 +121,22 @@ test("conversations.person gives someone with neither an account nor an address 
   const html = renderToStaticMarkup(await Panel({ projectId: project.id, slug: project.slug, person: { userId: null, email: null, emailVerified: false }, besides: 1 }));
   expect(html).not.toContain("Conversation 2");
 });
+
+test("conversations.person gives the companies they're at as the panel shows them: the text before the project's are records, the records after", async () => {
+  const owner = await signUp();
+  const project = await createProject(owner);
+  const userId = await upsertProjectUser(project.id, "kim-5", { name: "Kim", email: "e2e-kim@example.com", properties: { company: "Initech" } });
+  // The team's app puts them at two companies since (replacing the text's), the first with its domain.
+  for (const [externalId, name, domain] of [["hooli", "Hooli", "hooli.com"], ["globex", "Globex", null]] as const) {
+    const company = await prisma.company.create({ data: { projectId: project.id, externalId, name, domain } });
+    await prisma.companyMember.deleteMany({ where: { userId, source: "TEXT" } });
+    await prisma.companyMember.create({ data: { companyId: company.id, userId, source: "API", createdAt: new Date(Date.now() + (externalId === "hooli" ? 0 : 1000)) } });
+  }
+  await conversation(project, 1, { userId });
+  expect((await personOf(project, owner, 1)).companies).toEqual([{ name: "Initech", domain: null }]);
+  await prisma.project.update({ where: { id: project.id }, data: { textCompaniesMovedAt: new Date() } });
+  expect((await personOf(project, owner, 1)).companies).toEqual([
+    { name: "Hooli", domain: "hooli.com" },
+    { name: "Globex", domain: null },
+  ]);
+});

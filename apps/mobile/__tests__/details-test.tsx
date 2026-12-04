@@ -52,6 +52,7 @@ const SAM: Person = {
     { key: "plan", label: "Plan", value: "Business", text: "Business" },
     { key: "mrr", label: "MRR", value: 1200, text: "$1,200" },
   ],
+  companies: [],
   groups: [{ key: "enterprise", name: "Enterprise" }],
   posts: [{ number: 7, title: "Export to CSV", status: "planned" }],
   postCount: 3,

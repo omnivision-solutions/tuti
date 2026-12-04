@@ -521,7 +521,7 @@
           ]
         },
         "company": {
-          "description": "The company they're at, as your app says (their `company` property; for someone known by a verified address, that of your user with it); null when it says none",
+          "description": "The companies they're at, as your app says (their companies, comma-separated, or their `company` property until those are records; for someone known by a verified address, those of your user with it); null when it says none",
           "examples": [
             "Acme"
           ],
@@ -1273,7 +1273,7 @@
               ]
             },
             "company": {
-              "description": "The company they're at, as your app says (their `company` property; for someone known by a verified address, that of your user with it); null when it says none",
+              "description": "The companies they're at, as your app says (their companies, comma-separated, or their `company` property until those are records; for someone known by a verified address, those of your user with it); null when it says none",
               "examples": [
                 "Acme"
               ],
@@ -1728,6 +1728,37 @@
           },
           "description": "What your app tells Tuti about them, in the order it's stored; empty without SSO"
         },
+        "companies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Its name, as your app gave it",
+                "examples": [
+                  "Acme"
+                ]
+              },
+              "domain": {
+                "description": "Its domain, when your app gave one",
+                "examples": [
+                  "acme.com"
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "domain"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The companies they're at, as your app says (their companies, in the order they joined, or their `company` property until those are records; for someone known by a verified address, those of your user with it); empty when it says none"
+        },
         "groups": {
           "type": "array",
           "items": {
@@ -1947,6 +1978,7 @@
         "blocked",
         "maybe",
         "properties",
+        "companies",
         "groups",
         "posts",
         "postCount",
