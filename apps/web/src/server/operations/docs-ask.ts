@@ -189,7 +189,11 @@ export function asksForPerson(reply: string): boolean {
 export function sourcesOf(sections: AnswerSection[], portal: string): DocsAnswer["sources"] {
   const seen = new Set<string>();
   return sections
-    .filter((section) => !seen.has(section.articleId) && seen.add(section.articleId))
+    // A page two of the team's sources both read (a site and a page of it), once.
+    .filter((section) => {
+      const key = section.knowledge ? `page ${section.slug}` : section.articleId;
+      return !seen.has(key) && seen.add(key);
+    })
     .map((section) =>
       section.knowledge
         ? {

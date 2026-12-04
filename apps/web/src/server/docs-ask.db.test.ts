@@ -265,6 +265,15 @@ describe("a knowledge source (a website's pages, a file)", () => {
     expect((await logged())[0]!.articleIds).toEqual([]);
   });
 
+  test("a page two sources both read (a site and a page of it) is cited once", async () => {
+    const page = { page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.8 };
+    await addSource("WEBSITE", [page]);
+    await addSource("WEBSITE", [{ ...page, similarity: 0.7 }]);
+    model.reply(reply("Invite colleagues from Team.", ["s1", "s2"]));
+
+    expect((await ask()).sources).toEqual([{ slug: page.page, title: "Team", url: page.page, kind: "website" }]);
+  });
+
   test("where an article answers too, the article comes first, even when a source's page is closer", async () => {
     await addSource("WEBSITE", [{ page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.9 }]);
     const inviting = await write("Inviting your team", "Owners invite people from the Team page.", 0.6);

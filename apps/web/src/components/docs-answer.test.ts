@@ -22,6 +22,19 @@ test("a source opening on its own page links only a web page's address; any othe
   expect(html).toContain('<span class="break-words">Data</span>');
 });
 
+test("a website's page opens at its own address in a new tab, wherever the answer is; a file is its name", () => {
+  const sources = [
+    { slug: "https://acme.example/pricing", title: "Pricing", url: "https://acme.example/pricing", kind: "website" as const },
+    { slug: "handbook.pdf", title: "handbook.pdf", url: null, kind: "file" as const },
+  ];
+  for (const href of [undefined, (slug: string) => `/widget/docs/${slug}`]) {
+    const html = renderToStaticMarkup(createElement(AnswerSources, { sources, href }));
+    expect(html).toContain('<a href="https://acme.example/pricing" target="_blank" rel="noopener noreferrer"');
+    expect(html).toContain('<span class="break-words">handbook.pdf</span>');
+    expect(html).not.toContain("/docs/https");
+  }
+});
+
 test("each source's title is marked with its own language: a translation's, else the team's default", () => {
   const sources = [
     { slug: "abrechnung", title: "Abrechnung", url: null, language: "de" },
