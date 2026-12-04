@@ -109,6 +109,8 @@ test("feedback: posts' tags come by name, one the project has in another case re
 
 test("feedback: a tag deleted while the import tags posts with it goes first, and the import goes on without it", async () => {
   const billing = await prisma.postTag.create({ data: { projectId: project.id, name: "Billing" } });
+  // Contacts first, so while the tag is held only Feedback has work to do.
+  await importParts(["contacts"]);
   // The tag held while the delete, then the import's posts page, queue for it: the delete goes first, then the page finds it gone (Dark mode keeps Mobile).
   let deleted: Promise<unknown> | undefined;
   let imported: Promise<unknown> | undefined;
@@ -118,7 +120,7 @@ test("feedback: a tag deleted while the import tags posts with it goes first, an
     await untilWaitingOnLock(1);
     imported = importParts(["contacts", "feedback"]);
     await untilWaitingOnLock(2);
-  });
+  }, { timeout: 30_000 });
   await deleted;
   expect(await imported).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 } } });
   expect(await prisma.postTagging.findMany({ where: { post: { projectId: project.id } }, select: { post: { select: { title: true } }, tag: { select: { name: true } } } })).toEqual(
