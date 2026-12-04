@@ -567,12 +567,25 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
 
   const visitor = await (await browser.newContext()).newPage();
-  // The browser's capture, asked and then refused by the person (it can't be driven headless): held until refuseCapture().
-  type Capture = { refuseCapture?: () => void; captureAsks?: number };
+  // The browser's capture (its picker can't be driven headless): first held until refuseCapture(), as a person refusing
+  // it; with `captureTab` set, a tab's stream instead (a 640×360 canvas painted red), as one picking the tab.
+  type Capture = { refuseCapture?: () => void; captureAsks?: number; captureTab?: boolean };
   await visitor.addInitScript(() => {
-    navigator.mediaDevices.getDisplayMedia = () => {
-      (window as Capture).captureAsks = ((window as Capture).captureAsks ?? 0) + 1;
-      return new Promise((_, reject) => ((window as Capture).refuseCapture = () => reject(new DOMException("Refused", "NotAllowedError"))));
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      const page = window as Capture;
+      page.captureAsks = (page.captureAsks ?? 0) + 1;
+      if (page.captureTab) {
+        const tab = Object.assign(document.createElement("canvas"), { width: 640, height: 360 });
+        const paint = () => {
+          const context = tab.getContext("2d")!;
+          context.fillStyle = "#ff0000";
+          context.fillRect(0, 0, 640, 360);
+        };
+        paint();
+        setInterval(paint, 50);
+        return tab.captureStream(30);
+      }
+      return new Promise((_, reject) => (page.refuseCapture = () => reject(new DOMException("Refused", "NotAllowedError"))));
     };
   });
   await visitor.goto(sitePage("customer.localhost", slug));
@@ -598,11 +611,56 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   expect(await panel.evaluate(() => (window as Capture).captureAsks)).toBe(1);
   await expect(widget.getByRole("group", { name: "Screenshot" })).toHaveCount(0);
   await expect(widget.getByRole("button", { name: "Attach an image" })).toBeVisible();
+  // A tab picked: its frame is the editor's, and what's added. Cancelled, the focus is back on Attach a screenshot.
+  await panel.evaluate(() => void ((window as Capture).captureTab = true));
+  const editor = widget.getByRole("group", { name: "Screenshot" });
+  await attachScreenshot.click();
+  await expect(editor.getByText("Shown with your post")).toBeVisible();
+  await editor.getByRole("button", { name: "Cancel" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(attachScreenshot).toBeFocused();
+  // Cancelled while Add's export is still being written (held): nothing's attached.
+  type HeldExport = { releaseExport?: () => void; toBlobAsWritten?: HTMLCanvasElement["toBlob"] };
+  await panel.evaluate(() => {
+    const page = window as HeldExport;
+    page.toBlobAsWritten = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      page.releaseExport = () => page.toBlobAsWritten!.apply(this, args);
+    };
+  });
+  await attachScreenshot.click();
+  await editor.getByRole("button", { name: "Add" }).click();
+  await expect.poll(() => panel.evaluate(() => !!(window as HeldExport).releaseExport)).toBe(true);
+  await editor.getByRole("button", { name: "Cancel" }).click();
+  await panel.evaluate(() => {
+    const page = window as HeldExport;
+    HTMLCanvasElement.prototype.toBlob = page.toBlobAsWritten!;
+    page.releaseExport!();
+  });
+  await expect(editor).toHaveCount(0);
+  await expect(widget.getByRole("img", { name: "Screenshot" })).toHaveCount(0);
+  await expect(submit).toBeEnabled();
+  await attachScreenshot.click();
+  await editor.getByRole("button", { name: "Add" }).click();
+  const preview = widget.getByRole("img", { name: "Screenshot" });
+  const captured = await preview.evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    const canvas = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight });
+    const context = canvas.getContext("2d")!;
+    context.drawImage(img, 0, 0);
+    return { width: img.naturalWidth, height: img.naturalHeight, pixel: [...context.getImageData(320, 180, 1, 1).data] };
+  });
+  expect(captured.width).toBe(640);
+  expect(captured.height).toBe(360);
+  expect(captured.pixel[0]).toBeGreaterThan(200);
+  expect(captured.pixel[1]).toBeLessThan(50);
+  expect(captured.pixel[2]).toBeLessThan(50);
+  await widget.getByRole("button", { name: "Remove Screenshot" }).click();
+  await expect(attachScreenshot).toBeFocused();
   // The image picker's file, as phones attach one. One that isn't an image says so.
   await picker.setInputFiles({ name: "notes.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
   await expect(widget.getByRole("alert").filter({ hasText: "Couldn't open that image" })).toBeVisible();
   await picker.setInputFiles(image);
-  const editor = widget.getByRole("group", { name: "Screenshot" });
   await expect(editor.getByText("Shown with your post")).toBeVisible();
   const drag = async (from: [number, number], to: [number, number]) => {
     const box = (await editor.locator("canvas").boundingBox())!;
@@ -616,6 +674,7 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   await visitor.keyboard.press("Escape");
   await expect(editor).toBeHidden();
   await expect(widget.getByLabel("Title")).toBeVisible();
+  await expect(attachScreenshot).toBeFocused();
   await picker.setInputFiles(image);
   // It opens on the blur; the post waits until it's added.
   await expect(editor.getByRole("button", { name: "Blur" })).toHaveAttribute("aria-pressed", "true");

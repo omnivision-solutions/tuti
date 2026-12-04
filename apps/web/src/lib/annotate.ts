@@ -31,6 +31,26 @@ export function area({ from, to }: Mark) {
 /** Lines thick enough to see on the image however big it is. */
 export const lineWidth = (image: { width: number; height: number }) => Math.max(3, Math.round(Math.max(image.width, image.height) / 300));
 
+/**
+ * A blur's block: large next to the image (a 40th of its longest side, never under 16 px), so a mosaic of text can't be
+ * read back, as a fine one can.
+ */
+export const blurBlock = (image: { width: number; height: number }) => Math.max(16, Math.round(Math.max(image.width, image.height) / 40));
+
+/** A blur's rectangle grown out to whole blocks of the image's grid, within the image: no block is left a thin slice. */
+export function blurArea(mark: Mark, image: { width: number; height: number }) {
+  const rect = area(mark);
+  const block = blurBlock(image);
+  const x = Math.floor(rect.x / block) * block;
+  const y = Math.floor(rect.y / block) * block;
+  return {
+    x,
+    y,
+    width: Math.min(image.width, Math.ceil((rect.x + rect.width) / block) * block) - x,
+    height: Math.min(image.height, Math.ceil((rect.y + rect.height) / block) * block) - y,
+  };
+}
+
 /** The arrow's two head strokes' ends, back from its point at `to`. */
 export function arrowHead({ from, to }: Mark, size: number): [Point, Point] {
   const angle = Math.atan2(to.y - from.y, to.x - from.x);
@@ -81,10 +101,10 @@ export function render(context: CanvasRenderingContext2D, source: CanvasImageSou
   context.lineJoin = "round";
   for (const mark of marks) {
     if (mark.tool === "blur") {
-      const rect = area(mark);
-      if (rect.width > 0 && rect.height > 0) {
+      const rect = blurArea(mark, image);
+      if (mark.from.x !== mark.to.x && mark.from.y !== mark.to.y) {
         const pixels = context.getImageData(rect.x, rect.y, rect.width, rect.height);
-        pixelate(pixels.data, rect.width, { x: 0, y: 0, width: rect.width, height: rect.height }, line * 4);
+        pixelate(pixels.data, rect.width, { x: 0, y: 0, width: rect.width, height: rect.height }, blurBlock(image));
         context.putImageData(pixels, rect.x, rect.y);
       }
     } else if (mark.tool === "box") {

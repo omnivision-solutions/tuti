@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { fitted, type Mark, pixelate, render, toImage } from "./annotate";
+import { blurBlock, fitted, type Mark, pixelate, render, toImage } from "./annotate";
 
 /** A 2000×1000 screenshot (exported at 1920×960), shown at 480×240 from (100, 50): a quarter of the export's size. */
 const image = fitted(2000, 1000);
@@ -42,8 +42,9 @@ test("a box, an arrow and a blur drawn on the shown canvas land at the export's 
   ];
   const { context, calls } = recording();
   render(context, {} as CanvasImageSource, marks);
-  expect(calls).toContainEqual(["getImageData", 40, 80, 360, 120]);
-  expect(calls).toContainEqual(["putImageData", 40, 80]);
+  // The blur grown out to whole 48-px blocks (a 40th of 1920): (40, 80)–(400, 200) is (0, 48)–(432, 240).
+  expect(calls).toContainEqual(["getImageData", 0, 48, 432, 192]);
+  expect(calls).toContainEqual(["putImageData", 0, 48]);
   expect(calls).toContainEqual(["strokeRect", 40, 80, 360, 120]);
   expect(calls).toContainEqual(["moveTo", 800, 400]);
   expect(calls).toContainEqual(["lineTo", 1200, 600]);
@@ -73,4 +74,24 @@ test("a blur averages each block within its rectangle and leaves the rest", () =
   expect([...data.slice(0, 8)]).toEqual([128, 128, 128, 255, 128, 128, 128, 255]);
   expect([...data.slice(16, 24)]).toEqual([128, 128, 128, 255, 128, 128, 128, 255]);
   expect([...data.slice(8, 12)]).toEqual([255, 0, 0, 255]);
+});
+
+test("text-sized detail under a blur is gone: 2-px stripes become one colour per block, blocks never under 16 px", () => {
+  expect(blurBlock({ width: 1920, height: 960 })).toBe(48);
+  expect(blurBlock({ width: 300, height: 200 })).toBe(16);
+  // 64×32 of black and white stripes 2 px wide, all blurred at 16-px blocks.
+  const width = 64;
+  const height = 32;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
+    data.fill(Math.floor((i % width) / 2) % 2 ? 255 : 0, i * 4, i * 4 + 3);
+    data[i * 4 + 3] = 255;
+  }
+  pixelate(data, width, { x: 0, y: 0, width, height }, blurBlock({ width, height }));
+  const colours = new Set<string>();
+  for (let i = 0; i < width * height; i++) {
+    colours.add(data.slice(i * 4, i * 4 + 4).join());
+  }
+  // Each block its stripes' average: one grey everywhere, no stripe left.
+  expect([...colours]).toEqual(["128,128,128,255"]);
 });

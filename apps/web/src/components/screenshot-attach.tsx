@@ -211,9 +211,20 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
   useEffect(() => first.current?.focus(), []);
   // Escape cancels wherever the focus is while it's open (drawing leaves it on the page), never closing the panel too:
   // the panel's own Escape listens on the window, after the document.
-  const cancelled = useRef(onCancel);
+  // Cancelled (or gone) while Add's export is still being written: what it writes is dropped, never attached.
+  const live = useRef(true);
   useEffect(() => {
-    cancelled.current = onCancel;
+    live.current = true;
+    return () => void (live.current = false);
+  }, []);
+  const cancelEditor = () => {
+    live.current = false;
+    onCancel();
+  };
+  const done = (blob: Blob | null) => blob && live.current && onDone(blob);
+  const cancelled = useRef(cancelEditor);
+  useEffect(() => {
+    cancelled.current = cancelEditor;
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -280,7 +291,7 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
       />
       <p className="text-sm text-muted-foreground">{t("shownWithPost")}</p>
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+        <Button type="button" variant="ghost" size="sm" onClick={cancelEditor}>
           {cancel}
         </Button>
         {/* Secondary: Submit post is the tab's one primary. */}
@@ -292,7 +303,7 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
           onClick={() =>
             // WebP where the browser writes it, else JPEG (Safari's PNG of a photo can pass the upload's size cap).
             canvas.current?.toBlob(
-              (blob) => (blob?.type === "image/webp" ? onDone(blob) : canvas.current?.toBlob((jpeg) => jpeg && onDone(jpeg), "image/jpeg", 0.9)),
+              (blob) => (blob?.type === "image/webp" ? done(blob) : canvas.current?.toBlob(done, "image/jpeg", 0.9)),
               "image/webp",
               0.9,
             )
