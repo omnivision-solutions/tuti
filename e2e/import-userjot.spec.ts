@@ -56,7 +56,10 @@ test("in Settings → Import from UserJot, a bad token is refused on its row, an
 
   // The inbox: Mira's conversation with the AI agent's reply as the AI's, the team's note and reply; spam left out.
   await owner.goto(`/app/${slug}/inbox`);
-  await expect(owner.getByRole("link", { name: /^Spam/ })).toContainText("0");
+  // Spam stays out (the status line counted it).
+  await owner.getByRole("link", { name: /^Closed/ }).click();
+  await expect(owner.getByRole("link", { name: /Your trial/ })).toBeVisible();
+  await expect(owner.getByText("Cheap watches")).toHaveCount(0);
   // Snoozed there till 2099, so snoozed here.
   await owner.getByRole("link", { name: /^Snoozed/ }).click();
   await owner.getByRole("link", { name: /Exporting/ }).first().click();

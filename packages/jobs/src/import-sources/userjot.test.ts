@@ -123,3 +123,32 @@ test("a changelog's video link alone in its paragraph becomes an embed; one in a
   // Indented four spaces: a code block too.
   expect(userjotMarkdown(`Code:\n\n    ${link}\n`)).toBe(`<p>Code:</p>\n<pre><code>${link}\n</code></pre>\n`);
 });
+
+test("a conversation's timeline: a lapsed snooze is open, the automation's message the AI's, a teammate without a member by their identity, other entries left out; someone who wrote without being on it is read as their member", async () => {
+  const [hello] = fake.fixtures.conversations;
+  hello!.snoozed_until = "2025-04-02T00:00:00.000Z";
+  const timeline = fake.fixtures.timeline.conv_hello!;
+  const at = "2025-04-01T11:00:00.000Z";
+  const actor = (type: string, id: string, member: Record<string, unknown> | null) => ({ id, type, name: "Someone", email: null, avatar_url: null, member });
+  timeline.push(
+    { id: "tl_20", conversation_id: "conv_hello", type: "message", visibility: "public", actor: actor("system", "ident_system", null), created_at: at, body: "We'll be back soon.", attachments: [] },
+    { id: "tl_21", conversation_id: "conv_hello", type: "message", visibility: "public", actor: actor("team", "ident_gone", null), created_at: at, body: "From a teammate since deleted.", attachments: [] },
+    { id: "tl_22", conversation_id: "conv_hello", type: "message", visibility: "public", actor: actor("customer", "ident_tobias", { id: "mem_tobias", external_id: null, type: "user" }), created_at: at, body: "Me too.", attachments: [] },
+  );
+  const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  const conversation = await read.conversation!("conv_hello");
+  expect(conversation).toMatchObject({ state: "open", spam: false, adminAssigneeId: "mem_admin", participants: [{ id: "mem_mira", type: "customer" }], source: { channel: "widget" } });
+  expect(conversation!.conversationParts!.map((part) => [part.partType, part.author])).toEqual([
+    ["user_msg", { id: "mem_mira", type: "customer", name: "Mira Fenwick", email: "e2e-userjot-mira@example.com" }],
+    ["bot_msg", { type: "bot" }],
+    ["admin_note", { id: "mem_owner", type: "admin", name: "Olive Owner", email: "e2e-userjot-olive@example.com" }],
+    ["admin_msg", { id: "mem_admin", type: "admin", name: "Arlo Admin", email: "e2e-userjot-arlo@example.com" }],
+    ["bot_msg", { type: "bot" }],
+    ["admin_msg", { id: "ident_gone", type: "admin", name: "Someone", email: null }],
+    ["user_msg", { id: "mem_tobias", type: "customer", name: "Someone", email: null }],
+  ]);
+  expect(await read.contact!("mem_tobias")).toMatchObject({ id: "mem_tobias", type: "lead", name: "Tobias Quill", email: "e2e-userjot-tobias@example.com" });
+  expect(fake.requests).toContain("GET /v1/members/mem_tobias");
+  // Gone from UserJot: null.
+  expect(await read.conversation!("conv_gone")).toBeNull();
+});
