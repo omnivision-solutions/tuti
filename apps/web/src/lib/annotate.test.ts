@@ -24,6 +24,10 @@ function recording() {
     lineTo: record("lineTo"),
     stroke: record("stroke"),
     getImageData: (x: number, y: number, width: number, height: number) => {
+      // As a browser's does.
+      if (width === 0 || height === 0) {
+        throw new DOMException("The source width is 0.", "IndexSizeError");
+      }
       calls.push(["getImageData", x, y, width, height]);
       return { data: new Uint8ClampedArray(width * height * 4) };
     },
@@ -94,4 +98,15 @@ test("text-sized detail under a blur is gone: 2-px stripes become one colour per
   }
   // Each block its stripes' average: one grey everywhere, no stripe left.
   expect([...colours]).toEqual(["128,128,128,255"]);
+});
+
+test("a blur that rounds to nothing (along the right edge, or within a pixel at a block's boundary) draws nothing, without failing", () => {
+  const marks: Mark[] = [
+    { tool: "blur", from: { x: 1919.8, y: 100 }, to: { x: 1920, y: 300 } },
+    { tool: "blur", from: { x: 100, y: 960 }, to: { x: 300, y: 959.9 } },
+    { tool: "blur", from: { x: 48.1, y: 48.1 }, to: { x: 48.3, y: 48.4 } },
+  ];
+  const { context, calls } = recording();
+  expect(() => render(context, {} as CanvasImageSource, marks)).not.toThrow();
+  expect(calls.map(([name]) => name)).toEqual(["clearRect", "drawImage"]);
 });

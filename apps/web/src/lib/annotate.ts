@@ -102,7 +102,9 @@ export function render(context: CanvasRenderingContext2D, source: CanvasImageSou
   for (const mark of marks) {
     if (mark.tool === "blur") {
       const rect = blurArea(mark, image);
-      if (mark.from.x !== mark.to.x && mark.from.y !== mark.to.y) {
+      // None at all where it rounds to nothing (a drag along the edge, or within a pixel at a block's boundary): reading
+      // an empty rectangle throws.
+      if (rect.width > 0 && rect.height > 0) {
         const pixels = context.getImageData(rect.x, rect.y, rect.width, rect.height);
         pixelate(pixels.data, rect.width, { x: 0, y: 0, width: rect.width, height: rect.height }, blurBlock(image));
         context.putImageData(pixels, rect.x, rect.y);
