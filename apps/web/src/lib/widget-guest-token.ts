@@ -1,11 +1,14 @@
+import { READER_LIFETIME_SECONDS } from "@/lib/reader-cookie";
+
 /**
  * A widget guest's token (widgetSession.guest; server/guests.ts), in the panel's own storage (partitioned per embedding
  * site; the customer's page can't read it), and in memory too where storage is blocked. Its own, not Messages' visitor's:
- * that one comes with an email. Forgotten a day before the token expires (30 days): they're a new guest then.
+ * that one comes with an email. Forgotten a day before the token expires (a year, as the reader cookie): they're a new
+ * guest then.
  */
 
 const PREFIX = "tuti:guest:";
-const KEPT_MS = 29 * 86_400_000;
+const KEPT_MS = (READER_LIFETIME_SECONDS - 86_400) * 1000;
 const memory = new Map<string, string>();
 const listeners = new Set<() => void>();
 

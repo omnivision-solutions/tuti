@@ -27,3 +27,10 @@ test("a widget call sends the guest token only while nobody's signed in, by the 
   expect(guestTokenToSend({ token: null, portalSignedIn: true, guestToken: "guest" })).toBeNull();
   expect(guestTokenToSend({ token: null, portalSignedIn: false, guestToken: null })).toBeNull();
 });
+
+test("a kept guest token lasts as the reader cookie does: still theirs a month on, forgotten a day before its year is out", async () => {
+  const day = 86_400_000;
+  const token = await guestTokenFor("umbrella", async () => "made");
+  expect(readGuestToken("umbrella", Date.now() + 31 * day)).toBe(token);
+  expect(readGuestToken("umbrella", Date.now() + 364 * day + 60_000)).toBeNull();
+});

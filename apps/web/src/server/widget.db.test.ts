@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
 import { SignJWT } from "jose";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { WIDGET_PANEL } from "@/lib/portal-base";
 import { generateSsoSecret } from "@/server/auth/sso";
@@ -457,4 +457,29 @@ test("with guests on, the widget makes a visitor a guest's token, and its list t
   // Both voted for Dark mode: the account's one vote. Neither guest is left.
   expect(await prisma.vote.count({ where: { userId: person!.id } })).toBe(2);
   expect(await prisma.user.count({ where: { guestProjectId: project.id } })).toBe(0);
+});
+
+/** A widget guest's token lasts as the portal's reader cookie does (a year): an active guest stays the same guest. */
+test("a month after their guest token was made, a widget guest still lists their vote and their held post", async () => {
+  await post("Dark mode", { voteCount: 0 });
+  onPortalHost(project.slug);
+  await prisma.project.update({ where: { id: project.id }, data: { guestsOn: true, moderation: "GUESTS" } });
+  const as = async (headers: Record<string, string> = {}) =>
+    createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", ...headers })));
+  const { token } = await (await as()).widgetSession.guest({});
+  const guest = await as({ authorization: `Visitor ${token}` });
+  await guest.votes.set({ project: project.slug, number: posts, voted: true });
+  await guest.posts.create({ project: project.slug, board: "feature-requests", title: "Guest idea" });
+
+  // The clock only (the database's own times are its own): 31 days on.
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * 86_400_000 });
+  onTestFinished(() => void vi.useRealTimers());
+  const later = await (await as({ authorization: `Visitor ${token}` })).widgetIdeas.list({ project: project.slug });
+  expect(later.guest).toBe(true);
+  expect(later.ideas.map((idea) => [idea.title, idea.voted, idea.held])).toEqual(
+    expect.arrayContaining([
+      ["Dark mode", true, false],
+      ["Guest idea", true, true],
+    ]),
+  );
 });

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { READER_ID } from "@/lib/reader-cookie";
+import { READER_ID, READER_LIFETIME_SECONDS } from "@/lib/reader-cookie";
 import { signValue, verifyValue } from "@/lib/signed";
 
 /**
@@ -31,11 +31,12 @@ export function visitorHash(projectId: string, token: string, now = Date.now()):
 }
 
 /**
- * A guest's token in the widget (widgetSession.guest; server/guests.ts): signed as a visitor's is, for one project, for 30
- * days, but for its own purpose: only ever a guest's key, never a visitor in Messages (whose tokens come with an email).
+ * A guest's token in the widget (widgetSession.guest; server/guests.ts): signed as a visitor's is, for one project, but for
+ * as long as the portal's reader cookie lasts (a year: the guest the cookie is there, the token is in the widget), and for
+ * its own purpose: only ever a guest's key, never a visitor in Messages (whose tokens come with an email).
  */
 export function newGuestToken(projectId: string, now = Date.now()): string {
-  return signValue(GUEST_PURPOSE, [projectId, randomBytes(18).toString("base64url")], TTL_SECONDS, now);
+  return signValue(GUEST_PURPOSE, [projectId, randomBytes(18).toString("base64url")], READER_LIFETIME_SECONDS, now);
 }
 
 /** The guest's key for a guest token (newGuestToken), if it's valid, unexpired and for this project. */
