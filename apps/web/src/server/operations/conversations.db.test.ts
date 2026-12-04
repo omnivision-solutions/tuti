@@ -321,6 +321,21 @@ test("a search finds who a conversation is with as the Inbox shows them: an acco
   await conversation(3, owner.id);
   expect(await numbers("hooli")).toEqual([]);
   expect(await numbers(owner.email)).toEqual([3]);
+
+  // Once the project's text companies are records: by the companies the Inbox shows, not a text written alone since.
+  const initech = await prisma.company.create({ data: { projectId, name: "Initech" } });
+  const cy = await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId, externalId: "cy" }, select: { userId: true } });
+  await prisma.companyMember.create({ data: { companyId: initech.id, userId: cy.userId, source: "API" } });
+  const zoeId = (await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId, externalId: "user-7" }, select: { userId: true } })).userId;
+  await prisma.companyMember.create({ data: { companyId: initech.id, userId: zoeId, source: "API" } });
+  await prisma.user.update({ where: { id: pat.id }, data: { emailVerified: true, deletedAt: null } });
+  // Zoe's text written alone (as a release before CO1 did): no record of it.
+  await prisma.ssoIdentity.updateMany({ where: { projectId, externalId: "user-7" }, data: { properties: { company: "Umbrella" } } });
+  expect(await numbers("umbrella")).toEqual([1]);
+  await prisma.project.update({ where: { id: projectId }, data: { textCompaniesMovedAt: new Date() } });
+  // #1 by their own, #2 by the address's; the text alone no longer.
+  expect(await numbers("initech")).toEqual([2, 1]);
+  expect(await numbers("umbrella")).toEqual([]);
 });
 
 test("message text is searched through the index of a project's messages by their text's trigrams", async () => {

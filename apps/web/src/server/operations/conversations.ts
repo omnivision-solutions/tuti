@@ -524,14 +524,22 @@ const likeText = (q: string) => q.replace(/[\\%_]/g, "\\$&");
  */
 export async function conversationsMatching(projectId: string, q: string): Promise<Prisma.ConversationWhereInput> {
   const has = { contains: likeText(q), mode: "insensitive" as const };
-  const atCompany = { path: ["company"], string_contains: likeText(q), mode: "insensitive" as const };
   const asNumber = /^#?\d{1,10}$/.test(q) ? Number(q.replace("#", "")) : null;
+  // Once the project's text companies are records (CO1b), their records', as conversationCompanies reads them; until then the text.
+  const { textCompaniesMovedAt: moved } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { textCompaniesMovedAt: true } });
+  const atCompany: Prisma.UserWhereInput = moved
+    ? { deletedAt: null, companies: { some: { company: { projectId, name: has } } } }
+    : { ssoIdentity: { properties: { path: ["company"], string_contains: likeText(q), mode: "insensitive" } } };
   // The project's users at such a company, by address: someone writing from a verified one is at theirs. In SQL: the
   // database stops at 1,000 addresses (Prisma's `distinct` reads every row first), the same ones on every page.
   const colleagues = await prisma.$queryRaw<{ email: string }[]>`
-    SELECT DISTINCT email FROM sso_identity
-    WHERE "projectId" = ${projectId} AND email IS NOT NULL
-      AND jsonb_typeof(attributes -> 'company') = 'string' AND attributes ->> 'company' ILIKE ${`%${likeText(q)}%`}
+    SELECT DISTINCT email FROM sso_identity s
+    WHERE "projectId" = ${projectId} AND email IS NOT NULL AND ${
+      moved
+        ? Prisma.sql`EXISTS (SELECT 1 FROM company_member m JOIN company c ON c.id = m."companyId" JOIN "user" u ON u.id = m."userId"
+            WHERE m."userId" = s."userId" AND c."projectId" = ${projectId} AND u."deletedAt" IS NULL AND c.name ILIKE ${`%${likeText(q)}%`})`
+        : Prisma.sql`jsonb_typeof(attributes -> 'company') = 'string' AND attributes ->> 'company' ILIKE ${`%${likeText(q)}%`}`
+    }
     ORDER BY email LIMIT 1000`;
   const addresses = colleagues.map((colleague) => colleague.email);
   return {
@@ -543,7 +551,7 @@ export async function conversationsMatching(projectId: string, q: string): Promi
       { userId: null, email: has },
       { userId: null, emailVerified: true, name: has },
       // An account: its name; the address your app gave (the account's own is a placeholder then, as a deleted one's is).
-      { user: { OR: [{ name: has }, { ssoIdentity: { OR: [{ email: has }, { properties: atCompany }] } }, { ssoIdentity: null, deletedAt: null, email: has }] } },
+      { user: { OR: [{ name: has }, { ssoIdentity: { email: has } }, { ssoIdentity: { isNot: null }, ...atCompany }, { ssoIdentity: null, deletedAt: null, email: has }] } },
       ...(addresses.length > 0
         ? [
             { userId: null, emailVerified: true, email: { in: addresses } },

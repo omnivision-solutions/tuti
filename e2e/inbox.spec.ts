@@ -731,6 +731,8 @@ test("beside a conversation, the companies its person is at, each opening its pa
   await checkpoint(owner, "phone-person-companies", { fullPage: false });
   await sheet.getByRole("link", { name: "Globex Corporation" }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/users/companies/Globex%20Corporation$`));
+  await expect(owner.getByRole("heading", { name: "Globex Corporation", exact: true })).toBeVisible();
+  await expect(owner.getByRole("region", { name: "People" }).getByRole("listitem")).toHaveText([/^Ada Lovelace/]);
 });
 
 test("the views, the list and the open conversation side by side, each scrolling on its own; on a phone one at a time", async ({ browser }, testInfo) => {
