@@ -324,6 +324,20 @@ test("the final check finds an article by the list, one in no default-language v
   expect(await read.articleExists!("art_trashed")).toBe(false);
 });
 
+test("a guest on a conversation is someone without a member, a lead by their identity, never a contact by their member", async () => {
+  const [hello] = fake.fixtures.conversations;
+  const guest = { id: "ident_gale", type: "customer", name: "Gale", email: "e2e-userjot-guest@example.com", avatar_url: null, member: { id: "mem_guest", external_id: null, type: "guest" } };
+  hello!.participants = [guest];
+  fake.fixtures.timeline.conv_hello = [
+    { id: "tl_g", conversation_id: "conv_hello", sequence: 1, type: "message", visibility: "public", actor: guest, created_at: "2025-04-01T10:00:00.000Z", body: "Hi.", attachments: [], edited_at: null },
+  ];
+  const read = readers();
+  const conversation = await read.conversation!("conv_hello");
+  expect(conversation!.participants).toEqual([{ id: "identity:ident_gale", type: "customer" }]);
+  expect(await read.contact!("identity:ident_gale")).toMatchObject({ type: "lead", email: "e2e-userjot-guest@example.com" });
+  expect(await read.contact!("mem_guest")).toBeNull();
+});
+
 test("a conversation's timeline: a lapsed snooze is open, the automation's message the AI's, a teammate without a member by their identity, an internal message a note, other entries left out; someone who wrote without being on it is read as their member", async () => {
   const [hello] = fake.fixtures.conversations;
   hello!.snoozed_until = "2025-04-02T00:00:00.000Z";

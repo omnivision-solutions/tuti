@@ -372,7 +372,10 @@ type UserjotEntry = {
 /** Someone without a member there (an email's sender, a visitor): a lead by this id, so two of them are never one. */
 const IDENTITY = "identity:";
 /** Their contact id: their member's, else their identity's. */
-const personId = (actor: UserjotActor) => actor.member?.id ?? IDENTITY + actor.id;
+/** Their member there, when it's a user's: a guest, an anonymous person or a teammate on a conversation is read as
+ * someone without one (a lead by their identity), never a contact by their member, as `contact` reads members. */
+const userOf = (actor: UserjotActor) => (actor.member?.type === "user" ? actor.member : null);
+const personId = (actor: UserjotActor) => userOf(actor)?.id ?? IDENTITY + actor.id;
 
 /** Who wrote an entry: a customer (a contact), a teammate (an admin), else UserJot's AI agent or its automation (the AI's). */
 const partAuthorOf = (actor: UserjotActor): FeaturebasePartAuthor =>
@@ -752,11 +755,11 @@ export const userjotSource: ImportSourceDefinition = {
           }
           const c = found.conversation;
           for (const p of c.participants.filter((p) => p.type === "customer")) {
-            people.set(personId(p), p.member ? userjotContact(p.member as UserjotMember) : { id: personId(p), type: "lead", email: p.email, name: p.name });
+            people.set(personId(p), userOf(p) ? userjotContact(userOf(p) as UserjotMember) : { id: personId(p), type: "lead", email: p.email, name: p.name });
           }
           for (const { actor } of timeline.filter((entry) => entry.actor.type === "customer" && !people.has(personId(entry.actor)))) {
             // One with a member is read as one (contact), for their traits.
-            if (!actor.member) {
+            if (!userOf(actor)) {
               people.set(personId(actor), { id: personId(actor), type: "lead", email: actor.email, name: actor.name });
             }
           }
