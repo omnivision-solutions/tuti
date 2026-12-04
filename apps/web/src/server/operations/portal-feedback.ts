@@ -10,6 +10,7 @@ import { currentPostViewer } from "../portal-access";
 import { boardNames } from "../portal-labels";
 import { boardPosts, boardStatusCounts, boardsWithCounts, emailReach, recentlyShipped } from "../post-lists";
 import { seesBoard } from "../post-visibility";
+import { existingGuest, guestsOn } from "../guests";
 import { getSession } from "../session";
 import { type Context, defineOperation } from "./define";
 
@@ -32,7 +33,16 @@ export const portalBoard = z.object({ slug: z.string(), name: z.string(), lang: 
 /** A board in Feedback's list of them: with its description and how many of its ideas the reader sees aren't done yet. */
 const listedBoard = portalBoard.extend({ description: z.string().nullable(), _count: z.object({ posts: z.number() }) });
 /** An idea as a line shows it (the overview's top ideas, a search's results): its title, status and votes, and whether the reader voted. */
-const idea = z.object({ number: z.number(), title: z.string(), status: z.enum(POST_STATUSES), voteCount: z.number(), voted: z.boolean(), board: z.object({ slug: z.string() }) });
+const idea = z.object({
+  number: z.number(),
+  title: z.string(),
+  status: z.enum(POST_STATUSES),
+  voteCount: z.number(),
+  voted: z.boolean(),
+  board: z.object({ slug: z.string() }),
+  /** Waiting for the team's approval (heldAt): only its author and the team see it. */
+  held: z.boolean(),
+});
 /** An idea as a board's list shows it: a line of it, who posted it and when, its comments' count. */
 const card = idea.extend({ body: z.string(), commentCount: z.number(), sample: z.boolean(), visibility: z.enum(POST_VISIBILITIES), createdAt: date, author: person });
 /** A shipped idea under the list, and when it shipped. */
@@ -42,11 +52,15 @@ const readerFields = {
   you: z.object({ email: z.string() }).nullable(),
   voter: z.boolean(),
   reach: z.object({ status: z.enum(REACH) }).nullable(),
+  /** Signed out where the project takes guests (server/guests.ts): they may vote and post as one. */
+  guests: z.boolean(),
+  /** They've been a guest here already: their name and email aren't asked for again. */
+  guest: z.boolean(),
 };
 
 type ListedPost = Awaited<ReturnType<typeof boardPosts>>["posts"][number];
 /** A board list's post as an idea's line: whether they voted, never who (the votes' ids). */
-const asIdea = ({ number, title, status, voteCount, votes, board }: ListedPost) => ({ number, title, status, voteCount, voted: votes.length > 0, board });
+const asIdea = ({ number, title, status, voteCount, votes, board, heldAt }: ListedPost) => ({ number, title, status, voteCount, voted: votes.length > 0, board, held: !!heldAt });
 const asCard = (post: ListedPost) => ({
   ...asIdea(post),
   body: post.body,
@@ -78,8 +92,11 @@ const SHIPPED_SHOWN = 3;
  * Who's reading: signed in or not, their address (Get updates' confirm link), and whether they may vote here (not
  * someone a project's single sign-on signed in elsewhere), with whether the shipped email would reach them (Get updates).
  */
-async function reader({ projectId }: Context) {
+async function reader(context: Context) {
+  const { projectId, actor } = context;
   const session = await getSession();
+  // Not by their guest key: a first visit's page has none yet (proxy.ts sets the cookie as it answers), their first vote has.
+  const guests = !session && actor.kind === "visitor" && (await guestsOn(projectId));
   const voter = session && (await canActIn(session.user.id, projectId)) ? session.user.id : null;
   const reach = voter ? await emailReach(projectId, voter) : undefined;
   return {
@@ -87,6 +104,8 @@ async function reader({ projectId }: Context) {
     voter: !!voter,
     // Its status only: never the address or unsubscribe token an emailed one carries.
     reach: reach ? { status: reach.status } : null,
+    guests,
+    guest: guests && !!(await existingGuest(context)),
   };
 }
 
@@ -196,7 +215,7 @@ export const getPortalBoard = defineOperation({
     });
     // A Team only board, or one turned off, is the team's: not on the portal for anyone else (post-visibility.ts).
     const board = found && seesBoard(viewer, found) ? found : null;
-    const empty = { project: null, board: null, moved: null, posts: [], more: false, shipped: [], boards: [], counts: {}, you: null, voter: false, reach: null, uploads: null, tab: null };
+    const empty = { project: null, board: null, moved: null, posts: [], more: false, shipped: [], boards: [], counts: {}, you: null, voter: false, reach: null, guests: false, guest: false, uploads: null, tab: null };
     if (!board) {
       // An old address of a board that has since moved? Not to the team's own board, but for the team: its new address is the team's too.
       const moved = !found && (await prisma.boardRedirect.findFirst({ where: { projectId, slug: input.board }, select: { board: { select: { slug: true, postVisibility: true, off: true, projectId: true } } } }));

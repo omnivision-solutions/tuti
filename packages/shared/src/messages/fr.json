@@ -268,6 +268,7 @@
     "draftKept": "Votre brouillon ne peut pas encore s’afficher ici, sans doute à cause d’une mise à jour qui vient de sortir. Rechargez la page pour le retrouver ; écrire ici commence plutôt un nouveau commentaire.",
     "shareIdea": "Partager une idée",
     "feedbackPosted": "Suggestion publiée",
+    "postHeld": "Envoyé pour validation",
     "alreadyPosted": "Déjà publiée ? Votez plutôt pour elle :",
     "titleField": "Titre",
     "details": "Détails",
@@ -288,7 +289,13 @@
     "confirmToHear": "Confirmez votre e-mail pour être prévenu quand les idées pour lesquelles vous votez avancent et quand elles sont livrées.",
     "unsubscribed": "Vous vous êtes désabonné de ces e-mails.",
     "readChangelog": "Voir les nouveautés",
-    "rss": "RSS"
+    "rss": "RSS",
+    "waitingForApproval": "En attente de validation",
+    "voteAsGuest": "Voter en tant qu'invité",
+    "guestName": "Nom (facultatif)",
+    "guestEmail": "E-mail (facultatif)",
+    "guestEmailInvalid": "Saisissez un e-mail valide",
+    "guestSignIn": "Vous avez un compte ? <link>Se connecter</link>"
   },
   "roadmap": {
     "description": "Ce qui est prévu, ce que nous construisons et ce qui est terminé.",

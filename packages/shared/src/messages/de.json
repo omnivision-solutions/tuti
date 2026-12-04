@@ -268,6 +268,7 @@
     "draftKept": "Dein Entwurf kann hier gerade nicht angezeigt werden, wahrscheinlich wegen eines gerade erschienenen Updates. Lade die Seite neu, um ihn zurückzuholen; wenn du hier schreibst, beginnst du stattdessen einen neuen Kommentar.",
     "shareIdea": "Idee teilen",
     "feedbackPosted": "Feedback gepostet",
+    "postHeld": "Zur Freigabe gesendet",
     "alreadyPosted": "Schon gepostet? Stimme stattdessen dafür ab:",
     "titleField": "Titel",
     "details": "Details",
@@ -288,7 +289,13 @@
     "confirmToHear": "Bestätige deine E-Mail-Adresse, um zu erfahren, wenn Ideen, für die du stimmst, vorankommen und sobald sie veröffentlicht sind.",
     "unsubscribed": "Du hast diese E-Mails abbestellt.",
     "readChangelog": "Neuigkeiten lesen",
-    "rss": "RSS"
+    "rss": "RSS",
+    "waitingForApproval": "Wartet auf Freigabe",
+    "voteAsGuest": "Als Gast abstimmen",
+    "guestName": "Name (optional)",
+    "guestEmail": "E-Mail (optional)",
+    "guestEmailInvalid": "Gib eine gültige E-Mail-Adresse ein",
+    "guestSignIn": "Schon ein Konto? <link>Anmelden</link>"
   },
   "roadmap": {
     "description": "Was geplant ist, woran wir arbeiten und was fertig ist.",

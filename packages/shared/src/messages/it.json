@@ -268,6 +268,7 @@
     "draftKept": "La tua bozza non può ancora essere mostrata qui, probabilmente per un aggiornamento appena uscito. Ricarica la pagina per recuperarla; scrivendo qui inizi invece un nuovo commento.",
     "shareIdea": "Condividi un’idea",
     "feedbackPosted": "Feedback pubblicato",
+    "postHeld": "Inviato per l'approvazione",
     "alreadyPosted": "Già pubblicata? Votala invece:",
     "titleField": "Titolo",
     "details": "Dettagli",
@@ -288,7 +289,13 @@
     "confirmToHear": "Conferma la tua email per sapere come avanzano le idee che voti e quando vengono rilasciate.",
     "unsubscribed": "Hai annullato l’iscrizione a queste email.",
     "readChangelog": "Leggi le novità",
-    "rss": "RSS"
+    "rss": "RSS",
+    "waitingForApproval": "In attesa di approvazione",
+    "voteAsGuest": "Vota come ospite",
+    "guestName": "Nome (facoltativo)",
+    "guestEmail": "Email (facoltativa)",
+    "guestEmailInvalid": "Inserisci un'email valida",
+    "guestSignIn": "Hai un account? <link>Accedi</link>"
   },
   "roadmap": {
     "description": "Cosa è pianificato, cosa stiamo realizzando e cosa è pronto.",

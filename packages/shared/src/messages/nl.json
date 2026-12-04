@@ -268,6 +268,7 @@
     "draftKept": "Je concept kan hier nog niet worden getoond, waarschijnlijk door een update die net is uitgekomen. Laad de pagina opnieuw om het terug te krijgen; als je hier schrijft, begin je een nieuwe reactie.",
     "shareIdea": "Deel een idee",
     "feedbackPosted": "Feedback geplaatst",
+    "postHeld": "Ter goedkeuring verstuurd",
     "alreadyPosted": "Al geplaatst? Stem er dan op:",
     "titleField": "Titel",
     "details": "Details",
@@ -288,7 +289,13 @@
     "confirmToHear": "Bevestig je e-mailadres om te horen hoe de ideeën waarop je stemt vorderen en wanneer ze zijn uitgebracht.",
     "unsubscribed": "Je hebt je afgemeld voor deze e-mails.",
     "readChangelog": "Nieuws lezen",
-    "rss": "RSS"
+    "rss": "RSS",
+    "waitingForApproval": "Wacht op goedkeuring",
+    "voteAsGuest": "Stemmen als gast",
+    "guestName": "Naam (optioneel)",
+    "guestEmail": "E-mail (optioneel)",
+    "guestEmailInvalid": "Vul een geldig e-mailadres in",
+    "guestSignIn": "Heb je een account? <link>Inloggen</link>"
   },
   "roadmap": {
     "description": "Wat gepland is, waar we aan bouwen en wat klaar is.",

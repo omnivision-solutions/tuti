@@ -1,14 +1,20 @@
+import { randomUUID } from "node:crypto";
+
 import { prisma } from "@tuti/db";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
 import { createPost } from "@/server/operations/create";
 import { call } from "@/test/call";
+import { requestContext } from "@/server/trpc/context";
+import { createCaller } from "@/server/trpc/server";
 import { actAs, createProject, signUp } from "@/test/helpers";
+import { request } from "@/test/next-headers";
 
 import BoardPage from "./feedback/[board]/page";
 import PostPage from "./feedback/[board]/[post]/page";
 import RoadmapPage from "./roadmap/page";
+import FeedbackOverview from "./feedback/page";
 
 // Links that come back to the page with its query ("Sign in to vote", the board's tabs), and the idea box's router.
 vi.mock("next/navigation", async (original) => ({
@@ -60,4 +66,50 @@ test("the roadmap's, a board's and a post's vote buttons only for those who may 
   }
   // The roadmap says so where it shows, too.
   expect((await pages())[0]).toContain(">Sign in</a> to vote");
+});
+
+/** A guest on a board and Feedback's overview (server/guests.ts, by the portal's reader cookie): they vote and post, and see their own held post. */
+test("with guests on, a board and the overview vote as a guest, and a guest's held post says it's waiting to them alone, who may vote on it and open it", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  await call(createPost, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { board: "feature-requests", title: "Dark mode" });
+  const render = async (page: (props: never) => Promise<React.ReactNode>, params: object, cookie?: string) => {
+    request.cookie = cookie ? `tuti_reader=${cookie}` : "";
+    return renderToStaticMarkup(await page({ params: Promise.resolve({ project: project.slug, ...params }), searchParams: Promise.resolve({}) } as never));
+  };
+  const board = (cookie?: string) => render(BoardPage, { board: "feature-requests" }, cookie);
+  const [sam, someoneElse] = [randomUUID(), randomUUID()];
+  const signInToVote = /<a aria-label="Sign in to vote/;
+  const voteButton = /<button[^>]*aria-label="Upvote \(1 vote\)"[^>]*>/;
+
+  // Off, as a project starts: signing in to vote.
+  expect(await board(sam)).toMatch(signInToVote);
+
+  await prisma.project.update({ where: { id: project.id }, data: { guestsOn: true, moderation: "GUESTS" } });
+  // A first visit too, before the page's answer brings the reader cookie.
+  const before = await board();
+  expect(before).not.toMatch(signInToVote);
+  expect(before.match(voteButton)![0]).not.toContain(' disabled=""');
+  // Feedback's overview (two boards) the same.
+  await prisma.board.create({ data: { projectId: project.id, slug: "bugs", name: "Bugs" } });
+  const overview = await render(FeedbackOverview, {});
+  expect(overview).not.toMatch(signInToVote);
+  expect(overview.match(voteButton)![0]).not.toContain(' disabled=""');
+
+  // Sam's post is held (guests' are): theirs to see, saying so; nobody else's.
+  const asSam = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${sam}` })));
+  const posted = await asSam.posts.create({ project: project.slug, board: "feature-requests", title: "Guest idea", guest: { name: "Sam" } });
+  expect(posted.held).toBe(true);
+  const own = await board(sam);
+  expect(own).toContain("Guest idea");
+  expect(own).toContain("Waiting for approval");
+  const others = await board(someoneElse);
+  expect(others).not.toContain("Guest idea");
+  expect(others).not.toContain("Waiting for approval");
+  // The overview's top ideas too.
+  expect(await render(FeedbackOverview, {}, sam)).toContain("Waiting for approval");
+  expect(await render(FeedbackOverview, {}, someoneElse)).not.toContain("Guest idea");
+  // Theirs to take their vote back from, and to open.
+  await expect(asSam.votes.set({ project: project.slug, number: posted.number, voted: false })).resolves.toMatchObject({ votes: 0 });
+  expect(await render(PostPage, { board: "feature-requests", post: `guest-idea-${posted.number}` }, sam)).toContain("Guest idea");
 });

@@ -22,6 +22,7 @@ import { errorMessage, useTRPCClient, widgetCall } from "@/components/trpc";
 import { Card } from "@/components/ui/card";
 import { ScreenshotAttach, type Shot } from "@/components/screenshot-attach";
 import { uploadImage } from "@/lib/upload-image";
+import { GuestFields, guestDetailsOf } from "@/components/guest-details";
 
 const SUGGEST_DELAY_MS = 300;
 
@@ -72,6 +73,7 @@ export function NewPostForm({
   widgetToken,
   onSimilar,
   screenshots = false,
+  guest,
 }: Placeholders & {
   projectSlug: string;
   boardSlug: string;
@@ -98,6 +100,11 @@ export function NewPostForm({
   onSimilar?: (posts: SimilarPost[], sent: number) => void;
   /** "Attach a screenshot" (the widget's, where uploads are set up): uploaded as the widget's person, at the end of the post. */
   screenshots?: boolean;
+  /**
+   * Signed out on a portal that takes guests (server/guests.ts): posted as a guest. `ask`: their first time here, so with
+   * their name and email (both optional); `known`: as the guest they are.
+   */
+  guest?: "ask" | "known";
 }) {
   const at = usePortalHref();
   // In the page's language: signing in comes back to it.
@@ -165,19 +172,19 @@ export function NewPostForm({
       doc.content = [...(doc.content ?? []), { type: "image", attrs: { mediaId: uploaded.mediaId, alt: widget("screenshot") } }];
       content = JSON.stringify(doc);
     }
-    const result: FormState = await client.posts.create
+    const result: FormState & { held?: boolean } = await client.posts.create
       .mutate(
-        { project: projectSlug, board: boardSlug, title: value("title") ?? "", content, body: value("body") },
+        { project: projectSlug, board: boardSlug, title: value("title") ?? "", content, body: value("body"), ...(guest && { guest: guestDetailsOf(formData) }) },
         widgetCall(widgetToken),
       )
       .then(
-        () => ({}),
+        ({ held }) => ({ held }),
         (error: unknown) => ({ error: errorMessage(error) }),
       );
     if (!result.error) {
       searched.current = "";
       latestQuery.current++;
-      toast.success(t("feedbackPosted"));
+      toast.success(t(result.held ? "postHeld" : "feedbackPosted"));
       // The board again with the post on it, and the form emptied, in one commit (never an empty box before the post shows).
       startTransition(() => {
         setSubmitted((n) => n + 1);
@@ -352,6 +359,7 @@ export function NewPostForm({
                 uploads={mediaUrls ? { projectSlug, mediaUrls } : undefined}
               />
             )}
+            {expanded && guest === "ask" && <GuestFields />}
             {expanded && screenshots && <ScreenshotAttach shot={shot} onShot={setShot} onEditing={setEditingShot} busy={pending} />}
             <Button type="submit" disabled={pending || editingShot} focusableWhenDisabled className={cn(!oneLine && "self-end")}>
               {pending ? t("posting") : (postButton ?? t("submitPost"))}

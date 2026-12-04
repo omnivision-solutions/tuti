@@ -4,6 +4,7 @@ import { COMMENT_BATCH_MINUTES, emailedAs, enqueue } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { z } from "zod";
 
+import { GUEST_EMAIL } from "@/lib/guest-email";
 import { type GuestActionKind, guestUser } from "@/server/guests";
 import { namedProjectUser } from "@/server/project-users";
 
@@ -64,7 +65,7 @@ export const author = z
 export const guestDetails = z
   .object({
     name: z.string().trim().min(1).max(100).optional().describe("Their name").meta({ examples: ["Sam"] }),
-    email: z.email().max(320).optional().describe("Their email, never verified, never emailed and never matched to an account").meta({ examples: ["sam@example.com"] }),
+    email: GUEST_EMAIL.optional().describe("Their email, never verified, never emailed and never matched to an account").meta({ examples: ["sam@example.com"] }),
   })
   .optional()
   .describe("From a guest (someone not signed in, where the project takes guests): the name and email they gave, both optional. Ignored for anyone else");
@@ -147,7 +148,9 @@ export const createPost = defineOperation({
   guests: true,
   errors: [404, 409],
   input: createPostInput,
-  output: z.object(postShape).describe("The post created"),
+  output: z
+    .object({ ...postShape, held: z.boolean().describe("Held for the team's approval: only its author and the team see it until it's approved").meta({ examples: [false] }) })
+    .describe("The post created"),
   example: {
     board: "feature-requests",
     title: "Dark mode",
@@ -222,7 +225,7 @@ async function postAs(context: Context, input: z.infer<typeof createPostInput>, 
   } else if (hold === "ask") {
     writingCheckAfter("post", post.id);
   }
-  return created;
+  return { ...created, held };
 }
 
 /**

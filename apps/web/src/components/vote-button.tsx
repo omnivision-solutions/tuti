@@ -4,9 +4,10 @@ import { CheckIcon, ChevronUpIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useOptimistic, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { type GuestDetails, GuestVoteDialog } from "@/components/guest-details";
 import { useSignInHref } from "@/components/sign-in-link";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -67,6 +68,7 @@ export function VoteButton({
   vote,
   signInHref,
   signedOut,
+  guest,
   shape,
 }: {
   /** The post: its project's slug and its number (votes.set). */
@@ -81,6 +83,11 @@ export function VoteButton({
   signInHref?: string;
   /** On a portal, signed out: a link to its sign-in page that comes back here (signed in but unable to vote, `disabled`). */
   signedOut?: boolean;
+  /**
+   * On a portal that takes guests, signed out (server/guests.ts): votes as a guest, in place of `signedOut`'s link. `ask`:
+   * their first time here, so the first vote asks for a name and email (both optional); `known`: as the guest they are.
+   */
+  guest?: "ask" | "known";
   /** The portal's and the widget's (see SHAPES); without one, the app's. */
   shape?: VoteShape;
 }) {
@@ -90,8 +97,26 @@ export function VoteButton({
   const [optimistic, setOptimistic] = useOptimistic({ count, voted });
   const t = useTranslations("feedback");
   const votes = t("votes", { count: optimistic.count });
+  const [asking, setAsking] = useState(false);
 
-  if (signedOut) {
+  // Disabled while its save goes (`pending`), so two of its saves never overlap: each lands before the next is sent.
+  const send = (next: boolean, details?: GuestDetails) =>
+    startTransition(async () => {
+      setOptimistic((s) => ({ voted: next, count: s.count + (next ? 1 : -1) }));
+      const result: { error?: string } = vote
+        ? await vote(next)
+        : await client.votes.set.mutate({ project, number, voted: next, ...(details && { guest: details }) }).then(
+            // Saved: the page again (its count, who voted). After an await a transition has to be started again, so the
+            // refresh is one too: the vote shown stays till the page's new count comes, without flickering back.
+            () => (startTransition(() => router.refresh()), {}),
+            (error: unknown) => ({ error: errorMessage(error) }),
+          );
+      if (result.error) {
+        toast.error(result.error);
+      }
+    });
+
+  if (signedOut && !guest) {
     return <PortalSignInToVote count={optimistic.count} votes={votes} shape={shape} />;
   }
   if (signInHref) {
@@ -107,7 +132,7 @@ export function VoteButton({
       </a>
     );
   }
-  return (
+  const button = (
     <Button
       variant={shape ? (shape === "upvote" && !optimistic.voted ? "default" : "secondary") : optimistic.voted ? "default" : "outline"}
       disabled={disabled || pending}
@@ -116,28 +141,28 @@ export function VoteButton({
       // The count too: the label replaces the button's text for screen readers.
       // Its words first (the post's says "Upvoted" once voted, for voice control), then the count; aria-pressed says it's on.
       aria-label={optimistic.voted ? (shape === "upvote" ? t("upvotedLabel", { votes }) : t("removeVoteLabel", { votes })) : t("upvoteLabel", { votes })}
-      // Disabled while its save goes (`pending`), so two of its saves never overlap: each lands before the next is sent.
-      onClick={() =>
-        startTransition(async () => {
-          const next = !optimistic.voted;
-          setOptimistic((s) => ({ voted: next, count: s.count + (next ? 1 : -1) }));
-          const result: { error?: string } = vote
-            ? await vote(next)
-            : await client.votes.set.mutate({ project, number, voted: next }).then(
-                // Saved: the page again (its count, who voted). After an await a transition has to be started again, so the
-                // refresh is one too: the vote shown stays till the page's new count comes, without flickering back.
-                () => (startTransition(() => router.refresh()), {}),
-                (error: unknown) => ({ error: errorMessage(error) }),
-              );
-          if (result.error) {
-            toast.error(result.error);
-          }
-        })
-      }
+      // A guest's first vote asks for their name and email first.
+      onClick={() => (guest === "ask" && !optimistic.voted ? setAsking(true) : send(!optimistic.voted))}
       className={shape ? cn(SHAPES[shape], portalLook(shape, optimistic.voted)) : SHAPE}
     >
       <Contents shape={shape} count={optimistic.count} voted={optimistic.voted} />
     </Button>
+  );
+  // Beside the button, not in it: the dialog's clicks would reach the button's through React's tree.
+  return guest === "ask" ? (
+    <>
+      {button}
+      <GuestVoteDialog
+        open={asking}
+        onOpenChange={setAsking}
+        onVote={(details) => {
+          setAsking(false);
+          send(true, details);
+        }}
+      />
+    </>
+  ) : (
+    button
   );
 }
 

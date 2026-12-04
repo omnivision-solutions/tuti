@@ -11,6 +11,7 @@ import { NewPostMenu } from "@/components/new-post-menu";
 import { FilterPills } from "@/components/filter-pills";
 import { PortalPageHeader } from "@/components/portal-page-header";
 import { StatusLabel } from "@/components/post-status-badge";
+import { HeldBadge } from "@/components/sample-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { VoteButton, VoteCount } from "@/components/vote-button";
@@ -42,7 +43,7 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
   const q = first(searchParams.q)?.trim().slice(0, 255) || undefined;
   const page = Number(first(searchParams.page));
   // Everything the page shows, as the reader sees it (feedback.portalOverview).
-  const { project, boards, results, tops, shipped, you, voter, reach } = await (await serverCaller()).feedback.portalOverview({
+  const { project, boards, results, tops, shipped, you, voter, reach, guests, guest } = await (await serverCaller()).feedback.portalOverview({
     project: slug,
     q,
     // Past what any of them can be, a value is none (parsePostFilters' fallback), never a refused read.
@@ -68,7 +69,7 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
     post.status === "COMPLETED" ? (
       <VoteCount count={post.voteCount} shape={shape} />
     ) : (
-      <VoteButton shape={shape} project={slug} number={post.number} count={post.voteCount} voted={post.voted} disabled={!voter} signedOut={!session} />
+      <VoteButton shape={shape} project={slug} number={post.number} count={post.voteCount} voted={post.voted} disabled={!voter && !guests} signedOut={!session} guest={guests ? (guest ? "known" : "ask") : undefined} />
     );
   const search = (className?: string) => <BoardSearch action={at("/feedback")} q={q ?? ""} className={className} />;
   const newPost = (round: boolean) => (
@@ -138,6 +139,7 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
                   <li key={post.number} className="flex items-start gap-4 py-5">
                     <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
                       {post.status !== "OPEN" && <StatusLabel status={post.status} />}
+                      {post.held && <HeldBadge />}
                       <h2 className="font-sans text-base leading-snug font-[650] break-words">
                         <Link lang={lang} href={at(postPath({ ...post, board }))} className="hover:underline">
                           {post.title}
@@ -189,6 +191,7 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
                             {post.title}
                           </Link>
                           {post.status !== "OPEN" && <StatusLabel status={post.status} className="shrink-0" />}
+                          {post.held && <HeldBadge />}
                         </li>
                       ))}
                     </ul>
