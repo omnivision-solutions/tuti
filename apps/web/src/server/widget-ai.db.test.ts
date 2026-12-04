@@ -84,6 +84,28 @@ async function setup({ aiFirst = true } = {}) {
   };
 }
 
+test("an answer citing the team's website page shows it under the answer at its address, after the article", async () => {
+  const { project, auth, article, turn, opened } = await setup();
+  // A page of a website the team added (KS1 reads them; docs-ask.db.test.ts owns how they're searched).
+  const page = "https://acme.example/export";
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "acme.example", url: page, state: "READY", pages: 1 }, select: { id: true } });
+  const vector = `[${[1, ...Array<number>(1535).fill(0)].join(",")}]`;
+  await prisma.$executeRaw`
+    INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
+    VALUES (gen_random_uuid()::text, ${source.id}, ${project.id}, ${page}, 'Export', 0, '', 'Export makes a CSV.', 'fake', ${vector}::vector)`;
+  expect(await widgetStartConversation(project.slug, auth, QUESTION)).toEqual({ number: 1 });
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.reply(JSON.stringify({ answer: "Go to Settings → Export.", sources: ["s1", "s2"] }), undefined, QUESTION);
+  expect(await turn()).toBe("answered");
+
+  const [, reply] = (await opened()).messages;
+  expect(reply!.answer!.sources).toEqual([
+    { slug: article.slug, title: "Exporting", url: expect.stringMatching(/\/docs\/exporting$/) },
+    { slug: page, title: "Export", url: page, kind: "website" },
+  ]);
+  expect((await prisma.conversationMessage.findFirstOrThrow({ where: { id: reply!.id } })).body).toMatch(/Sources: Exporting \(.*\), Export \(https:\/\/acme\.example\/export\)$/);
+});
+
 test("a first message in Messages starts a conversation the AI has: answered in the thread with its sources and thumbs, a follow-up too, then Ask a person hands it to the team", async () => {
   const { project, team, auth, article, conversation, turn, opened } = await setup();
   expect(await widgetStartConversation(project.slug, auth, QUESTION)).toEqual({ number: 1 });

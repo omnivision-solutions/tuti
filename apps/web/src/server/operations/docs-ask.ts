@@ -478,6 +478,22 @@ export async function rateAnswer(projectId: string, questionId: string, helpful:
   }
 }
 
+/** An article (or the team's website page or file) an answer cites: docs.ask's, and the widget's AI answers in Messages. */
+export const answerSource = z.object({
+  slug: z
+    .string()
+    .describe("The article's slug (an API reference's operation: its path under /docs); one the answer cites in its translation (marked with its `language`), its slug in that language (the end of `url`)")
+    .meta({ examples: ["invite-your-team"] }),
+  title: z.string().describe("Its title").meta({ examples: ["Invite your team"] }),
+  url: z.string().nullable().describe("Its page; null for an AI-only article, which has none, so the answer names it without a link").meta({ examples: ["https://help.example.com/docs/invite-your-team"] }),
+  language: z.string().optional().describe("The language its title is in, where it's a translation; none for the default language's").meta({ examples: ["de"] }),
+  kind: z
+    .enum(["website", "file"])
+    .optional()
+    .describe("A page of one of the team's websites (`slug` and `url` its address) or one of their files (`slug` its name, `url` null) the AI answers from; none for an article")
+    .meta({ examples: ["website"] }),
+});
+
 /** What an answer says (docs.ask, and the portal's and widget's own: readerDocs.ask). */
 export const answerOutput = z
   .object({
@@ -494,22 +510,7 @@ export const answerOutput = z
       .describe("The answer, as plain text: paragraphs separated by blank lines, “- ” list items; null without one")
       .meta({ examples: ["Owners and admins invite teammates from the Team page: enter their email and pick a role."] }),
     sources: z
-      .array(
-        z.object({
-          slug: z
-            .string()
-            .describe("The article's slug (an API reference's operation: its path under /docs); one the answer cites in its translation (marked with its `language`), its slug in that language (the end of `url`)")
-            .meta({ examples: ["invite-your-team"] }),
-          title: z.string().describe("Its title").meta({ examples: ["Invite your team"] }),
-          url: z.string().nullable().describe("Its page; null for an AI-only article, which has none, so the answer names it without a link").meta({ examples: ["https://help.example.com/docs/invite-your-team"] }),
-          language: z.string().optional().describe("The language its title is in, where it's a translation; none for the default language's").meta({ examples: ["de"] }),
-          kind: z
-            .enum(["website", "file"])
-            .optional()
-            .describe("A page of one of the team's websites (`slug` and `url` its address) or one of their files (`slug` its name, `url` null) the AI answers from; none for an article")
-            .meta({ examples: ["website"] }),
-        }),
-      )
+      .array(answerSource)
       .describe("The articles the answer cites, then the team's website pages and files"),
   })
   .describe("The answer");
