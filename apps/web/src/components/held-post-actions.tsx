@@ -18,11 +18,14 @@ import { Button } from "@/components/ui/button";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 
 /**
- * A held post's row in Feedback's list: Approve (posts.approve publishes it as if new) and Reject (posts.reject deletes
- * it, after asking). Either way the list is read again in the same transition, and once the row is gone focus goes to
- * the next row's Approve (else the one before's), or with none left to the list's current pill: never lost to the page.
+ * A held post's row in Feedback's list or Home's: Approve (posts.approve publishes it as if new) and Reject (posts.reject
+ * deletes it, after asking). With `commentId`, a held comment's on that post (comments.approve, comments.reject): Home's
+ * row, or the comment on the team's post page. Either way the page is read again in the same transition, and once the row
+ * is gone focus goes to the next row's Approve (else the one before's), or with none left to the list's current pill:
+ * never lost to the page.
  */
-export function HeldPostActions({ projectSlug, number, title }: { projectSlug: string; number: number; title: string }) {
+export function HeldPostActions({ projectSlug, number, title, commentId }: { projectSlug: string; number: number; title: string; commentId?: string }) {
+  const what = commentId ? "Comment" : "Post";
   const client = useTRPCClient();
   const router = useRouter();
   const [approving, startApprove] = useTransition();
@@ -35,9 +38,16 @@ export function HeldPostActions({ projectSlug, number, title }: { projectSlug: s
     const row = ref.current?.closest("li");
     const near = row?.nextElementSibling ?? row?.previousElementSibling;
     // The first still on the page (the next row may have gone too, approved meanwhile).
+    // On the post page, an approved comment's own Reply first, and the team's reply box last.
     handOff.current = () =>
-      [near?.querySelector<HTMLElement>("[data-approve]"), near?.querySelector<HTMLElement>("a")].find((el) => el?.isConnected) ??
-      document.querySelector<HTMLElement>('nav[aria-label="Statuses"] [aria-current="page"]');
+      [
+        commentId ? document.querySelector<HTMLElement>(`[data-comment="${CSS.escape(commentId)}"] button`) : null,
+        near?.querySelector<HTMLElement>("[data-approve]"),
+        near?.querySelector<HTMLElement>(commentId ? "a, button" : "a"),
+      ].find((el) => el?.isConnected) ??
+      document.querySelector<HTMLElement>('nav:is([aria-label="Statuses"], [aria-label="Waiting on you"]) [aria-current="page"], [role="textbox"][aria-label="Comment"]') ??
+      // Home's last one gone (its pill with it): the section's heading.
+      document.querySelector<HTMLElement>('section[aria-label="Waiting on you"] h2');
   };
   // Approved: unmounted with its row. Focus was on it, so it would be lost to the page.
   useEffect(
@@ -57,7 +67,7 @@ export function HeldPostActions({ projectSlug, number, title }: { projectSlug: s
   const approve = () =>
     startApprove(async () => {
       acted();
-      const error = await client.posts.approve.mutate({ project: projectSlug, number }).then(
+      const error = await (commentId ? client.comments.approve.mutate({ project: projectSlug, number, id: commentId }) : client.posts.approve.mutate({ project: projectSlug, number })).then(
         () => null,
         (failed: unknown) => errorMessage(failed),
       );
@@ -68,13 +78,13 @@ export function HeldPostActions({ projectSlug, number, title }: { projectSlug: s
         return;
       }
       startApprove(() => router.refresh());
-      toast.success("Post approved");
+      toast.success(`${what} approved`);
     });
 
   const reject = () =>
     startReject(async () => {
       acted();
-      const error = await client.posts.reject.mutate({ project: projectSlug, number }).then(
+      const error = await (commentId ? client.comments.reject.mutate({ project: projectSlug, number, id: commentId }) : client.posts.reject.mutate({ project: projectSlug, number })).then(
         () => null,
         (failed: unknown) => errorMessage(failed),
       );
@@ -92,7 +102,7 @@ export function HeldPostActions({ projectSlug, number, title }: { projectSlug: s
         setAsking(false);
         router.refresh();
       });
-      toast.success("Post rejected");
+      toast.success(`${what} rejected`);
     });
 
   return (
@@ -109,13 +119,13 @@ export function HeldPostActions({ projectSlug, number, title }: { projectSlug: s
         {/* Rejected, the row (and Reject) is gone: the dialog hands focus on instead; else back to Reject. */}
         <AlertDialogContent finalFocus={() => (ref.current?.isConnected ? true : (handOff.current?.() ?? true))}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="wrap-anywhere">Reject “{title}”?</AlertDialogTitle>
-            <AlertDialogDescription>The post is deleted with its votes and comments.</AlertDialogDescription>
+            <AlertDialogTitle className="wrap-anywhere">{commentId ? "Reject this comment?" : `Reject “${title}”?`}</AlertDialogTitle>
+            <AlertDialogDescription>{commentId ? "The comment is deleted. Replies to it stay." : "The post is deleted with its votes and comments."}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <Button variant="destructive" disabled={rejecting} focusableWhenDisabled onClick={reject}>
-              Reject post
+              Reject {what.toLowerCase()}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

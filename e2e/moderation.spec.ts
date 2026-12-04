@@ -77,3 +77,72 @@ test("the team approves a post held for approval and rejects another from Feedba
   await expect(bo.getByRole("link", { name: "Dark mode" })).toBeVisible();
   await expect(bo.getByRole("link", { name: "Buy cheap watches" })).toHaveCount(0);
 });
+
+test("the team approves a held comment from Home's Waiting on you, and approves and rejects others on its post", async ({ browser }, testInfo) => {
+  test.setTimeout(60_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  const ada = await signUp(browser, portalUrl(slug), "Ada");
+  await ada.goto("/feedback/feature-requests");
+  await postFeedback(ada, "Dark mode");
+  // From here everyone outside the team is held, comments too (Settings → Feedback's setting isn't on this screen).
+  await query(`UPDATE project SET moderation = 'EVERYONE_OUTSIDE_TEAM', "moderateComments" = true WHERE slug = $1`, [slug]);
+  await ada.goto("/feedback/feature-requests/dark-mode-1");
+  for (const text of ["Please add it to the mobile app too", "Offline too, please", "Cheap watches here"]) {
+    await ada.getByRole("textbox", { name: "Comment" }).fill(text);
+    await ada.getByRole("button", { name: "Comment", exact: true }).click();
+    await expect.poll(async () => (await query(`SELECT 1 FROM comment JOIN project ON project.id = comment."projectId" WHERE project.slug = $1 AND comment.body = $2 AND comment."heldAt" IS NOT NULL`, [slug, text])).length).toBe(1);
+  }
+
+  await team.goto(`/app/${slug}`);
+  const waiting = team.getByRole("region", { name: "Waiting on you" });
+  await expect(waiting.getByRole("navigation", { name: "Waiting on you" }).getByRole("link", { name: /^Awaiting approval/ })).toContainText("3");
+  await expect(waiting.getByText("Comment on Dark mode")).toHaveCount(3);
+  await waiting.scrollIntoViewIfNeeded();
+  await checkpoint(team, "home-awaiting-approval", { fullPage: false });
+  await team.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(team, "home-awaiting-approval-phone");
+  await team.setViewportSize({ width: 1280, height: 720 });
+
+  // Approved right on Home: published, and gone from the list.
+  await waiting.getByRole("button", { name: "Approve comment “Please add it to the mobile app too”" }).click();
+  await expect(team.getByText("Comment approved")).toBeVisible();
+  await expect(waiting.getByText("Comment on Dark mode")).toHaveCount(2);
+  // Focus goes on to the next one's Approve.
+  await expect(waiting.getByRole("button", { name: "Approve comment “Offline too, please”" })).toBeFocused();
+
+  // The other opens its post, marked there, with Approve and Reject.
+  await waiting.getByRole("link", { name: "“Cheap watches here”" }).click();
+  await team.waitForURL(`**/app/${slug}/p/1`);
+  await expect(team.getByText("Please add it to the mobile app too")).toBeVisible();
+  await expect(team.getByText("Awaiting approval")).toHaveCount(2);
+  // Held, no Reply, Like or Pin: only the approved one has them.
+  await expect(team.getByRole("button", { name: /^Reply to Ada/ })).toHaveCount(1);
+  await expect(team.getByRole("button", { name: "Actions for Ada's comment" })).toHaveCount(1);
+  await checkpoint(team, "post-held-comment");
+  // Approved here: it gains Reply, which takes focus.
+  await team.getByRole("button", { name: "Approve comment “Offline too, please”" }).click();
+  await expect(team.getByText("Comment approved")).toBeVisible();
+  await expect(team.getByRole("button", { name: /^Reply to Ada/ })).toHaveCount(2);
+  await expect(team.locator('[data-comment]:has-text("Offline too, please") :focus')).toHaveCount(1);
+  await team.getByRole("button", { name: "Reject comment “Cheap watches here”" }).click();
+  await team.getByRole("alertdialog", { name: "Reject this comment?" }).getByRole("button", { name: "Reject comment" }).click();
+  await expect(team.getByText("Comment rejected")).toBeVisible();
+  await expect(team.getByText("Cheap watches here")).toHaveCount(0);
+  await expect(team.getByText("Awaiting approval")).toHaveCount(0);
+  // Focus stays in the comments, on the one left, not lost to the page.
+  await expect(team.locator("li:has([data-comment]) :focus")).toHaveCount(1);
+
+  // One more held, and nothing else waiting (the post planned, out of triage): approving it on Home empties the list and
+  // its pills, and focus goes to the section's heading.
+  await ada.getByRole("textbox", { name: "Comment" }).fill("One more thing");
+  await ada.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect.poll(async () => (await query(`SELECT 1 FROM comment JOIN project ON project.id = comment."projectId" WHERE project.slug = $1 AND comment.body = 'One more thing' AND comment."heldAt" IS NOT NULL`, [slug])).length).toBe(1);
+  await query(`UPDATE post SET status = 'PLANNED' WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  await team.goto(`/app/${slug}`);
+  await waiting.getByRole("button", { name: "Approve comment “One more thing”" }).click();
+  await expect(waiting.getByText("You're all caught up")).toBeVisible();
+  await expect(waiting.getByRole("heading", { name: "Waiting on you" })).toBeFocused();
+});

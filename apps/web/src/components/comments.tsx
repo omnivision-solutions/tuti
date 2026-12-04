@@ -7,11 +7,12 @@ import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
 
 import { type CommentAbility, CommentActions, CommentPinMenu, ReplyBox, ReplyThread } from "@/components/comment-actions";
+import { HeldPostActions } from "@/components/held-post-actions";
 import { PortalAvatar } from "@/components/portal-avatar";
 import { PostStatusBadge, StatusDot, StatusIcon, StatusPill } from "@/components/post-status-badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { timeAgo } from "@/lib/format";
+import { heldCommentName, timeAgo } from "@/lib/format";
 import { type CommentSort, threads } from "@/lib/comment-threads";
 import { cn } from "@/lib/utils";
 import { displayDoc } from "@/lib/display-doc";
@@ -36,6 +37,8 @@ export type CommentView = {
   liked?: boolean;
   /** The one the team pinned (posts.pinComment). */
   pinned?: boolean;
+  /** Held for approval: the team's view marks it, with Approve and Reject where `pins` is given. */
+  held?: boolean;
 };
 
 /** A change of the post's status, in its activity; who made it and how many were emailed only in the team's view. */
@@ -47,7 +50,7 @@ export type StatusChangeView = { id: string; from: PostStatus; to: PostStatus; b
  * `mediaUrls`: their images' links (server/media-urls.ts), read by the page. `ability`: Reply and Like under each comment
  * (never a note: only the team sees those). `editable`: what shows a comment's text, given it (a changelog entry's comments
  * add Edit and Delete there). The pinned comment comes first, labelled "Pinned", for everyone; `pins`: Pin or Unpin in each
- * top-level comment's ⋯ menu (the team's post page).
+ * top-level comment's ⋯ menu (the team's post page), and Approve and Reject on a held one.
  */
 export function CommentList({
   comments,
@@ -99,6 +102,7 @@ export function CommentList({
   );
   const row = (comment: CommentView) => (
     <div
+      data-comment={comment.id}
       className={cn(
         // Every one inset by a line's room, so the team's and a note's line down the left (and light tint) keep the
         // avatars in one column: the team's green, a note the highlight's.
@@ -135,12 +139,18 @@ export function CommentList({
           <time dateTime={comment.createdAt.toISOString()} className={cn("text-muted-foreground", portal ? "text-sm" : "text-xs")}>
             {timeAgo(comment.createdAt, undefined, language)}
           </time>
-          {pins && !comment.internal && !comment.parentId && (
+          {comment.held && <Badge variant="outline">Awaiting approval</Badge>}
+          {pins && !comment.internal && !comment.parentId && !comment.held && (
             <CommentPinMenu project={pins.project} number={pins.number} commentId={comment.id} author={comment.author.name} current={pinnedId} />
           )}
         </div>
         {editable ? editable(comment, text(comment)) : text(comment)}
-        {ability && !comment.internal && <CommentActions ability={ability} commentId={comment.id} author={comment.author.name} likes={comment.likes ?? 0} liked={comment.liked ?? false} />}
+        {comment.held && pins && (
+          <div className="mt-1">
+            <HeldPostActions projectSlug={pins.project} number={pins.number} commentId={comment.id} title={heldCommentName(comment.body)} />
+          </div>
+        )}
+        {ability && !comment.internal && !comment.held && <CommentActions ability={ability} commentId={comment.id} author={comment.author.name} likes={comment.likes ?? 0} liked={comment.liked ?? false} />}
       </div>
     </div>
   );
@@ -187,7 +197,7 @@ export function CommentList({
                       ))}
                     </ol>
                   )}
-                  {ability && !item.comment!.internal && <ReplyBox ability={ability} replyTo={item.id} />}
+                  {ability && !item.comment!.internal && !item.comment!.held && <ReplyBox ability={ability} replyTo={item.id} />}
                 </div>
               )}
             </ReplyThread>

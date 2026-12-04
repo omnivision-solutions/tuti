@@ -147,6 +147,12 @@ export function firstLine(text: string, max = 140): string | undefined {
   return characters.length > max ? `${characters.slice(0, max - 1).join("")}…` : line;
 }
 
+/** A held comment's Approve and Reject name it by its words (two on one post apart), or as an image's. */
+export const heldCommentName = (body: string) => {
+  const words = firstLine(body, 40);
+  return words ? `comment “${words}”` : "comment with an image";
+};
+
 /** A name's first character, as an avatar shows it (a whole emoji, not part of one). */
 export const initial = (name: string) => (graphemes(name.trim())[0] ?? "?").toUpperCase();
 
