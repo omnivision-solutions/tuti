@@ -167,7 +167,11 @@ export type FeaturebaseBoard = {
 };
 
 /** Who wrote a post or comment: admins by their admin id, customers and leads by their contact id. */
-export type FeaturebaseAuthor = { id: string | null; name?: string | null; email?: string | null; type: "admin" | "customer" | "lead" | "guest" | "integration" | "bot" } | null;
+/**
+ * `guest`: the source says they're someone not signed in (UserJot's guests and anonymous people): they come as Tuti's
+ * guests (authorOf), their typed address kept but never emailed.
+ */
+export type FeaturebaseAuthor = { id: string | null; name?: string | null; email?: string | null; type: "admin" | "customer" | "lead" | "guest" | "integration" | "bot"; guest?: boolean } | null;
 
 /** A Featurebase post (GET /v2/posts). */
 export type FeaturebasePost = {
@@ -187,10 +191,16 @@ export type FeaturebasePost = {
   access?: { userIds?: string[]; companyExternalIds?: string[] } | null;
   /** Its tags, brought by name. */
   tags?: { name?: string | null }[] | null;
+  /** The post it was merged into (its id): it comes as that one's duplicate, once both are here. */
+  duplicateOf?: string | null;
+  /** Others were merged into it: never held (Tuti never merges into a held post). */
+  hasDuplicates?: boolean;
+  /** Held for approval (`heldAt`): set by the posts step from the source's approvals list (ImportReaders.approvals). */
+  held?: boolean;
 };
 
 /** A post's voter (GET /v2/posts/{id}/voters): a contact (or admin), with when they were made, not when they voted. */
-export type FeaturebaseVoter = FeaturebaseContact & { type: NonNullable<FeaturebaseAuthor>["type"]; createdAt?: string | null };
+export type FeaturebaseVoter = FeaturebaseContact & { type: NonNullable<FeaturebaseAuthor>["type"]; createdAt?: string | null; guest?: boolean };
 
 /** A Featurebase comment (GET /v2/comments): flat, replies naming their parent. */
 export type FeaturebaseComment = {
@@ -205,6 +215,12 @@ export type FeaturebaseComment = {
   inReview: boolean;
   isSpam: boolean;
   isDeleted: boolean;
+  /** The comment it replies to (its id), kept as its parent when that one came as a comment. */
+  parentId?: string | null;
+  /** Pinned on its post: pinned here when it comes as a top-level, published comment on a post that isn't a duplicate. */
+  pinned?: boolean;
+  /** Held for approval (`heldAt`): set by the comments step from the source's approvals list. */
+  held?: boolean;
 };
 
 /** A help center's collection (GET /v2/help_center/collections), in its default locale. `parentId` null: at the top. */

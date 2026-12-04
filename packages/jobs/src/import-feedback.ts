@@ -1,5 +1,7 @@
 import { type HtmlContent, htmlToContent, type LeftOut, type LeftOutReason, type MediaImporter } from "@tuti/content/html";
 import { imageKey, imageWidths } from "@tuti/content/media";
+import { randomUUID } from "node:crypto";
+
 import { type PostStatus, type Prisma, prisma } from "@tuti/db";
 import { boardLimit, embeddingsEnabled, log } from "@tuti/shared";
 import { savedPicture } from "@tuti/shared/media-links";
@@ -11,7 +13,7 @@ import { type FeaturebaseAuthor, type FeaturebaseBoard, type FeaturebaseComment,
 import { mediaImporter } from "./import-media";
 import { IMPORT_SOURCES } from "./import-sources";
 import { adminMember, ALREADY_HERE, contactUsers, type ImportJob, loadAdmins, sourceUserId, type StepPage, tally } from "./imports";
-import { syncUsersIn } from "./project-users";
+import { GUEST_NAME, placeholderEmail, syncUsersIn } from "./project-users";
 
 /**
  * Feedback from Featurebase (docs/plan.md, Switching from Featurebase, I3): boards, posts, votes and comments, written
@@ -218,6 +220,74 @@ async function importBoards(tx: Tx, job: ImportJob, boards: FeaturebaseBoard[], 
   return known;
 }
 
+// Held for approval
+
+/** The approvals list's kept period (kind "approvals"): `localId` its start, `sourceUpdatedAt` where its last read ended. */
+const WINDOW = "window";
+
+/** Approved ids, and the period read, kept for the posts and comments pages that judge (none for a read cut short). */
+async function keepApprovals(tx: Tx, job: ImportJob, ids: string[], window: { since: string; until: string } | null) {
+  await tx.importedRecord.createMany({ data: ids.map((externalId) => ({ projectId: job.projectId, source: job.source, kind: "approved", externalId, localId: "" })), skipDuplicates: true });
+  if (window) {
+    const key = { projectId: job.projectId, source: job.source, kind: "approvals", externalId: WINDOW };
+    await tx.importedRecord.upsert({
+      where: { projectId_source_kind_externalId: key },
+      create: { ...key, localId: window.since, sourceUpdatedAt: new Date(window.until) },
+      update: { localId: window.since, sourceUpdatedAt: new Date(window.until) },
+    });
+  }
+}
+
+/**
+ * Feedback's first step, for a source with an approvals list (ImportReaders.approvals; none for others): the list read
+ * from its oldest post's date to now, a page of it per step page, each approved id kept as a record (a big workspace has
+ * tens of thousands: never the import's state), and at its end the period read. A page that fails is tried again as
+ * any read is (imports.ts waitBefore).
+ */
+async function approvalsPage(job: ImportJob, cursor: string | null): Promise<StepPage> {
+  if (!job.read.approvals) {
+    return { next: null, save: NOTHING };
+  }
+  const at = cursor ? (JSON.parse(cursor) as { page: string; since: string }) : null;
+  const { ids, next, window } = await job.read.approvals(at?.page ?? null);
+  const since = at?.since ?? window.since;
+  return { next: next && JSON.stringify({ page: next, since }), save: (tx) => keepApprovals(tx, job, ids, next ? null : { since, until: window.until }) };
+}
+
+/** What judges a page's posts or comments: those approved among them, and the period the list covers (what's older is published). */
+type Approvals = { approved: Set<string>; from: Date; save: (tx: Tx) => Promise<void> } | null;
+
+/**
+ * Reads the approvals list on, from where its last read ended to now (a held one approved meanwhile is dated then, so
+ * it's caught), after the page it judges was fetched, so nothing made between the two slips through; with the approved
+ * among `ids` kept before. A read that doesn't reach its end throws: nothing is judged on part of the list, which would
+ * publish what's still waiting. Null for a source without a list. `save` keeps what was read, with the page.
+ */
+async function approvalsFor(job: ImportJob, ids: string[]): Promise<Approvals> {
+  if (!job.read.approvals) {
+    return null;
+  }
+  const kept = await prisma.importedRecord.findUnique({ where: { projectId_source_kind_externalId: { projectId: job.projectId, source: job.source, kind: "approvals", externalId: WINDOW } } });
+  const read: string[] = [];
+  let window: { since: string; until: string } | undefined;
+  for (let cursor: string | null = null; ; ) {
+    const page = await job.read.approvals(cursor, cursor ? undefined : kept?.sourceUpdatedAt?.toISOString());
+    read.push(...page.ids);
+    window ??= page.window;
+    if (!page.next) {
+      break;
+    }
+    cursor = page.next;
+  }
+  const since = kept?.localId || window!.since;
+  const approved = new Set([...read, ...(await recorded(prisma, job, "approved", ids)).keys()]);
+  return { approved, from: new Date(since), save: (tx) => keepApprovals(tx, job, read, { since, until: window!.until }) };
+}
+
+/** Held for approval by the list: missing from it, made in the period it covers, and not the team's. */
+const heldBy = (approvals: Approvals, id: string, createdAt: string, author: FeaturebaseAuthor) =>
+  Boolean(approvals && author?.type !== "admin" && !approvals.approved.has(id) && dateOf(createdAt, new Date()) >= approvals.from);
+
 // Posts
 
 /** Tuti's statuses by their names, and by Featurebase's types for its own names. */
@@ -276,6 +346,9 @@ async function authorOf(tx: Tx, job: ImportJob, author: FeaturebaseAuthor, conta
   if (contact) {
     return contact;
   }
+  if (author?.id && author.guest) {
+    return importedGuest(tx, job, author.id, author);
+  }
   const externalId = sourceUserId(job.source, author?.id || `guest:${of}`);
   // Made once: their name isn't changed by what a later post says.
   const known = await guestUser(tx, job, externalId);
@@ -284,6 +357,29 @@ async function authorOf(tx: Tx, job: ImportJob, author: FeaturebaseAuthor, conta
   }
   const { userIds } = await syncUsersIn(tx, job.projectId, [{ externalId, name: author?.name?.trim() || "Anonymous" }]);
   return userIds.get(externalId)!;
+}
+
+/**
+ * Someone the source says wasn't signed in, as Tuti's guest (apps/web server/guests.ts): under their name (else a guest's),
+ * the address they typed kept as `guestEmail` (never emailed, never matched to accounts), found again by a key no
+ * browser's hashed one can be (`import:<source>:<id>`). Made once: a later post doesn't change them.
+ */
+async function importedGuest(tx: Tx, job: ImportJob, id: string, seen: { name?: string | null; email?: string | null }): Promise<string> {
+  const guestKey = `import:${job.source.toLowerCase()}:${id}`;
+  const { id: userId } = await tx.user.upsert({
+    where: { guestProjectId_guestKey: { guestProjectId: job.projectId, guestKey } },
+    create: {
+      id: randomUUID(),
+      name: seen.name?.trim() || GUEST_NAME,
+      email: placeholderEmail(job.projectId, guestKey, "guest"),
+      guestEmail: seen.email?.trim() || null,
+      guestProjectId: job.projectId,
+      guestKey,
+    },
+    update: {},
+    select: { id: true },
+  });
+  return userId;
 }
 
 /** The project's user for a guest (or a contact Featurebase no longer has) authorOf made, if it made one. */
@@ -331,6 +427,12 @@ async function postsPage(job: ImportJob, cursor: string | null): Promise<StepPag
   const start = index >= 0 ? index + 1 : later >= 0 ? later : items.length;
   const window = items.slice(start, start + FEEDBACK_PAGE.posts);
   const known = await recorded(prisma, job, "post", window.map((post) => post.id));
+  // Read on after the page's fetch, then judged. Never held: one merged into another or another merged into (Tuti never
+  // merges into a held post; the source merges only approved ones).
+  const approvals = await approvalsFor(job, window.map((post) => post.id));
+  for (const post of window) {
+    post.held ||= !post.duplicateOf && !post.hasDuplicates && heldBy(approvals, post.id, post.createdAt, post.author);
+  }
   const fresh = (post: FeaturebasePost) => !known.has(post.id) && !postLeftOut(post, byId);
   // Featurebase read before copying, while the page's reads have time.
   const contacts = await people(job, window.filter(fresh).map((post) => post.author));
@@ -379,7 +481,9 @@ async function postsPage(job: ImportJob, cursor: string | null): Promise<StepPag
         return privateFromImport.has(target) && visibilityOf.get(target) === "PRIVATE" ? ("PUBLIC" as const) : visibilityOf.get(target);
       };
       const users = await contacts.save(tx);
+      await approvals?.save(tx);
       const saved = await recorded(tx, job, "post", chunk.map((post) => post.id));
+      const made: FeaturebasePost[] = [];
       for (const post of chunk) {
         const leftOut = postLeftOut(post, byId);
         const content = contents.get(post.id);
@@ -413,18 +517,67 @@ async function postsPage(job: ImportJob, cursor: string | null): Promise<StepPag
             votes: { create: { userId: authorId, projectId: job.projectId, createdAt } },
             createdAt,
             updatedAt,
+            // As moderation holds one: seen only by its author and the team, to approve or reject.
+            heldAt: post.held ? createdAt : null,
             ...(status !== "OPEN" && { events: { create: { from: "OPEN", to: status, createdAt: updatedAt } } }),
           },
           select: { id: true },
         });
         await remember(tx, job, "post", post.id, created.id);
+        made.push(post);
         await tagPost(tx, job, created.id, post.tags);
         tally(job.counts, "posts", null);
-        tally(job.counts, "votes", null);
+        // A duplicate's isn't its own: the original's list brings it (linkDuplicates).
+        if (!post.duplicateOf) {
+          tally(job.counts, "votes", null);
+        }
         countMedia(job, content);
       }
+      await linkDuplicates(tx, job, made, chunk);
     },
   };
+}
+
+/**
+ * Posts merged into another in the source come as its duplicates (`duplicateOfId`) once both are here (the original may
+ * come on a later page), left as Tuti's merge leaves them (apps/web operations/manage.ts mergePosts): no votes or
+ * comments of their own, nor a pin. The source lists what its merge moved under the original (its author's vote too),
+ * which brings them there, each once: the duplicate's own aren't read (votesPage, the source's reader), and the vote
+ * its author was given here is dropped. Only a duplicate this import made (`made`: one brought earlier, unmerged then,
+ * may have votes and comments of its own here since; the team merges it), never into a held original (as the app's
+ * merge) or one the team merged into another, nor once anyone else has voted or commented on it here. `page`: the page's posts, any of them an original.
+ */
+async function linkDuplicates(tx: Tx, job: ImportJob, made: FeaturebasePost[], page: FeaturebasePost[]) {
+  await tx.importedRecord.createMany({
+    data: made.flatMap((post) => (post.duplicateOf ? [{ projectId: job.projectId, source: job.source, kind: "duplicate-of", externalId: post.id, localId: post.duplicateOf }] : [])),
+    skipDuplicates: true,
+  });
+  const ids = page.map((post) => post.id);
+  const pairs = await tx.importedRecord.findMany({
+    where: { projectId: job.projectId, source: job.source, kind: "duplicate-of", OR: [{ externalId: { in: ids } }, { localId: { in: ids } }] },
+    select: { externalId: true, localId: true },
+  });
+  const local = await recorded(tx, job, "post", pairs.flatMap((pair) => [pair.externalId, pair.localId]));
+  for (const pair of pairs) {
+    const from = local.get(pair.externalId);
+    const to = local.get(pair.localId);
+    if (!from || !to || from === to) {
+      continue;
+    }
+    // Both locked first, in a fixed order, as mergePosts locks them, and checked under the lock: a vote, comment, merge
+    // or approval committing meanwhile is seen, never deleted or merged past.
+    const locked = await tx.$queryRaw<{ id: string; duplicateOfId: string | null; held: boolean }[]>`
+      SELECT id, "duplicateOfId", "heldAt" IS NOT NULL AS held FROM post WHERE id IN (${from}, ${to}) ORDER BY id FOR NO KEY UPDATE`;
+    const original = locked.find((row) => row.id === to);
+    const duplicate = await tx.post.findUnique({ where: { id: from }, select: { authorId: true, duplicateOfId: true, _count: { select: { comments: true, notes: true } } } });
+    const others = duplicate && (await tx.vote.count({ where: { postId: from, userId: { not: duplicate.authorId } } }));
+    if (!original || original.held || original.duplicateOfId || !duplicate || duplicate.duplicateOfId || others || duplicate._count.comments || duplicate._count.notes) {
+      continue;
+    }
+    await tx.post.update({ where: { id: from }, data: { duplicateOfId: to, voteCount: 0, commentCount: 0, pinnedCommentId: null } });
+    // Only its author's vote, the one it was given here: nobody else has one (checked under the lock).
+    await tx.vote.deleteMany({ where: { postId: from, userId: duplicate.authorId } });
+  }
 }
 
 // Votes
@@ -456,6 +609,9 @@ async function votesPage(job: ImportJob, cursor: string | null): Promise<StepPag
     take: VOTE_POSTS + 1,
     select: { externalId: true, localId: true },
   });
+  // Merged in the source, as the import links them (linkDuplicates): their votes are listed on the original.
+  const merged = await recorded(prisma, job, "duplicate-of", posts.map((post) => post.externalId));
+  const sourceMerged = new Set(posts.filter((post) => merged.has(post.externalId)).map((post) => post.localId));
   const read: { postId: string; voters: FeaturebaseVoter[] }[] = [];
   let next: VotesAt | null = posts.length > VOTE_POSTS ? { post: posts[VOTE_POSTS]!.externalId, voters: null } : null;
   let requests = 0;
@@ -484,14 +640,21 @@ async function votesPage(job: ImportJob, cursor: string | null): Promise<StepPag
     next: next && JSON.stringify(next),
     save: async (tx) => {
       const users = await contacts.save(tx);
-      const posts = new Map((await tx.post.findMany({ where: { projectId: job.projectId, id: { in: read.map((page) => page.postId) } }, select: { id: true, createdAt: true, authorId: true } })).map((post) => [post.id, post]));
+      const posts = new Map((await tx.post.findMany({ where: { projectId: job.projectId, id: { in: read.map((page) => page.postId) } }, select: { id: true, createdAt: true, authorId: true, duplicateOfId: true } })).map((post) => [post.id, post]));
       const votes: Prisma.VoteCreateManyInput[] = [];
       for (const { postId, voters } of read) {
         const post = posts.get(postId);
         const posted = post?.createdAt;
-        for (const voter of posted ? voters : []) {
+        // A duplicate the import linked: its votes are its original's, listed there.
+        for (const voter of posted && !(post.duplicateOfId && sourceMerged.has(postId)) ? voters : []) {
           const userId =
-            voter.type === "admin" ? (await adminMember(tx, job, voter.id, voter)).userId : voter.type === "customer" || voter.type === "lead" ? users.get(voter.id) : undefined;
+            voter.type === "admin"
+              ? (await adminMember(tx, job, voter.id, voter)).userId
+              : voter.type === "customer" || voter.type === "lead"
+                ? users.get(voter.id)
+                : voter.guest
+                  ? await importedGuest(tx, job, voter.id, voter)
+                  : undefined;
           // A guest (or someone Featurebase no longer has) among their own post's voters: the author's vote, made and
           // counted with the post.
           if (!userId && voter.id && (await guestUser(tx, job, sourceUserId(job.source, voter.id))) === post!.authorId) {
@@ -559,6 +722,11 @@ async function commentsPage(job: ImportJob, cursor: string | null): Promise<Step
   const rest = listed.slice(index >= 0 ? index + 1 : later >= 0 ? later : listed.length);
   const posts = await recorded(prisma, job, "post", rest.map((comment) => comment.postId!));
   const known = await recorded(prisma, job, "comment", rest.map((comment) => comment.id));
+  // Read on after the page's fetch, then judged: only public comments are held (a note is the team's).
+  const approvals = await approvalsFor(job, rest.map((comment) => comment.id));
+  for (const comment of rest) {
+    comment.held ||= !comment.isPrivate && heldBy(approvals, comment.id, comment.createdAt, comment.author);
+  }
   const fresh = new Set(rest.filter((comment) => !known.has(comment.id) && !commentLeftOut(comment, posts)));
   // Featurebase read before copying, while the page's reads have time.
   const contacts = await people(job, [...fresh].map((comment) => comment.author));
@@ -584,7 +752,13 @@ async function commentsPage(job: ImportJob, cursor: string | null): Promise<Step
     next: done < rest.length ? JSON.stringify({ page: at.page, after: { id: items.at(-1)!.id, createdAt: items.at(-1)!.createdAt } }) : page.next,
     save: async (tx) => {
       const users = await contacts.save(tx);
+      await approvals?.save(tx);
       const saved = await recorded(tx, job, "comment", items.map((comment) => comment.id));
+      // Replies keep their parent when it came as a top-level comment (not a note) on the same post, on this page or before.
+      const parentIds = await recorded(tx, job, "comment", items.flatMap((comment) => (comment.parentId ? [comment.parentId] : [])));
+      const parents = new Map(
+        (await tx.comment.findMany({ where: { id: { in: [...parentIds.values()] }, parentId: null }, select: { id: true, postId: true } })).map((parent) => [parent.id, parent.postId]),
+      );
       const live = new Set((await tx.post.findMany({ where: { projectId: job.projectId, id: { in: [...posts.values()] } }, select: { id: true } })).map((post) => post.id));
       const touched: string[] = [];
       for (const comment of items) {
@@ -603,10 +777,20 @@ async function commentsPage(job: ImportJob, cursor: string | null): Promise<Step
         const createdAt = dateOf(comment.createdAt, new Date());
         const authorId = comment.isPrivate ? (await adminMember(tx, job, comment.author!.id!, comment.author!)).userId : await authorOf(tx, job, comment.author, users, comment.id);
         const row = { postId: postId!, authorId, body: content.text, content: content.doc, createdAt };
+        const parentId = comment.parentId ? parentIds.get(comment.parentId) : undefined;
+        const parent = parentId && parents.get(parentId) === postId ? parentId : null;
         const created = comment.isPrivate
           ? await tx.postNote.create({ data: row, select: { id: true } })
-          : await tx.comment.create({ data: { ...row, projectId: job.projectId, updatedAt: createdAt }, select: { id: true } });
+          : await tx.comment.create({ data: { ...row, projectId: job.projectId, updatedAt: createdAt, parentId: parent, heldAt: comment.held ? createdAt : null }, select: { id: true } });
         await remember(tx, job, "comment", comment.id, created.id);
+        if (!comment.isPrivate && !comment.parentId) {
+          parentIds.set(comment.id, created.id);
+          parents.set(created.id, postId!);
+        }
+        // Only a published top-level comment, never on a duplicate (as posts.pinComment allows).
+        if (comment.pinned && !comment.isPrivate && !comment.parentId && !comment.held) {
+          await tx.post.updateMany({ where: { id: postId!, duplicateOfId: null }, data: { pinnedCommentId: created.id } });
+        }
         touched.push(postId!);
         tally(job.counts, kind, null);
         countMedia(job, content);
@@ -698,6 +882,7 @@ async function embeddingsPage(job: ImportJob, cursor: string | null): Promise<St
 
 /** Feedback's steps, in order (@tuti/jobs IMPORT_PARTS). */
 export const feedbackSteps = [
+  { name: "approvals", page: approvalsPage },
   { name: "posts", page: postsPage },
   { name: "votes", page: votesPage },
   { name: "comments", page: commentsPage },

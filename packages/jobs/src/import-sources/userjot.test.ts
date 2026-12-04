@@ -2,7 +2,7 @@ import { htmlToContent } from "@tuti/content/html";
 import { FAKE_USERJOT_KEY, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { userjot, userjotDocsLink, UserjotError, userjotHtml, userjotMarkdown, userjotSource } from "./userjot";
+import { USERJOT_PAGE, userjot, userjotDocsLink, UserjotError, userjotHtml, userjotMarkdown, userjotSource } from "./userjot";
 
 let fake: UserjotFake;
 const waits: number[] = [];
@@ -108,11 +108,105 @@ test("a company deleted in UserJot after the list was read and before its member
   expect(page.next).toBeNull();
 });
 
-test("each part's check reads its lists once: Contacts its users and its companies", async () => {
+test("each part's check reads its lists once: Contacts its users and its companies, Feedback its requests and its activity", async () => {
   const { checks } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
   await checks.team!();
   await checks.contacts!();
-  expect(fake.requests.sort()).toEqual(["GET /v1/companies?limit=1", "GET /v1/members?type=admin&limit=1", "GET /v1/members?type=user&limit=1"]);
+  await checks.feedback!();
+  expect(fake.requests.sort()).toEqual([
+    "GET /v1/activity?types=request.created&types=request.comment.created&limit=1",
+    "GET /v1/companies?limit=1",
+    "GET /v1/members?type=admin&limit=1",
+    "GET /v1/members?type=user&limit=1",
+    "GET /v1/requests?limit=1",
+  ]);
+});
+
+test("requests: statuses by Tuti's names, a private one its author's, merges both ways, Markdown and attachments as HTML; guests and anonymous people as guests", async () => {
+  const { items } = await readers().posts!(null);
+  expect(items.map((post) => [post.id, post.status.name, post.access, post.duplicateOf, post.hasDuplicates, post.author?.type, post.author?.guest])).toEqual([
+    ["req_dark", "planned", null, null, true, "customer", undefined],
+    ["req_crash", "in progress", { userIds: ["mem_tobias"] }, null, false, "lead", undefined],
+    ["req_guest", "under review", null, null, false, "guest", true],
+    ["req_dupe", "open", null, "req_dark", false, "lead", undefined],
+  ]);
+  expect(items[0]!.content).toMatch(/^<p>Night owls need <strong>it<\/strong>.<\/p>\s*<p><img src="http:\/\/127\.0\.0\.1:\d+\/files\/dark\.png"><\/p>$/);
+  expect((await readers().boards!()).map((board) => [board.name, board.off])).toEqual([
+    ["Features", false],
+    ["Bugs", true],
+  ]);
+});
+
+test("comments: a merged request's are read on the one it was merged into, replies with their parent, a pin moved by a merge not a pin", async () => {
+  const { items } = await readers().comments!(null);
+  expect(items.map((comment) => [comment.id, comment.postId, comment.parentId, comment.isPrivate, comment.pinned, comment.author?.type])).toEqual([
+    ["cmt_dupe", "req_dark", null, false, false, "lead"],
+    ["cmt_plan", "req_dark", null, false, true, "admin"],
+    ["cmt_note", "req_dark", null, true, false, "admin"],
+    ["cmt_reply", "req_dark", "cmt_plan", false, false, "customer"],
+    ["cmt_anon", "req_guest", null, false, false, "guest"],
+  ]);
+  expect(fake.requests.some((request) => request.startsWith("GET /v1/requests/req_dupe/comments"))).toBe(false);
+});
+
+test("a request's comments past one page come a page each over further pages, each page reading its requests once", async () => {
+  fake.pageSize = 2;
+  const pages: string[][] = [];
+  for (let cursor: string | null = null, first = true; first || cursor; first = false) {
+    const before = fake.requests.length;
+    const page = await readers().comments!(cursor);
+    expect(fake.requests.slice(before).filter((request) => request.startsWith("GET /v1/requests?"))).toHaveLength(1);
+    pages.push(page.items.map((comment) => comment.id));
+    cursor = page.next;
+  }
+  expect(pages).toEqual([["cmt_plan", "cmt_note", "cmt_reply"], ["cmt_dupe"], [], ["cmt_anon"]]);
+});
+
+test("a request's further comments are found again by its id when the list moved since", async () => {
+  fake.pageSize = 2;
+  const first = await readers().comments!(null);
+  // A request listed before it since: req_dark is now second.
+  fake.fixtures.requests.unshift({ ...fake.fixtures.requests[0]!, id: "req_new", merged_into: null });
+  const second = await readers().comments!(first.next);
+  expect(second.items.map((comment) => comment.id)).toEqual(["cmt_dupe"]);
+  expect(fake.requests.some((request) => request.startsWith("GET /v1/requests/req_new/comments"))).toBe(false);
+});
+
+test("a request deleted between two pages of comments moves nothing: the next request's comments still come", async () => {
+  // One request a page.
+  const pageOf = USERJOT_PAGE.commentRequests;
+  USERJOT_PAGE.commentRequests = 1;
+  const anon = fake.fixtures.comments.req_guest![0]!;
+  fake.fixtures.comments.req_crash = [{ ...anon, id: "cmt_crash", request_id: "req_crash", replies: [] }];
+  try {
+    const first = await readers().comments!(null);
+    expect(first.items.map((comment) => comment.id)).toEqual(["cmt_dupe", "cmt_plan", "cmt_note", "cmt_reply"]);
+    // The request read first is deleted: every later one moves back a place.
+    fake.fixtures.requests.splice(fake.fixtures.requests.findIndex((request) => request.id === "req_dark"), 1);
+    const ids: string[] = [];
+    for (let cursor = first.next; cursor; ) {
+      const page = await readers().comments!(cursor);
+      ids.push(...page.items.map((comment) => comment.id));
+      cursor = page.next;
+    }
+    expect(ids).toEqual(["cmt_crash", "cmt_anon"]);
+  } finally {
+    USERJOT_PAGE.commentRequests = pageOf;
+  }
+});
+
+test("a contact read by id: a user as a contact, a teammate, a guest or an id UserJot doesn't have as none", async () => {
+  const read = readers();
+  expect(await read.contact!("mem_mira")).toMatchObject({ id: "mem_mira", email: "e2e-userjot-mira@example.com", name: "Mira Fenwick" });
+  expect(await read.contact!("mem_admin")).toBeNull();
+  expect(await read.contact!("mem_guest")).toBeNull();
+  expect(await read.contact!("mem_gone")).toBeNull();
+});
+
+test("a private request without an author is seen by nobody it names: it stays out, never public", async () => {
+  fake.fixtures.requests[1]!.author = null;
+  const { items } = await readers().posts!(null);
+  expect(items[1]).toMatchObject({ id: "req_crash", access: { userIds: [""] } });
 });
 
 test("a changelog's video link alone in its paragraph becomes an embed; one in a code block stays as written", () => {

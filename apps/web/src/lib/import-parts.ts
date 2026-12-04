@@ -218,16 +218,18 @@ export const IMPORT_SOURCES = {
   },
   userjot: {
     name: "UserJot",
-    description: "Bring your team, users, their companies, changelog and help center across with an API token.",
-    parts: ["team", "contacts", "changelog", "docs", "avatars"],
-    // Its companies are records of their own, with their members; its entries have authors; its help center has languages
-    // and articles for the team.
+    description: "Bring your team, users, companies, feedback, changelog and help center across with an API token.",
+    parts: ["team", "contacts", "feedback", "changelog", "docs", "avatars"],
+    // Its companies are records of their own, with their members; it holds posts and comments for approval, and has
+    // guests; its entries have authors; its help center has languages and articles for the team.
     partDescriptions: {
       contacts: "Your users, with their traits, and their companies, as Users and Companies.",
-      changelog: "Your entries, published at their dates (drafts and scheduled ones as drafts), with their covers, images and videos, by their first author; tags like New, Improved and Fixed become Tuti's. Nothing is emailed.",
+      feedback:
+        "Your boards, posts, votes and comments, with their dates, tags and images; internal comments as notes, merged posts as duplicates. Private boards come turned off, and posts and comments waiting for approval come held for you to approve, as far back as UserJot's activity list reaches.",
+      changelog: "Your entries, published at their dates (drafts and scheduled ones as drafts), with their covers, images and videos, by their first author; tags like New, Improved and Fixed become Tuti's, and each is linked to the posts it shipped (a published one only to those already completed) when Feedback comes in with it or before. Nothing is emailed.",
       docs: "Collections and articles, with their images, the links between them and their translations in as many languages as your plan includes. Drafts stay drafts, and articles for your team stay for your team.",
     },
-    partBrings: { contacts: "Your users and their companies", changelog: "Your entries, with their covers and images", docs: "Collections and articles, with their images" },
+    partBrings: { contacts: "Your users and their companies", feedback: "Your boards, posts, votes and comments", changelog: "Your entries, with their covers and images", docs: "Collections and articles, with their images" },
     credential: {
       kind: "key",
       // UserJot's help article on its API says where tokens are made.
@@ -436,7 +438,8 @@ export function importSummary(run: ImportView) {
 export function importProgress(run: ImportView) {
   const picked = (Object.keys(IMPORT_PARTS) as ImportPart[]).filter((part) => run.parts.includes(part));
   // One that stopped at Feedback's avatars, from before they were a part of their own: Feedback's, before its last step.
-  const step = run.step === "avatars" && !picked.includes("avatars") ? "embeddings" : run.step;
+  // Feedback's read of which posts are approved (a source with an approvals list) is part of its posts.
+  const step = run.step === "avatars" && !picked.includes("avatars") ? "embeddings" : run.step === "approvals" ? "posts" : run.step;
   const at = step ? picked.findIndex((part) => step in IMPORT_PARTS[part].steps) : -1;
   return picked.map((part, i) => {
     const state =

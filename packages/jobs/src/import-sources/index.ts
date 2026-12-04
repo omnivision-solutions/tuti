@@ -38,6 +38,14 @@ export type ImportReaders = Partial<{
   /** Companies as records, each with a page of its members (a company with more comes again, `first` false), after the contacts. */
   companies: (cursor: string | null) => Promise<Page<ImportCompany>>;
   boards: () => Promise<FeaturebaseBoard[]>;
+  /**
+   * A source whose posts and comments don't say whether they're held for approval (UserJot's): a page of the list of
+   * those published (approved), by id, read from `since` (none: its oldest post's date) to now, or on from `cursor` (the
+   * same read's next page). `window`: the period read (`since` later than asked: the list doesn't reach back that far,
+   * so what's older is taken as published). Read by Feedback's first step, then on from where it ended before each
+   * page of posts or comments is judged (import-feedback.ts).
+   */
+  approvals: (cursor: string | null, since?: string) => Promise<{ ids: string[]; next: string | null; window: { since: string; until: string } }>;
   /** Oldest first. */
   posts: (cursor: string | null) => Promise<Page<FeaturebasePost>>;
   /** Null: the post is gone. */

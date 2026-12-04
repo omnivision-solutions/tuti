@@ -1,16 +1,22 @@
 import { prisma } from "@tuti/db";
-import { CHANGELOG_PAGE, importsSettled, portalAddress } from "@tuti/jobs";
+import { CHANGELOG_PAGE, FEEDBACK_PAGE, importsSettled, portalAddress } from "@tuti/jobs";
+import { randomUUID } from "node:crypto";
 import { billingFile, FAKE_USERJOT_KEY, type S3Fake, startS3Fake, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { importSummary } from "@/lib/import-parts";
 import { setCompanyMembers, upsertCompany } from "@/server/operations/companies";
+import { getFeedbackList } from "@/server/operations/feedback-list";
+import { mergePost, updatePost } from "@/server/operations/manage";
+import { setVote } from "@/server/operations/more";
+import { listPosts } from "@/server/operations/read";
 import { getImport, startImport } from "@/server/operations/imports";
 import { deleteUser, syncUsersOperation } from "@/server/operations/users";
 import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
-/** Imports from UserJot (docs/plan.md, Import from UserJot, U1, U3 and U4), against the UserJot and S3 fakes. */
+/** Imports from UserJot (docs/plan.md, Import from UserJot, U1–U4), against the UserJot and S3 fakes. */
 
 let fake: UserjotFake;
 let s3: S3Fake;
@@ -21,9 +27,11 @@ beforeAll(async () => {
   [fake, s3] = await Promise.all([startUserjotFake(), startS3Fake()]);
 });
 afterAll(() => Promise.all([fake.close(), s3.close()]));
-const limits = { ...CHANGELOG_PAGE };
+const limits = { changelog: { ...CHANGELOG_PAGE }, feedback: { ...FEEDBACK_PAGE } };
 afterEach(() => {
-  Object.assign(CHANGELOG_PAGE, limits);
+  Object.assign(CHANGELOG_PAGE, limits.changelog);
+  Object.assign(FEEDBACK_PAGE, limits.feedback);
+  vi.useRealTimers();
   fake.onRequest = undefined;
 });
 beforeEach(async () => {
@@ -61,7 +69,7 @@ const companiesOf = () =>
 
 test("a token UserJot refuses is refused, nothing started", async () => {
   expect(await refusal(start(["contacts"], "uj_live_wrong"))).toMatchObject({ status: 400, code: "bad_key" });
-  expect(await refusal(start(["contacts", "feedback"]))).toMatchObject({ status: 400, code: "invalid_input", message: "UserJot has no Feedback to bring" });
+  expect(await refusal(start(["contacts", "inbox"]))).toMatchObject({ status: 400, code: "invalid_input", message: "UserJot has no Inbox to bring" });
   expect(await prisma.dataImport.count({ where: { projectId: project.id } })).toBe(0);
 });
 
@@ -243,6 +251,337 @@ test("changelog: an entry deleted in UserJot after its page was brought skips no
   const done = await importParts(["changelog"]);
   expect(done.counts.changelogEntries).toEqual({ imported: 3, leftOut: {} });
   expect((await entriesOf()).map((entry) => entry.title)).toEqual(["Login fix", "Dark mode is here", "Faster sync"]);
+});
+
+// Feedback (U2)
+
+const postsOf = () =>
+  prisma.post.findMany({
+    where: { projectId: project.id },
+    orderBy: { number: "asc" },
+    select: {
+      number: true,
+      title: true,
+      body: true,
+      status: true,
+      visibility: true,
+      voteCount: true,
+      commentCount: true,
+      heldAt: true,
+      board: { select: { name: true, off: true } },
+      author: { select: { name: true } },
+      duplicateOf: { select: { title: true } },
+      pinnedComment: { select: { body: true } },
+      taggings: { select: { tag: { select: { name: true } } } },
+      votes: { orderBy: { createdAt: "asc" }, select: { createdAt: true, user: { select: { name: true } } } },
+    },
+  });
+const commentsOf = () =>
+  prisma.comment.findMany({
+    where: { projectId: project.id },
+    orderBy: { createdAt: "asc" },
+    select: { body: true, heldAt: true, post: { select: { title: true } }, author: { select: { name: true } }, parent: { select: { body: true } } },
+  });
+const held = async () => (await postsOf()).filter((post) => post.heldAt).map((post) => post.title);
+const heldComments = async () => (await commentsOf()).filter((comment) => comment.heldAt).map((comment) => comment.body);
+/** What someone outside the team sees on the portal. */
+async function onPortal() {
+  const outsider = await signUp(`e2e-${randomUUID()}@example.com`);
+  return (await call(listPosts, { actor: { kind: "user", userId: outsider.id }, projectId: project.id }, { sort: "new" })).posts.map((post) => post.title).sort();
+}
+const awaitingApproval = async () => (await call(getFeedbackList, asOwner(), { held: true })).posts.map((post) => post.title).sort();
+/** The clock, frozen, moved on by `ms`. */
+function later(ms: number) {
+  vi.setSystemTime(Date.now() + ms);
+  return new Date(Date.now() - 1000).toISOString();
+}
+
+test("feedback: boards (a private one turned off), posts oldest first with their statuses, tags and images, votes, comments with their replies and pin, notes, a merged one as its duplicate, guests' as guests'; importing twice adds nothing", async () => {
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null });
+  expect(importSummary(done)).toBe("3 contacts, 2 companies, 2 boards, 4 posts, 6 votes, 4 comments, 1 note, 1 image brought across.");
+  expect(done.counts).toMatchObject({ boards: { imported: 2 }, posts: { imported: 4, leftOut: {} }, votes: { imported: 6, leftOut: {} }, comments: { imported: 4, leftOut: {} }, notes: { imported: 1 }, images: { imported: 1 } });
+  const posts = await postsOf();
+  expect(posts.map((post) => ({ ...post, votes: undefined, body: undefined }))).toEqual([
+    {
+      number: 1,
+      title: "Dark mode",
+      status: "PLANNED",
+      visibility: "PUBLIC",
+      // Its own, Night theme's moved by the merge (counted once), and a guest's.
+      voteCount: 4,
+      commentCount: 3,
+      heldAt: null,
+      board: { name: "Features", off: false },
+      author: { name: "Mira Fenwick" },
+      duplicateOf: null,
+      // Its pinned comment; the one pinned on Night theme before the merge isn't.
+      pinnedComment: { body: "Planned for June." },
+      taggings: [{ tag: { name: "Mobile" } }],
+    },
+    {
+      number: 2,
+      title: "Crash on login",
+      status: "IN_PROGRESS",
+      visibility: "PRIVATE",
+      voteCount: 1,
+      commentCount: 0,
+      heldAt: null,
+      board: { name: "Bugs", off: true },
+      author: { name: "Tobias Quill" },
+      duplicateOf: null,
+      pinnedComment: null,
+      taggings: [],
+    },
+    {
+      number: 3,
+      title: "Guest idea",
+      status: "UNDER_REVIEW",
+      visibility: "PUBLIC",
+      voteCount: 1,
+      commentCount: 1,
+      heldAt: null,
+      board: { name: "Features", off: false },
+      author: { name: "Gale" },
+      duplicateOf: null,
+      pinnedComment: null,
+      taggings: [],
+    },
+    // Merged: its votes and comments are Dark mode's, as Tuti's merge leaves them.
+    { number: 4, title: "Night theme", status: "OPEN", visibility: "PUBLIC", voteCount: 0, commentCount: 0, heldAt: null, board: { name: "Features", off: false }, author: { name: "Juno" }, duplicateOf: { title: "Dark mode" }, pinnedComment: null, taggings: [] },
+  ]);
+  expect(posts[0]!.body).toBe("Night owls need it.");
+  // Dated when they were cast.
+  expect(posts[0]!.votes.map((vote) => [vote.user.name, vote.createdAt.toISOString()])).toEqual([
+    ["Mira Fenwick", "2025-02-01T10:00:00.000Z"],
+    ["Juno", "2025-02-04T10:00:00.000Z"],
+    ["Tobias Quill", "2025-02-05T10:00:00.000Z"],
+    ["Gale", "2025-02-08T10:00:00.000Z"],
+  ]);
+  const comments = await commentsOf();
+  expect(comments).toEqual([
+    { body: "Same here.", heldAt: null, post: { title: "Dark mode" }, author: { name: "Juno" }, parent: null },
+    { body: "Planned for June.", heldAt: null, post: { title: "Dark mode" }, author: { name: "Arlo Admin" }, parent: null },
+    { body: "Thanks!", heldAt: null, post: { title: "Dark mode" }, author: { name: "Mira Fenwick" }, parent: { body: "Planned for June." } },
+    // Someone who left no name: a guest's.
+    { body: "Me too.", heldAt: null, post: { title: "Guest idea" }, author: { name: "Guest" }, parent: null },
+  ]);
+  expect(await prisma.postNote.findMany({ where: { post: { projectId: project.id } }, select: { body: true, author: { select: { name: true } } } })).toEqual([{ body: "Big customer asked too.", author: { name: "Olive Owner" } }]);
+  // Guests and anonymous people as Tuti's guests, their typed address never their account's.
+  const guests = await prisma.user.findMany({ where: { guestProjectId: project.id }, orderBy: { guestKey: "asc" }, select: { name: true, guestKey: true, guestEmail: true, email: true } });
+  expect(guests).toEqual([
+    { name: "Guest", guestKey: "import:userjot:mem_anon", guestEmail: null, email: expect.stringMatching(/^guest-.*@users\.tuti\.invalid$/) },
+    { name: "Gale", guestKey: "import:userjot:mem_guest", guestEmail: "e2e-userjot-guest@example.com", email: expect.stringMatching(/^guest-.*@users\.tuti\.invalid$/) },
+  ]);
+  // The private board's posts aren't on the portal.
+  expect(await onPortal()).toEqual(["Dark mode", "Guest idea"]);
+
+  const again = await importParts(["contacts", "feedback"]);
+  expect(again).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 0 }, comments: { imported: 0 }, votes: { imported: 0 } } });
+  expect(await postsOf()).toEqual(posts);
+  expect(await commentsOf()).toEqual(comments);
+  expect(await prisma.user.count({ where: { guestProjectId: project.id } })).toBe(2);
+});
+
+test("nothing is emailed to a guest's typed address when their post is completed", async () => {
+  await importParts(["contacts", "feedback"]);
+  const voter = await signUp(`e2e-${randomUUID()}@example.com`);
+  await call(setVote, { actor: { kind: "user", userId: voter.id }, projectId: project.id }, { number: 3, voted: true });
+  await call(updatePost, asOwner(), { number: 3, status: "completed" });
+  expect(mailbox.emails.filter((email) => email.to.includes(voter.email))).not.toEqual([]);
+  expect(mailbox.emails.filter((email) => email.to.includes("e2e-userjot-guest@example.com"))).toEqual([]);
+});
+
+test("held for approval: a request or comment missing from the activity list comes held, off the portal and awaiting approval; the team's and a request another was merged into never are", async () => {
+  // The oldest one (Dark mode, which Night theme was merged into), a team member's comment and a reply missing too.
+  fake.fixtures.held = ["req_dark", "req_guest", "req_dupe", "cmt_reply", "cmt_plan"];
+  fake.fixtures.requests.push({ ...fake.fixtures.requests[2]!, id: "req_team", title: "The team's own", author: fake.fixtures.members[1], created_at: "2025-02-10T10:00:00.000Z" });
+  fake.fixtures.held.push("req_team");
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null });
+  expect(await held()).toEqual(["Guest idea"]);
+  expect(await heldComments()).toEqual(["Thanks!"]);
+  expect(await onPortal()).toEqual(["Dark mode", "The team's own"]);
+  expect(await awaitingApproval()).toEqual(["Guest idea"]);
+  // Nothing counts a held comment.
+  expect((await postsOf())[0]).toMatchObject({ title: "Dark mode", commentCount: 2 });
+});
+
+test("a pinned comment waiting for approval comes held, and isn't pinned", async () => {
+  const mira = fake.fixtures.members.find((member) => member.id === "mem_mira")!;
+  fake.fixtures.comments.req_guest!.push({ ...fake.fixtures.comments.req_guest![0]!, id: "cmt_pin", body: "Pinned but waiting.", author: mira, pinned: true, created_at: "2025-02-09T11:00:00.000Z" });
+  fake.fixtures.held = ["cmt_pin"];
+  await importParts(["contacts", "feedback"]);
+  expect(await heldComments()).toEqual(["Pinned but waiting."]);
+  expect((await postsOf()).find((post) => post.title === "Guest idea")).toMatchObject({ pinnedComment: null, commentCount: 1 });
+});
+
+test("a request merged into a newer one comes as its duplicate once the original comes, a page later, its vote counted once there", async () => {
+  FEEDBACK_PAGE.posts = 1;
+  const dupe = fake.fixtures.requests.find((request) => request.id === "req_dupe")!;
+  fake.fixtures.requests = [{ ...dupe, created_at: "2025-01-15T10:00:00.000Z" }, ...fake.fixtures.requests.filter((request) => request !== dupe)];
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { votes: { imported: 6, leftOut: {} } } });
+  const posts = await postsOf();
+  expect(posts.find((post) => post.title === "Night theme")).toMatchObject({ duplicateOf: { title: "Dark mode" }, voteCount: 0, votes: [] });
+  expect(posts.find((post) => post.title === "Dark mode")!.votes.map((vote) => vote.user.name)).toEqual(["Mira Fenwick", "Juno", "Tobias Quill", "Gale"]);
+});
+
+/**
+ * A merged request whose original comes in a later import: linked then, unless the import didn't make it (`before`: it
+ * came unmerged), its original is held, or someone here voted or commented on it meanwhile (`meanwhile`).
+ */
+async function linkedLater({ before = false, heldOriginal = false, originalFirst = heldOriginal, meanwhile }: { before?: boolean; heldOriginal?: boolean; originalFirst?: boolean; meanwhile?: () => Promise<unknown> }) {
+  const dupe = fake.fixtures.requests.find((request) => request.id === "req_dupe")!;
+  const dark = fake.fixtures.requests.find((request) => request.id === "req_dark")!;
+  const merged = dupe.merged_into;
+  // Its comment and Tobias's vote were made on it before the merge: none here, so only what the case sets stops the link.
+  delete fake.fixtures.comments.req_dupe;
+  fake.fixtures.votes.req_dupe = fake.fixtures.votes.req_dupe!.filter((vote) => vote.id !== "vote_5");
+  fake.fixtures.requests = fake.fixtures.requests.filter((request) => (originalFirst ? request !== dupe : before || request !== dark));
+  if (before) {
+    dupe.merged_into = null;
+  }
+  if (heldOriginal) {
+    Object.assign(dark, { merged_request_count: 0 });
+    fake.fixtures.held = ["req_dark"];
+  }
+  await importParts(["contacts", "feedback"]);
+  await meanwhile?.();
+  Object.assign(dupe, { merged_into: merged });
+  fake.fixtures.requests = [...fake.fixtures.requests.filter((request) => request !== dupe && request !== dark), dark, dupe];
+  await importParts(["contacts", "feedback"]);
+  return (await postsOf()).find((post) => post.title === "Night theme")!.duplicateOf;
+}
+const nightTheme = async () => (await prisma.post.findFirstOrThrow({ where: { projectId: project.id, title: "Night theme" }, select: { id: true, number: true } }));
+
+test("a merged request whose original comes in a later import is linked then", async () => {
+  expect(await linkedLater({})).toEqual({ title: "Dark mode" });
+});
+
+test("a request brought before, merged in UserJot since, stays as the team has it", async () => {
+  expect(await linkedLater({ before: true })).toBeNull();
+});
+
+test("a request merged into one held here isn't linked: the team approves it first", async () => {
+  expect(await linkedLater({ heldOriginal: true })).toBeNull();
+});
+
+test("a request merged into one the team merged into another here isn't linked", async () => {
+  const meanwhile = () => call(mergePost, asOwner(), { number: 1, into: 3 });
+  expect(await linkedLater({ originalFirst: true, meanwhile })).toBeNull();
+});
+
+test("a merged request someone voted on here meanwhile isn't linked: their vote isn't lost", async () => {
+  const meanwhile = async () => {
+    const reader = await signUp(`e2e-${randomUUID()}@example.com`);
+    await call(setVote, { actor: { kind: "user", userId: reader.id }, projectId: project.id }, { number: (await nightTheme()).number, voted: true });
+  };
+  expect(await linkedLater({ meanwhile })).toBeNull();
+});
+
+test("a merged request with a comment or note here meanwhile isn't linked", async () => {
+  const comment = async () => prisma.comment.create({ data: { projectId: project.id, postId: (await nightTheme()).id, authorId: owner.id, body: "Ours" } });
+  expect(await linkedLater({ meanwhile: comment })).toBeNull();
+  project = await createProject(owner);
+  Object.assign(fake, { fixtures: userjotFixtures() });
+  const note = async () => prisma.postNote.create({ data: { postId: (await nightTheme()).id, authorId: owner.id, body: "Ours" } });
+  expect(await linkedLater({ meanwhile: note })).toBeNull();
+});
+
+test("held for approval: every request when the activity list is empty and reaches back; an old one published when it starts later", async () => {
+  fake.fixtures.held = fake.fixtures.requests.map((request) => String(request.id));
+  fake.fixtures.activityFrom = "2025-02-02T12:00:00.000Z";
+  await importParts(["contacts", "feedback"]);
+  // Older than the list reaches: taken as approved. Merged ones aren't held either.
+  expect(await held()).toEqual(["Guest idea"]);
+
+  project = await createProject(owner);
+  fake.fixtures.activityFrom = null;
+  fake.fixtures.requests = fake.fixtures.requests.map((request) => ({ ...request, merged_into: null, merged_request_count: 0 }));
+  await importParts(["contacts", "feedback"]);
+  expect(await held()).toEqual(["Dark mode", "Crash on login", "Guest idea", "Night theme"]);
+});
+
+test("held for approval: an activity list longer than one page's read still finishes, with the right ones held", async () => {
+  fake.fixtures.held = ["req_guest"];
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T00:00:00.000Z") });
+  // Each read of the first list takes a page's whole time (3 minutes and more).
+  fake.onRequest = (request) => {
+    if (request.startsWith("GET /v1/activity") && (request.includes("cursor=") || request.includes("since=2025-02-01"))) {
+      later(4 * 60_000);
+    }
+  };
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null });
+  expect(fake.requests.filter((request) => request.startsWith("GET /v1/activity") && request.includes("cursor=")).length).toBeGreaterThan(2);
+  expect(await held()).toEqual(["Guest idea"]);
+});
+
+test("held for approval: a request and a comment made after the list was read, and a request approved during the import, come published", async () => {
+  fake.fixtures.held = ["req_guest"];
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T00:00:00.000Z") });
+  let posts = false;
+  let comments = false;
+  fake.onRequest = (request) => {
+    // Made, and approved, between the list's last read and their page's fetch.
+    if (!posts && request.startsWith("GET /v1/requests?sort=oldest&include_merged=true&limit=100")) {
+      posts = true;
+      const now = later(60_000);
+      fake.fixtures.requests.push({ ...fake.fixtures.requests[0]!, id: "req_new", title: "Made meanwhile", merged_request_count: 0, created_at: now, tags: [], attachments: [] });
+      // Held when the list was read, approved since.
+      fake.fixtures.held = [];
+      fake.fixtures.approvedAt.req_guest = now;
+    }
+    if (!comments && request.startsWith("GET /v1/requests/req_dark/comments")) {
+      comments = true;
+      const now = later(60_000);
+      fake.fixtures.comments.req_dark!.push({ ...fake.fixtures.comments.req_dark![0]!, id: "cmt_new", body: "Said meanwhile", pinned: false, replies: [], created_at: now });
+    }
+  };
+  const done = await importParts(["contacts", "feedback"]);
+  expect(done).toMatchObject({ state: "done", error: null });
+  expect((await postsOf()).map((post) => post.title)).toContain("Made meanwhile");
+  expect((await commentsOf()).map((comment) => comment.body)).toContain("Said meanwhile");
+  expect(await held()).toEqual([]);
+  expect(await heldComments()).toEqual([]);
+});
+
+test("held for approval: a read of the list cut short brings nothing on that page, till it's read to the end", async () => {
+  fake.fixtures.held = ["req_guest"];
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T00:00:00.000Z") });
+  let fetched = false;
+  fake.onRequest = (request) => {
+    if (!fetched && request.startsWith("GET /v1/requests?sort=oldest&include_merged=true&limit=100")) {
+      fetched = true;
+      // Three approved since the last read: two pages of the list, the second refused (UserJot's rate limit).
+      const now = later(60_000);
+      Object.assign(fake.fixtures.approvedAt, { req_dark: now, req_crash: now, req_dupe: now });
+    }
+    if (fetched && request.startsWith("GET /v1/activity") && request.includes("cursor=")) {
+      fake.failNext(429, 1, { "retry-after": "120" });
+    }
+  };
+  const waiting = await importParts(["contacts", "feedback"]);
+  expect(waiting).toMatchObject({ state: "running", step: "posts" });
+  expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
+
+  fake.onRequest = undefined;
+  await prisma.dataImport.updateMany({ where: { projectId: project.id }, data: { resumeAt: new Date(Date.now() - 1000) } });
+  await call(getImport, asOwner(), {});
+  await importsSettled();
+  expect((await call(getImport, asOwner(), {})).import).toMatchObject({ state: "done" });
+  expect(await held()).toEqual(["Guest idea"]);
+});
+
+test("Feedback's check reads the activity list: a token that can't is refused before anything comes", async () => {
+  fake.onRequest = (request) => {
+    if (request.startsWith("GET /v1/activity?types=request.created&types=request.comment.created&limit=1")) {
+      fake.failNext(403);
+    }
+  };
+  expect(await refusal(start(["contacts", "feedback"]))).toMatchObject({ status: 400, code: "cant_read" });
+  expect(await prisma.dataImport.count({ where: { projectId: project.id } })).toBe(0);
 });
 
 const helpArticles = () =>
