@@ -183,6 +183,17 @@ test("with guests on, a post's page votes and comments as a guest, asking a name
   const asQuinn = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${quinn}` })));
   await asQuinn.votes.set({ project: project.slug, number: post.number, voted: true, guest: {} });
   expect(await page(quinn)).not.toContain("Name (optional)");
+  // Neither given, only a comment, or only a post: known by what they did too.
+  const pat = randomUUID();
+  const asPat = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${pat}` })));
+  await asPat.comments.create({ project: project.slug, number: post.number, body: "Same here" });
+  expect(await page(pat)).not.toContain("Name (optional)");
+  const kim = randomUUID();
+  const asKim = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${kim}` })));
+  // Posting votes for it too: taken back, so only the post is left.
+  const offline = await asKim.posts.create({ project: project.slug, board: "feature-requests", title: "Offline mode", guest: {} });
+  await asKim.votes.set({ project: project.slug, number: offline.number, voted: false });
+  expect(await page(kim)).not.toContain("Name (optional)");
   const others = await page(someoneElse);
   expect(others).not.toContain("Me too, please");
   expect(others).not.toContain("Waiting for approval");
