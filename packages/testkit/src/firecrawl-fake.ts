@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 /** A page a crawl returns: its address, title and main content as Markdown. */
-export type FakeFirecrawlPage = { url: string; title: string; markdown: string };
+export type FakeFirecrawlPage = { url: string; title: string; markdown: string; statusCode?: number };
 
 export type FirecrawlFake = {
   /** For FIRECRAWL_URL and FIRECRAWL_API_KEY. */
@@ -16,6 +16,8 @@ export type FirecrawlFake = {
   failStart: number | null;
   /** Crawls end `failed` instead of `completed`. */
   failCrawls: boolean;
+  /** A completed crawl's `next` (more of its data there); null by default. */
+  next: string | null;
   /** Every crawl started: its request body. */
   starts: Record<string, unknown>[];
   /** Every request, `METHOD path`, in order. */
@@ -37,6 +39,7 @@ export async function startFirecrawlFake(): Promise<FirecrawlFake> {
     scrapingFor: 0,
     failStart: null,
     failCrawls: false,
+    next: null,
     starts: [],
     requests: [],
     close: () => new Promise((resolve) => server.close(() => resolve())),
@@ -68,9 +71,9 @@ export async function startFirecrawlFake(): Promise<FirecrawlFake> {
     const status = crawl.reads++ < fake.scrapingFor ? "scraping" : fake.failCrawls ? "failed" : "completed";
     const data =
       status === "completed"
-        ? crawl.pages.map((page) => ({ markdown: page.markdown, metadata: { title: page.title, url: page.url, sourceURL: page.url, statusCode: 200 } }))
+        ? crawl.pages.map((page) => ({ markdown: page.markdown, metadata: { title: page.title, url: page.url, sourceURL: page.url, statusCode: page.statusCode ?? 200 } }))
         : [];
-    return json(200, { status, total: crawl.pages.length, completed: data.length, creditsUsed: data.length, data, next: null });
+    return json(200, { status, total: crawl.pages.length, completed: data.length, creditsUsed: data.length, data, next: status === "completed" ? fake.next : null });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   fake.env.FIRECRAWL_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

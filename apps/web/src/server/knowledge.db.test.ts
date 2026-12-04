@@ -1,6 +1,6 @@
 import { fileKey } from "@tuti/content";
 import { type Prisma, prisma } from "@tuti/db";
-import { crawlPace, creditBalance, firecrawlRead, grantCredits, handlers, knowledgeRead, knowledgeReadsSettled } from "@tuti/jobs";
+import { claimKnowledgeRead, crawlPace, creditBalance, firecrawlRead, grantCredits, handlers, knowledgeRead, knowledgeReadsSettled } from "@tuti/jobs";
 import { creditsOn, FAKE_OPENAI_KEY, type FirecrawlFake, type HelpCenterFake, type OpenAIFake, type S3Fake, startFirecrawlFake, startHelpCenterFake, startOpenAIFake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -15,6 +15,10 @@ vi.mock("node:dns/promises", async (original) => {
   return {
     ...dns,
     lookup: (async (host: string, options: object) => {
+      // A public site's name: Firecrawl reads it, without anything here asking it.
+      if (host === "public.test") {
+        return [{ address: "93.184.216.34", family: 4 }];
+      }
       if (host === "help.invalid") {
         throw Object.assign(new Error(`ENOTFOUND ${host}`), { code: "ENOTFOUND" });
       }
@@ -55,8 +59,8 @@ afterEach(() => {
   site.sitemap = true;
   site.retryAfter = null;
   site.redirectStartTo = null;
-  Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, starts: [], requests: [] });
-  firecrawlRead.waitMs = 5 * 60_000;
+  Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, next: null, starts: [], requests: [] });
+  Object.assign(firecrawlRead, { waitMs: 5 * 60_000, giveUpMs: 60 * 60_000 });
 });
 beforeEach(async () => {
   vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "true");
@@ -168,6 +172,51 @@ test("Firecrawl failing (a 5xx, out of credits, a failed crawl) reads the site w
     expect(await sourceOf(id)).toMatchObject({ state: "READY", error: null, pages: 6 });
     expect(site.requests).toContain("/docs/billing/refunds");
   }
+});
+
+test("a crawl still going an hour after the read began is left, and Tuti's crawler reads the site", async () => {
+  withFirecrawl();
+  Object.assign(firecrawlRead, { waitMs: 0, giveUpMs: 0 });
+  firecrawl.scrapingFor = 5;
+  const id = await addWebsite();
+
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
+  expect(firecrawl.requests.filter((r) => r.startsWith("GET"))).toHaveLength(1);
+});
+
+test("a crawl with no page Tuti can use (empty, gone) is read with Tuti's crawler; a next page elsewhere never gets the key", async () => {
+  withFirecrawl();
+  firecrawl.pages = [
+    { url: site.url, title: "Docs", markdown: "  " },
+    { url: `${site.origin}/docs/gone`, title: "Gone", markdown: "Not found", statusCode: 404 },
+  ];
+  const id = await addWebsite();
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
+
+  withFirecrawl();
+  firecrawl.next = `${site.origin}/v2/crawl/elsewhere`;
+  site.requests = [];
+  await readAgain(id);
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
+  expect(site.requests).not.toContain("/v2/crawl/elsewhere");
+});
+
+test("only public addresses: a start address that isn't public never goes to Firecrawl, and a page it returns that isn't is left out", async () => {
+  withFirecrawl();
+  vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "");
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "private", url: site.url, state: "READY" } });
+  await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log);
+  expect(firecrawl.requests).toEqual([]);
+  expect(await sourceOf(source.id)).toMatchObject({ state: "FAILED" });
+
+  firecrawl.pages = [
+    { url: "https://public.test/docs", title: "Docs", markdown: "Welcome to the docs." },
+    { url: "http://10.0.0.8/docs/internal", title: "Internal", markdown: "Internal notes." },
+  ];
+  const { source: added } = await call(addKnowledgeWebsite, asOwner(), { url: "https://public.test/docs" });
+  await knowledgeReadsSettled();
+  expect(await sourceOf(added.id)).toMatchObject({ state: "READY", pages: 1 });
+  expect((await chunksOf(added.id)).map((c) => c.page)).toEqual(["https://public.test/docs"]);
 });
 
 test("with credits on, each page Firecrawl returns is charged credits.perWebsitePage; Tuti's crawler's pages are free", async () => {

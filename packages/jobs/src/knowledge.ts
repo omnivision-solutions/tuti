@@ -216,6 +216,16 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
   }
   const pages: Page[] = [];
   const seen = new Set<string>();
+  // Each page's address checked as the start's was (Firecrawl may follow a redirect anywhere, a self-hosted one inside
+  // its own network): one that isn't public is left out. By host, once.
+  const hosts = new Map<string, Promise<boolean>>();
+  const isPublic = (url: string) => {
+    const key = new URL(url).origin;
+    if (!hosts.has(key)) {
+      hosts.set(key, checkWebhookUrl(url).then(() => true, () => false));
+    }
+    return hosts.get(key)!;
+  };
   let returned = 0;
   for (;;) {
     returned += crawl.data?.length ?? 0;
@@ -225,7 +235,7 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
         continue;
       }
       const id = pageId(at);
-      if (!id.startsWith("http") || seen.has(id)) {
+      if (seen.has(id) || !(await isPublic(id))) {
         continue;
       }
       seen.add(id);
@@ -273,6 +283,8 @@ async function firecrawlLimit(projectId: string): Promise<number> {
   if (!creditsEnabled() || perPage <= 0) {
     return knowledgeRead.maxPages;
   }
+  // ponytail: the balance as the read starts, nothing set aside: a project's reads running at once (3 at most on the
+  // server) may each spend it, ending it up to their pages below 0 (as AI already running does); reserve if that matters.
   const { balance } = await creditBalance(projectId);
   return Math.max(0, Math.min(knowledgeRead.maxPages, Math.floor(balance / perPage)));
 }
