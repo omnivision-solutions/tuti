@@ -131,8 +131,10 @@ describe("Send to Tuti", () => {
     slack.users.set("U-TEAMMATE", { email: owner.email });
     slack.users.set("U-CASEY", { email: "e2e-casey@example.com" });
     slack.users.set("U-LEE", { email: "e2e-lee@example.com", name: "Lee" });
-    // From a shared channel's other organisation, with the customer's address: not taken for them.
+    // From a shared channel's other organisation, or a guest, with the customer's address: not taken for them.
     slack.users.set("U-OUTSIDE", { email: "e2e-casey@example.com", name: "Otto", external: true });
+    slack.users.set("U-GUEST", { email: "e2e-casey@example.com", name: "Gus", guest: true });
+    slack.users.set("U-BOT", { name: "Deploy bot", bot: true });
     const authorOf = async (n: number, user?: string) => {
       await send(shortcut("U-OLIVE", { team }, { ts: `1733300000.00020${n}`, user, text: `Message ${n}` }));
       await send(submission(lastForm().private_metadata, { title: `Message ${n}`, board: "feature-requests" }));
@@ -145,16 +147,17 @@ describe("Send to Tuti", () => {
     expect(await prisma.ssoIdentity.findFirst({ where: { userId: notLead } })).toMatchObject({ externalId: "slack:U-LEE" });
     expect(await authorOf(4, "U-OUTSIDE")).not.toBe(customer);
     expect(await authorOf(5)).toBe(owner.id);
+    expect(await authorOf(7, "U-GUEST")).not.toBe(customer);
+    expect(await authorOf(8, "U-BOT")).toBe(owner.id);
     // Someone Slack says nothing about: a person of their own, by their Slack id.
     expect(await prisma.ssoIdentity.findFirst({ where: { userId: await authorOf(6, "U-UNKNOWN") } })).toMatchObject({ externalId: "slack:U-UNKNOWN", email: null });
   });
 
   test("a reply is linked to its thread, and the form shows the message as people read it", async () => {
-    slack.users.set("UDANA", { name: "Dana" });
-    const reply = { ts: "1733300000.000300", thread_ts: "1733300000.000100", user: "U-OLIVE", text: "Q&amp;A page &lt; 2s, see <https://example.com/qa|the page> cc <@UDANA> <#C1|general>" };
+    const reply = { ts: "1733300000.000300", thread_ts: "1733300000.000100", user: "U-OLIVE", text: "Q&amp;A page &lt; 2s, see <https://example.com/qa|the page> cc <@UDANA|dana> <@USAM> <#C1|general>" };
     await send(shortcut("U-OLIVE", { team }, reply));
     const form = lastForm();
-    expect(form.blocks.find((b) => b.block_id === "details")!.element.initial_value).toBe("Q&A page < 2s, see the page cc @Dana #general");
+    expect(form.blocks.find((b) => b.block_id === "details")!.element.initial_value).toBe("Q&A page < 2s, see the page cc @dana @someone #general");
     await send(submission(form.private_metadata, { title: "Faster Q&A", board: "feature-requests" }));
     expect(await prisma.slackThread.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ messageTs: reply.ts, threadTs: reply.thread_ts });
   });
@@ -200,6 +203,13 @@ describe("Send to Tuti", () => {
     });
     await send(shortcut("U-UMA"));
     expect(viewsOpened()).toHaveLength(1);
+  });
+
+  test("a response URL that isn't Slack's gets nothing", async () => {
+    // The fake itself under another name: another origin, so nothing is posted to it.
+    const elsewhere = slack.responseUrl.replace("127.0.0.1", "localhost");
+    expect((await send({ ...shortcut("U-STRANGER"), response_url: elsewhere })).status).toBe(200);
+    expect(slack.responses).toEqual([]);
   });
 
   test("a request with a bad signature or an old time is refused", async () => {

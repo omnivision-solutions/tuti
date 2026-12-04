@@ -12,8 +12,8 @@ export type FakeSlackInstall = {
   user: { id: string; admin?: boolean; owner?: boolean; orgAdmin?: boolean; orgOwner?: boolean };
 };
 
-/** Someone in a workspace, as users.info gives them (`email`: their profile's; `guest`: a single- or multi-channel guest; `external`: from a shared channel's other organisation). */
-export type FakeSlackUser = { email?: string; name?: string; guest?: boolean; external?: boolean };
+/** Someone in a workspace, as users.info gives them (`email`: their profile's; `guest`: a single- or multi-channel guest; `external`: from a shared channel's other organisation; `bot`: an app's bot user). */
+export type FakeSlackUser = { email?: string; name?: string; guest?: boolean; external?: boolean; bot?: boolean };
 
 export type SlackFake = {
   /** For SLACK_URL (Slack's authorize page and Web API both live under it), and the app's client and signing secret. */
@@ -163,6 +163,7 @@ export async function startSlackFake(): Promise<SlackFake> {
               team_id: known.external ? "T-ELSEWHERE" : (install.team?.id ?? install.enterprise?.id),
               real_name: known.name ?? "",
               is_restricted: Boolean(known.guest),
+              is_bot: Boolean(known.bot),
               profile: { real_name: known.name ?? "", ...(known.email && { email: known.email }) },
             },
           });

@@ -123,8 +123,8 @@ async function teammate(slack: SlackConfig, install: Install, slackUserId: strin
 
 /**
  * Who the message's author is here: the team member, or the project's user, with their Slack email; else a person of the
- * project's for their Slack account (as imports make), with their name and email. A message without one (a bot's) is
- * the teammate's.
+ * project's for their Slack account (as imports make), with their name and email. A message without one, or a bot's, is
+ * the teammate's. A guest's, a deactivated account's or an outsider's address matches nobody: their own Slack person.
  */
 async function authorOf(slack: SlackConfig, install: Install, slackUserId: string | null, teammateId: string) {
   if (!slackUserId) {
@@ -135,7 +135,11 @@ async function authorOf(slack: SlackConfig, install: Install, slackUserId: strin
   if (!user) {
     return upsertProjectUser(install.projectId, `slack:${slackUserId}`, {});
   }
-  const email = (!outsider(install, user) && user.profile?.email?.trim().toLowerCase()) || null;
+  if (user.is_bot) {
+    return teammateId;
+  }
+  const trusted = !(user.deleted || user.is_restricted || user.is_ultra_restricted || outsider(install, user));
+  const email = (trusted && user.profile?.email?.trim().toLowerCase()) || null;
   if (email) {
     const member = await memberByEmail(install.projectId, email);
     if (member) {
@@ -154,12 +158,21 @@ async function authorOf(slack: SlackConfig, install: Install, slackUserId: strin
   return upsertProjectUser(install.projectId, `slack:${slackUserId}`, { name, ...(email && { email }) });
 }
 
+/** Where Slack's response URLs live (or, in tests, the fake's): anywhere else gets nothing from us. */
+function slackResponseUrl(slack: SlackConfig, url: string | undefined) {
+  const parsed = URL.canParse(url ?? "") ? new URL(url!) : null;
+  const ours = parsed && ((parsed.protocol === "https:" && parsed.host === "hooks.slack.com") || parsed.origin === new URL(slack.url).origin);
+  return ours ? parsed.href : null;
+}
+
 /** Tells the person who ran the action, and only them, in Slack. */
-async function replyPrivately(payload: Payload, text: string) {
-  if (!payload.response_url) {
+async function replyPrivately(slack: SlackConfig, payload: Payload, text: string) {
+  const url = slackResponseUrl(slack, payload.response_url);
+  if (!url) {
+    log.warn("A Slack request's response URL isn't Slack's: no reply sent");
     return;
   }
-  await fetch(payload.response_url, {
+  await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ response_type: "ephemeral", text }),
@@ -183,24 +196,17 @@ async function postFrom(projectId: string, channel: string, ts: string) {
 
 /**
  * A message's text as people read it: Slack's escapes undone, links as their label (or address), and mentions as the
- * names Slack gives (a channel's or a group's, its name; anyone Slack doesn't name, "someone").
+ * label Slack gives with them ("someone" without one: no lookups, so the form opens well inside the trigger's 3 s).
+ * Each pattern is bounded, and the text capped first (the form keeps 3,000 characters), so matching stays linear.
  */
-async function readable(slack: SlackConfig, install: Install, text: string) {
-  const ids = [...new Set([...text.matchAll(/<@([A-Z0-9]+)(?:\|[^>]*)?>/g)].map((match) => match[1]!))].slice(0, 10);
-  const names = new Map(
-    await Promise.all(
-      ids.map(async (id) => {
-        const user = await userInfo(slack, install, id).catch(() => null);
-        return [id, user?.real_name || user?.profile?.real_name || "someone"] as const;
-      }),
-    ),
-  );
+function readable(text: string) {
   return text
-    .replace(/<@([A-Z0-9]+)(?:\|[^>]*)?>/g, (_, id: string) => `@${names.get(id) ?? "someone"}`)
-    .replace(/<[#!][^>|]*\|([^>]*)>/g, (_, label: string) => (label.startsWith("@") || label.startsWith("#") ? label : `#${label}`))
+    .slice(0, 4000)
+    .replace(/<@[A-Z0-9]{1,30}(?:\|([^<>|]{0,200}))?>/g, (_, label?: string) => `@${label || "someone"}`)
+    .replace(/<[#!][^<>|]{0,200}\|([^<>|]{0,200})>/g, (_, label: string) => (label.startsWith("@") || label.startsWith("#") ? label : `#${label}`))
     .replace(/<!(here|channel|everyone)>/g, "@$1")
-    .replace(/<([^>|]+)\|([^>]+)>/g, "$2")
-    .replace(/<([^>]+)>/g, "$1")
+    .replace(/<([^<>|]{1,2000})\|([^<>|]{1,500})>/g, "$2")
+    .replace(/<([^<>|]{1,2000})>/g, "$1")
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replaceAll("&amp;", "&");
@@ -212,18 +218,22 @@ async function openForm(slack: SlackConfig, install: Install, payload: Payload) 
   if (!message || !channel || !trigger) {
     return new Response(null, { status: 200 });
   }
-  if (!(await teammate(slack, install, payload.user.id))) {
-    await replyPrivately(payload, REFUSED);
+  // One Slack call and two reads, side by side: views.open must come within the trigger's 3 s.
+  const [member, made, boards] = await Promise.all([
+    teammate(slack, install, payload.user.id),
+    postFrom(install.projectId, channel.id, message.ts),
+    prisma.board.findMany({ where: { projectId: install.projectId }, orderBy: { createdAt: "asc" }, select: { slug: true, name: true }, take: 100 }),
+  ]);
+  if (!member) {
+    await replyPrivately(slack, payload, REFUSED);
     return new Response(null, { status: 200 });
   }
-  const made = await postFrom(install.projectId, channel.id, message.ts);
   if (made) {
-    await replyPrivately(payload, `Already on Tuti: ${made}`);
+    await replyPrivately(slack, payload, `Already on Tuti: ${made}`);
     return new Response(null, { status: 200 });
   }
-  const boards = await prisma.board.findMany({ where: { projectId: install.projectId }, orderBy: { createdAt: "asc" }, select: { slug: true, name: true }, take: 100 });
   const options = boards.map((board) => ({ text: plain(board.name.slice(0, 75)), value: board.slug }));
-  const text = await readable(slack, install, message.text ?? "");
+  const text = readable(message.text ?? "");
   const title = text.split("\n").find((line) => line.trim())?.trim().slice(0, MAX_POST_TITLE);
   const origin: Origin = { channel: channel.id, ts: message.ts, thread: message.thread_ts ?? message.ts, author: message.user ?? null };
   const view = {
@@ -290,6 +300,8 @@ async function submit(slack: SlackConfig, install: Install, payload: Payload) {
     }
     throw error;
   }
+  // No Slack call once the post exists: the answer is this response. Slack doesn't resend a submission; one sent again
+  // after a slow answer meets the once-per-message guard above and links to the post.
   return posted(`Posted: <${url}|${escape(title)}>`);
 }
 
