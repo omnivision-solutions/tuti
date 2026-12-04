@@ -22,6 +22,12 @@ import { SPAM_HOLD_MS } from "./spam-models";
 // the request has answered.
 const later = vi.hoisted(() => [] as (() => unknown)[]);
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void later.push(task) }));
+// The Inbox's minute failing, for the inbox-due endpoint's test: only it, whatever else runs beside it.
+const inboxFails = vi.hoisted(() => ({ on: false }));
+vi.mock("@/server/spam-models", async (original) => {
+  const real = await original<typeof import("@/server/spam-models")>();
+  return { ...real, runDueInbox: (...args: Parameters<typeof real.runDueInbox>) => (inboxFails.on ? Promise.reject(new Error("The database went away")) : real.runDueInbox(...args)) };
+});
 const answered = async () => {
   for (const task of later.splice(0)) {
     await task();
@@ -47,6 +53,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   later.length = 0;
   model.decisions.length = 0;
+  inboxFails.on = false;
   request.cookie = "";
 });
 
@@ -225,10 +232,11 @@ describe("the spam filter, on guests' posts and comments", () => {
       const response = await inboxDueRoute(new Request("http://tuti.localhost:3100/api/inbox/due", { method: "POST", headers: { authorization: `Bearer ${inboxDueToken()}` } }));
       return [response.status, await response.json()];
     };
-    // The Inbox's work fails (its first query): the posts' still runs, and the answer says which failed.
+    // The Inbox's work fails: the posts' still runs, and the answer says which failed.
     const logged = vi.spyOn(log, "error").mockImplementation(() => {});
-    vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(new Error("The database went away"));
+    inboxFails.on = true;
     expect(await minute()).toEqual([200, { checked: 1, failed: ["inbox"] }]);
+    inboxFails.on = false;
     expect(logged).toHaveBeenCalledWith("The inbox-due minute's work failed", expect.objectContaining({ job: "inbox" }));
     expect(await heldAt(number)).toBeNull();
     expect(told("post.created", "Calendar sync")).toBe(1);
