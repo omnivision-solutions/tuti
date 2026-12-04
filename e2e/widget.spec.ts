@@ -1702,7 +1702,7 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await expect(widget.getByText("Answering…")).toHaveCount(0);
 });
 
-test("a feature request in the widget's Messages gets the AI's card: someone the page signs in adds their vote, then posts what nobody has asked for; a visitor is asked to sign in", async ({ browser }, testInfo) => {
+test("a feature request in the widget's Messages gets the AI's card: someone the page signs in adds their vote, then posts what nobody has asked for; a visitor is asked to sign in, and told once the post is gone", async ({ browser }, testInfo) => {
   // The AI's turn waits a few seconds for more messages, once per person.
   test.setTimeout(120_000);
   const checkpoint = checkpoints(testInfo);
@@ -1752,6 +1752,18 @@ test("a feature request in the widget's Messages gets the AI's card: someone the
   await expect(signIn).toBeFocused();
   await expect(visitorCard.getByRole("button", { name: "Add my vote" })).toHaveCount(0);
   await checkpoint(visitor, "widget-vote-card-sign-in");
+
+  // Their card again, once the team has made its post theirs alone: pressed, it says the post is gone. (Public again after.)
+  await api("/posts/1", { visibility: "team" }, "PATCH");
+  const gone = await open(visitor);
+  await gone.getByRole("button", { name: visitorAsks }).click();
+  const goneCard = gone.getByRole("list", { name: "Messages" }).getByRole("listitem").filter({ hasText: offer });
+  await goneCard.getByRole("button", { name: "Add my vote" }).click();
+  const unavailable = goneCard.getByText("That post isn't available any more.");
+  await expect(unavailable).toBeFocused();
+  await expect(goneCard.getByRole("button", { name: "Add my vote" })).toHaveCount(0);
+  await expect(goneCard.getByText("Voted", { exact: true })).toHaveCount(0);
+  await api("/posts/1", { visibility: "public" }, "PATCH");
 
   // Someone the customer's page signs in, on a phone: their card, then their vote, and the AI says so.
   await owner.goto(`/app/${slug}/settings/sso`);

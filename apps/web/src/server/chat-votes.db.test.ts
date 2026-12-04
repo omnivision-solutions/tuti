@@ -321,6 +321,14 @@ const second = (setUp: Awaited<ReturnType<typeof setup>>, title: string, visibil
     prisma.project.update({ where: { id: setUp.project.id }, data: { postCount: 2 } }),
   ]);
 
+test("a vote card's sign-in names no post or board anyone reading the portal can't see: moved to a Team only board, none", async () => {
+  const { setUp, offer } = await voteCard();
+  expect(offer.card).toMatchObject({ path: "/feedback/feature-requests/dark-mode-1" });
+  const team = await prisma.board.create({ data: { projectId: setUp.project.id, name: "Secret launches", slug: "secret-launches", postVisibility: "TEAM" } });
+  await prisma.post.updateMany({ where: { projectId: setUp.project.id, number: 1 }, data: { boardId: team.id } });
+  expect((await setUp.thread())[1]!.card).toMatchObject({ path: null });
+});
+
 test("a vote card whose post was merged before it's pressed votes for the post it went into", async () => {
   const { setUp, offer, team } = await voteCard();
   const [night] = await second(setUp, "Night theme");
