@@ -231,7 +231,7 @@ function readable(text: string) {
     .slice(0, 4000)
     .replace(/<@[A-Z0-9]{1,30}(?:\|([^<>|]{0,200}))?>/g, (_, label?: string) => `@${label || "someone"}`)
     // A channel's label reads as #name; a date's or a group's (<!date^…|Dec 4>, <!subteam^…|@team>) as Slack labels it.
-    .replace(/<#[^<>|]{0,200}\|([^<>|]{0,200})>/g, (_, label: string) => (label.startsWith("#") ? label : `#${label}`))
+    .replace(/<#[^<>|]{0,200}\|([^<>|]{0,200})>/g, (_, label: string) => (label.startsWith("#") ? label : `#${label || "channel"}`))
     .replace(/<!(here|channel|everyone)(?:\|[^<>|]{0,200})?>/g, "@$1")
     .replace(/<![^<>|]{0,200}\|([^<>|]{0,200})>/g, "$1")
     .replace(/<([^<>|]{1,2000})\|([^<>|]{1,500})>/g, "$2")
