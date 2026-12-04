@@ -564,18 +564,19 @@ async function linkDuplicates(tx: Tx, job: ImportJob, made: FeaturebasePost[], p
     if (!from || !to || from === to) {
       continue;
     }
-    const [original, duplicate] = await Promise.all([
-      tx.post.findUnique({ where: { id: to }, select: { heldAt: true, duplicateOfId: true } }),
-      tx.post.findUnique({ where: { id: from }, select: { authorId: true, _count: { select: { comments: true, notes: true } } } }),
-    ]);
+    // Both locked first, in a fixed order, as mergePosts locks them, and checked under the lock: a vote, comment, merge
+    // or approval committing meanwhile is seen, never deleted or merged past.
+    const locked = await tx.$queryRaw<{ id: string; duplicateOfId: string | null; held: boolean }[]>`
+      SELECT id, "duplicateOfId", "heldAt" IS NOT NULL AS held FROM post WHERE id IN (${from}, ${to}) ORDER BY id FOR NO KEY UPDATE`;
+    const original = locked.find((row) => row.id === to);
+    const duplicate = await tx.post.findUnique({ where: { id: from }, select: { authorId: true, duplicateOfId: true, _count: { select: { comments: true, notes: true } } } });
     const others = duplicate && (await tx.vote.count({ where: { postId: from, userId: { not: duplicate.authorId } } }));
-    if (!original || original.heldAt || original.duplicateOfId || !duplicate || others || duplicate._count.comments || duplicate._count.notes) {
+    if (!original || original.held || original.duplicateOfId || !duplicate || duplicate.duplicateOfId || others || duplicate._count.comments || duplicate._count.notes) {
       continue;
     }
-    const { count } = await tx.post.updateMany({ where: { id: from, duplicateOfId: null }, data: { duplicateOfId: to, voteCount: 0, commentCount: 0, pinnedCommentId: null } });
-    if (count > 0) {
-      await tx.vote.deleteMany({ where: { postId: from } });
-    }
+    await tx.post.update({ where: { id: from }, data: { duplicateOfId: to, voteCount: 0, commentCount: 0, pinnedCommentId: null } });
+    // Only its author's vote, the one it was given here: nobody else has one (checked under the lock).
+    await tx.vote.deleteMany({ where: { postId: from, userId: duplicate.authorId } });
   }
 }
 
