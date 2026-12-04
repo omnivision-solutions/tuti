@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { fileKey } from "@tuti/content/media";
+import { prisma } from "@tuti/db";
 import { aiEnabled, decide, type DecisionQuestion, decisionsAvailable, log } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
 
@@ -358,11 +359,40 @@ const STATUSES: Record<string, string> = {
 };
 const statusName = (value: string | undefined) => STATUSES[(value ?? "").trim().toLowerCase().replace(/[-_]+/g, " ")] ?? "open";
 
-/** A date as ISO 8601, or "" for none (undated posts come in at the time they're imported, after the dated ones). */
-const isoDate = (value: string | undefined) => {
-  const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime()) ? date.toISOString() : "";
-};
+/** Day, month and year by slashes, dots or dashes, maybe with a time. */
+const NUMERIC_DATE = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
+/** An ISO 8601 date and time without a zone. */
+const ZONELESS = /^\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
+/**
+ * A column's dates as ISO 8601, "" for none or one that can't be read (undated posts come in at the time they're
+ * imported, after the dated ones): ISO 8601 (a time without a zone in UTC); day, month and year with the day first when
+ * any of the column's dates says so (its first number past 12), else the month first; anything else as Date reads it.
+ * ponytail: a date that can't be read isn't counted; count it once teams send odd ones.
+ */
+export function columnDates(column: (string | undefined)[]): (value: string | undefined) => string {
+  const dayFirst = column.some((value) => Number(NUMERIC_DATE.exec(value?.trim() ?? "")?.[1]) > 12);
+  return (value) => {
+    const text = value?.trim();
+    if (!text) {
+      return "";
+    }
+    const numeric = NUMERIC_DATE.exec(text);
+    let date: Date;
+    if (numeric) {
+      const [, first, second, year, hours, minutes, seconds] = numeric.map(Number) as number[];
+      const [day, month] = dayFirst ? [first!, second!] : [second!, first!];
+      date = new Date(Date.UTC(year!, month - 1, day, hours || 0, minutes || 0, seconds || 0));
+      // 31/02 rolls over into March: not a date.
+      if (date.getUTCDate() !== day || date.getUTCMonth() !== month - 1) {
+        return "";
+      }
+    } else {
+      date = new Date(ZONELESS.test(text) ? `${text.replace(" ", "T")}Z` : text);
+    }
+    return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+  };
+}
 
 /** Records the file names by their content, so the same row in a later export is the same record. */
 const hashId = (...parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
@@ -378,18 +408,46 @@ const PEOPLE_PAGE = 500;
 const byDate = <T extends { createdAt: string }>(items: T[]) =>
   items.map((item, i) => ({ item, i })).sort((a, b) => (a.item.createdAt || "~").localeCompare(b.item.createdAt || "~") || a.i - b.i).map(({ item }) => item);
 
-/** The files' rows in Featurebase's shapes (read once per connection). */
-async function readFiles(state: CsvImportState) {
-  const read = async (kind: CsvKind) => {
-    const file = state.files[kind];
-    return file ? records(await csvFile(file.mediaId), file.fields) : [];
-  };
-  const [peopleRows, postRows, commentRows] = await Promise.all([read("people"), read("posts"), read("comments")]);
+/**
+ * Each file's table, by its upload (an upload never changes), kept for the worker's next pages: every page connects
+ * again, and the votes step reads a few posts' voters a page. ponytail: the last few files, in memory; per import on
+ * disk if workers run many large CSV imports at once.
+ */
+const tables = new Map<string, Promise<CsvTable>>();
+function tableOf(mediaId: string): Promise<CsvTable> {
+  const kept = tables.get(mediaId);
+  if (kept) {
+    return kept;
+  }
+  const reading = csvFile(mediaId);
+  // A read that failed (storage didn't answer) is read again next time.
+  reading.catch(() => tables.delete(mediaId));
+  tables.set(mediaId, reading);
+  for (const old of [...tables.keys()].slice(0, -6)) {
+    tables.delete(old);
+  }
+  return reading;
+}
 
+/** A file's rows by field, or none without it. */
+async function rowsOf(state: CsvImportState, kind: CsvKind) {
+  const file = state.files[kind];
+  return file ? records(await tableOf(file.mediaId), file.fields) : [];
+}
+
+/** A person by address: theirs from the people file, else only their address. */
+const leadOf = (email: string, people?: Map<string, FeaturebaseContact>): FeaturebaseContact => people?.get(personId(email)) ?? { id: personId(email), type: "lead", email };
+/** Whoever wrote a post or comment, by their address; none: someone of their own (a guest). */
+function authorOf(value: string | undefined): FeaturebaseAuthor {
+  const email = emailOf(value);
+  return email ? { id: personId(email), email, type: "lead" } : { id: null, type: "guest" };
+}
+
+/** The people file's people, by their id (their address): the first row for an address is them. */
+async function readPeople(state: CsvImportState) {
   const people = new Map<string, FeaturebaseContact>();
-  for (const { values, properties } of peopleRows) {
+  for (const { values, properties } of await rowsOf(state, "people")) {
     const email = emailOf(values.email);
-    // The first row for an address is the person; a later one adds nothing.
     if (email && !people.has(personId(email))) {
       people.set(personId(email), {
         id: personId(email),
@@ -402,25 +460,23 @@ async function readFiles(state: CsvImportState) {
       });
     }
   }
-  const contact = (email: string): FeaturebaseContact => people.get(personId(email)) ?? { id: personId(email), type: "lead", email };
-  const authorOf = (value: string | undefined): FeaturebaseAuthor => {
-    const email = emailOf(value);
-    return email ? { id: personId(email), email, name: people.get(personId(email))?.name, type: "lead" } : { id: null, type: "guest" };
-  };
+  return people;
+}
 
-  // Posts by their id column, else their title (a second post of the same title numbered), so comments find them.
+/** The posts file's posts (oldest first), boards and each post's voters. */
+async function readPosts(state: CsvImportState) {
+  const rows = (await rowsOf(state, "posts")).filter(({ values }) => values.title);
+  const dateOf = columnDates(rows.map(({ values }) => values.createdAt));
+  // By their id column, else their title (a second post of the same title numbered).
   const seen = new Map<string, number>();
-  const posts = postRows.flatMap(({ values }) => {
-    if (!values.title) {
-      return [];
-    }
-    const key = values.id ? `id:${values.id}` : `title:${titleKey(values.title)}`;
+  const posts = rows.map(({ values }) => {
+    const key = values.id ? `id:${values.id}` : `title:${titleKey(values.title!)}`;
     const n = (seen.get(key) ?? 0) + 1;
     seen.set(key, n);
-    const createdAt = isoDate(values.createdAt);
+    const createdAt = dateOf(values.createdAt);
     const post: FeaturebasePost = {
       id: n === 1 ? key : `${key}#${n}`,
-      title: values.title,
+      title: values.title!,
       content: textHtml(values.details, null),
       boardId: titleKey(values.board ?? NO_BOARD),
       status: { name: statusName(values.status) } as FeaturebasePost["status"],
@@ -432,50 +488,67 @@ async function readFiles(state: CsvImportState) {
       portalHidden: false,
       tags: several(values.tags).map((name) => ({ name })),
     };
-    return [{ post, voters: [...new Set(several(values.voters).flatMap((voter) => emailOf(voter) ?? []))] }];
+    return { post, voters: [...new Set(several(values.voters).flatMap((voter) => emailOf(voter) ?? []))] };
   });
   const boards = new Map<string, FeaturebaseBoard>();
-  for (const { values } of postRows) {
+  for (const { values } of rows) {
     const name = values.board ?? NO_BOARD;
-    if (values.title && !boards.has(titleKey(name))) {
+    if (!boards.has(titleKey(name))) {
       boards.set(titleKey(name), { id: titleKey(name), name });
     }
   }
-  const postIds = new Set(posts.map(({ post }) => post.id));
-  // A comment's post by its id, else its title; without a posts file, by title (as an earlier import named them).
-  const postOf = (ref: string) => (postIds.has(`id:${ref.trim()}`) ? `id:${ref.trim()}` : `title:${titleKey(ref)}`);
+  return {
+    boards: [...boards.values()],
+    posts: byDate(posts.map(({ post }) => post)),
+    voters: new Map(posts.map(({ post, voters }) => [post.id, voters.map((email): FeaturebaseVoter => ({ ...leadOf(email), type: "lead" }))])),
+  };
+}
 
-  const counted = new Map<string, number>();
-  const comments = commentRows.flatMap(({ values }): FeaturebaseComment[] => {
-    if (!values.post || !values.text) {
-      return [];
+/**
+ * The comments file's comments (oldest first), each on the post it names: one this project's CSV imports brought (this
+ * one's posts step, or an earlier import's), by its id column, else by its title (case and spacing aside; the first of
+ * that title). One on no such post is on a post left out.
+ */
+async function readComments(state: CsvImportState, projectId: string | undefined) {
+  const rows = (await rowsOf(state, "comments")).filter(({ values }) => values.post && values.text);
+  const refs = [...new Set(rows.map(({ values }) => values.post!.trim()))];
+  // As a post's title is kept: at most 120 characters.
+  const keyOf = (ref: string) => titleKey(ref.slice(0, 120));
+  const found = projectId
+    ? await prisma.$queryRaw<{ externalId: string; title: string }[]>`
+        SELECT r."externalId", regexp_replace(lower(trim(p.title)), '[[:space:]]+', ' ', 'g') AS title FROM imported_record r JOIN post p ON p.id = r."localId"
+        WHERE r."projectId" = ${projectId} AND r.source = 'CSV' AND r.kind = 'post'
+          AND (r."externalId" = ANY(${refs.map((ref) => `id:${ref}`)}::text[]) OR regexp_replace(lower(trim(p.title)), '[[:space:]]+', ' ', 'g') = ANY(${refs.map(keyOf)}::text[]))
+        ORDER BY p.number`
+    : [];
+  const byId = new Set(found.map((row) => row.externalId));
+  const byTitle = new Map<string, string>();
+  for (const row of found) {
+    if (!byTitle.has(row.title)) {
+      byTitle.set(row.title, row.externalId);
     }
-    const id = hashId(values.post, values.authorEmail ?? "", values.text, values.createdAt ?? "");
-    const n = (counted.get(id) ?? 0) + 1;
-    counted.set(id, n);
-    return [
-      {
+  }
+  const postOf = (ref: string) => (byId.has(`id:${ref}`) ? `id:${ref}` : (byTitle.get(keyOf(ref)) ?? `missing:${ref}`));
+  const dateOf = columnDates(rows.map(({ values }) => values.createdAt));
+  const counted = new Map<string, number>();
+  return byDate(
+    rows.map(({ values }): FeaturebaseComment => {
+      const id = hashId(values.post!, values.authorEmail ?? "", values.text!, values.createdAt ?? "");
+      const n = (counted.get(id) ?? 0) + 1;
+      counted.set(id, n);
+      return {
         id: n === 1 ? id : `${id}#${n}`,
         content: textHtml(values.text, null),
-        postId: postOf(values.post),
+        postId: postOf(values.post!.trim()),
         author: authorOf(values.authorEmail),
-        createdAt: isoDate(values.createdAt),
+        createdAt: dateOf(values.createdAt),
         isPrivate: false,
         inReview: false,
         isSpam: false,
         isDeleted: false,
-      },
-    ];
-  });
-
-  return {
-    people: [...people.values()],
-    contact,
-    boards: [...boards.values()],
-    posts: byDate(posts.map(({ post }) => post)),
-    voters: new Map(posts.map(({ post, voters }) => [post.id, voters.map((email): FeaturebaseVoter => ({ ...contact(email), type: "lead" }))])),
-    comments: byDate(comments),
-  };
+      };
+    }),
+  );
 }
 
 /** The state an import was started with, or a CsvError for one that isn't (it never is: the start writes it). */
@@ -489,9 +562,12 @@ export const csvSource: ImportSourceDefinition = {
   credential: "file",
   // The file is gone or unreadable (CsvError): for good. Storage that doesn't answer: tried again.
   status: (error) => (error instanceof CsvError ? 400 : null),
-  connect: (_key, { state }) => {
-    let files: ReturnType<typeof readFiles> | null = null;
-    const read = () => (files ??= readFiles(stateOf(state)));
+  // Each reader reads only its own file, once per connection (a page).
+  connect: (_key, { state, projectId }) => {
+    let people: ReturnType<typeof readPeople> | null = null;
+    let posts: ReturnType<typeof readPosts> | null = null;
+    const peopleOnce = () => (people ??= readPeople(stateOf(state)));
+    const postsOnce = () => (posts ??= readPosts(stateOf(state)));
     return {
       // The start checks the files itself (imports.start), before it's made.
       checkCredential: async () => undefined,
@@ -500,18 +576,18 @@ export const csvSource: ImportSourceDefinition = {
         admins: async () => [],
         contacts: async (cursor) => {
           const from = Number(cursor ?? 0);
-          const { people } = await read();
-          return { items: people.slice(from, from + PEOPLE_PAGE), next: from + PEOPLE_PAGE < people.length ? String(from + PEOPLE_PAGE) : null };
+          const all = [...(await peopleOnce()).values()];
+          return { items: all.slice(from, from + PEOPLE_PAGE), next: from + PEOPLE_PAGE < all.length ? String(from + PEOPLE_PAGE) : null };
         },
-        contact: async (id) => (id.startsWith("email:") ? (await read()).contact(id.slice("email:".length)) : null),
-        boards: async () => (await read()).boards,
-        posts: async () => ({ items: (await read()).posts, next: null }),
+        contact: async (id) => (id.startsWith("email:") ? leadOf(id.slice("email:".length), await peopleOnce()) : null),
+        boards: async () => (await postsOnce()).boards,
+        posts: async () => ({ items: (await postsOnce()).posts, next: null }),
         // Null: a post an earlier import brought, not in this file.
         voters: async (postId) => {
-          const voters = (await read()).voters.get(postId);
+          const voters = (await postsOnce()).voters.get(postId);
           return voters ? { items: voters, next: null } : null;
         },
-        comments: async () => ({ items: (await read()).comments, next: null }),
+        comments: async () => ({ items: await readComments(stateOf(state), projectId), next: null }),
       },
     };
   },

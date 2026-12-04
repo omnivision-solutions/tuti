@@ -193,7 +193,9 @@ export function SetupImport({
   const [pending, startTransition] = useTransition();
   // The first run's "Choose what to import", closed to begin with.
   const [choosing, setChoosing] = useState(false);
-  const [from, setFrom] = useState<"fresh" | ImportSourceKey>(latest?.source ?? (next ? "fresh" : (Object.keys(IMPORT_SOURCES)[0] as ImportSourceKey)));
+  // The latest import's tool, if this screen offers it.
+  const offered = OFFERED.find(([key]) => key === latest?.source)?.[0];
+  const [from, setFrom] = useState<"fresh" | ImportSourceKey>(offered ?? (next ? "fresh" : OFFERED[0]![0]));
   const source: ImportSourceInfo | null = from === "fresh" ? null : IMPORT_SOURCES[from];
   // The first run brings everything the tool has unless told otherwise; Settings starts from the people.
   const [picked, setPicked] = useState<ImportPart[]>(next ? (Object.keys(IMPORT_PARTS) as ImportPart[]) : ["team", "contacts", "avatars"]);

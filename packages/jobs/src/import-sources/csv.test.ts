@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { csvTable, csvText, mappingByName, mappingFromPicks, mappingProblem, parseCsv } from "./csv";
+import { columnDates, csvTable, csvText, mappingByName, mappingFromPicks, mappingProblem, parseCsv } from "./csv";
 
 test("RFC 4180: quoted fields hold commas, line breaks and doubled quotes; CRLF, LF and CR end rows; a byte-order mark is dropped", () => {
   expect(parseCsv('a,b\r\n1,2\r\n')).toEqual([["a", "b"], ["1", "2"]]);
@@ -58,4 +58,14 @@ test("a mapping's checks: one field per column of the file's kind, each once, th
   expect(mappingProblem("posts", ["Title", "Name"], ["title", "title"])).toBe("Only one column can be “title”.");
   expect(mappingProblem("comments", ["Post", "By"], ["post", "authorEmail"])).toBe("Pick the column for “text”.");
   expect(mappingProblem("people", ["Email", "Plan", "Seats"], ["email", "property", "property"])).toBeNull();
+});
+
+test("a column's dates: ISO (a time without a zone in UTC); day first when one of its dates says so, else month first; none when unreadable", () => {
+  const iso = columnDates(["2024-01-10", "2024-01-10 09:30"]);
+  expect([iso("2024-01-10"), iso("2024-01-10 09:30"), iso("2024-01-10T09:30:00+02:00")]).toEqual(["2024-01-10T00:00:00.000Z", "2024-01-10T09:30:00.000Z", "2024-01-10T07:30:00.000Z"]);
+  const dayFirst = columnDates(["04/03/2024", "25/12/2023"]);
+  expect([dayFirst("04/03/2024"), dayFirst("25.12.2023 18:05")]).toEqual(["2024-03-04T00:00:00.000Z", "2023-12-25T18:05:00.000Z"]);
+  const monthFirst = columnDates(["04/03/2024", "12/31/2023"]);
+  expect(monthFirst("04/03/2024")).toBe("2024-04-03T00:00:00.000Z");
+  expect([monthFirst("02/31/2024"), monthFirst("soon"), monthFirst(""), monthFirst(undefined)]).toEqual(["", "", "", ""]);
 });

@@ -226,7 +226,7 @@ export const IMPORT_SOURCES = {
       feedback: "Your posts with their boards, statuses, tags and voters, and their comments, with their dates. Nothing is emailed.",
     },
     partBrings: { contacts: "Your people", feedback: "Your posts, votes and comments" },
-    credential: { kind: "file", help: "Up to three CSV files: people, posts and comments. They're kept only while the import runs." },
+    credential: { kind: "file", help: "Up to three CSV files: people, posts and comments. They're deleted about a day after the import ends." },
   },
 } as const satisfies Record<Lowercase<ImportSource>, ImportSourceInfo>;
 

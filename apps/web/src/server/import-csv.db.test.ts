@@ -1,6 +1,7 @@
 import { fileKey } from "@tuti/content/media";
 import { prisma } from "@tuti/db";
-import { importsSettled } from "@tuti/jobs";
+import { continueImport, IMPORT_KEY, importsSettled } from "@tuti/jobs";
+import { sealValue } from "@tuti/shared/signed";
 import { type ModelFake, type S3Fake, startModelFake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -160,6 +161,41 @@ test("people, posts with their voters, tags and statuses, and comments; importin
   const again = await importAll();
   expect(again.counts).toMatchObject({ contacts: { imported: 0 }, posts: { imported: 0 }, votes: { imported: 0 }, comments: { imported: 0 } });
   expect(await tables()).toEqual(before);
+});
+
+test("posts with an id column: comments find them by id or by title, in the same import or a later one", async () => {
+  const posts = { mediaId: await upload("ID,Title\n17,Dark mode\n18,CSV export\n"), fields: ["id", "title"] };
+  const comments = (text: string) => ({ mediaId: "", fields: ["post", "text"], text });
+  const start = async (files: object) => {
+    await call(startImport, asOwner(), { source: "csv", key: "", parts: ["contacts", "feedback"], csv: files });
+    await importsSettled();
+  };
+  const first = comments("Post,Comment\nDark mode,By title\n17,By id\n");
+  await start({ posts, comments: { mediaId: await upload(first.text), fields: first.fields } });
+  // A comments file alone, later: by the posts the first import brought.
+  const later = comments("Post,Comment\n18,Later by id\ncsv  EXPORT,Later by title\n");
+  await start({ comments: { mediaId: await upload(later.text), fields: later.fields } });
+  const bodies = await prisma.post.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { title: true, comments: { orderBy: { body: "asc" }, select: { body: true } } } });
+  expect(bodies).toEqual([
+    { title: "Dark mode", comments: [{ body: "By id" }, { body: "By title" }] },
+    { title: "CSV export", comments: [{ body: "Later by id" }, { body: "Later by title" }] },
+  ]);
+});
+
+test("a file that can't be read any more fails the import for good, saying why", async () => {
+  const mediaId = await upload("Email\ne2e-ann@example.com\n");
+  // Replaced since the start checked it (as only storage could): its rows no longer fit its header.
+  s3.objects.set(fileKey(mediaId), { body: Buffer.from("Email,Name\ne2e-ann@example.com\n"), contentType: "text/csv" });
+  const started = await prisma.dataImport.create({
+    data: { projectId: project.id, source: "CSV", startedById: owner.id, apiKey: sealValue(IMPORT_KEY, "csv"), parts: ["contacts"], step: "contacts", sourceState: { files: { people: { mediaId, fields: ["email", "name"] } } } },
+  });
+  await continueImport(started.id, { info: () => {}, warn: () => {} });
+  await importsSettled();
+  expect(await prisma.dataImport.findUniqueOrThrow({ where: { id: started.id }, select: { state: true, error: true, resumeAt: true } })).toEqual({
+    state: "FAILED",
+    error: "Row 2 has a different number of columns from the header (2). Start it again to go on: what came across already is skipped.",
+    resumeAt: null,
+  });
 });
 
 test("a file that can't be read, or a mapping that can't be used, is refused, saying why; nothing starts", async () => {
