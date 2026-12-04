@@ -142,7 +142,7 @@ test("Feedback and a portal board: a tab's posts, words found in titles and desc
   expect(await listed({}, { q: "s", statuses: ["PLANNED"] })).toEqual(["SSO"]);
 });
 
-test("Feedback's Awaiting approval: only held posts, marked held, counted apart from the tabs (and on the same board)", async () => {
+test("Feedback's Awaiting approval lists and counts the held posts; the other tabs only the published ones, each count its rows", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
   const ideas = project.boards[0]!;
@@ -161,8 +161,10 @@ test("Feedback's Awaiting approval: only held posts, marked held, counted apart 
     ["Spam", true],
   ]);
   expect((await list({ held: true, board: ideas.slug })).posts.map((p) => p.title)).toEqual(["Spam"]);
-  const { counts } = await list();
+  const { counts, posts } = await list();
+  expect(posts.map((p) => [p.title, p.held])).toEqual([["Dark mode", false]]);
   expect([counts.all, counts.statuses.OPEN, counts.held]).toEqual([1, 1, 2]);
+  expect((await caller.feedback.list({ project: project.slug, status: "OPEN" })).posts.map((p) => p.title)).toEqual(["Dark mode"]);
   expect((await list({ board: bugs.slug })).counts.held).toBe(1);
 });
 

@@ -21,8 +21,10 @@ test("the team approves a post held for approval and rejects another from Feedba
   await postFeedback(ada, "Dark mode");
   await postFeedback(ada, "Buy cheap watches");
 
-  // The pill counts them, first; the held rows say so and have Approve and Reject in place of the status.
+  // The pill counts them, first; they're listed there alone, with Approve and Reject in place of the status.
   await team.goto(`/app/${slug}/feedback`);
+  // Needs triage lists none of them, and says nothing's to triage.
+  await expect(team.getByText("Nothing to triage")).toBeVisible();
   const statuses = team.getByRole("navigation", { name: "Statuses" });
   await expect(statuses.getByRole("link", { name: /^Awaiting approval/ })).toContainText("2");
   await statuses.getByRole("link", { name: /^Awaiting approval/ }).click();
@@ -34,16 +36,11 @@ test("the team approves a post held for approval and rejects another from Feedba
   await checkpoint(team, "awaiting-approval-phone");
   await team.setViewportSize({ width: 1280, height: 720 });
 
-  // Elsewhere in the list a held row says so.
-  await statuses.getByRole("link", { name: /^All/ }).click();
-  await team.waitForURL(/status=all/);
-  await expect(posts.getByText("Awaiting approval")).toHaveCount(2);
-  await team.goBack();
-  await team.waitForURL(/show=held/);
-
   await team.getByRole("button", { name: "Approve Dark mode" }).click();
   await expect(team.getByText("Post approved")).toBeVisible();
   await expect(posts.getByRole("link", { name: "Dark mode" })).toHaveCount(0);
+  // Focus goes on to the next held post's Approve, not back to the page's top.
+  await expect(team.getByRole("button", { name: "Approve Buy cheap watches" })).toBeFocused();
 
   // Reject asks first; Cancel keeps it.
   await team.getByRole("button", { name: "Reject Buy cheap watches" }).click();
@@ -56,6 +53,8 @@ test("the team approves a post held for approval and rejects another from Feedba
   await dialog.getByRole("button", { name: "Reject post" }).click();
   await expect(team.getByText("Post rejected")).toBeVisible();
   await expect(team.getByText("Nothing awaiting approval")).toBeVisible();
+  // None left: focus on the tab's pill.
+  await expect(statuses.getByRole("link", { name: /^Awaiting approval/ })).toBeFocused();
 
   // The approved one is published: in Needs triage, and on the portal for others; the rejected one is gone.
   await team.goto(`/app/${slug}/feedback`);

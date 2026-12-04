@@ -249,7 +249,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
             {/* Another view of the list starts at its top; a post opened or closed beside it keeps its place. */}
             <ListScrollReset list={listKey.toString()} />
             {posts.length === 0 ? (
-              counts.all === 0 && !q && !board && !group && tags.length === 0 ? (
+              counts.all === 0 && counts.held === 0 && !q && !board && !group && tags.length === 0 ? (
                 <EmptyState
                   title="No feedback yet"
                   description="Share your portal with users, or connect your app with single sign-on in Settings."
@@ -316,8 +316,6 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                               {post.sample && <SampleBadge />}
                               <VisibilityBadge visibility={post.visibility} />
                               {post.possibleDuplicate && <Badge variant="highlight">Possible duplicate</Badge>}
-                              {/* Its own tab says so. */}
-                              {post.held && tab !== "held" && <Badge variant="highlight">Awaiting approval</Badge>}
                             </>
                           }
                           // A line of it is shown: no more than that goes into the page.

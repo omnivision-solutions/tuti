@@ -32,7 +32,7 @@ export const getFeedbackList = defineOperation({
   input: z.object({
     status: z.enum(STATUSES).optional(),
     duplicates: z.boolean().optional(),
-    // Only the posts held for approval (every status).
+    // The posts held for approval (every status) in place of the published ones.
     held: z.boolean().optional(),
     board: z.string().max(200).optional(),
     group: z.string().max(200).optional(),
@@ -92,7 +92,7 @@ export const getFeedbackList = defineOperation({
     const group = project.readerGroups.find((g) => g.key === input.group);
     const scope = { board, q: input.q?.trim() || undefined, group: group && storedRule(group), tags: input.tags };
     const filters: PostFilters = { statusParam: "all", status: input.status, sort: input.sort ?? "top", board, page: input.page ?? 1 };
-    const [{ posts, more }, counts] = await Promise.all([teamPosts(projectId, filters, { ...scope, duplicatesOnly: input.duplicates, heldOnly: input.held }), teamPostCounts(projectId, scope)]);
+    const [{ posts, more }, counts] = await Promise.all([teamPosts(projectId, filters, { ...scope, duplicatesOnly: input.duplicates, held: input.held }), teamPostCounts(projectId, scope)]);
     // Who's asking, and how many moving each one to each status emails (asked first, from its row or picked with others:
     // none for a move that emails nobody, to Completed when it's completed already, say).
     const [totals, moves] = await Promise.all([voterTotals(projectId, project.askingProperty, posts.map((post) => post.id)), emailedOnMove(projectId, posts)]);
