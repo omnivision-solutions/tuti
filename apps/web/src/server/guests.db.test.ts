@@ -21,12 +21,7 @@ import { request } from "@/test/next-headers";
 import { widgetSignIn } from "@/test/widget-panel";
 import { appUrl } from "@/lib/hosts";
 
-/**
- * Guests (docs/plan.md, Guest posting and voting; server/guests.ts). No release takes them before the hold (GM3), so
- * guestsOn is false; what follows its check is proved with it on, as GM3's setting will turn it.
- */
-const guests = vi.hoisted(() => ({ on: false }));
-vi.mock("@/server/guests", async (original) => ({ ...(await original<typeof import("@/server/guests")>()), guestsOn: async () => guests.on }));
+/** Guests (docs/plan.md, Guest posting and voting; server/guests.ts). The hold for approval has its own tests (moderation.db.test.ts). */
 
 const s3 = await startS3Fake();
 afterAll(() => s3.close());
@@ -40,7 +35,6 @@ beforeEach(async () => {
   project = await createProject(owner);
 });
 afterEach(() => {
-  guests.on = false;
   request.headers = {};
   request.cookie = "";
   vi.unstubAllEnvs();
@@ -105,7 +99,7 @@ async function continueAs(account: TestUser, cookie: string) {
 const guestsIn = () => prisma.user.findMany({ where: { guestProjectId: project.id }, select: { id: true, name: true, email: true, guestEmail: true } });
 const as = (userId: string) => ({ actor: { kind: "user" as const, userId }, projectId: project.id });
 
-test("no release before the hold takes a guest: posting, voting, commenting and uploading are refused, and nothing is made", async () => {
+test("with guests off, as a project starts: posting, voting, commenting and uploading are refused, and nothing is made", async () => {
   const author = await signUp("Author");
   const post = await call(createPost, as(author.id), { board: "feature-requests", title: "Dark mode" });
   for (const by of [{ cookie: randomUUID() }, { visitor: newVisitor(project.id).token }]) {
@@ -119,8 +113,9 @@ test("no release before the hold takes a guest: posting, voting, commenting and 
 });
 
 describe("with guests on", () => {
-  beforeEach(() => {
-    guests.on = true;
+  // Nothing held, so another guest sees their posts: what's held is moderation.db.test.ts's.
+  beforeEach(async () => {
+    await prisma.project.update({ where: { id: project.id }, data: { guestsOn: true, moderation: "OFF" } });
     for (const [name, value] of Object.entries(s3.env)) {
       vi.stubEnv(name, value);
     }

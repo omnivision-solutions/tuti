@@ -402,6 +402,12 @@ model Project {
   spamPhrases                    String[]     @default([])
   /// The team's guidance for the spam filter's models (checks 6 and 7, server/spam-models.ts): a line in its own words.
   spamGuidance                   String       @default("")
+  /// Guests (docs/plan.md, Guest posting and voting): people not signed in may post, vote and comment (server/guests.ts).
+  guestsOn                       Boolean      @default(false)
+  /// What's held for approval (`heldAt` on posts and comments): nothing, guests' or everyone's outside the team.
+  moderation                     Moderation   @default(GUESTS)
+  /// Comments are held too, by the same setting; otherwise only posts.
+  moderateComments               Boolean      @default(false)
   /// Unused: where "Ask a person" emailed questions before it started conversations in the
   /// inbox. Kept while the previous release reads them; dropped in a later one.
   supportEmail                   String?
@@ -3205,6 +3211,13 @@ enum DocsNoAnswerCause {
 enum PortalAccess {
   PUBLIC
   PRIVATE
+}
+
+/// What a project holds for approval (Project.moderation).
+enum Moderation {
+  OFF
+  GUESTS
+  EVERYONE_OUTSIDE_TEAM
 }
 
 enum PortalHome {

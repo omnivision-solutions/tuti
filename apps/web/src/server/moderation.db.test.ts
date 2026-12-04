@@ -1,0 +1,176 @@
+import { randomUUID } from "node:crypto";
+
+import { type Moderation, prisma } from "@tuti/db";
+import { handlers } from "@tuti/jobs";
+import { configFile, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { feedbackSettings } from "@/server/operations/boards";
+import { createComment, createPost } from "@/server/operations/create";
+import { approveComment, approvePost, rejectComment, rejectPost } from "@/server/operations/manage";
+import { call } from "@/test/call";
+import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { mailbox } from "@/test/mailbox";
+import { request } from "@/test/next-headers";
+
+/**
+ * The hold for approval (docs/plan.md, Guest posting and voting, GM3; server/moderation.ts): what's held as it's written,
+ * by the project's setting or the spam filter, and the team's approve and reject. What a held one is kept out of is
+ * held-items.db.test.ts's.
+ */
+
+let model: ModelFake;
+let hooks: WebhookReceiver;
+beforeAll(async () => {
+  [model, hooks] = await Promise.all([startModelFake(), startWebhookReceiver()]);
+});
+afterAll(async () => {
+  await Promise.all([model.close(), hooks.close()]);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  request.cookie = "";
+});
+
+let owner: TestUser;
+let teammate: TestUser;
+let carol: TestUser;
+let project: Awaited<ReturnType<typeof createProject>>;
+beforeEach(async () => {
+  vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "true");
+  [owner, teammate, carol] = await Promise.all([signUp("Owner"), signUp("Teammate"), signUp("Carol")]);
+  project = await createProject(owner);
+  await prisma.teamMember.create({ data: { projectId: project.id, userId: teammate.id, role: "MEMBER" } });
+  await prisma.webhook.create({ data: { projectId: project.id, url: hooks.url, secret: "whsec_x", events: ["post.created", "comment.created"], createdById: owner.id } });
+});
+
+const as = (user: { id: string }) => ({ actor: { kind: "user" as const, userId: user.id }, projectId: project.id });
+const team = () => as(owner);
+const moderate = (moderation: Moderation, moderateComments = false) => prisma.project.update({ where: { id: project.id }, data: { moderation, moderateComments } });
+const heldAt = async (number: number) => (await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } }, select: { heldAt: true } })).heldAt;
+const post = (user: { id: string }, title = "Dark mode") => call(createPost, as(user), { board: "feature-requests", title });
+const comment = async (user: { id: string }, number: number, body = "Me too") => {
+  const { id } = await call(createComment, as(user), { number, body });
+  return prisma.comment.findUniqueOrThrow({ where: { id }, select: { id: true, heldAt: true, authorEmailDueAt: true } });
+};
+/** How many times the project's webhooks were told `event` about something saying `text`. */
+const told = (event: string, text: string) =>
+  hooks.received.filter((r) => r.body.includes(project.slug) && r.body.includes(text) && (JSON.parse(r.body) as { type: string }).type === event).length;
+
+/** A guest on the portal, by their reader cookie, through /api/trpc's context. */
+async function guestCaller() {
+  const [{ createCaller }, { requestContext }] = await Promise.all([import("@/server/trpc/server"), import("@/server/trpc/context")]);
+  const headers = new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${randomUUID()}` });
+  return createCaller(await requestContext(headers));
+}
+
+test("a guest's post, with guests on, is held under the default setting", async () => {
+  await prisma.project.update({ where: { id: project.id }, data: { guestsOn: true } });
+  const guest = await guestCaller();
+  const created = await guest.posts.create({ project: project.slug, board: "feature-requests", title: "Dark mode", guest: { name: "Sam" } });
+  expect(await heldAt(created.number)).toBeInstanceOf(Date);
+});
+
+test("someone signed in outside the team is held only when everyone outside the team is; the team never is", async () => {
+  const guestsOnly = await post(carol);
+  expect(await heldAt(guestsOnly.number)).toBeNull();
+  await moderate("EVERYONE_OUTSIDE_TEAM");
+  expect(await heldAt((await post(carol)).number)).toBeInstanceOf(Date);
+  expect(await heldAt((await post(teammate)).number)).toBeNull();
+  expect(await heldAt((await post(owner)).number)).toBeNull();
+});
+
+test("comments are held only with comments too", async () => {
+  const { number } = await post(owner);
+  await moderate("EVERYONE_OUTSIDE_TEAM");
+  expect((await comment(carol, number)).heldAt).toBeNull();
+  await moderate("EVERYONE_OUTSIDE_TEAM", true);
+  expect((await comment(carol, number)).heldAt).toBeInstanceOf(Date);
+  expect((await comment(teammate, number)).heldAt).toBeNull();
+});
+
+test("held as it's written: nothing is counted, sent to webhooks, embedded or due to be emailed", async () => {
+  const { number } = await post(owner);
+  await moderate("EVERYONE_OUTSIDE_TEAM", true);
+  const held = await post(carol, "Calendar sync");
+  const remark = await comment(carol, number);
+  expect(told("post.created", "Calendar sync")).toBe(0);
+  expect(told("comment.created", "Me too")).toBe(0);
+  expect(remark.authorEmailDueAt).toBeNull();
+  expect(await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } }, select: { commentCount: true } })).toEqual({ commentCount: 0 });
+  expect(await prisma.postEmbedding.count({ where: { post: { number: held.number, projectId: project.id } } })).toBe(0);
+});
+
+describe("the spam filter", () => {
+  beforeEach(() => moderate("OFF"));
+
+  test("its rules hold a post or comment they match, whatever the setting", async () => {
+    await prisma.spamRule.create({ data: { projectId: project.id, field: "subject_or_body", matcher: "contains", value: "casino" } });
+    const spam = await post(carol, "Best casino bonus");
+    expect(await heldAt(spam.number)).toBeInstanceOf(Date);
+    expect(told("post.created", "casino")).toBe(0);
+    expect((await comment(carol, (await post(owner)).number, "Visit my casino")).heldAt).toBeInstanceOf(Date);
+    // The team's are its own.
+    expect(await heldAt((await post(teammate, "Casino night for the team")).number)).toBeNull();
+  });
+
+  test("its model holds what it judges spam, where the team gave it guidance; anything less is published", async () => {
+    vi.stubEnv("OPENAI_API_KEY", model.env.OPENAI_API_KEY!);
+    vi.stubEnv("OPENAI_BASE_URL", model.env.OPENAI_BASE_URL!);
+    vi.stubEnv("TUTI_CONFIG", configFile({ spam: { decisions: { model: "acme/decider" } } }));
+    await prisma.project.update({ where: { id: project.id }, data: { spamGuidance: "SEO pitches are spam" } });
+    model.decide({ spam: 0.98 });
+    expect(await heldAt((await post(carol, "We will rank your site first")).number)).toBeInstanceOf(Date);
+    model.decide({ spam: 0.1 });
+    expect(await heldAt((await post(carol, "Calendar sync")).number)).toBeNull();
+    expect(model.decisions.map((d) => JSON.stringify(d))).toEqual([expect.stringContaining("We will rank your site first"), expect.stringContaining("Calendar sync")]);
+  });
+});
+
+test("approving a post publishes it as a new one once, approved twice at once", async () => {
+  vi.stubEnv("OPENAI_API_KEY", model.env.OPENAI_API_KEY!);
+  vi.stubEnv("OPENAI_BASE_URL", model.env.OPENAI_BASE_URL!);
+  await moderate("EVERYONE_OUTSIDE_TEAM");
+  const { number } = await post(carol);
+  await Promise.all([call(approvePost, team(), { number }), call(approvePost, as(teammate), { number })]);
+  expect(await heldAt(number)).toBeNull();
+  expect(told("post.created", "Dark mode")).toBe(1);
+  expect(await prisma.postEmbedding.count({ where: { post: { number, projectId: project.id } } })).toBe(1);
+  // Already published: rejecting it now is refused, and it stays.
+  await expect(call(rejectPost, team(), { number })).rejects.toMatchObject({ status: 409, code: "not_held" });
+});
+
+test("approving a comment publishes it once, approved twice at once: counted, sent to webhooks and emailed to the post's author", async () => {
+  // Carol's idea, published before the hold; Dave's comment on it held.
+  const { number } = await post(carol);
+  const dave = await signUp("Dave");
+  await moderate("EVERYONE_OUTSIDE_TEAM", true);
+  const remark = await comment(dave, number, "Me too");
+  await Promise.all([call(approveComment, team(), { number, id: remark.id }), call(approveComment, as(teammate), { number, id: remark.id })]);
+  expect(told("comment.created", "Me too")).toBe(1);
+  expect(await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } }, select: { commentCount: true } })).toEqual({ commentCount: 1 });
+  // Due with the others by then, as a new comment's is: the cron sends it once the batch's wait is over.
+  await prisma.comment.update({ where: { id: remark.id }, data: { authorEmailDueAt: new Date(Date.now() - 1000) } });
+  await handlers.commentEmailsDue({}, { info: () => {}, warn: () => {} });
+  expect(mailbox.emails.filter((email) => email.to.includes(carol.email) && email.subject.startsWith("New comment"))).toHaveLength(1);
+});
+
+test("rejecting deletes a held post or comment", async () => {
+  const { number } = await post(owner);
+  await moderate("EVERYONE_OUTSIDE_TEAM", true);
+  const held = await post(carol, "Calendar sync");
+  const remark = await comment(carol, number);
+  expect(await call(rejectPost, team(), { number: held.number })).toEqual({ deleted: held.number });
+  expect(await call(rejectComment, team(), { number, id: remark.id })).toEqual({ deleted: remark.id });
+  expect(await prisma.post.count({ where: { projectId: project.id, number: held.number } })).toBe(0);
+  expect(await prisma.comment.count({ where: { id: remark.id } })).toBe(0);
+  expect(told("post.created", "Calendar sync") + told("comment.created", "Me too")).toBe(0);
+});
+
+test("this release refuses turning guests on, or holding everyone outside the team: the previous one would publish what they hold", async () => {
+  for (const input of [{ guests: true }, { moderation: "everyone_outside_team" as const }]) {
+    await expect(call(feedbackSettings, team(), input)).rejects.toMatchObject({ status: 409, code: "not_yet" });
+  }
+  expect(await call(feedbackSettings, team(), {})).toEqual({ guests: false, moderation: "guests", holdComments: false });
+  expect(await call(feedbackSettings, team(), { moderation: "off", holdComments: true })).toEqual({ guests: false, moderation: "off", holdComments: true });
+});
