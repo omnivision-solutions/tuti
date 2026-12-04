@@ -41,6 +41,12 @@ test("rate limits and server errors are tried again, as Retry-After says or wait
   fake.failNext(429, 1, { "retry-after": "30" });
   expect(await client(FAKE_USERJOT_KEY, Date.now() + 10_000)("workspace").catch((e: unknown) => e)).toMatchObject({ status: 429, retryAfterMs: 30_000 });
   expect(waits).toEqual([]);
+
+  // Or as a date.
+  waits.length = 0;
+  fake.failNext(429, 1, { "retry-after": new Date(Date.now() + 5_000).toUTCString() });
+  await client()("workspace");
+  expect(waits).toEqual([5_000]);
 });
 
 const readers = () => userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity }).read;
@@ -55,33 +61,38 @@ test("users are customers by their external id, leads by an address alone; owner
   expect((await readers().admins!()).map((admin) => admin.email)).toEqual(["e2e-userjot-olive@example.com", "e2e-userjot-arlo@example.com"]);
 });
 
-test("companies come one a page with a page of their members, every company and member once, across both lists' pages", async () => {
-  fake.pageSize = 1;
-  const read = readers();
-  const pages: [string, boolean, string[]][] = [];
+/** Every page of companies, each page connecting again, as an import's do. */
+async function companyPages() {
+  const pages: [string, boolean, string[]][][] = [];
   for (let cursor: string | null = null, first = true; first || cursor; first = false) {
-    const page = await read.companies!(cursor);
-    pages.push(...page.items.map((company): [string, boolean, string[]] => [company.name, company.first, company.memberIds]));
+    const page = await readers().companies!(cursor);
+    pages.push(page.items.map((company): [string, boolean, string[]] => [company.id, company.first, company.memberIds]));
     cursor = page.next;
   }
-  expect(pages).toEqual([
-    ["Acme", true, ["mem_mira"]],
-    ["Acme", false, ["mem_tobias"]],
-    ["Acme", false, ["mem_admin"]],
-    ["Globex", true, ["mem_juno"]],
-  ]);
-});
+  return pages;
+}
 
-test("a company deleted in UserJot between pages: the one in its place is next, from its first members", async () => {
+test("companies come a page of them at a time, each with a page of its members, then a page each for more members; each page of the list read once", async () => {
   fake.fixtures.companies.push({ id: "co_initech", external_id: null, name: "Initech", domain: null, logo_url: null, traits: {}, created_at: "2025-01-01T00:00:00.000Z" });
   fake.fixtures.companyMembers.co_initech = ["mem_juno"];
-  fake.pageSize = 3;
-  // Each page connects again, as an import's do.
+  fake.pageSize = 2;
+  expect(await companyPages()).toEqual([
+    [
+      ["co_acme", true, ["mem_mira", "mem_tobias"]],
+      ["co_globex", true, ["mem_juno"]],
+    ],
+    [["co_acme", false, ["mem_admin"]]],
+    [["co_initech", true, ["mem_juno"]]],
+  ]);
+  expect(fake.requests.filter((request) => request.startsWith("GET /v1/companies?"))).toHaveLength(2);
+});
+
+test("a company deleted in UserJot before its further members are read: the members read so far are all", async () => {
+  fake.pageSize = 2;
   const first = await readers().companies!(null);
-  expect(first.items.map((company) => company.name)).toEqual(["Acme"]);
-  fake.fixtures.companies.splice(1, 1);
+  fake.fixtures.companies.splice(0, 1);
   const second = await readers().companies!(first.next);
-  expect(second.items.map((company) => [company.name, company.first, company.memberIds])).toEqual([["Initech", true, ["mem_juno"]]]);
+  expect(second.items.map((company) => [company.id, company.first, company.memberIds])).toEqual([["co_acme", false, []]]);
   expect(second.next).toBeNull();
 });
 

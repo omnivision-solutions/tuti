@@ -3,7 +3,7 @@ import { importsSettled } from "@tuti/jobs";
 import { FAKE_USERJOT_KEY, type S3Fake, startS3Fake, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { upsertCompany } from "@/server/operations/companies";
+import { setCompanyMembers, upsertCompany } from "@/server/operations/companies";
 import { getImport, startImport } from "@/server/operations/imports";
 import { syncUsersOperation } from "@/server/operations/users";
 import { call } from "@/test/call";
@@ -130,6 +130,22 @@ test("importing again leaves the companies it brought as the team changed them, 
   expect((await companiesOf()).map((company) => [company.name, company.properties, company.members.length])).toEqual([
     ["Acme Inc", { plan: "custom", monthlySpend: 4800, industry: "Software", companySize: 120 }, 2],
     ["Globex", {}, 1],
+  ]);
+});
+
+test("importing again leaves a company's members as the team set them: one removed stays removed, a text company set since stays", async () => {
+  await importParts(["contacts"]);
+  const acme = await prisma.company.findFirstOrThrow({ where: { projectId: project.id, externalId: "acme" } });
+  await call(setCompanyMembers, asOwner(), { company: acme.id, users: ["app-user-42"] });
+  const mira = await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId: project.id, externalId: "app-user-42" } });
+  const initech = await prisma.company.create({ data: { projectId: project.id, name: "Initech" } });
+  await prisma.companyMember.create({ data: { companyId: initech.id, userId: mira.userId, source: "TEXT" } });
+
+  await importParts(["contacts"]);
+  expect((await companiesOf()).map((company) => [company.name, company.members.map((member) => [member.user.name, member.source])])).toEqual([
+    ["Acme", [["Mira Fenwick", "API"]]],
+    ["Globex", [["Juno", "API"]]],
+    ["Initech", [["Mira Fenwick", "TEXT"]]],
   ]);
 });
 

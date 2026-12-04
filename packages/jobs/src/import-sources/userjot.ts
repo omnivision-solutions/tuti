@@ -1,5 +1,6 @@
 import type { FeaturebaseAdmin, FeaturebaseContact, Page } from "../featurebase";
 import type { ImportCompany, ImportSourceDefinition } from "./index";
+import { retryAfterMs } from "./website";
 
 /**
  * UserJot's REST API (v1), read-only, for imports (docs/plan.md, Import from UserJot): GETs with the API token as a
@@ -25,6 +26,8 @@ const MAX_WAIT_MS = 60_000;
 const TIMEOUT_MS = 30_000;
 const UNREACHABLE = "UserJot couldn't be reached.";
 const PAGE = 100;
+/** Companies a page: each with a read of its members, so a page's reads fit its time (imports.ts PAGE_READ_MS). */
+const COMPANIES_PAGE = 25;
 
 type Query = Record<string, string | number | null | undefined>;
 
@@ -63,8 +66,7 @@ export function userjot(token: string, deadline: number, wait = (ms: number) => 
       // Its error envelope: { error: { code, message, details } }.
       const message = response && ((await response.json().catch(() => null)) as { error?: { message?: unknown } } | null)?.error?.message;
       const status = response?.status ?? 0;
-      const after = Number(response?.headers.get("retry-after"));
-      const asked = after > 0 ? after * 1000 : undefined;
+      const asked = retryAfterMs(response?.headers.get("retry-after") ?? null) || undefined;
       const error = new UserjotError(status, typeof message === "string" ? message : response ? `UserJot answered ${status}` : UNREACHABLE, asked);
       if ((status === 0 || status === 429 || status >= 500) && attempt < RETRIES) {
         const ms = asked ?? Math.min(500 * 2 ** attempt, 8_000);
@@ -130,8 +132,9 @@ export const userjotSource: ImportSourceDefinition = {
       }
     };
     let admins: Promise<FeaturebaseAdmin[]> | null = null;
-    // The companies' page a step's cursor is on, read once per connection.
-    let companies: { cursor: string | null; page: Promise<{ companies: UserjotCompany[]; next_cursor: string | null }> } | null = null;
+    type Members = { members: UserjotMember[]; next_cursor: string | null };
+    const membersOf = (id: string, cursor: string | null) => get<Members>(`companies/${encodeURIComponent(id)}/members`, { limit: PAGE, cursor });
+    const moreOf = (body: Members, cursor: string | null) => (body.members.length > 0 && body.next_cursor && body.next_cursor !== cursor ? body.next_cursor : null);
     return {
       checkCredential: () => get("workspace"),
       checks: {
@@ -150,41 +153,53 @@ export const userjotSource: ImportSourceDefinition = {
           const body = await get<{ members: UserjotMember[]; next_cursor: string | null }>("members", { type: "user", limit: PAGE, cursor });
           return { items: body.members.map(userjotContact), next: body.members.length > 0 && body.next_cursor !== cursor ? body.next_cursor : null };
         },
-        // A page is one company with a page of its members; the cursor where it got to: the companies' page, the
-        // company there (its id and place) and its members' cursor, as JSON.
+        // A page is a companies' page, each with its first page of members; then, a page each, the further members of
+        // those with more. The cursor, as JSON: the companies' page after it (false: none) and those with more members,
+        // each its id and members' cursor.
         companies: async (cursor): Promise<Page<ImportCompany>> => {
-          const [at, id, place, after] = (cursor ? JSON.parse(cursor) : [null, null, 0, null]) as [string | null, string | null, number, string | null];
-          if (companies?.cursor !== at) {
-            companies = { cursor: at, page: get("companies", { limit: PAGE, cursor: at }) };
+          const [at, pending] = (cursor ? JSON.parse(cursor) : [null, []]) as [string | null | false, [string, string][]];
+          const [held, ...rest] = pending;
+          if (held) {
+            const [id, after] = held;
+            // Deleted in UserJot since: its members so far are all there are.
+            const members = await membersOf(id, after).catch((error: unknown) => {
+              if (error instanceof UserjotError && error.status === 404) {
+                return { members: [], next_cursor: null };
+              }
+              throw error;
+            });
+            const more = moreOf(members, after);
+            const left = more ? [[id, more] as [string, string], ...rest] : rest;
+            return {
+              items: [{ id, externalId: null, name: "", domain: null, properties: {}, first: false, memberIds: members.members.map((member) => member.id) }],
+              next: left.length > 0 || at !== false ? JSON.stringify([at, left]) : null,
+            };
           }
-          const page = await companies.page;
-          // One gone since the last page: the one now in its place is next, its members from their start.
-          const found = id === null ? -1 : page.companies.findIndex((company) => company.id === id);
-          const i = found < 0 ? place : found;
-          const from = found < 0 ? null : after;
-          const company = page.companies[i];
-          const following = page.companies.length > 0 && page.next_cursor !== at ? page.next_cursor : null;
-          if (!company) {
-            return { items: [], next: following && JSON.stringify([following, null, 0, null]) };
+          if (at === false) {
+            return { items: [], next: null };
           }
-          const members = await get<{ members: UserjotMember[]; next_cursor: string | null }>(`companies/${encodeURIComponent(company.id)}/members`, { limit: PAGE, cursor: from });
-          const more = members.members.length > 0 && members.next_cursor && members.next_cursor !== from ? members.next_cursor : null;
-          const then = page.companies[i + 1];
-          const next = more ? [at, company.id, i, more] : then ? [at, then.id, i + 1, null] : following ? [following, null, 0, null] : null;
-          return {
-            items: [
-              {
-                id: company.id,
-                externalId: company.external_id,
-                name: company.name,
-                domain: company.domain,
-                properties: company.traits,
-                first: from === null,
-                memberIds: members.members.map((member) => member.id),
-              },
-            ],
-            next: next && JSON.stringify(next),
-          };
+          const page = await get<{ companies: UserjotCompany[]; next_cursor: string | null }>("companies", { limit: COMPANIES_PAGE, cursor: at });
+          const following = page.companies.length > 0 && page.next_cursor && page.next_cursor !== at ? page.next_cursor : false;
+          const items: ImportCompany[] = [];
+          const more: [string, string][] = [];
+          // One at a time, not all at once against its rate limit.
+          for (const company of page.companies) {
+            const members = await membersOf(company.id, null);
+            const after = moreOf(members, null);
+            if (after) {
+              more.push([company.id, after]);
+            }
+            items.push({
+              id: company.id,
+              externalId: company.external_id,
+              name: company.name,
+              domain: company.domain,
+              properties: company.traits,
+              first: true,
+              memberIds: members.members.map((member) => member.id),
+            });
+          }
+          return { items, next: more.length > 0 || following !== false ? JSON.stringify([following, more]) : null };
         },
       },
     };

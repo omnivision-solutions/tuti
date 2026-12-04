@@ -27,6 +27,12 @@ const PAGE_TIMEOUT_MS = 15_000;
 const MAX_REDIRECTS = 3;
 /** Times an article's page that fails for a while (a 429, a 5xx, no answer) is asked for again (getRetrying). */
 const RETRIES = 2;
+/** How long a Retry-After header asks to be left (seconds, or an HTTP date), in ms; null when it says nothing readable. */
+export function retryAfterMs(after: string | null): number | null {
+  const ms = after === null ? NaN : /^\d+$/.test(after.trim()) ? Number(after) * 1000 : Date.parse(after) - Date.now();
+  return Number.isFinite(ms) ? Math.max(ms, 0) : null;
+}
+
 /** The longest Retry-After a step waits out before asking again; one asking for more ends the import, saying when to start it again. */
 const RETRY_AFTER_MAX_MS = 30_000;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -302,9 +308,7 @@ export function site(start: string, deadline: number, kept: unknown, maxPages = 
       if (response.status !== 200 || !response.body) {
         await response.body?.cancel();
         // How long it asks to be left (Retry-After: seconds, or a date), for a fetch that tries again (getRetrying).
-        const after = response.headers.get("retry-after");
-        const afterMs = after === null ? NaN : /^\d+$/.test(after.trim()) ? Number(after) * 1000 : Date.parse(after) - Date.now();
-        throw Object.assign(new SiteError(response.status, `${parsed.hostname} answered ${response.status}.`), { retryAfterMs: Number.isFinite(afterMs) ? Math.max(afterMs, 0) : null });
+        throw Object.assign(new SiteError(response.status, `${parsed.hostname} answered ${response.status}.`), { retryAfterMs: retryAfterMs(response.headers.get("retry-after")) });
       }
       if (Number(response.headers.get("content-length")) > PAGE_BYTES) {
         await response.body.cancel();
