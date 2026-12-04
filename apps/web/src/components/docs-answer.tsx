@@ -2,7 +2,7 @@
 
 import { ExternalLinkIcon, FileTextIcon, MessageCircleIcon, SparklesIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { type FormEvent, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -214,6 +214,8 @@ export function AnswerSources({
 }) {
   const at = usePortalHref();
   const t = useTranslations("answers");
+  // The page's language, for the words around a title that are the reader's, not the team's.
+  const locale = useLocale();
   // The articles' titles: a translation's in its language (L10), the rest the team's words in the default language.
   const team = useTeamLanguage();
   return (
@@ -232,7 +234,9 @@ export function AnswerSources({
                 // A file the team uploaded: read as a file, never a link.
                 <span lang={lang} className="break-words">
                   <FileTextIcon aria-hidden className="mr-1.5 inline size-3.5 align-[-0.125em] text-muted-foreground" />
-                  <span className="sr-only">{t("file")} </span>
+                  <span lang={locale} className="sr-only">
+                    {t("file")}{" "}
+                  </span>
                   {source.title}
                 </span>
               ) : source.url === null || page === null ? (
@@ -244,10 +248,14 @@ export function AnswerSources({
                   {source.title}
                   {/* A team's website page leaves the help center: its host says where to. */}
                   {source.kind === "website" && (
-                    <span className="ml-1.5 whitespace-nowrap text-muted-foreground">
-                      {new URL(page).host.replace(/^www\./, "")}
+                    <span className="ml-1.5 text-muted-foreground">
+                      {/* ponytail: an international domain shows in its xn-- form; decode it if a team has one. */}
+                      {new URL(page).hostname.replace(/^www\./, "")}
                       <ExternalLinkIcon aria-hidden className="ml-1 inline size-3.5 align-[-0.125em]" />
-                      <span className="sr-only"> ({t("opensNewTab")})</span>
+                      <span lang={locale} className="sr-only">
+                        {" "}
+                        ({t("opensNewTab")})
+                      </span>
                     </span>
                   )}
                 </a>
