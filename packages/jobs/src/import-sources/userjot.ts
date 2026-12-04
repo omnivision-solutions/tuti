@@ -475,7 +475,22 @@ export const userjotSource: ImportSourceDefinition = {
     const languagesOf = new Map<string, { own: string; locales: UserjotArticleRow["locales"] }>();
     /** The help center's hosts its listed articles' addresses are on (with the workspace's: docsHosts). */
     const hosts = new Set<string>();
-    let workspaceUrl: Promise<string | null> | undefined;
+    let workspace: Promise<{ url: string | null; modules?: Record<string, boolean> }> | undefined;
+    /** The workspace, read once per connection: only a read that worked is kept, one that failed is tried again next time. */
+    const readWorkspace = () =>
+      (workspace ??= get<{ workspace: { url: string | null; modules?: Record<string, boolean> } }>("workspace").then(
+        (body) => body.workspace,
+        (error: unknown) => {
+          workspace = undefined;
+          throw error;
+        },
+      ));
+    /** A part's check: refused (403) when the workspace has turned its module off, from the workspace already read. */
+    const moduleOn = (module: string) => async () => {
+      if ((await readWorkspace()).modules?.[module] === false) {
+        throw new UserjotError(403, `${module} is turned off in UserJot`);
+      }
+    };
     const addHost = (address: string | null | undefined) => {
       if (URL.canParse(address ?? "")) {
         hosts.add(new URL(address!).hostname);
@@ -516,16 +531,19 @@ export const userjotSource: ImportSourceDefinition = {
       (defaultLanguage ??= unlessGone(get<{ articles: UserjotArticleRow[] }>("help/articles", { limit: 1 })).then((body) => body?.articles[0]?.default_locale ?? null));
     const moreOf = (body: Members, cursor: string | null) => (body.members.length > 0 && body.next_cursor && body.next_cursor !== cursor ? body.next_cursor : null);
     return {
-      checkCredential: () => get("workspace"),
+      checkCredential: readWorkspace,
       // A Free workspace may make 10 requests a minute, and starting waits on these: so the fewest. Its tokens can't be
-      // limited to parts (its API has no scopes), so a part whose list it reads anyway needs no check of its own.
+      // limited to parts (its API has no scopes), so a part needs no read of its own: only whether the workspace has it on.
       checks: {
         team: async () => undefined,
         // Its approvals list: a token that can't read it would bring what's waiting for approval as published.
-        feedback: () => get("activity", { types: APPROVALS, limit: 1 }),
+        feedback: async () => {
+          await moduleOn("feedback")();
+          await get("activity", { types: APPROVALS, limit: 1 });
+        },
         contacts: async () => undefined,
-        changelog: async () => undefined,
-        inbox: async () => undefined,
+        changelog: moduleOn("changelog"),
+        inbox: moduleOn("conversations"),
         // The help center's language, read for the start anyway (a workspace that hasn't started it has nothing to bring).
         docs: language,
         avatars: async () => undefined,
@@ -627,15 +645,7 @@ export const userjotSource: ImportSourceDefinition = {
         // Its address (a verified custom domain, else its userjot.com subdomain) and those of the articles listed so far.
         // The workspace read once per connection.
         docsHosts: async () => {
-          // Only a read that worked is kept: one that failed is tried again next time.
-          workspaceUrl ??= get<{ workspace: { url: string | null } }>("workspace").then(
-            (body) => body.workspace.url,
-            (error: unknown) => {
-              workspaceUrl = undefined;
-              throw error;
-            },
-          );
-          addHost(await workspaceUrl);
+          addHost((await readWorkspace()).url);
           return hosts;
         },
         // Every collection in one list, each with its name in the help center's other languages: those its articles are in.

@@ -122,6 +122,15 @@ test("starting an import with every part makes 3 requests, within a Free workspa
   ]);
 });
 
+test("a part whose module the workspace turned off is refused at the start, from the workspace already read", async () => {
+  fake.fixtures.workspace.modules = { conversations: false };
+  const connection = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  await connection.checkCredential();
+  expect(await connection.checks.inbox!().catch((e: unknown) => e)).toMatchObject({ status: 403 });
+  await connection.checks.changelog!();
+  expect(fake.requests).toEqual(["GET /v1/workspace"]);
+});
+
 test("requests: statuses by Tuti's names, a private one its author's, merges both ways, Markdown and attachments as HTML; guests and anonymous people as guests", async () => {
   const { items } = await readers().posts!(null);
   expect(items.map((post) => [post.id, post.status.name, post.access, post.duplicateOf, post.hasDuplicates, post.author?.type, post.author?.guest])).toEqual([
