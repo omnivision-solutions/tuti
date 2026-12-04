@@ -150,10 +150,14 @@ async function readWebsite(address: string): Promise<Page[]> {
     try {
       article = await reader.article(id, null, 0);
     } catch (error) {
-      // Refused (robots.txt) or answered with a 4xx: gone, left out. Anything else (out of time, asked to wait, a 5xx, a
-      // 429, no answer) fails the read, so the last whole one's sections stay rather than a short one replacing them.
+      // Refused (robots.txt) or answered with a 4xx: gone, left out. Out of time: what's read is kept (a site whose
+      // Crawl-delay doesn't let every page fit in the time is read as far as it does, every time). Anything else (asked to
+      // wait, a 5xx, a 429, no answer) fails the read, so the last whole one's sections stay rather than a short one's.
       if (error instanceof SiteError && (error.reason === "refused" || (!error.reason && error.status >= 400 && error.status < 500 && error.status !== 429))) {
         continue;
+      }
+      if (error instanceof SiteError && error.reason === "late") {
+        break;
       }
       throw error;
     }

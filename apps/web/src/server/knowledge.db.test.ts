@@ -75,6 +75,24 @@ test("a site with more pages than the limit stops at 200", async () => {
   expect(site.requests.filter((path) => path.startsWith("/docs/more/")).length).toBe(200 - 6);
 });
 
+test("a site whose pace doesn't let every page fit in the time is read as far as it does", async () => {
+  site.extraPages = 50;
+  // Every request a minute after the last (a site's Crawl-delay, say), with no real waiting: about 20 fit in 20 minutes.
+  const pace = { ms: crawlPace.ms, now: crawlPace.now, wait: crawlPace.wait };
+  // On this clock alone: the site's pace as earlier reads left it (on the real clock) forgotten first.
+  crawlPace.sites.clear();
+  Object.assign(crawlPace, { ms: 60_000, now: () => 0, wait: async () => {} });
+  try {
+    const id = await addWebsite();
+    const { state, pages } = await sourceOf(id);
+    expect({ state, read: pages > 0 && pages < 56 }).toEqual({ state: "READY", read: true });
+    expect(new Set((await chunksOf(id)).map((c) => c.page)).size).toBe(pages);
+  } finally {
+    Object.assign(crawlPace, pace);
+    crawlPace.sites.clear();
+  }
+});
+
 test("reading again replaces a source's sections in one go; a read that fails keeps the last one's", async () => {
   const id = await addWebsite();
   const first = await chunksOf(id);
