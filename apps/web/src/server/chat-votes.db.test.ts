@@ -222,10 +222,16 @@ test("a confirm whose finish fails after the post is made is finished by the nex
   const [, offer] = await thread();
   // The finish fails once the post is made: the database refuses the conversation's link (as a lost connection would).
   const { id } = await conversation();
-  await prisma.$executeRawUnsafe(`CREATE FUNCTION refuse_link() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`);
+  await prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION refuse_link() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`);
+  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS refuse_link ON conversation_post`);
   await prisma.$executeRawUnsafe(`CREATE TRIGGER refuse_link BEFORE INSERT ON conversation_post FOR EACH ROW WHEN (NEW."conversationId" = '${id}') EXECUTE FUNCTION refuse_link()`);
-  expect(await confirm(offer!.id)).toHaveProperty("error");
-  await prisma.$executeRawUnsafe(`DROP TRIGGER refuse_link ON conversation_post`);
+  try {
+    expect(await confirm(offer!.id)).toHaveProperty("error");
+  } finally {
+    // Gone whatever happened, so no later test in the file meets it.
+    await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS refuse_link ON conversation_post`);
+    await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS refuse_link()`);
+  }
   expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(1);
 
   // Pressed again once a claim it may have left has run out.
