@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { visibleEntry } from "@/lib/reader-groups";
 
+import { existingGuest, guestsOn } from "../guests";
 import { canActIn } from "../membership";
 import { currentPostViewer, currentReader } from "../portal-access";
 import { boardNames } from "../portal-labels";
@@ -17,7 +18,7 @@ import { ROADMAP, roadmapColumns } from "./read";
  * each as its card shows it (never an id, its own or anyone's; its board by its slug alone, named only from the boards
  * they see), the boards they see (their names in the page's language) with how many ideas each has on the roadmap (by
  * their slugs), the changelog entry that shipped each completed one and the ideas they voted for (by their numbers), and
- * whether they may vote.
+ * whether they may vote (or, signed out where the project takes guests, vote as one).
  */
 export const getPortalRoadmap = defineOperation({
   name: "roadmap.portal",
@@ -52,8 +53,13 @@ export const getPortalRoadmap = defineOperation({
     shipped: z.record(z.string(), z.object({ number: z.number(), title: z.string() })),
     voter: z.boolean(),
     signedIn: z.boolean(),
+    /** Signed out where the project takes guests (server/guests.ts): they may vote as one. */
+    guests: z.boolean(),
+    /** They've been a guest here already: their name and email aren't asked for again. */
+    guest: z.boolean(),
   }),
-  run: async ({ projectId, pageLanguage }, input) => {
+  run: async (context, input) => {
+    const { projectId, pageLanguage, actor } = context;
     const [viewer, reader, session, project] = await Promise.all([
       currentPostViewer(projectId),
       currentReader(projectId),
@@ -74,10 +80,14 @@ export const getPortalRoadmap = defineOperation({
     const board = shown.find((one) => one.slug === input.board) ?? null;
     // As voting checks it: someone signed in through another project's single sign-on can't vote here.
     const voter = session && (await canActIn(session.user.id, projectId)) ? session.user.id : null;
+    // Signed out where guests may vote: the guest they've been here, if any (as Feedback's pages find them).
+    const guests = !session && actor.kind === "visitor" && (await guestsOn(projectId));
+    const guest = guests ? await existingGuest(context) : null;
+    const votedAs = voter ?? guest;
     const columns = await roadmapColumns(projectId, viewer, { board: board?.slug });
     const ids = columns.flat().map((post) => post.id);
     const [votes, shipped, perBoard] = await Promise.all([
-      voter ? prisma.vote.findMany({ where: { userId: voter, postId: { in: ids } }, select: { postId: true } }) : [],
+      votedAs ? prisma.vote.findMany({ where: { userId: votedAs, postId: { in: ids } }, select: { postId: true } }) : [],
       // The published changelog entry that shipped each completed one, the latest first (as on the post's page).
       prisma.changelogEntryPost.findMany({
         where: { postId: { in: columns[ROADMAP.length - 1]!.map((post) => post.id) }, entry: { publishedAt: { not: null }, ...visibleEntry(reader) } },
@@ -127,6 +137,8 @@ export const getPortalRoadmap = defineOperation({
       shipped: entries,
       voter: !!voter,
       signedIn: !!session,
+      guests,
+      guest: !!guest,
     };
   },
 });

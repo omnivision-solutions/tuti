@@ -113,3 +113,31 @@ test("with guests on, a board and the overview vote as a guest, and a guest's he
   await expect(asSam.votes.set({ project: project.slug, number: posted.number, voted: false })).resolves.toMatchObject({ votes: 0 });
   expect(await render(PostPage, { board: "feature-requests", post: `guest-idea-${posted.number}` }, sam)).toContain("Guest idea");
 });
+
+/** The roadmap's cards, as the board's: with guests on, a guest's vote button, and their own votes shown as theirs. */
+test("with guests on, the roadmap's vote buttons vote as a guest, and show the guest's own votes", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  const post = await call(createPost, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { board: "feature-requests", title: "Dark mode" });
+  await prisma.post.updateMany({ where: { projectId: project.id, number: post.number }, data: { status: "PLANNED" } });
+  const roadmap = async (cookie?: string) => {
+    request.cookie = cookie ? `tuti_reader=${cookie}` : "";
+    return renderToStaticMarkup(await RoadmapPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({}) } as never));
+  };
+  const sam = randomUUID();
+
+  // Off: signing in to vote, on the cards and under the title.
+  expect(await roadmap(sam)).toContain(">Sign in</a> to vote");
+
+  await prisma.project.update({ where: { id: project.id }, data: { guestsOn: true } });
+  const before = await roadmap();
+  expect(before).not.toMatch(/<a aria-label="Sign in to vote/);
+  expect(before).not.toContain(">Sign in</a> to vote");
+  expect(before.match(/<button[^>]*aria-label="Upvote \(1 vote\)"[^>]*>/)![0]).not.toContain(' disabled=""');
+
+  // Sam votes as a guest: their roadmap shows it as theirs; someone else's doesn't.
+  const asSam = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${sam}` })));
+  await asSam.votes.set({ project: project.slug, number: post.number, voted: true, guest: { name: "Sam" } });
+  expect(await roadmap(sam)).toMatch(/<button[^>]*aria-label="Remove vote \(2 votes\)"/);
+  expect(await roadmap(randomUUID())).toMatch(/<button[^>]*aria-label="Upvote \(2 votes\)"/);
+});
