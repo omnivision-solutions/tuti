@@ -69,8 +69,8 @@ export async function slackStatusPosted({ eventId, generation }: JobInput<"slack
     select: { id: true, channelId: true, threadTs: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  // One reply per Slack thread: two messages of one thread made into posts, then merged, are one thread. Claimed on its
-  // oldest row, the same one on every retry.
+  // One reply per Slack thread: two messages of one thread made into posts, then merged, are one thread. The claim is on
+  // the thread in Slack, so a post merged in between retries can't make it new.
   const byThread = new Map<string, (typeof rows)[number]>();
   for (const row of rows) {
     const key = `${row.channelId} ${row.threadTs}`;
@@ -88,7 +88,7 @@ export async function slackStatusPosted({ eventId, generation }: JobInput<"slack
     if ((await postGeneration(post.id)) !== generation) {
       break;
     }
-    const claim = { eventId, threadId: thread.id };
+    const claim = { eventId, teamId: install.teamId, channelId: thread.channelId, threadTs: thread.threadTs };
     const { count } = await prisma.slackStatusPost.createMany({ data: [claim], skipDuplicates: true });
     if (count === 0) {
       continue;

@@ -33,6 +33,7 @@ beforeEach(async () => {
   slack.calls.length = 0;
   slack.failing.clear();
   slack.outside.clear();
+  slack.failingIn.clear();
   slack.refusing.clear();
   owner = await signUp("Olive Owner");
   project = await createProject(owner);
@@ -178,7 +179,7 @@ test("publishing a changelog entry posts Completed in the thread of its post and
   expect(posted()).toEqual([{ thread: "1733300000.000200", text: expect.stringMatching(/^Completed: <[^|]+\|Dark mode>$/) }]);
 });
 
-test("two messages of one thread made into posts and merged get one reply, on the same thread row every retry", async () => {
+test("two messages of one thread made into posts and merged get one reply, and a retry none more", async () => {
   const dark = await fromSlack("Dark mode", "1733300000.001500");
   // A reply in the same thread, sent to Tuti too.
   const reply = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: ++posts, title: "Dark mode too" } });
@@ -187,8 +188,27 @@ test("two messages of one thread made into posts and merged get one reply, on th
   await move(dark.number, "planned");
   await (await retryOf(dark.id))();
   expect(posted()).toEqual([{ thread: "1733300000.001500", text: expect.stringMatching(/^Planned: /) }]);
-  const oldest = await prisma.slackThread.findFirstOrThrow({ where: { postId: dark.id } });
-  expect(await prisma.slackStatusPost.findMany({ select: { threadId: true }, where: { thread: { projectId: project.id } } })).toEqual([{ threadId: oldest.id }]);
+});
+
+test("a post merged in between retries makes no thread new: each thread gets one reply", async () => {
+  const dark = await fromSlack("Dark mode", "1733300000.001700");
+  const other = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: ++posts, title: "Night theme" } });
+  await prisma.slackThread.create({ data: { projectId: project.id, postId: other.id, teamId: team, channelId: "C-OTHER", messageTs: "1733300000.001800", threadTs: "1733300000.001800" } });
+  await prisma.post.update({ where: { id: other.id }, data: { duplicateOfId: dark.id, status: "CLOSED" } });
+  // Posted in the first thread; Slack down for the second (its call recorded, answered with a 500).
+  slack.failingIn.add("C-OTHER");
+  await move(dark.number, "planned");
+  slack.failingIn.clear();
+  const retry = await retryOf(dark.id);
+  // Meanwhile an older post from the first thread is merged in: that thread's oldest row is now another.
+  const older = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: ++posts, title: "Dark theme", duplicateOfId: dark.id, status: "CLOSED" } });
+  await prisma.slackThread.create({ data: { projectId: project.id, postId: older.id, teamId: team, channelId: "C-FEEDBACK", messageTs: "1733300000.001650", threadTs: "1733300000.001700", createdAt: new Date(0) } });
+  await retry();
+  const calls = slack.calls.filter((c) => c.method === "chat.postMessage").map((c) => `${c.body.channel} ${c.body.thread_ts}`);
+  expect(calls).toEqual(expect.arrayContaining(["C-FEEDBACK 1733300000.001700", "C-OTHER 1733300000.001800"]));
+  // The first thread once; the second twice: its failed call, then the retry's.
+  expect(calls.filter((c) => c.startsWith("C-FEEDBACK"))).toHaveLength(1);
+  expect(calls.filter((c) => c.startsWith("C-OTHER"))).toHaveLength(2);
 });
 
 test("nothing is posted once Slack is removed, nor in a thread from another workspace", async () => {

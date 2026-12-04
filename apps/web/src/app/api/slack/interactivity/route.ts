@@ -45,18 +45,18 @@ type Payload = {
 };
 /**
  * What the form carries from the message to its submission (Slack keeps it, so nobody can change it on the way).
- * `closed`: a private channel or a DM, where the bot posts status updates only once it's added (optional: forms opened
- * before it lack it).
+ * `privateChannel`: the bot posts status updates there only once it's added (optional: forms opened before it lack it).
  */
-type Origin = { project: string; channel: string; ts: string; thread: string; author: string | null; closed?: boolean };
-/** Said with "Posted" from a private channel or a DM: the bot can't post its status updates there until it's added. */
+type Origin = { project: string; channel: string; ts: string; thread: string; author: string | null; privateChannel?: boolean };
+/** Said with "Posted" from a private channel: the bot can't post its status updates there until it's added. */
 const ADD_THE_APP = "Add the Tuti app to this conversation to get status updates in the thread.";
 
 /**
- * A private channel or a DM, as an action's payload shows it: a DM's id starts with D, an older private channel's with G,
- * and Slack names them privategroup, directmessage or mpdm-… there (as in slash commands).
+ * A private channel, as an action's payload shows it: Slack names it privategroup there (as in slash commands), or its id
+ * starts with G (an older one). Not a DM (directmessage, D…), where no app can be added, nor a group DM (mpdm-…): nothing
+ * is said there.
  */
-const closedChannel = ({ id, name = "" }: { id: string; name?: string }) => /^[DG]/.test(id) || name === "privategroup" || name === "directmessage" || name.startsWith("mpdm-");
+const privateChannel = ({ id, name = "" }: { id: string; name?: string }) => !name.startsWith("mpdm-") && (name === "privategroup" || id.startsWith("G"));
 const UNANSWERED = "Slack didn't answer. Try again.";
 const MOVED = "Slack was moved to another project since this form opened. Nothing was posted.";
 
@@ -278,7 +278,7 @@ async function openForm(slack: SlackConfig, install: Install, payload: Payload) 
   const options = boards.map((board) => ({ text: plain(board.name.slice(0, 75)), value: board.slug }));
   const text = readable(message.text ?? "");
   const title = text.split("\n").find((line) => line.trim())?.trim().slice(0, MAX_POST_TITLE);
-  const origin: Origin = { project: install.projectId, channel: channel.id, ts: message.ts, thread: message.thread_ts ?? message.ts, author: message.user ?? null, closed: closedChannel(channel) };
+  const origin: Origin = { project: install.projectId, channel: channel.id, ts: message.ts, thread: message.thread_ts ?? message.ts, author: message.user ?? null, privateChannel: privateChannel(channel) };
   const view = {
     type: "modal",
     callback_id: CALLBACK,
@@ -371,7 +371,7 @@ async function post(slack: SlackConfig, install: Install, payload: Payload, orig
   }
   // No Slack call once the post exists: the answer is this response. Slack doesn't resend a submission; one sent again
   // after a slow answer meets the once-per-message guard above and links to the post.
-  return said(`Posted: <${url}|${slackEscape(title)}>${origin.closed ? `\n${ADD_THE_APP}` : ""}`);
+  return said(`Posted: <${url}|${slackEscape(title)}>${origin.privateChannel ? `\n${ADD_THE_APP}` : ""}`);
 }
 
 /** The form, done with: where its post is, or why there's none. */

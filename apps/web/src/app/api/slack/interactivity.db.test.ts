@@ -162,12 +162,15 @@ describe("Send to Tuti", () => {
     expect(await prisma.slackThread.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ messageTs: reply.ts, threadTs: reply.thread_ts });
   });
 
-  test("from a private channel or a DM, Posted asks to add the app there for status updates", async () => {
-    for (const [i, channel] of [{ id: "C-SECRET", name: "privategroup" }, { id: "D-OLIVE", name: "directmessage" }].entries()) {
+  test("from a private channel, Posted asks to add the app there for status updates; from a DM, where no app can be added, it doesn't", async () => {
+    const posted = async (i: number, channel: { id: string; name: string }) => {
       await send({ ...shortcut("U-OLIVE", { team }, { ...MESSAGE, ts: `1733300000.00090${i}` }), channel });
       const answer = (await (await send(submission(lastForm().private_metadata, { title: `Private ${i}`, board: "feature-requests" }))).json()) as { view: { blocks: { text: { text: string } }[] } };
-      expect(answer.view.blocks[0]!.text.text).toMatch(/^Posted: <[^|]+\|Private \d>\nAdd the Tuti app to this conversation to get status updates in the thread\.$/);
-    }
+      return answer.view.blocks[0]!.text.text;
+    };
+    expect(await posted(0, { id: "C-SECRET", name: "privategroup" })).toMatch(/^Posted: <[^|]+\|Private 0>\nAdd the Tuti app to this conversation to get status updates in the thread\.$/);
+    expect(await posted(1, { id: "D-OLIVE", name: "directmessage" })).toMatch(/^Posted: <[^|]+\|Private 1>$/);
+    expect(await posted(2, { id: "G-GROUP", name: "mpdm-olive--sam-1" })).toMatch(/^Posted: <[^|]+\|Private 2>$/);
   });
 
   test("a Slack user not on the team, or a guest with a teammate's address, is told they can't, and no form opens", async () => {

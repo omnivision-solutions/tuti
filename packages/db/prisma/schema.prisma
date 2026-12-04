@@ -939,25 +939,25 @@ model SlackThread {
   threadTs  String
   createdAt DateTime @default(now())
 
-  project     Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  post        Post              @relation(fields: [postId], references: [id], onDelete: Cascade)
-  statusPosts SlackStatusPost[]
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  post    Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, channelId, messageTs])
   @@map("slack_thread")
 }
 
-/// A status change posted in a Slack thread (SL3): claimed before the post, so a retry never posts it twice.
+/// A status change posted in a Slack thread (SL3): claimed before the post, so a retry never posts it twice. Keyed on
+/// the thread in Slack (workspace, channel, thread), not a slack_thread row: posts merged in meanwhile can't make it new.
 model SlackStatusPost {
   eventId   String
-  threadId  String
+  teamId    String
+  channelId String
+  threadTs  String
   createdAt DateTime @default(now())
 
-  event  PostEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  thread SlackThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  event PostEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
-  @@id([eventId, threadId])
-  @@index([threadId])
+  @@id([eventId, teamId, channelId, threadTs])
   @@map("slack_status_post")
 }
 
