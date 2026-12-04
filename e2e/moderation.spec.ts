@@ -134,4 +134,15 @@ test("the team approves a held comment from Home's Waiting on you, and approves 
   await expect(team.getByText("Awaiting approval")).toHaveCount(0);
   // Focus stays in the comments, on the one left, not lost to the page.
   await expect(team.locator("li:has([data-comment]) :focus")).toHaveCount(1);
+
+  // One more held, and nothing else waiting (the post planned, out of triage): approving it on Home empties the list and
+  // its pills, and focus goes to the section's heading.
+  await ada.getByRole("textbox", { name: "Comment" }).fill("One more thing");
+  await ada.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect.poll(async () => (await query(`SELECT 1 FROM comment WHERE body = 'One more thing' AND "heldAt" IS NOT NULL`)).length).toBe(1);
+  await query(`UPDATE post SET status = 'PLANNED' WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  await team.goto(`/app/${slug}`);
+  await waiting.getByRole("button", { name: "Approve comment “One more thing”" }).click();
+  await expect(waiting.getByText("You're all caught up")).toBeVisible();
+  await expect(waiting.getByRole("heading", { name: "Waiting on you" })).toBeFocused();
 });
