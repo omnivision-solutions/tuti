@@ -32,7 +32,7 @@ test("a website's page opens at its own address in a new tab, saying so with its
     const [article, page, file] = renderToStaticMarkup(createElement(AnswerSources, { sources, href })).split("<li>").slice(1);
     expect(article).toMatch(/^<a [^>]*href="(\/docs|\/widget\/docs)\/billing">Billing<\/a>/);
     expect(page).toContain('<a href="https://www.acme.example:8443/pricing" target="_blank" rel="noopener noreferrer"');
-    expect(page).toMatch(/Pricing<span [^>]*>acme\.example<svg[^>]*aria-hidden[^>]*>.*<span lang="en" class="sr-only"> \(opens in a new tab\)<\/span>/);
+    expect(page).toMatch(/Pricing<span [^>]*> acme\.example<svg[^>]*aria-hidden[^>]*>.*<span lang="en" class="sr-only"> \(opens in a new tab\)<\/span>/);
     expect(file).not.toContain("<a ");
     expect(file).toMatch(/<svg[^>]*aria-hidden[^>]*>.*<span lang="en" class="sr-only">File <\/span>handbook\.pdf<\/span>/);
     expect(page + file).not.toContain("/docs/https");

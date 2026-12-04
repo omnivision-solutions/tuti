@@ -248,7 +248,8 @@ export function AnswerSources({
                   {source.title}
                   {/* A team's website page leaves the help center: its host says where to. */}
                   {source.kind === "website" && (
-                    <span className="ml-1.5 text-muted-foreground">
+                    <span className="ml-1 text-muted-foreground">
+                      {" "}
                       {/* ponytail: an international domain shows in its xn-- form; decode it if a team has one. */}
                       {new URL(page).hostname.replace(/^www\./, "")}
                       <ExternalLinkIcon aria-hidden className="ml-1 inline size-3.5 align-[-0.125em]" />
