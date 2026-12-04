@@ -718,7 +718,7 @@ test("beside a conversation, the companies its person is at, each opening its pa
   const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
   await db.connect();
   await db.query(`UPDATE project SET "textCompaniesMovedAt" = now() WHERE slug = $1`, [slug]);
-  // Ada voted for a post through the AI's card in the chat (chat-votes.ts: done, the conversation linked).
+  // Ada voted for a post through the AI's card in the chat (chat-votes.ts: done, her vote, the conversation linked).
   await api("/posts", { board: "feature-requests", title: "Dark mode", author: { id: "user-42" } });
   await api("/conversations/1/posts", { post: 1 });
   await db.query(
@@ -726,6 +726,12 @@ test("beside a conversation, the companies its person is at, each opening its pa
      SELECT 'e2e-card-' || c.id, c."projectId", c.id, 'AI', 'WIDGET', 'Add your vote?',
        jsonb_build_object('kind', 'vote', 'postId', p.id, 'title', p.title, 'board', 'Feature requests', 'done', jsonb_build_object('postId', p.id), 'told', true)
      FROM conversation c JOIN project pr ON pr.id = c."projectId" JOIN post p ON p."projectId" = pr.id AND p.number = 1
+     WHERE pr.slug = $1 AND c.number = 1`,
+    [slug],
+  );
+  await db.query(
+    `INSERT INTO vote ("postId", "userId", "projectId")
+     SELECT p.id, c."userId", c."projectId" FROM conversation c JOIN project pr ON pr.id = c."projectId" JOIN post p ON p."projectId" = pr.id AND p.number = 1
      WHERE pr.slug = $1 AND c.number = 1`,
     [slug],
   );

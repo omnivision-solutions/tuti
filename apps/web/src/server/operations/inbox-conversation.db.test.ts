@@ -52,31 +52,39 @@ test("inbox.conversation gives the AI's card on a feature request no email statu
 });
 
 // A post the AI linked through its card (chat-votes.ts) says the person voted for it or posted it, followed through a merge
-// as the link was; one the team linked, or a card not done, says nothing.
+// as the link was; one the team linked, a card not done, or a vote taken back since says nothing; a post wins over a vote.
 test("inbox.conversation says which linked posts the person voted for or posted through the AI's card", async () => {
   const owner = await signUp("Olive Owner");
+  const sam = await signUp("Sam Asker");
   const project = await createProject(owner);
   const posts = await Promise.all(
-    ["Dark mode", "Night theme", "Slack alerts", "CSV export"].map((title, k) =>
+    ["Dark mode", "Night theme", "Slack alerts", "CSV export", "Webhooks"].map((title, k) =>
       prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: k + 1, title, body: "" } }),
     ),
   );
-  const { id } = await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Ideas", email: "e2e-sam@example.com", origin: "WIDGET" } });
+  const { id } = await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Ideas", userId: sam.id, origin: "WIDGET" } });
+  const board = { board: "Feature requests", told: true };
   const card = (aiCard: object) => prisma.conversationMessage.create({ data: { projectId: project.id, conversationId: id, author: "AI", channel: "WIDGET", body: "Add your vote?", aiCard } });
-  const voted = { kind: "vote", postId: posts[0]!.id, title: "Dark mode", board: "Feature requests", done: { postId: posts[0]!.id }, told: true };
-  await card(voted);
-  await card({ kind: "post", title: "Slack alerts", boardId: project.boards[0]!.id, board: "Feature requests", tagIds: [], done: { postId: posts[2]!.id }, told: true });
-  await card({ ...voted, postId: posts[3]!.id, title: "CSV export", done: undefined, told: undefined });
-  await prisma.conversationPost.createMany({ data: [0, 2, 3].map((k) => ({ conversationId: id, postId: posts[k]!.id })) });
-  // The team merges the voted post into another: the link moves with it.
+  const voteCard = (k: number, done = true) => card({ kind: "vote", postId: posts[k]!.id, title: posts[k]!.title, ...board, ...(done && { done: { postId: posts[k]!.id } }) });
+  await voteCard(0);
+  await card({ kind: "post", title: "Slack alerts", boardId: project.boards[0]!.id, tagIds: [], ...board, done: { postId: posts[2]!.id } });
+  // Their vote on their own post through a later card: it stays Posted.
+  await voteCard(2);
+  await voteCard(3, false);
+  await voteCard(4);
+  // Their votes: on Dark mode and Slack alerts; the one on Webhooks taken back.
+  await prisma.vote.createMany({ data: [0, 2].map((k) => ({ postId: posts[k]!.id, userId: sam.id, projectId: project.id })) });
+  await prisma.conversationPost.createMany({ data: [0, 2, 3, 4].map((k) => ({ conversationId: id, postId: posts[k]!.id })) });
+  // The team merges the voted post into another: the link, and the vote, move with it.
   await call(mergePost, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { number: 1, into: 2 });
 
   const { conversation } = await (await callerAs(owner)).inbox.conversation({ project: project.slug, number: 1 });
-  expect(conversation!.posts.map((post) => [post.title, post.byAi])).toEqual([
-    ["Slack alerts", "post"],
-    ["CSV export", undefined],
-    ["Night theme", "vote"],
-  ]);
+  expect(Object.fromEntries(conversation!.posts.map((post) => [post.title, post.byAi]))).toEqual({
+    "Night theme": "vote",
+    "Slack alerts": "post",
+    "CSV export": undefined,
+    Webhooks: undefined,
+  });
 });
 
 // The panel beside it links their other conversations into the Inbox's list when they're in it: the view it shows, or a

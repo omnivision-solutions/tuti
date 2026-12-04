@@ -422,7 +422,8 @@ export const getInboxConversation = defineOperation({
 
 /**
  * The posts the person voted for or posted through the AI's cards in a conversation (chat-votes.ts: a card done), by id,
- * each followed through merges to the post it went into, as the conversation's link was; a post over a vote on one.
+ * each followed through merges to the post it went into, as the conversation's link was; a vote only while it's there; a
+ * post over a vote on one.
  */
 async function postsByAi(conversationId: string): Promise<Map<string, "vote" | "post">> {
   const rows = await prisma.$queryRaw<{ id: string; kind: "vote" | "post" }[]>`
@@ -433,7 +434,12 @@ async function postsByAi(conversationId: string): Promise<Map<string, "vote" | "
       UNION ALL
       SELECT c.kind, p.id, p."duplicateOfId", c.hops + 1 FROM chain c JOIN post p ON p.id = c."duplicateOfId" WHERE c.hops < 10
     )
-    SELECT id, kind FROM chain WHERE "duplicateOfId" IS NULL ORDER BY kind DESC`;
+    SELECT id, kind FROM chain
+    WHERE "duplicateOfId" IS NULL
+      -- A vote they've taken back since says nothing (a merge moves votes too).
+      AND (kind = 'post' OR EXISTS (
+        SELECT 1 FROM vote v JOIN conversation c ON c.id = ${conversationId} WHERE v."postId" = chain.id AND v."userId" = c."userId"))
+    ORDER BY kind DESC`;
   // Votes first ("vote" sorts after "post"), so a post on the same one overwrites it.
   return new Map(rows.map((row) => [row.id, row.kind]));
 }
