@@ -15,6 +15,7 @@ import { widgetConfirmCard, widgetConversation, widgetStartConversation } from "
 
 import { runAiTurn } from "./ai-turn";
 import { mailSubdomain } from "./inbound";
+import { createPostAlong } from "./operations/create";
 import { createArticle, publishArticle } from "./operations/docs";
 import { upsertProjectUser } from "./project-users";
 
@@ -279,6 +280,18 @@ test("the vote card never offers a post the person can't see: private, held, mer
   expect(shown[1]!.card).toMatchObject({ kind: "post", title: "Dark mode" });
   const said = JSON.stringify(shown);
   expect(titles.filter((title) => said.includes(title))).toEqual([]);
+});
+
+test("posts.create with a step in its transaction checks its input as runOperation does: 400 invalid_input, nothing posted", async () => {
+  const { project, userId } = await setup();
+  const context = { actor: { kind: "user" as const, userId, viaWidget: true as const }, projectId: project.id };
+  await expect(createPostAlong(context, { board: "feature-requests", title: "ab" }, async () => {})).rejects.toMatchObject({
+    status: 400,
+    code: "invalid_input",
+    field: "title",
+    message: "Title is too short",
+  });
+  expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
 });
 
 test("where a model fails on the card, the turn answers from the docs as it would have", async () => {
