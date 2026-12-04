@@ -304,6 +304,12 @@ test("a file that can't be read, or a mapping that can't be used, is refused, sa
     code: "bad_file",
     message: "The people file: Row 2: a property is over 200 characters.",
   });
+  const twoPlans = { people: { mediaId: await upload("Email,Plan,Plan \ne2e-ann@example.com,pro,free\n"), fields: ["email", "property", "property"] } };
+  expect(await refusal(call(startImport, asOwner(), { source: "csv", key: "", parts: ["contacts"], csv: twoPlans }))).toEqual({
+    status: 400,
+    code: "bad_mapping",
+    message: "The people file: Two columns would be the property “Plan”: rename one, or leave it out.",
+  });
   // Another project's upload, or one that isn't a CSV file, isn't there.
   const other = await createProject(owner);
   const theirs = await prisma.media.create({ data: { projectId: other.id, uploaderId: owner.id, size: 4, status: "READY", filename: "x.csv" } });

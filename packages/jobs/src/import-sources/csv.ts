@@ -210,7 +210,13 @@ export function mappingProblem(kind: CsvKind, header: string[], fields: CsvMappi
     return `Up to ${room} columns can be properties${room < MAX_PROPERTIES ? " beside the company" : ""}; ${properties.length} are. Leave some out.`;
   }
   const badNames = properties.filter((name) => name.trim().length === 0 || name.trim().length > MAX_PROPERTY_NAME);
-  return badNames.length > 0 ? `A property's column needs a name of 1 to ${MAX_PROPERTY_NAME} characters: rename ${badNames.map((name) => `“${name.slice(0, 20)}${name.length > 20 ? "…" : ""}”`).join(", ")}, or leave it out.` : null;
+  if (badNames.length > 0) {
+    return `A property's column needs a name of 1 to ${MAX_PROPERTY_NAME} characters: rename ${badNames.map((name) => `“${name.slice(0, 20)}${name.length > 20 ? "…" : ""}”`).join(", ")}, or leave it out.`;
+  }
+  // Named as properties are kept (trimmed), the company's own (`company`) among them: two of one name would be one.
+  const names = [...(fields.includes("company") ? ["company"] : []), ...properties.map((name) => name.trim())];
+  const repeated = names.find((name, i) => names.indexOf(name) !== i);
+  return repeated ? `Two columns would be the property “${repeated}”: rename one, or leave it out.` : null;
 }
 
 /** Fields that hold addresses: one, or several in a cell (voters). */
