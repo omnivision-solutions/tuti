@@ -1,7 +1,7 @@
 import { FAKE_USERJOT_KEY, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { userjot, UserjotError, userjotMarkdown, userjotSource } from "./userjot";
+import { USERJOT_PAGE, userjot, UserjotError, userjotMarkdown, userjotSource } from "./userjot";
 
 let fake: UserjotFake;
 const waits: number[] = [];
@@ -169,6 +169,29 @@ test("a request's further comments are found again by its id when the list moved
   const second = await readers().comments!(first.next);
   expect(second.items.map((comment) => comment.id)).toEqual(["cmt_dupe"]);
   expect(fake.requests.some((request) => request.startsWith("GET /v1/requests/req_new/comments"))).toBe(false);
+});
+
+test("a request deleted between two pages of comments moves nothing: the next request's comments still come", async () => {
+  // One request a page.
+  const pageOf = USERJOT_PAGE.commentRequests;
+  USERJOT_PAGE.commentRequests = 1;
+  const anon = fake.fixtures.comments.req_guest![0]!;
+  fake.fixtures.comments.req_crash = [{ ...anon, id: "cmt_crash", request_id: "req_crash", replies: [] }];
+  try {
+    const first = await readers().comments!(null);
+    expect(first.items.map((comment) => comment.id)).toEqual(["cmt_dupe", "cmt_plan", "cmt_note", "cmt_reply"]);
+    // The request read first is deleted: every later one moves back a place.
+    fake.fixtures.requests.splice(fake.fixtures.requests.findIndex((request) => request.id === "req_dark"), 1);
+    const ids: string[] = [];
+    for (let cursor = first.next; cursor; ) {
+      const page = await readers().comments!(cursor);
+      ids.push(...page.items.map((comment) => comment.id));
+      cursor = page.next;
+    }
+    expect(ids).toEqual(["cmt_crash", "cmt_anon"]);
+  } finally {
+    USERJOT_PAGE.commentRequests = pageOf;
+  }
 });
 
 test("a private request without an author is seen by nobody it names: it stays out, never public", async () => {

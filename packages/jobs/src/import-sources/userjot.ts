@@ -357,19 +357,22 @@ export const userjotSource: ImportSourceDefinition = {
          * The comments, with their replies, of the requests (oldest first) from the cursor's on, USERJOT_PAGE.commentRequests
          * of them a page, each with its first page of comments; one with more ends the page, and its further comments
          * come a page each, so a page's reads fit its time (imports.ts PAGE_READ_MS). The cursor, as JSON: the requests'
-         * page, where in it, and that request's comments' cursor and id if it has more (never `{…`, which the comments step reads
-         * as its own). One merged into another is skipped: its comments are listed on that one.
+         * page, the request to go on from (its id and date) and, if it has more, its comments' cursor (never `{…`, which
+         * the comments step reads as its own). The request is found again by its id, else (deleted since) the first after
+         * its date, so one deleted meanwhile moves nothing; never by its place, which a deletion shifts. One merged into
+         * another is skipped: its comments are listed on that one. ponytail: a deletion on an earlier page can move a
+         * request across the pages' edge, past the page read; read the pages by date if UserJot's cursor isn't keyed.
          */
         comments: async (cursor): Promise<Page<FeaturebaseComment>> => {
-          const [page, at0, saved = null, savedId = null] = (cursor ? JSON.parse(cursor) : [null, 0]) as [string | null, number, (string | null)?, (string | null)?];
+          const [page, nextId = null, nextAt = null, saved = null] = (cursor ? JSON.parse(cursor) : [null]) as [string | null, (string | null)?, (string | null)?, (string | null)?];
           const body = await get<{ requests: UserjotRequest[]; next_cursor: string | null }>("requests", { sort: "oldest", include_merged: "true", limit: PAGE, cursor: page });
-          // The request whose further comments were next, found again by its id: the list may have moved since. Gone
-          // (deleted), the one now in its place is next, from its first comments.
-          const found = savedId === null ? -1 : body.requests.findIndex((request) => request.id === savedId);
-          const from = found >= 0 ? found : at0;
-          const after = found >= 0 ? saved : null;
+          const found = nextId === null ? 0 : body.requests.findIndex((request) => request.id === nextId);
+          const after = (request: UserjotRequest) => request.created_at > nextAt! || (request.created_at === nextAt && request.id > nextId!);
+          const from = found >= 0 ? found : body.requests.findIndex(after) >= 0 ? body.requests.findIndex(after) : body.requests.length;
+          // Its further comments only while it's the same request.
+          const continued = found >= 0 && nextId !== null ? saved : null;
           const items: FeaturebaseComment[] = [];
-          const end = Math.min(body.requests.length, after ? from + 1 : from + USERJOT_PAGE.commentRequests);
+          const end = Math.min(body.requests.length, continued ? from + 1 : from + USERJOT_PAGE.commentRequests);
           let index = from;
           let more: string | null = null;
           for (; index < end; index++) {
@@ -377,7 +380,7 @@ export const userjotSource: ImportSourceDefinition = {
             if (request.merged_into) {
               continue;
             }
-            const at = index === from ? after : null;
+            const at = index === from ? continued : null;
             // Deleted in UserJot since: none.
             const threads: Threads = await get<Threads>(`requests/${encodeURIComponent(request.id)}/comments`, { limit: PAGE, cursor: at }).catch((error: unknown) => {
               if (error instanceof UserjotError && error.status === 404) {
@@ -393,7 +396,8 @@ export const userjotSource: ImportSourceDefinition = {
           }
           items.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
           const following = body.requests.length > 0 && body.next_cursor && body.next_cursor !== page ? body.next_cursor : null;
-          const next = more ? [page, index, more, body.requests[index]!.id] : index < body.requests.length ? [page, index] : following ? [following, 0] : null;
+          const going = body.requests[index];
+          const next = going ? [page, going.id, going.created_at, ...(more ? [more] : [])] : following ? [following] : null;
           return { items, next: next && JSON.stringify(next) };
         },
         contacts: async (cursor) => {
