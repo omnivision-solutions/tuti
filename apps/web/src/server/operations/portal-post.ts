@@ -9,7 +9,7 @@ import { postPath } from "@/lib/post-urls";
 
 import { portalAddress } from "../custom-domains";
 import { mediaUrls } from "../media-urls";
-import { existingGuest, guestsOn } from "../guests";
+import { guestKnown, guestsOn } from "../guests";
 import { canActIn } from "../membership";
 import { currentPostViewer, currentReader } from "../portal-access";
 import { firstBoardPath } from "../portal-home";
@@ -226,7 +226,7 @@ export const getPortalPost = defineOperation({
       // Images only once signed in or as a guest: uploads are someone's.
       uploads: (!!session || guests) && !!mediaStorage(),
       guests,
-      guest: guests && !!(await existingGuest(context)),
+      guest: guests && (await guestKnown(context)),
       media: { post: media[0], comments: media[1] },
     };
   },

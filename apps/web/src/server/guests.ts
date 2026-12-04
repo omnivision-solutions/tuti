@@ -174,3 +174,17 @@ export async function knownGuest(context: { actor: Actor; projectId: string }): 
   }
   return guest;
 }
+
+/**
+ * Whether the caller has been a guest here already, so isn't asked their name and email again: they voted, posted or
+ * commented. An upload alone doesn't count (it makes the guest before the post or comment that asks).
+ */
+export async function guestKnown({ actor, projectId }: { actor: Actor; projectId: string }): Promise<boolean> {
+  if (actor.kind !== "visitor" || !actor.guest) {
+    return false;
+  }
+  const acted = await prisma.user.count({
+    where: { guestProjectId: projectId, guestKey: actor.guest, OR: [{ votes: { some: {} } }, { posts: { some: {} } }, { comments: { some: {} } }] },
+  });
+  return acted > 0;
+}

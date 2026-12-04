@@ -577,7 +577,9 @@ the list picks none to approve at once.
     the same actions in one row under the body (Upvote widest, Subscribe without its bell; the row wraps rather
     squeezing Upvote), "You'll hear as it moves forward and when it ships." (by its status, as the hint) and the voters under them. The thread: "N comments" and its
     sort, the comment box under them (the face, the box, a grey Comment button: Upvote stays the one primary); signed
-    out, one "Join the conversation" bar (a fill, Sign in a secondary) instead. The team's replies on the accent's soft
+    out, one "Join the conversation" bar (a fill, Sign in a secondary) instead; where the project takes guests, the box
+    without a face, with "Name (optional)" and "Email (optional)" under it the first time, and Upvote votes (its first
+    vote asking the same in "Vote as a guest"). One's own held comment says "Waiting for approval". The team's replies on the accent's soft
     tint with a 2px accent rule and the Team badge, status changes inline with the status's icon and pill. Similar ideas
     as rows on the paper under the thread.
   - **Comment threads** (the portal's post and the team's): "N comments" with "Oldest first ▾" at its right (Newest

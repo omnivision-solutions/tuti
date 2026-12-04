@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
+import { placeholderEmail } from "@tuti/jobs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
+import { readerGuestKey } from "@/server/auth/visitor-session";
 import { createPost } from "@/server/operations/create";
 import { call } from "@/test/call";
 import { requestContext } from "@/server/trpc/context";
@@ -141,6 +143,11 @@ test("with guests on, a post's page votes and comments as a guest, asking a name
   expect(first).not.toContain("Sign in to comment and vote.");
   expect(first).toContain("Name (optional)");
   expect(first).toContain("Email (optional)");
+
+  // An image pasted first makes the guest (guestUser's "upload"), with nothing typed yet: still asked.
+  const key = readerGuestKey(sam)!;
+  await prisma.user.create({ data: { id: randomUUID(), name: "Guest", email: placeholderEmail(project.id, key, "guest"), guestProjectId: project.id, guestKey: key } });
+  expect(await page(sam)).toContain("Name (optional)");
 
   // Sam votes and comments: the vote is theirs on the page, the comment is held and says so to them alone.
   const asSam = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${sam}` })));
