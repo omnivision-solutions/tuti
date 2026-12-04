@@ -423,7 +423,7 @@ export const getInboxConversation = defineOperation({
 /**
  * The posts the person voted for or posted through the AI's cards in a conversation (chat-votes.ts: a card done), by id,
  * each followed through merges to the post it went into, as the conversation's link was. Posted: their own post, not
- * one it was merged into, where it's their vote that moved. Voted: while their vote is there and it came with the card
+ * one it was merged into, where it's their vote that moved. Voted: while their vote (or their guest's) is there and it came with the card
  * (a vote from before it, which the card left as it was, wasn't the AI's). A post over a vote on one.
  */
 async function postsByAi(conversationId: string): Promise<Map<string, "vote" | "post">> {
@@ -440,8 +440,10 @@ async function postsByAi(conversationId: string): Promise<Map<string, "vote" | "
     )
     SELECT id, kind FROM ended
     WHERE kind = 'post' OR EXISTS (
-      SELECT 1 FROM vote v JOIN conversation c ON c.id = ${conversationId}
-      WHERE v."postId" = ended.id AND v."userId" = c."userId" AND v."createdAt" >= ended.offered)
+      SELECT 1 FROM vote v JOIN "user" u ON u.id = v."userId" JOIN conversation c ON c.id = ${conversationId}
+      WHERE v."postId" = ended.id AND v."createdAt" >= ended.offered
+        -- Theirs: signed in, or as the guest the widget's visitor is (server/guests.ts: keyed by its visitor's hash).
+        AND (u.id = c."userId" OR (u."guestProjectId" = c."projectId" AND u."guestKey" = c."visitorHash")))
     ORDER BY kind DESC`;
   // Votes first ("vote" sorts after "post"), so a post on the same one overwrites it.
   return new Map(rows.map((row) => [row.id, row.kind]));
