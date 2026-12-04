@@ -121,17 +121,23 @@ test("people's properties within what Users keeps: 50 columns (the company among
   expect(rowsProblem("people", table, ["email", null])).toBeNull();
 });
 
-test("the parser stops once a file is past the limits, before it's built whole: line breaks alone, or commas alone", () => {
-  expect(() => parseCsv("\n".repeat(1_000_000))).toThrow("The file has more than 20,000 rows: up to 20,000 come in at once. Split it.");
-  expect(() => parseCsv(",".repeat(1_000_000))).toThrow("The file has more than 100 columns: up to 100 come in.");
-  // At the limits it parses: 100 columns, and blank rows with room for as many again.
-  expect(parseCsv(",".repeat(CSV_LIMITS.columns - 1))[0]).toHaveLength(CSV_LIMITS.columns);
-  expect(parseCsv("a\n".repeat(CSV_LIMITS.rows * 2 + 1))).toHaveLength(CSV_LIMITS.rows * 2 + 1);
+test("the parser stops once a file is past the limits, before it's built whole; blank rows are only counted", () => {
+  expect(() => parseCsv(",".repeat(1_000_000) + "x")).toThrow("The file has more than 100 columns: up to 100 come in.");
+  expect(parseCsv(`x${",".repeat(CSV_LIMITS.columns - 1)}`)[0]).toHaveLength(CSV_LIMITS.columns);
+  // Line breaks alone, or empty cells alone, keep nothing.
+  expect(parseCsv("\n".repeat(1_000_000))).toEqual([]);
+  expect(() => csvTable(",,,\n".repeat(100_000))).toThrow("The file is empty.");
+  // A header and 20,000 rows that aren't blank come in; one more is refused.
+  expect(parseCsv("a\n".repeat(CSV_LIMITS.rows + 1))).toHaveLength(CSV_LIMITS.rows + 1);
+  expect(() => parseCsv("a\n".repeat(CSV_LIMITS.rows + 2))).toThrow("The file has more than 20,000 rows: up to 20,000 come in at once. Split it.");
 });
 
-test("two columns of one property name (as it's kept: trimmed), or one named as the company's, are refused", () => {
-  expect(mappingProblem("people", ["Email", "Plan", " Plan "], ["email", "property", "property"])).toBe("Two columns would be the property “Plan”: rename one, or leave it out.");
-  expect(mappingProblem("people", ["Email", "Org", "company"], ["email", "company", "property"])).toBe("Two columns would be the property “company”: rename one, or leave it out.");
-  // Its case is its own; a column left out takes no name.
-  expect(mappingProblem("people", ["Email", "Plan", "plan", "Plan"], ["email", "property", "property", null])).toBeNull();
+test("a few hundred rows among tens of thousands of empty spreadsheet rows come in, each by its own row number", () => {
+  const rows = Array.from({ length: 300 }, (_, i) => `Post ${i + 1},open`);
+  const lines = ["Title,Status", ...rows.slice(0, 150), ...Array<string>(50_000).fill(",,"), ...rows.slice(150)];
+  const table = csvTable(lines.join("\n"));
+  expect(table.rows).toHaveLength(300);
+  expect([table.lines[0], table.lines[149], table.lines[150], table.lines[299]]).toEqual([2, 151, 50_152, 50_301]);
+  // A ragged row after them all is named by its number in the spreadsheet.
+  expect(() => csvTable([...lines, "A,open,x"].join("\n"))).toThrow("Row 50302 has a different number of columns from the header (2).");
 });

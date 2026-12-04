@@ -29,15 +29,23 @@ export const CSV_LIMITS = { bytes: 10 * 1024 * 1024, rows: 20_000, columns: 100 
 /**
  * RFC 4180's records: fields split by commas, rows by CRLF (or LF, or CR); a field in double quotes may hold commas,
  * line breaks and doubled quotes (`""`). A leading byte-order mark is dropped. Lenient where spreadsheets are: a quote
- * inside an unquoted field is kept as it is. A quoted field that never ends is refused.
+ * inside an unquoted field is kept as it is. A quoted field that never ends is refused. Blank rows (every cell empty
+ * once trimmed: blank lines, and the `,,,` that closes many spreadsheets' exports) aren't kept, only counted: each row
+ * kept has its own number in the spreadsheet (`line`: the first record is 1).
  */
-export function parseCsv(text: string): string[][] {
-  // Stopped as soon as it's past the limits (blank rows counted, with room for some), never built whole: a file of
-  // nothing but commas or line breaks would otherwise be millions of fields.
-  const maxRecords = CSV_LIMITS.rows * 2 + 1;
+export function csvRecords(text: string): { row: string[]; line: number }[] {
+  // Stopped as soon as it's past the limits, never built whole: the header and CSV_LIMITS.rows rows that aren't blank,
+  // and CSV_LIMITS.columns fields a row (the byte limit bounds the rest).
   const tooWide = () => fail(`The file has more than ${CSV_LIMITS.columns} columns: up to ${CSV_LIMITS.columns} come in.`);
   const tooLong = () => fail(`The file has more than ${CSV_LIMITS.rows.toLocaleString("en")} rows: up to ${CSV_LIMITS.rows.toLocaleString("en")} come in at once. Split it.`);
-  const rows: string[][] = [];
+  const rows: { row: string[]; line: number }[] = [];
+  let line = 0;
+  const keep = (row: string[]) => {
+    line++;
+    if (row.some((cell) => cell.trim() !== "") && rows.push({ row, line }) > CSV_LIMITS.rows + 1) {
+      tooLong();
+    }
+  };
   let row: string[] = [];
   let field = "";
   let quoted = false;
@@ -66,9 +74,7 @@ export function parseCsv(text: string): string[][] {
         i++;
       }
       row.push(field);
-      if (rows.push(row) > maxRecords) {
-        tooLong();
-      }
+      keep(row);
       row = [];
       field = "";
       wasQuoted = false;
@@ -81,10 +87,13 @@ export function parseCsv(text: string): string[][] {
   }
   if (field !== "" || wasQuoted || row.length > 0) {
     row.push(field);
-    rows.push(row);
+    keep(row);
   }
   return rows;
 }
+
+/** The records that aren't blank, as rows of fields (csvRecords). */
+export const parseCsv = (text: string): string[][] => csvRecords(text).map(({ row }) => row);
 
 /** A file's text: UTF-16 by its byte-order mark, else UTF-8, else Windows-1252 (Excel's own CSVs). */
 export function csvText(bytes: Uint8Array): string {
@@ -116,10 +125,8 @@ const rowNumbers = (numbers: number[]) => {
  * the header (ragged) is refused, saying which, as is a file without a header or rows.
  */
 export function csvTable(text: string): CsvTable {
-  // Blank lines, and rows of only empty cells (`,,,` closes many spreadsheets' exports), left out.
-  const [first, ...kept] = parseCsv(text)
-    .map((row, i) => ({ row, line: i + 1 }))
-    .filter(({ row }) => row.some((cell) => cell.trim() !== ""));
+  // Blank rows left out by the parser, each other row with its own number.
+  const [first, ...kept] = csvRecords(text);
   const header = first?.row;
   const rest = kept.map(({ row }) => row);
   if (!header) {
@@ -130,9 +137,6 @@ export function csvTable(text: string): CsvTable {
   }
   if (rest.length === 0) {
     return fail("The file has a header but no rows.");
-  }
-  if (rest.length > CSV_LIMITS.rows) {
-    return fail(`The file has ${rest.length.toLocaleString("en")} rows: up to ${CSV_LIMITS.rows.toLocaleString("en")} come in at once. Split it.`);
   }
   const ragged = kept.flatMap(({ row, line }) => (row.length === header.length ? [] : [line]));
   if (ragged.length > 0) {
