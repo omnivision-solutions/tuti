@@ -209,10 +209,10 @@ function kindOf(part: FeaturebasePart): { author: MessageAuthor; note: boolean }
  */
 async function readConversation(job: ImportJob, conversation: FeaturebaseConversation, copyUntil: number, since?: Date): Promise<Read> {
   const parts = [...(conversation.conversationParts ?? [])].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  // The first part repeats the conversation's source. Featurebase sends the newest 500: only when that cut off the start
+  // The first part repeats the conversation's source. Featurebase sends the newest 500 (other sources every one): only when that cut off the start
   // (its oldest part well after the conversation began) is the source needed, and the conversation counted as cut.
   const source = conversation.source;
-  const cutShort = !since && parts.length >= MAX_PARTS && Date.parse(parts[0]!.createdAt) - Date.parse(conversation.createdAt) > OPENING_MS;
+  const cutShort = job.source === "FEATUREBASE" && !since && parts.length >= MAX_PARTS && Date.parse(parts[0]!.createdAt) - Date.parse(conversation.createdAt) > OPENING_MS;
   if (cutShort && source?.bodyHtml) {
     parts.unshift({ id: "source", partType: source.author?.type === "bot" ? "bot_msg" : "user_msg", createdAt: conversation.createdAt, bodyHtml: source.bodyHtml, channel: source.channel, author: source.author });
   }

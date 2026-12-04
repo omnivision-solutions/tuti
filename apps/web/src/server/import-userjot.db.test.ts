@@ -338,3 +338,24 @@ test("inbox: conversations with their messages, notes and files, the AI agent's 
   expect(again.counts.messages).toBeUndefined();
   expect(await conversationsOf()).toEqual(conversations);
 });
+
+test("inbox: a conversation with more than 500 messages comes whole, none said to be missing (UserJot's timeline has them all)", async () => {
+  fake.pageSize = 100;
+  const [hello] = fake.fixtures.conversations;
+  // Its first message well after it began, as Featurebase's cut-off conversations look.
+  fake.fixtures.timeline.conv_hello = Array.from({ length: 520 }, (_, i) => ({
+    id: `tl_long_${i}`,
+    conversation_id: "conv_hello",
+    sequence: i,
+    visibility: "public",
+    actor: fake.fixtures.timeline.conv_hello![0]!.actor,
+    created_at: new Date(Date.parse(String(hello!.created_at)) + 120_000 + i * 1000).toISOString(),
+    type: "message",
+    body: `Message ${i}`,
+    attachments: [],
+    edited_at: null,
+  }));
+  const done = await importParts(["contacts", "inbox"]);
+  expect(done.counts.conversations).toEqual({ imported: 3, leftOut: { "marked as spam": 1 } });
+  expect(await prisma.conversationMessage.count({ where: { conversation: { projectId: project.id, subject: "Exporting" } } })).toBe(520);
+});
