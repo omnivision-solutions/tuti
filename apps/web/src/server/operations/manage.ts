@@ -387,9 +387,10 @@ export const approveComment = defineOperation({
   run: async ({ projectId }, input) => {
     const post = await findPost(projectId, input.number);
     const approved = await prisma.$transaction(async (tx) => {
-      // The post locked first, as every writer of its comments takes it (comments.create).
-      const [locked] = await tx.$queryRaw<{ sample: boolean; authorId: string | null; seen: string }[]>`
-        SELECT sample, "authorId", ${EMAILED_AS_SQL} AS seen FROM post WHERE id = ${post.id} FOR NO KEY UPDATE`;
+      // The post locked first, as every writer of its comments takes it (comments.create), and read under the lock: the
+      // post approved since it was found is published now, and its comment is told of.
+      const [locked] = await tx.$queryRaw<{ sample: boolean; held: boolean; authorId: string | null; seen: string }[]>`
+        SELECT sample, "heldAt" IS NOT NULL AS held, "authorId", ${EMAILED_AS_SQL} AS seen FROM post WHERE id = ${post.id} FOR NO KEY UPDATE`;
       const comment = await tx.comment.findFirst({ where: { id: input.id, postId: post.id }, select: { heldAt: true, authorId: true } });
       if (!comment) {
         throw noSuchComment();
@@ -409,7 +410,7 @@ export const approveComment = defineOperation({
       if (count > 0) {
         await tx.post.update({ where: { id: post.id }, data: { commentCount: { increment: 1 } } });
       }
-      return count > 0 && !locked?.sample && !post.heldAt;
+      return count > 0 && !!locked && !locked.sample && !locked.held;
     });
     if (approved) {
       const [comment, portal] = await Promise.all([

@@ -241,3 +241,21 @@ test("a comment approved on a post still held, or a merged held post approved, t
   await call(approvePost, team(), { number: held.number });
   expect(told("post.created", "Calendar sync")).toBe(0);
 });
+
+test("a comment approved while its post is approved too is told of once the post is published", async () => {
+  await moderate("EVERYONE_OUTSIDE_TEAM", true);
+  const held = await post(carol, "Calendar sync");
+  const dave = await signUp("Dave");
+  const { id: postId } = await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: held.number } } });
+  const remark = await prisma.comment.create({ data: { projectId: project.id, postId, authorId: dave.id, body: "Me too", heldAt: new Date() } });
+  // The comment's approval reads its post while it's held; the post's approval commits before the comment's is written.
+  const read = prisma.post.findUnique.bind(prisma.post);
+  vi.spyOn(prisma.post, "findUnique").mockImplementationOnce((async (args: Parameters<typeof read>[0]) => {
+    const found = await read(args);
+    await call(approvePost, team(), { number: held.number });
+    return found;
+  }) as unknown as typeof prisma.post.findUnique);
+  await call(approveComment, team(), { number: held.number, id: remark.id });
+  expect(told("post.created", "Calendar sync")).toBe(1);
+  expect(told("comment.created", "Me too")).toBe(1);
+});
