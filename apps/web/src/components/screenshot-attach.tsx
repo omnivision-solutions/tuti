@@ -50,7 +50,8 @@ async function captureTab(): Promise<Source> {
  * "Attach a screenshot" in the widget's post form: the tab captured (or, where it can't be, "Attach an image"), marked
  * up with a blur, a box or an arrow, then kept as `shot` until the post goes.
  */
-export function ScreenshotAttach({ shot, onShot, onEditing }: { shot: Shot | null; onShot: (shot: Shot | null) => void; onEditing: (editing: boolean) => void }) {
+/** `busy`: the post is going (with `shot`), so it can't be changed until it's gone or failed. */
+export function ScreenshotAttach({ shot, onShot, onEditing, busy }: { shot: Shot | null; onShot: (shot: Shot | null) => void; onEditing: (editing: boolean) => void; busy: boolean }) {
   const t = useTranslations("widget");
   const capture = useCanCapture();
   // Refused or not allowed here (an older loader's frame, a site's own policy): a file instead.
@@ -102,7 +103,7 @@ export function ScreenshotAttach({ shot, onShot, onEditing }: { shot: Shot | nul
         <div className="relative w-fit">
           {/* eslint-disable-next-line @next/next/no-img-element -- a local preview (an object URL), not a served image. */}
           <img src={shot.url} alt={t("screenshot")} className="max-h-32 rounded-md border" />
-          <Button type="button" size="icon-xs" variant="secondary" aria-label={t("removeFile", { name: t("screenshot") })} data-remove className="absolute top-1 right-1" onClick={remove}>
+          <Button type="button" size="icon-xs" variant="secondary" aria-label={t("removeFile", { name: t("screenshot") })} data-remove disabled={busy} className="absolute top-1 right-1" onClick={remove}>
             <XIcon aria-hidden />
           </Button>
         </div>

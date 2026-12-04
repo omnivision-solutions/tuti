@@ -348,7 +348,7 @@ export function NewPostForm({
                 uploads={mediaUrls ? { projectSlug, mediaUrls } : undefined}
               />
             )}
-            {expanded && screenshots && <ScreenshotAttach shot={shot} onShot={setShot} onEditing={setEditingShot} />}
+            {expanded && screenshots && <ScreenshotAttach shot={shot} onShot={setShot} onEditing={setEditingShot} busy={pending} />}
             <Button type="submit" disabled={pending || editingShot} className={cn(!oneLine && "self-end")}>
               {pending ? t("posting") : (postButton ?? t("submitPost"))}
             </Button>

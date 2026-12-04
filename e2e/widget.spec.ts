@@ -608,9 +608,17 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   await expect(widget.getByRole("img", { name: "Screenshot" })).toBeVisible();
   await expect(widget.getByText("Feedback posted")).toHaveCount(0);
   await visitor.unroute(PANEL_CALLS);
+  // A post that fails after the upload: trying again posts the same upload, not another.
+  let uploads = 0;
+  visitor.on("request", (request) => callsTrpc(request, "uploads.create") && uploads++);
+  await visitor.route(PANEL_CALLS, (route) => (callsTrpc(route.request(), "posts.create") ? route.abort() : route.continue()));
+  await widget.getByRole("button", { name: "Submit post" }).click();
+  await expect(widget.getByText("Something went wrong. Try again.")).toBeVisible();
+  await visitor.unroute(PANEL_CALLS);
   await widget.getByRole("button", { name: "Submit post" }).click();
   await expect(widget.getByText("Feedback posted")).toBeVisible();
   await expect(widget.getByRole("img", { name: "Screenshot" })).toHaveCount(0);
+  expect(uploads).toBe(1);
 
   // On the portal, the post shows it.
   await owner.goto(`${portalUrl(slug)}/feedback/feature-requests`);
