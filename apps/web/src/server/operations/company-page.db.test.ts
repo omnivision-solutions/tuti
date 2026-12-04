@@ -127,7 +127,7 @@ test("before the project's text companies are moved, its people are those whose 
   expect(company?.people.items.map((person) => person.id)).toEqual(["ann", "cal"]);
 });
 
-test("each part pages by its own offset, 25 at a time; a merged post's votes aren't listed", async () => {
+test("each part pages by its own offset, 25 at a time; a merged post's votes aren't listed, a held one's are", async () => {
   const people = Array.from({ length: 26 }, (_, i) => ({ id: `p-${String(i).padStart(2, "0")}`, name: `Person ${String(i).padStart(2, "0")}`, properties: { company: "Hooli" } }));
   await (await callerAs(owner)).users.sync({ project: project.slug, users: people });
   const first = (await prisma.ssoIdentity.findUniqueOrThrow({ where: { projectId_externalId: { projectId: project.id, externalId: "p-00" } } })).userId;
@@ -140,11 +140,15 @@ test("each part pages by its own offset, 25 at a time; a merged post's votes are
   const merged = await post(project, owner.id, "Merged");
   await prisma.post.update({ where: { id: merged.id }, data: { duplicateOfId: kept.id } });
   await vote(project, merged.id, first, 27);
+  // A held one is the team's to see, as their other pages show it.
+  const held = await post(project, owner.id, "Held");
+  await prisma.post.update({ where: { id: held.id }, data: { heldAt: new Date() } });
+  await vote(project, held.id, first, 28);
 
   const { company } = await (await callerAs(owner)).companies.page({ project: project.slug, name: "hooli", people: 25, votes: 25, conversations: 25 });
   expect(company?.people).toEqual({ items: [expect.objectContaining({ id: "p-25" })], total: 26 });
-  expect(company?.votes).toEqual({ items: [expect.objectContaining({ title: "Post 1", votes: 1 })], total: 26 });
+  expect(company?.votes).toEqual({ items: [expect.objectContaining({ title: "Post 2", votes: 1 }), expect.objectContaining({ title: "Post 1" })], total: 27 });
   expect(company?.conversations).toEqual({ items: [expect.objectContaining({ subject: "Conversation 1" })], total: 26 });
   const firstPage = (await (await callerAs(owner)).companies.page({ project: project.slug, name: "hooli" })).company;
-  expect(firstPage?.votes.items.map((p) => p.title)).toEqual(Array.from({ length: 25 }, (_, i) => `Post ${26 - i}`));
+  expect(firstPage?.votes.items.map((p) => p.title)).toEqual(["Held", ...Array.from({ length: 24 }, (_, i) => `Post ${26 - i}`)]);
 });

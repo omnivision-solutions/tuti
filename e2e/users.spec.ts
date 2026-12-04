@@ -661,4 +661,14 @@ test("a company's page: its facts, its people, the posts they voted on and their
   // A person opens their own page.
   await people.getByRole("link", { name: "Bea Byte" }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/users/user-2$`));
+
+  // Past 25 people, People has pages of its own.
+  await api("/users", { users: Array.from({ length: 24 }, (_, i) => ({ id: `more-${i}`, name: `Zed ${String(i).padStart(2, "0")}`, properties: { company: "Acme Corp" } })) });
+  await owner.goto(`/app/${slug}/users/companies/acme%20corp`);
+  await expect(people.getByRole("listitem")).toHaveCount(25);
+  await people.getByRole("navigation", { name: "People pages" }).getByRole("link", { name: "Next" }).click();
+  await expect(owner).toHaveURL(/\?people=2$/);
+  await expect(people.getByRole("listitem")).toHaveText([/^Zed 23/]);
+  await people.getByRole("link", { name: "Previous" }).click();
+  await expect(people.getByRole("listitem")).toHaveCount(25);
 });

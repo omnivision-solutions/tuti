@@ -22,6 +22,7 @@ import { removeMember } from "@/test/team";
 import { addMessage, getConversation, listConversations, replyToConversation, updateConversation } from "./operations/conversations";
 import { aiReport } from "./operations/reports";
 import { listUsers } from "./operations/users";
+import { getCompanyPage } from "./operations/users-page";
 import { upsertProjectUser } from "./project-users";
 import { widgetConversation, widgetConversations, widgetStartConversation } from "@/test/widget-messages";
 
@@ -199,6 +200,15 @@ test("the widget's Messages and Users' counts leave out what's past the plan's h
   expect(await numbers()).toEqual([2, 1]);
   expect(await widgetConversation(project.slug, auth, 1)).toHaveProperty("subject", "Subject 1");
   expect(await counted()).toBe(2);
+});
+
+test("a company's page leaves out its people's conversations past the plan's history", async () => {
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  const { project, team, conversation } = await setup();
+  await upsertProjectUser(project.id, "user-42", { name: "Sam", properties: { company: "Acme" } });
+  await conversation(10, "CLOSED");
+  await conversation(1, "CLOSED");
+  expect((await call(getCompanyPage, team, { name: "Acme" })).company?.conversations).toMatchObject({ items: [{ number: 2 }], total: 1 });
 });
 
 test("Reporting's AI conversations lists those asked in within the plan's history; its totals stay as they are", async () => {
