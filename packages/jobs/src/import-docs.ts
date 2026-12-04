@@ -457,7 +457,7 @@ async function linksTo(job: ImportJob, portal: string, html: string[]): Promise<
   // imported redirect (keepImportedAddresses, by that path) sends it on. ponytail: a link spelt unlike its version's address
   // (a trailing slash, `.md`) misses that redirect; link translations in a pass after the content if teams need it.
   // One in the project's own language is its article's, found as any other (it has no translation of that language).
-  const { language: own } = await prisma.project.findUniqueOrThrow({ where: { id: job.projectId }, select: { language: true } });
+  const own = links.some((link) => link.language) ? (await prisma.project.findUniqueOrThrow({ where: { id: job.projectId }, select: { language: true } })).language : null;
   const translationKey = (link: { kind?: string; ref: string; language?: string } | null) => {
     const code = link?.language && link.kind !== "collection" ? offeredLanguage(link.language) : null;
     return code && code !== own && translationRef(code, link!.ref);
