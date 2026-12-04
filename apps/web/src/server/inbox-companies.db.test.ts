@@ -70,3 +70,18 @@ test("once the project's text companies are moved, an Inbox row's companies come
   expect(Object.fromEntries(await conversationCompanyRecords(projectId, rows))).toEqual({ own: theirs, address: theirs });
   expect(Object.fromEntries(await conversationCompanies(projectId, rows))).toEqual({ own: "Globex, Acme", address: "Globex, Acme" });
 });
+
+test("a company's domain is the project's oldest record of its name that has one, as companies.list gives it, though not the person's own record", async () => {
+  const owner = await signUp("Owner");
+  const { id: projectId } = await createProject(owner);
+  const ada = await upsertProjectUser(projectId, "ada", { name: "Ada" });
+  const bob = await upsertProjectUser(projectId, "bob", { name: "Bob" });
+  // Bob at acme-us, with a domain; Ada at a newer "ACME" without one.
+  const acmeUs = await prisma.company.create({ data: { projectId, externalId: "acme-us", name: "Acme", domain: "acme.com", createdAt: new Date("2026-01-01") } });
+  const acme = await prisma.company.create({ data: { projectId, externalId: "acme-eu", name: "ACME", createdAt: new Date("2026-02-01") } });
+  await prisma.companyMember.createMany({ data: [{ companyId: acmeUs.id, userId: bob, source: "API" }, { companyId: acme.id, userId: ada, source: "API" }] });
+  await prisma.project.update({ where: { id: projectId }, data: { textCompaniesMovedAt: new Date() } });
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: ada }, select: { email: true, emailVerified: true, ssoIdentity: { select: { properties: true } } } });
+  const companies = await conversationCompanyRecords(projectId, [{ id: "ada", userId: ada, email: null, emailVerified: false, user }]);
+  expect(companies.get("ada")).toEqual([{ name: "Acme", domain: "acme.com" }]);
+});

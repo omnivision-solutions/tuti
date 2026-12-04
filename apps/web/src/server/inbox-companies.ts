@@ -1,6 +1,8 @@
-import { prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 
 import { storedProperties } from "@tuti/shared/user-properties";
+
+import { companyKey, companyMembers } from "./operations/users";
 
 type Row = {
   id: string;
@@ -17,7 +19,7 @@ export type InboxCompany = { name: string; domain: string | null };
  * (signed in another way, or only an address) with a verified address one of them has, that user's (the oldest's, when
  * several share it), as Users counts them; never for the team's own accounts. Once the project's text companies are
  * brought across (CO1b's `textCompaniesMovedAt`), from the records: each company once by its name trimmed and lowercase,
- * named as the oldest such company names itself (as companies.list does), in the order they joined, never a deleted
+ * named as the oldest such company names itself, with the oldest such company's domain that has one (companies.list's companyMembers), in the order they joined, never a deleted
  * user's. Until then, Users' `company` property, when it's text. Identities' addresses are kept lowercase.
  */
 export async function conversationCompanyRecords(projectId: string, rows: Row[]): Promise<Map<string, InboxCompany[]>> {
@@ -58,25 +60,18 @@ export async function conversationCompanyRecords(projectId: string, rows: Row[])
       return userId ? [[row.id, userId] as const] : [];
     }));
     const userIds = [...new Set(userOf.values())];
+    // Grouped, named and given a domain as companies.list does (companyMembers), for these people only; in the order
+    // each joined them (their first membership of that name).
     const records = userIds.length
-      ? // Only these people's companies, each named by one lookup on the index of names (lowercase): its writers keep
-        // names trimmed (companyName, textCompanyName), so the cost follows the page, not the project's companies.
-        await prisma.$queryRaw<{ userId: string; name: string; domain: string | null }[]>`
-          WITH theirs AS (
-            SELECT m."userId", m."createdAt" AS joined, c.id, c.name, c.domain, c."createdAt", lower(btrim(c.name)) AS key
-            FROM company_member m JOIN company c ON c.id = m."companyId"
-              JOIN "user" u ON u.id = m."userId" AND u."deletedAt" IS NULL
-            WHERE c."projectId" = ${projectId} AND m."userId" = ANY(${userIds}::text[])
-          )
-          SELECT t."userId", n.name, (array_agg(t.domain ORDER BY t."createdAt", t.id) FILTER (WHERE t.domain IS NOT NULL))[1] AS domain
-          FROM theirs t CROSS JOIN LATERAL (
-            SELECT coalesce(
-              (SELECT name FROM company WHERE "projectId" = ${projectId} AND lower(name) = t.key ORDER BY "createdAt", id LIMIT 1),
-              btrim(t.name)
-            ) AS name
-          ) n
-          GROUP BY t."userId", n.name
-          ORDER BY t."userId", min(t.joined), n.name`
+      ? await prisma.$queryRaw<{ userId: string; name: string; domain: string | null }[]>`
+          SELECT s."userId", cm.name, cm.domain
+          FROM (${companyMembers(projectId, true, Prisma.sql`SELECT id FROM sso_identity WHERE "projectId" = ${projectId} AND "userId" = ANY(${userIds}::text[])`)}) cm
+            JOIN sso_identity s ON s.id = cm.identity
+            CROSS JOIN LATERAL (
+              SELECT min(m."createdAt") AS joined FROM company_member m JOIN company c ON c.id = m."companyId"
+              WHERE m."userId" = s."userId" AND c."projectId" = ${projectId} AND ${companyKey(Prisma.sql`c.name`)} = ${companyKey(Prisma.sql`cm.name`)}
+            ) j
+          ORDER BY s."userId", j.joined, cm.name`
       : [];
     const byUser = Map.groupBy(records, (r) => r.userId);
     for (const [id, userId] of userOf) {
