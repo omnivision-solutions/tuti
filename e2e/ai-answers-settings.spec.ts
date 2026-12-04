@@ -97,7 +97,9 @@ test("an owner adds a website to Settings → AI answers' Sources, sees it read 
   const row = sources.getByRole("listitem").filter({ hasText: name });
   await expect(row).toBeVisible();
   await expect(sources.getByRole("textbox", { name: "Website address" })).toHaveValue("");
-  await expect(row.getByRole("status")).toHaveText("6 pages · Read just now", { timeout: 30_000 });
+  await expect(row).toContainText("6 pages · Read just now", { timeout: 30_000 });
+  // Said once for the card, not by every row.
+  await expect(sources.getByRole("status")).toHaveText(`${name}: 6 pages · Read just now`);
   await expect(sources.getByRole("heading", { name: "Sources 1 of 5" })).toBeVisible();
 
   // Added twice: refused, said under the field.
@@ -113,7 +115,7 @@ test("an owner adds a website to Settings → AI answers' Sources, sees it read 
   // A file (of the types both uploads and reads take), uploaded and read: no pages, only when.
   await expect(sources.getByLabel("Add file")).toHaveAttribute("accept", ".txt,.md,.csv");
   await sources.getByLabel("Add file").setInputFiles({ name: "opening-hours.md", mimeType: "text/markdown", buffer: Buffer.from("# Opening hours\n\nWe're open on weekdays, 9 to 5.") });
-  await expect(sources.getByRole("listitem").filter({ hasText: "opening-hours.md" }).getByRole("status")).toHaveText("Read just now", { timeout: 30_000 });
+  await expect(sources.getByRole("listitem").filter({ hasText: "opening-hours.md" })).toContainText("Read just now", { timeout: 30_000 });
   await expect(sources.getByRole("heading", { name: "Sources 2 of 5" })).toBeVisible();
   await owner.setViewportSize({ width: 1440, height: 900 });
   await checkpoint(owner, "team-settings-ai-answers-sources-desktop");
@@ -130,7 +132,7 @@ test("an owner adds a website to Settings → AI answers' Sources, sees it read 
   );
   await owner.reload();
   await expect(sources.getByRole("heading", { name: "Sources 5 of 5" })).toBeVisible();
-  await expect(sources.getByRole("listitem").filter({ hasText: "notes.md" }).getByRole("status")).toHaveText("notes.md couldn't be read. Try again.");
+  await expect(sources.getByRole("listitem").filter({ hasText: "notes.md" })).toContainText("notes.md couldn't be read. Try again.");
   await sources.getByLabel("Add file").setInputFiles({ name: "more.md", mimeType: "text/markdown", buffer: Buffer.from("More.") });
   await expect(sources.getByLabel("Add file")).toHaveAccessibleDescription("A project can have up to 5 sources. Remove one first.");
   await expect(sources.getByRole("textbox", { name: "Website address" })).not.toHaveAttribute("aria-invalid");
@@ -143,5 +145,7 @@ test("an owner adds a website to Settings → AI answers' Sources, sees it read 
   await expect(owner.getByText("Source removed")).toBeVisible();
   await expect(sources.getByRole("heading", { name: "Sources 4 of 5" })).toBeVisible();
   await expect(row).toHaveCount(0);
+  // Focus goes to the next row's ⋯, not to the page.
+  await expect(sources.getByRole("button", { name: "Actions for opening-hours.md" })).toBeFocused();
   expect(await query(`SELECT count(*)::int AS n FROM knowledge_source s JOIN project p ON p.id = s."projectId" WHERE p.slug = $1 AND s.kind = 'WEBSITE'`, [slug])).toEqual([{ n: 0 }]);
 });

@@ -54,15 +54,52 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
   const [error, setError] = useState<{ message: string; website?: boolean } | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const reading = sources.some((source) => source.state === "READING");
+  // Read again every few seconds while a source is read, for 20 minutes at most from when the page saw it start (a
+  // read's own limit, knowledgeRead.budgetMs): one stuck longer is failed by the hourly job, seen on the next visit.
   useEffect(() => {
     if (!reading) {
       return;
     }
-    const timer = setInterval(() => router.refresh(), 3_000);
+    const until = Date.now() + 20 * 60_000;
+    const timer = setInterval(() => (Date.now() > until ? clearInterval(timer) : router.refresh()), 3_000);
     return () => clearInterval(timer);
   }, [reading, router]);
+  // One announcement for the card, when a read it saw going ends (the rows' lines change quietly).
+  const [seen, setSeen] = useState(sources);
+  const [announced, setAnnounced] = useState("");
+  if (seen !== sources) {
+    setSeen(sources);
+    const ended = sources.filter((source) => source.state !== "READING" && seen.some((was) => was.id === source.id && was.state === "READING"));
+    if (ended.length > 0) {
+      setAnnounced(ended.map((source) => `${source.name}: ${sourceState(source)}`).join(". "));
+    }
+  }
+
+  // Remove's confirm, on the card so it stays mounted as its row goes, and hands focus back itself once closed: to the
+  // next row's ⋯ (else the one before), or the address field once the list is empty; kept, to its own row's ⋯.
+  const [removing, setRemoving] = useState<{ open: boolean; source: KnowledgeSource | null }>({ open: false, source: null });
+  const [removePending, startRemoving] = useTransition();
+  const focusAfter = useRef("");
+  const confirmRemove = (source: KnowledgeSource) => {
+    focusAfter.current = actionsId(source);
+    setRemoving({ open: true, source });
+  };
+  const remove = () =>
+    startRemoving(async () => {
+      const source = removing.source!;
+      const { error } = await save(() => client.knowledge.remove.mutate({ project: projectSlug, id: source.id }));
+      if (error) {
+        toast.error(error);
+        return;
+      }
+      const at = sources.findIndex((one) => one.id === source.id);
+      const next = sources[at + 1] ?? sources[at - 1];
+      focusAfter.current = next ? actionsId(next) : ADDRESS;
+      // In a transition, so it closes with the refresh that takes the row away (#1307).
+      startTransition(() => setRemoving((now) => ({ ...now, open: false })));
+      toast.success("Source removed");
+    });
   const busy = pending || uploading;
-  const full = sources.length >= max;
 
   // Not a form action: React would empty the field before a refusal is shown.
   const addWebsite = (event: FormEvent<HTMLFormElement>) => {
@@ -86,9 +123,9 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
       return;
     }
     setError(null);
-    // Said before the upload, which would be for nothing (the server says the same).
-    if (full || file.size > maxBytes) {
-      setError({ message: full ? `A project can have up to ${max} sources. Remove one first.` : `Files can be up to ${maxBytes / 1024 / 1024} MB` });
+    const refused = fileRefusal(file.size, { count: sources.length, max, maxBytes });
+    if (refused) {
+      setError({ message: refused });
       return;
     }
     setUploading(true);
@@ -167,7 +204,7 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
           </span>
         </form>
         <p role="status" className="sr-only">
-          {uploading ? "Uploading…" : ""}
+          {uploading ? "Uploading…" : announced}
         </p>
         {error && <FieldError id="knowledge-error">{error.message}</FieldError>}
       </SettingBlock>
@@ -178,10 +215,24 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
       ) : (
         <ul aria-label="Sources" className="flex flex-col divide-y">
           {sources.map((source) => (
-            <SourceRow key={source.id} projectSlug={projectSlug} source={source} />
+            <SourceRow key={source.id} projectSlug={projectSlug} source={source} onRemove={() => confirmRemove(source)} />
           ))}
         </ul>
       )}
+      <AlertDialog open={removing.open} onOpenChange={(next) => (next || !removePending) && setRemoving((now) => ({ ...now, open: next }))}>
+        <AlertDialogContent closeDisabled={removePending} finalFocus={() => document.getElementById(focusAfter.current) ?? true}>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="wrap-anywhere">Remove {removing.source?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>The AI stops answering from it.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removePending}>Cancel</AlertDialogCancel>
+            <Button variant="destructive" disabled={removePending} focusableWhenDisabled onClick={remove}>
+              Remove source
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </SettingsCard>
   );
 }
@@ -198,13 +249,24 @@ function sourceState(source: KnowledgeSource) {
   return source.kind === "WEBSITE" ? `${source.pages} ${source.pages === 1 ? "page" : "pages"} · ${read}` : read;
 }
 
-/** A source: its name, its state, and its ⋯ menu: Read again (a website, or a file whose read failed) and Remove, which asks first. */
-function SourceRow({ projectSlug, source }: { projectSlug: string; source: KnowledgeSource }) {
-  const [open, setOpen] = useState(false);
+/** Whether a source offers Read again: a website, or a file whose read failed (a file read is read), never while it's read. */
+export const canReadAgain = (source: Pick<KnowledgeSource, "kind" | "state">) => source.state !== "READING" && (source.kind === "WEBSITE" || source.state === "FAILED");
+
+/** Why a picked file is refused before it's uploaded, which would be for nothing (the server says the same): the sources are full, or it's too big. */
+export function fileRefusal(size: number, { count, max, maxBytes }: { count: number; max: number; maxBytes: number }): string | null {
+  if (count >= max) {
+    return `A project can have up to ${max} sources. Remove one first.`;
+  }
+  return size > maxBytes ? `Files can be up to ${maxBytes / 1024 / 1024} MB` : null;
+}
+
+const actionsId = (source: KnowledgeSource) => `source-actions-${source.id}`;
+
+/** A source: its name, its state, and its ⋯ menu: Read again (a website, or a file whose read failed) and Remove (the card's confirm). */
+function SourceRow({ projectSlug, source, onRemove }: { projectSlug: string; source: KnowledgeSource; onRemove: () => void }) {
   const [pending, startAction] = useTransition();
   const { client, save } = useRefreshingSave();
   const Icon = source.kind === "WEBSITE" ? GlobeIcon : FileTextIcon;
-  const canReadAgain = source.state !== "READING" && (source.kind === "WEBSITE" || source.state === "FAILED");
   const readAgain = () =>
     startAction(async () => {
       const { error } = await save(() => client.knowledge.readAgain.mutate({ project: projectSlug, id: source.id }));
@@ -216,54 +278,20 @@ function SourceRow({ projectSlug, source }: { projectSlug: string; source: Knowl
     <li className="flex items-center gap-3 px-4 py-3 @min-[34rem]/settings:px-5">
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="text-sm font-medium wrap-anywhere">
-          {source.name}
-        </span>
-        <span role="status" className={cn("text-sm", source.state === "FAILED" ? "text-destructive" : "text-muted-foreground")}>
-          {sourceState(source)}
-        </span>
+        <span className="text-sm font-medium wrap-anywhere">{source.name}</span>
+        <span className={cn("text-sm", source.state === "FAILED" ? "text-destructive" : "text-muted-foreground")}>{sourceState(source)}</span>
       </div>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={pending} focusableWhenDisabled aria-label={`Actions for ${source.name}`} />}>
+        <DropdownMenuTrigger render={<Button id={actionsId(source)} variant="ghost" size="icon-sm" disabled={pending} focusableWhenDisabled aria-label={`Actions for ${source.name}`} />}>
           <MoreHorizontalIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto min-w-32">
-          {canReadAgain && <DropdownMenuItem onClick={readAgain}>Read again</DropdownMenuItem>}
-          <DropdownMenuItem variant="destructive" onClick={() => setOpen(true)}>
+          {canReadAgain(source) && <DropdownMenuItem onClick={readAgain}>Read again</DropdownMenuItem>}
+          <DropdownMenuItem variant="destructive" onClick={onRemove}>
             Remove
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <AlertDialog open={open} onOpenChange={(next) => (next || !pending) && setOpen(next)}>
-        <AlertDialogContent closeDisabled={pending}>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="wrap-anywhere">Remove {source.name}?</AlertDialogTitle>
-            <AlertDialogDescription>The AI stops answering from it.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-            <Button
-              variant="destructive"
-              disabled={pending}
-              focusableWhenDisabled
-              onClick={() =>
-                startAction(async () => {
-                  const { error } = await save(() => client.knowledge.remove.mutate({ project: projectSlug, id: source.id }));
-                  if (error) {
-                    toast.error(error);
-                    return;
-                  }
-                  // In a transition, so it closes with the refresh that takes the row away (#1307).
-                  startTransition(() => setOpen(false));
-                  toast.success("Source removed");
-                })
-              }
-            >
-              Remove source
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </li>
   );
 }
