@@ -29,8 +29,8 @@ export const MAX_KNOWLEDGE_FILE_BYTES = 10 * 1024 * 1024;
 export const KNOWLEDGE_FILE_TYPES = ["txt", "md", "csv", "html"];
 /** How often a website is read again. */
 export const READ_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
-/** A read that held its source this long died (its job has 30 minutes): the next may take it. */
-export const READ_STALE_MS = 60 * 60 * 1000;
+/** A read that held its source this long died (its job waits up to an hour for its turn, then has 30 minutes): the next may take it. */
+export const READ_STALE_MS = 2 * 60 * 60 * 1000;
 /** How long a read asks for pages, and the sources the hourly job starts at most (the rest the next hour). Changeable for tests. */
 export const knowledgeRead = { budgetMs: 20 * 60_000, duePerRun: 50 };
 /** Texts in one embeddings request, and sections in one INSERT. */
@@ -136,8 +136,13 @@ async function readWebsite(address: string): Promise<Page[]> {
   const reader = site(address, deadline, undefined, MAX_KNOWLEDGE_PAGES);
   const { page: home } = await reader.home();
   for (let found = await reader.find(); !found.done; found = await reader.find()) {
-    if (found.waitMs || Date.now() > deadline - 30_000) {
-      throw new SiteError(0, `${new URL(home.url).hostname} took too long to read. Tuti tries again next week, or now with Read again.`);
+    // Failing for a while partway through its links (a 5xx, a 429, no answer), or out of time finding them.
+    const host = new URL(home.url).hostname;
+    if (found.waitMs) {
+      throw new SiteError(0, `${host} isn't answering at the moment. Tuti tries again next week, or now with Read again.`);
+    }
+    if (Date.now() > deadline - 30_000) {
+      throw new SiteError(0, `${host} took too long to read. Tuti tries again next week, or now with Read again.`);
     }
   }
   const ids = [pageId(home.url), ...(await reader.list()).pages.map((p) => p.id)];

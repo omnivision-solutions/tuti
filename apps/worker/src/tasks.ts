@@ -135,7 +135,7 @@ export function taskOptions(key: JobKey) {
       concurrency: [...(own ? [own] : []), { expression: "'check-links'", maxRuns: LINK_CHECK_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
     }),
     // No page is asked for after 20 minutes (@tuti/jobs knowledgeRead.budgetMs); then its sections are embedded. One still
-    // queued once its source's hold could be taken again (an hour) is dropped.
+    // queued after an hour is dropped (its source's hold lasts two, its wait and its run).
     ...(key === "readKnowledgeSource" && {
       executionTimeout: "30m" as const,
       scheduleTimeout: "1h" as const,

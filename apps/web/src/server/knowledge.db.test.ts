@@ -199,16 +199,20 @@ test("one read of a source at a time: Read again while one holds it starts none,
   expect(await prisma.knowledgeChunk.count({ where: { projectId: project.id } })).toBe(0);
 });
 
-test("a read that died holding its source is failed by the hourly job, a file's too, and a website's is read again", async () => {
-  const hourAgo = new Date(Date.now() - 61 * 60_000);
-  const file = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "FILE", name: "notes.txt", state: "READING", readingSince: hourAgo } });
-  const website = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READING", readingSince: hourAgo } });
+test("a read that died holding its source is failed by the hourly job, a file's too, and a website's is read again; one still running is left alone", async () => {
+  // Two hours: its wait for a turn (up to an hour) and its run (30 minutes) are over.
+  const died = new Date(Date.now() - 121 * 60_000);
+  const file = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "FILE", name: "notes.txt", state: "READING", readingSince: died } });
+  const website = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READING", readingSince: died } });
+  // One that waited an hour for its turn and is running now.
+  const running = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "running", url: `${site.origin}/docs/billing`, state: "READING", readingSince: new Date(Date.now() - 90 * 60_000) } });
 
   await handlers.knowledgeReadsDue({}, log);
   await knowledgeReadsSettled();
 
   expect(await sourceOf(file.id)).toMatchObject({ state: "FAILED", error: "Tuti couldn't finish reading it. Try again." });
   expect(await sourceOf(website.id)).toMatchObject({ state: "READY", pages: 6 });
+  expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id: running.id } })).toMatchObject({ state: "READING", readingSince: running.readingSince });
 });
 
 test("the same website or file twice is refused", async () => {
