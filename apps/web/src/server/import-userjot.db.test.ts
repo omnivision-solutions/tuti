@@ -69,7 +69,7 @@ const companiesOf = () =>
 
 test("a token UserJot refuses is refused, nothing started", async () => {
   expect(await refusal(start(["contacts"], "uj_live_wrong"))).toMatchObject({ status: 400, code: "bad_key" });
-  expect(await refusal(start(["contacts", "changelog"]))).toMatchObject({ status: 400, code: "invalid_input", message: "UserJot has no Changelog to bring" });
+  expect(await refusal(start(["contacts", "inbox"]))).toMatchObject({ status: 400, code: "invalid_input", message: "UserJot has no Inbox to bring" });
   expect(await prisma.dataImport.count({ where: { projectId: project.id } })).toBe(0);
 });
 
