@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 
 import { type Moderation, prisma } from "@tuti/db";
-import { COMMENT_BATCH_MINUTES, handlers } from "@tuti/jobs";
+import { COMMENT_BATCH_MINUTES, handlers, inboxDueToken } from "@tuti/jobs";
+import { log } from "@tuti/shared";
 import { configFile, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { POST as inboxDueRoute } from "@/app/api/inbox/due/route";
 import { runDueWriting } from "@/server/moderation";
 import { feedbackSettings } from "@/server/operations/boards";
 import { createComment, createPost } from "@/server/operations/create";
@@ -131,7 +133,7 @@ async function asGuest() {
     post: async (title: string) => (await caller.posts.create({ project: project.slug, board: "feature-requests", title })).number,
     comment: async (number: number, body: string) => {
       const { id } = await caller.comments.create({ project: project.slug, number, body });
-      return prisma.comment.findUniqueOrThrow({ where: { id }, select: { heldAt: true } });
+      return prisma.comment.findUniqueOrThrow({ where: { id }, select: { id: true, heldAt: true, spamCheckDueAt: true } });
     },
   };
 }
@@ -180,15 +182,57 @@ describe("the spam filter, on guests' posts and comments", () => {
     expect(told("post.created", "Calendar sync")).toBe(1);
   });
 
-  test("one the model never answered is published by the inbox-due job once due, asking nothing", async () => {
+  test("a guest's comment only the model can judge is held till it has: spam stays held, anything else is published as new", async () => {
+    await withModel();
+    const { number } = await post(carol);
+    const guest = await asGuest();
+    const [spam, fine] = [await guest.comment(number, "Buy followers at our site"), await guest.comment(number, "Me too")];
+    expect([spam, fine].map((c) => [c.heldAt, c.spamCheckDueAt])).toEqual([[expect.any(Date), expect.any(Date)], [expect.any(Date), expect.any(Date)]]);
+    expect(model.decisions).toHaveLength(0);
+    model.decide({ spam: 0.98 });
+    model.decide({ spam: 0.1 });
+    await answered();
+    const row = (id: string) => prisma.comment.findUniqueOrThrow({ where: { id }, select: { heldAt: true, spamCheckDueAt: true, authorEmailDueAt: true } });
+    expect(await row(spam.id)).toEqual({ heldAt: expect.any(Date), spamCheckDueAt: null, authorEmailDueAt: null });
+    expect(told("comment.created", "Buy followers")).toBe(0);
+    // Published as a new comment: counted, sent to webhooks, and due to Carol.
+    expect(await row(fine.id)).toEqual({ heldAt: null, spamCheckDueAt: null, authorEmailDueAt: expect.any(Date) });
+    expect(told("comment.created", "Me too")).toBe(1);
+    expect(await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } }, select: { commentCount: true } })).toEqual({ commentCount: 1 });
+  });
+
+  test("a post or comment the model never answered is published by the inbox-due job once due, asking nothing", async () => {
+    await withModel();
+    const { number: carols } = await post(carol, "Dark mode");
+    const guest = await asGuest();
+    const number = await guest.post("Calendar sync");
+    const remark = await guest.comment(carols, "Me too");
+    later.length = 0;
+    expect(await runDueWriting()).toBe(0);
+    expect(await runDueWriting(new Date(Date.now() + SPAM_HOLD_MS + 1000))).toBe(2);
+    expect([await heldAt(number), await due(number)]).toEqual([null, null]);
+    expect(await prisma.comment.findUniqueOrThrow({ where: { id: remark.id }, select: { heldAt: true, spamCheckDueAt: true } })).toEqual({ heldAt: null, spamCheckDueAt: null });
+    expect([told("post.created", "Calendar sync"), told("comment.created", "Me too")]).toEqual([1, 1]);
+    expect(model.decisions).toHaveLength(0);
+  });
+
+  test("the inbox-due endpoint publishes them, and still reports one job's work when the other's fails", async () => {
     await withModel();
     const number = await (await asGuest()).post("Calendar sync");
     later.length = 0;
-    expect(await runDueWriting()).toBe(0);
-    expect(await runDueWriting(new Date(Date.now() + SPAM_HOLD_MS + 1000))).toBe(1);
-    expect([await heldAt(number), await due(number)]).toEqual([null, null]);
+    await prisma.post.updateMany({ where: { projectId: project.id, number }, data: { spamCheckDueAt: new Date(Date.now() - 1000) } });
+    const minute = async () => {
+      const response = await inboxDueRoute(new Request("http://tuti.localhost:3100/api/inbox/due", { method: "POST", headers: { authorization: `Bearer ${inboxDueToken()}` } }));
+      return [response.status, await response.json()];
+    };
+    // The Inbox's work fails (its first query): the posts' still runs, and the answer says which failed.
+    const logged = vi.spyOn(log, "error").mockImplementation(() => {});
+    vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(new Error("The database went away"));
+    expect(await minute()).toEqual([200, { checked: 1, failed: ["inbox"] }]);
+    expect(logged).toHaveBeenCalledWith("The inbox-due minute's work failed", expect.objectContaining({ job: "inbox" }));
+    expect(await heldAt(number)).toBeNull();
     expect(told("post.created", "Calendar sync")).toBe(1);
-    expect(model.decisions).toHaveLength(0);
+    expect(await minute()).toEqual([200, { checked: 0 }]);
   });
 
   test("its model's checks use half the day's cap at most: the rest is the Inbox's", async () => {

@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 
 import { inboxDueToken } from "@tuti/jobs";
+import { log } from "@tuti/shared";
 
 import { runDueWriting } from "@/server/moderation";
 import { runDueInbox } from "@/server/spam-models";
@@ -16,7 +17,20 @@ export async function POST(request: Request) {
   if (!token || sent.length !== token.length || !timingSafeEqual(sent, Buffer.from(token))) {
     return Response.json({ error: "Not allowed" }, { status: 401 });
   }
-  // Posts and comments held for the same model check too (server/moderation.ts).
-  const [inbox, writing] = await Promise.all([runDueInbox(), runDueWriting()]);
-  return Response.json({ checked: inbox.checked + writing });
+  // Posts and comments held for the same model check too (server/moderation.ts). Each on its own: one failing still
+  // reports the other's, and says which failed (logged; the next minute tries again).
+  const jobs = { inbox: async () => (await runDueInbox()).checked, writing: runDueWriting };
+  const results = await Promise.allSettled(Object.values(jobs).map((job) => job()));
+  let checked = 0;
+  const failed: string[] = [];
+  for (const [i, name] of Object.keys(jobs).entries()) {
+    const result = results[i]!;
+    if (result.status === "fulfilled") {
+      checked += result.value;
+    } else {
+      failed.push(name);
+      log.error("The inbox-due minute's work failed", { job: name, error: result.reason });
+    }
+  }
+  return Response.json({ checked, ...(failed.length > 0 && { failed }) });
 }
