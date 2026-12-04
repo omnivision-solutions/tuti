@@ -97,6 +97,11 @@ test("oldest first, undated ones after them all, each in the file's order", () =
 test("ids from repeated keys never meet one the file gives itself", () => {
   expect(uniqueIds(["id:a", "id:a", "id:a#2"])).toEqual(["id:a", "id:a#2", "id:a#2#2"]);
   expect(uniqueIds(["id:a#2", "id:a", "id:a"])).toEqual(["id:a#2", "id:a", "id:a#3"]);
+  expect(uniqueIds(["id:a", "id:a#3", "id:a", "id:a", "id:a"])).toEqual(["id:a", "id:a#3", "id:a#2", "id:a#4", "id:a#5"]);
+  // Thousands of one key: each its own.
+  const many = uniqueIds(Array<string>(20_000).fill("title:same"));
+  expect(new Set(many).size).toBe(20_000);
+  expect(many.at(-1)).toBe("title:same#20000");
 });
 
 test("an address is checked only within 400 characters, a name around it included", () => {

@@ -501,11 +501,16 @@ export const byDate = <T extends { createdAt: string }>(items: T[]) =>
  */
 export function uniqueIds(keys: string[]): string[] {
   const taken = new Set<string>();
+  // Each key's next suffix to try: every one below it is taken already (`taken` only grows), so a run of the same key
+  // never scans from 2 again.
+  const next = new Map<string, number>();
   return keys.map((key) => {
     let id = key;
-    for (let n = 2; taken.has(id); n++) {
-      id = `${key}#${n}`;
+    let n = next.get(key) ?? 2;
+    while (taken.has(id)) {
+      id = `${key}#${n++}`;
     }
+    next.set(key, n);
     taken.add(id);
     return id;
   });
