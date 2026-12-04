@@ -23,11 +23,15 @@ test("a file's text: UTF-8 (its byte-order mark dropped), UTF-16 by its mark, el
 });
 
 test("a table: rows of only empty cells, as spreadsheets end their exports, are blank too", () => {
-  expect(csvTable("Title,Status\nA,open\n,\n , \n")).toEqual({ header: ["Title", "Status"], rows: [["A", "open"]] });
+  expect(csvTable("Title,Status\nA,open\n,\n , \n")).toEqual({ header: ["Title", "Status"], rows: [["A", "open"]], lines: [2] });
+  // A blank row before a bad one: the bad row by its own number in the spreadsheet.
+  expect(() => csvTable("Title,Status\n,\nA\n")).toThrow("Row 3 has a different number of columns from the header (2).");
+  expect(rowsProblem("posts", csvTable("Title,Status\nA,open\n,\n\n,planned\n"), ["title", "status"])).toBe("Row 5 has no “title”.");
+  expect(rowsProblem("people", csvTable("Email,Name\n,\ne2e-a@example.com,A\nnope,B\n"), ["email", "name"])).toBe("Row 4: “email” isn't an email address.");
 });
 
 test("a table: blank lines left out, ragged rows refused by their row numbers, an empty file or one without rows refused", () => {
-  expect(csvTable(" Email ,Name\n\ne2e-a@example.com,Ann\n")).toEqual({ header: ["Email", "Name"], rows: [["e2e-a@example.com", "Ann"]] });
+  expect(csvTable(" Email ,Name\n\ne2e-a@example.com,Ann\n")).toEqual({ header: ["Email", "Name"], rows: [["e2e-a@example.com", "Ann"]], lines: [3] });
   expect(() => csvTable("a,b\n1,2\n1\n1,2,3\n")).toThrow("Rows 3 and 4 have a different number of columns from the header (2).");
   expect(() => csvTable("a,b\n1\n")).toThrow("Row 2 has a different number of columns from the header (2).");
   expect(() => csvTable("")).toThrow("The file is empty.");
@@ -97,7 +101,7 @@ test("ids from repeated keys never meet one the file gives itself", () => {
 
 test("an address is checked only within 400 characters, a name around it included", () => {
   const cell = (length: number) => `${"N".repeat(length - " <e2e-ann@example.com>".length)} <e2e-ann@example.com>`;
-  const people = (value: string) => rowsProblem("people", { header: ["Email"], rows: [[value]] }, ["email"]);
+  const people = (value: string) => rowsProblem("people", { header: ["Email"], rows: [[value]], lines: [2] }, ["email"]);
   expect(people(cell(400))).toBeNull();
   expect(people(cell(401))).toBe("Row 2: “email” isn't an email address.");
 });

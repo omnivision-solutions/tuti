@@ -223,6 +223,14 @@ test("a comment naming its post by title is on this import's own post of that ti
   ]);
 });
 
+test("comments imported with their posts, by id or by title, are the same comments imported again alone by title", async () => {
+  const posts = { mediaId: await upload("ID,Title\n17,Dark mode\n"), fields: ["id", "title"] };
+  await startCsv({ posts, comments: { mediaId: await upload("Post,Comment\n17,Nice\nDark mode,Also\n"), fields: ["post", "text"] } });
+  const again = await startCsv({ comments: { mediaId: await upload("Post,Comment\nDark mode,Nice\ndark  MODE,Also\n"), fields: ["post", "text"] } });
+  expect(again.counts.comments).toEqual({ imported: 0, leftOut: { "already brought across earlier": 2 } });
+  expect(await commentsOn()).toEqual([{ title: "Dark mode", voteCount: 1, comments: [{ body: "Also" }, { body: "Nice" }] }]);
+});
+
 test("the same comment on two spreadsheets' post 1 is two comments, one on each", async () => {
   const comments = async () => ({ mediaId: await upload("Post,Author,Comment,Date\n1,e2e-ann@example.com,+1,2024-01-11\n"), fields: ["post", "authorEmail", "text", "createdAt"] });
   await startCsv({ posts: { mediaId: await upload("ID,Title\n1,Dark mode\n"), fields: ["id", "title"] }, comments: await comments() });

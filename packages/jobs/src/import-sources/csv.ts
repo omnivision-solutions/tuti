@@ -91,7 +91,8 @@ export function csvText(bytes: Uint8Array): string {
   }
 }
 
-export type CsvTable = { header: string[]; rows: string[][] };
+/** `lines`: each row's own number in the spreadsheet (the header's row 1, blank rows counted), for what's said about it. */
+export type CsvTable = { header: string[]; rows: string[][]; lines: number[] };
 
 /** "rows 3, 7 and 9" (the file's own row numbers, the header being 1), the first five. */
 const rowNumbers = (numbers: number[]) => {
@@ -101,12 +102,16 @@ const rowNumbers = (numbers: number[]) => {
 };
 
 /**
- * The file as a header and its rows (blank lines left out), within CSV_LIMITS; a row with more or fewer fields than
+ * The file as a header and its rows (blank lines left out, each row keeping its own number), within CSV_LIMITS; a row with more or fewer fields than
  * the header (ragged) is refused, saying which, as is a file without a header or rows.
  */
 export function csvTable(text: string): CsvTable {
   // Blank lines, and rows of only empty cells (`,,,` closes many spreadsheets' exports), left out.
-  const [header, ...rest] = parseCsv(text).filter((row) => row.some((cell) => cell.trim() !== ""));
+  const [first, ...kept] = parseCsv(text)
+    .map((row, i) => ({ row, line: i + 1 }))
+    .filter(({ row }) => row.some((cell) => cell.trim() !== ""));
+  const header = first?.row;
+  const rest = kept.map(({ row }) => row);
   if (!header) {
     return fail("The file is empty.");
   }
@@ -119,11 +124,11 @@ export function csvTable(text: string): CsvTable {
   if (rest.length > CSV_LIMITS.rows) {
     return fail(`The file has ${rest.length.toLocaleString("en")} rows: up to ${CSV_LIMITS.rows.toLocaleString("en")} come in at once. Split it.`);
   }
-  const ragged = rest.flatMap((row, i) => (row.length === header.length ? [] : [i + 2]));
+  const ragged = kept.flatMap(({ row, line }) => (row.length === header.length ? [] : [line]));
   if (ragged.length > 0) {
     return fail(`${rowNumbers(ragged)} ${ragged.length === 1 ? "has" : "have"} a different number of columns from the header (${header.length}).`);
   }
-  return { header: header.map((name) => name.trim()), rows: rest };
+  return { header: header.map((name) => name.trim()), rows: rest, lines: kept.map(({ line }) => line) };
 }
 
 function fail(message: string): never {
@@ -198,14 +203,14 @@ const ADDRESSES: Record<string, "one" | "several"> = { email: "one", authorEmail
 export function rowsProblem(kind: CsvKind, table: CsvTable, fields: CsvMapping): string | null {
   const column = (field: string) => fields.indexOf(field);
   for (const field of REQUIRED[kind]) {
-    const empty = table.rows.flatMap((row, i) => (row[column(field)]!.trim() ? [] : [i + 2]));
+    const empty = table.rows.flatMap((row, i) => (row[column(field)]!.trim() ? [] : [table.lines[i]!]));
     if (empty.length > 0) {
       return `${rowNumbers(empty)} ${empty.length === 1 ? "has" : "have"} no “${field}”.`;
     }
   }
   for (const [field, how] of Object.entries(ADDRESSES)) {
     const at = column(field);
-    const bad = at < 0 ? [] : table.rows.flatMap((row, i) => ((how === "one" ? [row[at]!] : several(row[at])).every((value) => !value.trim() || emailOf(value)) ? [] : [i + 2]));
+    const bad = at < 0 ? [] : table.rows.flatMap((row, i) => ((how === "one" ? [row[at]!] : several(row[at])).every((value) => !value.trim() || emailOf(value)) ? [] : [table.lines[i]!]));
     if (bad.length > 0) {
       return `${rowNumbers(bad)}: “${field}” ${how === "one" ? "isn't an email address" : "holds something that isn't an email address"}.`;
     }
@@ -597,14 +602,9 @@ async function readComments(state: CsvImportState, projectId: string | undefined
   const dateOf = columnDates(rows.map(({ values }) => values.createdAt));
   const keyOf = commentTitle;
   const inFile = (ref: string) => file.byIdColumn.get(ref) ?? file.byTitle.get(keyOf(ref));
-  // Each comment by the post it's on as this file names it (its id-and-title key, else its title), so the same words on
-  // two spreadsheets' post 1 are two comments.
-  const postKey = (ref: string) => inFile(ref) ?? `title:${keyOf(ref)}`;
-  const ids = uniqueIds(rows.map(({ values }) => hashId(postKey(values.post!.trim()), values.authorEmail ?? "", values.text!, values.createdAt ?? "")));
-  const all = byDate(rows.map(({ values }, i) => ({ id: ids[i]!, values, ref: values.post!.trim(), createdAt: dateOf(values.createdAt) })));
-  const { items, next } = pageOf(all, cursor);
-  // The database only for posts the file doesn't have.
-  const refs = [...new Set(items.map(({ ref }) => ref).filter((ref) => !inFile(ref)))];
+  // The database only for posts the file doesn't have: every row's, before the page, so each comment's id is its post's.
+  // ponytail: one query per page over all of them; kept per import if comments files grow past a few thousand posts.
+  const refs = [...new Set(rows.map(({ values }) => values.post!.trim()).filter((ref) => !inFile(ref)))];
   const found =
     projectId && refs.length > 0
       ? await prisma.$queryRaw<{ externalId: string; title: string }[]>`
@@ -620,12 +620,18 @@ async function readComments(state: CsvImportState, projectId: string | undefined
     }
   }
   const postOf = (ref: string) => inFile(ref) ?? byTitle.get(keyOf(ref)) ?? `missing:${ref}`;
+  // Each comment by the post it's on (its record, however the file named it: by id, by title, or later without the
+  // posts file), so the same comment is the same record, and the same words on two posts are two.
+  const posted = rows.map(({ values }) => postOf(values.post!.trim()));
+  const ids = uniqueIds(rows.map(({ values }, i) => hashId(posted[i]!, values.authorEmail ?? "", values.text!, values.createdAt ?? "")));
+  const all = byDate(rows.map(({ values }, i) => ({ id: ids[i]!, values, postId: posted[i]!, createdAt: dateOf(values.createdAt) })));
+  const { items, next } = pageOf(all, cursor);
   return {
     items: items.map(
-      ({ id, values, ref, createdAt }): FeaturebaseComment => ({
+      ({ id, values, postId, createdAt }): FeaturebaseComment => ({
         id,
         content: textHtml(values.text, null),
-        postId: postOf(ref),
+        postId,
         author: authorOf(values.authorEmail),
         createdAt,
         isPrivate: false,
