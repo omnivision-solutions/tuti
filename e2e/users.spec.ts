@@ -182,6 +182,7 @@ test("the team syncs its users over the API and finds them on the Users page, by
   await owner.setViewportSize({ width: 1280, height: 720 });
   await companyRows.getByRole("link").click();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/users/companies/A%20company%20with%20a%20rather%20long%20name%2C%20Incorporated$`));
+  await expect(owner.getByRole("heading", { name: "A company with a rather long name, Incorporated", exact: true })).toBeVisible();
   // Users still lists a company's people by its name.
   await owner.goto(`/app/${slug}/users?company=${encodeURIComponent("A company with a rather long name, Incorporated")}`);
   await expect(owner.getByText("Users at A company with a rather long name, Incorporated")).toBeVisible();
