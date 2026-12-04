@@ -2,7 +2,7 @@ import { Prisma, prisma } from "@tuti/db";
 import { portalPostUrl } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 
-import { openSlackToken, type SlackConfig, slackApi, slackConfig, verifySlackRequest } from "@/lib/slack";
+import { openSlackToken, type SlackConfig, slackApi, slackConfig, slackEscape, verifySlackRequest } from "@/lib/slack";
 import { createPostAlong, MAX_POST_TITLE } from "@/server/operations/create";
 import { OperationError } from "@/server/operations/define";
 import { projectPortal } from "@/server/operations/read";
@@ -209,8 +209,6 @@ async function replyPrivately(slack: SlackConfig, payload: Payload, text: string
 
 const plain = (text: string) => ({ type: "plain_text", text });
 
-/** Text in Slack's mrkdwn, as Slack escapes it. */
-const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 /** The post made from a message already, as a mrkdwn link, or null. */
 async function postFrom(projectId: string, channel: string, ts: string) {
@@ -218,7 +216,7 @@ async function postFrom(projectId: string, channel: string, ts: string) {
     where: { projectId_channelId_messageTs: { projectId, channelId: channel, messageTs: ts } },
     select: { post: { select: { title: true, number: true, board: { select: { slug: true } } } } },
   });
-  return thread ? `<${portalPostUrl(await projectPortal(projectId), thread.post)}|${escape(thread.post.title)}>` : null;
+  return thread ? `<${portalPostUrl(await projectPortal(projectId), thread.post)}|${slackEscape(thread.post.title)}>` : null;
 }
 
 /**
@@ -363,7 +361,7 @@ async function post(slack: SlackConfig, install: Install, payload: Payload, orig
   }
   // No Slack call once the post exists: the answer is this response. Slack doesn't resend a submission; one sent again
   // after a slow answer meets the once-per-message guard above and links to the post.
-  return said(`Posted: <${url}|${escape(title)}>`);
+  return said(`Posted: <${url}|${slackEscape(title)}>`);
 }
 
 /** The form, done with: where its post is, or why there's none. */

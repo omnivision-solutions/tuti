@@ -939,11 +939,26 @@ model SlackThread {
   threadTs  String
   createdAt DateTime @default(now())
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  post    Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  project     Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  post        Post              @relation(fields: [postId], references: [id], onDelete: Cascade)
+  statusPosts SlackStatusPost[]
 
   @@unique([projectId, channelId, messageTs])
   @@map("slack_thread")
+}
+
+/// A status change posted in a Slack thread (SL3): claimed before the post, so a retry never posts it twice.
+model SlackStatusPost {
+  eventId   String
+  threadId  String
+  createdAt DateTime @default(now())
+
+  event  PostEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  thread SlackThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, threadId])
+  @@index([threadId])
+  @@map("slack_status_post")
 }
 
 /// A repository the team added to a project: its pull requests and releases link to and close that
@@ -1361,6 +1376,7 @@ model PostEvent {
   changelogEntry ChangelogEntry? @relation(fields: [changelogEntryId], references: [id], onDelete: SetNull)
   shippedEmails  ShippedEmail[]
   statusEmails   StatusEmail[]
+  slackPosts     SlackStatusPost[]
 
   @@index([postId, createdAt])
   @@index([actorId])

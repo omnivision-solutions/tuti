@@ -49,7 +49,7 @@ export function signSlackRequest(secret: string, body: string, timestamp = Math.
 
 /**
  * A local stand-in for Slack: the OAuth authorize page (`/oauth/v2/authorize`, back to `redirect_uri` with a code and
- * the `state`), and the Web API's `oauth.v2.access`, `auth.revoke`, `auth.test`, `users.info` and `views.open` (`/api/<method>`), answering as Slack
+ * the `state`), and the Web API's `oauth.v2.access`, `auth.revoke`, `auth.test`, `users.info`, `views.open` and `chat.postMessage` (`/api/<method>`), answering as Slack
  * does: HTTP 200 with `ok: false` and an `error` when it refuses.
  */
 export async function startSlackFake(): Promise<SlackFake> {
@@ -189,7 +189,9 @@ export async function startSlackFake(): Promise<SlackFake> {
       if (method === "views.open") {
         return send(200, { ok: true, view: { id: `V-${randomUUID()}` } });
       }
-      // chat.postMessage comes with status updates (SL3).
+      if (method === "chat.postMessage") {
+        return send(200, { ok: true, channel: body.channel, ts: `${Date.now() / 1000}` });
+      }
       send(200, { ok: false, error: "unknown_method" });
     });
   });
