@@ -51,7 +51,7 @@ export function SlackAction({ projectSlug, workspace }: { projectSlug: string; w
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove Slack?</AlertDialogTitle>
-            <AlertDialogDescription>{workspace} stops reaching this project, and another project can add it.</AlertDialogDescription>
+            <AlertDialogDescription>Tuti&apos;s access to {workspace} is deleted, and another project can add it.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -64,6 +64,9 @@ export function SlackAction({ projectSlug, workspace }: { projectSlug: string; w
                     await trpc.slack.remove.mutate({ project: projectSlug });
                   } catch (error) {
                     toast.error(errorMessage(error));
+                    // Removed or moved meanwhile (by another admin): the card shows how it is now.
+                    startTransition(() => setOpen(false));
+                    router.refresh();
                     return;
                   }
                   removed.current = true;

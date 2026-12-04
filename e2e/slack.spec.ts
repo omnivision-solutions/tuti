@@ -35,7 +35,7 @@ test("an admin adds Slack to a project from Settings → Integrations, and remov
   // Remove asks first.
   await owner.getByRole("button", { name: "Remove" }).click();
   const dialog = owner.getByRole("alertdialog", { name: "Remove Slack?" });
-  await expect(dialog.getByText("Acme Corp stops reaching this project, and another project can add it.")).toBeVisible();
+  await expect(dialog.getByText("Tuti's access to Acme Corp is deleted, and another project can add it.")).toBeVisible();
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(owner.getByText("Slack removed")).toBeVisible();
   // Focus moves to Add to Slack, which took Remove's place.

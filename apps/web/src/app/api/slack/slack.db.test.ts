@@ -4,6 +4,8 @@ import { prisma } from "@tuti/db";
 import { type FakeSlackInstall, type SlackFake, startSlackFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
+import IntegrationsSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/integrations/page";
+import { SlackAction } from "@/components/slack-connection";
 import { openSlackToken } from "@/lib/slack";
 import { getSlackStatus, removeSlack } from "@/server/operations/slack";
 import { call } from "@/test/call";
@@ -55,6 +57,30 @@ const workspace = (): FakeSlackInstall => ({ team: { id: `T-${randomUUID()}`, na
 let ACME: FakeSlackInstall;
 const integrations = (slug: string, result: string) => `${APP}/app/${slug}/settings/integrations?slack=${result}`;
 const status = (projectId: string, user: TestUser) => call(getSlackStatus, { actor: { kind: "user", userId: user.id }, projectId }, {});
+
+/**
+ * What Settings → Integrations shows for `slug`, as the signed-in person: its text (each element's own strings) and the
+ * Slack card's action's props (null: no card).
+ */
+async function integrationsPage(slug: string) {
+  const texts: string[] = [];
+  let slackAction: unknown = null;
+  const walk = (node: unknown) => {
+    if (typeof node === "string") {
+      texts.push(node);
+    } else if (Array.isArray(node)) {
+      node.forEach(walk);
+    } else if (node && typeof node === "object") {
+      const element = node as { type?: unknown; props?: { children?: unknown } };
+      if (element.type === SlackAction) {
+        slackAction = element.props;
+      }
+      walk(element.props?.children);
+    }
+  };
+  walk(await IntegrationsSettingsPage({ params: Promise.resolve({ project: slug }), searchParams: Promise.resolve({}) } as never));
+  return { texts, slackAction };
+}
 
 /** A second project, with its own owner, signed in as them. */
 async function otherProject() {
@@ -129,6 +155,12 @@ describe("Add to Slack", () => {
       expect(await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamId: null, botToken: null, disconnectedAt: expect.any(Date) });
       expect(await status(project.id, owner)).toEqual({ workspace: null, disconnected: true });
       expect(await status(other.id, otherOwner)).toEqual({ workspace: "Acme", disconnected: false });
+      // The old project's card says so, with Add to Slack.
+      actAs(owner);
+      expect(await integrationsPage(project.slug)).toMatchObject({
+        texts: expect.arrayContaining(["Slack was disconnected: a Slack admin added it to another project"]),
+        slackAction: { projectSlug: project.slug, workspace: null },
+      });
     }
   });
 
@@ -152,4 +184,19 @@ test("Remove deletes the token, and the workspace is free for another project", 
   await expect(call(removeSlack, actor, {})).rejects.toMatchObject({ status: 409 });
   const { other } = await otherProject();
   expect(await addSlack(other.slug, ACME)).toBe(integrations(other.slug, "connected"));
+});
+
+test("Settings → Integrations has Slack's card only where the server has a Slack app; elsewhere Slack is coming soon", async () => {
+  // Coming soon: one "Soon" a tile (GitLab, Linear, Jira, and Slack where it has no card).
+  const soon = ({ texts }: { texts: string[] }) => texts.filter((text) => text === "Soon").length;
+  const page = await integrationsPage(project.slug);
+  expect(page).toMatchObject({ slackAction: { projectSlug: project.slug, workspace: null } });
+  expect(soon(page)).toBe(3);
+  for (const name of ["SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "SLACK_SIGNING_SECRET"]) {
+    vi.stubEnv(name, "");
+    const without = await integrationsPage(project.slug);
+    expect(without).toMatchObject({ slackAction: null, texts: expect.arrayContaining(["Slack"]) });
+    expect(soon(without)).toBe(4);
+    vi.stubEnv(name, slack.env[name as keyof SlackFake["env"]]);
+  }
 });
