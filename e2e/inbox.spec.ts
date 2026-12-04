@@ -700,6 +700,39 @@ test("on a phone the title keeps Close and details, and the sheet's assignment m
   await expect(meta(owner)).toContainText("Closed");
 });
 
+test("beside a conversation, the companies its person is at, each opening its page; on a phone in the details sheet", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/conversations", { user: { id: "ada", name: "Ada Lovelace", email: "e2e-ada@example.com" }, subject: "Invoices", body: "Where are our invoices?" });
+  await api("/users", { users: [{ id: "ada", properties: { company: "Initech" } }] });
+  // At two companies the team's app keeps (which replace the text's), read once the project's text companies are records.
+  for (const [externalId, name] of [["globex", "Globex Corporation"], ["hooli", "Hooli"]]) {
+    const { id } = await api("/companies", { externalId, name, domain: `${externalId}.com` });
+    await api(`/companies/${id}/members`, { users: ["ada"] });
+  }
+  const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+  await db.connect();
+  await db.query(`UPDATE project SET "textCompaniesMovedAt" = now() WHERE slug = $1`, [slug]);
+  await db.end();
+  await owner.goto(`/app/${slug}/inbox/1`);
+  const company = owner.getByRole("complementary", { name: "About them" }).getByLabel("Company");
+  await expect(company.getByRole("link")).toHaveText(["Globex Corporation", "Hooli"]);
+  await expect(company).toHaveText("Globex Corporation, Hooli");
+  await checkpoint(owner, "person-companies", { fullPage: false });
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.reload();
+  await owner.locator('[data-inbox-conversation] [data-slot="pane-header"]').getByRole("button", { name: "Show details" }).click();
+  const sheet = owner.getByRole("dialog", { name: "Conversation details" });
+  await expect(sheet.getByLabel("Company").getByRole("link")).toHaveText(["Globex Corporation", "Hooli"]);
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkpoint(owner, "phone-person-companies", { fullPage: false });
+  await sheet.getByRole("link", { name: "Globex Corporation" }).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/users/companies/Globex%20Corporation$`));
+});
+
 test("the views, the list and the open conversation side by side, each scrolling on its own; on a phone one at a time", async ({ browser }, testInfo) => {
   // Some thirty conversations and messages made first, then the whole layout at two widths: near 30 seconds on a busy runner.
   test.setTimeout(60_000);

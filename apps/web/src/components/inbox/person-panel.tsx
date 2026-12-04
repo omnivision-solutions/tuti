@@ -1,6 +1,6 @@
 import type { PostStatus } from "@tuti/db";
 import Link from "next/link";
-import { UserIcon, MessagesSquareIcon } from "lucide-react";
+import { Building2Icon, UserIcon, MessagesSquareIcon } from "lucide-react";
 import { DetailSection } from "@/components/inbox/detail-section";
 import type { ReactNode } from "react";
 
@@ -218,6 +218,22 @@ export function PersonPanel({
       >
         <div className="flex flex-col gap-3">
           {profile}
+          {details.companies.length > 0 && (
+            // The companies they're at, each opening its page in Users.
+            <p aria-label="Company" className="-mt-2 flex min-w-0 items-baseline gap-1.5 text-sm">
+              <Building2Icon aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground" />
+              <span className="min-w-0 break-words">
+                {details.companies.map((company, i) => (
+                  <span key={company.name}>
+                    {i > 0 && ", "}
+                    <Link href={`/app/${slug}/users/companies/${encodeURIComponent(company.name)}`} title={company.domain ?? undefined} className="hover:underline">
+                      {company.name}
+                    </Link>
+                  </span>
+                ))}
+              </span>
+            </p>
+          )}
           {identity}
           {groupBadges}
           {properties(allProperties, "Properties")}

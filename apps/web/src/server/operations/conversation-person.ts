@@ -15,6 +15,7 @@ import {
   latestMessages,
   toApiStatus,
 } from "./conversations";
+import { conversationCompanyRecords } from "../inbox-companies";
 import { defineOperation } from "./define";
 import { STATUSES as POST_STATUSES, toApiStatus as toPostStatus } from "./read";
 import { viewsOf } from "./users";
@@ -277,7 +278,10 @@ export async function personPanel(
 ) {
   const details = await personDetails(projectId, person, { besides, all });
   const { user, view, formats, headings } = details;
-  const inView = inbox ? await inInboxView(projectId, inbox.userId, inbox.view, details.others.map((c) => c.id), inbox.q) : new Set<number>();
+  const [inView, companies] = await Promise.all([
+    inbox ? inInboxView(projectId, inbox.userId, inbox.view, details.others.map((c) => c.id), inbox.q) : new Set<number>(),
+    conversationCompanyRecords(projectId, [{ id: "", userId: person.userId, email: person.email, emailVerified: person.emailVerified, user }]),
+  ]);
   return {
     account: !!user,
     id: view?.id ?? null,
@@ -288,6 +292,8 @@ export async function personPanel(
     maybe: details.lookalike,
     properties: Object.entries(view?.properties ?? {}).map(([key, value]) => ({ key, label: headings.get(key)!, text: formatProperty(formats, key, value) })),
     groups: (view?.groups ?? []).map((key) => ({ key, name: details.groupNames.get(key) ?? key })),
+    /** The companies they're at, as the Inbox list says (conversationCompanyRecords). */
+    companies: companies.get("") ?? [],
     posts: details.posts,
     postCount: details.postCount,
     votes: details.votes,
@@ -319,6 +325,7 @@ export const personPanelOutput = z.object({
   maybe: z.object({ name: z.string(), id: z.string().nullable() }).nullable(),
   properties: z.array(z.object({ key: z.string(), label: z.string(), text: z.string() })),
   groups: z.array(z.object({ key: z.string(), name: z.string() })),
+  companies: z.array(z.object({ name: z.string(), domain: z.string().nullable() })),
   posts: z.array(panelPost),
   postCount: z.number().int(),
   votes: z.array(panelPost),

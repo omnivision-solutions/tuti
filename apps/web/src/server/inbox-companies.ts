@@ -10,14 +10,22 @@ type Row = {
   user: { email: string; emailVerified: boolean; ssoIdentity: { properties: unknown } | null } | null;
 };
 
+export type InboxCompany = { name: string; domain: string | null };
+
 /**
- * The company each conversation's person is at (Users' `company` property, when it's text), by conversation id: one of
- * the project's users, theirs; anyone else (signed in another way, or only an address) with a verified address one of
- * them has, that user's (the oldest's, when several share it), as Users counts them; never for the team's own accounts.
- * Identities' addresses are kept lowercase.
+ * The companies each conversation's person is at, by conversation id: one of the project's users, theirs; anyone else
+ * (signed in another way, or only an address) with a verified address one of them has, that user's (the oldest's, when
+ * several share it), as Users counts them; never for the team's own accounts. Once the project's text companies are
+ * brought across (CO1b's `textCompaniesMovedAt`), from the records: each company once by its name trimmed and lowercase,
+ * named as the oldest such company names itself (as companies.list does), in the order they joined, never a deleted
+ * user's. Until then, Users' `company` property, when it's text. Identities' addresses are kept lowercase.
  */
-export async function conversationCompanies(projectId: string, rows: Row[]): Promise<Map<string, string>> {
-  const team = new Set((await prisma.teamMember.findMany({ where: { projectId }, select: { userId: true } })).map((m) => m.userId));
+export async function conversationCompanyRecords(projectId: string, rows: Row[]): Promise<Map<string, InboxCompany[]>> {
+  const [members, project] = await Promise.all([
+    prisma.teamMember.findMany({ where: { projectId }, select: { userId: true } }),
+    prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { textCompaniesMovedAt: true } }),
+  ]);
+  const team = new Set(members.map((m) => m.userId));
   const addressOf = (row: Row) =>
     row.user?.ssoIdentity || (row.userId && team.has(row.userId))
       ? undefined
@@ -29,25 +37,60 @@ export async function conversationCompanies(projectId: string, rows: Row[]): Pro
           ? (row.email ?? undefined)
           : undefined;
   const addresses = rows.flatMap((row) => addressOf(row) ?? []);
-  const byAddress = new Map<string, unknown>();
+  const byAddress = new Map<string, { userId: string; company: unknown }>();
   const identities = addresses.length
     ? await prisma.ssoIdentity.findMany({
         where: { projectId, email: { in: addresses } },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { email: true, properties: true },
+        select: { email: true, userId: true, properties: true },
       })
     : [];
   for (const identity of identities) {
     if (!byAddress.has(identity.email!)) {
-      byAddress.set(identity.email!, storedProperties(identity.properties).company);
+      byAddress.set(identity.email!, { userId: identity.userId, company: storedProperties(identity.properties).company });
     }
   }
-  const companies = new Map<string, string>();
+  const companies = new Map<string, InboxCompany[]>();
+  if (project.textCompaniesMovedAt) {
+    // The project's user each row is: their own account, or the one with their verified address.
+    const userOf = new Map(rows.flatMap((row) => {
+      const userId = row.user?.ssoIdentity ? row.userId : byAddress.get(addressOf(row) ?? "")?.userId;
+      return userId ? [[row.id, userId] as const] : [];
+    }));
+    const userIds = [...new Set(userOf.values())];
+    const records = userIds.length
+      ? await prisma.$queryRaw<{ userId: string; name: string; domain: string | null }[]>`
+          SELECT m."userId", n.name, (array_agg(c.domain ORDER BY c."createdAt", c.id) FILTER (WHERE c.domain IS NOT NULL))[1] AS domain
+          FROM company_member m JOIN company c ON c.id = m."companyId"
+            JOIN "user" u ON u.id = m."userId" AND u."deletedAt" IS NULL
+            JOIN (
+              SELECT DISTINCT ON (lower(btrim(name))) lower(btrim(name)) AS key, name FROM company WHERE "projectId" = ${projectId}
+              ORDER BY lower(btrim(name)), "createdAt", id
+            ) n ON n.key = lower(btrim(c.name))
+          WHERE c."projectId" = ${projectId} AND m."userId" = ANY(${userIds}::text[])
+          GROUP BY m."userId", n.name
+          ORDER BY m."userId", min(m."createdAt"), n.name`
+      : [];
+    const byUser = Map.groupBy(records, (r) => r.userId);
+    for (const [id, userId] of userOf) {
+      const theirs = byUser.get(userId);
+      if (theirs) {
+        companies.set(id, theirs.map(({ name, domain }) => ({ name, domain })));
+      }
+    }
+    return companies;
+  }
   for (const row of rows) {
-    const company = row.user?.ssoIdentity ? storedProperties(row.user.ssoIdentity.properties).company : byAddress.get(addressOf(row) ?? "");
+    const company = row.user?.ssoIdentity ? storedProperties(row.user.ssoIdentity.properties).company : byAddress.get(addressOf(row) ?? "")?.company;
     if (typeof company === "string" && company.trim()) {
-      companies.set(row.id, company);
+      companies.set(row.id, [{ name: company, domain: null }]);
     }
   }
   return companies;
+}
+
+/** The Inbox list's company of each conversation's person (conversationCompanyRecords' names, comma-separated), by conversation id. */
+export async function conversationCompanies(projectId: string, rows: Row[]): Promise<Map<string, string>> {
+  const records = await conversationCompanyRecords(projectId, rows);
+  return new Map([...records].map(([id, companies]) => [id, companies.map((c) => c.name).join(", ")]));
 }

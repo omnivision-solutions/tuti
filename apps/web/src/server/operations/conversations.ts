@@ -112,7 +112,7 @@ const inboxFields = {
   company: z
     .string()
     .nullable()
-    .describe("The company they're at, as your app says (their `company` property; for someone known by a verified address, that of your user with it); null when it says none")
+    .describe("The companies they're at, as your app says (their companies, comma-separated, or their `company` property until those are records; for someone known by a verified address, those of your user with it); null when it says none")
     .meta({ examples: ["Acme"] }),
   unread: z
     .boolean()
