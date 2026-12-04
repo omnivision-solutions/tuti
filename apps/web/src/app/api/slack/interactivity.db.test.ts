@@ -120,7 +120,7 @@ describe("Send to Tuti", () => {
     expect(posts).toHaveLength(1);
     expect(posts[0]).toMatchObject({ title: "Dark mode", body: "Too bright at night", heldAt: null, board: { slug: "bugs" }, author: { name: "Casey Customer" } });
     expect(posts[0]!.slackThread).toMatchObject({ teamId: team, channelId: "C-FEEDBACK", messageTs: MESSAGE.ts, threadTs: MESSAGE.ts });
-    expect(await prisma.ssoIdentity.findFirst({ where: { projectId: project.id, userId: posts[0]!.authorId } })).toMatchObject({ externalId: "slack:U-CUSTOMER", email: "e2e-casey@example.com" });
+    expect(await prisma.ssoIdentity.findFirst({ where: { projectId: project.id, userId: posts[0]!.authorId } })).toMatchObject({ externalId: `slack:${team}:U-CUSTOMER`, email: "e2e-casey@example.com" });
   });
 
   test("the message's author: a teammate or the project's user by their Slack email (never an imported lead's), else their own person; a bot's message the teammate's", async () => {
@@ -144,20 +144,20 @@ describe("Send to Tuti", () => {
     expect(await authorOf(2, "U-CASEY")).toBe(customer);
     const notLead = await authorOf(3, "U-LEE");
     expect(notLead).not.toBe(lead);
-    expect(await prisma.ssoIdentity.findFirst({ where: { userId: notLead } })).toMatchObject({ externalId: "slack:U-LEE" });
+    expect(await prisma.ssoIdentity.findFirst({ where: { userId: notLead } })).toMatchObject({ externalId: `slack:${team}:U-LEE` });
     expect(await authorOf(4, "U-OUTSIDE")).not.toBe(customer);
     expect(await authorOf(5)).toBe(owner.id);
     expect(await authorOf(7, "U-GUEST")).not.toBe(customer);
     expect(await authorOf(8, "U-BOT")).toBe(owner.id);
     // Someone Slack says nothing about: a person of their own, by their Slack id.
-    expect(await prisma.ssoIdentity.findFirst({ where: { userId: await authorOf(6, "U-UNKNOWN") } })).toMatchObject({ externalId: "slack:U-UNKNOWN", email: null });
+    expect(await prisma.ssoIdentity.findFirst({ where: { userId: await authorOf(6, "U-UNKNOWN") } })).toMatchObject({ externalId: `slack:${team}:U-UNKNOWN`, email: null });
   });
 
   test("a reply is linked to its thread, and the form shows the message as people read it", async () => {
-    const reply = { ts: "1733300000.000300", thread_ts: "1733300000.000100", user: "U-OLIVE", text: "Q&amp;A page &lt; 2s, see <https://example.com/qa|the page> cc <@UDANA|dana> <@USAM> <#C1|general> by <!date^1733300000^{date_short}|Dec 4>" };
+    const reply = { ts: "1733300000.000300", thread_ts: "1733300000.000100", user: "U-OLIVE", text: "Q&amp;A page &lt; 2s, see <https://example.com/qa|the page> cc <@UDANA|dana> <@USAM> <#C1|general> by <!date^1733300000^{date_short}|Dec 4> <!here|here>" };
     await send(shortcut("U-OLIVE", { team }, reply));
     const form = lastForm();
-    expect(form.blocks.find((b) => b.block_id === "details")!.element.initial_value).toBe("Q&A page < 2s, see the page cc @dana @someone #general by Dec 4");
+    expect(form.blocks.find((b) => b.block_id === "details")!.element.initial_value).toBe("Q&A page < 2s, see the page cc @dana @someone #general by Dec 4 @here");
     await send(submission(form.private_metadata, { title: "Faster Q&A", board: "feature-requests" }));
     expect(await prisma.slackThread.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ messageTs: reply.ts, threadTs: reply.thread_ts });
   });
@@ -245,7 +245,7 @@ describe("Send to Tuti", () => {
     const { private_metadata: metadata } = lastForm();
     await send(submission(metadata, { title: "Dark mode", board: "feature-requests" }));
     const post = await prisma.post.findFirstOrThrow({ where: { projectId: project.id }, select: { authorId: true } });
-    expect(await prisma.ssoIdentity.findFirst({ where: { userId: post.authorId } })).toMatchObject({ externalId: "slack:U-CUSTOMER" });
+    expect(await prisma.ssoIdentity.findFirst({ where: { userId: post.authorId } })).toMatchObject({ externalId: `slack:${team}:U-CUSTOMER` });
     slack.users.set("U-OLIVE", { refused: "account_inactive" });
     await send(shortcut("U-OLIVE", { team }, { ...MESSAGE, ts: "1733300000.000900" }));
     expect(slack.responses.at(-1)).toMatchObject({ text: "Only the team on Tuti can send messages to it." });

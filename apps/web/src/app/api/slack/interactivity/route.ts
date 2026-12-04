@@ -154,7 +154,7 @@ async function authorOf(install: Install, slackUserId: string | null, user: Slac
   }
   // One Slack won't say anything about is still someone: a person of the project's for their Slack account.
   if (!user) {
-    return upsertProjectUser(install.projectId, `slack:${slackUserId}`, {});
+    return upsertProjectUser(install.projectId, `slack:${install.teamId}:${slackUserId}`, {});
   }
   if (user.is_bot) {
     return teammateId;
@@ -176,7 +176,7 @@ async function authorOf(install: Install, slackUserId: string | null, user: Slac
     }
   }
   const name = (user.real_name || user.profile?.real_name || "").trim().slice(0, 100) || undefined;
-  return upsertProjectUser(install.projectId, `slack:${slackUserId}`, { name, ...(email && { email }) });
+  return upsertProjectUser(install.projectId, `slack:${install.teamId}:${slackUserId}`, { name, ...(email && { email }) });
 }
 
 /**
@@ -232,8 +232,8 @@ function readable(text: string) {
     .replace(/<@[A-Z0-9]{1,30}(?:\|([^<>|]{0,200}))?>/g, (_, label?: string) => `@${label || "someone"}`)
     // A channel's label reads as #name; a date's or a group's (<!date^…|Dec 4>, <!subteam^…|@team>) as Slack labels it.
     .replace(/<#[^<>|]{0,200}\|([^<>|]{0,200})>/g, (_, label: string) => (label.startsWith("#") ? label : `#${label}`))
+    .replace(/<!(here|channel|everyone)(?:\|[^<>|]{0,200})?>/g, "@$1")
     .replace(/<![^<>|]{0,200}\|([^<>|]{0,200})>/g, "$1")
-    .replace(/<!(here|channel|everyone)>/g, "@$1")
     .replace(/<([^<>|]{1,2000})\|([^<>|]{1,500})>/g, "$2")
     .replace(/<([^<>|]{1,2000})>/g, "$1")
     .replaceAll("&lt;", "<")
