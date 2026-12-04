@@ -218,6 +218,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "comments.list": () => ({ number: 1 }),
   "companies.get": (f) => ({ company: f.companyId }),
   "companies.list": () => ({}),
+  "companies.page": () => ({ name: "acme" }),
   "companies.setMembers": (f) => ({ company: f.companyId, users: ["matrix-user"] }),
   "companies.upsert": () => ({ externalId: "acme", name: "Acme", domain: "acme.com", properties: { plan: "enterprise" } }),
   "conversations.activity": () => ({ number: 1 }),

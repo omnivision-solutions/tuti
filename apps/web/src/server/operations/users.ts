@@ -71,7 +71,7 @@ export const USER_SORTS = ["name", "posts", "votes", "conversations", "lastSeen"
  * in as, and the accounts with their address once it's verified (as Who's asking and groups count them, voterIdentities
  * in server/post-lists.ts), never the team's.
  */
-const accountsOf = Prisma.sql`CROSS JOIN LATERAL (
+export const accountsOf = Prisma.sql`CROSS JOIN LATERAL (
   SELECT array_agg(o.id) AS ids FROM "user" o
   WHERE o.id = s."userId"
     OR (s.email IS NOT NULL AND o."emailVerified" AND lower(o.email) = s.email
@@ -539,7 +539,7 @@ export const deleteUser = defineOperation({
  * A company's name as companies.list groups records and users.list's `company` matches them (CO1b): trimmed and
  * lowercase, one expression for both, so they can't disagree on who's at a company.
  */
-const companyKey = (name: Prisma.Sql) => Prisma.sql`lower(btrim(${name}))`;
+export const companyKey = (name: Prisma.Sql) => Prisma.sql`lower(btrim(${name}))`;
 
 export const COMPANY_SORTS = ["users", "votes", "total"] as const;
 

@@ -621,3 +621,54 @@ test("on a server selling plans, Users → Subscribers says when the project's e
   await owner.reload();
   await expect(owner.getByText("Your project's email is paused, so nothing is sent until it's resumed.")).toBeVisible();
 });
+
+test("a company's page: its facts, its people, the posts they voted on and their conversations", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/users", {
+    users: [
+      { id: "user-1", name: "Ada Lovelace", email: "e2e-ada@example.com", properties: { company: "Acme Corp" } },
+      { id: "user-2", name: "Bea Byte", email: "e2e-bea@example.com", properties: { company: "ACME corp" } },
+    ],
+  });
+  await api("/companies", { externalId: "acme", name: "Acme Corp", domain: "acme.com", properties: { plan: "enterprise" } });
+  await api("/posts", { board: "feature-requests", title: "Dark mode" });
+  await api("/posts/1/vote", { voted: true, author: { id: "user-1" } });
+  await api("/posts/1/vote", { voted: true, author: { id: "user-2" } });
+  await api("/conversations", { user: { id: "user-2" }, subject: "Invoices", body: "Where's last month's invoice?" });
+
+  // By its name as Companies groups it, whatever its case.
+  await owner.goto(`/app/${slug}/users/companies/acme%20corp`);
+  await expect(owner.getByRole("heading", { name: "Acme Corp", exact: true })).toBeVisible();
+  const facts = owner.getByRole("group", { name: "Facts" });
+  await expect(facts.getByRole("definition")).toHaveText(["acme", "acme.com", "enterprise"]);
+  const people = owner.getByRole("region", { name: "People" });
+  await expect(people.getByRole("listitem")).toHaveText([/^Ada Lovelace/, /^Bea Byte/]);
+  await expect(owner.getByRole("region", { name: "Votes" }).getByRole("listitem")).toHaveText([/^Dark mode2 votes/]);
+  await expect(owner.getByRole("region", { name: "Conversations" }).getByRole("listitem")).toHaveText([/^Invoices/]);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await owner.emulateMedia({ colorScheme });
+    await checkpoint(owner, `company-desktop-${colorScheme}`);
+    await owner.setViewportSize({ width: 390, height: 844 });
+    await checkpoint(owner, `company-phone-${colorScheme}`);
+    await owner.setViewportSize({ width: 1280, height: 720 });
+  }
+  await owner.emulateMedia({ colorScheme: "light" });
+
+  // A person opens their own page.
+  await people.getByRole("link", { name: "Bea Byte" }).click();
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/users/user-2$`));
+
+  // Past 25 people, People has pages of its own.
+  await api("/users", { users: Array.from({ length: 24 }, (_, i) => ({ id: `more-${i}`, name: `Zed ${String(i).padStart(2, "0")}`, properties: { company: "Acme Corp" } })) });
+  await owner.goto(`/app/${slug}/users/companies/acme%20corp`);
+  await expect(people.getByRole("listitem")).toHaveCount(25);
+  await people.getByRole("navigation", { name: "People pages" }).getByRole("link", { name: "Next" }).click();
+  await expect(owner).toHaveURL(/\?people=2$/);
+  await expect(people.getByRole("listitem")).toHaveText([/^Zed 23/]);
+  await people.getByRole("link", { name: "Previous" }).click();
+  await expect(people.getByRole("listitem")).toHaveCount(25);
+});
