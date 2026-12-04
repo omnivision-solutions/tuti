@@ -294,6 +294,7 @@
     "voteAsGuest": "ゲストとして投票",
     "guestName": "名前（任意）",
     "guestEmail": "メールアドレス（任意）",
+    "guestEmailInvalid": "有効なメールアドレスを入力してください",
     "guestSignIn": "アカウントをお持ちですか？<link>サインイン</link>"
   },
   "roadmap": {

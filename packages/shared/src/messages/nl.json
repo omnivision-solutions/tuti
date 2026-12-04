@@ -294,6 +294,7 @@
     "voteAsGuest": "Stemmen als gast",
     "guestName": "Naam (optioneel)",
     "guestEmail": "E-mail (optioneel)",
+    "guestEmailInvalid": "Vul een geldig e-mailadres in",
     "guestSignIn": "Heb je een account? <link>Inloggen</link>"
   },
   "roadmap": {

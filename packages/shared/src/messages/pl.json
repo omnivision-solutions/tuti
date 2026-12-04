@@ -294,6 +294,7 @@
     "voteAsGuest": "Głosuj jako gość",
     "guestName": "Imię (opcjonalnie)",
     "guestEmail": "E-mail (opcjonalnie)",
+    "guestEmailInvalid": "Wpisz poprawny adres e-mail",
     "guestSignIn": "Masz konto? <link>Zaloguj się</link>"
   },
   "roadmap": {

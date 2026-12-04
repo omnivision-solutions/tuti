@@ -294,6 +294,7 @@
     "voteAsGuest": "以访客身份投票",
     "guestName": "姓名（可选）",
     "guestEmail": "邮箱（可选）",
+    "guestEmailInvalid": "请输入有效的邮箱",
     "guestSignIn": "已有账号？<link>登录</link>"
   },
   "roadmap": {

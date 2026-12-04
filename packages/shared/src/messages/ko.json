@@ -294,6 +294,7 @@
     "voteAsGuest": "게스트로 투표",
     "guestName": "이름(선택)",
     "guestEmail": "이메일(선택)",
+    "guestEmailInvalid": "올바른 이메일을 입력하세요",
     "guestSignIn": "계정이 있으신가요? <link>로그인</link>"
   },
   "roadmap": {
