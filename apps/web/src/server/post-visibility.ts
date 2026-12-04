@@ -8,7 +8,8 @@ import { onTeam } from "./session";
  * portal; Private: its author; Team only: nobody. Its comments, votes and voters go with it: whoever can't see the post
  * sees none of them, and isn't emailed about it (postAudience). Every reader of posts outside the team's app narrows
  * by these; the team (and API keys, which act for it) sees every post. A board turned off (Board.off) makes every post
- * on it the team's only, whatever its own visibility.
+ * on it the team's only, whatever its own visibility. A post or comment held for approval (heldAt) is seen only by its
+ * author and the team, and never counted (PUBLISHED).
  *
  * Not a "use server" module: its exports must never be callable from browsers.
  */
@@ -33,9 +34,14 @@ export function visiblePosts(viewer: PostViewer): Prisma.PostWhereInput {
   if (viewer.team) {
     return {};
   }
-  // Only an OR, as callers spread it beside their own `board`: never a key of theirs.
+  // Only an OR, as callers spread it beside their own `board`: never a key of theirs. A held post (heldAt) is its author's.
   const on = { board: { off: false } };
-  return { OR: [{ visibility: "PUBLIC", ...on }, ...(viewer.userId ? [{ visibility: "PRIVATE" as const, authorId: viewer.userId, ...on }] : [])] };
+  return {
+    OR: [
+      { visibility: "PUBLIC", heldAt: null, ...on },
+      ...(viewer.userId ? [{ visibility: { in: ["PUBLIC" as const, "PRIVATE" as const] }, authorId: viewer.userId, ...on }] : []),
+    ],
+  };
 }
 
 /** visiblePosts in SQL, for a post aliased `p`. */
@@ -44,15 +50,27 @@ export function visiblePostsSql(viewer: PostViewer): Prisma.Sql {
     return Prisma.sql`TRUE`;
   }
   const seen = viewer.userId
-    ? Prisma.sql`(p.visibility = 'PUBLIC' OR (p.visibility = 'PRIVATE' AND p."authorId" = ${viewer.userId}))`
-    : Prisma.sql`p.visibility = 'PUBLIC'`;
+    ? Prisma.sql`((p.visibility = 'PUBLIC' AND p."heldAt" IS NULL) OR (p.visibility IN ('PUBLIC', 'PRIVATE') AND p."authorId" = ${viewer.userId}))`
+    : Prisma.sql`(p.visibility = 'PUBLIC' AND p."heldAt" IS NULL)`;
   return Prisma.sql`(${seen} AND NOT EXISTS (SELECT 1 FROM board off_board WHERE off_board.id = p."boardId" AND off_board.off))`;
 }
 
 /** Whether `viewer` may see this post (visiblePosts's rule, for one already read). */
-export function canSeePost(viewer: PostViewer, post: { visibility: PostVisibility; authorId: string; board: { off: boolean } }): boolean {
-  return viewer.team || (!post.board.off && (post.visibility === "PUBLIC" || (post.visibility === "PRIVATE" && !!viewer.userId && post.authorId === viewer.userId)));
+export function canSeePost(viewer: PostViewer, post: { visibility: PostVisibility; authorId: string; heldAt: Date | null; board: { off: boolean } }): boolean {
+  const author = !!viewer.userId && post.authorId === viewer.userId;
+  return viewer.team || (!post.board.off && ((post.visibility === "PUBLIC" && (!post.heldAt || author)) || (post.visibility === "PRIVATE" && author)));
 }
+
+/**
+ * The comments `viewer` sees on a post they may see: a held one (heldAt) only its author and the team (for a Prisma `where`;
+ * only an OR, so under `AND` where the query has one of its own).
+ */
+export function visibleComments(viewer: PostViewer): Prisma.CommentWhereInput {
+  return viewer.team ? {} : { OR: [{ heldAt: null }, ...(viewer.userId ? [{ authorId: viewer.userId }] : [])] };
+}
+
+/** Posts and comments that count (every count, email and webhook): not held for approval. */
+export const PUBLISHED = { heldAt: null } as const;
 
 /** The boards `viewer` sees on the portal: a Team only board, or one turned off, is the team's (only the team posts there). */
 export function shownBoards(viewer: PostViewer): Prisma.BoardWhereInput {

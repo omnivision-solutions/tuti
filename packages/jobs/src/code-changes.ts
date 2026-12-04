@@ -905,13 +905,13 @@ async function writeSummary(pr: PullRequestRead, use: Ai): Promise<string> {
   return reply.trim().slice(0, 1_000);
 }
 
-/** Open posts nearest the summary, and open posts the pull request names (marked). */
+/** Open posts nearest the summary, and open posts the pull request names (marked); never one held for approval. */
 async function postCandidates(projectId: string, vector: string, named: number[]): Promise<PostCandidate[]> {
-  const open = { projectId, duplicateOfId: null, status: { notIn: ["COMPLETED" as const, "CLOSED" as const] } };
+  const open = { projectId, duplicateOfId: null, heldAt: null, status: { notIn: ["COMPLETED" as const, "CLOSED" as const] } };
   const [nearest, namedRows] = await Promise.all([
     prisma.$queryRaw<{ id: string }[]>`
       SELECT p.id FROM post_embedding e JOIN post p ON p.id = e."postId"
-      WHERE e."projectId" = ${projectId} AND p."duplicateOfId" IS NULL AND p.status NOT IN ('COMPLETED', 'CLOSED')
+      WHERE e."projectId" = ${projectId} AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL AND p.status NOT IN ('COMPLETED', 'CLOSED')
       ORDER BY e.embedding <=> ${vector}::vector
       LIMIT ${POST_CANDIDATES}`,
     named.length > 0 ? prisma.post.findMany({ where: { ...open, number: { in: named.slice(0, POST_CANDIDATES) } }, select: { id: true } }) : [],

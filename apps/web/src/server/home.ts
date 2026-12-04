@@ -55,9 +55,10 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
   // What waits for a reply: the Inbox's Open view (and the sidebar's count).
   const needsReply = { projectId, spam: false, sample: false, handledBy: "TEAM" as const, status: "OPEN" as const, ...awake() };
   const conversationSelect = { number: true, subject: true, waitingSince: true, lastMessageAt: true } as const;
-  const toTriage = { projectId, sample: false, duplicateOfId: null, status: "OPEN" as const };
-  // As Feedback's Possible duplicates lists them: neither post merged since.
-  const duplicate = { projectId, status: "PENDING" as const, post: { duplicateOfId: null }, original: { duplicateOfId: null } };
+  // Not held ones (heldAt): they wait for approval, not triage.
+  const toTriage = { projectId, sample: false, duplicateOfId: null, heldAt: null, status: "OPEN" as const };
+  // As Feedback's Possible duplicates lists them: neither post merged since; neither held.
+  const duplicate = { projectId, status: "PENDING" as const, post: { duplicateOfId: null, heldAt: null }, original: { duplicateOfId: null, heldAt: null } };
   const [replies, replyCount, triage, triageCount, duplicates, duplicateCount, targets, failedSearches, failedQueries, setup, trendingVotes, started, [firstEmail], portal] =
     await Promise.all([
     // Set back to Open by hand, one has no `waitingSince`: its last message says how long. Both kinds' oldest, merged below.
@@ -110,7 +111,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
         },
       },
     }),
-    prisma.vote.groupBy({ by: ["postId"], where: { projectId, createdAt: { gte: week }, post: { sample: false } }, _count: { postId: true }, orderBy: { _count: { postId: "desc" } }, take: 5 }),
+    prisma.vote.groupBy({ by: ["postId"], where: { projectId, createdAt: { gte: week }, post: { sample: false, heldAt: null } }, _count: { postId: true }, orderBy: { _count: { postId: "desc" } }, take: 5 }),
     hasOwnContent(projectId),
     // An email to the support address that went into the Inbox (not one ignored or refused, nor a reply to a conversation's
     // address, support+<token>@): the support email works. Imported conversations come with no email received. Its conversation

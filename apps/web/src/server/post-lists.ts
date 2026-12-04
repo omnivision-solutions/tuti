@@ -7,7 +7,7 @@ import type { GroupRule } from "@tuti/shared/group-conditions";
 import { ACTIVE_STATUSES, POSTS_PER_PAGE, type PostFilters, type Sort } from "@/lib/post-filters";
 import { inGroupSql } from "@tuti/jobs";
 import { canActIn } from "@/server/membership";
-import { type PostViewer, shownBoards, visiblePosts, visiblePostsSql } from "@/server/post-visibility";
+import { type PostViewer, PUBLISHED, shownBoards, visiblePosts, visiblePostsSql } from "@/server/post-visibility";
 import { boardNames } from "@/server/portal-labels";
 
 /** Pending suggestions that this post duplicates an older post that's still listed. */
@@ -131,7 +131,7 @@ export async function teamPosts(projectId: string, filters: PostFilters, scope: 
 export async function teamPostCounts(projectId: string, scope: TeamPostScope) {
   const rows = await prisma.$queryRaw<{ status: PostStatus; posts: number; duplicates: number }[]>`
     SELECT p.status, COUNT(*)::int AS posts, (COUNT(*) FILTER (WHERE ${possibleDuplicate}))::int AS duplicates
-    FROM post p WHERE ${teamPostFilter(projectId, { ...scope, duplicatesOnly: false })} GROUP BY p.status`;
+    FROM post p WHERE ${teamPostFilter(projectId, { ...scope, duplicatesOnly: false })} AND p."heldAt" IS NULL GROUP BY p.status`;
   const sum = (count: (row: (typeof rows)[number]) => number) => rows.reduce((total, row) => total + count(row), 0);
   return { of: (status: PostStatus) => rows.find((row) => row.status === status)?.posts ?? 0, all: sum((row) => row.posts), duplicates: sum((row) => row.duplicates) };
 }
@@ -199,7 +199,7 @@ export async function votersToEmail(projectId: string, postId: string): Promise<
   const [project, post] = await Promise.all([
     prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { portalAccess: true, plan: true } }),
     // A sample post's votes aren't loaded: it emails nobody.
-    prisma.post.findUniqueOrThrow({ where: { id: postId }, select: { authorId: true, visibility: true, board: { select: { off: true } }, sample: true, votes: { where: { post: { sample: false } }, select: { userId: true } } } }),
+    prisma.post.findUniqueOrThrow({ where: { id: postId }, select: { authorId: true, visibility: true, heldAt: true, board: { select: { off: true } }, sample: true, votes: { where: { post: { sample: false } }, select: { userId: true } } } }),
   ]);
   if (post.sample) {
     return 0;
@@ -314,7 +314,7 @@ export async function boardsWithCounts(projectId: string, viewer: PostViewer) {
         description: true,
         translations: true,
         postButton: true,
-        _count: { select: { posts: { where: { duplicateOfId: null, status: { in: ACTIVE_STATUSES }, ...visiblePosts(viewer) } } } },
+        _count: { select: { posts: { where: { duplicateOfId: null, status: { in: ACTIVE_STATUSES }, ...PUBLISHED, ...visiblePosts(viewer) } } } },
       },
     }),
     boardNames(),
@@ -327,7 +327,7 @@ export async function boardsWithCounts(projectId: string, viewer: PostViewer) {
 export async function boardStatusCounts(boardId: string, viewer: PostViewer): Promise<Partial<Record<PostStatus, number>>> {
   const rows = await prisma.post.groupBy({
     by: ["status"],
-    where: { boardId, duplicateOfId: null, ...visiblePosts(viewer) },
+    where: { boardId, duplicateOfId: null, ...PUBLISHED, ...visiblePosts(viewer) },
     _count: { _all: true },
   });
   return Object.fromEntries(rows.map((row) => [row.status, row._count._all]));

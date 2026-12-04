@@ -12,7 +12,7 @@ import { mediaUrls } from "@/server/media-urls";
 import { portalHref } from "@/lib/portal-request";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { visibleEntry } from "@/lib/reader-groups";
-import { canSeePost, SIGNED_OUT_VIEWER } from "@/server/post-visibility";
+import { canSeePost, PUBLISHED, SIGNED_OUT_VIEWER } from "@/server/post-visibility";
 
 const board = { select: { slug: true, name: true, off: true, postVisibility: true } } as const;
 
@@ -30,12 +30,14 @@ export async function postFile(project: string, boardParam: string, param: strin
       include: {
         board,
         author: { select: { name: true } },
+        // Signed out: a held comment (heldAt) is nobody's here.
         comments: {
+          where: PUBLISHED,
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           select: { id: true, parentId: true, body: true, content: true, createdAt: true, asReader: true, authorId: true, author: { select: { name: true } } },
         },
         project: { select: { team: { select: { userId: true } } } },
-        duplicateOf: { select: { number: true, title: true, visibility: true, authorId: true, board } },
+        duplicateOf: { select: { number: true, title: true, visibility: true, authorId: true, heldAt: true, board } },
         changelogEntries: {
           where: { entry: { publishedAt: { not: null }, ...visibleEntry(SIGNED_OUT) } },
           orderBy: { entry: { publishedAt: "desc" } },

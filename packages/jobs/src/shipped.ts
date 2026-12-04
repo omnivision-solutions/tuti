@@ -4,7 +4,7 @@ import { type JobInput, plansEnabled } from "@tuti/shared";
 import { statusMoveEmails } from "@tuti/shared/status-emails";
 
 import { portalPostUrl, postGeneration, whileUnmoved } from "./events";
-import { postAudience, readerEmailLanguage, SEEN_AS_SQL, seenAs, visibilityChanged } from "./post-audience";
+import { EMAILED_AS_SQL, emailedAs, postAudience, readerEmailLanguage, visibilityChanged } from "./post-audience";
 import { portalAddress, type PortalAddress } from "./portal-address";
 import { cappedProjects, claimProjectEmail, dueAgain, heldDueDates, monthCappedProjects, nextMonth, releaseProjectEmail, tellEmailLimit, tomorrow } from "./email-limits";
 import { emailBrand } from "./email-brand";
@@ -52,7 +52,7 @@ async function claim(postId: string, userId: string, status: PostStatus, visibil
     // claim, or this claim sees it off. Moved to another board meanwhile, it's read again (the run's retry).
     const [board] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM board WHERE id = (SELECT "boardId" FROM post WHERE id = ${postId}) FOR SHARE`;
     const [post] = await tx.$queryRaw<{ status: string; due: Date | null; visibility: PostVisibility; boardId: string }[]>`
-      SELECT status, "shippedEmailsDueAt" AS due, ${SEEN_AS_SQL} AS visibility, "boardId" FROM post WHERE id = ${postId} FOR UPDATE`;
+      SELECT status, "shippedEmailsDueAt" AS due, ${EMAILED_AS_SQL} AS visibility, "boardId" FROM post WHERE id = ${postId} FOR UPDATE`;
     if (post?.status !== status || post.due === null) {
       return null;
     }
@@ -162,9 +162,11 @@ export async function postShipped({ postId }: JobInput<"postShipped">, log: JobL
       projectId: true,
       authorId: true,
       visibility: true,
+      // Held (emailedAs): nobody is told; nor are held comments' authors.
+      heldAt: true,
       project: { select: { name: true, slug: true, portalAccess: true, plan: true, brandColor: true } },
       votes: { select: { userId: true } },
-      comments: { select: { authorId: true } },
+      comments: { where: { heldAt: null }, select: { authorId: true } },
       subscriptions: { select: { userId: true } },
     },
   });
@@ -252,7 +254,7 @@ export async function postShipped({ postId }: JobInput<"postShipped">, log: JobL
     const base = `${origin}${prefix}` as PortalAddress;
     const postUrl = portalPostUrl(base, post);
     // Claimed before sending, so a retry, a second run or the post moved there again doesn't email them twice.
-    const claimedAt = await claim(postId, id, status, seenAs(post));
+    const claimedAt = await claim(postId, id, status, emailedAs(post));
     if (!claimedAt) {
       continue;
     }

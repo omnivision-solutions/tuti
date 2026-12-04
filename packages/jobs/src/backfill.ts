@@ -22,8 +22,9 @@ export async function backfillEmbeddings(log: JobLogger) {
   if (embeddingsEnabled()) {
     try {
       const rows = await prisma.post.findMany({
-        // Never sample content (Home's "Add sample content"): it's never embedded or suggested as a duplicate.
-        where: { duplicateOfId: null, sample: false },
+        // Never sample content (Home's "Add sample content"): it's never embedded or suggested as a duplicate. Nor a post
+        // held for approval, till it's published.
+        where: { duplicateOfId: null, sample: false, heldAt: null },
         orderBy: { createdAt: "asc" },
         select: { id: true, projectId: true, title: true, body: true, createdAt: true, duplicatesCheckedAt: true },
       });

@@ -20,7 +20,7 @@ import {
   recordEvent,
   removePullRequest,
   RUNNING_DRAFT_TITLE,
-  SEEN_AS_SQL,
+  EMAILED_AS_SQL,
   setChangelogLine,
   storeImage,
   toApiStatus,
@@ -221,7 +221,7 @@ const entrySelect = {
   createdAt: true,
   updatedAt: true,
   sample: true,
-  posts: { select: { post: { select: { id: true, number: true, title: true, status: true, sample: true, visibility: true, voteCount: true, board: { select: { slug: true, off: true } } } } } },
+  posts: { select: { post: { select: { id: true, number: true, title: true, status: true, sample: true, visibility: true, heldAt: true, voteCount: true, board: { select: { slug: true, off: true } } } } } },
   pullRequests: { orderBy: { createdAt: "asc" }, select: { repo: true, number: true, url: true, title: true } },
 } as const;
 
@@ -272,7 +272,11 @@ export async function isTeam(actor: Actor, projectId: string): Promise<boolean> 
 }
 
 /** An entry as someone off the team reads it: only its public posts (post-visibility.ts), as the portal lists them. */
-const asReaderSees = (entry: EntryRow, team: boolean): EntryRow => (team ? entry : { ...entry, posts: entry.posts.filter(({ post }) => post.visibility === "PUBLIC" && !post.board.off) });
+/** An entry without its posts held for approval (heldAt), for webhooks: the team's own view keeps them, so a write-back keeps their links. */
+const withoutHeld = (entry: EntryRow): EntryRow => ({ ...entry, posts: entry.posts.filter(({ post }) => !post.heldAt) });
+
+const asReaderSees = (entry: EntryRow, team: boolean): EntryRow =>
+  team ? entry : { ...entry, posts: entry.posts.filter(({ post }) => post.visibility === "PUBLIC" && !post.board.off && !post.heldAt) };
 
 const findEntry = (projectId: string, number: number) =>
   prisma.changelogEntry.findUnique({ where: { projectId_number: { projectId, number } }, select: entrySelect });
@@ -1708,8 +1712,8 @@ export const publishChangelogEntry = defineOperation({
         select: { postId: true },
       });
       for (const { postId } of linked) {
-        const [current] = await tx.$queryRaw<{ status: PostStatus; sample: boolean; seen: PostVisibility }[]>`
-          SELECT status, sample, ${SEEN_AS_SQL} AS seen FROM post WHERE id = ${postId} FOR UPDATE`;
+        const [current] = await tx.$queryRaw<{ status: PostStatus; sample: boolean; held: boolean; seen: PostVisibility }[]>`
+          SELECT status, sample, "heldAt" IS NOT NULL AS held, ${EMAILED_AS_SQL} AS seen FROM post WHERE id = ${postId} FOR UPDATE`;
         // A sample entry completes sample posts only, and a real one real posts only, however one got linked (changelog.update refuses them).
         if (!current || sample !== current.sample || current.status === "COMPLETED" || current.status === "CLOSED") {
           continue;
@@ -1719,7 +1723,8 @@ export const publishChangelogEntry = defineOperation({
         await tx.postEvent.create({
           data: { postId, actorId: actingUserId(actor), from: current.status, to: "COMPLETED", changelogEntryId: entry.id },
         });
-        if (current.sample) {
+        // Sample content, or a post held for approval: no webhook.
+        if (current.sample || current.held) {
           continue;
         }
         const updated = await tx.post.findUniqueOrThrow({ where: { id: postId }, select: postSummarySelect });
@@ -1735,7 +1740,7 @@ export const publishChangelogEntry = defineOperation({
       // Counts read in the transaction, on its connection (a second one could wait on the pool).
       const counts = await reactionCounts([published.id], tx);
       if (!sample) {
-        deliveries.push(...(await recordEvent(tx, projectId, "changelog.published", await entryView(published, portal, counts))));
+        deliveries.push(...(await recordEvent(tx, projectId, "changelog.published", await entryView(withoutHeld(published), portal, counts))));
       }
       return { deliveries, completed, emailing };
     });

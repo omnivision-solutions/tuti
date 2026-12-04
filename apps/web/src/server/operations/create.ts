@@ -1,6 +1,6 @@
 import { isEmptyDoc } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
-import { COMMENT_BATCH_MINUTES, enqueue, seenAs } from "@tuti/jobs";
+import { COMMENT_BATCH_MINUTES, emailedAs, enqueue } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { z } from "zod";
 
@@ -10,7 +10,7 @@ import { namedProjectUser } from "@/server/project-users";
 import { attachMedia, displayDoc, MediaGoneError, readContent } from "../content";
 import { emitEvent } from "../events";
 import { actingUserId, type Actor, defineOperation, OperationError } from "./define";
-import { actorPostViewer, fromApiVisibility, seesBoard, VISIBILITIES } from "../post-visibility";
+import { actorPostViewer, fromApiVisibility, seesBoard, VISIBILITIES, visibleComments } from "../post-visibility";
 import { commentShape, findVisiblePost, postNumber, postShape, postSummarySelect, projectPortal, summary } from "./read";
 import { actorOnTeam, onTeam, writesAsReader } from "../session";
 import { rememberPageLanguage } from "@/server/portal-language";
@@ -283,7 +283,9 @@ export const createComment = defineOperation({
       throw new OperationError(400, "invalid_input", "An internal note can't reply to a comment");
     }
     // Refused before anything is written (a project user made for `author`); read again under the post's lock below.
-    if (input.replyTo && !(await prisma.comment.count({ where: { id: input.replyTo, postId: post.id } }))) {
+    // Not to one held for approval, past its author and the team.
+    const seenComments = visibleComments(await actorPostViewer(context.actor, projectId));
+    if (input.replyTo && !(await prisma.comment.count({ where: { id: input.replyTo, postId: post.id, ...seenComments } }))) {
       throw noSuchComment();
     }
     // Notes, and replies emailed to voters, are the team's own: written by a team member, or the team's key as
@@ -330,14 +332,14 @@ export const createComment = defineOperation({
         }
         // One level deep: a reply to a reply goes under the comment that one replies to.
         const parent = input.replyTo
-          ? await tx.comment.findFirst({ where: { id: input.replyTo, postId: post.id }, select: { id: true, parentId: true } })
+          ? await tx.comment.findFirst({ where: { id: input.replyTo, postId: post.id, ...seenComments }, select: { id: true, parentId: true } })
           : null;
         if (input.replyTo && !parent) {
           throw noSuchComment();
         }
         const parentId = parent ? (parent.parentId ?? parent.id) : null;
         target = parentId ?? target;
-        const told = !post.sample && seenAs(post) !== "TEAM";
+        const told = !post.sample && emailedAs(post) !== "TEAM";
         const created = await tx.comment.create({
           // Emailed to voters: due from now (reply-emailed sends it; the cron brings back one that didn't). Someone else's
           // comment is emailed to the post's author a few minutes on, with any others by then (comment-emails-due).
@@ -374,7 +376,8 @@ export const createComment = defineOperation({
     const { url, number, title } = summary(post, portal);
     // The post's news is emailed to them now: in this page's language where they have none (rememberPageLanguage).
     await rememberPageLanguage(context.actor, userId, projectId, context.pageLanguage);
-    if (post.sample) {
+    // Sample content, or a post held for approval: no webhook.
+    if (post.sample || post.heldAt) {
       return created;
     }
     await emitEvent(projectId, "comment.created", { post: { number, title, url }, comment: created });

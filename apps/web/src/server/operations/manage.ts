@@ -156,8 +156,10 @@ export const pinComment = defineOperation({
     // Its comment deleted meanwhile by a writer that doesn't lock the post (its author's account): "There's no such comment".
     return orNoSuchComment(input.comment ?? "", () => prisma.$transaction(async (tx) => {
       // Locked as a merge locks it: a pin during a merge waits for it, then finds the post merged (its comments moved).
+      // A pinned comment held for approval is shown as no pin, so it's none here too: `from: null` replaces it.
       const [locked] = await tx.$queryRaw<{ duplicateOfId: string | null; pinnedCommentId: string | null }[]>`
-        SELECT "duplicateOfId", "pinnedCommentId" FROM post WHERE id = ${post.id} FOR NO KEY UPDATE`;
+        SELECT p."duplicateOfId", CASE WHEN c."heldAt" IS NULL THEN p."pinnedCommentId" END AS "pinnedCommentId"
+        FROM post p LEFT JOIN comment c ON c.id = p."pinnedCommentId" WHERE p.id = ${post.id} FOR NO KEY UPDATE OF p`;
       if (locked?.duplicateOfId) {
         throw new OperationError(409, "merged", "This post was merged into another one; pin a comment there instead");
       }
@@ -166,8 +168,13 @@ export const pinComment = defineOperation({
         throw new OperationError(409, "changed", "The pinned comment changed since: look at it again");
       }
       // A comment readers see under the post: its own (never a note: those are their own table), and not a reply.
-      if (input.comment !== null && !(await tx.comment.findFirst({ where: { id: input.comment, postId: post.id, parentId: null }, select: { id: true } }))) {
+      const pinning = input.comment === null ? null : await tx.comment.findFirst({ where: { id: input.comment, postId: post.id, parentId: null }, select: { heldAt: true } });
+      if (input.comment !== null && !pinning) {
         throw noSuchComment();
+      }
+      // Readers don't see one held for approval: it's never pinned.
+      if (pinning?.heldAt) {
+        throw new OperationError(409, "held", "This comment is waiting for approval; approve it before pinning it");
       }
       // A pin the previous release's merge left on the merged post (its comments moved here): that post no longer has it.
       if (input.comment !== null) {
@@ -294,7 +301,7 @@ export async function mergePosts(fromId: string, toId: string): Promise<number> 
     await tx.$executeRaw`
       UPDATE post SET
         "voteCount" = (SELECT count(*) FROM vote WHERE "postId" = ${to}),
-        "commentCount" = (SELECT count(*) FROM comment WHERE "postId" = ${to})
+        "commentCount" = (SELECT count(*) FROM comment WHERE "postId" = ${to} AND "heldAt" IS NULL)
       WHERE id = ${to}`;
     // Past Prisma's 5 seconds: a merge may wait for a vote on either post, and move thousands of votes.
   }, { timeout: 30_000 });

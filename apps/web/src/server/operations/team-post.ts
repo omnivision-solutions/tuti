@@ -276,6 +276,7 @@ export const getTeamPost = defineOperation({
             createdAt: true,
             asReader: true,
             parentId: true,
+            heldAt: true,
             author: { select: { id: true, name: true, image: true } },
             _count: { select: { likes: true } },
             likes: { where: { userId: userId ?? "" }, select: { userId: true } },
@@ -360,7 +361,8 @@ export const getTeamPost = defineOperation({
           return { number: conversation.number, subject: conversation.subject, status: conversation.status, person: who.name ?? who.email ?? "Unknown" };
         }),
         events: post.events.map(({ actor: by, ...event }) => ({ ...event, by: by?.name ?? null })),
-        comments: post.comments.map(({ _count, likes, ...comment }) => ({ ...comment, likes: _count.likes, liked: likes.length > 0, pinned: comment.id === post.pinnedCommentId })),
+        // A held comment is never shown pinned: readers don't see it.
+        comments: post.comments.map(({ _count, likes, heldAt, ...comment }) => ({ ...comment, likes: _count.likes, liked: likes.length > 0, pinned: comment.id === post.pinnedCommentId && !heldAt })),
         notes: post.notes,
         doc: shown,
       },

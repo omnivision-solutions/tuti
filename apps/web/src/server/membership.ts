@@ -69,7 +69,7 @@ export async function listMyProjects(userId: string) {
   // Autopilot's posts and articles to review (its To review).
   const [open, triage, waitingCounts] = await Promise.all([
     prisma.conversation.groupBy({ by: ["projectId"], where: { projectId: { in: projectIds }, status: "OPEN", spam: false, handledBy: "TEAM", ...awake() }, _count: true }),
-    prisma.post.groupBy({ by: ["projectId"], where: { projectId: { in: projectIds }, status: "OPEN", duplicateOfId: null }, _count: true }),
+    prisma.post.groupBy({ by: ["projectId"], where: { projectId: { in: projectIds }, status: "OPEN", duplicateOfId: null, heldAt: null }, _count: true }),
     toReviewCounts(projectIds),
   ]);
   const count = (rows: { projectId: string; _count: number }[]) => new Map(rows.map((row) => [row.projectId, row._count]));

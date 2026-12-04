@@ -7,7 +7,7 @@ import { emailBrand } from "./email-brand";
 import { portalPostUrl } from "./events";
 import { enqueue, type JobLogger, type JobResult } from "./index";
 import { portalAddress, type PortalAddress } from "./portal-address";
-import { postAudience, readerEmailLanguage, seenAs } from "./post-audience";
+import { emailedAs, postAudience, readerEmailLanguage } from "./post-audience";
 import { projectEmailWaits, projectSender } from "./project-sender";
 import { claim, LATE_MINUTES, quotedText, whileClaimed } from "./reply-email";
 
@@ -31,6 +31,8 @@ const expired = (now: Date) => ({ authorEmailDueAt: { lt: lookBack(), notIn: hel
 async function sendableNow(now: Date) {
   const capped = await cappedProjects(now);
   return {
+    // A held comment (heldAt) is never emailed.
+    heldAt: null,
     OR: [
       { authorEmailDueAt: { lte: now, gte: lookBack() } },
       { authorEmailDueAt: { in: heldDueDates(now) }, ...(capped.length > 0 && { projectId: { notIn: capped } }) },
@@ -56,12 +58,13 @@ export async function commentsEmailed({ postId }: JobInput<"commentsEmailed">, l
       sample: true,
       authorId: true,
       visibility: true,
+      heldAt: true,
       board: { select: { slug: true, off: true, name: true, postVisibility: true } },
       projectId: true,
       project: { select: { slug: true, portalAccess: true, plan: true } },
       comments: {
-        // Every one still due goes in the email, those within the batch's wait too; not what's no longer news.
-        where: { authorEmailDueAt: { not: null }, NOT: expired(started) },
+        // Every one still due goes in the email, those within the batch's wait too; not what's no longer news, nor a held one.
+        where: { authorEmailDueAt: { not: null }, heldAt: null, NOT: expired(started) },
         orderBy: { createdAt: "asc" },
         select: {
           id: true,
@@ -122,7 +125,7 @@ export async function commentsEmailed({ postId }: JobInput<"commentsEmailed">, l
   const claimedAt = new Date();
   const claimed: typeof comments = [];
   for (const comment of comments) {
-    if (comment.authorId !== author.id && (await claim(comment.id, author.id, seenAs(post), "authorEmailDueAt", claimedAt))) {
+    if (comment.authorId !== author.id && (await claim(comment.id, author.id, emailedAs(post), "authorEmailDueAt", claimedAt))) {
       claimed.push(comment);
     }
   }

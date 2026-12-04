@@ -306,8 +306,9 @@ test("a status handler that resumes after another move committed neither clears 
   // post goes to Open and is planned again (due for its emails).
   const count = prisma.post.count.bind(prisma.post) as (...args: unknown[]) => Promise<number>;
   let delayed = false;
-  vi.spyOn(prisma.post, "count").mockImplementation((async (args: { where?: { id?: string; sample?: boolean } }) => {
-    if (!delayed && args?.where?.id === postId && args.where.sample === true) {
+  // Its first step: whether the post is sample content (or held), which reaches nobody.
+  vi.spyOn(prisma.post, "count").mockImplementation((async (args: { where?: { id?: string; OR?: unknown[] } }) => {
+    if (!delayed && args?.where?.id === postId && args.where.OR !== undefined) {
       delayed = true;
       await setStatus(post.number, "open");
       await setStatus(post.number, "planned");

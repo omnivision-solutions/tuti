@@ -49,7 +49,7 @@ export async function postReach(postId: string, db: Prisma.TransactionClient = p
     SELECT COUNT(DISTINCT x."userId") AS people FROM (
       SELECT "authorId" AS "userId" FROM post WHERE id = ${postId}
       UNION SELECT "userId" FROM vote WHERE "postId" = ${postId}
-      UNION SELECT "authorId" FROM comment WHERE "postId" = ${postId}
+      UNION SELECT "authorId" FROM comment WHERE "postId" = ${postId} AND "heldAt" IS NULL
       UNION SELECT "userId" FROM post_subscription WHERE "postId" = ${postId}
     ) x`;
   return Number(row?.people ?? 0);
@@ -71,7 +71,7 @@ export async function postsReach(postIds: string[]): Promise<Map<string, number>
     SELECT x."postId", COUNT(DISTINCT x."userId") AS people FROM (
       SELECT id AS "postId", "authorId" AS "userId" FROM post WHERE id IN (${Prisma.join(postIds)})
       UNION SELECT "postId", "userId" FROM vote WHERE "postId" IN (${Prisma.join(postIds)})
-      UNION SELECT "postId", "authorId" FROM comment WHERE "postId" IN (${Prisma.join(postIds)})
+      UNION SELECT "postId", "authorId" FROM comment WHERE "postId" IN (${Prisma.join(postIds)}) AND "heldAt" IS NULL
       UNION SELECT "postId", "userId" FROM post_subscription WHERE "postId" IN (${Prisma.join(postIds)})
     ) x
     GROUP BY x."postId"`;

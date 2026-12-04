@@ -103,10 +103,11 @@ const theirConversation = Prisma.sql`(c."userId" = ANY(who.ids) OR (c."userId" I
  * ponytail: worked out per user, for every user an activity sort matches; keep a summary per user if projects outgrow it.
  */
 const activitySql = (shown: Prisma.Sql) => ({
-  posts: Prisma.sql`(SELECT count(*) FROM post p WHERE p."projectId" = s."projectId" AND p."authorId" = ANY(who.ids) AND p."duplicateOfId" IS NULL)::int`,
+  // Held posts (heldAt) aren't counted.
+  posts: Prisma.sql`(SELECT count(*) FROM post p WHERE p."projectId" = s."projectId" AND p."authorId" = ANY(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)::int`,
   // On others' posts: everyone votes for their own (as a user's page lists them).
   votes: Prisma.sql`(SELECT count(*) FROM vote v JOIN post p ON p.id = v."postId"
-    WHERE v."projectId" = s."projectId" AND v."userId" = ANY(who.ids) AND p."authorId" <> ALL(who.ids) AND p."duplicateOfId" IS NULL)::int`,
+    WHERE v."projectId" = s."projectId" AND v."userId" = ANY(who.ids) AND p."authorId" <> ALL(who.ids) AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL)::int`,
   conversations: Prisma.sql`(SELECT count(*) FROM conversation c WHERE c."projectId" = s."projectId" AND ${theirConversation} AND NOT c.spam AND ${shown})::int`,
   lastSeen: Prisma.sql`GREATEST(
     (SELECT max(w."lastSeenAt") FROM widget_presence w WHERE w."projectId" = s."projectId" AND w.who = ANY(who.ids)),
@@ -578,7 +579,7 @@ export const listCompanies = defineOperation({
         SELECT q.name, count(DISTINCT (v."postId", v."userId"))::int AS votes
         FROM person q JOIN ${scope} USING (name) CROSS JOIN unnest(q.ids) AS a(id)
           JOIN vote v ON v."userId" = a.id JOIN post p ON p.id = v."postId"
-        WHERE v."projectId" = ${projectId} AND p."duplicateOfId" IS NULL AND p."authorId" <> ALL(q.ids)
+        WHERE v."projectId" = ${projectId} AND p."duplicateOfId" IS NULL AND p."heldAt" IS NULL AND p."authorId" <> ALL(q.ids)
         GROUP BY q.name
       )`;
     const page = Prisma.sql`OFFSET ${input.cursor} LIMIT ${input.limit + 1}`;

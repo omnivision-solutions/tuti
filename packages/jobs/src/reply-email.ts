@@ -8,7 +8,7 @@ import { portalPostUrl } from "./events";
 import { enqueue, type JobLogger, type JobResult } from "./index";
 import { lastingMediaUrls } from "./lasting-media";
 import { portalAddress, type PortalAddress } from "./portal-address";
-import { postAudience, readerEmailLanguage, SEEN_AS_SQL, seenAs, visibilityChanged } from "./post-audience";
+import { EMAILED_AS_SQL, emailedAs, postAudience, readerEmailLanguage, visibilityChanged } from "./post-audience";
 import { emailBrand } from "./email-brand";
 import { projectEmailWaits, projectSender } from "./project-sender";
 
@@ -42,7 +42,7 @@ export async function claim(
     const [board] = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM board WHERE id = (SELECT p."boardId" FROM post p JOIN comment c ON c."postId" = p.id WHERE c.id = ${commentId}) FOR SHARE`;
     const [post] = await tx.$queryRaw<{ id: string; visibility: PostVisibility; boardId: string }[]>`
-      SELECT id, ${SEEN_AS_SQL} AS visibility, "boardId" FROM post WHERE id = (SELECT "postId" FROM comment WHERE id = ${commentId}) FOR SHARE`;
+      SELECT id, ${EMAILED_AS_SQL} AS visibility, "boardId" FROM post WHERE id = (SELECT "postId" FROM comment WHERE id = ${commentId}) FOR SHARE`;
     // The reply's row locked, so a resume that drops a pause's emails waits for this claim, or this claim sees it.
     const [comment] = await tx.$queryRaw<{ due: Date | null }[]>`SELECT ${Prisma.raw(`"${due}"`)} AS due FROM comment WHERE id = ${commentId} FOR UPDATE`;
     if (!comment?.due || !post) {
@@ -117,6 +117,7 @@ export async function replyEmailed({ commentId }: JobInput<"replyEmailed">, log:
       body: true,
       content: true,
       votersEmailDueAt: true,
+      heldAt: true,
       author: { select: { name: true } },
       post: {
         select: {
@@ -128,6 +129,7 @@ export async function replyEmailed({ commentId }: JobInput<"replyEmailed">, log:
           projectId: true,
           authorId: true,
           visibility: true,
+          heldAt: true,
           project: { select: { name: true, slug: true, portalAccess: true, plan: true, brandColor: true } },
           votes: { select: { userId: true } },
         },
@@ -137,6 +139,10 @@ export async function replyEmailed({ commentId }: JobInput<"replyEmailed">, log:
   // Not due (sent, never asked for, or its post merged into another since: the merge clears it).
   if (!comment?.votersEmailDueAt) {
     await prisma.comment.updateMany({ where: { id: commentId }, data: { votersEmailDueAt: null } });
+    return { skipped: true };
+  }
+  // Held for approval: never emailed (the resubmit cron leaves it too).
+  if (comment.heldAt) {
     return { skipped: true };
   }
   const { post } = comment;
@@ -170,7 +176,7 @@ export async function replyEmailed({ commentId }: JobInput<"replyEmailed">, log:
     const { language, prefix } = emailLanguage(chosen);
     const base = `${origin}${prefix}` as PortalAddress;
     // Claimed before sending, so a retry or a second run doesn't email them twice.
-    const claimedAt = await claim(commentId, id, seenAs(post));
+    const claimedAt = await claim(commentId, id, emailedAs(post));
     if (!claimedAt) {
       continue;
     }
@@ -263,6 +269,8 @@ export async function resubmitReplyEmails(_input: JobInput<"resubmitReplyEmails"
     where: {
       // Due a while ago, or held by the monthly limit (dueAgain): once its month has reset, or now where the project has room again (an upgrade).
       OR: [{ votersEmailDueAt: { lt: late(), gt: new Date(Date.now() - RESUBMIT_FOR_HOURS * 3_600_000) } }, { votersEmailDueAt: { in: heldDueDates() } }],
+      // Not one held for approval (heldAt): never emailed.
+      heldAt: null,
       ...(plansEnabled() && { project: { emailPausedAt: null } }),
       // Not a capped project's (its month full, or a new one's daily cap): it'd wait again. What they hold is due when
       // the cap resets (dueAgain), within the look-back then.

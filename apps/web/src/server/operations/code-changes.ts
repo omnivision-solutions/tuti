@@ -148,11 +148,11 @@ async function emailedOnMoveTo<S extends EmailedMove>(projectId: string, postIds
     FROM (
       SELECT id AS "postId", "authorId" AS "userId" FROM post WHERE id IN (${Prisma.join(postIds)})
       UNION SELECT "postId", "userId" FROM vote WHERE "postId" IN (${Prisma.join(postIds)})
-      UNION SELECT "postId", "authorId" FROM comment WHERE "postId" IN (${Prisma.join(postIds)})
+      UNION SELECT "postId", "authorId" FROM comment WHERE "postId" IN (${Prisma.join(postIds)}) AND "heldAt" IS NULL
       UNION SELECT "postId", "userId" FROM post_subscription WHERE "postId" IN (${Prisma.join(postIds)})
     ) x
-    -- Nobody for a sample post, or one merged into another (postShipped emails only posts that aren't duplicates).
-    WHERE NOT EXISTS (SELECT 1 FROM post p WHERE p.id = x."postId" AND (p.sample OR p."duplicateOfId" IS NOT NULL))
+    -- Nobody for a sample post, one merged into another (postShipped emails only posts that aren't duplicates) or one held.
+    WHERE NOT EXISTS (SELECT 1 FROM post p WHERE p.id = x."postId" AND (p.sample OR p."duplicateOfId" IS NOT NULL OR p."heldAt" IS NOT NULL))
       -- Only people who may see the post (postAudience): a private one's author, nobody about a Team only one or one on a
       -- board turned off.
       AND EXISTS (SELECT 1 FROM post p JOIN board b ON b.id = p."boardId" WHERE p.id = x."postId" AND NOT b.off
