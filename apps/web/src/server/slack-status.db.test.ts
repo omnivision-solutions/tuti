@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
@@ -79,6 +81,22 @@ test("a status change posts in its thread, once, and a Slack outage neither fail
   const replanned = await prisma.postEvent.findFirstOrThrow({ where: { postId: dark.id, to: "PLANNED" }, orderBy: { createdAt: "desc" } });
   await handlers.slackStatusPosted({ eventId: replanned.id, postId: dark.id }, console);
   expect(posted()).toHaveLength(4);
+});
+
+test("a post that never reached Slack is tried again", async () => {
+  const dark = await fromSlack("Dark mode", "1733300000.000800");
+  // Nothing listening there: the connection is refused.
+  const closed = createServer();
+  await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
+  const { port } = closed.address() as AddressInfo;
+  await new Promise((resolve) => closed.close(resolve));
+  vi.stubEnv("SLACK_URL", `http://127.0.0.1:${port}`);
+  await move(dark.number, "planned");
+  vi.stubEnv("SLACK_URL", slack.env.SLACK_URL);
+  expect(posted()).toEqual([]);
+  const planned = await prisma.postEvent.findFirstOrThrow({ where: { postId: dark.id, to: "PLANNED" } });
+  await handlers.slackStatusPosted({ eventId: planned.id, postId: dark.id }, console);
+  expect(posted()).toHaveLength(1);
 });
 
 test("a thread Slack refuses to post in is let go, not tried again", async () => {

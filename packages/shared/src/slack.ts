@@ -22,8 +22,11 @@ export const openSlackToken = (sealed: string) => openValue(TOKEN_PURPOSE, seale
 /** Text in Slack's mrkdwn, as Slack escapes it. */
 export const slackEscape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-/** Slack answered with an HTTP error (an outage): it did nothing, so the call may be made again. */
+/** Slack answered with an HTTP error (an outage), or was never reached: it did nothing, so the call may be made again. */
 export class SlackUnavailable extends Error {}
+
+/** Errors before anything reached Slack (unlike a timeout or a reset, after which it may have acted). */
+const UNREACHED = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"]);
 
 /** A Web API call (form-encoded, as Slack takes them all); Slack's answer, which says `ok: false` and an `error` when it refuses. */
 export async function slackApi<T>(config: SlackConfig, method: string, params: Record<string, string>, token?: string): Promise<T & { ok: boolean; error?: string }> {
@@ -32,6 +35,9 @@ export async function slackApi<T>(config: SlackConfig, method: string, params: R
     headers: { "content-type": "application/x-www-form-urlencoded", ...(token && { authorization: `Bearer ${token}` }) },
     body: new URLSearchParams(params),
     signal: AbortSignal.timeout(10_000),
+  }).catch((error: unknown) => {
+    const code = ((error as { cause?: { code?: string } }).cause ?? {}).code;
+    throw code && UNREACHED.has(code) ? new SlackUnavailable(`Slack wasn't reached for ${method}: ${code}`) : error;
   });
   if (!response.ok) {
     throw new SlackUnavailable(`Slack answered ${method} with ${response.status}`);

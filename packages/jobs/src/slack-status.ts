@@ -42,7 +42,11 @@ export async function slackStatusPosted({ eventId }: JobInput<"slackStatusPosted
     select: { to: true, post: { select: { id: true, projectId: true, number: true, title: true, sample: true, heldAt: true, board: { select: { slug: true } }, project: { select: { slug: true } } } } },
   });
   const said = event && SAID[event.to];
-  if (!slack || !event || !said || event.post.sample || event.post.heldAt) {
+  if (!slack) {
+    log.warn(`Slack status post skipped (event ${eventId}): the worker has no SLACK_CLIENT_ID, SLACK_CLIENT_SECRET and SLACK_SIGNING_SECRET`);
+    return { skipped: true };
+  }
+  if (!event || !said || event.post.sample || event.post.heldAt) {
     return { skipped: true };
   }
   const { post } = event;
