@@ -9,6 +9,7 @@ import { TRPCClientError } from "@trpc/client";
 
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { CsvImport } from "@/components/csv-import";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { ImportSourceLogo } from "@/components/import-source-logo";
@@ -166,8 +167,10 @@ export function RefreshWhile({ on }: { on: boolean }) {
   return null;
 }
 
-/** The tools this screen offers: those with a key or an address (CSV files have their own screen). */
-const OFFERED = (Object.entries(IMPORT_SOURCES) as [ImportSourceKey, ImportSourceInfo][]).filter(([, source]) => source.credential.kind !== "file");
+/** The tools Settings → Import offers: all of them. */
+const ALL = Object.entries(IMPORT_SOURCES) as [ImportSourceKey, ImportSourceInfo][];
+/** The tools the first run offers: those with a key or an address (CSV files are Settings → Import's). */
+const OFFERED = ALL.filter(([, source]) => source.credential.kind !== "file");
 
 /**
  * The first run's "Where are you coming from?": starting fresh, or a tool to import from (IMPORT_SOURCES) as tiles of a
@@ -193,9 +196,10 @@ export function SetupImport({
   const [pending, startTransition] = useTransition();
   // The first run's "Choose what to import", closed to begin with.
   const [choosing, setChoosing] = useState(false);
+  const tools = next ? OFFERED : ALL;
   // The latest import's tool, if this screen offers it.
-  const offered = OFFERED.find(([key]) => key === latest?.source)?.[0];
-  const [from, setFrom] = useState<"fresh" | ImportSourceKey>(offered ?? (next ? "fresh" : OFFERED[0]![0]));
+  const offered = tools.find(([key]) => key === latest?.source)?.[0];
+  const [from, setFrom] = useState<"fresh" | ImportSourceKey>(offered ?? (next ? "fresh" : tools[0]![0]));
   const source: ImportSourceInfo | null = from === "fresh" ? null : IMPORT_SOURCES[from];
   // The first run brings everything the tool has unless told otherwise; Settings starts from the people.
   const [picked, setPicked] = useState<ImportPart[]>(next ? (Object.keys(IMPORT_PARTS) as ImportPart[]) : ["team", "contacts", "avatars"]);
@@ -246,8 +250,8 @@ export function SetupImport({
   // The import's confirm step: the help center's language becoming the portal's (imports.start's 409), with the key to start again with.
   const [confirmLanguage, setConfirmLanguage] = useState<{ message: string; field: HTMLInputElement } | null>(null);
   const start = (field: HTMLInputElement, takeLanguage?: boolean) => {
-    // Starting fresh has no form to send.
-    if (from === "fresh") {
+    // Starting fresh has no form to send; CSV files start from their own button.
+    if (from === "fresh" || from === "csv") {
       return;
     }
     const key = field.value;
@@ -411,7 +415,7 @@ export function SetupImport({
             <SettingBlock>
               {/* Two a row on phones, so each tool's name stays readable beside its logo. */}
               <div role="radiogroup" aria-label="Where are you coming from?" className="grid grid-cols-2 gap-2 @min-[34rem]/settings:grid-cols-4">
-                {OFFERED.map(([value, { name, description }]) => (
+                {tools.map(([value, { name, description }]) => (
                   // Native radios, invisible over their tiles, as in the setup step; what a tool brings is its tooltip
                   // (the checklist below lists it once the tool is picked).
                   <label
@@ -435,35 +439,37 @@ export function SetupImport({
                 ))}
               </div>
             </SettingBlock>
-            <SettingRow
-              label={source.credential.kind === "key" ? "API key" : "Address"}
-              htmlFor={`${from}-key`}
-              info={source.credential.help}
-              description={
-                source.credential.kind === "key" && (
-                  // A new tab, so the form stays as it is.
-                  <a href={source.credential.keysUrl} target="_blank" rel="noreferrer" className="font-medium text-primary underline underline-offset-4">
-                    Get your API key
-                    <span className="sr-only"> ({source.name}, opens in a new tab)</span>
-                  </a>
-                )
-              }
-            >
-              <div className="flex w-72 flex-col gap-1.5">
-                {/* One field per source (`key`), so one tool's key is never sent to another after switching. */}
-                <Input
-                  key={from}
-                  id={`${from}-key`}
-                  name="key"
-                  type={source.credential.kind === "key" ? "password" : "url"}
-                  placeholder={byAddress ? "https://help.example.com" : "Paste your key"}
-                  autoComplete="off"
-                  required
-                  aria-invalid={error ? true : undefined}
-                />
-                {error && <FieldError>{error}</FieldError>}
-              </div>
-            </SettingRow>
+            {source.credential.kind !== "file" && (
+              <SettingRow
+                label={source.credential.kind === "key" ? "API key" : "Address"}
+                htmlFor={`${from}-key`}
+                info={source.credential.help}
+                description={
+                  source.credential.kind === "key" && (
+                    // A new tab, so the form stays as it is.
+                    <a href={source.credential.keysUrl} target="_blank" rel="noreferrer" className="font-medium text-primary underline underline-offset-4">
+                      Get your API key
+                      <span className="sr-only"> ({source.name}, opens in a new tab)</span>
+                    </a>
+                  )
+                }
+              >
+                <div className="flex w-72 flex-col gap-1.5">
+                  {/* One field per source (`key`), so one tool's key is never sent to another after switching. */}
+                  <Input
+                    key={from}
+                    id={`${from}-key`}
+                    name="key"
+                    type={source.credential.kind === "key" ? "password" : "url"}
+                    placeholder={byAddress ? "https://help.example.com" : "Paste your key"}
+                    autoComplete="off"
+                    required
+                    aria-invalid={error ? true : undefined}
+                  />
+                  {error && <FieldError>{error}</FieldError>}
+                </div>
+              </SettingRow>
+            )}
           </SettingsCard>
         )}
         {/* On the page before there's anything in it, so screen readers hear the import start and end. */}
@@ -479,7 +485,8 @@ export function SetupImport({
             <ImportProgress projectSlug={projectSlug} run={shown} invitations={shown.invitationsToSend} />
           </div>
         )}
-        {source && !running && (
+        {source && !running && from === "csv" && <CsvImport projectSlug={projectSlug} onStarted={setStarted} again={shown?.state === "done"} />}
+        {source && !running && from !== "csv" && (
           <>
             {partsCard}
             <div className="flex justify-end">
