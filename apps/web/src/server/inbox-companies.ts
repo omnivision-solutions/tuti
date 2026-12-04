@@ -59,17 +59,24 @@ export async function conversationCompanyRecords(projectId: string, rows: Row[])
     }));
     const userIds = [...new Set(userOf.values())];
     const records = userIds.length
-      ? await prisma.$queryRaw<{ userId: string; name: string; domain: string | null }[]>`
-          SELECT m."userId", n.name, (array_agg(c.domain ORDER BY c."createdAt", c.id) FILTER (WHERE c.domain IS NOT NULL))[1] AS domain
-          FROM company_member m JOIN company c ON c.id = m."companyId"
-            JOIN "user" u ON u.id = m."userId" AND u."deletedAt" IS NULL
-            JOIN (
-              SELECT DISTINCT ON (lower(btrim(name))) lower(btrim(name)) AS key, name FROM company WHERE "projectId" = ${projectId}
-              ORDER BY lower(btrim(name)), "createdAt", id
-            ) n ON n.key = lower(btrim(c.name))
-          WHERE c."projectId" = ${projectId} AND m."userId" = ANY(${userIds}::text[])
-          GROUP BY m."userId", n.name
-          ORDER BY m."userId", min(m."createdAt"), n.name`
+      ? // Only these people's companies, each named by one lookup on the index of names (lowercase): its writers keep
+        // names trimmed (companyName, textCompanyName), so the cost follows the page, not the project's companies.
+        await prisma.$queryRaw<{ userId: string; name: string; domain: string | null }[]>`
+          WITH theirs AS (
+            SELECT m."userId", m."createdAt" AS joined, c.id, c.name, c.domain, c."createdAt", lower(btrim(c.name)) AS key
+            FROM company_member m JOIN company c ON c.id = m."companyId"
+              JOIN "user" u ON u.id = m."userId" AND u."deletedAt" IS NULL
+            WHERE c."projectId" = ${projectId} AND m."userId" = ANY(${userIds}::text[])
+          )
+          SELECT t."userId", n.name, (array_agg(t.domain ORDER BY t."createdAt", t.id) FILTER (WHERE t.domain IS NOT NULL))[1] AS domain
+          FROM theirs t CROSS JOIN LATERAL (
+            SELECT coalesce(
+              (SELECT name FROM company WHERE "projectId" = ${projectId} AND lower(name) = t.key ORDER BY "createdAt", id LIMIT 1),
+              btrim(t.name)
+            ) AS name
+          ) n
+          GROUP BY t."userId", n.name
+          ORDER BY t."userId", min(t.joined), n.name`
       : [];
     const byUser = Map.groupBy(records, (r) => r.userId);
     for (const [id, userId] of userOf) {

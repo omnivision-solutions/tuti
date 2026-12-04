@@ -106,3 +106,22 @@ test("before the project's text companies are records, beside a conversation the
   expect(await companies({ userId: null, email: "e2e-dee@example.com", emailVerified: true })).toEqual([{ name: "Acme", domain: null }]);
   expect(await companies({ userId: null, email: "e2e-dee@example.com", emailVerified: false })).toEqual([]);
 });
+
+test("beside a conversation, the `company` property isn't listed again when the companies line names it, and stays when it names another", async () => {
+  const project = await createProject(await signUp());
+  const ada = await upsertProjectUser(project.id, "ada-5", { name: "Ada", properties: { company: " acme" } });
+  const bea = await upsertProjectUser(project.id, "bea-5", { name: "Bea", properties: { company: "Initech" } });
+  // Bea's company since, set by the team's app (which replaces her text one).
+  const hooli = await prisma.company.create({ data: { projectId: project.id, externalId: "hooli", name: "Hooli" } });
+  await prisma.companyMember.deleteMany({ where: { userId: bea } });
+  await prisma.companyMember.create({ data: { companyId: hooli.id, userId: bea, source: "API" } });
+  await prisma.project.update({ where: { id: project.id }, data: { textCompaniesMovedAt: new Date() } });
+  const panel = async (userId: string) =>
+    renderToStaticMarkup(await Panel({ projectId: project.id, slug: project.slug, person: { userId, email: null, emailVerified: true }, besides: 1 }));
+  const adaPanel = await panel(ada);
+  expect(adaPanel).toContain("/users/companies/acme\"");
+  expect(adaPanel).not.toContain("<dt");
+  const beaPanel = await panel(bea);
+  expect(beaPanel).toContain("/users/companies/Hooli");
+  expect(beaPanel).toMatch(/<dt[^>]*>Company<\/dt><dd[^>]*>Initech<\/dd>/);
+});
