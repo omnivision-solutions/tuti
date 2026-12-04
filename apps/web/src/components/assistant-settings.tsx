@@ -10,6 +10,7 @@ import { InfoTip, SettingBlock, SettingRow } from "@/components/settings-card";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { FieldError } from "@/components/ui/field";
 import { Segmented } from "@/components/ui/segmented";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { AssistantLength, AssistantSettings as Settings } from "@/server/operations/assistant";
 
@@ -19,8 +20,11 @@ const LENGTHS = [
   { value: "detailed", label: "Detailed" },
 ] as const;
 
-/** The form as assistant.update's input: an `offLimits` field per topic, empty ones skipped; line breaks as the box shows and counts them (a form sends CRLF). */
-function assistantInput(formData: FormData) {
+/**
+ * The form as assistant.update's input: an `offLimits` field per topic, empty ones skipped; line breaks as the box shows
+ * and counts them (a form sends CRLF). `chatVotes` only where its switch can be used: a disabled one sends nothing.
+ */
+function assistantInput(formData: FormData, decisions: boolean) {
   const text = (name: string) => {
     const field = formData.get(name);
     return typeof field === "string" ? field : "";
@@ -32,6 +36,7 @@ function assistantInput(formData: FormData) {
       .getAll("offLimits")
       .map((topic) => (typeof topic === "string" ? topic.replace(/\r\n/g, "\n").trim() : ""))
       .filter(Boolean),
+    ...(decisions && { chatVotes: formData.get("chatVotes") === "on" }),
   };
 }
 
@@ -39,17 +44,18 @@ function assistantInput(formData: FormData) {
 export type AssistantLimits = { instructions: number; topics: number; topic: number };
 
 /**
- * Settings → AI answers: how the docs' AI answers: length, instructions (the tone included) and off-limits topics (see
- * assistant.update), as rows of the page's card, saved by the page's "Save changes".
+ * Settings → AI answers: how the docs' AI answers: length, instructions (the tone included), off-limits topics and "Add
+ * votes from chat" (see assistant.update), as rows of the page's card, saved by the page's "Save changes". `decisions`:
+ * the server has OpenRouter's Decisions API, which votes from chat need; without it their switch is disabled and says so.
  */
-export function AssistantSettings({ projectSlug, settings, limits }: { projectSlug: string; settings: Settings; limits: AssistantLimits }) {
+export function AssistantSettings({ projectSlug, settings, limits, decisions }: { projectSlug: string; settings: Settings; limits: AssistantLimits; decisions: boolean }) {
   const id = useId();
   const trpc = useTRPCClient();
   const router = useRouter();
   const { state, pending, form } = useCustomizeForm({
     save: async (_prev, formData) => {
       try {
-        await trpc.assistant.update.mutate({ project: projectSlug, ...assistantInput(formData) });
+        await trpc.assistant.update.mutate({ project: projectSlug, ...assistantInput(formData, decisions) });
       } catch (error) {
         return { error: errorMessage(error) };
       }
@@ -90,6 +96,14 @@ export function AssistantSettings({ projectSlug, settings, limits }: { projectSl
         <OffLimitsTopics saved={settings.offLimits} max={limits.topics} maxLength={limits.topic} />
         {state.error && <FieldError>{state.error}</FieldError>}
       </SettingBlock>
+      <SettingRow
+        label="Add votes from chat"
+        description={decisions ? "Offers a vote or a new post when someone asks for a feature." : "Needs OpenRouter's Decisions API, which this server doesn't have."}
+        htmlFor="assistant-chat-votes"
+        inline
+      >
+        <Switch id="assistant-chat-votes" name="chatVotes" defaultChecked={decisions && settings.chatVotes} disabled={!decisions} aria-describedby="assistant-chat-votes-description" />
+      </SettingRow>
     </form>
   );
 }

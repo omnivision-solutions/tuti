@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { aiEnabled } from "@tuti/shared";
+import { aiEnabled, decisionsAvailable } from "@tuti/shared";
 
 import { AiModelSetting } from "@/components/ai-model-setting";
 import { AssistantSettings } from "@/components/assistant-settings";
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "AI answers · Settings" };
 
 /**
  * Settings → Docs → AI answers: the AI model (where the server has AI), then how the docs' AI answers: its length,
- * instructions (a tone saved before they were one field is shown in them) and off-limits topics.
+ * instructions (a tone saved before they were one field is shown in them), off-limits topics and "Add votes from chat".
  */
 export default async function AiAnswersSettingsPage(props: PageProps<"/app/[project]/settings/ai-answers">) {
   const { project: slug } = await props.params;
@@ -32,6 +32,7 @@ export default async function AiAnswersSettingsPage(props: PageProps<"/app/[proj
           projectSlug={slug}
           settings={assistant}
           limits={{ instructions: MAX_ASSISTANT_INSTRUCTIONS, topics: MAX_OFF_LIMITS_TOPICS, topic: MAX_OFF_LIMITS_TOPIC }}
+          decisions={decisionsAvailable()}
         />
       </SettingsCard>
     </SettingsPane>

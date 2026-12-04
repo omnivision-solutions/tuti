@@ -21,7 +21,7 @@ beforeEach(async () => {
 const team = (projectId = project.id) => ({ actor: { kind: "user" as const, userId: owner.id }, projectId });
 const get = (projectId = project.id) => call(getAssistantSettings, team(projectId), {});
 const update = (input: z.input<typeof updateAssistantSettings.input>) => call(updateAssistantSettings, team(), input);
-const DEFAULTS = { tone: "", length: "medium", instructions: "", offLimits: [] };
+const DEFAULTS = { tone: "", length: "medium", instructions: "", offLimits: [], chatVotes: true };
 
 /** What's stored, and a project as the previous release left it: a tone in its own column. */
 const stored = () => prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { assistantTone: true, assistantInstructions: true } });
@@ -38,9 +38,15 @@ test("the team sets each setting, trimmed; each change leaves the rest, and anot
     length: "short",
     instructions: "Call it Acme.",
     offLimits: ["refund", "legal advice"],
+    chatVotes: true,
   });
-  expect(await update({ length: "detailed" })).toEqual({ tone: "", length: "detailed", instructions: "Call it Acme.", offLimits: ["refund", "legal advice"] });
+  expect(await update({ length: "detailed" })).toEqual({ tone: "", length: "detailed", instructions: "Call it Acme.", offLimits: ["refund", "legal advice"], chatVotes: true });
   expect(await update({ offLimits: [] })).toMatchObject({ instructions: "Call it Acme.", offLimits: [] });
+  // Add votes from chat (on by default): the column the AI's turn reads (ai-turn.ts), off and on again, the rest left as it was.
+  expect(await update({ chatVotes: false })).toEqual({ tone: "", length: "detailed", instructions: "Call it Acme.", offLimits: [], chatVotes: false });
+  expect(await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { chatVotes: true } })).toEqual({ chatVotes: false });
+  expect(await update({ length: "short" })).toMatchObject({ chatVotes: false });
+  expect(await update({ chatVotes: true })).toMatchObject({ length: "short", chatVotes: true });
   expect(await get(other.id)).toEqual(DEFAULTS);
 });
 

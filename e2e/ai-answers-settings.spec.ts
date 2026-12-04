@@ -32,6 +32,10 @@ test("an owner opens Settings → AI answers: its AI model and settings; on Free
   await expect(owner.getByText("Answers come only from your published articles and API reference.")).toBeVisible();
   await owner.keyboard.press("Escape");
   await expect(owner.getByLabel("Off-limits topics")).toBeVisible();
+  // Add votes from chat: on by default, with its one line (the journeys' AI has the Decisions API).
+  const chatVotes = owner.getByRole("switch", { name: "Add votes from chat" });
+  await expect(chatVotes).toBeChecked();
+  await expect(chatVotes).toHaveAccessibleDescription("Offers a vote or a new post when someone asks for a feature.");
   // One Save, in the page's header (the form has none of its own): enabled once something differs from what's saved.
   const save = owner.getByRole("button", { name: "Save changes" });
   await expect(owner.getByRole("button", { name: /^Save/ })).toHaveCount(1);
@@ -54,6 +58,13 @@ test("an owner opens Settings → AI answers: its AI model and settings; on Free
   }
   await expect(save).toBeDisabled();
 
+  // Turned off and saved, it's what the AI's turn reads.
+  await chatVotes.uncheck();
+  await save.click();
+  await expect(owner.getByText("AI answers saved")).toBeVisible();
+  await expect(chatVotes).not.toBeChecked();
+  expect((await query(`SELECT "chatVotes" FROM project WHERE slug = $1`, [slug]))[0].chatVotes).toBe(false);
+
   // A level the plan lacks opens the upgrade prompt, and the level stays as it was.
   await expect(level("Best")).toHaveAccessibleDescription("Choosing an AI level needs the Pro plan.");
   await level("Best").click();
@@ -64,5 +75,4 @@ test("an owner opens Settings → AI answers: its AI model and settings; on Free
   await expect(prompt).toBeHidden();
   await expect(level("Balanced")).toBeChecked();
   expect(await levels()).toEqual({});
-
 });
