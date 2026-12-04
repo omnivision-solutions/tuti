@@ -2,15 +2,16 @@ import { isDeepStrictEqual } from "node:util";
 
 import { type HtmlContent, htmlToContent, type LeftOut, type LeftOutReason, type MediaImporter } from "@tuti/content/html";
 import { Prisma, prisma } from "@tuti/db";
-import { articleLimit, isLanguage, type Language, LANGUAGE_CODES, LANGUAGES, languageLimit, MAX_ARTICLE_LENGTH } from "@tuti/shared";
+import { articleLimit, isLanguage, planIncludes, type Language, LANGUAGE_CODES, LANGUAGES, languageLimit, MAX_ARTICLE_LENGTH } from "@tuti/shared";
 import { destinationKey, MAX_IMPORTED_REDIRECTS, MAX_REDIRECTS, portalPage, redirectFrom, redirectKey, reservedPath } from "@tuti/shared/portal-redirects";
 
 import { recordRevision } from "./article-layers";
 import { lostAfterMs, translationSource, versionPublished } from "./article-translation";
 import { freeDocsSlug, freeLanguageSlug } from "./docs-slugs";
-import type { ArticleVersion, FeaturebaseArticle } from "./featurebase";
+import type { ArticleVersion, FeaturebaseArticle, FeaturebaseCollection } from "./featurebase";
 import { mediaImporter } from "./import-media";
 import { IMPORT_SOURCES } from "./import-sources";
+import { type LabelTranslations, labelSource } from "./label-translation";
 import { adminMember, ALREADY_HERE, type ImportJob, loadAdmins, type StepPage, tally } from "./imports";
 import { enqueue } from "./index";
 import { portalAddress } from "./portal-address";
@@ -155,6 +156,9 @@ async function articleRows(db: Tx, ids: string[]) {
   return rows.map(({ deletedAt, ...row }) => [row.id, { ...row, deleted: deletedAt !== null, saved: saved.some((s) => s.id === row.id) }] as const);
 }
 
+/** Keywords as an article keeps them: up to 20, each up to 60 characters, once each. */
+const keywordsOf = (words: string[]) => [...new Set(words.map((word) => word.trim().slice(0, 60)).filter(Boolean))].slice(0, 20);
+
 /** An article's title as the import gives it. */
 const titleOf = (version: { title?: string | null }) => version.title?.trim().slice(0, 120) || "Untitled";
 
@@ -168,7 +172,7 @@ const titleOf = (version: { title?: string | null }) => version.title?.trim().sl
 const teamSaved = (local: { saved?: boolean; title?: string; madeTitle?: string | null }) =>
   Boolean(local.saved) || (local.madeTitle != null && local.title !== undefined && local.title !== local.madeTitle);
 
-type RecordKind = "collection" | "article" | "collection-ref" | "article-ref";
+type RecordKind = "collection" | "article" | "collection-ref" | "article-ref" | "translation-ref";
 
 /** Saves what `kind` records became here; one whose row was deleted since is replaced. */
 async function remember(tx: Tx, job: ImportJob, kind: RecordKind, made: { externalId: string; localId: string; madeTitle?: string }[]) {
@@ -212,6 +216,7 @@ async function collectionsPage(job: ImportJob): Promise<StepPage> {
     save: async (tx) => {
       await keep(tx);
       const known = await recorded(tx, job, "collection");
+      const { language } = await tx.project.findUniqueOrThrow({ where: { id: job.projectId }, select: { language: true } });
       const firstTab = await tx.docsTab.findFirst({ where: { projectId: job.projectId }, orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true } });
       const local = new Map([...known].map(([id, row]) => [id, row.id]));
       const made: { externalId: string; localId: string }[] = [];
@@ -241,7 +246,9 @@ async function collectionsPage(job: ImportJob): Promise<StepPage> {
         const order = nextOrder.get(parentId)!;
         nextOrder.set(parentId, order + 1);
         const name = collection.name?.trim().slice(0, 60) || "Untitled";
-        const icon = collection.icon?.type === "predefined" ? FEATUREBASE_ICONS[collection.icon.value] : undefined;
+        const description = collection.description?.trim().slice(0, 300) ?? "";
+        // A Lucide name (another source's): one the installed Lucide doesn't have draws nothing, as the schema allows.
+        const icon = collection.icon?.type === "predefined" ? FEATUREBASE_ICONS[collection.icon.value] : collection.icon?.type === "lucide" ? collection.icon.value : undefined;
         const { id } = await tx.collection.create({
           data: {
             projectId: job.projectId,
@@ -249,8 +256,9 @@ async function collectionsPage(job: ImportJob): Promise<StepPage> {
             tabId,
             slug: await freeDocsSlug(tx, job.projectId, slugOf(collection) || name, "collection"),
             name,
-            description: collection.description?.trim().slice(0, 300) ?? "",
+            description,
             icon: icon ?? null,
+            translations: labelVersions(collection, name, description, language) as Prisma.InputJsonValue,
             order,
             createdAt: dateOf(collection.createdAt) ?? new Date(),
           },
@@ -263,6 +271,21 @@ async function collectionsPage(job: ImportJob): Promise<StepPage> {
       await remember(tx, job, "collection-ref", refs(made, byId));
     },
   };
+}
+
+/**
+ * A collection's name and description in the source's other languages, as translations the team wrote (never made again
+ * by the translate job): in the languages Tuti offers, but the portal's default.
+ */
+function labelVersions(collection: FeaturebaseCollection, name: string, description: string, language: string): LabelTranslations {
+  const source = labelSource(name, description);
+  return Object.fromEntries(
+    (collection.versions ?? []).flatMap((version) => {
+      const code = offeredLanguage(version.locale);
+      const there = version.name?.trim().slice(0, 60);
+      return code && code !== language && there ? [[code, { name: there, description: version.description?.trim().slice(0, 300) ?? "", auto: false, source }]] : [];
+    }),
+  );
 }
 
 /**
@@ -290,6 +313,8 @@ async function makeArticles(tx: Tx, job: ImportJob, articles: FeaturebaseArticle
         description: article.description?.trim().slice(0, 300) ?? "",
         collectionId: collections.get(article.parentId ?? "")?.id ?? null,
         order: orderOf(article.order),
+        noindex: article.noindex ?? false,
+        listing: article.unlisted ? "UNLISTED" : "EVERYWHERE",
         createdById: author?.userId ?? null,
         createdAt: dateOf(article.createdAt) ?? new Date(),
       },
@@ -408,10 +433,11 @@ const refs = (made: { externalId: string; localId: string }[], byId: Map<string,
  */
 async function linksTo(job: ImportJob, portal: string, html: string[]): Promise<(href: string) => string | null> {
   const parse = IMPORT_SOURCES[job.source].docsLink;
+  const hosts = parse && job.read.docsHosts ? await job.read.docsHosts() : new Set<string>();
   const target = (href: string) => {
     try {
       const url = new URL(href, "https://source.invalid");
-      return parse?.(url.pathname, url) ?? null;
+      return parse?.(url.pathname, url, hosts) ?? null;
     } catch {
       return null;
     }
@@ -426,13 +452,49 @@ async function linksTo(job: ImportJob, portal: string, html: string[]): Promise<
     const [byId, byRef] = await Promise.all([recorded(prisma, job, kind, named), recorded(prisma, job, `${kind}-ref`, named)]);
     return new Map([...byId, ...byRef]);
   };
+  // A translation's link, by its language and slug there (translationRef), to that version here: one saved by an earlier
+  // page. One not saved yet (or not brought) to the article of that slug in the project's language, else to the same path on the portal (/de/help/articles/<slug>), where its version's
+  // imported redirect (keepImportedAddresses, by that path) sends it on. ponytail: a link spelt unlike its version's address
+  // (a trailing slash, `.md`) misses that redirect; link translations in a pass after the content if teams need it.
+  // One in the project's own language is its article's, found as any other (it has no translation of that language).
+  const own = links.some((link) => link.language) ? (await prisma.project.findUniqueOrThrow({ where: { id: job.projectId }, select: { language: true } })).language : null;
+  const translationKey = (link: { kind?: string; ref: string; language?: string } | null) => {
+    const code = link?.language && link.kind !== "collection" ? offeredLanguage(link.language) : null;
+    return code && code !== own && translationRef(code, link!.ref);
+  };
+  const keys = links.flatMap((link) => translationKey(link) || []);
+  const records = keys.length > 0 ? await prisma.importedRecord.findMany({ where: { projectId: job.projectId, source: job.source, kind: "translation-ref", externalId: { in: keys } }, select: { externalId: true, localId: true } }) : [];
+  const versions =
+    records.length > 0
+      ? await prisma.articleTranslation.findMany({
+          where: { id: { in: records.map((record) => record.localId) }, article: { deletedAt: null } },
+          select: { id: true, language: true, slug: true, article: { select: { slug: true } } },
+        })
+      : [];
+  const translations = new Map(records.flatMap((record) => versions.filter((row) => row.id === record.localId).map((row) => [record.externalId, row] as const)));
   const [articles, collections] = await Promise.all([lookup("article"), lookup("collection")]);
   return (href) => {
     const link = target(href);
+    const key = translationKey(link);
+    const version = key && translations.get(key);
+    if (version) {
+      return `${portal}/${version.language.toLowerCase()}/docs/${version.slug ?? version.article.slug}`;
+    }
     const page = link && ((link.kind !== "collection" && articles.get(link.ref)) || (link.kind !== "article" && collections.get(link.ref)));
-    return page && !page.deleted ? `${portal}/docs/${page.slug}` : null;
+    if (page && !page.deleted) {
+      return `${portal}/docs/${page.slug}`;
+    }
+    // A version not here yet, whose slug isn't an article's: its old path on the portal, as it was written.
+    if (key) {
+      const url = new URL(href, "https://source.invalid");
+      return `${portal}${url.pathname}${url.search}${url.hash}`;
+    }
+    return null;
   };
 }
+
+/** A translation's record key: its language here and its slug in the source. */
+const translationRef = (code: Language, slug: string) => `${code}:${slug}`;
 
 /** Its unpublished draft, for one Featurebase says has changes; null when there's none after all. */
 async function draftOf(job: ImportJob, article: FeaturebaseArticle): Promise<FeaturebaseArticle | null> {
@@ -515,8 +577,17 @@ async function saveVersions(
   // Each version's public address and its page here: in its language where it came, else the default language's.
   const addresses: { address: string; to: string }[] = [];
   const keep = (version: ArticleVersion, to: string) => version.url && addresses.push({ address: version.url, to });
+  // Each version here by its slug in the source (translationRef), so links to it come to it.
+  // Once a key: two locales can be one language here (es, es-MX) with one slug; the first's stays.
+  const refs = new Map<string, string>();
+  const ref = (version: ArticleVersion, code: Language, localId: string) => {
+    const key = version.slug && translationRef(code, version.slug);
+    if (key && !refs.has(key)) {
+      refs.set(key, localId);
+    }
+  };
   if (versions.length === 0) {
-    return { published, leftOut, addresses };
+    return { published, leftOut, addresses, refs };
   }
   const row = await tx.article.findUniqueOrThrow({ where: { id: article.id }, select: { title: true, description: true, keywords: true, body: true, content: true } });
   const source = translationSource(row);
@@ -540,9 +611,10 @@ async function saveVersions(
       keep(version, inDefault);
       continue;
     }
-    const there = await tx.articleTranslation.findUnique({ where: { articleId_language: { articleId: article.id, language: code } }, select: { slug: true } });
+    const there = await tx.articleTranslation.findUnique({ where: { articleId_language: { articleId: article.id, language: code } }, select: { id: true, slug: true } });
     if (there) {
       count("translations", ALREADY_HERE);
+      ref(version, code, there.id);
       keep(version, `/${code.toLowerCase()}/docs/${there.slug ?? article.slug}`);
       continue;
     }
@@ -558,7 +630,8 @@ async function saveVersions(
     const doc = text.content.doc;
     const sections = metaOf(versionSections(doc, null, parts)) as Prisma.InputJsonValue;
     const description = version.description?.trim().slice(0, 300) ?? "";
-    // Published with the article; else its draft, which the team publishes once the article is. Its address either way:
+    const live = article.published && !version.draft;
+    // Published with the article (unless it's a draft in the source's language); else its draft, which the team publishes once the article is. Its address either way:
     // the source's slug in its language where it's free (an import's redirects point at it).
     // Made searchable once saved; a marker as a publish's, so the retry job does it if that's lost.
     const marker = new Date(Date.now() + lostAfterMs());
@@ -569,7 +642,7 @@ async function saveVersions(
         language: code,
         automatic: false,
         description,
-        ...(article.published
+        ...(live
           ? { title: text.title, content: doc, body: text.content.text, sections, sourceHash: source.hash, publishedAt: article.at, retryAt: marker, tries: 1 }
           : { draft: { title: text.title, titleEdited: true, content: doc, sections } as Prisma.InputJsonValue }),
       },
@@ -579,12 +652,13 @@ async function saveVersions(
     const slug = await freeLanguageSlug(tx, project.id, code, wanted || text.title, { id, articleId: article.id, slug: null }, article.slug);
     await tx.articleTranslation.update({ where: { id }, data: { slug, customSlug: Boolean(wanted) } });
     keep(version, `/${code.toLowerCase()}/docs/${slug}`);
-    if (!article.published) {
+    ref(version, code, id);
+    if (!live) {
       continue;
     }
     published.push({ id, marker });
   }
-  return { published, leftOut, addresses };
+  return { published, leftOut, addresses, refs };
 }
 
 /**
@@ -633,7 +707,7 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
     });
   // `draftLost`: why its unpublished changes didn't come (the published version did), said in the summary.
   // `drafted`: it has a draft that differs, not converted (the team asked for drafts: only its published text is kept).
-  const texts: { article: FeaturebaseArticle; live: Text | { error: string }; draft: Text | null; draftLost: string | null; drafted: boolean; versions: VersionText[] }[] = [];
+  const texts: { article: FeaturebaseArticle; live: Text | { error: string }; draft: Text | null; draftLost: string | null; drafted: boolean; versions: VersionText[]; keywords?: string[] | null }[] = [];
   // How many of `todo` this run got to (one a source no longer has too): the page is read again for the rest.
   let reached = 0;
   // How long the source asked to be left, when it did after this page had work to save (StepPage's `waitMs`).
@@ -716,7 +790,7 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
       throw error;
     }
     const differs = draft && !("error" in draft) && !("error" in live) && !isDeepStrictEqual([draft.title, draft.content.doc], [live.title, live.content.doc]);
-    texts.push({ article: item, live, draft: differs ? (draft as Text) : null, draftLost: draft && "error" in draft ? draft.error : null, drafted: Boolean(draftVersion) && !job.publishArticles && (draftVersion!.title !== article.title || draftVersion!.body !== article.body), versions });
+    texts.push({ article: item, live, draft: differs ? (draft as Text) : null, draftLost: draft && "error" in draft ? draft.error : null, drafted: Boolean(draftVersion) && !job.publishArticles && (draftVersion!.title !== article.title || draftVersion!.body !== article.body), versions, keywords: article.keywords });
   }
   const next = reached < todo.length ? `${AGAIN}${listCursor ?? ""}` : listNext;
   if (!next) {
@@ -787,7 +861,9 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
           count("articles", `${text.live.error} (they're empty drafts)`);
           continue;
         }
-        const everyone = isDeepStrictEqual(article.visibleBy ?? ["everyone"], ["everyone"]);
+        // Only the team's: published for the team (reader groups, none of them) where the plan has groups, else a draft.
+        const forTeam = Boolean(article.teamOnly) && planIncludes(plan, "privatePortal");
+        const everyone = isDeepStrictEqual(article.visibleBy ?? ["everyone"], ["everyone"]) && (!article.teamOnly || forTeam);
         const wasPublished = article.isPublished ?? article.state === "live";
         // The team asked for drafts (a source that can't say who may read each one): they publish them once they've checked.
         const held = wasPublished && everyone && !job.publishArticles;
@@ -810,7 +886,15 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
         const at = dateOf(article.updatedAt) ?? dateOf(article.createdAt) ?? new Date();
         const saved = await tx.article.update({
           where: { id: local.id },
-          data: { title, content: content.doc, body: content.text, publishedAt: publish ? at : null, updatedAt: at },
+          data: {
+            title,
+            content: content.doc,
+            body: content.text,
+            publishedAt: publish ? at : null,
+            updatedAt: at,
+            ...(text.keywords && { keywords: keywordsOf(text.keywords) }),
+            ...(forTeam && { access: "GROUPS" as const, noAccess: "HIDE" as const }),
+          },
           select: { collectionId: true },
         });
         // Dated as in Featurebase, unless the article has a revision here already (the empty one a restore records): then
@@ -823,6 +907,9 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
         }
         const versions = await saveVersions(tx, { id: job.projectId, plan, language }, { id: local.id, externalId: article.id, slug: local.slug, published: publish, at }, text.versions, count);
         publishedVersions.push(...versions.published);
+        if (versions.refs.size > 0) {
+          await remember(tx, job, "translation-ref", [...versions.refs].map(([externalId, localId]) => ({ externalId, localId })));
+        }
         // Its old addresses, in each language, where an API import's article was (a crawled one's: keepOldAddress).
         if (IMPORT_SOURCES[job.source].credential === "key") {
           await keepImportedAddresses(tx, job, [...(article.url ? [{ address: article.url, to: `/docs/${local.slug}` }] : []), ...versions.addresses]);
