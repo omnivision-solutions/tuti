@@ -126,8 +126,9 @@ export const updatePost = defineOperation({
     if (updated.status !== previous) {
       await postStatusChanged(projectId, post.id, result, previous, { email: !quiet, generation });
     }
-    // Not a quiet move (Autopilot's progress update going out by itself): nobody on the team approved it.
-    if (eventId && generation !== null && !quiet) {
+    // Not a quiet move (Autopilot's progress update going out by itself): nobody on the team approved it. Nor sample
+    // content (the job leaves it out too).
+    if (eventId && generation !== null && !quiet && !post.sample) {
       await queueSlackStatus(post.id, eventId, updated.status, generation);
     }
     return result;

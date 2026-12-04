@@ -178,6 +178,19 @@ test("publishing a changelog entry posts Completed in the thread of its post and
   expect(posted()).toEqual([{ thread: "1733300000.000200", text: expect.stringMatching(/^Completed: <[^|]+\|Dark mode>$/) }]);
 });
 
+test("two messages of one thread made into posts and merged get one reply, on the same thread row every retry", async () => {
+  const dark = await fromSlack("Dark mode", "1733300000.001500");
+  // A reply in the same thread, sent to Tuti too.
+  const reply = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: ++posts, title: "Dark mode too" } });
+  await prisma.slackThread.create({ data: { projectId: project.id, postId: reply.id, teamId: team, channelId: "C-FEEDBACK", messageTs: "1733300000.001600", threadTs: "1733300000.001500" } });
+  await prisma.post.update({ where: { id: reply.id }, data: { duplicateOfId: dark.id, status: "CLOSED" } });
+  await move(dark.number, "planned");
+  await (await retryOf(dark.id))();
+  expect(posted()).toEqual([{ thread: "1733300000.001500", text: expect.stringMatching(/^Planned: /) }]);
+  const oldest = await prisma.slackThread.findFirstOrThrow({ where: { postId: dark.id } });
+  expect(await prisma.slackStatusPost.findMany({ select: { threadId: true }, where: { thread: { projectId: project.id } } })).toEqual([{ threadId: oldest.id }]);
+});
+
 test("nothing is posted once Slack is removed, nor in a thread from another workspace", async () => {
   const elsewhere = await fromSlack("Dark mode", "1733300000.000300", `T-${randomUUID()}`);
   await move(elsewhere.number, "planned");

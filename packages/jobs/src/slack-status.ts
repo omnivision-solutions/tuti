@@ -63,11 +63,22 @@ export async function slackStatusPosted({ eventId, generation }: JobInput<"slack
   if (!install?.botToken || !install.teamId) {
     return { skipped: true };
   }
-  const threads = await prisma.slackThread.findMany({
+  const rows = await prisma.slackThread.findMany({
     // A private post's title only in its own thread (its author's), never in those of posts merged into it.
     where: { projectId: post.projectId, teamId: install.teamId, ...(as === "PRIVATE" ? { postId: post.id } : threadsOf(post.id)) },
     select: { id: true, channelId: true, threadTs: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
+  // One reply per Slack thread: two messages of one thread made into posts, then merged, are one thread. Claimed on its
+  // oldest row, the same one on every retry.
+  const byThread = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) {
+    const key = `${row.channelId} ${row.threadTs}`;
+    if (!byThread.has(key)) {
+      byThread.set(key, row);
+    }
+  }
+  const threads = [...byThread.values()];
   const text = `${said}: <${portalPostUrl(await portalAddress(post.project.slug), post)}|${slackEscape(post.title)}>`;
   const token = openSlackToken(install.botToken);
   let posted = 0;

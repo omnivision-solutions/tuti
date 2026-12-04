@@ -1705,7 +1705,8 @@ export const publishChangelogEntry = defineOperation({
           .count === 1;
       const deliveries: string[] = [];
       const completed: string[] = [];
-      // The real posts it completed, held ones too (the Slack job leaves those out), for their Slack threads.
+      // The posts it completed, for their Slack threads: never sample ones (skipped here; the job's own check is the second
+      // guard), held ones included (the job leaves those out).
       const moved: { postId: string; eventId: string; generation: number }[] = [];
       // Its posts as they are now: each locked and read in this transaction, so a status
       // the team changed a moment ago is the one that counts.
