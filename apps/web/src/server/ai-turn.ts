@@ -357,7 +357,10 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
   if (Date.now() - latest.createdAt.getTime() > AI_TURN_GIVE_UP_MS) {
     return handTo("ai_off");
   }
-  const automated = await prisma.conversationMessage.count({ where: { conversationId, author: "AI", note: false, createdAt: { gt: new Date(Date.now() - 60 * 60_000) } } });
+  // Not the AI's line saying a card was done (chat-votes.ts): it answers their press, not a message.
+  const automated = await prisma.conversationMessage.count({
+    where: { conversationId, author: "AI", note: false, followsCard: false, createdAt: { gt: new Date(Date.now() - 60 * 60_000) } },
+  });
   if (automated >= AUTOMATED_REPLIES_PER_HOUR) {
     return handTo("too_many_replies", false);
   }

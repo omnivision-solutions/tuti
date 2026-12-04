@@ -211,10 +211,16 @@ export async function confirmCard(context: Context, conversationId: string, mess
   const card = claimed.aiCard;
   try {
     if (card.kind === "vote") {
-      await vote(context, card);
-      // Voting again changes nothing, so it's done once voted (finish writes the rest).
+      const voted = await vote(context, card);
+      if (!voted) {
+        // Merged since into a post they can't see, or gone: nothing to vote for, ever. Done, with nothing to say.
+        await prisma.$executeRaw`
+          UPDATE conversation_message SET "aiCard" = ("aiCard" - 'claimedAt') || '{"done": {"postId": null}, "told": true}'::jsonb WHERE id = ${messageId}`;
+        throw new OperationError(404, "not_found", "That post isn't available any more");
+      }
+      // Voting again changes nothing, so it's done once voted (finish writes the rest), for the post it went to.
       await prisma.$executeRaw`
-        UPDATE conversation_message SET "aiCard" = "aiCard" || jsonb_build_object('done', jsonb_build_object('postId', ${card.postId}::text))
+        UPDATE conversation_message SET "aiCard" = "aiCard" || jsonb_build_object('done', jsonb_build_object('postId', ${voted.id}::text))
         WHERE id = ${messageId} AND "aiCard"->'done' IS NULL`;
     } else {
       await newPost(context, card, messageId);
@@ -222,8 +228,11 @@ export async function confirmCard(context: Context, conversationId: string, mess
   } catch (error) {
     // Done all the same (the post made, by this press or another, before a later step failed): finished below. Else
     // refused before anything was written (signed out, a limit, gone): the card stays to press again.
-    const now = await prisma.conversationMessage.findUnique({ where: { id: messageId }, select: { aiCard: true } });
-    if (!(now?.aiCard as StoredCard | null | undefined)?.done) {
+    const now = (await prisma.conversationMessage.findUnique({ where: { id: messageId }, select: { aiCard: true } }))?.aiCard as StoredCard | null | undefined;
+    if (now?.done && !now.done.postId) {
+      throw error;
+    }
+    if (!now?.done) {
       await prisma.$executeRaw`UPDATE conversation_message SET "aiCard" = "aiCard" - 'claimedAt' WHERE id = ${messageId}`;
       throw error;
     }
@@ -294,14 +303,24 @@ async function finish(context: Context, conversationId: string, messageId: strin
 /** Merges a finish follows from a card's post, at most. */
 const MERGES = 10;
 
-/** Their vote for the card's post, as votes.set; its number. */
-async function vote(context: Context, card: Extract<AiCard, { kind: "vote" }>): Promise<number> {
-  const post = await prisma.post.findFirst({ where: { id: card.postId, projectId: context.projectId }, select: { number: true } });
-  if (!post) {
-    throw new OperationError(404, "not_found", "That post is gone");
+/**
+ * Their vote, as votes.set, for the card's post, or the one it was merged into since, while anyone reading the portal sees
+ * it (as matchingPost offers only those); null where none is left to vote for.
+ */
+async function vote(context: Context, card: Extract<AiCard, { kind: "vote" }>): Promise<{ id: string } | null> {
+  let next: string | null = card.postId;
+  for (let hops = 0; next && hops < MERGES; hops++) {
+    const [row]: { id: string; number: number; duplicateOfId: string | null }[] = await prisma.$queryRaw`
+      SELECT p.id, p.number, p."duplicateOfId" FROM post p JOIN board b ON b.id = p."boardId"
+      WHERE p.id = ${next} AND p."projectId" = ${context.projectId} AND b."postVisibility" <> 'TEAM'
+        AND (p."duplicateOfId" IS NOT NULL OR ${visiblePostsSql(SIGNED_OUT_VIEWER)})`;
+    if (row && !row.duplicateOfId) {
+      await runOperation(setVote, context, { number: row.number, voted: true });
+      return row;
+    }
+    next = row?.duplicateOfId ?? null;
   }
-  await runOperation(setVote, context, { number: post.number, voted: true });
-  return post.number;
+  return null;
 }
 
 /**
