@@ -99,6 +99,19 @@ export async function saveCompany(tx: Prisma.TransactionClient, projectId: strin
   return { id, dropped: await updateCompany(tx, id, details) };
 }
 
+/** A company's domain as writers keep it (lowercase, like acme.com). */
+export const COMPANY_DOMAIN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+
+/**
+ * Puts these users at the company as `source` (the API's companies.setMembers, an import), keeping its other members:
+ * each leaves the company their text `company` property alone put them at, as a sign-in naming their companies does.
+ */
+export async function addCompanyMembers(tx: Prisma.TransactionClient, projectId: string, companyId: string, userIds: string[], source: CompanySource) {
+  // This project's only, whoever else these accounts may be.
+  await tx.companyMember.deleteMany({ where: { userId: { in: userIds }, source: "TEXT", company: { projectId } } });
+  await tx.companyMember.createMany({ data: userIds.map((userId) => ({ companyId, userId, source })), skipDuplicates: true });
+}
+
 /** Writing several in one order (two writers at once then lock them alike, never deadlocking). */
 const byKey = <T>(key: (item: T) => string) => (a: T, b: T) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
 

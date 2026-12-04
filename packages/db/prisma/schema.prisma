@@ -3781,6 +3781,7 @@ enum ImportSource {
   NOLT
   /// Up to three uploaded CSV files: people, posts and comments (packages/jobs import-sources/csv.ts).
   CSV
+  USERJOT
 }
 
 enum ImportState {

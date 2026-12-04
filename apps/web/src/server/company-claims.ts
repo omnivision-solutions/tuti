@@ -1,4 +1,4 @@
-import { type CompanyDetails, MAX_COMPANIES_PER_PERSON } from "@tuti/jobs";
+import { COMPANY_DOMAIN, type CompanyDetails, MAX_COMPANIES_PER_PERSON } from "@tuti/jobs";
 import { z } from "zod";
 
 import { MAX_PROPERTY_TEXT, propertyChanges } from "@tuti/shared/user-properties";
@@ -12,7 +12,7 @@ export const companyDomain = z
   .trim()
   .toLowerCase()
   .max(253)
-  .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/, "A domain, like acme.com");
+  .regex(COMPANY_DOMAIN, "A domain, like acme.com");
 
 /**
  * The companies an SSO token names (its `companies` list, else its `company` object), as single sign-on and the widget's

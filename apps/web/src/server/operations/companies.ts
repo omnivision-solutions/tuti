@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { saveCompany } from "@tuti/jobs";
+import { addCompanyMembers, saveCompany } from "@tuti/jobs";
 import { z } from "zod";
 
 import { MAX_PROPERTIES, MAX_PROPERTY_TEXT, propertyChangesInput, storedProperties } from "@tuti/shared/user-properties";
@@ -137,9 +137,7 @@ export const setCompanyMembers = defineOperation({
         }
         const userIds = identities.map((identity) => identity.userId);
         await tx.companyMember.deleteMany({ where: { companyId: input.company, source: "API", userId: { notIn: userIds } } });
-        // This project's only, whoever else these accounts may be.
-        await tx.companyMember.deleteMany({ where: { userId: { in: userIds }, source: "TEXT", company: { projectId } } });
-        await tx.companyMember.createMany({ data: userIds.map((userId) => ({ companyId: input.company, userId, source: "API" as const })), skipDuplicates: true });
+        await addCompanyMembers(tx, projectId, input.company, userIds, "API");
       }),
     );
     return companyView(projectId, input.company);

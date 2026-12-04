@@ -68,6 +68,11 @@ export const IMPORT_SOURCE_LOGOS: Record<string, () => ReactNode> = {
         strokeLinejoin="round"
       />,
     ),
+  userjot: () =>
+    tile(
+      "#4F46E5",
+      <path d="M8 6.5v6.5a4 4 0 0 0 8 0V6.5" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />,
+    ),
   nolt: () =>
     tile(
       "#FD7672",

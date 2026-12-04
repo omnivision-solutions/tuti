@@ -1,0 +1,385 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
+/** The API token the fake accepts (as a Bearer token); any other is refused as UserJot refuses one (401 invalid_api_token). */
+export const FAKE_USERJOT_KEY = "uj_live_fake_userjot_key";
+
+type Row = Record<string, unknown>;
+
+/**
+ * What the fake serves, made up from the shapes in UserJot's OpenAPI document; change it freely. Lists in the order
+ * UserJot keeps them; `companyMembers`, `votes`, `comments`, `changelogRequests` and `timeline` by their parent's id
+ * (company members by member id).
+ */
+export type UserjotFixtures = {
+  workspace: Row;
+  members: Row[];
+  companies: Row[];
+  companyMembers: Record<string, string[]>;
+  boards: Row[];
+  tags: Row[];
+  requests: Row[];
+  votes: Record<string, Row[]>;
+  comments: Record<string, Row[]>;
+  changelogs: Row[];
+  changelogRequests: Record<string, string[]>;
+  collections: Row[];
+  /** Each with its `body` and `html` (the single article's; lists leave them out). */
+  articles: Row[];
+  conversations: Row[];
+  timeline: Record<string, Row[]>;
+};
+
+/** Where the fixtures' images are: written into what the fake sends as its own `<url>/files/`. */
+const FILES = "https://files.userjot-fake.invalid/";
+/** A small green PNG (96×64). */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAaUlEQVR42u3QMQ0AAAgDsInDE55QiQNujiZV0NQ0hygQJEiQIEGCBAlCkCBBggQJEiQIQYIECRIkSJAgBAkSJEiQIEGCBCFIkCBBggQJEoQgQYIECRIkSBCCBAkSJEiQIEGCECRIkKB/Flv/efAam8K1AAAAAElFTkSuQmCC",
+  "base64",
+);
+
+const CREATED = "2025-01-01T00:00:00.000Z";
+const member = (id: string, type: string, first: string | null, last: string | null, email: string | null, rest: Row = {}): Row => ({
+  id,
+  external_id: null,
+  type,
+  email,
+  first_name: first,
+  last_name: last,
+  avatar_url: null,
+  traits: {},
+  created_at: CREATED,
+  ...rest,
+});
+const OWNER = member("mem_owner", "owner", "Olive", "Owner", "e2e-userjot-olive@example.com");
+const ADMIN = member("mem_admin", "admin", "Arlo", "Admin", "e2e-userjot-arlo@example.com");
+const MIRA = member("mem_mira", "user", "Mira", "Fenwick", "e2e-userjot-mira@example.com", {
+  external_id: "app-user-42",
+  avatar_url: `${FILES}mira.png`,
+  traits: { plan: "pro", monthlySpend: 120, isTrialing: false, seats: 5 },
+});
+const TOBIAS = member("mem_tobias", "user", "Tobias", "Quill", "e2e-userjot-tobias@example.com", { traits: { plan: null } });
+const JUNO = member("mem_juno", "user", "Juno", null, null);
+const GUEST = member("mem_guest", "guest", null, null, "e2e-userjot-guest@example.com");
+const brief = ({ id, external_id, type, email, first_name, last_name, avatar_url, traits, created_at }: Row) => ({ id, external_id, type, email, first_name, last_name, avatar_url, traits, created_at });
+
+const BOARD = { id: "board_features", name: "Features", slug: "features", color: "blue", type: "public", order: 0 };
+const BUGS = { id: "board_bugs", name: "Bugs", slug: "bugs", color: "red", type: "private", order: 1 };
+const boardOf = ({ id, name, slug, color, type }: Row) => ({ id, name, slug, color, type });
+const TAG = { id: "tag_mobile", name: "Mobile" };
+const request = (id: string, title: string, board: Row, author: Row, created_at: string, rest: Row = {}): Row => ({
+  id,
+  identifier: id.replace("req_", "UJ-"),
+  slug: id,
+  url: `https://example.userjot.com/p/${id}`,
+  title,
+  body: "",
+  status: "pending",
+  board: boardOf(board),
+  visibility: "public",
+  author: brief(author),
+  tags: [],
+  attachments: [],
+  created_at,
+  updated_at: created_at,
+  status_updated_at: created_at,
+  version: 1,
+  vote_count: 0,
+  comment_count: 0,
+  merged_into: null,
+  merged_request_count: 0,
+  ...rest,
+});
+const comment = (id: string, requestId: string, author: Row, body: string, created_at: string, rest: Row = {}): Row => ({
+  id,
+  request_id: requestId,
+  body,
+  parent_id: null,
+  visibility: "public",
+  pinned: false,
+  author: brief(author),
+  attachments: [],
+  created_at,
+  updated_at: created_at,
+  vote_count: 0,
+  merged_from_request_id: null,
+  replies: [],
+  ...rest,
+});
+const article = (id: string, title: string, collectionId: string, body: string, rest: Row = {}): Row => ({
+  id,
+  slug: id.replace("art_", ""),
+  path: `/articles/${id.replace("art_", "")}`,
+  url: `https://example.userjot.com/help/articles/${id.replace("art_", "")}`,
+  markdown_url: `https://example.userjot.com/help/articles/${id.replace("art_", "")}.md`,
+  title,
+  description: null,
+  icon: null,
+  locale: "en",
+  original_locale: "en",
+  default_locale: "en",
+  status: "published",
+  version: 1,
+  published_version: 1,
+  visibility: "public",
+  allow_indexing: true,
+  collection_id: collectionId,
+  position: 0,
+  author: null,
+  published_at: CREATED,
+  content_updated_at: CREATED,
+  created_at: CREATED,
+  updated_at: CREATED,
+  locales: [{ locale: "en", status: "published", version: 1, published_version: 1, published_at: CREATED }],
+  state: "published",
+  body,
+  html: `<p>${body}</p>`,
+  keywords: [],
+  live: true,
+  ...rest,
+});
+const actor = (type: string, who: Row | null, name: string) => ({ id: who ? String(who.id) : `${type}_actor`, type, name, email: who?.email ?? null, avatar_url: null, member: who && { id: who.id, external_id: who.external_id, type: who.type } });
+
+/**
+ * Made-up UserJot data: an owner and an admin (the team), three users (one with an id in the team's app, traits and an
+ * avatar; one with an address only; one with neither) and a guest (not in the members' list); two companies, one with
+ * an external id and traits; two boards (one private), a tag, requests with votes and comments; a changelog entry
+ * linked to a request; a help collection with an article; a conversation with its timeline.
+ */
+export function userjotFixtures(): UserjotFixtures {
+  return {
+    workspace: {
+      id: "ws_fake",
+      name: "Fake workspace",
+      url: "https://example.userjot.com",
+      website: null,
+      plan: "starter",
+      modules: { feedback: true, roadmap: true, changelog: true, conversations: true, help_center: true },
+      setup: { open_steps: [] },
+    },
+    members: [OWNER, ADMIN, MIRA, TOBIAS, JUNO, GUEST],
+    companies: [
+      {
+        id: "co_acme",
+        external_id: "acme",
+        name: "Acme",
+        domain: "acme.example",
+        logo_url: null,
+        traits: { plan: "enterprise", monthlySpend: 4800, industry: "Software", companySize: 120 },
+        created_at: CREATED,
+      },
+      { id: "co_globex", external_id: null, name: "Globex", domain: null, logo_url: null, traits: {}, created_at: CREATED },
+    ],
+    // Acme has a user, another user and a teammate (who isn't a contact); Globex one user.
+    companyMembers: { co_acme: ["mem_mira", "mem_tobias", "mem_admin"], co_globex: ["mem_juno"] },
+    boards: [BOARD, BUGS],
+    tags: [TAG],
+    requests: [
+      request("req_dark", "Dark mode", BOARD, MIRA, "2025-02-01T10:00:00.000Z", { body: "Night owls need it.", status: "planned", tags: [TAG], vote_count: 2, comment_count: 1 }),
+      request("req_crash", "Crash on login", BUGS, TOBIAS, "2025-02-02T10:00:00.000Z", { visibility: "private", status: "in_progress" }),
+      request("req_guest", "Guest idea", BOARD, GUEST, "2025-02-03T10:00:00.000Z"),
+    ],
+    votes: {
+      req_dark: [
+        { id: "vote_1", request_id: "req_dark", voter: brief(MIRA), created_at: "2025-02-01T10:00:00.000Z" },
+        { id: "vote_2", request_id: "req_dark", voter: brief(TOBIAS), created_at: "2025-02-05T10:00:00.000Z" },
+      ],
+    },
+    comments: {
+      req_dark: [
+        comment("cmt_plan", "req_dark", ADMIN, "Planned for June.", "2025-02-06T10:00:00.000Z", {
+          pinned: true,
+          replies: [comment("cmt_reply", "req_dark", MIRA, "Thanks!", "2025-02-07T10:00:00.000Z", { parent_id: "cmt_plan" })],
+        }),
+        comment("cmt_note", "req_dark", OWNER, "Big customer asked too.", "2025-02-06T11:00:00.000Z", { visibility: "internal" }),
+      ],
+    },
+    changelogs: [
+      {
+        id: "cl_dark",
+        title: "Dark mode is here",
+        slug: "dark-mode-is-here",
+        url: "https://example.userjot.com/updates/dark-mode-is-here",
+        body: `Easy on the eyes.\n\n![Dark mode](${FILES}dark.png)`,
+        html: `<p>Easy on the eyes.</p><p><img src="${FILES}dark.png" alt="Dark mode"></p>`,
+        short: null,
+        cover: null,
+        status: "published",
+        publish_at: "2025-03-01T09:00:00.000Z",
+        created_at: "2025-02-28T09:00:00.000Z",
+        updated_at: "2025-03-01T09:00:00.000Z",
+        tags: [{ id: "cltag_new", name: "New" }],
+        authors: [brief(OWNER)],
+      },
+    ],
+    changelogRequests: { cl_dark: ["req_dark"] },
+    collections: [
+      {
+        id: "col_start",
+        slug: "getting-started",
+        path: "/collections/getting-started",
+        url: "https://example.userjot.com/help/collections/getting-started",
+        name: "Getting started",
+        description: null,
+        icon: null,
+        parent_id: null,
+        position: 0,
+        article_count: 1,
+        locale: "en",
+        original_locale: "en",
+        created_at: CREATED,
+        updated_at: CREATED,
+      },
+    ],
+    articles: [article("art_welcome", "Welcome", "col_start", "Start here.")],
+    conversations: [
+      {
+        id: "conv_hello",
+        identifier: "C-1",
+        status: "open",
+        inbox_state: "needs_team",
+        source: "widget",
+        subject: "Hello",
+        preview: "Can I export?",
+        participants: [{ type: "customer", name: "Mira Fenwick", email: MIRA.email, avatar_url: null, member: brief(MIRA) }],
+        assignee: null,
+        snoozed_until: null,
+        resolved_at: null,
+        last_customer_message_at: "2025-04-01T10:00:00.000Z",
+        last_reply_at: null,
+        created_at: "2025-04-01T10:00:00.000Z",
+        version: 1,
+      },
+    ],
+    timeline: {
+      conv_hello: [
+        {
+          id: "tl_1",
+          conversation_id: "conv_hello",
+          sequence: 1,
+          visibility: "public",
+          actor: actor("customer", MIRA, "Mira Fenwick"),
+          created_at: "2025-04-01T10:00:00.000Z",
+          type: "message",
+          body: "Can I export?",
+          attachments: [],
+          edited_at: null,
+        },
+      ],
+    },
+  };
+}
+
+export type UserjotFake = {
+  url: string;
+  env: { USERJOT_API_URL: string };
+  fixtures: UserjotFixtures;
+  /** A page holds at most this many (UserJot: 100), so a few fixtures make several pages. */
+  pageSize: number;
+  /** Requests made, as `GET /v1/members?type=user&limit=100`. */
+  requests: string[];
+  /** The next `times` requests answer `status` (429, 500, …) with these headers (Retry-After), in UserJot's error envelope. */
+  failNext(status: number, times?: number, headers?: Record<string, string>): void;
+  /** Runs as each request arrives, before it's answered (to change the fixtures between two reads). */
+  onRequest?: (request: string) => void;
+  close(): Promise<void>;
+};
+
+type Send = (code: number, body: unknown) => void;
+/** A route: its path's pattern (its groups the path's ids) and what it answers. */
+type Route = [RegExp, (match: string[], query: URLSearchParams, fixtures: UserjotFixtures, send: Send, paged: (key: string, rows: Row[]) => void) => void];
+
+const notFound = (send: Send, what: string) => send(404, { error: { code: "not_found", message: `${what} not found` } });
+const byId = (rows: Row[], id: string | undefined): Row | undefined => rows.find((row) => row.id === id);
+/** Leaves out what UserJot's lists leave out of an article (its text: GET /help/articles/{id} has it). */
+const listed = ({ body: _body, html: _html, keywords: _keywords, live: _live, state: _state, author: _author, ...rest }: Row) => rest;
+
+/** What the fake answers, by path under /v1; add a route for each endpoint a later part reads. */
+const ROUTES: Route[] = [
+  [/^\/workspace$/, (_, __, f, send) => send(200, { workspace: f.workspace })],
+  [/^\/members$/, (_, q, f, __, paged) => paged("members", f.members.filter((row) => (q.get("type") ? row.type === q.get("type") : ["user", "admin", "owner"].includes(String(row.type)))))],
+  [/^\/members\/([^/]+)$/, ([id], _, f, send) => (byId(f.members, id) ? send(200, { member: byId(f.members, id) }) : notFound(send, "Member"))],
+  [/^\/companies$/, (_, __, f, ___, paged) => paged("companies", f.companies)],
+  [
+    /^\/companies\/([^/]+)\/members$/,
+    ([id], _, f, send, paged) => (byId(f.companies, id) ? paged("members", (f.companyMembers[id!] ?? []).flatMap((m) => [byId(f.members, m)].filter((row) => row !== undefined))) : notFound(send, "Company")),
+  ],
+  [/^\/boards$/, (_, __, f, send) => send(200, { boards: f.boards })],
+  [/^\/requests\/tags$/, (_, __, f, send) => send(200, { tags: f.tags })],
+  // Newest first unless asked otherwise; merged ones only when asked.
+  [
+    /^\/requests$/,
+    (_, q, f, __, paged) => {
+      const rows = f.requests.filter((row) => q.get("include_merged") === "true" || !row.merged_into);
+      paged("requests", q.get("sort") === "oldest" ? rows : [...rows].reverse());
+    },
+  ],
+  [/^\/requests\/([^/]+)$/, ([id], _, f, send) => (byId(f.requests, id) ? send(200, { request: byId(f.requests, id) }) : notFound(send, "Request"))],
+  [/^\/requests\/([^/]+)\/votes$/, ([id], _, f, send, paged) => (byId(f.requests, id) ? paged("votes", f.votes[id!] ?? []) : notFound(send, "Request"))],
+  [/^\/requests\/([^/]+)\/comments$/, ([id], _, f, send, paged) => (byId(f.requests, id) ? paged("comments", f.comments[id!] ?? []) : notFound(send, "Request"))],
+  [/^\/changelogs$/, (_, q, f, __, paged) => paged("changelogs", f.changelogs.filter((row) => !q.get("status") || row.status === q.get("status")))],
+  [
+    /^\/changelogs\/([^/]+)\/requests$/,
+    ([id], _, f, send) => (byId(f.changelogs, id) ? send(200, { requests: (f.changelogRequests[id!] ?? []).flatMap((r) => [byId(f.requests, r)].filter((row) => row !== undefined)) }) : notFound(send, "Changelog")),
+  ],
+  [/^\/help\/collections$/, (_, __, f, send) => send(200, { collections: f.collections })],
+  [/^\/help\/articles$/, (_, q, f, __, paged) => paged("articles", f.articles.filter((row) => !q.get("collection_id") || row.collection_id === q.get("collection_id")).map(listed))],
+  [/^\/help\/articles\/([^/]+)$/, ([id], _, f, send) => (byId(f.articles, id) ? send(200, { article: byId(f.articles, id) }) : notFound(send, "Article"))],
+  [/^\/conversations$/, (_, __, f, ___, paged) => paged("conversations", f.conversations)],
+  [/^\/conversations\/([^/]+)$/, ([id], _, f, send) => (byId(f.conversations, id) ? send(200, { conversation: byId(f.conversations, id) }) : notFound(send, "Conversation"))],
+  [/^\/conversations\/([^/]+)\/timeline$/, ([id], _, f, send, paged) => (byId(f.conversations, id) ? paged("entries", f.timeline[id!] ?? []) : notFound(send, "Conversation"))],
+];
+
+/** A local stand-in for UserJot's API: it checks the token and serves fixtures, paged by cursor as UserJot pages its lists. */
+export async function startUserjotFake(): Promise<UserjotFake> {
+  const files = new Map([
+    ["mira.png", PNG],
+    ["dark.png", PNG],
+  ]);
+  let failing: { status: number; times: number; headers: Record<string, string> } | undefined;
+  const server = createServer((req, res) => {
+    const send: Send = (code, body) => res.writeHead(code, { "Content-Type": "application/json" }).end(JSON.stringify(body).replaceAll(FILES, `${fake.url}/files/`));
+    const url = new URL(req.url ?? "/", "http://fake");
+    const path = url.pathname;
+    if (path.startsWith("/files/")) {
+      const file = files.get(path.slice("/files/".length));
+      return file ? res.writeHead(200, { "Content-Type": "image/png" }).end(file) : notFound(send, "File");
+    }
+    fake.requests.push(`${req.method} ${path}${url.search}`);
+    fake.onRequest?.(`${req.method} ${path}${url.search}`);
+    if (failing) {
+      const { status: code, headers } = failing;
+      failing = --failing.times > 0 ? failing : undefined;
+      return res.writeHead(code, { "Content-Type": "application/json", ...headers }).end(JSON.stringify({ error: { code: code === 429 ? "rate_limited" : "internal_error", message: "fake failure" } }));
+    }
+    if (req.headers.authorization !== `Bearer ${FAKE_USERJOT_KEY}`) {
+      return send(401, { error: { code: "invalid_api_token", message: "Invalid API token" } });
+    }
+    const query = url.searchParams;
+    // Cursors are opaque: here, the next row's index, base64url.
+    const paged = (key: string, rows: Row[]) => {
+      const limit = Math.min(Number(query.get("limit") ?? 50), 100, fake.pageSize);
+      const cursor = query.get("cursor");
+      const start = cursor ? Number(Buffer.from(cursor, "base64url").toString()) : 0;
+      const end = start + limit;
+      return send(200, { [key]: rows.slice(start, end), next_cursor: end < rows.length ? Buffer.from(String(end)).toString("base64url") : null });
+    };
+    const route = path.startsWith("/v1/") && req.method === "GET" ? ROUTES.find(([pattern]) => pattern.test(path.slice(3))) : undefined;
+    if (!route) {
+      return notFound(send, `the fake doesn't serve ${req.method} ${path}:`);
+    }
+    route[1](route[0].exec(path.slice(3))!.slice(1).map(decodeURIComponent), query, fake.fixtures, send, paged);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const fake: UserjotFake = {
+    url,
+    env: { USERJOT_API_URL: `${url}/v1` },
+    fixtures: userjotFixtures(),
+    pageSize: 100,
+    requests: [],
+    failNext: (code, times = 1, headers = {}) => void (failing = { status: code, times, headers }),
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+  return fake;
+}
