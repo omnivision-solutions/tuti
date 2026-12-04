@@ -161,6 +161,16 @@ test("a request's comments past one page come a page each over further pages, ea
   expect(pages).toEqual([["cmt_plan", "cmt_note", "cmt_reply"], ["cmt_dupe"], [], ["cmt_anon"]]);
 });
 
+test("a request's further comments are found again by its id when the list moved since", async () => {
+  fake.pageSize = 2;
+  const first = await readers().comments!(null);
+  // A request listed before it since: req_dark is now second.
+  fake.fixtures.requests.unshift({ ...fake.fixtures.requests[0]!, id: "req_new", merged_into: null });
+  const second = await readers().comments!(first.next);
+  expect(second.items.map((comment) => comment.id)).toEqual(["cmt_dupe"]);
+  expect(fake.requests.some((request) => request.startsWith("GET /v1/requests/req_new/comments"))).toBe(false);
+});
+
 test("a private request without an author is seen by nobody it names: it stays out, never public", async () => {
   fake.fixtures.requests[1]!.author = null;
   const { items } = await readers().posts!(null);
