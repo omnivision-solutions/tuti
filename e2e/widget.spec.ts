@@ -1711,6 +1711,9 @@ test("a feature request in the widget's Messages gets the AI's vote card: someon
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   await api("/support", { inbox: true }, "PATCH");
+  // Something in the docs, so the AI takes new conversations.
+  const article = await api("/articles", { title: "Themes", body: "Settings → Appearance has the light theme." });
+  await api(`/articles/${article.slug}/publish`, {});
   // The post their requests match, by meaning (the decision model then calls it the same).
   const visitorAsks = `Could you add a dark theme? ${slug}`;
   const samAsks = `Please add dark mode, my eyes hurt at night ${slug}`;
