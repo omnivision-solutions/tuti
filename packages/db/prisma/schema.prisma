@@ -307,6 +307,9 @@ model Project {
   officeHours                    Json?
   /// A new message in Messages goes to the docs' AI first, with "Ask a person" to pass it to the team.
   widgetAiFirst                  Boolean      @default(true)
+  /// The AI turns a feature request in the widget's Messages into a vote or a new post, once the person confirms
+  /// (docs/plan.md, "The AI turns chat requests into votes"); its switch is AV3's, Settings → AI answers.
+  chatVotes                      Boolean      @default(true)
   /// A new email conversation starts with the AI, which answers it from the docs (docs/plan.md, Inbox automation, W12;
   /// its switch is W14's, Settings → AI replies): off until the team turns it on.
   emailAiFirst                   Boolean      @default(false)
@@ -1795,6 +1798,10 @@ model ConversationMessage {
   /// The AI's answer in a conversation (server/ai-turn.ts): `{ questionId, text, sources: [{ slug, title, url }] }`, its
   /// `docs_question` (the thumbs) and what the widget shows of it (the body carries the sources as text, for email).
   aiAnswer           Json?
+  /// The AI's offer on a feature request in the widget (server/chat-votes.ts): `{ kind: "vote", postId, title, board }`
+  /// or `{ kind: "post", title, boardId, board, tagIds, details }`, with `claimedAt` while a confirm runs and `done`
+  /// (`{ postId }`) once it has.
+  aiCard             Json?
   createdAt          DateTime       @default(now())
 
   project      Project                  @relation(fields: [projectId], references: [id], onDelete: Cascade)

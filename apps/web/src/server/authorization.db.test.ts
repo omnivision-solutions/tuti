@@ -579,6 +579,19 @@ async function messagesOn(f: { projectId: string }) {
   }
 }
 
+/** Messages on, with the AI's vote card (chat-votes.ts) for the fixture's post in conversation #900, not yet confirmed. */
+async function cardOn(f: { projectId: string; postId: string }) {
+  await messagesOn(f);
+  const conversation = await prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId: f.projectId, number: 900 } }, select: { id: true } });
+  const aiCard = { kind: "vote", postId: f.postId, title: "Matrix", board: "Feedback" };
+  const id = `matrix-card-${f.projectId}`;
+  await prisma.conversationMessage.upsert({
+    where: { id },
+    create: { id, projectId: f.projectId, conversationId: conversation.id, author: "AI", channel: "WIDGET", body: "Add your vote?", aiCard },
+    update: { aiCard },
+  });
+}
+
 /** An Autopilot update put back to `status`, for a procedure case that decides it. */
 const actionIs = (id: string, status: "PENDING" | "SCHEDULED" | "APPLIED") =>
   prisma.codeChangeAction.update({ where: { id }, data: { status, ...(status === "SCHEDULED" && { dueAt: new Date(Date.now() + 86_400_000) }) } });
@@ -1747,6 +1760,17 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     scope: "write",
     seed: messagesOn,
     call: (caller, slug) => caller.widgetMessages.askPerson({ project: slug, number: 900 }),
+  },
+  // "Add my vote" on the AI's card: their own conversation's, as they could vote on the portal.
+  "widgetMessages.confirm": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    // Their own conversation only: anyone else's is missing to them.
+    uploadersOwn: true,
+    scope: "write",
+    seed: cardOn,
+    call: (caller, slug, f) => caller.widgetMessages.confirm({ project: slug, number: 900, message: `matrix-card-${f.projectId}` }),
   },
   "widgetMessages.get": {
     allowed: "signed in",

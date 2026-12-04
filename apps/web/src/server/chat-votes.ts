@@ -1,0 +1,236 @@
+import { prisma } from "@tuti/db";
+import {
+  type Ai,
+  complete,
+  decide,
+  decisionModel,
+  DUPLICATE_CANDIDATE_MIN_SIMILARITY,
+  duplicatesModel,
+  duplicateText,
+  embed,
+  judgeDuplicates,
+  toVectorLiteral,
+} from "@tuti/shared";
+
+import { notifyInbox } from "./live";
+import { createPost, MAX_POST_TITLE, MAX_TEXT_LENGTH } from "./operations/create";
+import { type Context, OperationError, runOperation } from "./operations/define";
+import { setVote } from "./operations/more";
+import { PORTAL_BOARDS, SIGNED_OUT_VIEWER, visiblePostsSql } from "./post-visibility";
+
+/**
+ * The AI turns chat requests into votes (docs/plan.md, "Level with UserJot", AV1): in its turn in the widget's Messages,
+ * where the decision model reads the person's message as a feature request (ai-turn.ts: readMessage's `feature`), the AI
+ * offers a card instead of an answer from the docs: a vote for the post that asks for it (embeddings, then the decision
+ * model, as duplicates are found), or, with none, a new post on the portal's first board. Nothing is written until the
+ * conversation's own person confirms it (confirmCard), through the portal's own posts.create and votes.set.
+ */
+
+/** What the AI offers, on its message (`conversation_message.aiCard`). */
+export type AiCard =
+  | { kind: "vote"; postId: string; title: string; board: string }
+  | { kind: "post"; title: string; boardId: string; board: string; tagIds: string[]; details: string };
+type StoredCard = AiCard & { claimedAt?: string; done?: { postId: string } };
+
+/** At least this sure the message asks for a feature, the AI offers a card. */
+export const FEATURE_AT = 0.5;
+/** At least this sure a tag fits, the new post gets it: none when unsure. */
+export const TAG_AT = 0.7;
+/** The posts nearest the request by meaning the decision model is asked about. */
+const CANDIDATES = 8;
+/** The project's tags the decision model is asked about, at most. */
+const TAGS_ASKED = 30;
+
+/** The question readMessage adds to its decision where a card may be offered. */
+export const FEATURE = {
+  type: "noul" as const,
+  instructions:
+    "Does the latest message ask for a feature: something new the product should do, or a change to how it works, rather than how to use what's there or a problem with it?",
+  criteria: {
+    true: 'They ask for something new or changed: a feature, an integration, an option ("can you add…", "it would be great if…", "please support…")',
+    false: "They ask how to do something, report a bug or a problem, or ask about their account, without asking for anything new",
+  },
+};
+
+/**
+ * The card for a feature request (`request`, the person's words) and the AI's message carrying it, or null where there's
+ * nothing to offer (no match and no board on the portal). Throws where a model fails: the turn answers as it would have.
+ */
+export async function chatCard(projectId: string, request: string, ai: Ai): Promise<{ body: string; card: AiCard } | null> {
+  const match = await matchingPost(projectId, request, ai);
+  if (match) {
+    return {
+      body: `Someone's asked for this already: “${match.title}” on ${match.board}. Add your vote?`,
+      card: { kind: "vote", postId: match.id, title: match.title, board: match.board },
+    };
+  }
+  const board = await prisma.board.findFirst({ where: { projectId, ...PORTAL_BOARDS }, orderBy: { createdAt: "asc" }, select: { id: true, name: true } });
+  if (!board) {
+    return null;
+  }
+  const title = await postTitle(request, ai);
+  const tagIds = await pickTags(projectId, request, ai);
+  return {
+    body: `Nobody's asked for this yet. Add it to ${board.name} as “${title}”?`,
+    card: { kind: "post", title, boardId: board.id, board: board.name, tagIds, details: request.slice(0, MAX_TEXT_LENGTH) },
+  };
+}
+
+/** The public, published, unmerged post asking for what `request` asks, by meaning, as the decision model judges duplicates; null for none. */
+async function matchingPost(projectId: string, request: string, ai: Ai) {
+  const [vector] = await embed([request]);
+  const candidates = await prisma.$queryRaw<{ id: string; title: string; body: string; board: string }[]>`
+    SELECT p.id, p.title, p.body, b.name AS board
+    FROM post_embedding e
+    JOIN post p ON p.id = e."postId"
+    JOIN board b ON b.id = p."boardId"
+    WHERE e."projectId" = ${projectId}
+      AND p."duplicateOfId" IS NULL AND ${visiblePostsSql(SIGNED_OUT_VIEWER)}
+      AND 1 - (e.embedding <=> ${toVectorLiteral(vector!)}::vector) >= ${DUPLICATE_CANDIDATE_MIN_SIMILARITY}
+    ORDER BY e.embedding <=> ${toVectorLiteral(vector!)}::vector
+    LIMIT ${CANDIDATES}`;
+  if (candidates.length === 0) {
+    return null;
+  }
+  const verdicts = await judgeDuplicates(duplicatesModel("posted") ?? decisionModel(), request, candidates.map(duplicateText), 30_000, ai.meter);
+  const best = candidates
+    .map((post, k) => ({ post, verdict: verdicts[k]! }))
+    .filter(({ verdict }) => verdict.verdict === "duplicate")
+    .sort((a, b) => b.verdict.duplicate - a.verdict.duplicate)[0];
+  return best?.post ?? null;
+}
+
+const TITLE_SYSTEM =
+  "You title posts on a product's feedback board. Given what someone wrote in a support chat, write the title of a post asking for what they ask for: short, specific, in the language they wrote in, at most 80 characters. Reply with the title alone.";
+
+/** The new post's title, written by the answers' model from the request. */
+async function postTitle(request: string, ai: Ai): Promise<string> {
+  const reply = await complete({ system: TITLE_SYSTEM, user: request, maxTokens: 60, timeoutMs: 15_000, ...ai });
+  const title = reply.trim().split("\n")[0]!.replace(/^["“'«]+|["”'»]+$/g, "").trim().slice(0, MAX_POST_TITLE);
+  if (title.length < 3) {
+    throw new Error("The AI's title for a post was too short");
+  }
+  return title;
+}
+
+/** The project's own tags the decision model is sure fit the request (TAG_AT); none where it has none. */
+async function pickTags(projectId: string, request: string, ai: Ai): Promise<string[]> {
+  const tags = await prisma.postTag.findMany({ where: { projectId }, orderBy: { name: "asc" }, take: TAGS_ASKED, select: { id: true, name: true } });
+  if (tags.length === 0) {
+    return [];
+  }
+  const answers = await decide(
+    { request, ...Object.fromEntries(tags.map((tag, k) => [`tag_${k}`, tag.name])) },
+    Object.fromEntries(
+      tags.map((_, k) => [
+        `tag_${k}`,
+        {
+          type: "noul" as const,
+          instructions: `A product team tags the posts on its feedback board. A new post asks for \`request\`. Does the team's tag \`tag_${k}\` fit it?`,
+          criteria: { true: "The tag describes what the post asks for or the area it's about", false: "It doesn't, or it's unclear" },
+        },
+      ]),
+    ),
+    { meter: ai.meter, timeoutMs: 15_000 },
+  );
+  return tags.filter((_, k) => (answers[`tag_${k}`] as { noul: number }).noul >= TAG_AT).map((tag) => tag.id);
+}
+
+/** What the widget shows of a card: its kind, the post's title, the board, and whether it's done. */
+export function shownCard(stored: unknown): { kind: "vote" | "post"; title: string; board: string; done: boolean } | null {
+  if (!stored) {
+    return null;
+  }
+  const card = stored as StoredCard;
+  return { kind: card.kind, title: card.title, board: card.board, done: !!card.done };
+}
+
+/** How long a confirm holds a card: one that crashed midway may be pressed again after it. */
+const CLAIM_MS = 2 * 60_000;
+
+/**
+ * The conversation's person confirms the AI's card on `messageId` (their own conversation: widget-inbox.ts checks):
+ * their vote, or their post with the card's tags, through votes.set and posts.create as the caller (`context`), so the
+ * portal's limits, spam check and hold apply and only someone who may vote or post there can. Then the conversation
+ * is linked to the post and the AI says so. The card is claimed first, so presses at once do it once; one done already
+ * answers as done. Returns the post's number.
+ */
+export async function confirmCard(context: Context, conversationId: string, messageId: string): Promise<{ postNumber: number }> {
+  const { projectId } = context;
+  const [claimed] = await prisma.$queryRaw<{ aiCard: StoredCard }[]>`
+    UPDATE conversation_message SET "aiCard" = "aiCard" || jsonb_build_object('claimedAt', now())
+    WHERE id = ${messageId} AND "conversationId" = ${conversationId} AND author = 'AI' AND "aiCard" IS NOT NULL
+      AND "aiCard"->'done' IS NULL
+      AND ("aiCard"->'claimedAt' IS NULL OR ("aiCard"->>'claimedAt')::timestamptz < now() - make_interval(secs => ${CLAIM_MS / 1000}))
+    RETURNING "aiCard"`;
+  if (!claimed) {
+    const message = await prisma.conversationMessage.findFirst({ where: { id: messageId, conversationId, author: "AI" }, select: { aiCard: true } });
+    const card = message?.aiCard as StoredCard | null | undefined;
+    if (!card) {
+      throw new OperationError(404, "not_found", "There's nothing to confirm here");
+    }
+    if (card.done) {
+      const post = await prisma.post.findUnique({ where: { id: card.done.postId }, select: { number: true } });
+      return { postNumber: post?.number ?? 0 };
+    }
+    throw new OperationError(409, "busy", "This is being done. Try again in a moment.");
+  }
+  const card = claimed.aiCard;
+  let post: { id: string; number: number; title: string; heldAt: Date | null };
+  try {
+    post = card.kind === "vote" ? await vote(context, card) : await newPost(context, card);
+  } catch (error) {
+    // Refused (signed out, a limit, gone): the card stays to press again.
+    await prisma.$executeRaw`UPDATE conversation_message SET "aiCard" = "aiCard" - 'claimedAt' WHERE id = ${messageId}`;
+    throw error;
+  }
+  // ponytail: a crash between the vote or post and this leaves the card claimed, not done: pressed again after CLAIM_MS it
+  // votes again (nothing changes) or posts a second time. A done marker written with the post if that ever matters.
+  const body =
+    card.kind === "vote"
+      ? `Done: your vote is on “${post.title}”.`
+      : post.heldAt
+        ? `Done: “${post.title}” will be on ${card.board} once the team approves it.`
+        : `Done: “${post.title}” is on ${card.board}.`;
+  await prisma.$transaction(async (tx) => {
+    const [conversation] = await tx.$queryRaw<{ number: number; userId: string | null; visitorHash: string | null; email: string | null }[]>`
+      SELECT "number", "userId", "visitorHash", "email" FROM "conversation" WHERE "id" = ${conversationId} FOR NO KEY UPDATE`;
+    await tx.$executeRaw`
+      UPDATE conversation_message SET "aiCard" = ("aiCard" - 'claimedAt') || jsonb_build_object('done', jsonb_build_object('postId', ${post.id}::text))
+      WHERE id = ${messageId}`;
+    await tx.conversationPost.createMany({ data: { conversationId, postId: post.id }, skipDuplicates: true });
+    const [{ last }] = await tx.$queryRaw<[{ last: Date | null }]>`
+      SELECT MAX("createdAt") AS last FROM "conversation_message" WHERE "conversationId" = ${conversationId}`;
+    const at = new Date(Math.max(Date.now(), last ? last.getTime() + 1 : 0));
+    await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel: "WIDGET", body, createdAt: at } });
+    await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
+    await notifyInbox(tx, { projectId, conversationId, ...conversation! });
+  });
+  return { postNumber: post.number };
+}
+
+const postRow = { id: true, number: true, title: true, heldAt: true } as const;
+
+async function vote(context: Context, card: Extract<AiCard, { kind: "vote" }>) {
+  const post = await prisma.post.findFirst({ where: { id: card.postId, projectId: context.projectId }, select: postRow });
+  if (!post) {
+    throw new OperationError(404, "not_found", "That post is gone");
+  }
+  await runOperation(setVote, context, { number: post.number, voted: true });
+  return post;
+}
+
+async function newPost(context: Context, card: Extract<AiCard, { kind: "post" }>) {
+  const board = await prisma.board.findFirst({ where: { id: card.boardId, projectId: context.projectId }, select: { slug: true } });
+  if (!board) {
+    throw new OperationError(404, "not_found", "That board is gone");
+  }
+  const created = await runOperation(createPost, context, { board: board.slug, title: card.title, body: card.details });
+  const post = await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: context.projectId, number: created.number } }, select: postRow });
+  // The team's tags the AI picked (the person can't tag): those still there.
+  const tags = await prisma.postTag.findMany({ where: { projectId: context.projectId, id: { in: card.tagIds } }, select: { id: true } });
+  if (tags.length > 0) {
+    await prisma.postTagging.createMany({ data: tags.map((tag) => ({ postId: post.id, tagId: tag.id })), skipDuplicates: true });
+  }
+  return post;
+}

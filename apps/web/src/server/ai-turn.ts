@@ -5,6 +5,7 @@ import { after } from "next/server";
 
 import { AUTOMATED_REPLIES_PER_HOUR, type HandoverReason } from "@/lib/workflows";
 
+import { type AiCard, chatCard, FEATURE, FEATURE_AT } from "./chat-votes";
 import { readerToSend } from "./docs-search";
 import { handOverAndTell } from "./inbox-path";
 import { notifyInbox } from "./live";
@@ -244,13 +245,18 @@ const PERSON = {
 };
 
 /**
- * The decision model on the user's latest message, before the docs are searched: does it ask for a person, and does it
- * need a reply at all? Throws where the model fails.
+ * The decision model on the user's latest message, before the docs are searched: does it ask for a person, does it
+ * need a reply at all, and (with `feature`, where the AI may offer a vote: chat-votes.ts) does it ask for a feature?
+ * Throws where the model fails.
  */
-export async function readMessage(state: { message: string; earlier: Turn[] }, meter: Meter): Promise<{ person: boolean; needsReply: boolean }> {
-  const answers = await decide({ ...state, message: newest(state.message) }, PERSON, { meter, timeoutMs: 15_000 });
+export async function readMessage(
+  state: { message: string; earlier: Turn[] },
+  meter: Meter,
+  { feature = false } = {},
+): Promise<{ person: boolean; needsReply: boolean; feature: boolean }> {
+  const answers = await decide({ ...state, message: newest(state.message) }, feature ? { ...PERSON, feature: FEATURE } : PERSON, { meter, timeoutMs: 15_000 });
   const [person, reply] = [answers.person as { noul: number }, answers.reply as { noul: number }];
-  return { person: person.noul >= PERSON_AT, needsReply: reply.noul >= REPLY_AT };
+  return { person: person.noul >= PERSON_AT, needsReply: reply.noul >= REPLY_AT, feature: feature && (answers.feature as { noul: number }).noul >= FEATURE_AT };
 }
 
 /** What the widget shows of the AI's answer (`conversation_message.aiAnswer`): its text, sources, and question (the thumbs). */
@@ -360,8 +366,10 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
   // Asked before the docs are searched, where the server has a decision model; else the answer model says so.
   let askPerson = !decisionsAvailable();
   if (!askPerson) {
+    // A feature request in the widget may get a card (chat-votes.ts), where the project has it on; never by email.
+    const cards = latest.channel === "WIDGET" && !!(await prisma.project.findUnique({ where: { id: projectId }, select: { chatVotes: true } }))?.chatVotes;
     const read = await aiFor(projectId, "answers")
-      .then(({ meter }) => readMessage({ message: question, earlier }, meter))
+      .then(async (ai) => ({ ai, ...(await readMessage({ message: question, earlier }, ai.meter, { feature: cards })) }))
       .catch((error: unknown) => {
         log.warn("Reading a user's message for the AI's turn failed: the answer model says", { projectId, conversationId, error });
         return null;
@@ -373,6 +381,15 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
       // Thanks, "ok", a lone "hi": nothing to answer or hand over. The AI keeps it; their next message gets a turn.
       await settle(conversationId, latest.id);
       return "nothing";
+    }
+    if (read?.feature) {
+      const offer = await chatCard(projectId, question, read.ai).catch((error: unknown) => {
+        log.warn("Offering a vote for a feature request failed: the AI answers from the docs", { projectId, conversationId, error });
+        return null;
+      });
+      if (offer) {
+        return (await post(projectId, conversationId, latest, offer.body, { aiCard: offer.card })) ? "answered" : "dropped";
+      }
     }
     askPerson = read === null;
   }
@@ -401,7 +418,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
   const sources = answer.sources.map((source) => (source.url ? `${source.title} (${source.url})` : source.title));
   const body = sources.length > 0 ? `${answer.answer}\n\nSources: ${sources.join(", ")}` : answer.answer;
   const aiAnswer: AiAnswer = { questionId: answer.id, text: answer.answer, sources: answer.sources };
-  return (await post(projectId, conversationId, latest, body, aiAnswer)) ? "answered" : "dropped";
+  return (await post(projectId, conversationId, latest, body, { aiAnswer })) ? "answered" : "dropped";
 }
 
 /**
@@ -457,7 +474,7 @@ export async function askPerson(projectId: string, conversation: { id: string; n
  * Writes the AI's answer to `latest`, checked again under the conversation's lock: only while the AI has it, `latest` is
  * still the user's newest message (a newer one's turn answers both) and nothing answered or handed it over meanwhile.
  */
-async function post(projectId: string, conversationId: string, latest: Message, body: string, aiAnswer: AiAnswer): Promise<boolean> {
+async function post(projectId: string, conversationId: string, latest: Message, body: string, extra: { aiAnswer: AiAnswer } | { aiCard: AiCard }): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
     const [conversation] = await tx.$queryRaw<
       { spam: boolean; spamHeldAt: Date | null; handledBy: "AI" | "TEAM"; number: number; userId: string | null; visitorHash: string | null; email: string | null }[]
@@ -480,7 +497,7 @@ async function post(projectId: string, conversationId: string, latest: Message, 
     const at = new Date(Math.max(Date.now(), last ? last.getTime() + 1 : 0));
     // As the set reply is written: it answers nobody on the team's side, so the conversation's status and wait stay.
     await tx.conversationMessage.create({
-      data: { projectId, conversationId, author: "AI", authorId: null, channel: latest.channel, body, aiAnswer, requestId: latest.id, createdAt: at },
+      data: { projectId, conversationId, author: "AI", authorId: null, channel: latest.channel, body, ...extra, requestId: latest.id, createdAt: at },
     });
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at, pathDueAt: null } });
     await notifyInbox(tx, { projectId, conversationId, number: conversation.number, userId: conversation.userId, visitorHash: conversation.visitorHash, email: conversation.email });

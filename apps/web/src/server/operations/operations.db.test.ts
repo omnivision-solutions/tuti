@@ -541,6 +541,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "widgetIdeas.news": () => ({}),
   // The widget's Messages, as the owner signed in (their own conversation #3; Messages are on).
   "widgetMessages.askPerson": () => ({ number: 3 }),
+  // "Add my vote" on the AI's card in #3, for post #1.
+  "widgetMessages.confirm": (f) => ({ number: 3, message: f.cardMessageId }),
   "widgetMessages.get": () => ({ number: 3 }),
   "widgetMessages.here": () => ({}),
   "widgetMessages.list": () => ({}),
@@ -768,6 +770,17 @@ async function createFixture(own: "domain" | "site" = "domain") {
       },
     });
   }
+  // The AI's vote card for post #1 in #3 (widgetMessages.confirm).
+  const card = await prisma.conversationMessage.create({
+    data: {
+      projectId: project.id,
+      conversationId: (await prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: 3 } } })).id,
+      author: "AI",
+      channel: "WIDGET",
+      body: "Add your vote?",
+      aiCard: { kind: "vote", postId: first!.id, title: first!.title, board: board.name },
+    },
+  });
   // A workflow for everyone (no group's, so groups.delete has nothing in its way), second in its list, to move first.
   await prisma.workflow.deleteMany({ where: { projectId: project.id } });
   await prisma.workflow.create({ data: { projectId: project.id, name: "Another", trigger: "conversation_started", position: 0, actions: [{ kind: "mark_priority" }] } });
@@ -894,6 +907,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
   const unclaimed = await prisma.planLicense.create({ data: { source: "appsumo", externalKey: randomUUID(), plan: "pro" } });
   return {
     marker,
+    cardMessageId: card.id,
     webhookId: webhook.id,
     apiKeyId: apiKey.id,
     planLicenseId: planLicense.id,

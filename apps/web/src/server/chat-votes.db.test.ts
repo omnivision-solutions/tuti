@@ -1,0 +1,216 @@
+import { prisma } from "@tuti/db";
+import { embedPosts } from "@tuti/jobs";
+import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
+import { type ModelFake, startModelFake } from "@tuti/testkit";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+
+// What the path leaves to `after`: the turn is run by hand (without its wait), as Next.js would once the request has answered.
+vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: () => {} }));
+
+import { widgetToken } from "@/server/auth/widget-session";
+import { call } from "@/test/call";
+import { actAs, createProject, signUp } from "@/test/helpers";
+import { widgetConfirmCard, widgetConversation, widgetStartConversation } from "@/test/widget-messages";
+
+import { runAiTurn } from "./ai-turn";
+import { createArticle, publishArticle } from "./operations/docs";
+import { upsertProjectUser } from "./project-users";
+
+/**
+ * The AI turns chat requests into votes (docs/plan.md, AV1): a feature request in the widget's Messages gets the AI's card,
+ * a vote for the post that asks for it or a new post, and only the conversation's own person's confirm votes or posts,
+ * once, linking the conversation.
+ */
+
+const REQUEST = "Can you add dark mode? The dashboard is too bright at night.";
+const BUSY = { error: "This is being done. Try again in a moment." };
+
+let model: ModelFake;
+beforeAll(async () => {
+  model = await startModelFake();
+});
+afterAll(() => Promise.all([model.embeddings.close(), model.close()]));
+beforeEach(() => {
+  for (const [name, value] of Object.entries(model.env)) {
+    vi.stubEnv(name, value);
+  }
+  model.embeddings.setVector(REQUEST, along(1));
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  model.done();
+  model.requests.length = 0;
+  model.decisions.length = 0;
+});
+
+/** A unit vector with exactly `similarity` to `along(1)` (cosine). */
+const along = (similarity: number) => [similarity, Math.sqrt(1 - similarity ** 2)];
+
+async function setup() {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  // A published article near the request, so the AI answers here (a message that isn't a feature request gets its answer).
+  const text = "Settings → Appearance has the light theme.";
+  model.embeddings.setVector(articleChunkText("Appearance", { heading: "", text }), along(ANSWER_MIN_SIMILARITY + 0.1));
+  await call(publishArticle, team, { slug: (await call(createArticle, team, { title: "Appearance", body: text })).slug });
+  const userId = await upsertProjectUser(project.id, "user-42", { name: "Sam", email: "e2e-sam@example.com" });
+  actAs(null);
+  const auth = { token: widgetToken(project.id, userId) };
+  const conversation = () => prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: 1 } } });
+  return {
+    project,
+    owner,
+    userId,
+    auth,
+    conversation,
+    /** A conversation started with REQUEST by `who`, and the AI's turn on it. */
+    ask: async (who: { token?: string; visitor?: string } = auth, email?: string) => {
+      const started = await widgetStartConversation(project.slug, who, REQUEST, email);
+      expect(started).toMatchObject({ number: 1 });
+      return { turn: await runAiTurn((await conversation()).id), visitor: (started as { visitor?: string }).visitor };
+    },
+    /** The thread as the widget shows it, as `who`. */
+    thread: async (who: { token?: string; visitor?: string } = auth) => {
+      const opened = await widgetConversation(project.slug, who, 1);
+      if ("error" in opened) {
+        throw new Error(opened.error);
+      }
+      return opened.messages.map((m) => ({ id: m.id, ai: m.ai, body: m.body, card: m.card }));
+    },
+    confirm: (message: string, who: { token?: string; visitor?: string } = auth) => widgetConfirmCard(project.slug, who, 1, message),
+    linked: async () => (await prisma.conversationPost.findMany({ where: { conversationId: (await conversation()).id }, select: { post: { select: { number: true } } } })).map((l) => l.post.number),
+  };
+}
+
+const answer = JSON.stringify({ answer: "There's only the light theme for now.", sources: ["s1"] });
+
+/** The decision on the request: no person, needs a reply, and a feature request this sure. */
+const reads = (feature: number) => model.decide({ person: 0.05, reply: 0.9, feature }, REQUEST);
+
+test("a request matching a post gets a vote card; confirming votes once, links the conversation and the AI says so", async () => {
+  const { project, owner, userId, ask, thread, confirm, linked } = await setup();
+  const board = project.boards[0]!;
+  const post = await prisma.post.create({
+    data: { projectId: project.id, boardId: board.id, authorId: owner.id, number: 1, title: "Dark mode", body: "", voteCount: 1, votes: { create: { userId: owner.id, projectId: project.id } } },
+  });
+  model.embeddings.setVector("Dark mode", along(0.9));
+  await embedPosts([{ ...post, body: "" }]);
+
+  reads(0.9);
+  model.decide({ duplicate_0: { duplicate: 0.9, related: 0.05, different: 0.05 } }, REQUEST);
+  expect((await ask()).turn).toBe("answered");
+  const [, offer] = await thread();
+  expect(offer).toMatchObject({
+    ai: true,
+    body: "Someone's asked for this already: “Dark mode” on Feature requests. Add your vote?",
+    card: { kind: "vote", title: "Dark mode", board: "Feature requests", done: false },
+  });
+  // Nothing written until they confirm.
+  expect(await prisma.vote.count({ where: { postId: post.id } })).toBe(1);
+
+  expect(await confirm(offer!.id)).toEqual({ postNumber: 1 });
+  expect(await prisma.vote.findMany({ where: { postId: post.id }, select: { userId: true }, orderBy: { createdAt: "asc" } })).toEqual([{ userId: owner.id }, { userId }]);
+  expect(await prisma.post.findUniqueOrThrow({ where: { id: post.id }, select: { voteCount: true } })).toEqual({ voteCount: 2 });
+  expect(await linked()).toEqual([1]);
+  // Pressed again: done already, nothing more.
+  expect(await confirm(offer!.id)).toEqual({ postNumber: 1 });
+  expect((await thread()).map((m) => [m.ai, m.body, m.card?.done ?? null])).toEqual([
+    [false, REQUEST, null],
+    [true, offer!.body, true],
+    [true, "Done: your vote is on “Dark mode”.", null],
+  ]);
+  expect(await prisma.post.findUniqueOrThrow({ where: { id: post.id }, select: { voteCount: true } })).toEqual({ voteCount: 2 });
+});
+
+test("with no match, a new-post card with the tags the decision model picks; two confirms at once post it once; another person's confirm is refused", async () => {
+  const { project, owner, userId, ask, thread, confirm, linked } = await setup();
+  const [, design] = await Promise.all(["Billing", "Design"].map((name) => prisma.postTag.create({ data: { projectId: project.id, name } })));
+  // A post that's about something else: asked about, called different.
+  const other = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 1, title: "Invoices as PDF", body: "" } });
+  await prisma.project.update({ where: { id: project.id }, data: { postCount: 1 } });
+  model.embeddings.setVector("Invoices as PDF", along(0.5));
+  await embedPosts([{ ...other, body: "" }]);
+
+  reads(0.9);
+  model.decide({ duplicate_0: { duplicate: 0.05, related: 0.05, different: 0.9 } }, REQUEST);
+  model.reply("“Dark mode”", undefined, REQUEST);
+  // Tags in name order: Billing, then Design.
+  model.decide({ tag_0: 0.1, tag_1: 0.9 }, REQUEST);
+  expect((await ask()).turn).toBe("answered");
+  const [, offer] = await thread();
+  expect(offer).toMatchObject({
+    body: "Nobody's asked for this yet. Add it to Feature requests as “Dark mode”?",
+    card: { kind: "post", title: "Dark mode", board: "Feature requests", done: false },
+  });
+  expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(1);
+
+  // Someone else in the widget: not their conversation.
+  const stranger = { token: widgetToken(project.id, await upsertProjectUser(project.id, "user-43", { name: "Kim", email: "e2e-kim@example.com" })) };
+  expect(await confirm(offer!.id, stranger)).toEqual({ error: "Conversation not found" });
+
+  // Two presses at once, while the project's posts are locked: the first claims it and waits, the other is told it's
+  // being done; once the lock goes, one post.
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let held!: () => void;
+  const locked = new Promise<void>((resolve) => (held = resolve));
+  const holder = prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM project WHERE id = ${project.id} FOR NO KEY UPDATE`;
+      held();
+      await released;
+    },
+    { timeout: 60_000 },
+  );
+  await locked;
+  const presses = [confirm(offer!.id), confirm(offer!.id)];
+  expect(await Promise.race(presses)).toEqual(BUSY);
+  release();
+  await holder;
+  expect((await Promise.all(presses)).filter((result) => !("error" in result))).toEqual([{ postNumber: 2 }]);
+
+  const posted = await prisma.post.findUniqueOrThrow({
+    where: { projectId_number: { projectId: project.id, number: 2 } },
+    select: { title: true, body: true, authorId: true, voteCount: true, heldAt: true, taggings: { select: { tagId: true } } },
+  });
+  expect(posted).toEqual({ title: "Dark mode", body: REQUEST, authorId: userId, voteCount: 1, heldAt: null, taggings: [{ tagId: design!.id }] });
+  expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(2);
+  expect(await linked()).toEqual([2]);
+  expect((await thread()).map((m) => m.body)).toEqual([REQUEST, offer!.body, "Done: “Dark mode” is on Feature requests."]);
+});
+
+test("a message that isn't a feature request gets the docs' answer, no card; with the setting off, the turn doesn't ask", async () => {
+  const { project, ask, thread } = await setup();
+  reads(0.1);
+  model.reply(answer, undefined, REQUEST);
+  expect((await ask()).turn).toBe("answered");
+  expect((await thread()).map((m) => [m.body, m.card])).toEqual([
+    [REQUEST, null],
+    ["There's only the light theme for now.", null],
+  ]);
+
+  // Off (Settings → AI answers, AV3): the decision is the turn's as before, without the feature question.
+  await prisma.conversation.deleteMany({ where: { projectId: project.id } });
+  await prisma.project.update({ where: { id: project.id }, data: { chatVotes: false, conversationCount: 0 } });
+  model.decisions.length = 0;
+  model.decide({ person: 0.05, reply: 0.9 }, REQUEST);
+  model.reply(answer, undefined, REQUEST);
+  expect((await ask()).turn).toBe("answered");
+  expect(Object.keys(model.decisions[0]!.questions)).toEqual(["person", "reply"]);
+});
+
+test("a guest's confirm, where guests can't post or vote, is asked to sign in, and the card stays to press", async () => {
+  const { project, ask, thread, confirm } = await setup();
+  reads(0.9);
+  model.reply("Dark mode", undefined, REQUEST);
+  const { visitor } = await ask({}, "e2e-guest@example.com");
+  const guest = { visitor };
+  const [, offer] = await thread(guest);
+  expect(offer!.card).toMatchObject({ kind: "post", done: false });
+  expect(await confirm(offer!.id, guest)).toEqual({ error: "Sign in to do this" });
+  expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
+  // Not claimed: the press after signing in isn't told it's busy.
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: offer!.id }, select: { aiCard: true } })).not.toHaveProperty("aiCard.claimedAt");
+});

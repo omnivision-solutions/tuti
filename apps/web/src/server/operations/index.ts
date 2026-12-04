@@ -566,6 +566,7 @@ import {
 } from "./widget";
 import {
   askWidgetPerson,
+  confirmWidgetCard,
   getWidgetMessages,
   listWidgetMessages,
   markWidgetMessagesSeen,
@@ -674,6 +675,7 @@ export const all = [
   uploadWidgetAttachment,
   sendWidgetMessage,
   askWidgetPerson,
+  confirmWidgetCard,
   widgetSignIn,
   widgetSignOut,
   listWidgetIdeas,

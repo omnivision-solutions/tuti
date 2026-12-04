@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   widgetAskPerson,
   widgetConversation,
+  widgetConfirmCard,
   widgetConversations,
   widgetHere,
   widgetMarkSeen,
@@ -133,6 +134,7 @@ export const getWidgetMessages = defineOperation({
             helpful: z.boolean().nullable(),
           })
           .nullable(),
+        card: z.object({ kind: z.enum(["vote", "post"]), title: z.string(), board: z.string(), done: z.boolean() }).nullable(),
         attachments: z.array(z.object({ id: z.string(), filename: z.string(), contentType: z.string(), size: z.number().int(), image: z.boolean(), url: z.string().nullable() })),
         dropped: z.number().int(),
         createdAt: date,
@@ -215,4 +217,19 @@ export const askWidgetPerson = defineOperation({
   input: z.object({ number }),
   output: z.object({}),
   run: async (context, { number }) => answered(await widgetAskPerson(await here(context), number)),
+});
+
+export const confirmWidgetCard = defineOperation({
+  internal: true,
+  access: "messages",
+  errors: [404, 409, 429],
+  name: "widgetMessages.confirm",
+  title: "Confirm the AI's card",
+  summary:
+    "\"Add my vote\" or \"Post it\" on the AI's card in one of their conversations: their vote or post, as on the portal, linked to the conversation. Done once, however often it's pressed.",
+  method: "POST",
+  scope: "write",
+  input: z.object({ number, message: z.string().min(1).max(64) }),
+  output: z.object({ postNumber: z.number().int() }),
+  run: async (context, { number, message }) => answered(await widgetConfirmCard(context, await here(context), number, message)),
 });
