@@ -25,6 +25,8 @@ export { automatedRepliesEmailed, replyRecipient, type ReplyRecipient } from "./
 export { checkPushReceipts, PUSH_TEXT_MAX, RECEIPT_AFTER_MS } from "./push";
 import { githubPullRequest, githubRelease } from "./github";
 import { imageUploaded } from "./images";
+import { knowledgeReadsDue, readKnowledgeSource } from "./knowledge";
+export { KNOWLEDGE_FILE_TYPES, knowledgeRead, knowledgeReadsDue, knowledgeReadsSettled, MAX_KNOWLEDGE_FILE_BYTES, MAX_KNOWLEDGE_PAGES, MAX_KNOWLEDGE_SOURCES, readKnowledgeSource, startKnowledgeRead } from "./knowledge";
 import { failStaleImports, importStep, resumeImports } from "./imports";
 import { postCreated } from "./post-created";
 import { translateMessage } from "./conversation-translation";
@@ -171,6 +173,8 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   checkLinks,
   linkChecksDue: (_, log) => linkChecksDue(log),
   moveTextCompanies: () => moveTextCompanies(),
+  readKnowledgeSource,
+  knowledgeReadsDue: (_, log) => knowledgeReadsDue(log),
 };
 
 /**

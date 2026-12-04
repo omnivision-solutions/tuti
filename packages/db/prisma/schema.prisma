@@ -542,6 +542,8 @@ model Project {
   articleOldSlugs          ArticleOldSlug[]
   articles                 Article[]
   articleChunks            ArticleChunk[]
+  knowledgeSources         KnowledgeSource[]
+  knowledgeChunks          KnowledgeChunk[]
   apiOperationEntries      ApiOperationEntry[]
   collections              Collection[]
   docsTabs                 DocsTab[]
@@ -743,6 +745,8 @@ model Media {
   coverOf           ChangelogEntry[]
   /// Screenshots it's the image of.
   screenshotOf      Screenshot[]
+  /// Knowledge sources it's the file of.
+  knowledgeSourceOf KnowledgeSource[]
 
   @@index([projectId])
   @@index([uploaderId, createdAt])
@@ -3343,6 +3347,72 @@ model ArticleChunk {
   @@unique([articleId, position])
   @@index([projectId])
   @@map("article_chunk")
+}
+
+enum KnowledgeSourceKind {
+  WEBSITE
+  FILE
+}
+
+enum KnowledgeSourceState {
+  READING
+  READY
+  FAILED
+}
+
+/// A website or an uploaded file the AI answers from (docs/plan.md, Websites and files as AI knowledge): read into
+/// KnowledgeChunks by the readKnowledgeSource job, websites again weekly. Its last finished read's chunks are served
+/// while it's read again.
+model KnowledgeSource {
+  id           String               @id @default(cuid())
+  projectId    String
+  kind         KnowledgeSourceKind
+  /// A website's address, as added.
+  url          String?
+  /// A file's upload (kept while the source is: release-media counts it used).
+  mediaId      String?
+  name         String
+  state        KnowledgeSourceState @default(READING)
+  /// Why its last read failed, for people.
+  error        String?
+  /// When its last read finished; a website is read again a week after.
+  readAt       DateTime?
+  /// Pages its last read stored (a file: 1).
+  pages        Int                  @default(0)
+  /// While a read holds it (one at a time): when that read took it.
+  readingSince DateTime?
+  createdAt    DateTime             @default(now())
+
+  project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  media   Media?           @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  chunks  KnowledgeChunk[]
+
+  @@index([projectId])
+  @@map("knowledge_source")
+}
+
+/// A section of a knowledge source's page or file, embedded as ArticleChunk is.
+model KnowledgeChunk {
+  id        String                      @id @default(cuid())
+  sourceId  String
+  projectId String
+  /// The page's address (a website's) or the file's name.
+  page      String
+  title     String
+  /// Order in the source, from 0.
+  position  Int
+  /// The section's heading; "" for text before the first heading.
+  heading   String
+  text      String
+  model     String
+  embedding Unsupported("vector(1536)")
+
+  source  KnowledgeSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  project Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, position])
+  @@index([projectId])
+  @@map("knowledge_chunk")
 }
 
 /// An API reference's operation on the help center, for the docs' search and AI answers (the apiReferenceChanged job keeps

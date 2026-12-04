@@ -316,6 +316,13 @@ import {
   listMyInvitations,
 } from "./joining";
 import {
+  addKnowledgeFile,
+  addKnowledgeWebsite,
+  listKnowledge,
+  readKnowledgeAgain,
+  removeKnowledge,
+} from "./knowledge";
+import {
   getBoardTranslations,
   getCollectionTranslations,
   getDocsHomeTranslations,
@@ -796,6 +803,11 @@ export const all = [
   escalateDocs,
   getAssistantSettings,
   updateAssistantSettings,
+  listKnowledge,
+  addKnowledgeWebsite,
+  addKnowledgeFile,
+  readKnowledgeAgain,
+  removeKnowledge,
   getDocsInsights,
   getBrokenLinks,
   checkDocsLinks,

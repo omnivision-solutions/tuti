@@ -1,7 +1,7 @@
 
 import { fileKey, imageKey, imageWidths } from "@tuti/content/media";
 import { Prisma, type TeamRole, prisma } from "@tuti/db";
-import { importsSettled, languageTranslationsDone, translationSource } from "@tuti/jobs";
+import { importsSettled, knowledgeReadsSettled, languageTranslationsDone, translationSource } from "@tuti/jobs";
 import { contentHash } from "@tuti/shared";
 import sharp from "sharp";
 import { billingFile, type BrowserUseFake, configFile, startBrowserUseFake, type DnsFake, FAKE_FEATUREBASE_KEY, type FeaturebaseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startFeaturebaseFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, startWebhookReceiver, type StripeFake, type WebhookReceiver } from "@tuti/testkit";
@@ -239,6 +239,8 @@ async function createFixture(own: "domain" | "site" = "domain") {
     data: { projectId, uploaderId: users.outsider.id, size: 4, createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) },
   });
   s3.objects.set(`uploads/${upload.id}`, { body: Buffer.from("fake"), contentType: "image/png" });
+  // A finished text file, for knowledge.addFile: made two hours ago, so it doesn't count towards the owner's hourly uploads.
+  const knowledgeFile = await prisma.media.create({ data: { projectId, uploaderId: users.OWNER.id, size: 20, status: "READY", filename: "matrix.txt", createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) } });
   // A finished image (a reference for images.generate), its one stored size in place.
   const image = await prisma.media.create({ data: { projectId, uploaderId: users.OWNER.id, size: 4, status: "READY", width: 32, height: 20 } });
   for (const width of imageWidths(32)) {
@@ -431,6 +433,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     mediaId: upload.id,
     imageId: image.id,
     csvId: csv.id,
+    knowledgeFileId: knowledgeFile.id,
     emailInvitationId: emailInvitation.id,
     boardId: board.id,
     emptyBoardId: emptyBoard.id,
@@ -598,6 +601,20 @@ const actionIs = (id: string, status: "PENDING" | "SCHEDULED" | "APPLIED") =>
 
 /** Every operation `PUBLIC_PROCEDURES` and `PORTAL_PROCEDURES` don't have: a new one doesn't compile until it has its row. */
 type RoleChecked = Exclude<OperationName, keyof typeof PUBLIC_PROCEDURES | keyof typeof PORTAL_PROCEDURES>;
+
+/** The fixture's knowledge source, for knowledge.remove and knowledge.readAgain: its only one (seedKnowledge). */
+const knowledgeSourceId = (f: Fixture) => `matrix-source-${f.projectId}`;
+/** The project's sources down to the fixture's one (a website on the local site, which has no such page), so adding again isn't refused as a second. */
+async function seedKnowledge(f: Fixture) {
+  await prisma.knowledgeSource.deleteMany({ where: { projectId: f.projectId } });
+  await prisma.knowledgeSource.create({ data: { id: knowledgeSourceId(f), projectId: f.projectId, kind: "WEBSITE", name: "matrix", url: `${site.origin}/matrix-knowledge`, state: "READY" } });
+}
+/** A call that starts a read in the background, which is waited for so the next case starts clean. */
+async function readsSettled<T>(call: Promise<T>) {
+  const result = await call;
+  await knowledgeReadsSettled();
+  return result;
+}
 
 const procedures: { [N in RoleChecked]: ProcedureCase } = {
   // A claim for an unclaimed license (from AppSumo's sign-in), to the account that makes it.
@@ -1327,6 +1344,13 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   // An invite an import made, not sent yet.
   "invitations.send": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.invitations.send({ project: slug, id: f.unsentInvitationId }) },
   "invitations.sendAll": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.invitations.sendAll({ project: slug }) },
+  // Settings → AI answers' sources (KS1): each read in the background against the local site (which has no such page) or
+  // without media storage, failing; waited for.
+  "knowledge.addFile": { allowed: "ADMIN", scope: "write", takesIds: true, seed: seedKnowledge, call: (caller, slug, f) => readsSettled(caller.knowledge.addFile({ project: slug, mediaId: f.knowledgeFileId })) },
+  "knowledge.addWebsite": { allowed: "ADMIN", scope: "write", seed: seedKnowledge, call: (caller, slug) => readsSettled(caller.knowledge.addWebsite({ project: slug, url: `${site.origin}/matrix-added` })) },
+  "knowledge.list": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.knowledge.list({ project: slug }) },
+  "knowledge.readAgain": { allowed: "ADMIN", scope: "write", takesIds: true, seed: seedKnowledge, call: (caller, slug, f) => readsSettled(caller.knowledge.readAgain({ project: slug, id: knowledgeSourceId(f) })) },
+  "knowledge.remove": { allowed: "ADMIN", scope: "write", takesIds: true, seed: seedKnowledge, call: (caller, slug, f) => caller.knowledge.remove({ project: slug, id: knowledgeSourceId(f) }) },
   "languages.add": {
     allowed: "ADMIN",
     scope: "write",

@@ -416,6 +416,20 @@ export const jobs = {
     input: z.object({}),
     cron: "19 * * * *",
   },
+  /** Reads a knowledge source (docs/plan.md, Websites and files as AI knowledge); started holding its source (startKnowledgeRead). */
+  readKnowledgeSource: {
+    name: "read-knowledge-source",
+    /** `claimedAt`: when its source was taken, so it writes and lets go only under its own hold. */
+    input: z.object({ sourceId: z.string(), claimedAt: z.string() }),
+    retries: 0,
+    concurrencyKey: "input.sourceId",
+  },
+  /** Starts the weekly read of each website a project's AI answers from that's due. */
+  knowledgeReadsDue: {
+    name: "knowledge-reads-due",
+    input: z.object({}),
+    cron: "29 * * * *",
+  },
   /** Reads each API reference from a URL again 6 hours after its last try (docs/plan.md, API reference in Docs, A10). */
   syncApiReferences: {
     name: "sync-api-references",

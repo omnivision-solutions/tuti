@@ -105,6 +105,16 @@ test("a project's link check may take ten minutes, a few at once on the server, 
   });
 });
 
+test("a knowledge source's read may take half an hour, one at a time per source and a few on the server, and waits its turn no longer than its hold lasts", () => {
+  expect(taskOptions("readKnowledgeSource")).toMatchObject({
+    name: "read-knowledge-source",
+    retries: 0,
+    executionTimeout: "30m",
+    scheduleTimeout: "1h",
+    concurrency: [{ expression: "input.sourceId", maxRuns: 1 }, { expression: "'read-knowledge-source'", maxRuns: 3 }],
+  });
+});
+
 test("an import's run is told to stop going from page to page once the worker is asked to stop, or Hatchet has given up on the run", async () => {
   const signals = new EventEmitter();
   const stopping = stopSignal(signals as never);
