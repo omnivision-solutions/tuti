@@ -148,8 +148,12 @@ test("approving a post publishes it as a new one once, approved twice at once", 
   vi.stubEnv("OPENAI_BASE_URL", model.env.OPENAI_BASE_URL!);
   await moderate("EVERYONE_OUTSIDE_TEAM");
   const { number } = await post(carol);
+  const before = new Date();
   await Promise.all([call(approvePost, team(), { number }), call(approvePost, as(teammate), { number })]);
   expect(await heldAt(number)).toBeNull();
+  // Dated now, as if posted now.
+  const { createdAt } = await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } }, select: { createdAt: true } });
+  expect(createdAt.getTime()).toBeGreaterThanOrEqual(before.getTime());
   expect(told("post.created", "Dark mode")).toBe(1);
   expect(await prisma.postEmbedding.count({ where: { post: { number, projectId: project.id } } })).toBe(1);
   // Already published: rejecting it now is refused, and it stays.
@@ -168,6 +172,7 @@ test("approving a comment publishes it once, approved twice at once: counted, se
   // Due to Carol with any others a few minutes on, as a new comment is.
   const { authorEmailDueAt } = await prisma.comment.findUniqueOrThrow({ where: { id: remark.id }, select: { authorEmailDueAt: true } });
   expect(authorEmailDueAt!.getTime()).toBeGreaterThanOrEqual(before + COMMENT_BATCH_MINUTES * 60_000);
+  expect((await prisma.comment.findUniqueOrThrow({ where: { id: remark.id }, select: { createdAt: true } })).createdAt.getTime()).toBeGreaterThanOrEqual(before);
   expect(await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } }, select: { commentCount: true } })).toEqual({ commentCount: 1 });
   // Due with the others by then, as a new comment's is: the cron sends it once the batch's wait is over.
   await prisma.comment.update({ where: { id: remark.id }, data: { authorEmailDueAt: new Date(Date.now() - 1000) } });
@@ -218,4 +223,21 @@ test("nothing is merged into a held post, so rejecting it never takes another po
   await expect(call(mergePost, team(), { number: published.number, into: held.number })).rejects.toMatchObject({ status: 409, code: "merge_into_held" });
   await call(approvePost, team(), { number: held.number });
   await expect(call(mergePost, team(), { number: published.number, into: held.number })).resolves.toMatchObject({ into: held.number });
+});
+
+test("a comment approved on a post still held, or a merged held post approved, tells nobody", async () => {
+  await moderate("EVERYONE_OUTSIDE_TEAM", true);
+  const held = await post(carol, "Calendar sync");
+  const original = await post(owner, "Calendar export");
+  // A held comment of Dave's on Carol's held post (from before it was held: nobody else sees it now), approved while the post waits.
+  const dave = await signUp("Dave");
+  const { id: postId } = await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: held.number } } });
+  const remark = await prisma.comment.create({ data: { projectId: project.id, postId, authorId: dave.id, body: "Me too", heldAt: new Date() } });
+  await call(approveComment, team(), { number: held.number, id: remark.id });
+  expect(told("comment.created", "Me too")).toBe(0);
+  expect(await prisma.comment.findUniqueOrThrow({ where: { id: remark.id }, select: { heldAt: true, authorEmailDueAt: true } })).toEqual({ heldAt: null, authorEmailDueAt: null });
+  // Merged while held, then approved: its original's now, so no new post to tell of.
+  await call(mergePost, team(), { number: held.number, into: original.number });
+  await call(approvePost, team(), { number: held.number });
+  expect(told("post.created", "Calendar sync")).toBe(0);
 });

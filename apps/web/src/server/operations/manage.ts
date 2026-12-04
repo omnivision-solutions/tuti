@@ -336,7 +336,8 @@ export const approvePost = defineOperation({
     const { count } = await prisma.post.updateMany({ where: { id, heldAt: { not: null } }, data: { heldAt: null, createdAt: new Date() } });
     const [post, portal] = await Promise.all([findPost(projectId, number), projectPortal(projectId)]);
     const published = summary(post, portal);
-    if (count > 0) {
+    // A merged one is its original's now: nothing new to tell.
+    if (count > 0 && !post.duplicateOf) {
       await postPublished(projectId, id, published);
     }
     return published;
