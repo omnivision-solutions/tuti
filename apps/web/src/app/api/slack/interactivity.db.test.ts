@@ -205,6 +205,39 @@ describe("Send to Tuti", () => {
     expect(viewsOpened()).toHaveLength(1);
   });
 
+  test("a form open while a Slack admin moves the workspace to another project posts in neither", async () => {
+    await send(shortcut());
+    const { private_metadata: metadata } = lastForm();
+    const other = await createProject(await signUp("Oscar Other"));
+    await prisma.slackInstallation.update({ where: { projectId: project.id }, data: { teamId: null, botToken: null, disconnectedAt: new Date() } });
+    await install(other.id, { team: { id: team, name: "Acme" }, user: { id: "U-INSTALLER" } });
+    const answer = (await (await send(submission(metadata, { title: "Dark mode", board: "feature-requests" }))).json()) as { view: { blocks: { text: { text: string } }[] } };
+    expect(answer.view.blocks[0]!.text.text).toBe("Slack was moved to another project since this form opened. Nothing was posted.");
+    expect(await prisma.post.count({ where: { projectId: { in: [project.id, other.id] } } })).toBe(0);
+  });
+
+  test("Slack failing to answer who someone is decides nothing: try again, and nothing is made", async () => {
+    await send(shortcut());
+    const { private_metadata: metadata } = lastForm();
+    for (const fail of [() => slack.refusing.set("users.info", "internal_error"), () => slack.failing.add("users.info")]) {
+      fail();
+      const answer = (await (await send(submission(metadata, { title: "Dark mode", board: "feature-requests" }))).json()) as { view: { blocks: { text: { text: string } }[] } };
+      expect(answer.view.blocks[0]!.text.text).toBe("Slack didn't answer. Try again.");
+      // Nor does the form open on it.
+      await send(shortcut());
+      expect(slack.responses.at(-1)).toMatchObject({ text: "Slack didn't answer. Try again." });
+      slack.refusing.clear();
+      slack.failing.clear();
+    }
+    // The message's author, whom Slack doesn't answer about (only user_not_found is nobody).
+    slack.users.set("U-CUSTOMER", { refused: "internal_error" });
+    const answer = (await (await send(submission(metadata, { title: "Dark mode", board: "feature-requests" }))).json()) as { view: { blocks: { text: { text: string } }[] } };
+    expect(answer.view.blocks[0]!.text.text).toBe("Slack didn't answer. Try again.");
+    expect(viewsOpened()).toHaveLength(1);
+    expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
+    expect(await prisma.ssoIdentity.count({ where: { projectId: project.id } })).toBe(0);
+  });
+
   test("a response URL that isn't Slack's gets nothing", async () => {
     // The fake itself under another name: another origin, so nothing is posted to it.
     const elsewhere = slack.responseUrl.replace("127.0.0.1", "localhost");

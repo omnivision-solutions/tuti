@@ -44,7 +44,12 @@ type Payload = {
   view?: { callback_id: string; private_metadata: string; state: { values: Values } };
 };
 /** What the form carries from the message to its submission (Slack keeps it, so nobody can change it on the way). */
-type Origin = { channel: string; ts: string; thread: string; author: string | null };
+type Origin = { project: string; channel: string; ts: string; thread: string; author: string | null };
+const UNANSWERED = "Slack didn't answer. Try again.";
+const MOVED = "Slack was moved to another project since this form opened. Nothing was posted.";
+
+/** Slack failing to answer users.info (an outage, internal_error, a timeout…): nothing is decided on it. */
+class SlackUnanswered extends Error {}
 
 export async function POST(request: Request) {
   const slack = slackConfig();
@@ -96,9 +101,18 @@ async function installationOf(payload: Payload) {
   return row ? { projectId: row.projectId, teamId: row.teamId!, botToken: row.botToken! } : null;
 }
 
+/** Someone, as Slack says: null only when Slack says there's nobody (user_not_found); any other failure throws SlackUnanswered. */
 const userInfo = async (slack: SlackConfig, install: Install, user: string) => {
-  const { ok, user: found } = await slackApi<{ user?: SlackUser }>(slack, "users.info", { user }, install.token);
-  return ok ? (found ?? null) : null;
+  const answer = await slackApi<{ user?: SlackUser }>(slack, "users.info", { user }, install.token).catch((error: unknown) => {
+    throw new SlackUnanswered(String(error));
+  });
+  if (answer.ok && answer.user) {
+    return answer.user;
+  }
+  if (answer.error === "user_not_found") {
+    return null;
+  }
+  throw new SlackUnanswered(answer.error ?? "no user");
 };
 
 /** The project's team member whose address it is: verified, or the one the project's invite was sent to (as imports match admins). */
@@ -226,12 +240,17 @@ async function openForm(slack: SlackConfig, install: Install, payload: Payload) 
   }
   // One Slack call and two reads, side by side: views.open must come within the trigger's 3 s.
   const [member, made, boards] = await Promise.all([
-    teammate(slack, install, payload.user.id),
+    teammate(slack, install, payload.user.id).catch((error: unknown) => {
+      if (error instanceof SlackUnanswered) {
+        return UNANSWERED;
+      }
+      throw error;
+    }),
     postFrom(install.projectId, channel.id, message.ts),
     prisma.board.findMany({ where: { projectId: install.projectId }, orderBy: { createdAt: "asc" }, select: { slug: true, name: true }, take: 100 }),
   ]);
-  if (!member) {
-    await replyPrivately(slack, payload, REFUSED);
+  if (!member || member === UNANSWERED) {
+    await replyPrivately(slack, payload, member === UNANSWERED ? UNANSWERED : REFUSED);
     return new Response(null, { status: 200 });
   }
   if (made) {
@@ -241,7 +260,7 @@ async function openForm(slack: SlackConfig, install: Install, payload: Payload) 
   const options = boards.map((board) => ({ text: plain(board.name.slice(0, 75)), value: board.slug }));
   const text = readable(message.text ?? "");
   const title = text.split("\n").find((line) => line.trim())?.trim().slice(0, MAX_POST_TITLE);
-  const origin: Origin = { channel: channel.id, ts: message.ts, thread: message.thread_ts ?? message.ts, author: message.user ?? null };
+  const origin: Origin = { project: install.projectId, channel: channel.id, ts: message.ts, thread: message.thread_ts ?? message.ts, author: message.user ?? null };
   const view = {
     type: "modal",
     callback_id: CALLBACK,
@@ -281,6 +300,23 @@ async function submit(slack: SlackConfig, install: Install, payload: Payload) {
   if (title.length < 3) {
     return fieldErrors({ title: "Title is too short" });
   }
+  // The workspace moved to another project (a Slack admin's install) while the form was open: not that project's post.
+  if (origin.project !== install.projectId) {
+    return said(MOVED);
+  }
+  try {
+    return await post(slack, install, payload, origin, { title, board, details });
+  } catch (error) {
+    if (error instanceof SlackUnanswered) {
+      log.warn("Slack didn't answer users.info for Send to Tuti", { error: error.message });
+      return said(UNANSWERED);
+    }
+    throw error;
+  }
+}
+
+/** submit's work once the form is this project's: the teammate, the board and the author checked, then the post. */
+async function post(slack: SlackConfig, install: Install, payload: Payload, origin: Origin, { title, board, details }: { title: string; board: string; details: string }) {
   const userId = await teammate(slack, install, payload.user.id);
   if (!userId) {
     return fieldErrors({ title: REFUSED });
@@ -299,7 +335,7 @@ async function submit(slack: SlackConfig, install: Install, payload: Payload) {
   } catch (error) {
     // Made already (Slack sent it again, or it was submitted twice): nothing more is made, and the form links to it.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return posted(`Already on Tuti: ${(await postFrom(projectId, origin.channel, origin.ts)) ?? ""}`);
+      return said(`Already on Tuti: ${(await postFrom(projectId, origin.channel, origin.ts)) ?? ""}`);
     }
     if (error instanceof OperationError) {
       return fieldErrors(error.status === 404 ? { board: error.message } : { details: error.message });
@@ -308,9 +344,9 @@ async function submit(slack: SlackConfig, install: Install, payload: Payload) {
   }
   // No Slack call once the post exists: the answer is this response. Slack doesn't resend a submission; one sent again
   // after a slow answer meets the once-per-message guard above and links to the post.
-  return posted(`Posted: <${url}|${escape(title)}>`);
+  return said(`Posted: <${url}|${escape(title)}>`);
 }
 
-/** The form, once its post is made: where it is. */
-const posted = (text: string) =>
+/** The form, done with: where its post is, or why there's none. */
+const said = (text: string) =>
   Response.json({ response_action: "update", view: { type: "modal", title: plain("Send to Tuti"), close: plain("Done"), blocks: [{ type: "section", text: { type: "mrkdwn", text } }] } });
