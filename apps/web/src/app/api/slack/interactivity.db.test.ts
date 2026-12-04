@@ -216,26 +216,39 @@ describe("Send to Tuti", () => {
     expect(await prisma.post.count({ where: { projectId: { in: [project.id, other.id] } } })).toBe(0);
   });
 
-  test("Slack failing to answer who someone is decides nothing: try again, and nothing is made", async () => {
+  test("Slack failing for now to answer who someone is decides nothing: the same form asks to try again, and nothing is made", async () => {
     await send(shortcut());
     const { private_metadata: metadata } = lastForm();
-    for (const fail of [() => slack.refusing.set("users.info", "internal_error"), () => slack.failing.add("users.info")]) {
+    const submitted = async () => (await (await send(submission(metadata, { title: "Dark mode", board: "feature-requests" }))).json()) as object;
+    // A field error, not a new view: the form keeps what was typed, to send again.
+    const TRY_AGAIN = { response_action: "errors", errors: { title: "Slack didn't answer. Try again." } };
+    for (const fail of [() => slack.refusing.set("users.info", "internal_error"), () => slack.refusing.set("users.info", "ratelimited"), () => slack.failing.add("users.info")]) {
       fail();
-      const answer = (await (await send(submission(metadata, { title: "Dark mode", board: "feature-requests" }))).json()) as { view: { blocks: { text: { text: string } }[] } };
-      expect(answer.view.blocks[0]!.text.text).toBe("Slack didn't answer. Try again.");
+      expect(await submitted()).toEqual(TRY_AGAIN);
       // Nor does the form open on it.
       await send(shortcut());
       expect(slack.responses.at(-1)).toMatchObject({ text: "Slack didn't answer. Try again." });
       slack.refusing.clear();
       slack.failing.clear();
     }
-    // The message's author, whom Slack doesn't answer about (only user_not_found is nobody).
+    // The message's author, whom Slack doesn't answer about for now.
     slack.users.set("U-CUSTOMER", { refused: "internal_error" });
-    const answer = (await (await send(submission(metadata, { title: "Dark mode", board: "feature-requests" }))).json()) as { view: { blocks: { text: { text: string } }[] } };
-    expect(answer.view.blocks[0]!.text.text).toBe("Slack didn't answer. Try again.");
+    expect(await submitted()).toEqual(TRY_AGAIN);
     expect(viewsOpened()).toHaveLength(1);
     expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
     expect(await prisma.ssoIdentity.count({ where: { projectId: project.id } })).toBe(0);
+  });
+
+  test("an author Slack won't show (user_not_visible) is their own Slack person; a sender Slack won't show is refused", async () => {
+    slack.users.set("U-CUSTOMER", { refused: "user_not_visible" });
+    await send(shortcut());
+    const { private_metadata: metadata } = lastForm();
+    await send(submission(metadata, { title: "Dark mode", board: "feature-requests" }));
+    const post = await prisma.post.findFirstOrThrow({ where: { projectId: project.id }, select: { authorId: true } });
+    expect(await prisma.ssoIdentity.findFirst({ where: { userId: post.authorId } })).toMatchObject({ externalId: "slack:U-CUSTOMER" });
+    slack.users.set("U-OLIVE", { refused: "account_inactive" });
+    await send(shortcut("U-OLIVE", { team }, { ...MESSAGE, ts: "1733300000.000900" }));
+    expect(slack.responses.at(-1)).toMatchObject({ text: "Only the team on Tuti can send messages to it." });
   });
 
   test("a response URL that isn't Slack's gets nothing", async () => {

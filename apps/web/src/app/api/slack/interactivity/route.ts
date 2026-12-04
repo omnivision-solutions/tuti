@@ -48,7 +48,7 @@ type Origin = { project: string; channel: string; ts: string; thread: string; au
 const UNANSWERED = "Slack didn't answer. Try again.";
 const MOVED = "Slack was moved to another project since this form opened. Nothing was posted.";
 
-/** Slack failing to answer users.info (an outage, internal_error, a timeout…): nothing is decided on it. */
+/** Slack failing to answer users.info for now (an outage, internal_error, a timeout…): nothing is decided on it. */
 class SlackUnanswered extends Error {}
 
 export async function POST(request: Request) {
@@ -101,7 +101,13 @@ async function installationOf(payload: Payload) {
   return row ? { projectId: row.projectId, teamId: row.teamId!, botToken: row.botToken! } : null;
 }
 
-/** Someone, as Slack says: null only when Slack says there's nobody (user_not_found); any other failure throws SlackUnanswered. */
+/** Slack's errors that pass: asked again, it may answer. */
+const TRANSIENT = new Set(["internal_error", "fatal_error", "service_unavailable", "request_timeout", "ratelimited"]);
+
+/**
+ * Someone, as Slack says: null when Slack won't say (user_not_found, user_not_visible, account_inactive…, and asking again
+ * won't change it). A failure that passes (an HTTP error, a timeout, TRANSIENT) throws SlackUnanswered.
+ */
 const userInfo = async (slack: SlackConfig, install: Install, user: string) => {
   const answer = await slackApi<{ user?: SlackUser }>(slack, "users.info", { user }, install.token).catch((error: unknown) => {
     throw new SlackUnanswered(String(error));
@@ -109,10 +115,10 @@ const userInfo = async (slack: SlackConfig, install: Install, user: string) => {
   if (answer.ok && answer.user) {
     return answer.user;
   }
-  if (answer.error === "user_not_found") {
-    return null;
+  if (TRANSIENT.has(answer.error ?? "")) {
+    throw new SlackUnanswered(answer.error);
   }
-  throw new SlackUnanswered(answer.error ?? "no user");
+  return null;
 };
 
 /** The project's team member whose address it is: verified, or the one the project's invite was sent to (as imports match admins). */
@@ -125,9 +131,11 @@ async function memberByEmail(projectId: string, email: string) {
   return member?.userId ?? null;
 }
 
-/** The team member the Slack user running the action is (by the email Slack gives), or null: a guest, someone from a shared channel's other organisation, or nobody on the team. */
-async function teammate(slack: SlackConfig, install: Install, slackUserId: string) {
-  const user = await userInfo(slack, install, slackUserId);
+/**
+ * The team member the Slack user running the action is (by the email Slack gives, `user` as users.info has them), or
+ * null: someone Slack won't say about, a guest, someone from a shared channel's other organisation, or nobody on the team.
+ */
+async function teammate(install: Install, user: SlackUser | null) {
   const email = user?.profile?.email?.trim().toLowerCase();
   if (!user || !email || user.deleted || user.is_bot || user.is_restricted || user.is_ultra_restricted || outsider(install, user)) {
     return null;
@@ -140,12 +148,11 @@ async function teammate(slack: SlackConfig, install: Install, slackUserId: strin
  * project's for their Slack account (as imports make), with their name and email. A message without one, or a bot's, is
  * the teammate's. A guest's, a deactivated account's or an outsider's address matches nobody: their own Slack person.
  */
-async function authorOf(slack: SlackConfig, install: Install, slackUserId: string | null, teammateId: string) {
+async function authorOf(install: Install, slackUserId: string | null, user: SlackUser | null, teammateId: string) {
   if (!slackUserId) {
     return teammateId;
   }
   // One Slack won't say anything about is still someone: a person of the project's for their Slack account.
-  const user = await userInfo(slack, install, slackUserId);
   if (!user) {
     return upsertProjectUser(install.projectId, `slack:${slackUserId}`, {});
   }
@@ -240,7 +247,7 @@ async function openForm(slack: SlackConfig, install: Install, payload: Payload) 
   }
   // One Slack call and two reads, side by side: views.open must come within the trigger's 3 s.
   const [member, made, boards] = await Promise.all([
-    teammate(slack, install, payload.user.id).catch((error: unknown) => {
+    userInfo(slack, install, payload.user.id).then((user) => teammate(install, user)).catch((error: unknown) => {
       if (error instanceof SlackUnanswered) {
         return UNANSWERED;
       }
@@ -307,9 +314,10 @@ async function submit(slack: SlackConfig, install: Install, payload: Payload) {
   try {
     return await post(slack, install, payload, origin, { title, board, details });
   } catch (error) {
+    // The same form stays, with what was typed in it, to send again.
     if (error instanceof SlackUnanswered) {
       log.warn("Slack didn't answer users.info for Send to Tuti", { error: error.message });
-      return said(UNANSWERED);
+      return fieldErrors({ title: UNANSWERED });
     }
     throw error;
   }
@@ -317,7 +325,9 @@ async function submit(slack: SlackConfig, install: Install, payload: Payload) {
 
 /** submit's work once the form is this project's: the teammate, the board and the author checked, then the post. */
 async function post(slack: SlackConfig, install: Install, payload: Payload, origin: Origin, { title, board, details }: { title: string; board: string; details: string }) {
-  const userId = await teammate(slack, install, payload.user.id);
+  // Who's sending it and who wrote it, asked side by side: the answer must come within Slack's 3 s.
+  const [runner, author] = await Promise.all([userInfo(slack, install, payload.user.id), origin.author ? userInfo(slack, install, origin.author) : null]);
+  const userId = await teammate(install, runner);
   if (!userId) {
     return fieldErrors({ title: REFUSED });
   }
@@ -326,7 +336,7 @@ async function post(slack: SlackConfig, install: Install, payload: Payload, orig
   if (!(await prisma.board.findFirst({ where: { projectId, slug: board }, select: { id: true } }))) {
     return fieldErrors({ board: "Board not found" });
   }
-  const writesAs = await authorOf(slack, install, origin.author, userId);
+  const writesAs = await authorOf(install, origin.author, author, userId);
   let url: string;
   try {
     ({ url } = await createPostAlong({ actor: { kind: "user", userId }, projectId, writesAs }, { board, title, body: details }, async (tx, postId) => {
