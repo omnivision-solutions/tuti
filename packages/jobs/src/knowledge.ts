@@ -258,7 +258,7 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
 async function readWebsite(source: Source, held: Date, address: string, crawlId: string | null, log: JobLogger): Promise<Page[] | null> {
   const key = process.env.FIRECRAWL_API_KEY?.trim();
   const sourceId = source.id;
-  // With credits on, as many pages as the project's balance pays for; none: Tuti's crawler (free) reads it.
+  // With credits on, only when the project's balance pays for every page; else Tuti's crawler (free) reads it.
   const limit = crawlId ? knowledgeRead.maxPages : await firecrawlLimit(source.projectId);
   if (key && limit > 0 && (await checkWebhookUrl(address).then(() => true, () => false))) {
     try {
@@ -277,7 +277,10 @@ async function readWebsite(source: Source, held: Date, address: string, crawlId:
   return crawlWebsite(address);
 }
 
-/** Pages a read through Firecrawl may ask for: knowledgeRead.maxPages, or fewer with credits on, what the project's balance pays for. */
+/**
+ * Pages a read through Firecrawl asks for: knowledgeRead.maxPages; with credits on, 0 (Tuti's crawler reads it, free)
+ * unless the project's balance pays for them all, so a low balance never shrinks a site's read to a few pages.
+ */
 async function firecrawlLimit(projectId: string): Promise<number> {
   const perPage = creditsPerWebsitePage();
   if (!creditsEnabled() || perPage <= 0) {
@@ -286,7 +289,7 @@ async function firecrawlLimit(projectId: string): Promise<number> {
   // ponytail: the balance as the read starts, nothing set aside: a project's reads running at once (3 at most on the
   // server) may each spend it, ending it up to their pages below 0 (as AI already running does); reserve if that matters.
   const { balance } = await creditBalance(projectId);
-  return Math.max(0, Math.min(knowledgeRead.maxPages, Math.floor(balance / perPage)));
+  return balance >= knowledgeRead.maxPages * perPage ? knowledgeRead.maxPages : 0;
 }
 
 /**

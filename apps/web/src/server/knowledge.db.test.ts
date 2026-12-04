@@ -237,19 +237,33 @@ test("with credits on, each page Firecrawl returns is charged credits.perWebsite
   expect((await creditBalance(project.id)).balance).toBe(96);
 });
 
-test("Firecrawl is asked for no more pages than the balance pays for, and a project out of credits is read with Tuti's crawler", async () => {
+test("Firecrawl is used only while the balance pays for a whole read; under it, Tuti's crawler reads the site", async () => {
   withFirecrawl();
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
-  await grantCredits(project.id, "MANUAL", 10, {});
+  await grantCredits(project.id, "MANUAL", 125, {});
   const id = await addWebsite();
-  expect(firecrawl.starts.map((start) => start.limit)).toEqual([4]);
-  expect((await creditBalance(project.id)).balance).toBe(5);
+  expect(firecrawl.starts.map((start) => start.limit)).toEqual([50]);
+  // Its two pages charged: 120 left, under the 125 a whole read may cost.
+  expect((await creditBalance(project.id)).balance).toBe(120);
 
-  await prisma.creditGrant.updateMany({ where: { projectId: project.id }, data: { remaining: 0 } });
   firecrawl.requests = [];
   await readAgain(id);
   expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
   expect(firecrawl.requests).toEqual([]);
+  expect((await creditBalance(project.id)).balance).toBe(120);
+});
+
+test("a read that died mid-crawl leaves its crawl: the next read starts its own", async () => {
+  withFirecrawl();
+  const id = await addWebsite();
+  await prisma.knowledgeSource.update({ where: { id }, data: { state: "READING", readingSince: new Date(Date.now() - 3 * 3_600_000), firecrawlId: "00000000-0000-4000-8000-000000000000" } });
+  await handlers.knowledgeReadsDue({}, log);
+  expect(await sourceOf(id)).toMatchObject({ state: "FAILED" });
+  await readAgain(id);
+
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 2 });
+  expect(firecrawl.starts).toHaveLength(2);
+  expect(firecrawl.requests).not.toContain("GET /v2/crawl/00000000-0000-4000-8000-000000000000");
 });
 
 test("a site with more pages than the limit stops at it: 50, here 20 (each page read is two HTML parses and an embedding)", async () => {
