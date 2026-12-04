@@ -268,10 +268,13 @@ describe("a knowledge source (a website's pages, a file)", () => {
   test("a page two sources both read (a site and a page of it) is cited once", async () => {
     const page = { page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.8 };
     await addSource("WEBSITE", [page]);
-    await addSource("WEBSITE", [{ ...page, similarity: 0.7 }]);
+    // Read at different times, so each source holds its own text for the page: both reach the model.
+    await addSource("WEBSITE", [{ ...page, text: "Invite colleagues from the Team page.", similarity: 0.7 }]);
     model.reply(reply("Invite colleagues from Team.", ["s1", "s2"]));
 
     expect((await ask()).sources).toEqual([{ slug: page.page, title: "Team", url: page.page, kind: "website" }]);
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: unknown[] };
+    expect(sent.sections).toHaveLength(2);
   });
 
   test("two files of the same name, both drawn on, are both cited", async () => {
