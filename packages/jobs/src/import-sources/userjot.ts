@@ -187,7 +187,6 @@ export const userjotSource: ImportSourceDefinition = {
       }
       throw error;
     };
-    let changelogs: UserjotChangelog[] | null = null;
     const moreOf = (body: Members, cursor: string | null) => (body.members.length > 0 && body.next_cursor && body.next_cursor !== cursor ? body.next_cursor : null);
     return {
       checkCredential: () => get("workspace"),
@@ -209,15 +208,18 @@ export const userjotSource: ImportSourceDefinition = {
           return { items: body.members.map(userjotContact), next: body.members.length > 0 && body.next_cursor !== cursor ? body.next_cursor : null };
         },
         changelog: async (cursor, limit) => {
-          // ponytail: its list promises no order, so every entry is read once per connection and sorted oldest first
-          // (by publish_at); read them by date if a changelog grows to thousands.
-          changelogs ??= (await all<"changelogs", UserjotChangelog>("changelogs", "changelogs")).sort(
-            (a, b) => Date.parse(a.publish_at) - Date.parse(b.publish_at) || a.id.localeCompare(b.id),
-          );
-          const from = Number(cursor ?? 0);
+          // ponytail: its list promises no order, so every entry is read on each page and sorted oldest first (by
+          // publish_at); read them by date if a changelog grows to thousands.
+          const order = (a: [string, string], b: [string, string]) => Date.parse(a[0]) - Date.parse(b[0]) || a[1].localeCompare(b[1]);
+          const keyOf = (entry: UserjotChangelog): [string, string] => [entry.publish_at, entry.id];
+          const entries = (await all<"changelogs", UserjotChangelog>("changelogs", "changelogs")).sort((a, b) => order(keyOf(a), keyOf(b)));
+          // The cursor is the last entry read (its date and id): those after it, so one deleted or moved before it since skips none.
+          const after = cursor ? (JSON.parse(cursor) as [string, string]) : null;
+          const from = after ? entries.findIndex((entry) => order(keyOf(entry), after) > 0) : 0;
+          const page = from < 0 ? [] : entries.slice(from, from + limit);
           const items: FeaturebaseChangelog[] = [];
           // One at a time, not all at once against its rate limit; one deleted since links nothing.
-          for (const entry of changelogs.slice(from, from + limit)) {
+          for (const entry of page) {
             const linked = await get<{ requests: { id: string }[] }>(`changelogs/${encodeURIComponent(entry.id)}/requests`).catch((error: unknown) => {
               if (error instanceof UserjotError && error.status === 404) {
                 return { requests: [] };
@@ -226,7 +228,7 @@ export const userjotSource: ImportSourceDefinition = {
             });
             items.push(entryOf(entry, linked.requests.map((request) => request.id)));
           }
-          return { items, next: from + limit < changelogs.length ? String(from + limit) : null };
+          return { items, next: from >= 0 && from + limit < entries.length ? JSON.stringify(keyOf(page.at(-1)!)) : null };
         },
         // A page is a companies' page, each with its first page of members; then, a page each, the further members of
         // those with more. The cursor, as JSON: the companies' page after it (false: none) and those with more members,

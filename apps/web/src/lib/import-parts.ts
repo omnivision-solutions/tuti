@@ -223,8 +223,7 @@ export const IMPORT_SOURCES = {
     // Its companies are records of their own, with their members; its entries have authors.
     partDescriptions: {
       contacts: "Your users, with their traits, and their companies, as Users and Companies.",
-      changelog:
-        "Your entries, published at their dates (drafts and scheduled ones as drafts), with their covers, images and videos, by their first author; tags like New, Improved and Fixed become Tuti's, and each is linked to the posts it shipped (a published one only to those already completed) when Feedback comes in with it or before. Nothing is emailed.",
+      changelog: "Your entries, published at their dates (drafts and scheduled ones as drafts), with their covers, images and videos, by their first author; tags like New, Improved and Fixed become Tuti's. Nothing is emailed.",
     },
     partBrings: { contacts: "Your users and their companies", changelog: "Your entries, with their covers and images" },
     credential: {

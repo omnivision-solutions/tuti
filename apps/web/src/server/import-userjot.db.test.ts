@@ -1,7 +1,7 @@
 import { prisma } from "@tuti/db";
-import { importsSettled } from "@tuti/jobs";
+import { CHANGELOG_PAGE, importsSettled } from "@tuti/jobs";
 import { FAKE_USERJOT_KEY, type S3Fake, startS3Fake, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { setCompanyMembers, upsertCompany } from "@/server/operations/companies";
 import { getImport, startImport } from "@/server/operations/imports";
@@ -21,6 +21,11 @@ beforeAll(async () => {
   [fake, s3] = await Promise.all([startUserjotFake(), startS3Fake()]);
 });
 afterAll(() => Promise.all([fake.close(), s3.close()]));
+const limits = { ...CHANGELOG_PAGE };
+afterEach(() => {
+  Object.assign(CHANGELOG_PAGE, limits);
+  fake.onRequest = undefined;
+});
 beforeEach(async () => {
   for (const [name, value] of Object.entries({ ...fake.env, ...s3.env, WEBHOOK_ALLOW_PRIVATE_URLS: "true" })) {
     vi.stubEnv(name, value);
@@ -225,4 +230,17 @@ test("changelog: entries oldest first, published at their dates, scheduled ones 
   const again = await importParts(["changelog"]);
   expect(again.counts).toEqual({ changelogEntries: { imported: 0, leftOut: { "already brought across earlier": 3 } } });
   expect(await entriesOf()).toEqual(entries);
+});
+
+test("changelog: an entry deleted in UserJot after its page was brought skips none of the later ones", async () => {
+  CHANGELOG_PAGE.entries = 1;
+  // The oldest, gone from UserJot as soon as its page has read it.
+  fake.onRequest = (request) => {
+    if (request.startsWith("GET /v1/changelogs/cl_draft/requests")) {
+      fake.fixtures.changelogs = fake.fixtures.changelogs.filter((entry) => entry.id !== "cl_draft");
+    }
+  };
+  const done = await importParts(["changelog"]);
+  expect(done.counts.changelogEntries).toEqual({ imported: 3, leftOut: {} });
+  expect((await entriesOf()).map((entry) => entry.title)).toEqual(["Login fix", "Dark mode is here", "Faster sync"]);
 });
