@@ -111,6 +111,47 @@ export function PostVoters({
   );
 }
 
+/**
+ * The companies a post's voters are at (voterCompanies): the first few, each linking to its page, with how many of the
+ * voters are there and their Who's asking total; past them, "N more" of `count`. None when no voter is at a company.
+ */
+export function PostCompanies({
+  projectSlug,
+  companies: { count, top },
+  property,
+  formats,
+}: {
+  projectSlug: string;
+  companies: { count: number; top: { name: string; voters: number; total: number | null }[] };
+  property: string | null;
+  formats: PropertyFormats;
+}) {
+  if (top.length === 0) {
+    return null;
+  }
+  return (
+    <Property label={`Companies · ${count}`}>
+      <ul aria-label="Companies" className="flex flex-col gap-2">
+        {top.map((company) => (
+          <li key={company.name} className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate">
+              <Link href={`/app/${projectSlug}/users/companies/${encodeURIComponent(company.name)}`} className="underline-offset-4 hover:underline" title={company.name}>
+                {company.name}
+              </Link>
+              <span className="text-muted-foreground">
+                {" "}
+                · {company.voters} {company.voters === 1 ? "voter" : "voters"}
+              </span>
+            </span>
+            {company.total !== null && property && <span className="max-w-1/2 text-right break-words text-muted-foreground tabular-nums">{asking(company.total, property, formats)}</span>}
+          </li>
+        ))}
+      </ul>
+      {count > top.length && <span className="pt-1 text-xs text-muted-foreground">{count - top.length} more</span>}
+    </Property>
+  );
+}
+
 /** What shipped a post (howShipped): the Autopilot change that completed it, and the changelog entries listing it. */
 export function PostShipped({
   projectSlug,

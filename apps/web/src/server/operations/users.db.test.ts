@@ -389,10 +389,12 @@ test.each(paths)("companies, from $from: the users at each, their votes on other
   // A company's users, by the name companies.list gives.
   expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b"]);
   expect((await list({ company: "42" })).users).toEqual([]);
-  // The text as it is; the records as a text company is matched: trimmed, lowercase.
-  await sync([{ id: "f", name: "Fay", properties: { company: "Acme " } }]);
-  expect((await list({ company: "Acme " })).users.map((user) => user.id)).toEqual(moved ? ["a", "b", "f"] : ["f"]);
-  expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(moved ? ["a", "b", "f"] : ["a", "b"]);
+  // Either way, as a text company is matched: trimmed, lowercase; one company, named as most spell it (the oldest
+  // record's name, once moved).
+  await sync([{ id: "f", name: "Fay", properties: { company: " acme " } }]);
+  expect((await list({ company: "Acme " })).users.map((user) => user.id)).toEqual(["a", "b", "f"]);
+  expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b", "f"]);
+  expect((await call(listCompanies, team(), {})).companies.find((company) => company.name.trim().toLowerCase() === "acme")).toMatchObject({ name: "Acme", users: 3 });
 });
 
 test("from the records, a company lists its people whatever their text's case, and neither it nor its count has a deleted user", async () => {

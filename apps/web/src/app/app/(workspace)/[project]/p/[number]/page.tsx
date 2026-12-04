@@ -17,7 +17,7 @@ import { feedbackMenu } from "@/components/feedback-menu";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
 import { PostActions } from "@/components/post-actions";
 import { PostLinks } from "@/components/post-links";
-import { Property, PropertyRow, PostConversations, QUIET_TRIGGER, PostShipped, PostsLike, PostVoters } from "@/components/post-sidebar";
+import { Property, PropertyRow, PostCompanies, PostConversations, QUIET_TRIGGER, PostShipped, PostsLike, PostVoters } from "@/components/post-sidebar";
 import { PostSteps } from "@/components/post-steps";
 import { PostTags } from "@/components/post-tags";
 import { PostStatusSelect } from "@/components/post-status-select";
@@ -188,6 +188,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
             </div>
             <div className="flex flex-col gap-6 empty:hidden @max-[48rem]/post:hidden @min-[48rem]/post:border-t @min-[48rem]/post:pt-5">
             <PostVoters voters={voters} voteCount={post.voteCount} property={askingProperty} formats={formats} total={total} />
+            <PostCompanies projectSlug={slug} companies={page.companies} property={askingProperty} formats={formats} />
             <PostConversations
               projectSlug={slug}
               count={post.conversationCount}
@@ -269,6 +270,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
           {!post.duplicateOf && (
             <div className="flex flex-col gap-6 text-sm empty:hidden @min-[48rem]/post:hidden">
               <PostVoters voters={voters} voteCount={post.voteCount} property={askingProperty} formats={formats} total={total} />
+              <PostCompanies projectSlug={slug} companies={page.companies} property={askingProperty} formats={formats} />
               <PostConversations
                 projectSlug={slug}
                 count={post.conversationCount}
