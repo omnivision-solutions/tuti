@@ -83,6 +83,23 @@ export function ScreenshotAttach({ shot, onShot, onEditing, busy }: { shot: Shot
     }
   }, [source, shot]);
 
+  // Marked as editing before the capture or the file is read (the post waits meanwhile), and given up if it fails.
+  // Never while the post is going: what it sends is already settled.
+  const open = async (read: () => Promise<Source>, failed: () => void) => {
+    if (busy) {
+      return;
+    }
+    setError(null);
+    onEditing(true);
+    await read().then(
+      (opened) => edit(opened),
+      () => {
+        onEditing(false);
+        failed();
+      },
+    );
+  };
+
   const remove = () => {
     focusAfter.current = "button";
     onShot(null);
@@ -103,7 +120,7 @@ export function ScreenshotAttach({ shot, onShot, onEditing, busy }: { shot: Shot
         <div className="relative w-fit">
           {/* eslint-disable-next-line @next/next/no-img-element -- a local preview (an object URL), not a served image. */}
           <img src={shot.url} alt={t("screenshot")} className="max-h-32 rounded-md border" />
-          <Button type="button" size="icon-xs" variant="secondary" aria-label={t("removeFile", { name: t("screenshot") })} data-remove disabled={busy} className="absolute top-1 right-1" onClick={remove}>
+          <Button type="button" size="icon-xs" variant="secondary" aria-label={t("removeFile", { name: t("screenshot") })} data-remove disabled={busy} focusableWhenDisabled className="absolute top-1 right-1" onClick={remove}>
             <XIcon aria-hidden />
           </Button>
         </div>
@@ -111,21 +128,13 @@ export function ScreenshotAttach({ shot, onShot, onEditing, busy }: { shot: Shot
         // The ghost buttons' icons in line with the text above.
         <div className="-ml-2.5 flex flex-wrap items-center gap-2">
           {capture && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={async () => {
-                setError(null);
-                await captureTab().then((captured) => edit(captured), () => setCaptureFailed(true));
-              }}
-            >
+            <Button type="button" variant="ghost" size="sm" disabled={busy} focusableWhenDisabled onClick={() => open(captureTab, () => setCaptureFailed(true))}>
               <CameraIcon aria-hidden />
               {t("attachScreenshot")}
             </Button>
           )}
           {(!capture || captureFailed) && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => picker.current?.click()}>
+            <Button type="button" variant="ghost" size="sm" disabled={busy} focusableWhenDisabled onClick={() => !busy && picker.current?.click()}>
               <ImageIcon aria-hidden />
               {t("attachImage")}
             </Button>
@@ -142,14 +151,17 @@ export function ScreenshotAttach({ shot, onShot, onEditing, busy }: { shot: Shot
               if (!file) {
                 return;
               }
-              setError(null);
-              await createImageBitmap(file).then(
-                (image) => edit({ image, width: image.width, height: image.height }),
+              await open(
+                () => createImageBitmap(file).then((image) => ({ image, width: image.width, height: image.height })),
                 () => setError(t("couldntOpenImage")),
               );
             }}
           />
-          {error && <p className="basis-full pl-2.5 text-sm text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="basis-full pl-2.5 text-sm text-destructive">
+              {error}
+            </p>
+          )}
         </div>
       )}
     </div>
@@ -175,6 +187,23 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
   const first = useRef<HTMLButtonElement>(null);
 
   useEffect(() => first.current?.focus(), []);
+  // Escape cancels wherever the focus is while it's open (drawing leaves it on the page), never closing the panel too:
+  // the panel's own Escape listens on the window, after the document.
+  const cancelled = useRef(onCancel);
+  useEffect(() => {
+    cancelled.current = onCancel;
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelled.current();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   useEffect(() => {
     const context = canvas.current?.getContext("2d", { willReadFrequently: true });
     if (context) {
@@ -191,13 +220,6 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
       role="group"
       aria-label={t("screenshot")}
       className="flex flex-col gap-2"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          onCancel();
-        }
-      }}
     >
       <div className="-ml-2.5 flex flex-wrap items-center gap-1">
         {TOOLS.map(({ tool: each, icon: Icon, label }, index) => (

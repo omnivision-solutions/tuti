@@ -566,26 +566,33 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
 
   const visitor = await (await browser.newContext()).newPage();
+  // The browser's capture, asked and then refused by the person (it can't be driven headless): held until refuseCapture().
+  type Capture = { refuseCapture?: () => void };
+  await visitor.addInitScript(() => {
+    navigator.mediaDevices.getDisplayMedia = () =>
+      new Promise((_, reject) => ((window as Capture).refuseCapture = () => reject(new DOMException("Refused", "NotAllowedError"))));
+  });
   await visitor.goto(sitePage("customer.localhost", slug));
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
   await widget.getByLabel("Title").fill("The chart is cut off");
-  // Capture can't be driven here: the image picker's file, as phones attach one.
+  const submit = widget.getByRole("button", { name: "Submit post" });
+  // The post waits from the moment a capture's asked for (not once it's come); refused, it goes on, and an image can be attached instead.
+  await widget.getByRole("button", { name: "Attach a screenshot" }).click();
+  await expect(submit).toBeDisabled();
+  await visitor.frames().find((frame) => frame.url().includes("/widget"))!.evaluate(() => (window as Capture).refuseCapture!());
+  await expect(submit).toBeEnabled();
+  await expect(widget.getByRole("button", { name: "Attach an image" })).toBeVisible();
+  // The image picker's file, as phones attach one. One that isn't an image says so.
   const picker = widget.locator('input[type="file"][aria-label="Attach an image"]');
+  await picker.setInputFiles({ name: "notes.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
+  await expect(widget.getByRole("alert").filter({ hasText: "Couldn't open that image" })).toBeVisible();
   const image = { name: "page.png", mimeType: "image/png", buffer: png(800, 400) };
   await picker.setInputFiles(image);
   const editor = widget.getByRole("group", { name: "Screenshot" });
   await expect(editor.getByText("Shown with your post")).toBeVisible();
-  // Escape leaves the editor, not the panel.
-  await visitor.keyboard.press("Escape");
-  await expect(editor).toBeHidden();
-  await expect(widget.getByLabel("Title")).toBeVisible();
-  await picker.setInputFiles(image);
-  // It opens on the blur; the post waits until it's added.
-  await expect(editor.getByRole("button", { name: "Blur" })).toHaveAttribute("aria-pressed", "true");
-  await expect(widget.getByRole("button", { name: "Submit post" })).toBeDisabled();
   const drag = async (from: [number, number], to: [number, number]) => {
     const box = (await editor.locator("canvas").boundingBox())!;
     await visitor.mouse.move(box.x + box.width * from[0], box.y + box.height * from[1]);
@@ -593,6 +600,15 @@ test("someone a customer's site signs in attaches an image to a post from the wi
     await visitor.mouse.move(box.x + box.width * to[0], box.y + box.height * to[1], { steps: 4 });
     await visitor.mouse.up();
   };
+  // Escape after drawing (the focus no longer in the editor) leaves the editor, not the panel.
+  await drag([0.1, 0.1], [0.4, 0.3]);
+  await visitor.keyboard.press("Escape");
+  await expect(editor).toBeHidden();
+  await expect(widget.getByLabel("Title")).toBeVisible();
+  await picker.setInputFiles(image);
+  // It opens on the blur; the post waits until it's added.
+  await expect(editor.getByRole("button", { name: "Blur" })).toHaveAttribute("aria-pressed", "true");
+  await expect(submit).toBeDisabled();
   await drag([0.1, 0.1], [0.4, 0.3]);
   await editor.getByRole("button", { name: "Box" }).click();
   await drag([0.5, 0.5], [0.9, 0.8]);
@@ -603,7 +619,7 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   await expect(widget.getByRole("button", { name: "Remove Screenshot" })).toBeFocused();
   // An upload that fails keeps the post and its screenshot, and says so.
   await visitor.route(PANEL_CALLS, (route) => (callsTrpc(route.request(), "uploads.create") ? route.abort() : route.continue()));
-  await widget.getByRole("button", { name: "Submit post" }).click();
+  await submit.click();
   await expect(widget.getByText("Couldn't upload it")).toBeVisible();
   await expect(widget.getByRole("img", { name: "Screenshot" })).toBeVisible();
   await expect(widget.getByText("Feedback posted")).toHaveCount(0);
@@ -612,11 +628,26 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   let uploads = 0;
   visitor.on("request", (request) => callsTrpc(request, "uploads.create") && uploads++);
   await visitor.route(PANEL_CALLS, (route) => (callsTrpc(route.request(), "posts.create") ? route.abort() : route.continue()));
-  await widget.getByRole("button", { name: "Submit post" }).click();
+  await submit.click();
   await expect(widget.getByText("Something went wrong. Try again.")).toBeVisible();
   await visitor.unroute(PANEL_CALLS);
-  await widget.getByRole("button", { name: "Submit post" }).click();
+  // While it's going, the screenshot stays as shown: it can't be taken off (the post would go with it all the same).
+  let releasePost!: () => void;
+  const postHeld = new Promise<void>((resolve) => (releasePost = resolve));
+  await visitor.route(PANEL_CALLS, async (route) => {
+    if (callsTrpc(route.request(), "posts.create")) {
+      await postHeld;
+    }
+    await route.continue();
+  });
+  const posting = visitor.waitForRequest((request) => callsTrpc(request, "posts.create"));
+  await submit.click();
+  await posting;
+  await expect(widget.getByRole("button", { name: "Remove Screenshot" })).toBeDisabled();
+  await expect(widget.getByRole("img", { name: "Screenshot" })).toBeVisible();
+  releasePost();
   await expect(widget.getByText("Feedback posted")).toBeVisible();
+  await visitor.unroute(PANEL_CALLS);
   await expect(widget.getByRole("img", { name: "Screenshot" })).toHaveCount(0);
   expect(uploads).toBe(1);
 
@@ -625,6 +656,8 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   await owner.getByRole("link", { name: "The chart is cut off" }).click();
   const shown = owner.getByRole("main").locator("figure.rich-image").getByRole("img", { name: "Screenshot" });
   await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  // The one shown: the 800×400 image, as wide again as it's tall.
+  expect(await shown.evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight)).toBe(2);
   await checkpoint(owner, "portal-post-with-screenshot");
 });
 

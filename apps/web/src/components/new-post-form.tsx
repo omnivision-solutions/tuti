@@ -140,6 +140,10 @@ export function NewPostForm({
   // Posted through /api/trpc (posts.create): as the widget's person where the panel has their token, else whoever's
   // signed in here (the page's cookie).
   const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
+    // Enter in the title while a screenshot's being taken or marked up: it waits (Submit post says so, disabled).
+    if (editingShot) {
+      return _prev;
+    }
     const value = (name: string) => {
       const field = formData.get(name);
       return typeof field === "string" ? field : undefined;
@@ -349,7 +353,7 @@ export function NewPostForm({
               />
             )}
             {expanded && screenshots && <ScreenshotAttach shot={shot} onShot={setShot} onEditing={setEditingShot} busy={pending} />}
-            <Button type="submit" disabled={pending || editingShot} className={cn(!oneLine && "self-end")}>
+            <Button type="submit" disabled={pending || editingShot} focusableWhenDisabled className={cn(!oneLine && "self-end")}>
               {pending ? t("posting") : (postButton ?? t("submitPost"))}
             </Button>
           </>

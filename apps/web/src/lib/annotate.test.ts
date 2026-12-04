@@ -16,6 +16,7 @@ function recording() {
       void calls.push([name, ...args]);
   const context = {
     canvas: image,
+    clearRect: record("clearRect"),
     drawImage: record("drawImage"),
     strokeRect: record("strokeRect"),
     beginPath: record("beginPath"),
@@ -57,7 +58,12 @@ test("undoing the last mark draws the rest only", () => {
   ];
   const { context, calls } = recording();
   render(context, {} as CanvasImageSource, marks.slice(0, -1));
-  expect(calls.map(([name]) => name)).toEqual(["drawImage", "strokeRect"]);
+  // The whole canvas cleared before the image: through a transparent one, the undone blur would still show.
+  expect(calls).toEqual([
+    ["clearRect", 0, 0, 1920, 960],
+    ["drawImage", {}, 0, 0, 1920, 960],
+    ["strokeRect", 40, 80, 360, 120],
+  ]);
 });
 
 test("a blur averages each block within its rectangle and leaves the rest", () => {

@@ -71,6 +71,8 @@ export function pixelate(data: Uint8ClampedArray, width: number, rect: { x: numb
 /** Draws `source` at the canvas's size with `marks` on it, in order (a later box shows over an earlier blur). */
 export function render(context: CanvasRenderingContext2D, source: CanvasImageSource, marks: Mark[]) {
   const image = { width: context.canvas.width, height: context.canvas.height };
+  // Cleared first: a transparent image would keep the marks drawn before (an undone one) showing through.
+  context.clearRect(0, 0, image.width, image.height);
   context.drawImage(source, 0, 0, image.width, image.height);
   const line = lineWidth(image);
   context.lineWidth = line;
