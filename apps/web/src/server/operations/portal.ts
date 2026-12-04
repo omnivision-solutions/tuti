@@ -86,7 +86,7 @@ export const updatePortal = defineOperation({
       .enum(ACCESS, { error: "Pick public or private" })
       .optional()
       .describe(
-        `${ACCESS_LINE}; see portalReaders.add. A private portal's pages, feeds, widget and AI answers ask everyone else to sign in. Where plans are sold, private needs a plan with private portals (402 otherwise), and on a lower plan a private portal is its team's only`,
+        `${ACCESS_LINE}; see portalReaders.add. A private portal's pages, feeds, widget and AI answers ask everyone else to sign in, and making it private turns guests off. Where plans are sold, private needs a plan with private portals (402 otherwise), and on a lower plan a private portal is its team's only`,
       )
       .meta({ examples: ["private"] }),
     home: z
