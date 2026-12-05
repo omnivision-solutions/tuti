@@ -58,29 +58,16 @@ let inlineReads: Promise<unknown> = Promise.resolve();
 /**
  * Takes the source's hold for a read, unless one holds it: when it was taken, or null. Shown as reading meanwhile. In the
  * caller's transaction, if given (knowledge.readAgain claims under the project's lock, beside counting the read), then
- * queued once it commits (queueKnowledgeRead). A Firecrawl crawl a read that died left going is charged what it crawled
- * and cancelled (best effort, where this process has the key).
+ * queued once it commits (queueKnowledgeRead). A Firecrawl crawl a read that died left going stays on the source: the new
+ * read reads on from it and charges it (or, if that read can't, the hourly job settles it), so nothing here charges
+ * before the caller's transaction commits, and it works the same where this process has no key (the web app).
  */
 export async function claimKnowledgeRead(sourceId: string, db: Pick<Prisma.TransactionClient, "$queryRaw"> = prisma): Promise<Date | null> {
-  const key = process.env.FIRECRAWL_API_KEY?.trim();
-  // Without the key here (the web app, where the worker reads), a dead read's crawl stays on the source: the new read,
-  // on the worker, reads on from it and charges it.
-  const claimed = await db.$queryRaw<{ readingSince: Date; firecrawlId: string | null; projectId: string }[]>`
-    UPDATE knowledge_source k SET "readingSince" = now() AT TIME ZONE 'UTC', state = 'READING', error = NULL,
-      "firecrawlId" = CASE WHEN ${Boolean(key)} THEN NULL ELSE old."firecrawlId" END
-    FROM (SELECT id, "firecrawlId" FROM knowledge_source WHERE id = ${sourceId} FOR UPDATE) old
-    WHERE k.id = old.id
-      AND (k."readingSince" IS NULL OR k."readingSince" < now() AT TIME ZONE 'UTC' - ${READ_STALE_MS} * interval '1 millisecond')
-    RETURNING k."readingSince", old."firecrawlId", k."projectId"`;
-  const left = claimed[0]?.firecrawlId;
-  if (left && key) {
-    // Charged what it crawled, then cancelled. Not awaited: the caller may hold the project's lock (charging takes it).
-    // Inline, among the reads knowledgeReadsSettled waits for.
-    const settling = settleLeftCrawl(claimed[0]!.projectId, left, key).catch((error: unknown) => serverLog.warn("Settling a crawl a read left failed", { error, sourceId }));
-    if (process.env.JOBS_DRIVER === "inline") {
-      inlineReads = Promise.all([inlineReads, settling]);
-    }
-  }
+  const claimed = await db.$queryRaw<{ readingSince: Date }[]>`
+    UPDATE knowledge_source SET "readingSince" = now() AT TIME ZONE 'UTC', state = 'READING', error = NULL
+    WHERE id = ${sourceId}
+      AND ("readingSince" IS NULL OR "readingSince" < now() AT TIME ZONE 'UTC' - ${READ_STALE_MS} * interval '1 millisecond')
+    RETURNING "readingSince"`;
   return claimed[0]?.readingSince ?? null;
 }
 
