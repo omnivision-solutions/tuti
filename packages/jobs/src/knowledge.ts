@@ -62,14 +62,17 @@ let inlineReads: Promise<unknown> = Promise.resolve();
  * and cancelled (best effort, where this process has the key).
  */
 export async function claimKnowledgeRead(sourceId: string, db: Pick<Prisma.TransactionClient, "$queryRaw"> = prisma): Promise<Date | null> {
+  const key = process.env.FIRECRAWL_API_KEY?.trim();
+  // Without the key here (the web app, where the worker reads), a dead read's crawl stays on the source: the new read,
+  // on the worker, reads on from it and charges it.
   const claimed = await db.$queryRaw<{ readingSince: Date; firecrawlId: string | null; projectId: string }[]>`
-    UPDATE knowledge_source k SET "readingSince" = now() AT TIME ZONE 'UTC', state = 'READING', error = NULL, "firecrawlId" = NULL
+    UPDATE knowledge_source k SET "readingSince" = now() AT TIME ZONE 'UTC', state = 'READING', error = NULL,
+      "firecrawlId" = CASE WHEN ${Boolean(key)} THEN NULL ELSE old."firecrawlId" END
     FROM (SELECT id, "firecrawlId" FROM knowledge_source WHERE id = ${sourceId} FOR UPDATE) old
     WHERE k.id = old.id
       AND (k."readingSince" IS NULL OR k."readingSince" < now() AT TIME ZONE 'UTC' - ${READ_STALE_MS} * interval '1 millisecond')
     RETURNING k."readingSince", old."firecrawlId", k."projectId"`;
   const left = claimed[0]?.firecrawlId;
-  const key = process.env.FIRECRAWL_API_KEY?.trim();
   if (left && key) {
     // Charged what it crawled, then cancelled. Not awaited: the caller may hold the project's lock (charging takes it).
     // Inline, among the reads knowledgeReadsSettled waits for.
