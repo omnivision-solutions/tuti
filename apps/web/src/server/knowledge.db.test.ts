@@ -464,32 +464,35 @@ test("a crawl whose next run can't be queued is settled (charged, cancelled), an
   await prisma.knowledgeSource.delete({ where: { id: source.id } });
 });
 
-test("Read again leaves a dead read's crawl for the new read, which reads on from it and charges it (here without the key, as the web app)", async () => {
+test("Read again leaves a dead read's crawl for the new read, which reads on from it and charges it once (with the key where it claims, or without, as the web app)", async () => {
   withFirecrawl();
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
   await grantCredits(project.id, "MANUAL", 200, {});
-  const started = await fetch(`${firecrawl.env.FIRECRAWL_URL}/v2/crawl`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${firecrawl.env.FIRECRAWL_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({ url: site.url }),
-  });
-  const { id: firecrawlId } = (await started.json()) as { id: string };
-  firecrawl.requests = [];
-  firecrawl.starts = [];
-  const { id } = await prisma.knowledgeSource.create({
-    data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READING", readingSince: new Date(Date.now() - 3 * 3_600_000), firecrawlId },
-  });
+  for (const [keyWhereItClaims, balance] of [[firecrawl.env.FIRECRAWL_API_KEY, 195], ["", 190]] as const) {
+    const started = await fetch(`${firecrawl.env.FIRECRAWL_URL}/v2/crawl`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${firecrawl.env.FIRECRAWL_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ url: site.url }),
+    });
+    const { id: firecrawlId } = (await started.json()) as { id: string };
+    firecrawl.requests = [];
+    firecrawl.starts = [];
+    const { id } = await prisma.knowledgeSource.create({
+      data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READING", readingSince: new Date(Date.now() - 3 * 3_600_000), firecrawlId },
+    });
 
-  vi.stubEnv("FIRECRAWL_API_KEY", "");
-  const claimedAt = await claimKnowledgeRead(id);
-  expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: { firecrawlId: true } })).toEqual({ firecrawlId });
-  withFirecrawl();
-  await handlers.readKnowledgeSource({ sourceId: id, claimedAt: claimedAt!.toISOString() }, log);
+    vi.stubEnv("FIRECRAWL_API_KEY", keyWhereItClaims);
+    const claimedAt = await claimKnowledgeRead(id);
+    expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: { firecrawlId: true } })).toEqual({ firecrawlId });
+    expect(firecrawl.requests).toEqual([]);
+    withFirecrawl();
+    await handlers.readKnowledgeSource({ sourceId: id, claimedAt: claimedAt!.toISOString() }, log);
 
-  // The worker read on from that crawl (no new one) and charged its 2 pages.
-  expect(firecrawl.starts).toEqual([]);
-  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 2 });
-  expect((await creditBalance(project.id)).balance).toBe(195);
+    // The read went on from that crawl (no new one) and charged its 2 pages, once.
+    expect(firecrawl.starts).toEqual([]);
+    expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 2 });
+    expect((await creditBalance(project.id)).balance).toBe(balance);
+  }
 });
 
 test("a dead read's late next run leaves alone the crawl a new read took over and reads on from", async () => {
