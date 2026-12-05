@@ -279,7 +279,12 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
       throw new FirecrawlError("it started no crawl");
     }
     crawlId = started.id;
-    await prisma.knowledgeSource.updateMany({ where: { id: sourceId, readingSince: held }, data: { firecrawlId: crawlId } });
+    const { count } = await prisma.knowledgeSource.updateMany({ where: { id: sourceId, readingSince: held }, data: { firecrawlId: crawlId } });
+    if (count === 0) {
+      // Removed, or its hold taken, while the crawl started: nothing would track it, so it's settled now.
+      await settleLeftCrawl(source.projectId, crawlId, key);
+      throw new FirecrawlError("its source was removed or its hold changed");
+    }
   }
   const until = Date.now() + firecrawlRead.waitMs;
   let crawl: FirecrawlCrawl = {};
@@ -504,11 +509,15 @@ export async function readKnowledgeSource({ sourceId, claimedAt, firecrawlId, pr
     select: { projectId: true, kind: true, url: true, firecrawlId: true, media: { select: { id: true, filename: true, status: true } } },
   });
   if (!source) {
-    // Removed (its project too, maybe) or taken again while its crawl ran: no read waits for that crawl any more. What
-    // Firecrawl crawled is charged to the project (nothing if it's gone), so removing a site mid-crawl gets no free pages.
+    // No read waits for that crawl any more. Removed (its project too, maybe): what Firecrawl crawled is charged to the
+    // project (nothing if it's gone), so removing a site mid-crawl gets no free pages. Taken again (the hourly job, Read
+    // again): whoever took the hold settled the crawl, so it's only cancelled here, never charged twice.
+    // ponytail: a source the hourly job settled and that is removed before this late run is charged again; per-crawl
+    // settlement records if that ever shows up.
     const key = process.env.FIRECRAWL_API_KEY?.trim();
     if (firecrawlId && key) {
-      await (projectId ? settleLeftCrawl(projectId, firecrawlId, key) : cancelCrawl(firecrawlId, key));
+      const removed = projectId !== undefined && (await prisma.knowledgeSource.count({ where: { id: sourceId } })) === 0;
+      await (removed ? settleLeftCrawl(projectId, firecrawlId, key) : cancelCrawl(firecrawlId, key));
     }
     return { skipped: true };
   }

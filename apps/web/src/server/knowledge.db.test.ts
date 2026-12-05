@@ -369,6 +369,27 @@ test("a source removed, or its project deleted, while its Firecrawl crawl runs h
   }
 });
 
+test("a crawl the hourly job settled while its next run sat queued isn't charged again when that run comes", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
+  firecrawlRead.waitMs = 0;
+  firecrawl.scrapingFor = 5;
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
+  hatchet.runs = [];
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
+  await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log);
+  const [next] = hatchet.runs as JobInput<"readKnowledgeSource">[];
+  // Its hold gone stale with the next run still queued: the hourly job charges the 2 pages crawled so far.
+  await prisma.knowledgeSource.update({ where: { id: source.id }, data: { readAt: new Date(), readingSince: new Date(Date.now() - 3 * 3_600_000) } });
+  await handlers.knowledgeReadsDue({}, log);
+  expect((await creditBalance(project.id)).balance).toBe(195);
+
+  await handlers.readKnowledgeSource(next!, log);
+  expect((await creditBalance(project.id)).balance).toBe(195);
+  await prisma.knowledgeSource.delete({ where: { id: source.id } });
+});
+
 test("a crawl whose next run can't be queued is settled (charged, cancelled), and the source says the read failed", async () => {
   withFirecrawl();
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
