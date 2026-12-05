@@ -74,6 +74,8 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
     return option && toastOver ? { optionOnTop: option.contains(document.elementFromPoint(x, y)) } : null;
   });
   expect(await drawn.jsonValue()).toEqual({ optionOnTop: true });
+  // No groups: no "User in group" to pick.
+  await expect(owner.getByRole("option", { name: "User in group" })).toHaveCount(0);
   await owner.keyboard.press("Escape");
   await add("*giveaway*", "Sender name", "matches pattern", "Strangers only");
   // With the lists closed again, that rule's toast is on top, where toasts are (sonner's own layer).

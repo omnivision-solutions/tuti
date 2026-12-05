@@ -139,6 +139,8 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
   const byGroup = isGroupRule({ field });
   // A group's rule is "is" only.
   const matchers = byGroup ? [{ value: "is", label: SPAM_RULE_MATCHERS.is }] : SPAM_RULE_MATCHER_KEYS.map((key) => ({ value: key, label: SPAM_RULE_MATCHERS[key] }));
+  // "User in group" only where there's a group to pick.
+  const fields = SPAM_RULE_FIELD_KEYS.filter((key) => !isGroupRule({ field: key }) || Object.keys(groups).length > 0);
   const audiences = byGroup ? { everyone: SPAM_RULE_AUDIENCES.everyone } : SPAM_RULE_AUDIENCES;
   const groupItems = [{ value: null, label: "Pick a group" }, ...Object.entries(groups).map(([key, name]) => ({ value: key, label: name }))];
   const [appliesTo, setAppliesTo] = useState<SpamRuleAudience>("everyone");
@@ -183,7 +185,7 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {SPAM_RULE_FIELD_KEYS.map((key) => (
+              {fields.map((key) => (
                 <SelectItem key={key} value={key}>
                   {SPAM_RULE_FIELDS[key]}
                 </SelectItem>
