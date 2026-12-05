@@ -134,7 +134,7 @@ export async function knowledgeReadsDue(log: JobLogger): Promise<JobResult> {
     // Its id cleared first: a crawl is settled once.
     // Still unheld: a read that took the source meanwhile (Read again without the key keeps the id) reads on from it.
     if ((await prisma.knowledgeSource.updateMany({ where: { id, firecrawlId, ...unheld }, data: { firecrawlId: null } })).count) {
-      await settleLeftCrawl(projectId, firecrawlId!, key!);
+      await settleLeftCrawl(projectId, firecrawlId!, key!, id);
     }
   }
   const { count: died } = await prisma.knowledgeSource.updateMany({
@@ -223,7 +223,7 @@ async function cancelCrawl(crawlId: string, key: string): Promise<void> {
  * crawled so far), and one still going cancelled. Never throws: asking for its status failing is logged, and it's
  * cancelled.
  */
-async function settleLeftCrawl(projectId: string, crawlId: string, key: string): Promise<void> {
+async function settleLeftCrawl(projectId: string, crawlId: string, key: string, sourceId?: string): Promise<void> {
   let [pages, going] = [0, true];
   try {
     let crawl = await firecrawl(`/v2/crawl/${encodeURIComponent(crawlId)}`, key);
@@ -243,6 +243,13 @@ async function settleLeftCrawl(projectId: string, crawlId: string, key: string):
     }
   } catch (error) {
     serverLog.warn("Reading a Firecrawl crawl a read left failed", { reason: error instanceof FirecrawlError ? error.message : String(error) });
+    if (pages === 0 && sourceId) {
+      // Unread (Firecrawl down, say): its id back on the source, for the hourly job to settle once the source is let go
+      // (Firecrawl keeps a crawl's results a day); still asked to stop meanwhile.
+      await prisma.knowledgeSource.updateMany({ where: { id: sourceId, firecrawlId: null }, data: { firecrawlId: crawlId } });
+      await cancelCrawl(crawlId, key);
+      return;
+    }
   }
   await chargeWebsitePages(projectId, pages);
   if (going) {
@@ -275,7 +282,7 @@ async function takeCrawl(sourceId: string, held: Date, crawlId: string): Promise
  */
 async function letGoOfCrawl(sourceId: string, held: Date, projectId: string, crawlId: string, key: string): Promise<void> {
   if (await takeCrawl(sourceId, held, crawlId)) {
-    return settleLeftCrawl(projectId, crawlId, key);
+    return settleLeftCrawl(projectId, crawlId, key, sourceId);
   }
   const row = await prisma.knowledgeSource.findUnique({ where: { id: sourceId }, select: { firecrawlId: true } });
   if (row?.firecrawlId !== crawlId) {

@@ -22,6 +22,8 @@ export type FirecrawlFake = {
   perPart: number;
   /** Reading a crawl's later part (`?skip=N`) answers this status, until set back to null. */
   failParts: number | null;
+  /** A crawl's status reads answer this status (Firecrawl down), until set back to null. */
+  failStatus: number | null;
   /** Awaited before a crawl's start is answered (it has started by then), until set back to null. */
   beforeStartAnswer: (() => Promise<void>) | null;
   /** Awaited before a crawl's status read is answered (its how-manyth read, from 1), until set back to null. */
@@ -52,6 +54,7 @@ export async function startFirecrawlFake(): Promise<FirecrawlFake> {
     perPart: 0,
     failParts: null,
     beforeStatus: null,
+    failStatus: null,
     beforeStartAnswer: null,
     starts: [],
     requests: [],
@@ -91,6 +94,9 @@ export async function startFirecrawlFake(): Promise<FirecrawlFake> {
     const skip = Number(url.searchParams.get("skip") ?? 0);
     if (skip && fake.failParts) {
       return json(fake.failParts, { success: false, error: "Failed" });
+    }
+    if (!skip && request.method === "GET" && fake.failStatus) {
+      return json(fake.failStatus, { success: false, error: "Failed" });
     }
     if (!skip && fake.beforeStatus) {
       await fake.beforeStatus(crawl.reads + 1);

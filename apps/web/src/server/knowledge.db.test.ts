@@ -66,7 +66,7 @@ afterEach(() => {
   site.sitemap = true;
   site.retryAfter = null;
   site.redirectStartTo = null;
-  Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, next: null, perPart: 0, failParts: null, beforeStatus: null, beforeStartAnswer: null, starts: [], requests: [] });
+  Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, next: null, perPart: 0, failParts: null, beforeStatus: null, failStatus: null, beforeStartAnswer: null, starts: [], requests: [] });
   Object.assign(firecrawlRead, firecrawlDefaults);
   hatchet.runs = null;
 });
@@ -625,6 +625,23 @@ test("a read that couldn't use a crawl it inherited (no key where it ran) leaves
   await handlers.knowledgeReadsDue({}, log);
   expect((await creditBalance(project.id)).balance).toBe(195);
   await prisma.knowledgeSource.delete({ where: { id } });
+});
+
+test("a crawl let go while Firecrawl is down keeps its id, and the hourly job charges it once Firecrawl answers", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
+  firecrawl.failStatus = 503;
+  const id = await addWebsite();
+  // Its status unread, the read went to Tuti's crawler; the crawl's id stays for later.
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
+  expect((await creditBalance(project.id)).balance).toBe(200);
+  expect((await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: { firecrawlId: true } })).firecrawlId).not.toBeNull();
+
+  firecrawl.failStatus = null;
+  await handlers.knowledgeReadsDue({}, log);
+  expect((await creditBalance(project.id)).balance).toBe(195);
+  expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: { firecrawlId: true } })).toEqual({ firecrawlId: null });
 });
 
 test("a read that died mid-crawl has its crawl charged what Firecrawl billed, once, and cancelled if still going, by the hourly job", async () => {
