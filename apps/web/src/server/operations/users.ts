@@ -504,6 +504,8 @@ export const deleteUser = defineOperation({
               FROM conversation c WHERE c.id = m."conversationId" AND c."projectId" = ${projectId} AND lower(m."fromAddress") = ${email}`;
             await tx.inboundEmail.updateMany({ where: { projectId, sender: email }, data: { sender: "", replyTo: null } });
             await tx.inboundEmail.updateMany({ where: { projectId, replyTo: email }, data: { replyTo: null } });
+            // And from the addresses others' emails were sent to (Cc'd on them).
+            await tx.$executeRaw`UPDATE inbound_email SET "sentTo" = array_remove("sentTo", ${email}) WHERE "projectId" = ${projectId} AND ${email} = ANY("sentTo")`;
             await tx.changelogSubscriber.deleteMany({ where: { projectId, email } });
           }
           await tx.postSubscription.deleteMany({ where: { userId } });

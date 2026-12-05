@@ -2,6 +2,7 @@ import { type Prisma, prisma } from "@tuti/db";
 import { lockProject } from "@tuti/jobs";
 import { z } from "zod";
 
+import { MAX_PATTERN_RULES } from "@/lib/spam-rules";
 import {
   ACTIONS,
   actionsFor,
@@ -119,7 +120,7 @@ async function renumber(tx: Prisma.TransactionClient, ids: string[]) {
  * of what it's given: a change that leaves the conditions as they are isn't refused for them.
  * Call it with the project locked: groups.delete locks it too, so a group is here or the workflow isn't saved for it.
  */
-async function check(tx: Prisma.TransactionClient, projectId: string, workflow: { trigger: WorkflowTrigger; conditions?: WorkflowCondition[]; actions?: WorkflowAction[] }) {
+async function check(tx: Prisma.TransactionClient, projectId: string, workflow: { id?: string; trigger: WorkflowTrigger; conditions?: WorkflowCondition[]; actions?: WorkflowAction[] }) {
   const offered = actionsFor(workflow.trigger);
   const other = workflow.actions?.find((action) => !offered.includes(action.kind));
   if (other) {
@@ -130,6 +131,16 @@ async function check(tx: Prisma.TransactionClient, projectId: string, workflow: 
   const missing = keys.find((key) => !groups.some((group) => group.key === key));
   if (missing !== undefined) {
     throw new OperationError(400, "invalid_input", `There's no group “${missing}”: add it in Settings → Groups first`);
+  }
+  // Patterns cost the most to match, on every message: the project's workflows hold as many as its spam filter does.
+  const patterns = (conditions: WorkflowCondition[]) => conditions.filter((condition) => condition.kind === "match" && condition.matcher === "pattern").length;
+  const adding = patterns(workflow.conditions ?? []);
+  if (adding > 0) {
+    const others = await tx.workflow.findMany({ where: { projectId, ...(workflow.id && { id: { not: workflow.id } }) }, select: { conditions: true } });
+    const held = others.reduce((sum, row) => sum + patterns(workflowConditions.safeParse(row.conditions).data ?? []), 0);
+    if (held + adding > MAX_PATTERN_RULES) {
+      throw new OperationError(409, "too_many", `Workflows hold up to ${MAX_PATTERN_RULES} pattern conditions: remove some first`);
+    }
   }
 }
 
@@ -251,7 +262,7 @@ export const updateWorkflow = defineOperation({
       const moved = trigger !== current.trigger;
       // What changes is checked, the actions it keeps against another trigger too. Not the conditions it keeps: one
       // whose group is gone (deleted through the release before, which doesn't refuse that) can still be turned off.
-      await check(tx, projectId, { trigger, conditions: input.conditions, actions: input.actions ?? (moved ? current.actions : undefined) });
+      await check(tx, projectId, { id, trigger, conditions: input.conditions, actions: input.actions ?? (moved ? current.actions : undefined) });
       const last = moved ? await tx.workflow.count({ where: { projectId, trigger } }) : current.position;
       if (moved) {
         full(last, trigger);

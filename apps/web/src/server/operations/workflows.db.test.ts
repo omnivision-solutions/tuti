@@ -88,6 +88,17 @@ test("a workflow is for a group the project has, which can't be deleted while a 
   await expect(call(updateWorkflow, admin, { id: everyone.id, conditions: [{ kind: "in_group", group: "nobody" }] })).rejects.toMatchObject({ status: 400 });
   // Every group of several conditions.
   await expect(call(createWorkflow, admin, { ...input, conditions: [{ kind: "in_group", group: "vip" }, { kind: "in_group", group: "nobody" }] })).rejects.toMatchObject({ status: 400 });
+  // Pattern conditions, the dearest to match, up to the spam filter's cap across the project's workflows; a workflow's own
+  // count again when it's changed.
+  const pattern = { kind: "match" as const, field: "body" as const, matcher: "pattern" as const, value: "*refund*" };
+  const tens = [];
+  for (let i = 0; i < 10; i++) {
+    tens.push(await call(createWorkflow, admin, { ...input, name: `Patterns ${i}`, conditions: Array.from({ length: 10 }, () => pattern) }));
+  }
+  await expect(call(createWorkflow, admin, { ...input, conditions: [pattern] })).rejects.toMatchObject({ status: 409, message: "Workflows hold up to 100 pattern conditions: remove some first" });
+  await call(updateWorkflow, admin, { id: tens[0]!.id, conditions: Array.from({ length: 10 }, () => pattern) });
+  await call(deleteWorkflow, admin, { id: tens[0]!.id });
+  await call(createWorkflow, admin, { ...input, conditions: [pattern] });
   // At least one action, of a kind there is.
   await expect(call(createWorkflow, admin, { ...input, actions: [] })).rejects.toMatchObject({ status: 400, message: "A workflow needs an action" });
   await expect(call(createWorkflow, admin, { ...input, actions: [{ kind: "close" } as never] })).rejects.toMatchObject({ status: 400 });

@@ -560,17 +560,25 @@ test("delete forgets a user: their details, votes, follows, sessions and changel
   const strangers = await prisma.conversation.create({ data: { projectId: project.id, number: 51, subject: "Reply to her", origin: "EMAIL", email: "e2e-x@example.com" } });
   const replyTos = [
     { conversationId: unverified.id, sender: email, replyTo: "e2e-ada-home@example.com" },
-    { conversationId: strangers.id, sender: "e2e-x@example.com", replyTo: email },
+    // Cc'd to them too, for workflows' Sent to.
+    { conversationId: strangers.id, sender: "e2e-x@example.com", replyTo: email, sentTo: ["e2e-support@example.com", email] },
   ];
   for (const row of replyTos) {
     await prisma.inboundEmail.create({ data: { projectId: project.id, recipient: "e2e-support@example.com", dedupeKey: randomUUID(), size: 1, status: "ADDED", ...row } });
   }
 
   expect(await call(deleteUser, team(), { user: "user-1" })).toEqual({ deleted: "user-1" });
-  // Both Reply-Tos gone: neither may be kept once the address is erased.
+  // Both Reply-Tos gone, and their address from whom the stranger's went to: none may be kept once the address is erased.
   expect(
-    await prisma.inboundEmail.findMany({ where: { conversationId: { in: [unverified.id, strangers.id] } }, orderBy: { conversationId: unverified.id < strangers.id ? "asc" : "desc" }, select: { replyTo: true } }),
-  ).toEqual([{ replyTo: null }, { replyTo: null }]);
+    await prisma.inboundEmail.findMany({
+      where: { conversationId: { in: [unverified.id, strangers.id] } },
+      orderBy: { conversationId: unverified.id < strangers.id ? "asc" : "desc" },
+      select: { replyTo: true, sentTo: true },
+    }),
+  ).toEqual([
+    { replyTo: null, sentTo: [] },
+    { replyTo: null, sentTo: ["e2e-support@example.com"] },
+  ]);
   // Not theirs, so out of what follows, which looks at the project's every conversation.
   await prisma.conversation.deleteMany({ where: { id: { in: [unverified.id, strangers.id] } } });
 

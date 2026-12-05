@@ -76,6 +76,12 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await expect(main.getByText("Enter a value")).toBeVisible();
   await owner.getByRole("textbox", { name: "Condition 2 value" }).fill("export");
   await expect(main.getByText("Enter a value")).toHaveCount(0);
+  // Everyone and back (as an arrow key in the choice would): the conditions come back as they were.
+  await who.getByText("Everyone").click();
+  await expect(main.getByRole("list", { name: "Conditions" })).toHaveCount(0);
+  await who.getByText("Conditions").click();
+  await expect(ifGroup).toContainText("Enterprise");
+  await expect(owner.getByRole("textbox", { name: "Condition 2 value" })).toHaveValue("export");
   await expect(main.getByText("Give it a name")).toBeVisible();
   await expect(main.getByText("Add an action: a workflow needs one")).toBeVisible();
   await owner.getByRole("textbox", { name: "Name" }).fill("Enterprise first");

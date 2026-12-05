@@ -125,6 +125,8 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
     }
   });
   const setCondition = (at: number, condition: WorkflowCondition) => set({ conditions: conditions.map((other, i) => (i === at ? condition : other)) });
+  // Everyone picked keeps the conditions it cleared, for Conditions to bring back (an arrow key in the choice picks it).
+  const [cleared, setCleared] = useState<WorkflowCondition[]>([]);
   const firstGroup = Object.keys(groups)[0];
   const newCondition = (): WorkflowCondition => (firstGroup ? { kind: "in_group", group: firstGroup } : { kind: "match", field: "subject", matcher: "contains", value: "" });
 
@@ -246,7 +248,11 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
               { value: "conditions", label: "Conditions" },
             ]}
             value={conditions.length > 0 ? "conditions" : "everyone"}
-            onValueChange={(next) => set({ conditions: next === "everyone" ? [] : [newCondition()] })}
+            onValueChange={(next) => {
+              if (locked) return;
+              setCleared(next === "everyone" ? conditions : []);
+              set({ conditions: next === "everyone" ? [] : cleared.length > 0 ? cleared : [newCondition()] });
+            }}
           />
           {conditions.length > 0 && (
             <>
