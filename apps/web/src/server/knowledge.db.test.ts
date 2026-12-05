@@ -387,6 +387,30 @@ test("a crawl whose next run can't be queued is settled (charged, cancelled), an
   await prisma.knowledgeSource.delete({ where: { id: source.id } });
 });
 
+test("a dead read's crawl taken over by Read again before the hourly job is charged what it crawled and cancelled", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2 }));
+  await grantCredits(project.id, "MANUAL", 100, {});
+  firecrawl.scrapingFor = 5;
+  const started = await fetch(`${firecrawl.env.FIRECRAWL_URL}/v2/crawl`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${firecrawl.env.FIRECRAWL_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({ url: site.url }),
+  });
+  const { id: firecrawlId } = (await started.json()) as { id: string };
+  firecrawl.requests = [];
+  const { id } = await prisma.knowledgeSource.create({
+    data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READING", readingSince: new Date(Date.now() - 3 * 3_600_000), firecrawlId },
+  });
+
+  expect(await claimKnowledgeRead(id)).not.toBeNull();
+  await knowledgeReadsSettled();
+  // Its 2 pages crawled so far, at 2.
+  expect(firecrawl.requests).toEqual([`GET /v2/crawl/${firecrawlId}`, `DELETE /v2/crawl/${firecrawlId}`]);
+  expect((await creditBalance(project.id)).balance).toBe(96);
+  await prisma.knowledgeSource.delete({ where: { id } });
+});
+
 test("a read that died mid-crawl has its crawl charged what Firecrawl billed, once, and cancelled if still going, by the hourly job", async () => {
   withFirecrawl();
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2 }));

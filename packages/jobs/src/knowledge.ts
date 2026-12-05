@@ -58,23 +58,24 @@ let inlineReads: Promise<unknown> = Promise.resolve();
 /**
  * Takes the source's hold for a read, unless one holds it: when it was taken, or null. Shown as reading meanwhile. In the
  * caller's transaction, if given (knowledge.readAgain claims under the project's lock, beside counting the read), then
- * queued once it commits (queueKnowledgeRead). A Firecrawl crawl a read that died left going is cancelled (best effort,
- * where this process has the key).
+ * queued once it commits (queueKnowledgeRead). A Firecrawl crawl a read that died left going is charged what it crawled
+ * and cancelled (best effort, where this process has the key).
  */
 export async function claimKnowledgeRead(sourceId: string, db: Pick<Prisma.TransactionClient, "$queryRaw"> = prisma): Promise<Date | null> {
-  const claimed = await db.$queryRaw<{ readingSince: Date; firecrawlId: string | null }[]>`
+  const claimed = await db.$queryRaw<{ readingSince: Date; firecrawlId: string | null; projectId: string }[]>`
     UPDATE knowledge_source k SET "readingSince" = now() AT TIME ZONE 'UTC', state = 'READING', error = NULL, "firecrawlId" = NULL
     FROM (SELECT id, "firecrawlId" FROM knowledge_source WHERE id = ${sourceId} FOR UPDATE) old
     WHERE k.id = old.id
       AND (k."readingSince" IS NULL OR k."readingSince" < now() AT TIME ZONE 'UTC' - ${READ_STALE_MS} * interval '1 millisecond')
-    RETURNING k."readingSince", old."firecrawlId"`;
+    RETURNING k."readingSince", old."firecrawlId", k."projectId"`;
   const left = claimed[0]?.firecrawlId;
   const key = process.env.FIRECRAWL_API_KEY?.trim();
   if (left && key) {
-    // Not awaited: the caller may hold the project's lock. Inline, among the reads knowledgeReadsSettled waits for.
-    const cancelling = cancelCrawl(left, key);
+    // Charged what it crawled, then cancelled. Not awaited: the caller may hold the project's lock (charging takes it).
+    // Inline, among the reads knowledgeReadsSettled waits for.
+    const settling = settleLeftCrawl(claimed[0]!.projectId, left, key).catch((error: unknown) => serverLog.warn("Settling a crawl a read left failed", { error, sourceId }));
     if (process.env.JOBS_DRIVER === "inline") {
-      inlineReads = Promise.all([inlineReads, cancelling]);
+      inlineReads = Promise.all([inlineReads, settling]);
     }
   }
   return claimed[0]?.readingSince ?? null;
