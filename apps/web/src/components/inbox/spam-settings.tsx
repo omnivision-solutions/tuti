@@ -164,7 +164,7 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
   }, {});
   useFocusAfterRemoval(rules.length, "spam-rule-value");
   /** A rule's value as it reads: a group's name for its key, or the key marked deleted. */
-  const shownValue = (rule: SpamRuleRow) => (isGroupRule(rule) ? (groups[rule.value] ?? `“${rule.value}” (deleted)`) : rule.value);
+  const shownValue = (rule: SpamRuleRow) => (isGroupRule(rule) ? (Object.hasOwn(groups, rule.value) ? groups[rule.value] : `“${rule.value}” (deleted)`) : rule.value);
   return (
     <SettingsCard title="Block rules" count={rules.length}>
       <SettingBlock className="gap-2">

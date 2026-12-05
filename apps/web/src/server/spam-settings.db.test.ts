@@ -318,6 +318,38 @@ test("two admins adding a rule at the same moment both keep theirs, and the same
   expect((await rules()).sort()).toEqual(["subject_or_body contains facebook admin", "subject_or_body contains free followers", "subject_or_body contains seo services"]);
 });
 
+test("adding a group rule while another change to the rules holds their lock waits for it, and both land: no deadlock on the project's row", { timeout: 30_000 }, async () => {
+  const { projectId, update, rules } = await setup();
+  await prisma.readerGroup.create({ data: { projectId, key: "abusers", name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] } });
+  // Another change to the rules (a report blocking its sender, say) holds their lock.
+  const locked = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const holding = prisma.$transaction(
+    async (tx) => {
+      await lockSpamRules(tx, projectId);
+      locked.resolve();
+      await release.promise;
+      // Its rule's row checks the project's: that waits for whoever holds the project row.
+      await tx.spamRule.create({ data: { projectId, field: "subject", matcher: "contains", value: "crypto" } });
+    },
+    { timeout: 20_000 },
+  );
+  await locked.promise;
+  const adding = update({ addRules: [rule("in_group", "is", "abusers")] });
+  await vi.waitFor(
+    async () => {
+      const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%pg_advisory_xact_lock(41%'`;
+      expect(waiting).toBeGreaterThan(0);
+    },
+    { timeout: 10_000, interval: 50 },
+  );
+  release.resolve();
+  await Promise.all([holding, adding]);
+  expect((await rules()).sort()).toEqual(["in_group is abusers", "subject contains crypto"]);
+});
+
 test("an address on the allowed list is spared the hourly limit too; a domain on it isn't", { timeout: 60_000 }, async () => {
   const { update, mail, filed } = await setup();
   await update({ allow: ["e2e-forms@relay.example", "relay2.example"] });

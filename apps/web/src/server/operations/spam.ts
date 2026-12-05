@@ -197,11 +197,13 @@ export const updateSpamSettings = defineOperation({
     const blocks = block.map((entry) => ({ field: entry.includes("@") ? ("sender_address" as const) : ("sender_domain" as const), matcher: "is" as const, value: entry }));
     const keys = addRules.filter((added) => added.field === "in_group").map((added) => added.value);
     await prisma.$transaction(async (tx) => {
+      // The rules' lock first, as every change to them takes it: one holding it can wait for the project's row (a rule's
+      // foreign key), never the other way round.
+      await lockSpamRules(tx, projectId);
       // groups.delete and groups.create's lock: the group stays till the rule's in, and a new one never takes its key.
       if (keys.length > 0) {
         await lockProject(tx, projectId);
       }
-      await lockSpamRules(tx, projectId);
       // Only this project's: another's ID, or one already removed, is refused.
       const { count } = await tx.spamRule.deleteMany({ where: { projectId, id: { in: removeRules } } });
       if (count < new Set(removeRules).size) {
