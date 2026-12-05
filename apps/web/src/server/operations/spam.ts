@@ -1,4 +1,5 @@
 import { prisma } from "@tuti/db";
+import { lockProject } from "@tuti/jobs";
 import { getDomain } from "tldts";
 import { z } from "zod";
 
@@ -194,7 +195,12 @@ export const updateSpamSettings = defineOperation({
       throw new OperationError(400, "invalid_input", `Anyone can get an address at ${free}, so it isn't blocked: block its addresses`);
     }
     const blocks = block.map((entry) => ({ field: entry.includes("@") ? ("sender_address" as const) : ("sender_domain" as const), matcher: "is" as const, value: entry }));
+    const keys = addRules.filter((added) => added.field === "in_group").map((added) => added.value);
     await prisma.$transaction(async (tx) => {
+      // groups.delete and groups.create's lock: the group stays till the rule's in, and a new one never takes its key.
+      if (keys.length > 0) {
+        await lockProject(tx, projectId);
+      }
       await lockSpamRules(tx, projectId);
       // Only this project's: another's ID, or one already removed, is refused.
       const { count } = await tx.spamRule.deleteMany({ where: { projectId, id: { in: removeRules } } });
@@ -206,7 +212,6 @@ export const updateSpamSettings = defineOperation({
       for (const entry of allow) {
         await allowSender(tx, projectId, entry);
       }
-      const keys = addRules.filter((added) => added.field === "in_group").map((added) => added.value);
       const groups = keys.length > 0 ? await tx.readerGroup.findMany({ where: { projectId, key: { in: keys } }, select: { key: true } }) : [];
       const missing = keys.find((key) => !groups.some((group) => group.key === key));
       if (missing !== undefined) {
