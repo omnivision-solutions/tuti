@@ -525,8 +525,13 @@ export async function readKnowledgeSource({ sourceId, claimedAt, firecrawlId, pr
     // settlement records if that ever shows up.
     const key = process.env.FIRECRAWL_API_KEY?.trim();
     if (firecrawlId && key) {
-      const removed = projectId !== undefined && (await prisma.knowledgeSource.count({ where: { id: sourceId } })) === 0;
-      await (removed ? settleLeftCrawl(projectId, firecrawlId, key) : cancelCrawl(firecrawlId, key));
+      const row = await prisma.knowledgeSource.findUnique({ where: { id: sourceId }, select: { firecrawlId: true } });
+      if (!row) {
+        await (projectId ? settleLeftCrawl(projectId, firecrawlId, key) : cancelCrawl(firecrawlId, key));
+      } else if (row.firecrawlId !== firecrawlId) {
+        await cancelCrawl(firecrawlId, key);
+      }
+      // Else a new read took the source and reads on from this crawl (Read again without the key keeps it): left to it.
     }
     return { skipped: true };
   }

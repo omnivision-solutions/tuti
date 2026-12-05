@@ -516,6 +516,27 @@ test("Read again without the Firecrawl key (the web app, where the worker reads)
   expect((await creditBalance(project.id)).balance).toBe(195);
 });
 
+test("a dead read's late next run leaves alone the crawl a new read took over and reads on from", async () => {
+  withFirecrawl();
+  firecrawlRead.waitMs = 0;
+  firecrawl.scrapingFor = 5;
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
+  hatchet.runs = [];
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
+  await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log);
+  const [late] = hatchet.runs as JobInput<"readKnowledgeSource">[];
+  // The read went stale; Read again where there's no key takes the source, keeping its crawl for the new read.
+  await prisma.knowledgeSource.update({ where: { id: source.id }, data: { readingSince: new Date(Date.now() - 3 * 3_600_000) } });
+  vi.stubEnv("FIRECRAWL_API_KEY", "");
+  await claimKnowledgeRead(source.id);
+  withFirecrawl();
+  firecrawl.requests = [];
+  await handlers.readKnowledgeSource(late!, log);
+
+  expect(firecrawl.requests).toEqual([]);
+  await prisma.knowledgeSource.delete({ where: { id: source.id } });
+});
+
 test("a read that died mid-crawl has its crawl charged what Firecrawl billed, once, and cancelled if still going, by the hourly job", async () => {
   withFirecrawl();
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2 }));
