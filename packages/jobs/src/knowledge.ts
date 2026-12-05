@@ -111,7 +111,7 @@ export async function queueKnowledgeRead(sourceId: string, claimedAt: Date, fire
     // A crawl whose next run couldn't be queued would go on with nothing left to read or cancel it: settled here.
     const key = process.env.FIRECRAWL_API_KEY?.trim();
     if (firecrawl && key) {
-      await ((await takeCrawl(sourceId, claimedAt, firecrawl.id)) ? settleLeftCrawl(firecrawl.projectId, firecrawl.id, key) : cancelCrawl(firecrawl.id, key));
+      await letGoOfCrawl(sourceId, claimedAt, firecrawl.projectId, firecrawl.id, key);
     }
     await releaseRead(sourceId, claimedAt, { state: "FAILED", error: "Tuti couldn't start reading it. Try again." });
     throw error;
@@ -269,6 +269,20 @@ async function takeCrawl(sourceId: string, held: Date, crawlId: string): Promise
   return count === 1 || (await prisma.knowledgeSource.count({ where: { id: sourceId } })) === 0;
 }
 
+/**
+ * A crawl this read lets go of: settled (charged, then cancelled) when this read takes it; left alone when a newer read
+ * holds the source and reads on from the same crawl (Read again keeps it); else cancelled.
+ */
+async function letGoOfCrawl(sourceId: string, held: Date, projectId: string, crawlId: string, key: string): Promise<void> {
+  if (await takeCrawl(sourceId, held, crawlId)) {
+    return settleLeftCrawl(projectId, crawlId, key);
+  }
+  const row = await prisma.knowledgeSource.findUnique({ where: { id: sourceId }, select: { firecrawlId: true } });
+  if (row?.firecrawlId !== crawlId) {
+    await cancelCrawl(crawlId, key);
+  }
+}
+
 async function readWithFirecrawl(source: Source, held: Date, address: string, key: string, crawlId: string | null, limit: number): Promise<Page[] | string> {
   const sourceId = source.id;
   if (!crawlId) {
@@ -305,7 +319,7 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
     }
   } catch (error) {
     // Firecrawl bills what it crawled before the read let go: charged (once), and the crawl cancelled if it's still going.
-    await ((await takeCrawl(sourceId, held, crawlId)) ? settleLeftCrawl(source.projectId, crawlId, key) : cancelCrawl(crawlId, key));
+    await letGoOfCrawl(sourceId, held, source.projectId, crawlId, key);
     throw error;
   }
   const pages: Page[] = [];

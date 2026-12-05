@@ -495,6 +495,29 @@ test("Read again leaves a dead read's crawl for the new read, which reads on fro
   }
 });
 
+test("a read still polling after a newer read took its source (and its crawl) leaves the crawl to it", async () => {
+  withFirecrawl();
+  firecrawl.scrapingFor = 1;
+  firecrawlRead.pollMs = 0;
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
+  // While the old read polls, its hold goes stale and Read again (no key, as the web app) takes the source, keeping the
+  // crawl; then the crawl answers failed, so the old read lets go of it.
+  firecrawl.beforeStatus = async (read) => {
+    if (read === 2) {
+      await prisma.knowledgeSource.update({ where: { id: source.id }, data: { readingSince: new Date(Date.now() - 3 * 3_600_000) } });
+      vi.stubEnv("FIRECRAWL_API_KEY", "");
+      await claimKnowledgeRead(source.id);
+      vi.stubEnv("FIRECRAWL_API_KEY", firecrawl.env.FIRECRAWL_API_KEY);
+      firecrawl.failCrawls = true;
+    }
+  };
+  await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log).catch(() => {});
+
+  expect(firecrawl.requests.filter((r) => r.startsWith("DELETE"))).toEqual([]);
+  expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id: source.id }, select: { firecrawlId: true } })).not.toEqual({ firecrawlId: null });
+  await prisma.knowledgeSource.delete({ where: { id: source.id } });
+});
+
 test("a dead read's late next run leaves alone the crawl a new read took over and reads on from", async () => {
   withFirecrawl();
   firecrawlRead.waitMs = 0;
