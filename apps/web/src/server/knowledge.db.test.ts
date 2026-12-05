@@ -66,7 +66,7 @@ afterEach(() => {
   site.sitemap = true;
   site.retryAfter = null;
   site.redirectStartTo = null;
-  Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, next: null, perPart: 0, failParts: null, beforeStatus: null, starts: [], requests: [] });
+  Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, next: null, perPart: 0, failParts: null, beforeStatus: null, beforeStartAnswer: null, starts: [], requests: [] });
   Object.assign(firecrawlRead, firecrawlDefaults);
   hatchet.runs = null;
 });
@@ -385,6 +385,22 @@ test("a source removed while its own run waits for the crawl is still charged wh
   await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log);
 
   expect(firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"))).toHaveLength(2);
+  expect((await creditBalance(project.id)).balance).toBe(195);
+});
+
+test("a source removed while its crawl starts has the crawl charged what it crawled and cancelled at once", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
+  firecrawl.scrapingFor = 5;
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
+  // Removed after Firecrawl started the crawl, before Tuti hears its id.
+  firecrawl.beforeStartAnswer = () => call(removeKnowledge, asOwner(), { id: source.id }).then(() => {});
+  await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log).catch(() => {});
+
+  const [read] = firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"));
+  expect(firecrawl.requests.slice(0, 3)).toEqual(["POST /v2/crawl", read, read!.replace(/^GET/, "DELETE")]);
+  // The fake's 2 pages crawled so far.
   expect((await creditBalance(project.id)).balance).toBe(195);
 });
 

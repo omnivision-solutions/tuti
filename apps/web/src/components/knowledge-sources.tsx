@@ -54,8 +54,9 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
   const [error, setError] = useState<{ message: string; website?: boolean } | null>(null);
   const form = useRef<HTMLFormElement>(null);
   // Read again every few seconds while a source is read, for 80 minutes at most from when the page saw that set of
-  // reads start (a read's own limit: an hour waiting for Firecrawl, then the crawler's 20 minutes): one stuck longer is
-  // failed by the hourly job, seen on the next visit. Another read starting restarts it.
+  // reads start (a read usually ends within 50 minutes: up to 30 waiting for Firecrawl, then the crawler's 20; a queue
+  // backlog can stretch it to its 2-hour hold): one still going after is seen on the next visit. Another read starting
+  // restarts it.
   const reading = readingKey(sources);
   useEffect(() => (reading ? refreshWhileReading(() => router.refresh()) : undefined), [reading, router]);
   // One announcement for the card, when a read it saw going ends (the rows' lines change quietly).

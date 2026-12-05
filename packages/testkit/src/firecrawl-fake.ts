@@ -22,6 +22,8 @@ export type FirecrawlFake = {
   perPart: number;
   /** Reading a crawl's later part (`?skip=N`) answers this status, until set back to null. */
   failParts: number | null;
+  /** Awaited before a crawl's start is answered (it has started by then), until set back to null. */
+  beforeStartAnswer: (() => Promise<void>) | null;
   /** Awaited before a crawl's status read is answered (its how-manyth read, from 1), until set back to null. */
   beforeStatus: ((read: number) => Promise<void>) | null;
   /** Every crawl started: its request body. */
@@ -50,6 +52,7 @@ export async function startFirecrawlFake(): Promise<FirecrawlFake> {
     perPart: 0,
     failParts: null,
     beforeStatus: null,
+    beforeStartAnswer: null,
     starts: [],
     requests: [],
     close: () => new Promise((resolve) => server.close(() => resolve())),
@@ -72,6 +75,7 @@ export async function startFirecrawlFake(): Promise<FirecrawlFake> {
       fake.starts.push(input);
       const id = randomUUID();
       crawls.set(id, { pages: fake.pages.slice(0, input.limit ?? 10_000), reads: 0, cancelled: false });
+      await fake.beforeStartAnswer?.();
       return json(200, { success: true, id, url: `${fake.env.FIRECRAWL_URL}/v2/crawl/${id}` });
     }
     const url = new URL(request.url ?? "/", "http://fake");
