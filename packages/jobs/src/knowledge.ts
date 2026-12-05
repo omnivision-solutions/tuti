@@ -175,7 +175,12 @@ async function htmlDoc(html: string): Promise<Doc> {
 }
 
 /** Firecrawl couldn't be used for a read: why, for the log (never its address or key). */
-class FirecrawlError extends Error {}
+class FirecrawlError extends Error {
+  /** Asking again later may work: no answer, a 5xx, a 429. */
+  constructor(message: string, readonly transient = false) {
+    super(message);
+  }
+}
 
 type FirecrawlCrawl = {
   status?: string;
@@ -201,11 +206,11 @@ async function firecrawl(path: string, key: string, body?: object, method = body
       signal: AbortSignal.timeout(30_000),
     });
   } catch {
-    throw new FirecrawlError("no answer");
+    throw new FirecrawlError("no answer", true);
   }
   if (!response.ok) {
     await response.body?.cancel();
-    throw new FirecrawlError(`it answered ${response.status}`);
+    throw new FirecrawlError(`it answered ${response.status}`, response.status >= 500 || response.status === 429);
   }
   return (await response.json()) as FirecrawlCrawl & { id?: string };
 }
@@ -243,9 +248,10 @@ async function settleLeftCrawl(projectId: string, crawlId: string, key: string, 
     }
   } catch (error) {
     serverLog.warn("Reading a Firecrawl crawl a read left failed", { reason: error instanceof FirecrawlError ? error.message : String(error) });
-    if (pages === 0 && sourceId) {
-      // Unread (Firecrawl down, say): its id back on the source, for the hourly job to settle once the source is let go
-      // (Firecrawl keeps a crawl's results a day); still asked to stop meanwhile.
+    if (pages === 0 && sourceId && error instanceof FirecrawlError && error.transient) {
+      // Unread while Firecrawl is down (no answer, a 5xx, a 429): its id back on the source, for the hourly job to settle
+      // once the source is let go (Firecrawl keeps a crawl's results a day); still asked to stop meanwhile. Anything else
+      // (a crawl Firecrawl no longer has, another account's key) can't be read later either: let go.
       await prisma.knowledgeSource.updateMany({ where: { id: sourceId, firecrawlId: null }, data: { firecrawlId: crawlId } });
       await cancelCrawl(crawlId, key);
       return;

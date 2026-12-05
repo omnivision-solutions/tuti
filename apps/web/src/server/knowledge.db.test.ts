@@ -642,6 +642,12 @@ test("a crawl let go while Firecrawl is down keeps its id, and the hourly job ch
   await handlers.knowledgeReadsDue({}, log);
   expect((await creditBalance(project.id)).balance).toBe(195);
   expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: { firecrawlId: true } })).toEqual({ firecrawlId: null });
+
+  // A status read that can never work (a crawl Firecrawl no longer has: 404) lets the id go, so the site's next read
+  // starts its own crawl.
+  firecrawl.failStatus = 404;
+  await readAgain(id);
+  expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: { firecrawlId: true } })).toEqual({ firecrawlId: null });
 });
 
 test("a read that died mid-crawl has its crawl charged what Firecrawl billed, once, and cancelled if still going, by the hourly job", async () => {
