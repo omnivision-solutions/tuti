@@ -1,5 +1,5 @@
-// Downloads the brand's fonts into packages/ui/src/fonts (the app's and the marketing site's) and the portals' into
-// apps/web/src/fonts (committed), so builds don't
+// Downloads the brand's fonts into packages/ui/src/fonts (the app's and the marketing site's), the marketing site's own
+// into apps/marketing/src/fonts and the portals' into apps/web/src/fonts (committed), so builds don't
 // fetch them from Google Fonts: one failed request there failed the whole build. The same files
 // next/font/google asked for: the latin subset, variable where it was variable. Each family's
 // licence (all are SIL Open Font License) goes with it, from the google/fonts repository.
@@ -19,6 +19,7 @@ execFileSync("pyftsubset", ["--help"], { stdio: "ignore" });
 
 const OUT = new URL("../apps/web/src/fonts/", import.meta.url);
 const BRAND = new URL("../packages/ui/src/fonts/", import.meta.url);
+const MARKETING = new URL("../apps/marketing/src/fonts/", import.meta.url);
 // A browser's user agent, so the CSS lists woff2 files.
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 
@@ -27,6 +28,8 @@ const FONTS = [
   ["Figtree", "wght@300..900", "figtree", BRAND],
   ["Bricolage Grotesque", "opsz,wght@12..96,200..800", "bricolagegrotesque", BRAND],
   ["Geist Mono", "wght@100..900", "geistmono", BRAND],
+  ["Inter", "wght@100..900", "inter", MARKETING],
+  ["Roboto Mono", "wght@400", "robotomono", MARKETING],
   ["Inter", "wght@100..900", "inter"],
   ["Roboto", "wght@100..900", "roboto"],
   ["Open Sans", "wght@300..800", "opensans"],
@@ -55,6 +58,7 @@ async function get(url, as = "text") {
 
 mkdirSync(OUT, { recursive: true });
 mkdirSync(BRAND, { recursive: true });
+mkdirSync(MARKETING, { recursive: true });
 for (const [family, axes, dir, out = OUT] of FONTS) {
   const name = family.toLowerCase().replaceAll(" ", "-");
   const css = await get(`https://fonts.googleapis.com/css2?family=${family.replaceAll(" ", "+")}:${axes}&display=swap`);

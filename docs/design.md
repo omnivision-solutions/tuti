@@ -33,11 +33,18 @@ cute at the expense of clarity.
   `font-heading` pick it up automatically) in the app; Inter for both on the public portal, unless the project picks
   its own (Settings → Branding; see Layout → Portals). Every font is a file: these and the symbols font in
   `packages/ui/src/fonts` (`brand-fonts.ts`, the app's and the marketing site's), the portals' 16 in `apps/web/src/fonts`
+  and the marketing site's own two (Inter, Roboto Mono; see Marketing site below) in `apps/marketing/src/fonts`
   (`node scripts/fetch-fonts.mjs` fetches
   them, with their licences), loaded with `next/font/local`: builds never
   download fonts. A symbol none of them has, nor their fallback (the device's Arial, which
   has the common arrows and math signs), comes from a cut-down Noto Sans Math after them
   ("⋯", ✓; `--font-symbols`, also `next/font/local`), never an empty box.
+- **Marketing site** (`apps/marketing`): its own look, not the app's. The header, the footer and the home page are
+  white, with near-black text and buttons, Inter throughout and Roboto Mono for code, 12px cards with hairline
+  borders, pill buttons, and green only for what's done or verified; its tokens are in `site.css`, the home page's
+  sections in `home.css`. Pieces come in as they're scrolled to (off with reduced motion). The tokens, type scale and
+  components below are the app's and the portal's, and don't bind it. The feature, pricing and legal pages keep the
+  earlier look (`landing.css`, the brand type) until they move over.
 - **Mark:** the parrot (`TutiMark`, `TutiLogo` in `packages/ui/src/tuti-logo.tsx`;
   favicon `app/icon.svg`, in each app). The current drawing is a placeholder until we have
   a proper illustration.
@@ -468,7 +475,7 @@ the list picks none to approve at once.
   is a small round pill, in the highlight colour where people wait on the team (the Inbox's open
   conversations), quiet otherwise (Feedback's to triage, Autopilot's to review).
 - **Sign-in pages** (sign-in, sign-up, forgot and reset password, invitations): in the visitor's own
-  light or dark, as the app is; the card's title in the heading font at 20px; the rest of the marketing site (`apps/marketing`) is light only (it never sets the dark theme), though a page may set dark brand bands inside it (the home page's forest-green sections and final band, `landing.css`).
+  light or dark, as the app is; the card's title in the heading font at 20px; the rest of the marketing site (`apps/marketing`) is light only (it never sets the dark theme), though a page may set dark bands inside it (the feature pages' forest-green sections and final band, `landing.css`).
   Continue with Google and Continue with GitHub are both outline buttons with their marks, under
   nothing louder than the form's own primary. Their header (the account pages' layout, under `/app/auth`)
   is Tuti's logo alone, no Sign in or Start free: the form is the way in. On phones no keyboard hints (`Ctrl K`).

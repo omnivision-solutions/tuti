@@ -283,7 +283,7 @@ function Comparison({ plans, interval }: { plans: Plan[]; interval: Interval }) 
   const tint = (index: number) => plans[index]?.featured && "bg-soft";
   return (
     <div role="table" aria-label="Plans compared" style={{ "--plans": plans.length } as CSSProperties}>
-      <div role="row" className={cn(grid, "sticky top-16 z-10 border-b bg-background")}>
+      <div role="row" className={cn(grid, "sticky top-0 z-10 border-b bg-background")}>
         {/* Hidden on phones but kept for screen readers, so each row's cells still line up with their plan. */}
         <div role="columnheader" className="max-sm:sr-only" />
         {plans.map((plan, index) => {

@@ -383,10 +383,6 @@
   :root:has([data-portal-top], [data-portal-look]) * {
     border-color: var(--divider);
   }
-  /* The marketing site's sticky 64px header: focus and anchor targets clear it. */
-  html:has([data-marketing-header]) {
-    scroll-padding-top: 4rem;
-  }
   /* The app's own toolbar can wrap. Focus and anchor targets clear its measured height, and the out-of-credits strip. */
   html:has([data-slot="sidebar-inset"]) {
     scroll-padding-top: calc(var(--app-top) + var(--app-toolbar-height, 0px));

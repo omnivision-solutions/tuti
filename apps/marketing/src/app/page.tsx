@@ -1,6 +1,6 @@
 import { log } from "@tuti/shared/log";
 
-import { Landing } from "./landing";
+import { Home as HomePage } from "./home";
 import { appPlans } from "./links";
 import { HOME_DESCRIPTION, HOME_TITLE, pageMetadata } from "./metadata";
 
@@ -15,5 +15,5 @@ export default async function Home() {
     log.warn("The home page's pricing card is left out: the app's plans didn't come", { error });
     return null;
   });
-  return <Landing aiInEveryPlan={plans?.aiInEveryPlan ?? null} />;
+  return <HomePage aiInEveryPlan={plans?.aiInEveryPlan ?? null} />;
 }
