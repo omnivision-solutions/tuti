@@ -369,6 +369,23 @@ test("a source removed, or its project deleted, while its Firecrawl crawl runs h
   }
 });
 
+test("a source removed while its own run waits for the crawl is still charged what Firecrawl crawled", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
+  firecrawl.scrapingFor = 1;
+  firecrawlRead.pollMs = 500;
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
+  const reading = handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log);
+  // Removed once the crawl answered "scraping", before the run asks again and finds it completed.
+  await vi.waitFor(() => expect(firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"))).toHaveLength(1));
+  await call(removeKnowledge, asOwner(), { id: source.id });
+  await reading;
+
+  expect(firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"))).toHaveLength(2);
+  expect((await creditBalance(project.id)).balance).toBe(195);
+});
+
 test("a crawl the hourly job settled while its next run sat queued isn't charged again when that run comes", async () => {
   withFirecrawl();
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));

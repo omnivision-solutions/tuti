@@ -263,12 +263,14 @@ async function settleLeftCrawl(projectId: string, crawlId: string, key: string):
  * cancelled, as it is when asking for its status fails. Once it's done, the pages Firecrawl returned are charged (chargeWebsitePages), even when reading them fails.
  */
 /**
- * Takes a crawl's id off its source, under the read's hold: true when this caller took it, so whoever charges a crawl
- * charges it once (the hourly sweep, a read's own charge and its let-go never both).
+ * Takes a crawl's id off its source, under the read's hold: true when this caller took it (or the source is gone), so
+ * whoever charges a crawl charges it once (the hourly sweep, a read's own charge and its let-go never both).
  */
 async function takeCrawl(sourceId: string, held: Date, crawlId: string): Promise<boolean> {
   const { count } = await prisma.knowledgeSource.updateMany({ where: { id: sourceId, readingSince: held, firecrawlId: crawlId }, data: { firecrawlId: null } });
-  return count === 1;
+  // A source removed while its own run waited: nobody else can reach the crawl (the hourly job and Read again need the
+  // row), so this run charges it, and removing a site mid-crawl gets no free pages.
+  return count === 1 || (await prisma.knowledgeSource.count({ where: { id: sourceId } })) === 0;
 }
 
 async function readWithFirecrawl(source: Source, held: Date, address: string, key: string, crawlId: string | null, limit: number): Promise<Page[] | string> {
