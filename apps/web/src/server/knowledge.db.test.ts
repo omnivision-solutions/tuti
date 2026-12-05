@@ -339,12 +339,19 @@ test("a project's crawls still going count against its balance: a second site is
   expect(firecrawl.requests).toEqual([]);
 });
 
-test("a source removed, or its project deleted, while its Firecrawl crawl runs has the crawl cancelled by the read's next run", async () => {
+test("a source removed, or its project deleted, while its Firecrawl crawl runs has the crawl charged what it crawled and cancelled by the read's next run", async () => {
   withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
   firecrawlRead.waitMs = 0;
   firecrawl.scrapingFor = 5;
   vi.stubEnv("JOBS_DRIVER", "hatchet");
-  for (const remove of [(id: string) => call(removeKnowledge, asOwner(), { id }), () => prisma.project.delete({ where: { id: project.id } })]) {
+  // Removed: the project pays for the 2 pages crawled so far, so removing a site mid-crawl gets none free.
+  // Its project deleted: nobody left to charge, and the crawl is cancelled all the same.
+  for (const [remove, balance] of [
+    [(id: string) => call(removeKnowledge, asOwner(), { id }), 195],
+    [() => prisma.project.delete({ where: { id: project.id } }), null],
+  ] as const) {
     hatchet.runs = [];
     firecrawl.requests = [];
     const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
@@ -354,7 +361,10 @@ test("a source removed, or its project deleted, while its Firecrawl crawl runs h
     await handlers.readKnowledgeSource(next!, log);
 
     const [read] = firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"));
-    expect(firecrawl.requests).toEqual(["POST /v2/crawl", read, read!.replace(/^GET/, "DELETE")]);
+    expect(firecrawl.requests).toEqual(["POST /v2/crawl", read, read, read!.replace(/^GET/, "DELETE")]);
+    if (balance !== null) {
+      expect((await creditBalance(project.id)).balance).toBe(balance);
+    }
   }
 });
 

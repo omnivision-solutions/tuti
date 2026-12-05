@@ -105,8 +105,9 @@ export async function startKnowledgeRead(sourceId: string): Promise<boolean> {
 }
 
 /** Queues the read of a source claimed at `claimedAt` (claimKnowledgeRead), with its Firecrawl crawl still going if any; one that can't be is failed, for Read again, and thrown. */
-export async function queueKnowledgeRead(sourceId: string, claimedAt: Date, firecrawlId?: string): Promise<void> {
-  const input = { sourceId, claimedAt: claimedAt.toISOString(), firecrawlId };
+export async function queueKnowledgeRead(sourceId: string, claimedAt: Date, firecrawl?: { id: string; projectId: string }): Promise<void> {
+  const firecrawlId = firecrawl?.id;
+  const input = { sourceId, claimedAt: claimedAt.toISOString(), firecrawlId, projectId: firecrawl?.projectId };
   if (process.env.JOBS_DRIVER === "inline") {
     inlineReads = inlineReads.then(() => enqueue("readKnowledgeSource", input)).catch((error: unknown) => serverLog.error("A knowledge source's read failed", { error, sourceId }));
     return;
@@ -116,9 +117,8 @@ export async function queueKnowledgeRead(sourceId: string, claimedAt: Date, fire
   } catch (error) {
     // A crawl whose next run couldn't be queued would go on with nothing left to read or cancel it: settled here.
     const key = process.env.FIRECRAWL_API_KEY?.trim();
-    const source = firecrawlId && key ? await prisma.knowledgeSource.findUnique({ where: { id: sourceId }, select: { projectId: true } }) : null;
-    if (firecrawlId && key) {
-      await (source && (await takeCrawl(sourceId, claimedAt, firecrawlId)) ? settleLeftCrawl(source.projectId, firecrawlId, key) : cancelCrawl(firecrawlId, key));
+    if (firecrawl && key) {
+      await ((await takeCrawl(sourceId, claimedAt, firecrawl.id)) ? settleLeftCrawl(firecrawl.projectId, firecrawl.id, key) : cancelCrawl(firecrawl.id, key));
     }
     await releaseRead(sourceId, claimedAt, { state: "FAILED", error: "Tuti couldn't start reading it. Try again." });
     throw error;
@@ -494,17 +494,18 @@ function siteFailure(error: SiteError, host: string): string {
  * source's sections in one transaction, still under its hold (a source removed or taken again meanwhile keeps what it
  * has). A failed read keeps the sections of the last one that worked, and says why.
  */
-export async function readKnowledgeSource({ sourceId, claimedAt, firecrawlId }: JobInput<"readKnowledgeSource">, log: JobLogger): Promise<JobResult> {
+export async function readKnowledgeSource({ sourceId, claimedAt, firecrawlId, projectId }: JobInput<"readKnowledgeSource">, log: JobLogger): Promise<JobResult> {
   const held = new Date(claimedAt);
   const source = await prisma.knowledgeSource.findFirst({
     where: { id: sourceId, readingSince: held },
     select: { projectId: true, kind: true, url: true, firecrawlId: true, media: { select: { id: true, filename: true, status: true } } },
   });
   if (!source) {
-    // Removed (its project too, maybe) or taken again while its crawl ran: no read waits for that crawl any more.
+    // Removed (its project too, maybe) or taken again while its crawl ran: no read waits for that crawl any more. What
+    // Firecrawl crawled is charged to the project (nothing if it's gone), so removing a site mid-crawl gets no free pages.
     const key = process.env.FIRECRAWL_API_KEY?.trim();
     if (firecrawlId && key) {
-      await cancelCrawl(firecrawlId, key);
+      await (projectId ? settleLeftCrawl(projectId, firecrawlId, key) : cancelCrawl(firecrawlId, key));
     }
     return { skipped: true };
   }
@@ -515,7 +516,7 @@ export async function readKnowledgeSource({ sourceId, claimedAt, firecrawlId }: 
     const pages = source.kind === "WEBSITE" ? await readWebsite({ id: sourceId, projectId: source.projectId }, held, source.url!, source.firecrawlId, log) : await readFile(source.media);
     if (typeof pages === "string") {
       // Its Firecrawl crawl is still going: the next run, under the same hold, reads on (or cancels it if the source is gone).
-      await queueKnowledgeRead(sourceId, held, pages);
+      await queueKnowledgeRead(sourceId, held, { id: pages, projectId: source.projectId });
       return { crawling: true };
     }
     const chunks = pages.flatMap(({ page, title, doc }) => toChunks(doc).flatMap((chunk) => (chunk.text.trim() ? [{ page, title, ...chunk }] : [])));
