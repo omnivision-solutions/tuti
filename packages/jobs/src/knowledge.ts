@@ -140,11 +140,13 @@ export async function knowledgeReadsDue(log: JobLogger): Promise<JobResult> {
   const now = Date.now();
   const stale = new Date(now - READ_STALE_MS);
   const key = process.env.FIRECRAWL_API_KEY?.trim();
-  const left = key ? await prisma.knowledgeSource.findMany({ where: { readingSince: { lt: stale }, firecrawlId: { not: null } }, select: { id: true, projectId: true, firecrawlId: true } }) : [];
+  // Held by a read that died, or let go with a crawl a keyless Read again kept for a read that then failed.
+  const unheld = { OR: [{ readingSince: { lt: stale } }, { readingSince: null }] };
+  const left = key ? await prisma.knowledgeSource.findMany({ where: { ...unheld, firecrawlId: { not: null } }, select: { id: true, projectId: true, firecrawlId: true } }) : [];
   for (const { id, projectId, firecrawlId } of left) {
     // Its id cleared first: a crawl is settled once.
-    // Still stale: a read that took the source meanwhile (Read again without the key keeps the id) reads on from it.
-    if ((await prisma.knowledgeSource.updateMany({ where: { id, firecrawlId, readingSince: { lt: stale } }, data: { firecrawlId: null } })).count) {
+    // Still unheld: a read that took the source meanwhile (Read again without the key keeps the id) reads on from it.
+    if ((await prisma.knowledgeSource.updateMany({ where: { id, firecrawlId, ...unheld }, data: { firecrawlId: null } })).count) {
       await settleLeftCrawl(projectId, firecrawlId!, key!);
     }
   }

@@ -537,8 +537,10 @@ test("a dead read's late next run leaves alone the crawl a new read took over an
   await prisma.knowledgeSource.delete({ where: { id: source.id } });
 });
 
-test("a crawl a keyless Read again kept stays on the source when the new read can't start, for the next claim to settle", async () => {
+test("a crawl a keyless Read again kept stays on the source when the new read can't start, and the hourly job charges it", async () => {
   withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
   const started = await fetch(`${firecrawl.env.FIRECRAWL_URL}/v2/crawl`, {
     method: "POST",
     headers: { authorization: `Bearer ${firecrawl.env.FIRECRAWL_API_KEY}`, "content-type": "application/json" },
@@ -554,6 +556,12 @@ test("a crawl a keyless Read again kept stays on the source when the new read ca
   await expect(queueKnowledgeRead(id, (await claimKnowledgeRead(id))!)).rejects.toThrow();
 
   expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: { state: true, firecrawlId: true } })).toEqual({ state: "FAILED", firecrawlId });
+
+  // The next hour, on the worker (with the key): its 2 pages charged, its id cleared.
+  withFirecrawl();
+  await handlers.knowledgeReadsDue({}, log);
+  expect((await creditBalance(project.id)).balance).toBe(195);
+  expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: { firecrawlId: true } })).toEqual({ firecrawlId: null });
   await prisma.knowledgeSource.delete({ where: { id } });
 });
 
