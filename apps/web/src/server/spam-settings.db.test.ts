@@ -175,6 +175,38 @@ test("a rule on the sender's name reads a signed-in account's name; Strangers on
   expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, fan))).toMatchObject({ spam: false, check: "trusted" });
 });
 
+test("a rule on a reader group files a proven user in it now: not one outside it, nor one unproven; an unknown group is refused, a deleted one matches nobody", async () => {
+  const { projectId, admin, update, rules, mail, filed } = await setup();
+  await prisma.readerGroup.create({ data: { projectId, key: "abusers", name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] } });
+  const refused = (input: Parameters<typeof update>[0], message: string) => expect(update(input), message).rejects.toMatchObject({ status: 400, code: "invalid_input", message });
+  await refused({ addRules: [rule("in_group", "is", "nobody")] }, "There's no group “nobody”: add it in Settings → Groups first");
+  await refused({ addRules: [rule("in_group", "contains", "abusers")] }, "Pick “is” for a group");
+  await update({ addRules: [rule("in_group", "is", "abusers")] });
+
+  const abuser = await upsertProjectUser(projectId, "user-1", { name: "Abe", email: "e2e-abe@example.com", properties: { plan: "abuse" } });
+  const fan = await upsertProjectUser(projectId, "user-2", { name: "Fan", email: "e2e-fan@example.com", properties: { plan: "pro" } });
+  // Signed in: theirs is checked, and the rule files them; one outside the group is trusted as the project's user.
+  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, abuser))).toMatchObject({ spam: true, reason: "rule", phrase: "User in group is abusers" });
+  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, fan))).toMatchObject({ spam: false, check: "trusted" });
+  // By email where DMARC passed, as their user; not where it failed.
+  await mail("e2e-abe@example.com"); // #1
+  await mail("e2e-fan@example.com"); // #2
+  expect(await filed()).toEqual(["rule", "inbox"]);
+  // Unproven, whoever Tuti took them for: no group.
+  expect(await spamVerdict(prisma, { projectId, address: null, userId: abuser, proven: false })).toMatchObject({ spam: false });
+  // In the group since: filed now.
+  await upsertProjectUser(projectId, "user-2", { properties: { plan: "abuse" } });
+  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, fan))).toMatchObject({ spam: true, reason: "rule" });
+
+  // The group deleted: its rule stays listed, matching nobody, and can be removed.
+  await prisma.readerGroup.delete({ where: { projectId_key: { projectId, key: "abusers" } } });
+  expect(await rules()).toEqual(["in_group is abusers"]);
+  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, abuser))).toMatchObject({ spam: false, check: "trusted" });
+  const [{ id }] = (await call(getSpamSettings, admin, {})).rules;
+  await update({ removeRules: [id] });
+  expect(await rules()).toEqual([]);
+});
+
 test("check 1: a rule on the address files everyone, an allowed address or Not spam included; an allowed address, or an owner's Not spam, beats a rule on its domain and a member's doesn't", async () => {
   const { projectId, admin, update, mail, filed } = await setup();
   const member = await addMember(projectId, "MEMBER");

@@ -213,3 +213,50 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await expect(rules).toBeVisible();
   await expect(owner.getByRole("heading", { name: /^Allowed/, level: 2 })).toHaveCount(0);
 });
+
+test("an owner blocks a reader group in Settings → Spam: picked by name, read by name, and shown as deleted once the group is", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/groups", { name: "Trial abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] });
+  await owner.goto(`/app/${slug}/settings/spam`);
+  const rules = owner.locator("section:not([data-slot])").filter({ has: owner.getByRole("heading", { name: /^Block rules/, level: 2 }) });
+
+  // "User in group" makes the matcher "is" alone, and the value a list of the groups.
+  await rules.getByRole("combobox", { name: "Matcher" }).click();
+  await owner.getByRole("option", { name: "contains", exact: true }).click();
+  await rules.getByRole("combobox", { name: "Field" }).click();
+  await owner.getByRole("option", { name: "User in group", exact: true }).click();
+  await expect(rules.getByRole("combobox", { name: "Matcher" })).toContainText("is");
+  await rules.getByRole("combobox", { name: "Matcher" }).click();
+  await expect(owner.getByRole("option")).toHaveText(["is"]);
+  await owner.keyboard.press("Escape");
+  await expect(rules.getByLabel("Value")).toHaveCount(0);
+  // None picked yet: said, nothing sent.
+  await rules.getByRole("button", { name: "Add rule" }).click();
+  await expect(rules).toContainText("Pick a group");
+  await rules.getByRole("combobox", { name: "Group" }).click();
+  await owner.getByRole("option", { name: "Trial abusers", exact: true }).click();
+  const saved = trpcRequest(owner, "spam.update");
+  await rules.getByRole("button", { name: "Add rule" }).click();
+  await saved;
+  await expect(owner.getByText("Rule added")).toBeVisible();
+  await expect(rules.getByRole("listitem")).toHaveText(["User in group · is · Trial abusers"]);
+  await expect(rules.getByRole("combobox", { name: "Group" })).toContainText("Pick a group");
+  await checkpoint(owner, "spam-in-group", { fullPage: false });
+  // On a phone nothing is wider than the screen.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkpoint(owner, "spam-in-group-phone", { fullPage: false });
+
+  // The group deleted: its rule stays, matching nobody, until it's removed.
+  await api("/groups/trial-abusers", undefined, "DELETE");
+  await owner.reload();
+  await expect(rules.getByRole("listitem")).toHaveText(["User in group · is · “trial-abusers” (deleted)"]);
+  await rules.getByRole("button", { name: "Actions for User in group is “trial-abusers” (deleted)" }).click();
+  await owner.getByRole("menuitem", { name: "Remove" }).click();
+  await expect(owner.getByText("Rule removed")).toBeVisible();
+  await expect(rules.getByRole("listitem")).toHaveCount(0);
+});

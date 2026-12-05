@@ -20,6 +20,7 @@ import { keepingFields } from "@/lib/forms";
 import { parseFrom } from "@/lib/email-from";
 import {
   describeSpamRule,
+  isGroupRule,
   SPAM_RULE_AUDIENCE_KEYS,
   SPAM_RULE_AUDIENCES,
   SPAM_RULE_FIELD_KEYS,
@@ -75,6 +76,7 @@ const PLACEHOLDERS: Record<SpamRuleField, string> = {
   body: "facebook admin",
   subject_or_body: "facebook admin",
   sent_to: "sales@acme.example",
+  in_group: "",
 };
 
 /**
@@ -88,9 +90,12 @@ export function SpamSettings({
   maxValue,
   maxGuidance,
   supportAddress,
+  groups,
 }: {
   projectSlug: string;
   settings: Settings;
+  /** The project's reader groups, key to name, for "User in group". */
+  groups: Record<string, string>;
   maxValue: number;
   maxGuidance: number;
   /** Try a message's To to start with: the project's support address, where it has one. */
@@ -102,7 +107,7 @@ export function SpamSettings({
   const update = useSpamUpdate(projectSlug, inOrder);
   return (
     <>
-      <BlockRules projectSlug={projectSlug} rules={settings.rules} maxValue={maxValue} inOrder={inOrder} />
+      <BlockRules projectSlug={projectSlug} rules={settings.rules} groups={groups} maxValue={maxValue} inOrder={inOrder} />
       {/* Not offered for new entries; any already there stay listed, as they still let senders through, so they can be removed. */}
       {showAllowed && (
         <EntryList
@@ -127,14 +132,22 @@ export function SpamSettings({
 }
 
 /** The block rules: a field, a matcher and a value with Add (Sender domain and "is" to start), then each rule with Remove. */
-function BlockRules({ projectSlug, rules, maxValue, inOrder }: { projectSlug: string; rules: SpamRuleRow[]; maxValue: number; inOrder: InOrder }) {
+function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { projectSlug: string; rules: SpamRuleRow[]; groups: Record<string, string>; maxValue: number; inOrder: InOrder }) {
   const form = useRef<HTMLFormElement>(null);
   const [field, setField] = useState<SpamRuleField>("sender_domain");
   const [matcher, setMatcher] = useState<SpamRuleMatcher>("is");
+  const [group, setGroup] = useState<string | null>(null);
+  const byGroup = isGroupRule({ field });
+  // A group's rule is "is" only.
+  const matchers = byGroup ? [{ value: "is", label: SPAM_RULE_MATCHERS.is }] : SPAM_RULE_MATCHER_KEYS.map((key) => ({ value: key, label: SPAM_RULE_MATCHERS[key] }));
+  const groupItems = [{ value: null, label: "Pick a group" }, ...Object.entries(groups).map(([key, name]) => ({ value: key, label: name }))];
   const [appliesTo, setAppliesTo] = useState<SpamRuleAudience>("everyone");
   const update = useSpamUpdate(projectSlug, inOrder);
   const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
-    const rule = { field, matcher, appliesTo, value: spamRuleValue(field, String(formData.get("value") ?? "")) };
+    if (byGroup && !group) {
+      return { error: "Pick a group" };
+    }
+    const rule = { field, matcher, appliesTo, value: byGroup ? group! : spamRuleValue(field, String(formData.get("value") ?? "")) };
     // Said here: the server takes one that's there already as done, and "Added" would be wrong.
     if (rules.some((other) => spamRuleKey(other) === spamRuleKey(rule))) {
       return { error: "That rule is already there" };
@@ -143,16 +156,26 @@ function BlockRules({ projectSlug, rules, maxValue, inOrder }: { projectSlug: st
     if (!result.error) {
       toast.success("Rule added");
       form.current?.reset();
+      setGroup(null);
     }
     return result;
   }, {});
   useFocusAfterRemoval(rules.length, "spam-rule-value");
+  /** A rule's value as it reads: a group's name for its key, or the key marked deleted. */
+  const shownValue = (rule: SpamRuleRow) => (isGroupRule(rule) ? (groups[rule.value] ?? `“${rule.value}” (deleted)`) : rule.value);
   return (
     <SettingsCard title="Block rules" count={rules.length}>
       <SettingBlock className="gap-2">
         {/* One line from a card 34rem wide; on a phone the value takes a line of its own. */}
         <form ref={form} {...keepingFields(action)} className="flex flex-wrap items-center gap-2">
-          <Select items={SPAM_RULE_FIELDS} value={field} onValueChange={(next) => setField(next as SpamRuleField)}>
+          <Select
+            items={SPAM_RULE_FIELDS}
+            value={field}
+            onValueChange={(next) => {
+              setField(next as SpamRuleField);
+              if (isGroupRule({ field: next as string })) setMatcher("is");
+            }}
+          >
             <SelectTrigger className="min-w-0 flex-1 basis-32 @min-[34rem]/settings:w-36 @min-[34rem]/settings:flex-none" aria-label="Field">
               <SelectValue />
             </SelectTrigger>
@@ -164,32 +187,53 @@ function BlockRules({ projectSlug, rules, maxValue, inOrder }: { projectSlug: st
               ))}
             </SelectContent>
           </Select>
-          <Select items={SPAM_RULE_MATCHERS} value={matcher} onValueChange={(next) => setMatcher(next as SpamRuleMatcher)}>
+          <Select items={matchers} value={matcher} onValueChange={(next) => setMatcher(next as SpamRuleMatcher)}>
             <SelectTrigger className="min-w-0 flex-1 basis-32 @min-[34rem]/settings:w-32 @min-[34rem]/settings:flex-none" aria-label="Matcher">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {SPAM_RULE_MATCHER_KEYS.map((key) => (
-                <SelectItem key={key} value={key}>
-                  {SPAM_RULE_MATCHERS[key]}
+              {matchers.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <Input
-            id="spam-rule-value"
-            name="value"
-            required
-            maxLength={maxValue}
-            placeholder={matcher === "pattern" ? "*@*.spam.example" : PLACEHOLDERS[field]}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            aria-label="Value"
-            aria-invalid={state.error ? true : undefined}
-            aria-describedby={state.error ? "spam-rule-error" : undefined}
-            className="min-w-0 flex-1 basis-full @min-[34rem]/settings:basis-0"
-          />
+          {byGroup ? (
+            <Select items={groupItems} value={group} onValueChange={(next) => setGroup(next as string | null)}>
+              <SelectTrigger
+                id="spam-rule-value"
+                aria-label="Group"
+                aria-invalid={state.error ? true : undefined}
+                aria-describedby={state.error ? "spam-rule-error" : undefined}
+                className="min-w-0 flex-1 basis-full @min-[34rem]/settings:basis-0"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {groupItems.map((item) => (
+                  <SelectItem key={item.value ?? ""} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <Input
+              id="spam-rule-value"
+              name="value"
+              required
+              maxLength={maxValue}
+              placeholder={matcher === "pattern" ? "*@*.spam.example" : PLACEHOLDERS[field]}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-label="Value"
+              aria-invalid={state.error ? true : undefined}
+              aria-describedby={state.error ? "spam-rule-error" : undefined}
+              className="min-w-0 flex-1 basis-full @min-[34rem]/settings:basis-0"
+            />
+          )}
           <Select items={SPAM_RULE_AUDIENCES} value={appliesTo} onValueChange={(next) => setAppliesTo(next as SpamRuleAudience)}>
             <SelectTrigger className="min-w-0 flex-1 basis-32 @min-[34rem]/settings:w-36 @min-[34rem]/settings:flex-none" aria-label="Applies to">
               <SelectValue />
@@ -213,10 +257,10 @@ function BlockRules({ projectSlug, rules, maxValue, inOrder }: { projectSlug: st
           {rules.map((rule) => (
             <Entry
               key={rule.id}
-              entry={describeSpamRule(rule)}
+              entry={describeSpamRule(rule, shownValue(rule))}
               shown={
                 <>
-                  {SPAM_RULE_FIELDS[rule.field]} · {SPAM_RULE_MATCHERS[rule.matcher]} · {rule.value}
+                  {SPAM_RULE_FIELDS[rule.field]} · {SPAM_RULE_MATCHERS[rule.matcher]} · {shownValue(rule)}
                   {rule.fromReport && <span className="text-muted-foreground"> · from a report</span>}
                   {rule.appliesTo === "strangers" && <span className="text-muted-foreground"> · strangers only</span>}
                 </>

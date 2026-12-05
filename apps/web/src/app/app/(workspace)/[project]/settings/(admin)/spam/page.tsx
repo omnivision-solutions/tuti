@@ -12,10 +12,17 @@ export default async function SpamSettingsPage(props: PageProps<"/app/[project]/
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
   // Owners and admins only (spam.get's access): anyone else gets a 404.
-  const [settings, support] = await Promise.all([trpc.spam.get({ project: slug }), trpc.support.get({ project: slug })]);
+  const [settings, support, { groups }] = await Promise.all([trpc.spam.get({ project: slug }), trpc.support.get({ project: slug }), trpc.settings.workflowGroups({ project: slug })]);
   return (
     <SettingsPane title="Spam">
-      <SpamSettings projectSlug={slug} settings={settings} maxValue={MAX_SPAM_RULE_VALUE} maxGuidance={MAX_SPAM_GUIDANCE} supportAddress={support.email?.address ?? ""} />
+      <SpamSettings
+        projectSlug={slug}
+        settings={settings}
+        maxValue={MAX_SPAM_RULE_VALUE}
+        maxGuidance={MAX_SPAM_GUIDANCE}
+        supportAddress={support.email?.address ?? ""}
+        groups={Object.fromEntries(groups.map((group) => [group.key, group.name]))}
+      />
     </SettingsPane>
   );
 }

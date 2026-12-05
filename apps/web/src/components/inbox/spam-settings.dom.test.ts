@@ -22,7 +22,7 @@ test("the screen's saves land in the order made: one waits for the one before it
   const box = document.createElement("div");
   document.body.append(box);
   await act(async () =>
-    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "" })),
+    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
   );
   let release!: () => void;
   mutate.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve({}))));
@@ -43,7 +43,7 @@ test("Try a message waits for a rule still saving: it's tried against the rules 
   const box = document.createElement("div");
   document.body.append(box);
   await act(async () =>
-    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "" })),
+    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
   );
   let release!: () => void;
   mutate.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve({}))));
