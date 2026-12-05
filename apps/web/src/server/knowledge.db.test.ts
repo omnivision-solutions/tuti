@@ -182,6 +182,17 @@ test("Firecrawl failing (a 5xx, out of credits, a failed crawl) reads the site w
   }
 });
 
+test("a crawl that fails is charged the pages Firecrawl crawled before it did", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
+  firecrawl.failCrawls = true;
+  const id = await addWebsite();
+
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
+  expect((await creditBalance(project.id)).balance).toBe(196);
+});
+
 test("a crawl still going once the hold has no room for another run (its hour queued, its half hour) is charged what it crawled and cancelled, and Tuti's crawler reads the site", async () => {
   withFirecrawl();
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
