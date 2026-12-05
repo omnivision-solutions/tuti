@@ -127,6 +127,8 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
   const setCondition = (at: number, condition: WorkflowCondition) => set({ conditions: conditions.map((other, i) => (i === at ? condition : other)) });
   // Everyone picked keeps the conditions it cleared, for Conditions to bring back (an arrow key in the choice picks it).
   const [cleared, setCleared] = useState<WorkflowCondition[]>([]);
+  // Add condition pressed with the list full: said under it till a row goes.
+  const [atLimit, setAtLimit] = useState(false);
   const firstGroup = Object.keys(groups)[0];
   const newCondition = (): WorkflowCondition => (firstGroup ? { kind: "in_group", group: firstGroup } : { kind: "match", field: "subject", matcher: "contains", value: "" });
 
@@ -189,6 +191,13 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
         event.preventDefault();
         save();
       }}
+      // Enter in a text field saves, as "Save changes" would (the selects' own fields keep the browser from doing it).
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement && event.target.type === "text") {
+          event.preventDefault();
+          if (dirty && !saving) event.currentTarget.requestSubmit();
+        }
+      }}
       className="flex flex-col gap-7"
     >
       <SettingsCard>
@@ -201,13 +210,6 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
               readOnly={locked}
               maxLength={MAX_WORKFLOW_NAME}
               onChange={(event) => set({ name: event.currentTarget.value })}
-              // Enter saves, as "Save changes" would (the selects' own fields keep the browser from doing it).
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  if (dirty && !saving) event.currentTarget.form?.requestSubmit();
-                }
-              }}
               aria-invalid={nameError ? true : undefined}
               aria-describedby={nameError ? "workflow-name-error" : undefined}
             />
@@ -280,12 +282,14 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
                 variant="outline"
                 size="sm"
                 className="w-fit border-dashed"
-                disabled={locked || conditions.length >= MAX_WORKFLOW_CONDITIONS}
+                disabled={locked}
                 focusableWhenDisabled
-                onClick={() => set({ conditions: [...conditions, newCondition()] })}
+                aria-describedby={atLimit ? "workflow-conditions-limit" : undefined}
+                onClick={() => (conditions.length >= MAX_WORKFLOW_CONDITIONS ? setAtLimit(true) : set({ conditions: [...conditions, newCondition()] }))}
               >
                 <PlusIcon aria-hidden /> Add condition
               </Button>
+              {atLimit && conditions.length >= MAX_WORKFLOW_CONDITIONS && <FieldError id="workflow-conditions-limit">Up to {MAX_WORKFLOW_CONDITIONS} conditions</FieldError>}
             </>
           )}
         </SettingBlock>

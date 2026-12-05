@@ -88,7 +88,7 @@ const matchShape = {
   field: z
     .enum(MATCH_FIELDS)
     .describe(
-      "What it reads: `sender_domain`, `sender_address` (only where the spam filter takes the address as the sender's: one of your app's users, a verified account, or an email whose DMARC check didn't fail, a domain without a DMARC record included; never an address a signed-out visitor typed or the API gave), `sender_name`, `subject` (the conversation's), `body` (the user's message it runs for), `subject_or_body`, or `sent_to` (the To and Cc of the email that started the conversation)",
+      "What it reads: `sender_domain`, `sender_address` (only where the spam filter takes the address as the sender's: one of your app's users, a verified account, or an email whose DMARC check didn't fail, a domain without a DMARC record included; never an address a signed-out visitor typed or the API gave), `sender_name`, `subject` (the conversation's), `body` (the user's message it runs for), `subject_or_body`, or `sent_to` (the To and Cc of the email that started the conversation, for conversations started from this release on: one started earlier has none)",
     )
     .meta({ examples: ["subject"] }),
   matcher: z
