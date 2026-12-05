@@ -1,6 +1,6 @@
 import { fileKey } from "@tuti/content";
 import { type Prisma, prisma } from "@tuti/db";
-import { claimKnowledgeRead, crawlPace, creditBalance, firecrawlRead, grantCredits, handlers, knowledgeRead, knowledgeReadsSettled } from "@tuti/jobs";
+import { claimKnowledgeRead, crawlPace, creditBalance, firecrawlRead, grantCredits, handlers, knowledgeRead, knowledgeReadsSettled, queueKnowledgeRead } from "@tuti/jobs";
 import type { JobInput } from "@tuti/shared";
 import { creditsOn, FAKE_OPENAI_KEY, type FirecrawlFake, type HelpCenterFake, type OpenAIFake, type S3Fake, startFirecrawlFake, startHelpCenterFake, startOpenAIFake, startS3Fake } from "@tuti/testkit";
 import { type AddressInfo, createServer, type Socket } from "node:net";
@@ -535,6 +535,63 @@ test("a dead read's late next run leaves alone the crawl a new read took over an
 
   expect(firecrawl.requests).toEqual([]);
   await prisma.knowledgeSource.delete({ where: { id: source.id } });
+});
+
+test("a crawl a keyless Read again kept stays on the source when the new read can't start, for the next claim to settle", async () => {
+  withFirecrawl();
+  const started = await fetch(`${firecrawl.env.FIRECRAWL_URL}/v2/crawl`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${firecrawl.env.FIRECRAWL_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({ url: site.url }),
+  });
+  const { id: firecrawlId } = (await started.json()) as { id: string };
+  const { id } = await prisma.knowledgeSource.create({
+    data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READING", readAt: new Date(), readingSince: new Date(Date.now() - 3 * 3_600_000), firecrawlId },
+  });
+  vi.stubEnv("FIRECRAWL_API_KEY", "");
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
+  // The queue refuses the new read (Hatchet restarting).
+  await expect(queueKnowledgeRead(id, (await claimKnowledgeRead(id))!)).rejects.toThrow();
+
+  expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: { state: true, firecrawlId: true } })).toEqual({ state: "FAILED", firecrawlId });
+  await prisma.knowledgeSource.delete({ where: { id } });
+});
+
+test("the hourly job leaves a crawl alone once Read again has taken its source meanwhile", async () => {
+  withFirecrawl();
+  firecrawl.scrapingFor = 5;
+  const start = async () => {
+    const started = await fetch(`${firecrawl.env.FIRECRAWL_URL}/v2/crawl`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${firecrawl.env.FIRECRAWL_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ url: site.url }),
+    });
+    const { id: firecrawlId } = (await started.json()) as { id: string };
+    const { id } = await prisma.knowledgeSource.create({
+      data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READING", readAt: new Date(), readingSince: new Date(Date.now() - 3 * 3_600_000), firecrawlId },
+    });
+    return { id, firecrawlId };
+  };
+  const [a, b] = [await start(), await start()];
+  firecrawl.requests = [];
+  // While the hourly job settles one, Read again where there's no key takes the other, keeping its crawl.
+  let taken = false;
+  firecrawl.beforeStatus = async () => {
+    if (!taken) {
+      taken = true;
+      const other = firecrawl.requests.at(-1)!.endsWith(a.firecrawlId) ? b : a;
+      vi.stubEnv("FIRECRAWL_API_KEY", "");
+      await claimKnowledgeRead(other.id);
+      vi.stubEnv("FIRECRAWL_API_KEY", firecrawl.env.FIRECRAWL_API_KEY);
+    }
+  };
+  await handlers.knowledgeReadsDue({}, log);
+
+  const settled = firecrawl.requests[0]!.endsWith(a.firecrawlId) ? a : b;
+  const kept = settled === a ? b : a;
+  expect(firecrawl.requests.filter((r) => r.endsWith(kept.firecrawlId))).toEqual([]);
+  expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id: kept.id }, select: { firecrawlId: true } })).toEqual({ firecrawlId: kept.firecrawlId });
+  await prisma.knowledgeSource.deleteMany({ where: { id: { in: [a.id, b.id] } } });
 });
 
 test("a read that died mid-crawl has its crawl charged what Firecrawl billed, once, and cancelled if still going, by the hourly job", async () => {

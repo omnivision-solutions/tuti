@@ -85,8 +85,10 @@ export async function claimKnowledgeRead(sourceId: string, db: Pick<Prisma.Trans
 }
 
 /** Lets the hold go with what the read found, if it's still the hold taken at `claimedAt`. */
+// A crawl id still on the source isn't cleared: this read never took it (takeCrawl clears what a read charges), so it's
+// one a keyless Read again kept for this read, left for the next claim to settle or the next read to read on from.
 const releaseRead = (sourceId: string, claimedAt: Date, data: Prisma.KnowledgeSourceUpdateManyMutationInput) =>
-  prisma.knowledgeSource.updateMany({ where: { id: sourceId, readingSince: claimedAt }, data: { ...data, readingSince: null, firecrawlId: null } });
+  prisma.knowledgeSource.updateMany({ where: { id: sourceId, readingSince: claimedAt }, data: { ...data, readingSince: null } });
 
 /** Resolves once every read started inline here has ended: for tests. */
 export async function knowledgeReadsSettled(): Promise<void> {
