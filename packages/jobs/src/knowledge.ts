@@ -233,10 +233,11 @@ async function settleLeftCrawl(projectId: string, crawlId: string, key: string):
   try {
     let crawl = await firecrawl(`/v2/crawl/${encodeURIComponent(crawlId)}`, key);
     going = crawl.status === "scraping";
-    if (crawl.status !== "completed") {
-      // Still going, failed or cancelled: what it crawled so far, which Firecrawl billed.
+    if (crawl.status !== "completed" || crawl.completed !== undefined) {
+      // What Firecrawl crawled (so far, or in all), which it billed, without downloading its pages to count them.
       pages = crawl.completed ?? 0;
     } else {
+      // A completed crawl that doesn't say how many: its pages counted.
       for (;;) {
         pages += crawl.data?.length ?? 0;
         if (!crawl.next) {

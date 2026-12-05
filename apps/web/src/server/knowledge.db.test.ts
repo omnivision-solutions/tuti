@@ -484,8 +484,18 @@ test("a read that died mid-crawl has its crawl charged what Firecrawl billed, on
   expect(firecrawl.requests).toEqual([going.status, going.status.replace(/^GET/, "DELETE")]);
   expect((await creditBalance(project.id)).balance).toBe(92);
 
+  // Completed, its pages in two parts and the second failing: the whole crawl charged, as Firecrawl billed it, from its
+  // count, without downloading its parts.
+  firecrawl.scrapingFor = 0;
+  firecrawl.perPart = 1;
+  firecrawl.failParts = 503;
+  const parts = await died();
+  await handlers.knowledgeReadsDue({}, log);
+  expect(firecrawl.requests).toEqual([parts.status]);
+  expect((await creditBalance(project.id)).balance).toBe(88);
+
   // Never read: the hourly job would start them in a later test.
-  await prisma.knowledgeSource.deleteMany({ where: { id: { in: [done.id, going.id] } } });
+  await prisma.knowledgeSource.deleteMany({ where: { id: { in: [done.id, going.id, parts.id] } } });
 });
 
 test("a site with more pages than the limit stops at it: 50, here 20 (each page read is two HTML parses and an embedding)", async () => {
