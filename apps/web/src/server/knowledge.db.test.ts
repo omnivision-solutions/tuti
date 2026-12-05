@@ -3,6 +3,7 @@ import { type Prisma, prisma } from "@tuti/db";
 import { claimKnowledgeRead, crawlPace, creditBalance, firecrawlRead, grantCredits, handlers, knowledgeRead, knowledgeReadsSettled } from "@tuti/jobs";
 import type { JobInput } from "@tuti/shared";
 import { creditsOn, FAKE_OPENAI_KEY, type FirecrawlFake, type HelpCenterFake, type OpenAIFake, type S3Fake, startFirecrawlFake, startHelpCenterFake, startOpenAIFake, startS3Fake } from "@tuti/testkit";
+import { type AddressInfo, createServer, type Socket } from "node:net";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { addKnowledgeFile, addKnowledgeWebsite, KNOWLEDGE_READS_PER_DAY, listKnowledge, READ_AGAIN_AFTER_MS, readKnowledgeAgain, removeKnowledge } from "@/server/operations/knowledge";
@@ -286,6 +287,32 @@ test("Firecrawl is used only while the balance pays for a whole read; under it, 
   expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
   expect(firecrawl.requests).toEqual([]);
   expect((await creditBalance(project.id)).balance).toBe(120);
+});
+
+test("a read that charged its crawl and then died isn't charged for it again by the hourly job", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
+  // Embeddings that never answer: the read stops after charging its pages, as one whose worker went away does.
+  const sockets = new Set<Socket>();
+  const silent = createServer((socket) => void sockets.add(socket));
+  await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+  vi.stubEnv("OPENAI_BASE_URL", `http://127.0.0.1:${(silent.address() as AddressInfo).port}/v1`);
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
+  const reading = handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log).catch(() => {});
+  await vi.waitFor(async () => expect((await creditBalance(project.id)).balance).toBe(196), { timeout: 10_000 });
+  firecrawl.requests = [];
+
+  // Its hold gone stale with the read still stuck: the hourly job finds no crawl of it left to charge.
+  await prisma.knowledgeSource.update({ where: { id: source.id }, data: { readAt: new Date(), readingSince: new Date(Date.now() - 3 * 3_600_000) } });
+  await handlers.knowledgeReadsDue({}, log);
+  expect(firecrawl.requests).toEqual([]);
+  expect((await creditBalance(project.id)).balance).toBe(196);
+
+  sockets.forEach((socket) => socket.destroy());
+  await new Promise((resolve) => silent.close(resolve));
+  await reading;
+  await prisma.knowledgeSource.delete({ where: { id: source.id } });
 });
 
 test("a project's crawls still going count against its balance: a second site is read with Tuti's crawler when the balance covers one", async () => {

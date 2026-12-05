@@ -118,7 +118,7 @@ export async function queueKnowledgeRead(sourceId: string, claimedAt: Date, fire
     const key = process.env.FIRECRAWL_API_KEY?.trim();
     const source = firecrawlId && key ? await prisma.knowledgeSource.findUnique({ where: { id: sourceId }, select: { projectId: true } }) : null;
     if (firecrawlId && key) {
-      await (source ? settleLeftCrawl(source.projectId, firecrawlId, key) : cancelCrawl(firecrawlId, key));
+      await (source && (await takeCrawl(sourceId, claimedAt, firecrawlId)) ? settleLeftCrawl(source.projectId, firecrawlId, key) : cancelCrawl(firecrawlId, key));
     }
     await releaseRead(sourceId, claimedAt, { state: "FAILED", error: "Tuti couldn't start reading it. Try again." });
     throw error;
@@ -260,6 +260,15 @@ async function settleLeftCrawl(projectId: string, crawlId: string, key: string):
  * the next run, until firecrawlRead.giveUpMs after the hold was taken (while the hold has room for that run): then it's
  * cancelled, as it is when asking for its status fails. Once it's done, the pages Firecrawl returned are charged (chargeWebsitePages), even when reading them fails.
  */
+/**
+ * Takes a crawl's id off its source, under the read's hold: true when this caller took it, so whoever charges a crawl
+ * charges it once (the hourly sweep, a read's own charge and its let-go never both).
+ */
+async function takeCrawl(sourceId: string, held: Date, crawlId: string): Promise<boolean> {
+  const { count } = await prisma.knowledgeSource.updateMany({ where: { id: sourceId, readingSince: held, firecrawlId: crawlId }, data: { firecrawlId: null } });
+  return count === 1;
+}
+
 async function readWithFirecrawl(source: Source, held: Date, address: string, key: string, crawlId: string | null, limit: number): Promise<Page[] | string> {
   const sourceId = source.id;
   if (!crawlId) {
@@ -290,8 +299,8 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
       await new Promise((resolve) => setTimeout(resolve, firecrawlRead.pollMs));
     }
   } catch (error) {
-    // Firecrawl bills what it crawled before the read let go: charged, and the crawl cancelled if it's still going.
-    await settleLeftCrawl(source.projectId, crawlId, key);
+    // Firecrawl bills what it crawled before the read let go: charged (once), and the crawl cancelled if it's still going.
+    await ((await takeCrawl(sourceId, held, crawlId)) ? settleLeftCrawl(source.projectId, crawlId, key) : cancelCrawl(crawlId, key));
     throw error;
   }
   const pages: Page[] = [];
@@ -329,8 +338,10 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
       crawl = await firecrawl(crawl.next, key);
     }
   } finally {
-    // Firecrawl billed every page it returned, whether or not this read gets to use them.
-    await chargeWebsitePages(source.projectId, returned);
+    // Firecrawl billed every page it returned, whether or not this read gets to use them: charged once, its id taken.
+    if (await takeCrawl(sourceId, held, crawlId)) {
+      await chargeWebsitePages(source.projectId, returned);
+    }
   }
 }
 
