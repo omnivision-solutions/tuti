@@ -242,7 +242,8 @@ test("an owner blocks a reader group in Settings → Spam: picked by name, read 
   await expect(rules.getByLabel("Value")).toHaveCount(0);
   // None picked yet: said, nothing sent.
   await rules.getByRole("button", { name: "Add rule" }).click();
-  await expect(rules).toContainText("Pick a group");
+  await expect(rules.locator("#spam-rule-error")).toHaveText("Pick a group");
+  await expect(rules.getByRole("listitem")).toHaveCount(0);
   await rules.getByRole("combobox", { name: "Group" }).click();
   await owner.getByRole("option", { name: "Trial abusers", exact: true }).click();
   const saved = trpcRequest(owner, "spam.update");
