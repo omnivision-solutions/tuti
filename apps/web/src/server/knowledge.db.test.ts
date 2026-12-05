@@ -578,6 +578,29 @@ test("the hourly job leaves a crawl alone once Read again has taken its source m
   await prisma.knowledgeSource.deleteMany({ where: { id: { in: [a.id, b.id] } } });
 });
 
+test("a read that couldn't use a crawl it inherited (no key where it ran) leaves it for the hourly job to charge", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
+  const started = await fetch(`${firecrawl.env.FIRECRAWL_URL}/v2/crawl`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${firecrawl.env.FIRECRAWL_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({ url: site.url }),
+  });
+  const { id: firecrawlId } = (await started.json()) as { id: string };
+  const { id } = await prisma.knowledgeSource.create({
+    data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READING", readAt: new Date(), readingSince: new Date(Date.now() - 3 * 3_600_000), firecrawlId },
+  });
+  vi.stubEnv("FIRECRAWL_API_KEY", "");
+  await handlers.readKnowledgeSource({ sourceId: id, claimedAt: (await claimKnowledgeRead(id))!.toISOString() }, log);
+  expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: { state: true, firecrawlId: true } })).toEqual({ state: "READY", firecrawlId });
+
+  withFirecrawl();
+  await handlers.knowledgeReadsDue({}, log);
+  expect((await creditBalance(project.id)).balance).toBe(195);
+  await prisma.knowledgeSource.delete({ where: { id } });
+});
+
 test("a read that died mid-crawl has its crawl charged what Firecrawl billed, once, and cancelled if still going, by the hourly job", async () => {
   withFirecrawl();
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2 }));

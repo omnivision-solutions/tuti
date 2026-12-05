@@ -561,7 +561,7 @@ export async function readKnowledgeSource({ sourceId, claimedAt, firecrawlId, pr
             INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
             VALUES ${Prisma.join(rows)}`;
         }
-        await tx.knowledgeSource.update({ where: { id: sourceId }, data: { state: "READY", error: null, readAt: new Date(), pages: pages.length, readingSince: null, firecrawlId: null } });
+        await tx.knowledgeSource.update({ where: { id: sourceId }, data: { state: "READY", error: null, readAt: new Date(), pages: pages.length, readingSince: null } });
         return true;
       },
       { timeout: 60_000 },
