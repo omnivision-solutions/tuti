@@ -14,6 +14,7 @@ import { postEmail, rawEmail } from "@/test/inbound";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { updateConversation } from "./operations/conversations";
 import { OperationError } from "./operations/define";
+import { createGroup } from "./operations/groups";
 import { getSpamSettings, trySpamFilter, updateSpamSettings } from "./operations/spam";
 import { upsertProjectUser } from "./project-users";
 import { arrivalOf, lockSpamRules, spamChoices, spamVerdict } from "./spam";
@@ -181,6 +182,7 @@ test("a rule on a reader group files a proven user in it now: not one outside it
   const refused = (input: Parameters<typeof update>[0], message: string) => expect(update(input), message).rejects.toMatchObject({ status: 400, code: "invalid_input", message });
   await refused({ addRules: [rule("in_group", "is", "nobody")] }, "There's no group “nobody”: add it in Settings → Groups first");
   await refused({ addRules: [rule("in_group", "contains", "abusers")] }, "Pick “is” for a group");
+  await refused({ addRules: [rule("in_group", "is", "abusers", "strangers")] }, "A group's users aren't strangers: pick Everyone");
   await update({ addRules: [rule("in_group", "is", "abusers")] });
 
   const abuser = await upsertProjectUser(projectId, "user-1", { name: "Abe", email: "e2e-abe@example.com", properties: { plan: "abuse" } });
@@ -201,6 +203,9 @@ test("a rule on a reader group files a proven user in it now: not one outside it
   // The group deleted: its rule stays listed, matching nobody, and can be removed.
   await prisma.readerGroup.delete({ where: { projectId_key: { projectId, key: "abusers" } } });
   expect(await rules()).toEqual(["in_group is abusers"]);
+  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, abuser))).toMatchObject({ spam: false, check: "trusted" });
+  // A new group of that name never takes the key the rule names, so the rule doesn't come back to file its users.
+  expect((await call(createGroup, admin, { name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] })).key).toBe("abusers-2");
   expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, abuser))).toMatchObject({ spam: false, check: "trusted" });
   const [{ id }] = (await call(getSpamSettings, admin, {})).rules;
   await update({ removeRules: [id] });

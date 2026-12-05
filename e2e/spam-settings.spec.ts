@@ -233,6 +233,10 @@ test("an owner blocks a reader group in Settings → Spam: picked by name, read 
   await rules.getByRole("combobox", { name: "Matcher" }).click();
   await expect(owner.getByRole("option")).toHaveText(["is"]);
   await owner.keyboard.press("Escape");
+  // A group's users are the project's own: never strangers.
+  await rules.getByRole("combobox", { name: "Applies to" }).click();
+  await expect(owner.getByRole("option")).toHaveText(["Everyone"]);
+  await owner.keyboard.press("Escape");
   await expect(rules.getByLabel("Value")).toHaveCount(0);
   // None picked yet: said, nothing sent.
   await rules.getByRole("button", { name: "Add rule" }).click();

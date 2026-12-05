@@ -96,6 +96,11 @@ const rule = z
     value: z.string().trim().min(1, "Enter a value").max(MAX_SPAM_RULE_VALUE, `Keep it under ${MAX_SPAM_RULE_VALUE} characters`).describe("What it compares with"),
   })
   .transform((input, ctx) => {
+    // A group's users are the project's own, whom the trust check vouches for: never strangers.
+    if (input.field === "in_group" && input.appliesTo === "strangers") {
+      ctx.addIssue({ code: "custom", message: "A group's users aren't strangers: pick Everyone", path: ["appliesTo"] });
+      return z.NEVER;
+    }
     const value = spamRuleValue(input.field, input.value);
     // "@" alone is no domain once its "@" goes: a rule with nothing in it would match everyone.
     const problem = value ? ruleProblem(input.field, input.matcher, value) : "Enter a value";

@@ -21,7 +21,6 @@ import { parseFrom } from "@/lib/email-from";
 import {
   describeSpamRule,
   isGroupRule,
-  SPAM_RULE_AUDIENCE_KEYS,
   SPAM_RULE_AUDIENCES,
   SPAM_RULE_FIELD_KEYS,
   SPAM_RULE_FIELDS,
@@ -140,6 +139,7 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
   const byGroup = isGroupRule({ field });
   // A group's rule is "is" only.
   const matchers = byGroup ? [{ value: "is", label: SPAM_RULE_MATCHERS.is }] : SPAM_RULE_MATCHER_KEYS.map((key) => ({ value: key, label: SPAM_RULE_MATCHERS[key] }));
+  const audiences = byGroup ? { everyone: SPAM_RULE_AUDIENCES.everyone } : SPAM_RULE_AUDIENCES;
   const groupItems = [{ value: null, label: "Pick a group" }, ...Object.entries(groups).map(([key, name]) => ({ value: key, label: name }))];
   const [appliesTo, setAppliesTo] = useState<SpamRuleAudience>("everyone");
   const update = useSpamUpdate(projectSlug, inOrder);
@@ -173,7 +173,10 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
             value={field}
             onValueChange={(next) => {
               setField(next as SpamRuleField);
-              if (isGroupRule({ field: next as string })) setMatcher("is");
+              if (isGroupRule({ field: next as string })) {
+                setMatcher("is");
+                setAppliesTo("everyone");
+              }
             }}
           >
             <SelectTrigger className="min-w-0 flex-1 basis-32 @min-[34rem]/settings:w-36 @min-[34rem]/settings:flex-none" aria-label="Field">
@@ -234,12 +237,12 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
               className="min-w-0 flex-1 basis-full @min-[34rem]/settings:basis-0"
             />
           )}
-          <Select items={SPAM_RULE_AUDIENCES} value={appliesTo} onValueChange={(next) => setAppliesTo(next as SpamRuleAudience)}>
+          <Select items={audiences} value={appliesTo} onValueChange={(next) => setAppliesTo(next as SpamRuleAudience)}>
             <SelectTrigger className="min-w-0 flex-1 basis-32 @min-[34rem]/settings:w-36 @min-[34rem]/settings:flex-none" aria-label="Applies to">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {SPAM_RULE_AUDIENCE_KEYS.map((key) => (
+              {(Object.keys(audiences) as SpamRuleAudience[]).map((key) => (
                 <SelectItem key={key} value={key}>
                   {SPAM_RULE_AUDIENCES[key]}
                 </SelectItem>
