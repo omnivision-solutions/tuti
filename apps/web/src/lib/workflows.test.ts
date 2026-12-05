@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { ACTIONS, actionsFor, storedWorkflow, TRIGGER_KEYS, workflowSummary } from "./workflows";
+import { ACTIONS, actionsFor, storedWorkflow, TRIGGER_KEYS, workflowConditions, workflowSummary } from "./workflows";
 
 test("every action says which triggers offer it, and each trigger offers one", () => {
   for (const trigger of TRIGGER_KEYS) {
@@ -28,4 +28,24 @@ test("a stored workflow is read whole, or not at all", () => {
 test("a workflow's one line: who it's for, by the group's name, then what it does", () => {
   expect(workflowSummary({ conditions: [{ kind: "in_group", group: "enterprise" }], actions: [{ kind: "mark_priority" }] }, { enterprise: "Enterprise" })).toBe("In Enterprise: mark priority");
   expect(workflowSummary({ conditions: [], actions: [{ kind: "mark_priority" }] }, {})).toBe("Everyone: mark priority");
+  expect(
+    workflowSummary(
+      { conditions: [{ kind: "match", field: "subject", matcher: "contains", value: "refund" }, { kind: "in_group", group: "enterprise" }], actions: [{ kind: "mark_priority" }] },
+      { enterprise: "Enterprise" },
+    ),
+  ).toBe("Subject contains refund, In Enterprise: mark priority");
+});
+
+test("match conditions keep their values as block rules do, and refuse what would match nothing or anything", () => {
+  const parse = (value: string, field = "sender_domain", matcher = "is") => workflowConditions.safeParse([{ kind: "match", field, matcher, value }]);
+  expect(parse(" @ACME.example ").data).toEqual([{ kind: "match", field: "sender_domain", matcher: "is", value: "acme.example" }]);
+  expect(parse("Refund", "subject", "contains").data).toEqual([{ kind: "match", field: "subject", matcher: "contains", value: "Refund" }]);
+  expect(parse("@").error?.issues[0]?.message).toBe("Enter a value");
+  expect(parse("**", "body", "pattern").error?.issues[0]?.message).toBe("Add something besides * and ?");
+  expect(parse("x".repeat(101), "body", "pattern").error?.issues[0]?.message).toBe("Keep a pattern under 100 characters");
+  expect(parse("!!", "subject", "contains").error?.issues[0]?.message).toBe("Add a word");
+  // Only the seven text fields; and several conditions, up to ten.
+  expect(parse("x", "in_group", "is").success).toBe(false);
+  expect(workflowConditions.safeParse(Array.from({ length: 10 }, () => ({ kind: "in_group", group: "vip" }))).success).toBe(true);
+  expect(workflowConditions.safeParse(Array.from({ length: 11 }, () => ({ kind: "in_group", group: "vip" }))).success).toBe(false);
 });

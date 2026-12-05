@@ -1772,6 +1772,9 @@ model InboundEmail {
   /// Its Reply-To address, lowercase, where it names one other than its From: a sign the spam filter's models read, kept
   /// only till they have (server/spam-models.ts), and cleared by users.delete.
   replyTo        String?
+  /// The addresses it was sent to (its To and Cc), lowercase, where it started a conversation: what a workflow's "Sent
+  /// to" condition reads (lib/workflows.ts). Cleared by users.delete.
+  sentTo         String[]      @default([])
   conversationId String?
   createdAt      DateTime      @default(now())
 

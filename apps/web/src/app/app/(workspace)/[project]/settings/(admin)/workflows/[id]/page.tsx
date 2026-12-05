@@ -29,7 +29,7 @@ export default async function WorkflowPage(props: PageProps<"/app/[project]/sett
         workflow={{
           name: stored.name,
           trigger: stored.trigger,
-          group: stored.conditions[0]?.group ?? null,
+          conditions: stored.conditions,
           actions: stored.actions.map((action) => action.kind),
           reply: stored.actions.find((action) => action.kind === "reply_text")?.text ?? "",
           enabled: stored.enabled,

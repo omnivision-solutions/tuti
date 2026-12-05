@@ -410,6 +410,7 @@ async function readEmail(id: string, projectId: string, token: string | null, au
     // passed, else with the address alone; what the spam filter files (mail that failed DMARC, a sender
     // the team blocked) goes to Spam, and nobody is told.
     const userId = dmarcPassed ? await userWithAddress(projectId, sender) : null;
+    const sentTo = mailboxesOf(mail.to, mail.cc);
     const started = await startConversation(projectId, {
       userId,
       email: userId ? null : sender,
@@ -428,7 +429,7 @@ async function readEmail(id: string, projectId: string, token: string | null, au
           email: { sender, dmarc: auth.dmarc },
           // As written, an address in it too: only the rules read it.
           name: mail.from?.value[0]?.name || null,
-          sentTo: mailboxesOf(mail.to, mail.cc),
+          sentTo,
           ...first,
         }),
       received: { ...received, fromAddress: null },
@@ -440,7 +441,8 @@ async function readEmail(id: string, projectId: string, token: string | null, au
         // Its Reply-To, for the spam filter's models: only where they'll check it (the conversation has `pathDueAt`, which
         // the verdict set in this transaction), and cleared once they have.
         const { pathDueAt } = await tx.conversation.findUniqueOrThrow({ where: { id: conversationId }, select: { pathDueAt: true } });
-        await finish(tx, { status: "ADDED", conversationId, ...(pathDueAt && { replyTo: replyToOf(mail, sender) }) });
+        // Its To and Cc, for workflows' "Sent to" (inbox-path.ts).
+        await finish(tx, { status: "ADDED", conversationId, sentTo: sentTo.slice(0, 50), ...(pathDueAt && { replyTo: replyToOf(mail, sender) }) });
       },
     });
     written = true;

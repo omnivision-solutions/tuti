@@ -5,13 +5,15 @@ import { inGroup, storedRule } from "@tuti/shared/group-conditions";
 import { storedProperties } from "@tuti/shared/user-properties";
 import { createTranslator } from "next-intl";
 
-import { ACTIONS, AUTOMATED_REPLIES_PER_HOUR, type HandoverReason, storedWorkflow, type WorkflowAction, type WorkflowTrigger } from "@/lib/workflows";
+import { describeSpamRule, type SpamRule, type SpamRuleInput, spamRuleMatcher } from "@/lib/spam-rules";
+import { ACTIONS, AUTOMATED_REPLIES_PER_HOUR, type HandoverReason, type MatchField, storedWorkflow, type WorkflowAction, type WorkflowTrigger } from "@/lib/workflows";
 
 import { aiAnswersFirst, newestFromUser, teamRepliedSince, toAi } from "./ai-turn";
 import { logEvents } from "./conversation-events";
 import { emitEvent } from "./events";
 import { notifyInbox } from "./live";
 import { announceConversation, announceUserMessage, conversationSelect, messageSelect, messageView, tellTeam } from "./operations/conversations";
+import { conversationSender } from "./spam";
 import { type SpamJudgement, spamChecksAfter } from "./spam-models";
 
 /**
@@ -171,47 +173,88 @@ async function groupsOf(tx: Prisma.TransactionClient, projectId: string, userId:
   return new Map(groups.map((group) => [group.key, { name: group.name, in: !!properties && inGroup(storedRule(group), properties) }]));
 }
 
-type Checked = { name: string; matched: boolean; notIn?: string; did: string[] }[];
+type Checked = { name: string; matched: boolean; notIn?: string; unmet?: string; did: string[] }[];
 
 /**
- * A trigger's list, top to bottom, in the transaction that holds the conversation: the workflows that are on and whose
- * conditions its person matches now. A marking action lets the next workflow run; a deciding one ends the list. Returns
- * every workflow it checked, what each did or why it didn't match, for the run's Activity row.
+ * What a list's `match` conditions read of the conversation, as the spam filter reads a new one (server/spam.ts,
+ * Arrival): its sender's address and domain only where proven (conversationSender), the name they go by, its subject,
+ * the user's message the list runs for, and the To and Cc of the email that started it. Only the fields in `needs`.
  */
-async function runList(tx: Prisma.TransactionClient, projectId: string, userId: string | null, trigger: WorkflowTrigger, held: Held): Promise<Checked> {
-  const workflows = await tx.workflow.findMany({
+async function textsOf(tx: Prisma.TransactionClient, projectId: string, conversationId: string, messageId: string, needs: Set<MatchField>): Promise<SpamRuleInput> {
+  const has = (...fields: MatchField[]) => fields.some((field) => needs.has(field));
+  const conversation = await tx.conversation.findUniqueOrThrow({
+    where: { id: conversationId },
+    select: { origin: true, userId: true, visitorHash: true, subject: true, name: true, user: { select: { name: true } } },
+  });
+  const [address, message, first] = await Promise.all([
+    has("sender_address", "sender_domain") ? conversationSender(tx, { id: conversationId, projectId, ...conversation }) : null,
+    has("body", "subject_or_body") ? tx.conversationMessage.findUnique({ where: { id: messageId }, select: { body: true } }) : null,
+    // The email that started it: the first received into it.
+    has("sent_to") ? tx.inboundEmail.findFirst({ where: { projectId, conversationId }, orderBy: { createdAt: "asc" }, select: { sentTo: true } }) : null,
+  ]);
+  return {
+    address,
+    domain: address && address.slice(address.lastIndexOf("@") + 1),
+    // The signed-in account's, else their email's From name.
+    name: conversation.user?.name || conversation.name,
+    subject: conversation.subject,
+    text: message?.body ?? null,
+    sentTo: first?.sentTo ?? [],
+  };
+}
+
+/**
+ * A trigger's list, top to bottom, in the transaction that holds the conversation: the workflows that are on and all of
+ * whose conditions match now (its person's groups, its texts for the user's message `messageId`). A marking action lets
+ * the next workflow run; a deciding one ends the list. Returns every workflow it checked, what each did or the first
+ * condition that didn't match, for the run's Activity row.
+ */
+async function runList(tx: Prisma.TransactionClient, projectId: string, messageId: string, userId: string | null, trigger: WorkflowTrigger, held: Held): Promise<Checked> {
+  const rows = await tx.workflow.findMany({
     where: { projectId, trigger, enabled: true },
     orderBy: [{ position: "asc" }, { id: "asc" }],
     select: { name: true, trigger: true, conditions: true, actions: true },
   });
-  // Asked once, and only when a workflow is for a group.
+  const workflows = rows.flatMap((row) => {
+    const stored = storedWorkflow(row);
+    return stored ? [{ name: row.name, ...stored }] : [];
+  });
+  // Each asked once, and only when a workflow's conditions read it.
   let groups: Awaited<ReturnType<typeof groupsOf>> | undefined;
+  let matches: ((condition: SpamRule) => boolean) | undefined;
+  const needs = new Set(workflows.flatMap((workflow) => workflow.conditions.flatMap((condition) => (condition.kind === "match" ? [condition.field] : []))));
   const checked: Checked = [];
   for (const workflow of workflows) {
-    const stored = storedWorkflow(workflow);
-    if (!stored) {
-      continue;
-    }
-    let notIn: string | undefined;
-    for (const condition of stored.conditions) {
-      groups ??= await groupsOf(tx, projectId, userId);
-      const group = groups.get(condition.group);
-      if (!group?.in) {
-        notIn ??= group?.name ?? condition.group;
+    let unmatched: { notIn: string } | { unmet: string } | undefined;
+    for (const condition of workflow.conditions) {
+      if (condition.kind === "in_group") {
+        groups ??= await groupsOf(tx, projectId, userId);
+        const group = groups.get(condition.group);
+        if (!group?.in) {
+          unmatched = { notIn: group?.name ?? condition.group };
+        }
+      } else {
+        matches ??= spamRuleMatcher(await textsOf(tx, projectId, held.id, messageId, needs));
+        if (!matches(condition)) {
+          unmatched = { unmet: describeSpamRule(condition) };
+        }
+      }
+      if (unmatched) {
+        break;
       }
     }
-    if (notIn !== undefined) {
-      checked.push({ name: workflow.name, matched: false, notIn, did: [] });
+    if (unmatched) {
+      checked.push({ name: workflow.name, matched: false, ...unmatched, did: [] });
       continue;
     }
     const did: string[] = [];
-    for (const action of stored.actions) {
+    for (const action of workflow.actions) {
       if (await RUN[action.kind](tx, held, action as never)) {
         did.push(action.kind);
       }
     }
     checked.push({ name: workflow.name, matched: true, did });
-    if (stored.actions.some((action) => ACTIONS[action.kind].deciding)) {
+    if (workflow.actions.some((action) => ACTIONS[action.kind].deciding)) {
       break;
     }
   }
@@ -333,7 +376,7 @@ export async function handOver(
       const capped = automated >= AUTOMATED_REPLIES_PER_HOUR;
       const why: HandoverReason = capped && !skipWorkflows ? "too_many_replies" : reason;
       const held: Held = { id: conversationId, priority: conversation.priority, capped, replied: replied > 0 };
-      const checked = skipWorkflows ? [] : await runList(tx, projectId, conversation.userId, "about_to_hand_over", held);
+      const checked = skipWorkflows ? [] : await runList(tx, projectId, messageId, conversation.userId, "about_to_hand_over", held);
       if (held.reply !== undefined) {
         const { channel } = await tx.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { channel: true } });
         // After the conversation's latest, as addMessage times messages. It answers nobody on the team's side: the
@@ -472,7 +515,7 @@ async function workflowsIn(tx: Prisma.TransactionClient, projectId: string, conv
     return { priority: conversation.priority };
   }
   const held: Held = { id: conversationId, priority: conversation.priority };
-  const checked = await runList(tx, projectId, conversation.userId, trigger, held);
+  const checked = await runList(tx, projectId, messageId, conversation.userId, trigger, held);
   // A trigger with no workflow to check (none on, or none this release can read) ran nothing to tell of.
   if (checked.length > 0) {
     await logEvents(tx, conversationId, [{ kind: "workflows_ran", actor: "workflow", details: { trigger, workflows: checked } }]);

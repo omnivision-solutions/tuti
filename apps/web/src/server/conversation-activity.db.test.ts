@@ -95,6 +95,13 @@ test("a trigger's run is one row with every workflow it checked, a run that matc
   expect(await activity(second.number)).toEqual(told);
 }, 20_000);
 
+test("a workflow whose text condition didn't match says which, in words", async () => {
+  const { admin, activity } = await setup();
+  await call(createWorkflow, admin, { name: "Refunds", trigger: "conversation_started", conditions: [{ kind: "match", field: "subject", matcher: "contains", value: "refund" }], actions: [{ kind: "mark_priority" }] });
+  const { number } = await call(createConversation, admin, { email: "e2e-kim@example.com", subject: "Hello", body: "Hello" });
+  expect(await activity(number)).toEqual(["A conversation starts ran · 1 workflow checked\n  Refunds · didn't match (needs Subject contains refund)"]);
+});
+
 test("the spam filter's verdict is written where the conversation starts, and never without it", async () => {
   const { projectId, activity } = await setup();
   await prisma.spamRule.create({ data: { projectId, field: "sender_domain", matcher: "is", value: "spam.example" } });

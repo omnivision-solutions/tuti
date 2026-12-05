@@ -14,7 +14,7 @@ import {
   workflowAction,
   workflowActions,
   type WorkflowCondition,
-  workflowCondition,
+  workflowConditionOutput,
   workflowConditions,
   type WorkflowTrigger,
 } from "@/lib/workflows";
@@ -46,9 +46,9 @@ const fields = {
     .meta({ examples: ["conversation_started"] }),
   conditions: workflowConditions
     .describe(
-      "Who it's for, checked when it runs: the conversation's person is in a reader group (`in_group`), or none for everyone. Only a conversation with one of your app's users (`user` in conversations.create, their signed-in widget, or their email where DMARC passed) is in their groups; one with an address alone, or a signed-out visitor, is in none",
+      "Who it's for, checked each time it runs, all of which must match (up to 10), or none for everyone: the conversation's person is in a reader group (`in_group`), or one of its texts matches (`match`: the sender, the subject, the user's message, the addresses its first email was sent to). Only a conversation with one of your app's users (`user` in conversations.create, their signed-in widget, or their email where DMARC passed) is in their groups; one with an address alone, or a signed-out visitor, is in none",
     )
-    .meta({ examples: [[{ kind: "in_group", group: "enterprise" }]] }),
+    .meta({ examples: [[{ kind: "match", field: "subject", matcher: "contains", value: "refund" }, { kind: "in_group", group: "enterprise" }]] }),
   actions: workflowActions
     .describe(
       "What it does, in order, at least one, from those its trigger offers. `mark_priority` (the two message triggers) marks the conversation priority, and the next workflow in the list still runs. For `about_to_hand_over`: `reply_text` replies with its `text` as the AI, once per conversation (emailed only where the address is proven), and `dont_hand_over` keeps the conversation with the AI and ends the list; past the automated replies' hourly cap neither does anything",
@@ -65,8 +65,8 @@ const workflowOutput = z
     position: z.number().int().describe("Its place in its trigger's list, 0 first: the list runs top to bottom").meta({ examples: [0] }),
     enabled: fields.enabled,
     conditions: z
-      .array(workflowCondition)
-      .describe("Who it's for: the conversation's person is in a reader group, or none for everyone")
+      .array(workflowConditionOutput)
+      .describe("Who it's for, all of which must match: the conversation's person is in a reader group, or one of its texts matches; none for everyone")
       .meta({ examples: [[{ kind: "in_group", group: "enterprise" }]] }),
     actions: z
       .array(workflowAction)
@@ -125,7 +125,7 @@ async function check(tx: Prisma.TransactionClient, projectId: string, workflow: 
   if (other) {
     throw new OperationError(400, "invalid_input", `“${TRIGGERS[workflow.trigger]}” doesn't offer ${ACTIONS[other.kind].label}`);
   }
-  const keys = (workflow.conditions ?? []).map((condition) => condition.group);
+  const keys = (workflow.conditions ?? []).flatMap((condition) => (condition.kind === "in_group" ? [condition.group] : []));
   const groups = await tx.readerGroup.findMany({ where: { projectId, key: { in: keys } }, select: { key: true } });
   const missing = keys.find((key) => !groups.some((group) => group.key === key));
   if (missing !== undefined) {

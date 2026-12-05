@@ -488,7 +488,7 @@ export const deleteUser = defineOperation({
           // Whichever address it came from (one users.sync has changed since too). A later email from it then finds none of
         // these by an earlier one (inbound.ts, replies to a signed-out visitor's address) and starts a conversation anew.
           // Its Reply-To too, which may be another of their addresses.
-          await tx.inboundEmail.updateMany({ where: { conversationId: { in: conversations } }, data: { sender: "", replyTo: null } });
+          await tx.inboundEmail.updateMany({ where: { conversationId: { in: conversations } }, data: { sender: "", replyTo: null, sentTo: [] } });
           // What marking their conversations taught the spam filter about their address goes too, and every mark on the
           // address erased. An entry an owner or admin put on a list stays: the team's own rule, not this person's record.
           await tx.spamSender.deleteMany({
