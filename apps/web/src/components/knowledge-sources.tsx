@@ -256,7 +256,7 @@ export const readingKey = (sources: Pick<KnowledgeSource, "id" | "state">[]) =>
     .join(" ");
 
 /**
- * Calls `refresh` every 3 seconds for 80 minutes (a read's own limit: firecrawlRead.giveUpMs, then knowledgeRead.budgetMs),
+ * Calls `refresh` every 3 seconds for 80 minutes (a read usually ends within 50: firecrawlRead.giveUpMs, then knowledgeRead.budgetMs; the rest is room for a queue backlog),
  * then stops; the returned function stops it sooner.
  */
 export function refreshWhileReading(refresh: () => void): () => void {

@@ -18,7 +18,7 @@ test("a picked file is refused before its upload when the sources are full or it
   expect(fileRefusal(1, { ...limits, count: 5 })).toBe("A project can have up to 5 sources. Remove one first.");
 });
 
-test("while sources are read the page refreshes every 3 seconds for 80 minutes (a Firecrawl read's hour, then the crawler's 20), restarted when another read starts", () => {
+test("while sources are read the page refreshes every 3 seconds for 80 minutes (a read's usual 50, with room for a queue backlog), restarted when another read starts", () => {
   vi.useFakeTimers();
   try {
     const refresh = vi.fn();
