@@ -1001,7 +1001,7 @@ widths, in light and dark (in development only).
     Conditions; Everyone keeps what it cleared until the page is left, as an arrow key picks it) over one line per
     condition (what it reads, how, the group or text, ×: the value under the two selects on a phone), Then its actions
     numbered in the order they run, each its name, one line and ×, with a full-width dashed "Add action" at the card's
-    foot rather than at its title (Add condition dashed too). Juice's mock put the titles inside the cards, an action in
+    foot rather than at its title (Add condition dashed too). The approved mockup put the titles inside the cards, an action in
     a box of its own and green dots by the titles: here titles stay above the cards, actions are rows, and no dots.
   - An upload is its thumbnail and an Upload button on the row; what files it takes is said when one is refused.
   - A number carries its unit in the field ("25 people").

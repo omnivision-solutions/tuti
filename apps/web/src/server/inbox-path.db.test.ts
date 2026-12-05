@@ -201,12 +201,14 @@ test("someone Tuti doesn't know is in no group: a signed-out visitor, an address
 });
 
 test("a workflow on what a conversation says matches as the spam filter's rules do, and only where all its conditions do", async () => {
-  const { admin, mail, replyAddress } = await setup();
+  const { projectId, admin, mail, replyAddress, start } = await setup();
   const workflow = (name: string, trigger: Trigger, conditions: object[]) => call(createWorkflow, admin, { name, trigger, conditions: conditions as never, actions: [{ kind: "mark_priority" }] });
   const match = (field: string, matcher: string, value: string) => ({ kind: "match", field, matcher, value });
   await workflow("Acme refunds", "conversation_started", [match("subject", "contains", "refund"), match("sender_domain", "is", "acme.example")]);
   await workflow("Sales", "conversation_started", [match("sent_to", "is", "sales@acme.example"), match("sender_name", "starts_with", "kim")]);
+  await workflow("Sams", "conversation_started", [match("sender_name", "is", "Sam")]);
   await workflow("Cancels", "user_replied", [match("body", "contains", "cancel")]);
+  await workflow("Sales replies", "user_replied", [match("sent_to", "is", "sales@acme.example")]);
   /** The latest run's workflows in a conversation's Activity: each matched, or what didn't. */
   const checked = async (number: number) => {
     const run = await prisma.conversationEvent.findFirstOrThrow({ where: { conversation: { number, project: { id: admin.projectId } }, kind: "workflows_ran" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
@@ -215,18 +217,21 @@ test("a workflow on what a conversation says matches as the spam filter's rules 
 
   // All of them: its subject and proven domain, the address it was Cc'd to and its From name.
   await mail("Kim Lee <e2e-kim@sub.acme.example>", undefined, { subject: "Refund for my order", headers: { Cc: "Sales@acme.example" } });
-  expect(await checked(1)).toEqual(["Acme refunds: matched", "Sales: matched"]);
+  expect(await checked(1)).toEqual(["Acme refunds: matched", "Sales: matched", "Sams: Sender name is Sam"]);
   // One condition but not the other: the first that didn't is said.
   await mail("Kim Lee <e2e-kim@other.example>", undefined, { subject: "Refund please" });
-  expect(await checked(2)).toEqual(["Acme refunds: Sender domain is acme.example", "Sales: Sent to is sales@acme.example"]);
+  expect(await checked(2)).toEqual(["Acme refunds: Sender domain is acme.example", "Sales: Sent to is sales@acme.example", "Sams: Sender name is Sam"]);
   // An address the API gave proves nothing: no sender domain to match.
   await call(createConversation, admin, { email: "e2e-kim@acme.example", subject: "Refund", body: "Hello" });
-  expect(await checked(3)).toEqual(["Acme refunds: Sender domain is acme.example", "Sales: Sent to is sales@acme.example"]);
-  // A reply's own message, not the first.
+  expect(await checked(3)).toEqual(["Acme refunds: Sender domain is acme.example", "Sales: Sent to is sales@acme.example", "Sams: Sender name is Sam"]);
+  // One of the project's signed-in users goes by their account's name.
+  await upsertProjectUser(projectId, "user-1", { name: "Sam" });
+  expect(await checked(await start("user-1"))).toEqual(["Acme refunds: Subject contains refund", "Sales: Sent to is sales@acme.example", "Sams: matched"]);
+  // A reply's own message, not the first; and who the first email went to, not the reply.
   await mail("Kim Lee <e2e-kim@sub.acme.example>", await replyAddress(1), { body: "Please cancel my plan" });
-  expect(await checked(1)).toEqual(["Cancels: matched"]);
+  expect(await checked(1)).toEqual(["Cancels: matched", "Sales replies: matched"]);
   await mail("Kim Lee <e2e-kim@sub.acme.example>", await replyAddress(1), { body: "Thanks, all good" });
-  expect(await checked(1)).toEqual(["Cancels: Body contains cancel"]);
+  expect(await checked(1)).toEqual(["Cancels: Body contains cancel", "Sales replies: matched"]);
 });
 
 test("the same message run twice writes one Activity row and changes nothing twice, whatever the team changed in its workflows in between", async () => {
