@@ -66,7 +66,7 @@ afterEach(() => {
   site.sitemap = true;
   site.retryAfter = null;
   site.redirectStartTo = null;
-  Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, next: null, perPart: 0, failParts: null, starts: [], requests: [] });
+  Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, next: null, perPart: 0, failParts: null, beforeStatus: null, starts: [], requests: [] });
   Object.assign(firecrawlRead, firecrawlDefaults);
   hatchet.runs = null;
 });
@@ -374,13 +374,15 @@ test("a source removed while its own run waits for the crawl is still charged wh
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
   await grantCredits(project.id, "MANUAL", 200, {});
   firecrawl.scrapingFor = 1;
-  firecrawlRead.pollMs = 500;
+  firecrawlRead.pollMs = 0;
   const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
-  const reading = handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log);
-  // Removed once the crawl answered "scraping", before the run asks again and finds it completed.
-  await vi.waitFor(() => expect(firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"))).toHaveLength(1));
-  await call(removeKnowledge, asOwner(), { id: source.id });
-  await reading;
+  // Removed once the crawl answered "scraping", before its second status read (completed) is answered.
+  firecrawl.beforeStatus = async (read) => {
+    if (read === 2) {
+      await call(removeKnowledge, asOwner(), { id: source.id });
+    }
+  };
+  await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log);
 
   expect(firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"))).toHaveLength(2);
   expect((await creditBalance(project.id)).balance).toBe(195);
