@@ -360,6 +360,8 @@ test("a source removed, or its project deleted, while its Firecrawl crawl runs h
 
 test("a crawl whose next run can't be queued is settled (charged, cancelled), and the source says the read failed", async () => {
   withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
   firecrawlRead.waitMs = 0;
   firecrawl.scrapingFor = 5;
   vi.stubEnv("JOBS_DRIVER", "hatchet");
@@ -368,6 +370,8 @@ test("a crawl whose next run can't be queued is settled (charged, cancelled), an
 
   const [read] = firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"));
   expect(firecrawl.requests).toEqual(["POST /v2/crawl", read, read, read!.replace(/^GET/, "DELETE")]);
+  // The fake's 2 pages crawled so far, at 2.5.
+  expect((await creditBalance(project.id)).balance).toBe(195);
   expect(await sourceOf(source.id)).toMatchObject({ state: "FAILED" });
   // Never read: the hourly job would start it in a later test.
   await prisma.knowledgeSource.delete({ where: { id: source.id } });
