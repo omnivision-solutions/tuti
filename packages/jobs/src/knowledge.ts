@@ -367,7 +367,9 @@ async function readWebsite(source: Source, held: Date, address: string, crawlId:
   const sourceId = source.id;
   // With credits on, only when the project's balance pays for every page; else Tuti's crawler (free) reads it.
   const limit = crawlId ? knowledgeRead.maxPages : await firecrawlLimit(source);
-  if (key && limit > 0 && (await checkWebhookUrl(address).then(() => true, () => false))) {
+  // A crawl already going was checked when it started: its next run reads on whatever the check says now (a DNS blip
+  // mustn't leave it running, uncharged).
+  if (key && limit > 0 && (crawlId !== null || (await checkWebhookUrl(address).then(() => true, () => false)))) {
     try {
       const pages = await readWithFirecrawl(source, held, address, key, crawlId, limit);
       if (typeof pages === "string" || pages.length) {

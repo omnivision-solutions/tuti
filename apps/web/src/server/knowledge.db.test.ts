@@ -404,6 +404,26 @@ test("a source removed while its crawl starts has the crawl charged what it craw
   expect((await creditBalance(project.id)).balance).toBe(195);
 });
 
+test("a crawl's next run reads on even when the address check fails now (a DNS blip), so the crawl is still charged", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
+  firecrawlRead.waitMs = 0;
+  firecrawl.scrapingFor = 1;
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
+  hatchet.runs = [];
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
+  await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log);
+  const [next] = hatchet.runs as JobInput<"readKnowledgeSource">[];
+  // The site's address no longer passes the check (as when its DNS fails for a moment).
+  vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "false");
+  await handlers.readKnowledgeSource(next!, log).catch(() => {});
+
+  expect(firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"))).toHaveLength(2);
+  expect((await creditBalance(project.id)).balance).toBe(195);
+  await prisma.knowledgeSource.delete({ where: { id: source.id } });
+});
+
 test("a crawl the hourly job settled while its next run sat queued isn't charged again when that run comes", async () => {
   withFirecrawl();
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
