@@ -54,8 +54,8 @@ async function aiUsageByMonth(projectId: string, months: number, now = new Date(
     month.cost += feature.cost;
     month.credits += feature.credits;
     byMonth.set(row.month, month);
-    // Emails are no AI requests: in the month's cost and credits only.
-    if (row.feature === "emails") {
+    // Emails and website pages read through Firecrawl are no AI requests: in the month's cost and credits only.
+    if (row.feature === "emails" || row.feature === "website_pages") {
       continue;
     }
     month.requests += feature.requests;
@@ -100,7 +100,7 @@ export const getUsage = defineOperation({
               features: z
                 .array(
                   usageTotals
-                    .extend({ feature: z.enum(USAGE_KINDS).describe("What the AI was used for, or `emails`: emails past the plan's included ones, paid with credits (`requests` counts them)").meta({ examples: ["answers"] }) })
+                    .extend({ feature: z.enum(USAGE_KINDS).describe("What the AI was used for, `emails`: emails past the plan's included ones, paid with credits, or `website_pages`: AI knowledge websites' pages read through Firecrawl, paid with credits (`requests` counts them)").meta({ examples: ["answers"] }) })
                     .meta({ id: "AiFeatureUsage", description: "A feature's AI use in a month, or the emails paid with credits" }),
                 )
                 .describe("Each feature's use that month, most expensive first"),

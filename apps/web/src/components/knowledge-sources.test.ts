@@ -18,20 +18,22 @@ test("a picked file is refused before its upload when the sources are full or it
   expect(fileRefusal(1, { ...limits, count: 5 })).toBe("A project can have up to 5 sources. Remove one first.");
 });
 
-test("while sources are read the page refreshes every 3 seconds for 20 minutes, restarted when another read starts", () => {
+test("while sources are read the page refreshes every 3 seconds for 80 minutes (a read's usual 50, with room for a queue backlog), restarted when another read starts", () => {
   vi.useFakeTimers();
   try {
     const refresh = vi.fn();
     const stop = refreshWhileReading(refresh);
     vi.advanceTimersByTime(9_000);
     expect(refresh).toHaveBeenCalledTimes(3);
-    vi.advanceTimersByTime(20 * 60_000);
+    vi.advanceTimersByTime(70 * 60_000);
+    expect(refresh).toHaveBeenCalledTimes(3 + (70 * 60_000) / 3_000);
+    vi.advanceTimersByTime(10 * 60_000);
     const calls = refresh.mock.calls.length;
     vi.advanceTimersByTime(60_000);
     expect(refresh).toHaveBeenCalledTimes(calls);
     stop();
 
-    // Another read starting changes the key (the effect's dependency), which starts a new 20 minutes; one ending, too.
+    // Another read starting changes the key (the effect's dependency), which starts a new 80 minutes; one ending, too.
     const a = { id: "a", state: "READING" as const };
     expect(readingKey([a, { id: "b", state: "READY" }])).toBe("a");
     expect(readingKey([a, { id: "b", state: "READING" }])).toBe("a b");

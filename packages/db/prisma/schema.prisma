@@ -3448,6 +3448,8 @@ model KnowledgeSource {
   pages        Int                  @default(0)
   /// While a read holds it (one at a time): when that read took it.
   readingSince DateTime?
+  /// The Firecrawl crawl the read holding it started (FIRECRAWL_API_KEY), so its next run reads that crawl rather than starting another.
+  firecrawlId  String?
   createdAt    DateTime             @default(now())
 
   project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -3877,9 +3879,9 @@ model ImportedRecord {
 model AiUsage {
   id           String   @id @default(cuid())
   projectId    String
-  /// What it was for: answers, escalations, support, changelog, code_changes, translation, duplicates, screenshots, images.
+  /// What it was for: answers, escalations, support, changelog, code_changes, translation, duplicates, screenshots, images, website_pages (a page read through Firecrawl).
   feature      String
-  /// chat, decision or agent (a browser agent's run; embeddings aren't recorded).
+  /// chat, decision, agent (a browser agent's run; embeddings aren't recorded) or crawl (a page read through Firecrawl).
   kind         String
   model        String
   inputTokens  Int

@@ -831,6 +831,12 @@
           "minimum": 0,
           "description": "Credits each email past the plan's monthly allowance spends"
         },
+        "perWebsitePage": {
+          "default": 2.5,
+          "type": "number",
+          "minimum": 0,
+          "description": "Credits each page of an AI knowledge website read through Firecrawl spends"
+        },
         "low": {
           "default": 100,
           "type": "number",

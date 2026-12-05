@@ -53,9 +53,10 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
   // A refusal, said under the form; `website`: the address's, so only that field is marked invalid.
   const [error, setError] = useState<{ message: string; website?: boolean } | null>(null);
   const form = useRef<HTMLFormElement>(null);
-  // Read again every few seconds while a source is read, for 20 minutes at most from when the page saw that set of
-  // reads start (a read's own limit, knowledgeRead.budgetMs): one stuck longer is failed by the hourly job, seen on the
-  // next visit. Another read starting restarts it.
+  // Read again every few seconds while a source is read, for 80 minutes at most from when the page saw that set of
+  // reads start (a read usually ends within 50 minutes: up to 30 waiting for Firecrawl, then the crawler's 20; a queue
+  // backlog can stretch it to its 2-hour hold): one still going after is seen on the next visit. Another read starting
+  // restarts it.
   const reading = readingKey(sources);
   useEffect(() => (reading ? refreshWhileReading(() => router.refresh()) : undefined), [reading, router]);
   // One announcement for the card, when a read it saw going ends (the rows' lines change quietly).
@@ -254,9 +255,12 @@ export const readingKey = (sources: Pick<KnowledgeSource, "id" | "state">[]) =>
     .map((source) => source.id)
     .join(" ");
 
-/** Calls `refresh` every 3 seconds for 20 minutes (a read's own limit), then stops; the returned function stops it sooner. */
+/**
+ * Calls `refresh` every 3 seconds for 80 minutes (a read usually ends within 50: firecrawlRead.giveUpMs, then knowledgeRead.budgetMs; the rest is room for a queue backlog),
+ * then stops; the returned function stops it sooner.
+ */
 export function refreshWhileReading(refresh: () => void): () => void {
-  const until = Date.now() + 20 * 60_000;
+  const until = Date.now() + 80 * 60_000;
   const timer = setInterval(() => (Date.now() > until ? clearInterval(timer) : refresh()), 3_000);
   return () => clearInterval(timer);
 }

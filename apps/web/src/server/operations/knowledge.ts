@@ -64,7 +64,7 @@ async function addSource(projectId: string, data: { kind: "WEBSITE" | "FILE"; na
   return startRead(created.id, created.claimedAt);
 }
 
-/** Reads the team may start a day in a project (adding a source, Read again): each is up to 200 pages fetched, and their text embedded. */
+/** Reads the team may start a day in a project (adding a source, Read again): each is up to 50 pages fetched, and their text embedded. */
 export const KNOWLEDGE_READS_PER_DAY = 20;
 
 /**
@@ -96,7 +96,7 @@ async function startRead(id: string, claimedAt: Date | null) {
   return { source: toOutput(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: sourceSelect })) };
 }
 
-/** How soon after its last read a source may be read again (each read is up to 200 pages fetched and their text embedded). */
+/** How soon after its last read a source may be read again (each read is up to 50 pages fetched and their text embedded). */
 export const READ_AGAIN_AFTER_MS = 10 * 60_000;
 
 const sourceId = z.string().max(100).describe("The source's id, from knowledge.list").meta({ examples: ["cm3source0001"] });
