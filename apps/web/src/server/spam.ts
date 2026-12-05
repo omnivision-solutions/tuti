@@ -114,8 +114,9 @@ async function decided(db: Db, arrival: Arrival): Promise<Answer | null> {
   const vouched = all.some((rule) => rule.appliesTo === "strangers") && !!(await trusted(db, arrival));
   const rules = vouched ? all.filter((rule) => rule.appliesTo !== "strangers") : all;
   const texts = spamRuleMatcher({ address, subject, text, name, sentTo });
-  // "User in group": the groups a proven user of the project's is in now, asked only where such a rule exists.
-  const groups = rules.some(isGroupRule) && arrival.proven && arrival.userId ? await groupsOf(db, projectId, arrival.userId) : null;
+  // "User in group": the groups a proven user of the project's is in now, by their account or their proven address (a
+  // second account with the same address is still them, as the trust check finds them), asked only where such a rule exists.
+  const groups = rules.some(isGroupRule) && arrival.proven && (arrival.userId || address) ? await groupsOf(db, projectId, arrival.userId, address) : null;
   const matches = (rule: Rule) => (isGroupRule(rule) ? !!groups?.get(rule.value)?.in : texts(rule));
   const everyone = rules.find((rule) => rule.field !== "sender_domain" && (rule.field !== "sender_address" || address) && matches(rule));
   if (everyone) {

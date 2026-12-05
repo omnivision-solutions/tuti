@@ -194,6 +194,12 @@ test("a rule on a reader group files a proven user in it now: not one outside it
   await mail("e2e-abe@example.com"); // #1
   await mail("e2e-fan@example.com"); // #2
   expect(await filed()).toEqual(["rule", "inbox"]);
+  // A second, ordinary Tuti account with their address is still them, signed in or by email.
+  const second = await signUp("Abe again", "e2e-abe@example.com");
+  actAs(null);
+  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, second.id))).toMatchObject({ spam: true, reason: "rule", phrase: "User in group is abusers" });
+  await mail("e2e-abe@example.com"); // #3
+  expect(await filed()).toEqual(["rule", "inbox", "rule"]);
   // Unproven, whoever Tuti took them for: no group.
   expect(await spamVerdict(prisma, { projectId, address: null, userId: abuser, proven: false })).toMatchObject({ spam: false });
   // In the group since: filed now.
