@@ -213,7 +213,7 @@ test("a crawl still going once the hold has no room for another run (its hour qu
   expect((await creditBalance(project.id)).balance).toBe(195);
 });
 
-test("a crawl's pages in two parts are all read and charged; a later part failing still charges those that came", async () => {
+test("a crawl's pages in two parts are all read and charged; a later part failing still charges the whole crawl, as Firecrawl billed it", async () => {
   withFirecrawl();
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2 }));
   await grantCredits(project.id, "MANUAL", 200, {});
@@ -228,7 +228,8 @@ test("a crawl's pages in two parts are all read and charged; a later part failin
   firecrawl.failParts = 503;
   await readAgain(id);
   expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
-  expect((await creditBalance(project.id)).balance).toBe(194);
+  // Both pages, though only the first part came.
+  expect((await creditBalance(project.id)).balance).toBe(192);
 });
 
 test("a crawl with no page Tuti can use (empty, gone) is read with Tuti's crawler; a next page elsewhere never gets the key", async () => {

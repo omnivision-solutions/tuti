@@ -318,6 +318,8 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
     return hosts.get(key)!;
   };
   let returned = 0;
+  // Firecrawl bills the whole completed crawl, however much of it Tuti gets to download.
+  const billed = crawl.completed ?? 0;
   try {
     for (;;) {
       returned += crawl.data?.length ?? 0;
@@ -342,7 +344,7 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
   } finally {
     // Firecrawl billed every page it returned, whether or not this read gets to use them: charged once, its id taken.
     if (await takeCrawl(sourceId, held, crawlId)) {
-      await chargeWebsitePages(source.projectId, returned);
+      await chargeWebsitePages(source.projectId, Math.max(returned, billed));
     }
   }
 }
