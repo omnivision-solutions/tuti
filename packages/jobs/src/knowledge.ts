@@ -114,10 +114,11 @@ export async function queueKnowledgeRead(sourceId: string, claimedAt: Date, fire
   try {
     await enqueue("readKnowledgeSource", input);
   } catch (error) {
-    // A crawl whose next run couldn't be queued would go on with nothing left to read or cancel it: cancelled here.
+    // A crawl whose next run couldn't be queued would go on with nothing left to read or cancel it: settled here.
     const key = process.env.FIRECRAWL_API_KEY?.trim();
+    const source = firecrawlId && key ? await prisma.knowledgeSource.findUnique({ where: { id: sourceId }, select: { projectId: true } }) : null;
     if (firecrawlId && key) {
-      await cancelCrawl(firecrawlId, key);
+      await (source ? settleLeftCrawl(source.projectId, firecrawlId, key) : cancelCrawl(firecrawlId, key));
     }
     await releaseRead(sourceId, claimedAt, { state: "FAILED", error: "Tuti couldn't start reading it. Try again." });
     throw error;
@@ -289,9 +290,8 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
       await new Promise((resolve) => setTimeout(resolve, firecrawlRead.pollMs));
     }
   } catch (error) {
-    if (crawl.status !== "failed" && crawl.status !== "cancelled") {
-      await cancelCrawl(crawlId, key);
-    }
+    // Firecrawl bills what it crawled before the read let go: charged, and the crawl cancelled if it's still going.
+    await settleLeftCrawl(source.projectId, crawlId, key);
     throw error;
   }
   const pages: Page[] = [];

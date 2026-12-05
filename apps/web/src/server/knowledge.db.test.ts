@@ -181,8 +181,10 @@ test("Firecrawl failing (a 5xx, out of credits, a failed crawl) reads the site w
   }
 });
 
-test("a crawl still going once the hold has no room for another run (its hour queued, its half hour) is cancelled, and Tuti's crawler reads the site", async () => {
+test("a crawl still going once the hold has no room for another run (its hour queued, its half hour) is charged what it crawled and cancelled, and Tuti's crawler reads the site", async () => {
   withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
   firecrawlRead.waitMs = 0;
   firecrawl.scrapingFor = 5;
   const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
@@ -194,7 +196,9 @@ test("a crawl still going once the hold has no room for another run (its hour qu
 
   expect(await sourceOf(source.id)).toMatchObject({ state: "READY", pages: 6 });
   const [read] = firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"));
-  expect(firecrawl.requests).toEqual(["POST /v2/crawl", read, read!.replace(/^GET/, "DELETE")]);
+  // Its status read once more for what it crawled (the fake's 2 pages so far), charged, then cancelled.
+  expect(firecrawl.requests).toEqual(["POST /v2/crawl", read, read, read!.replace(/^GET/, "DELETE")]);
+  expect((await creditBalance(project.id)).balance).toBe(195);
 });
 
 test("a crawl's pages in two parts are all read and charged; a later part failing still charges those that came", async () => {
@@ -316,7 +320,7 @@ test("a source removed, or its project deleted, while its Firecrawl crawl runs h
   }
 });
 
-test("a crawl whose next run can't be queued is cancelled, and the source says the read failed", async () => {
+test("a crawl whose next run can't be queued is settled (charged, cancelled), and the source says the read failed", async () => {
   withFirecrawl();
   firecrawlRead.waitMs = 0;
   firecrawl.scrapingFor = 5;
@@ -325,7 +329,7 @@ test("a crawl whose next run can't be queued is cancelled, and the source says t
   await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log).catch(() => {});
 
   const [read] = firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"));
-  expect(firecrawl.requests).toEqual(["POST /v2/crawl", read, read!.replace(/^GET/, "DELETE")]);
+  expect(firecrawl.requests).toEqual(["POST /v2/crawl", read, read, read!.replace(/^GET/, "DELETE")]);
   expect(await sourceOf(source.id)).toMatchObject({ state: "FAILED" });
   // Never read: the hourly job would start it in a later test.
   await prisma.knowledgeSource.delete({ where: { id: source.id } });
