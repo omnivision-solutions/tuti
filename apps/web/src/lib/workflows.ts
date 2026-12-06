@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { matchText } from "./match-text";
-import { describeSpamRule, MAX_PATTERN, SPAM_RULE_MATCHER_KEYS, SPAM_RULE_MATCHERS, type SpamRuleField, type SpamRuleMatcher, spamRuleValue } from "./spam-rules";
+import { describeSpamRule, isDomain, MAX_PATTERN, SPAM_RULE_MATCHER_KEYS, SPAM_RULE_MATCHERS, type SpamRuleField, type SpamRuleMatcher, spamRuleValue } from "./spam-rules";
 
 /**
  * Workflows (docs/plan.md, Inbox automation): what the team sets to happen on its own in the inbox. A workflow is a
@@ -69,6 +69,13 @@ export const MAX_WORKFLOW_CONDITIONS = 10;
 export function matchValueProblem(matcher: SpamRuleMatcher, field: MatchField, value: string): string | null {
   if (!value) {
     return "Enter a value";
+  }
+  // "is" compares the whole: only a domain, or an address, can ever match one of these.
+  if (matcher === "is" && field === "sender_domain" && !isDomain(value)) {
+    return "Enter a domain, like acme.example";
+  }
+  if (matcher === "is" && (field === "sender_address" || field === "sent_to") && !z.email().safeParse(value).success) {
+    return "Enter an address, like kim@acme.example";
   }
   if (matcher === "pattern") {
     // As it's matched, folded: one character can become many.

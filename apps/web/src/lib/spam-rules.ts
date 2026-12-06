@@ -1,3 +1,5 @@
+import { getDomain } from "tldts";
+
 import { matchText } from "./match-text";
 
 /**
@@ -51,6 +53,9 @@ export function spamRuleValue(field: SpamRuleField, value: string) {
   const lower = field === "sender_domain" || field === "sender_address" || field === "sent_to" ? trimmed.toLowerCase() : trimmed;
   return field === "sender_domain" ? lower.replace(/^@/, "") : lower;
 }
+
+/** A domain someone could have an address at: not one anyone could register under or none at all ("com", "co.uk", "acme"). */
+export const isDomain = (entry: string) => /^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(entry) && !!getDomain(entry, { allowPrivateDomains: true });
 
 /** Lowercase, look-alikes folded, runs of space as one. */
 const fold = (text: string) => text.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();

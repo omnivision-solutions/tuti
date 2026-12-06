@@ -44,6 +44,13 @@ test("match conditions keep their values as block rules do, and refuse what woul
   expect(parse("**", "body", "pattern").error?.issues[0]?.message).toBe("Add something besides * and ?");
   expect(parse("x".repeat(101), "body", "pattern").error?.issues[0]?.message).toBe("Keep a pattern under 100 characters");
   expect(parse("!!", "subject", "contains").error?.issues[0]?.message).toBe("Add a word");
+  // "is" on a domain or an address takes only one: anything else could never match.
+  expect(parse("https://acme.example").error?.issues[0]?.message).toBe("Enter a domain, like acme.example");
+  expect(parse("Kim Lee", "sender_address").error?.issues[0]?.message).toBe("Enter an address, like kim@acme.example");
+  expect(parse("sales", "sent_to").error?.issues[0]?.message).toBe("Enter an address, like kim@acme.example");
+  expect(parse("Sales@ACME.example", "sent_to").data).toEqual([{ kind: "match", field: "sent_to", matcher: "is", value: "sales@acme.example" }]);
+  expect(parse("gmail.com").success).toBe(true);
+  expect(parse("sales", "sent_to", "starts_with").success).toBe(true);
   // Only the seven text fields; and several conditions, up to ten.
   expect(parse("x", "in_group", "is").success).toBe(false);
   expect(workflowConditions.safeParse(Array.from({ length: 10 }, () => ({ kind: "in_group", group: "vip" }))).success).toBe(true);
