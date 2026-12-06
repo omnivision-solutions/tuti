@@ -48,7 +48,7 @@ test("match conditions keep their values as block rules do, and refuse what woul
   expect(parse("https://acme.example").error?.issues[0]?.message).toBe("Enter a domain, like acme.example");
   expect(parse("Kim Lee", "sender_address").error?.issues[0]?.message).toBe("Enter an address, like kim@acme.example");
   expect(parse("sales", "sent_to").error?.issues[0]?.message).toBe("Enter an address, like kim@acme.example");
-  expect(parse("Sales@ACME.example", "sent_to").data).toEqual([{ kind: "match", field: "sent_to", matcher: "is", value: "sales@acme.example" }]);
+  expect(parse("E2E-Sales@Example.com", "sent_to").data).toEqual([{ kind: "match", field: "sent_to", matcher: "is", value: "e2e-sales@example.com" }]);
   expect(parse("gmail.com").success).toBe(true);
   expect(parse("sales", "sent_to", "starts_with").success).toBe(true);
   // Only the seven text fields; and several conditions, up to ten.

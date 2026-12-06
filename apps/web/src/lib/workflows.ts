@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { matchText } from "./match-text";
-import { describeSpamRule, isDomain, MAX_PATTERN, SPAM_RULE_MATCHER_KEYS, SPAM_RULE_MATCHERS, type SpamRuleField, type SpamRuleMatcher, spamRuleValue } from "./spam-rules";
+import { describeSpamRule, MAX_PATTERN, SPAM_RULE_MATCHER_KEYS, SPAM_RULE_MATCHERS, type SpamRuleField, type SpamRuleMatcher, spamRuleValue } from "./spam-rules";
 
 /**
  * Workflows (docs/plan.md, Inbox automation): what the team sets to happen on its own in the inbox. A workflow is a
@@ -70,8 +70,9 @@ export function matchValueProblem(matcher: SpamRuleMatcher, field: MatchField, v
   if (!value) {
     return "Enter a value";
   }
-  // "is" compares the whole: only a domain, or an address, can ever match one of these.
-  if (matcher === "is" && field === "sender_domain" && !isDomain(value)) {
+  // "is" compares the whole: only a domain, or an address, can ever match one of these. The domain's shape only (the
+  // spam filter's check also asks the public suffix list, too big for the editor's page).
+  if (matcher === "is" && field === "sender_domain" && !/^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(value)) {
     return "Enter a domain, like acme.example";
   }
   if (matcher === "is" && (field === "sender_address" || field === "sent_to") && !z.email().safeParse(value).success) {
