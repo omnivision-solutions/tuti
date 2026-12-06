@@ -15,7 +15,7 @@ import { postEmail, rawEmail } from "@/test/inbound";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { updateConversation } from "./operations/conversations";
 import { OperationError } from "./operations/define";
-import { createGroup } from "./operations/groups";
+import { createGroup, deleteGroup } from "./operations/groups";
 import { getSpamSettings, trySpamFilter, updateSpamSettings } from "./operations/spam";
 import { upsertProjectUser } from "./project-users";
 import { arrivalOf, lockSpamRules, spamChoices, spamVerdict } from "./spam";
@@ -406,6 +406,15 @@ test("adding a group rule while the group is being deleted waits for the delete 
   await deleting;
   await refused;
   expect(await rules()).toEqual([]);
+});
+
+test("a group a spam rule is for can't be deleted; once the rule is removed, it can", async () => {
+  const { admin, update } = await setup();
+  await call(createGroup, admin, { name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] });
+  const { rules } = await update({ addRules: [rule("in_group", "is", "abusers")] });
+  await expect(call(deleteGroup, admin, { group: "abusers" })).rejects.toMatchObject({ status: 409, message: "Used by a rule in Settings → Spam; remove it from them first" });
+  await update({ removeRules: [rules[0]!.id] });
+  expect(await call(deleteGroup, admin, { group: "abusers" })).toEqual({ deleted: "abusers" });
 });
 
 test("an address on the allowed list is spared the hourly limit too; a domain on it isn't", { timeout: 60_000 }, async () => {

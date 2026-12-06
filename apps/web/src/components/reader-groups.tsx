@@ -132,8 +132,8 @@ function GroupActions({ projectSlug, properties, group }: { projectSlug: string;
           <AlertDialogHeader>
             <AlertDialogTitle className="break-words">Delete {group.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              It can&apos;t be undone. A group a tab, collection or article is for can&apos;t be deleted, since that would change who can
-              read them: remove it from them first.
+              It can&apos;t be undone. A group a tab, collection, article, changelog entry, workflow or spam rule uses can&apos;t be
+              deleted: remove it from them first.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

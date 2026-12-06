@@ -258,12 +258,10 @@ test("an owner blocks a reader group in Settings → Spam: picked by name, read 
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await checkpoint(owner, "spam-in-group-phone", { fullPage: false });
 
-  // The group deleted: its rule stays, matching nobody, until it's removed.
-  await api("/groups/trial-abusers", undefined, "DELETE");
-  await owner.reload();
-  await expect(rules.getByRole("listitem")).toHaveText(["User in group · is · “trial-abusers” (deleted)"]);
-  await rules.getByRole("button", { name: "Actions for User in group is “trial-abusers” (deleted)" }).click();
+  // Removed: the group, which the rule kept, can go.
+  await rules.getByRole("button", { name: "Actions for User in group is Trial abusers" }).click();
   await owner.getByRole("menuitem", { name: "Remove" }).click();
   await expect(owner.getByText("Rule removed")).toBeVisible();
   await expect(rules.getByRole("listitem")).toHaveCount(0);
+  await api("/groups/trial-abusers", undefined, "DELETE");
 });
