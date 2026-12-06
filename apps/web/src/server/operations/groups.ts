@@ -421,7 +421,7 @@ export const deleteGroup = defineOperation({
         ...group.articles.map((a) => a.article.title),
         ...group.changelogEntries.map((e) => e.entry.title),
         ...workflows.map((w) => w.name),
-        ...(spamRule ? ["a spam rule"] : []),
+        ...(spamRule ? ["a rule in Settings → Spam"] : []),
       ];
       if (users.length > 0) {
         throw new OperationError(409, "conflict", `Used by ${new Intl.ListFormat("en-GB").format(users)}; remove it from them first`);

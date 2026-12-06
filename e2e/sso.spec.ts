@@ -370,6 +370,7 @@ test("a collection for one reader group: people the app signs in with that group
   await owner.setViewportSize(desktop);
   await groups.getByRole("button", { name: "Actions for Enterprise customers" }).click();
   await owner.getByRole("menuitem", { name: "Delete" }).click();
+  await checkpoint(owner, "team-settings-group-delete", { fullPage: false });
   await owner.getByRole("alertdialog", { name: "Delete Enterprise customers?" }).getByRole("button", { name: "Delete" }).click();
   await expect(owner.getByText("Used by Enterprise; remove it from them first")).toBeVisible();
   await checkpoint(owner, "team-settings-group-in-use", { fullPage: false });

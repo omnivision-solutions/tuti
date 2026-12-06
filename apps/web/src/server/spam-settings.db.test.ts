@@ -412,7 +412,7 @@ test("a group a spam rule is for can't be deleted; once the rule is removed, it 
   const { admin, update } = await setup();
   await call(createGroup, admin, { name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] });
   const { rules } = await update({ addRules: [rule("in_group", "is", "abusers")] });
-  await expect(call(deleteGroup, admin, { group: "abusers" })).rejects.toMatchObject({ status: 409, message: "Used by a spam rule; remove it from them first" });
+  await expect(call(deleteGroup, admin, { group: "abusers" })).rejects.toMatchObject({ status: 409, message: "Used by a rule in Settings → Spam; remove it from them first" });
   await update({ removeRules: [rules[0]!.id] });
   expect(await call(deleteGroup, admin, { group: "abusers" })).toEqual({ deleted: "abusers" });
 });
