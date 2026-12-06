@@ -8,7 +8,7 @@ import { query } from "./db";
 import { APP_URL } from "./env";
 import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
 
-test("an owner makes a priority workflow in its editor, a user in its group writes and is marked priority, then edits it, turns it off and deletes it, on a phone too", async ({ browser }, testInfo) => {
+test("an owner makes a priority workflow in its editor, for a group and a word in the message, a user in its group writes and is marked priority, then edits it, turns it off and deletes it, on a phone too", async ({ browser }, testInfo) => {
   test.setTimeout(120_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -32,7 +32,7 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   await owner.waitForURL(`**/settings/workflows/new?trigger=user_replied`);
   await expect(owner.getByRole("combobox", { name: "When" })).toContainText("A user replies");
   // When's ⓘ follows the trigger picked: this one's hint here, the first trigger's below.
-  await owner.getByRole("main").locator('[data-slot="setting-row"]', { has: owner.getByRole("combobox", { name: "When" }) }).getByRole("button", { name: "More about this setting" }).click();
+  await owner.getByRole("main").locator("section", { has: owner.getByRole("combobox", { name: "When" }) }).last().getByRole("button", { name: "More about this setting" }).click();
   await expect(owner.getByText("On every later message from the user, one that reopens a closed conversation too.")).toBeVisible();
   await owner.keyboard.press("Escape");
   await owner.goBack();
@@ -43,26 +43,45 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   const when = owner.getByRole("combobox", { name: "When" });
   await expect(when).toContainText("A conversation starts");
   // When's ⓘ says when the trigger picked fires.
-  await main.locator('[data-slot="setting-row"]', { has: when }).getByRole("button", { name: "More about this setting" }).click();
+  await main.locator("section", { has: when }).last().getByRole("button", { name: "More about this setting" }).click();
   const whenInfo = owner.getByText("On a user's first message, once per conversation, after the spam filter lets it through.");
   await expect(whenInfo).toBeVisible();
   await owner.keyboard.press("Escape");
   await expect(whenInfo).toBeHidden();
-  const ifGroup = owner.getByRole("combobox", { name: "If" });
-  // If's ⓘ: the groups are checked as it runs.
-  await main.locator('[data-slot="setting-row"]', { has: ifGroup }).getByRole("button", { name: "More about this setting" }).click();
-  const ifInfo = owner.getByText("Their groups are checked each time it runs.");
+  const who = owner.getByRole("radiogroup", { name: "If" });
+  const ifGroup = owner.getByRole("combobox", { name: "Condition 1 group" });
+  // If's ⓘ: all must match, checked as it runs.
+  await main.locator("section", { has: who }).last().getByRole("button", { name: "More about this setting" }).click();
+  const ifInfo = owner.getByText("All must match, checked each time it runs.");
   await expect(ifInfo).toBeVisible();
   await owner.keyboard.press("Escape");
   await expect(ifInfo).toBeHidden();
   const actionsList = main.getByRole("list", { name: "Actions" });
 
-  // Who it's for, then saved with no name and no action: each says what's missing.
-  await ifGroup.click();
-  await owner.getByRole("option", { name: "People in Enterprise" }).click();
-  await expect(ifGroup).toContainText("People in Enterprise");
+  // Who it's for: Conditions starts with a group, the first by name. A second condition, removed: the focus goes to the
+  // first's Remove. Then one on the message's words, saved with no name, no action and no value: each says what's missing.
+  await expect(who.getByRole("radio", { name: "Everyone" })).toBeChecked();
+  await who.getByText("Conditions").click();
+  await expect(ifGroup).toContainText("Enterprise");
+  const addCondition = owner.getByRole("button", { name: "Add condition" });
+  await addCondition.click();
+  await owner.getByRole("button", { name: "Remove condition 2" }).click();
+  await expect(owner.getByRole("button", { name: "Remove condition 1" })).toBeFocused();
+  await addCondition.click();
+  await owner.getByRole("combobox", { name: "Condition 2 property" }).click();
+  await owner.getByRole("option", { name: "Body", exact: true }).click();
+  await expect(owner.getByRole("combobox", { name: "Condition 2 matcher" })).toContainText("contains");
   const save = owner.getByRole("button", { name: "Save changes" });
   await save.click();
+  await expect(main.getByText("Enter a value")).toBeVisible();
+  await owner.getByRole("textbox", { name: "Condition 2 value" }).fill("export");
+  await expect(main.getByText("Enter a value")).toHaveCount(0);
+  // Everyone and back (as an arrow key in the choice would): the conditions come back as they were.
+  await who.getByText("Everyone").click();
+  await expect(main.getByRole("list", { name: "Conditions" })).toHaveCount(0);
+  await who.getByText("Conditions").click();
+  await expect(ifGroup).toContainText("Enterprise");
+  await expect(owner.getByRole("textbox", { name: "Condition 2 value" })).toHaveValue("export");
   await expect(main.getByText("Give it a name")).toBeVisible();
   await expect(main.getByText("Add an action: a workflow needs one")).toBeVisible();
   await owner.getByRole("textbox", { name: "Name" }).fill("Enterprise first");
@@ -70,7 +89,7 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   await owner.getByRole("button", { name: "Add action" }).click();
   await owner.getByRole("menuitem", { name: "Mark priority" }).click();
   await expect(main.getByText("Add an action: a workflow needs one")).toHaveCount(0);
-  await expect(actionsList.getByRole("listitem")).toHaveText([/^Mark priority/]);
+  await expect(actionsList.getByRole("listitem")).toHaveText([/^1Mark priority/]);
   // An action is added once. The menu opens a frame after the press, while the one just closed can still be fading out
   // (its item disabled too): it's open once the button says so.
   await owner.getByRole("button", { name: "Add action" }).click();
@@ -102,7 +121,7 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   await expect(owner.getByText("Added Enterprise first")).toBeVisible();
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
   const started = main.getByRole("list", { name: "When a conversation starts" });
-  await expect(started.getByRole("listitem")).toContainText("Enterprise firstIn Enterprise: mark priority");
+  await expect(started.getByRole("listitem")).toContainText("Enterprise firstIn Enterprise, Body contains export: mark priority");
 
   // A user in the group writes: marked priority. One who isn't: not.
   expect(await writes("user-ent")).toBe(true);
@@ -112,7 +131,8 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   await started.getByRole("link", { name: "Enterprise first" }).click();
   await owner.waitForURL(/\/settings\/workflows\/[^/]+$/);
   await expect(owner.getByRole("textbox", { name: "Name" })).toHaveValue("Enterprise first");
-  await expect(owner.getByRole("combobox", { name: "If" })).toContainText("People in Enterprise");
+  await expect(ifGroup).toContainText("Enterprise");
+  await expect(owner.getByRole("textbox", { name: "Condition 2 value" })).toHaveValue("export");
   await expect(owner.getByRole("switch", { name: "On" })).toBeChecked();
   await expect(save).toBeDisabled();
   const editor = owner.url();
@@ -127,9 +147,9 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   await owner.route("**/*", holdUntilSaved);
   await api(`/workflows/${editor.split("/").pop()}`, { enabled: false }, "PATCH");
   await owner.getByRole("textbox", { name: "Name" }).fill("Trial first");
-  await owner.getByRole("combobox", { name: "If" }).click();
-  await owner.getByRole("option", { name: "People in Trial" }).click();
-  await expect(ifGroup).toContainText("People in Trial");
+  await ifGroup.click();
+  await owner.getByRole("option", { name: "Trial" }).click();
+  await expect(ifGroup).toContainText("Trial");
   await checkpoint(owner, "editor-edit");
   // Saved through tRPC (workflows.update), not a server action.
   const updating = trpcRequest(owner, "workflows.update");
@@ -150,8 +170,8 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
 
   // A group deleted while the editor is open: the save is refused, saying so. (The workflow isn't for it, so it can go.)
   await owner.getByRole("switch", { name: "On" }).click();
-  await owner.getByRole("combobox", { name: "If" }).click();
-  await owner.getByRole("option", { name: "People in Enterprise" }).click();
+  await ifGroup.click();
+  await owner.getByRole("option", { name: "Enterprise" }).click();
   // The page's refreshes (the live stream's, on the conversations written above) are held meanwhile: one bringing the
   // groups without Enterprise would have the editor refuse it before the server could. Refused, the editor refreshes.
   let refreshed!: () => void;
@@ -167,7 +187,7 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   refreshed();
   await owner.unroute("**/*", holdRefresh);
   // Once the page has the groups, the editor says so itself.
-  await expect(main.getByText("This group was deleted: pick another, or Everyone")).toBeVisible();
+  await expect(main.getByText("This group was deleted: pick another")).toBeVisible();
 
   // On a phone: the editor fits, as saved (a reload drops the change refused above).
   await owner.setViewportSize({ width: 390, height: 844 });
@@ -198,15 +218,16 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   );
   await owner.goto(`/app/${slug}/settings/workflows`);
   await main.getByRole("list", { name: "When a user replies" }).getByRole("link", { name: "Old group" }).click();
-  await expect(owner.getByRole("combobox", { name: "If" })).toContainText("People in “gone” (deleted)");
-  await expect(main.getByText("This group was deleted: pick another, or Everyone")).toBeVisible();
+  await expect(ifGroup).toContainText("“gone” (deleted)");
+  await expect(main.getByText("This group was deleted: pick another")).toBeVisible();
   await owner.getByRole("textbox", { name: "Name" }).fill("Old group, renamed");
   await save.click();
-  await expect(main.getByText("This group was deleted: pick another, or Everyone")).toBeVisible();
+  await expect(main.getByText("This group was deleted: pick another")).toBeVisible();
   await expect(owner.getByText("Saved Old group, renamed")).toHaveCount(0);
-  await owner.getByRole("combobox", { name: "If" }).click();
-  await owner.getByRole("option", { name: "Everyone" }).click();
-  await expect(main.getByText("This group was deleted: pick another, or Everyone")).toHaveCount(0);
+  // Everyone again: its conditions go.
+  await who.getByText("Everyone").click();
+  await expect(main.getByRole("list", { name: "Conditions" })).toHaveCount(0);
+  await expect(main.getByText("This group was deleted: pick another")).toHaveCount(0);
   await save.click();
   await expect(owner.getByText("Saved Old group, renamed")).toBeVisible();
   await owner.goto(editor);

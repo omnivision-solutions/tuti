@@ -996,6 +996,13 @@ widths, in light and dark (in development only).
     "Add" dashed at its right; filled for the end), its name as the heading with an ⓘ saying what it does, at most a
     few words of status beside it, and what it holds as rows in one card under it. An empty stop shows no line and no
     count: the rail going on says it, and screen readers hear "No workflows".
+  - A workflow's editor (Settings → Workflows → a workflow) is a form of its own, not rows: Name full width with On
+    beside it, When a full-width select under its title (the trigger's hint behind the ⓘ), If a `Segmented` (Everyone,
+    Conditions; Everyone keeps what it cleared until the page is left, as an arrow key picks it) over one line per
+    condition (what it reads, how, the group or text, ×: the value under the two selects on a phone), Then its actions
+    numbered in the order they run, each its name, one line and ×, with a full-width dashed "Add action" at the card's
+    foot rather than at its title (Add condition dashed too). The approved mockup put the titles inside the cards, an action in
+    a box of its own and green dots by the titles: here titles stay above the cards, actions are rows, and no dots.
   - An upload is its thumbnail and an Upload button on the row; what files it takes is said when one is refused.
   - A number carries its unit in the field ("25 people").
 - **A pane of one form or settings** (New project, Account, the first Welcome): one `Pane` with its

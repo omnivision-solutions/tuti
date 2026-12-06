@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import { matchText } from "./match-text";
+import { describeSpamRule, MAX_PATTERN, SPAM_RULE_MATCHER_KEYS, SPAM_RULE_MATCHERS, type SpamRuleField, type SpamRuleMatcher, spamRuleValue } from "./spam-rules";
+
 /**
  * Workflows (docs/plan.md, Inbox automation): what the team sets to happen on its own in the inbox. A workflow is a
  * name, a trigger, conditions and ordered actions, with a place in its trigger's list. Here: what one can be made of,
@@ -53,19 +56,88 @@ export const MAX_WORKFLOWS = 50;
 export const MAX_WORKFLOW_ACTIONS = 10;
 export const MAX_WORKFLOW_NAME = 100;
 
+/**
+ * The text fields a `match` condition reads, as the spam filter's block rules read them (lib/spam-rules.ts): listed
+ * here, so a field added there for the rules alone isn't one here.
+ */
+export const MATCH_FIELDS = ["sender_domain", "sender_address", "sender_name", "subject", "body", "subject_or_body", "sent_to"] as const satisfies readonly SpamRuleField[];
+export type MatchField = (typeof MATCH_FIELDS)[number];
+export const MAX_MATCH_VALUE = 200;
+export const MAX_WORKFLOW_CONDITIONS = 10;
+
+/** What a match condition's value must be, once kept as a rule keeps it: null where it's fine. */
+export function matchValueProblem(matcher: SpamRuleMatcher, field: MatchField, value: string): string | null {
+  if (!value) {
+    return "Enter a value";
+  }
+  // "is" compares the whole: only a domain, or an address, can ever match one of these. The domain's shape only (the
+  // spam filter's check also asks the public suffix list, too big for the editor's page): labels that don't start or end
+  // with a hyphen, the last with a letter in it.
+  if (matcher === "is" && field === "sender_domain" && !/^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?=[\p{N}-]*\p{L})[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?$/u.test(value)) {
+    return "Enter a domain, like acme.example";
+  }
+  if (matcher === "is" && (field === "sender_address" || field === "sent_to") && !z.email().safeParse(value).success) {
+    return "Enter an address, like kim@acme.example";
+  }
+  if (matcher === "pattern") {
+    // As it's matched, folded: one character can become many.
+    if ([...value.normalize("NFKC")].length > MAX_PATTERN) {
+      return `Keep a pattern under ${MAX_PATTERN} characters`;
+    }
+    return /[^*?\s]/.test(value.normalize("NFKC")) ? null : "Add something besides * and ?";
+  }
+  if (matcher === "contains" && (field === "subject" || field === "body" || field === "subject_or_body")) {
+    return matchText(value) ? null : "Add a word";
+  }
+  return null;
+}
+
+const matchShape = {
+  kind: z.literal("match").describe("`match`: a text of the conversation matches, as the spam filter's block rules match").meta({ examples: ["match"] }),
+  field: z
+    .enum(MATCH_FIELDS)
+    .describe(
+      "What it reads: `sender_domain`, `sender_address` (only where the spam filter takes the address as the sender's: one of your app's users, a verified account, or an email whose DMARC check didn't fail, a domain without a DMARC record included; never an address a signed-out visitor typed or the API gave), `sender_name`, `subject` (the conversation's), `body` (the user's message it runs for), `subject_or_body`, or `sent_to` (the To and Cc of the email that started the conversation, for conversations started from this release on: one started earlier has none)",
+    )
+    .meta({ examples: ["subject"] }),
+  matcher: z
+    .enum(SPAM_RULE_MATCHER_KEYS)
+    .describe(
+      `How, ignoring case: ${SPAM_RULE_MATCHER_KEYS.map((key) => `\`${key}\` (${SPAM_RULE_MATCHERS[key]})`).join(", ")}. A sender_domain that "is" a domain is its subdomains too; "contains" on the subject or body matches whole words; a pattern has * (any characters) and ? (any one), never a regex, up to ${MAX_PATTERN} characters`,
+    )
+    .meta({ examples: ["contains"] }),
+  value: z.string().trim().max(MAX_MATCH_VALUE, `Keep it under ${MAX_MATCH_VALUE} characters`).describe("What it compares with").meta({ examples: ["refund"] }),
+};
+
 /** The conditions, each kind with its own schema: the list grows. */
 const CONDITIONS = {
   in_group: z.object({
     kind: z.literal("in_group").describe("`in_group`: the conversation's person is in a reader group").meta({ examples: ["in_group"] }),
     group: z.string().trim().toLowerCase().min(1).max(50).describe("The reader group's key (groups.list)").meta({ examples: ["enterprise"] }),
   }),
+  // Its value kept as a block rule keeps it (addresses and domains lowercase, "@acme.example" the domain).
+  match: z.object(matchShape).transform((input, ctx) => {
+    const value = spamRuleValue(input.field, input.value);
+    const problem = matchValueProblem(input.matcher, input.field, value);
+    if (problem) {
+      ctx.addIssue({ code: "custom", message: problem, path: ["value"] });
+      return z.NEVER;
+    }
+    return { ...input, value };
+  }),
 };
 
-export const workflowCondition = z.discriminatedUnion("kind", [CONDITIONS.in_group]);
+export const workflowCondition = z.discriminatedUnion("kind", [CONDITIONS.in_group, CONDITIONS.match]);
 export type WorkflowCondition = z.output<typeof workflowCondition>;
+/** A condition as the API returns it: what's stored, already checked. */
+export const workflowConditionOutput = z.discriminatedUnion("kind", [CONDITIONS.in_group, z.object(matchShape)]);
 
-/** A workflow's conditions, all of which must match: one for now (the person is in a group), or none, which is everyone. */
-export const workflowConditions = z.array(workflowCondition).max(1, "A workflow has one condition, or none for everyone");
+/** A workflow's conditions, all of which must match, or none, which is everyone. */
+export const workflowConditions = z.array(workflowCondition).max(MAX_WORKFLOW_CONDITIONS, `Up to ${MAX_WORKFLOW_CONDITIONS} conditions`);
+
+/** A condition in words: "In Enterprise", "Subject contains refund". `groupNames`: the groups' names by key. */
+export const describeCondition = (condition: WorkflowCondition, groupNames: Record<string, string>) =>
+  condition.kind === "in_group" ? `In ${groupNames[condition.group] ?? condition.group}` : describeSpamRule(condition);
 
 /** The actions, each kind with its own schema: the list grows. */
 const ACTION_SCHEMAS = {
@@ -153,8 +225,11 @@ export function storedWorkflow(workflow: { trigger: string; conditions: unknown;
   return conditions && actions?.every((action) => offered.includes(action.kind)) ? { conditions, actions } : null;
 }
 
-/** A workflow in one line, as Settings → Workflows lists it: who it's for, then what it does ("In Enterprise: mark priority"). `groupNames`: the groups' names by key. */
+/**
+ * A workflow in one line, as Settings → Workflows lists it: who it's for, then what it does ("Subject contains refund,
+ * In Enterprise: mark priority"). `groupNames`: the groups' names by key.
+ */
 export function workflowSummary(workflow: { conditions: WorkflowCondition[]; actions: WorkflowAction[] }, groupNames: Record<string, string>) {
-  const who = workflow.conditions.map((condition) => `In ${groupNames[condition.group] ?? condition.group}`).join(", ") || "Everyone";
+  const who = workflow.conditions.map((condition) => describeCondition(condition, groupNames)).join(", ") || "Everyone";
   return `${who}: ${workflow.actions.map((action) => ACTIONS[action.kind].label.toLowerCase()).join(", ")}`;
 }

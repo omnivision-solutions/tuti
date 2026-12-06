@@ -32,6 +32,8 @@ export const EVENTS = {
         matched: z.boolean(),
         /** Didn't match: the group it's for, by its name then. */
         notIn: z.string().optional(),
+        /** Didn't match: the first of its other conditions that didn't, in words then ("Subject contains refund"). */
+        unmet: z.string().optional(),
         /** The actions that changed something, by kind. */
         did: z.array(z.string()),
       }),
@@ -135,7 +137,9 @@ export function tellEvent(
           what: !workflow.matched
             ? workflow.notIn
               ? `didn't match (not in ${workflow.notIn})`
-              : "didn't match"
+              : workflow.unmet
+                ? `didn't match (needs ${workflow.unmet})`
+                : "didn't match"
             : workflow.did.length > 0
               ? new Intl.ListFormat("en-GB").format(workflow.did.map((kind) => ACTIONS[kind as WorkflowAction["kind"]]?.did ?? kind))
               : "matched, nothing to change",

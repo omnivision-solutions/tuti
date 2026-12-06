@@ -2,6 +2,7 @@ import { type Prisma, prisma } from "@tuti/db";
 import { lockProject } from "@tuti/jobs";
 import { z } from "zod";
 
+import { MAX_PATTERN_RULES } from "@/lib/spam-rules";
 import {
   ACTIONS,
   actionsFor,
@@ -14,7 +15,7 @@ import {
   workflowAction,
   workflowActions,
   type WorkflowCondition,
-  workflowCondition,
+  workflowConditionOutput,
   workflowConditions,
   type WorkflowTrigger,
 } from "@/lib/workflows";
@@ -46,9 +47,9 @@ const fields = {
     .meta({ examples: ["conversation_started"] }),
   conditions: workflowConditions
     .describe(
-      "Who it's for, checked when it runs: the conversation's person is in a reader group (`in_group`), or none for everyone. Only a conversation with one of your app's users (`user` in conversations.create, their signed-in widget, or their email where DMARC passed) is in their groups; one with an address alone, or a signed-out visitor, is in none",
+      "Who it's for, checked each time it runs, all of which must match (up to 10), or none for everyone: the conversation's person is in a reader group (`in_group`), or one of its texts matches (`match`: the sender, the subject, the user's message, the addresses its first email was sent to). Only a conversation with one of your app's users (`user` in conversations.create, their signed-in widget, or their email where DMARC passed) is in their groups; one with an address alone, or a signed-out visitor, is in none",
     )
-    .meta({ examples: [[{ kind: "in_group", group: "enterprise" }]] }),
+    .meta({ examples: [[{ kind: "match", field: "subject", matcher: "contains", value: "refund" }, { kind: "in_group", group: "enterprise" }]] }),
   actions: workflowActions
     .describe(
       "What it does, in order, at least one, from those its trigger offers. `mark_priority` (the two message triggers) marks the conversation priority, and the next workflow in the list still runs. For `about_to_hand_over`: `reply_text` replies with its `text` as the AI, once per conversation (emailed only where the address is proven), and `dont_hand_over` keeps the conversation with the AI and ends the list; past the automated replies' hourly cap neither does anything",
@@ -65,8 +66,8 @@ const workflowOutput = z
     position: z.number().int().describe("Its place in its trigger's list, 0 first: the list runs top to bottom").meta({ examples: [0] }),
     enabled: fields.enabled,
     conditions: z
-      .array(workflowCondition)
-      .describe("Who it's for: the conversation's person is in a reader group, or none for everyone")
+      .array(workflowConditionOutput)
+      .describe("Who it's for, all of which must match: the conversation's person is in a reader group, or one of its texts matches; none for everyone")
       .meta({ examples: [[{ kind: "in_group", group: "enterprise" }]] }),
     actions: z
       .array(workflowAction)
@@ -119,17 +120,27 @@ async function renumber(tx: Prisma.TransactionClient, ids: string[]) {
  * of what it's given: a change that leaves the conditions as they are isn't refused for them.
  * Call it with the project locked: groups.delete locks it too, so a group is here or the workflow isn't saved for it.
  */
-async function check(tx: Prisma.TransactionClient, projectId: string, workflow: { trigger: WorkflowTrigger; conditions?: WorkflowCondition[]; actions?: WorkflowAction[] }) {
+async function check(tx: Prisma.TransactionClient, projectId: string, workflow: { id?: string; trigger: WorkflowTrigger; conditions?: WorkflowCondition[]; actions?: WorkflowAction[] }) {
   const offered = actionsFor(workflow.trigger);
   const other = workflow.actions?.find((action) => !offered.includes(action.kind));
   if (other) {
     throw new OperationError(400, "invalid_input", `“${TRIGGERS[workflow.trigger]}” doesn't offer ${ACTIONS[other.kind].label}`);
   }
-  const keys = (workflow.conditions ?? []).map((condition) => condition.group);
+  const keys = (workflow.conditions ?? []).flatMap((condition) => (condition.kind === "in_group" ? [condition.group] : []));
   const groups = await tx.readerGroup.findMany({ where: { projectId, key: { in: keys } }, select: { key: true } });
   const missing = keys.find((key) => !groups.some((group) => group.key === key));
   if (missing !== undefined) {
     throw new OperationError(400, "invalid_input", `There's no group “${missing}”: add it in Settings → Groups first`);
+  }
+  // Patterns cost the most to match, on every message: the project's workflows hold as many as its spam filter does.
+  const patterns = (conditions: WorkflowCondition[]) => conditions.filter((condition) => condition.kind === "match" && condition.matcher === "pattern").length;
+  const adding = patterns(workflow.conditions ?? []);
+  if (adding > 0) {
+    const others = await tx.workflow.findMany({ where: { projectId, ...(workflow.id && { id: { not: workflow.id } }) }, select: { conditions: true } });
+    const held = others.reduce((sum, row) => sum + patterns(workflowConditions.safeParse(row.conditions).data ?? []), 0);
+    if (held + adding > MAX_PATTERN_RULES) {
+      throw new OperationError(409, "too_many", `Workflows hold up to ${MAX_PATTERN_RULES} pattern conditions: remove some first`);
+    }
   }
 }
 
@@ -251,7 +262,7 @@ export const updateWorkflow = defineOperation({
       const moved = trigger !== current.trigger;
       // What changes is checked, the actions it keeps against another trigger too. Not the conditions it keeps: one
       // whose group is gone (deleted through the release before, which doesn't refuse that) can still be turned off.
-      await check(tx, projectId, { trigger, conditions: input.conditions, actions: input.actions ?? (moved ? current.actions : undefined) });
+      await check(tx, projectId, { id, trigger, conditions: input.conditions, actions: input.actions ?? (moved ? current.actions : undefined) });
       const last = moved ? await tx.workflow.count({ where: { projectId, trigger } }) : current.position;
       if (moved) {
         full(last, trigger);

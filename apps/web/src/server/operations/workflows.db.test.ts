@@ -86,14 +86,26 @@ test("a workflow is for a group the project has, which can't be deleted while a 
     message: "There's no group “nobody”: add it in Settings → Groups first",
   });
   await expect(call(updateWorkflow, admin, { id: everyone.id, conditions: [{ kind: "in_group", group: "nobody" }] })).rejects.toMatchObject({ status: 400 });
-  // One condition, or none.
-  await expect(call(createWorkflow, admin, { ...input, conditions: [{ kind: "in_group", group: "vip" }, { kind: "in_group", group: "vip" }] })).rejects.toMatchObject({ status: 400 });
+  // Every group of several conditions.
+  await expect(call(createWorkflow, admin, { ...input, conditions: [{ kind: "in_group", group: "vip" }, { kind: "in_group", group: "nobody" }] })).rejects.toMatchObject({ status: 400 });
+  // Pattern conditions, the dearest to match, up to the spam filter's cap across the project's workflows; a workflow's own
+  // count again when it's changed.
+  const pattern = { kind: "match" as const, field: "body" as const, matcher: "pattern" as const, value: "*refund*" };
+  const tens = [];
+  for (let i = 0; i < 10; i++) {
+    tens.push(await call(createWorkflow, admin, { ...input, name: `Patterns ${i}`, conditions: Array.from({ length: 10 }, () => pattern) }));
+  }
+  await expect(call(createWorkflow, admin, { ...input, conditions: [pattern] })).rejects.toMatchObject({ status: 409, message: "Workflows hold up to 100 pattern conditions: remove some first" });
+  await call(updateWorkflow, admin, { id: tens[0]!.id, conditions: Array.from({ length: 10 }, () => pattern) });
+  await call(deleteWorkflow, admin, { id: tens[0]!.id });
+  await call(createWorkflow, admin, { ...input, conditions: [pattern] });
   // At least one action, of a kind there is.
   await expect(call(createWorkflow, admin, { ...input, actions: [] })).rejects.toMatchObject({ status: 400, message: "A workflow needs an action" });
   await expect(call(createWorkflow, admin, { ...input, actions: [{ kind: "close" } as never] })).rejects.toMatchObject({ status: 400 });
 
-  const vips = await call(createWorkflow, admin, { ...input, conditions: [{ kind: "in_group", group: "vip" }] });
-  expect(vips.conditions).toEqual([{ kind: "in_group", group: "vip" }]);
+  // Beside a match condition, kept as a block rule keeps its value.
+  const vips = await call(createWorkflow, admin, { ...input, conditions: [{ kind: "match", field: "sender_domain", matcher: "is", value: "@ACME.example" }, { kind: "in_group", group: "vip" }] });
+  expect(vips.conditions).toEqual([{ kind: "match", field: "sender_domain", matcher: "is", value: "acme.example" }, { kind: "in_group", group: "vip" }]);
   await expect(call(deleteGroup, admin, { group: "vip" })).rejects.toMatchObject({ status: 409, message: "Used by VIPs first; remove it from them first" });
   // For everyone since: the group can go.
   await call(updateWorkflow, admin, { id: vips.id, conditions: [] });

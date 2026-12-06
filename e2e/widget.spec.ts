@@ -3455,8 +3455,9 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   await owner.getByRole("link", { name: "Add workflow when a conversation is about to go to a person" }).click();
   await expect(owner.getByRole("combobox", { name: "When" })).toContainText("A conversation is about to go to a person");
   await owner.getByRole("textbox", { name: "Name" }).fill("Enterprise stays with the AI");
-  await owner.getByRole("combobox", { name: "If" }).click();
-  await owner.getByRole("option", { name: "People in Enterprise" }).click();
+  // Conditions starts with the project's one group.
+  await owner.getByRole("radiogroup", { name: "If" }).getByText("Conditions").click();
+  await expect(owner.getByRole("combobox", { name: "Condition 1 group" })).toContainText("Enterprise");
   await owner.getByRole("button", { name: "Add action" }).click();
   await expect(owner.getByRole("menuitem")).toHaveText(["Reply with set text", "Don't hand over"]);
   await owner.getByRole("menuitem", { name: "Reply with set text" }).click();
@@ -3466,7 +3467,7 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   await owner.getByRole("textbox", { name: "Reply" }).fill("Thanks! Our Enterprise team answers within the hour.");
   await owner.getByRole("button", { name: "Add action" }).click();
   await owner.getByRole("menuitem", { name: "Don't hand over" }).click();
-  await expect(main.getByRole("list", { name: "Actions" }).getByRole("listitem")).toHaveText([/^Reply with set text/, /^Don't hand over/]);
+  await expect(main.getByRole("list", { name: "Actions" }).getByRole("listitem")).toHaveText([/^1Reply with set text/, /^2Don't hand over/]);
   await checkpoint(owner, "handover-workflow");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await expect(owner.getByText("Added Enterprise stays with the AI")).toBeVisible();

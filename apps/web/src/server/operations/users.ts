@@ -488,7 +488,7 @@ export const deleteUser = defineOperation({
           // Whichever address it came from (one users.sync has changed since too). A later email from it then finds none of
         // these by an earlier one (inbound.ts, replies to a signed-out visitor's address) and starts a conversation anew.
           // Its Reply-To too, which may be another of their addresses.
-          await tx.inboundEmail.updateMany({ where: { conversationId: { in: conversations } }, data: { sender: "", replyTo: null } });
+          await tx.inboundEmail.updateMany({ where: { conversationId: { in: conversations } }, data: { sender: "", replyTo: null, sentTo: [] } });
           // What marking their conversations taught the spam filter about their address goes too, and every mark on the
           // address erased. An entry an owner or admin put on a list stays: the team's own rule, not this person's record.
           await tx.spamSender.deleteMany({
@@ -504,6 +504,8 @@ export const deleteUser = defineOperation({
               FROM conversation c WHERE c.id = m."conversationId" AND c."projectId" = ${projectId} AND lower(m."fromAddress") = ${email}`;
             await tx.inboundEmail.updateMany({ where: { projectId, sender: email }, data: { sender: "", replyTo: null } });
             await tx.inboundEmail.updateMany({ where: { projectId, replyTo: email }, data: { replyTo: null } });
+            // And from the addresses others' emails were sent to (Cc'd on them).
+            await tx.$executeRaw`UPDATE inbound_email SET "sentTo" = array_remove("sentTo", ${email}) WHERE "projectId" = ${projectId} AND ${email} = ANY("sentTo")`;
             await tx.changelogSubscriber.deleteMany({ where: { projectId, email } });
           }
           await tx.postSubscription.deleteMany({ where: { userId } });
