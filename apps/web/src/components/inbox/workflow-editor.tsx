@@ -129,6 +129,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
   const [cleared, setCleared] = useState<WorkflowCondition[]>([]);
   // Add condition pressed with the list full: said under it till a row goes.
   const [atLimit, setAtLimit] = useState(false);
+  if (atLimit && conditions.length < MAX_WORKFLOW_CONDITIONS) setAtLimit(false);
   const firstGroup = Object.keys(groups)[0];
   const newCondition = (): WorkflowCondition => (firstGroup ? { kind: "in_group", group: firstGroup } : { kind: "match", field: "subject", matcher: "contains", value: "" });
 
@@ -289,7 +290,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
               >
                 <PlusIcon aria-hidden /> Add condition
               </Button>
-              {atLimit && conditions.length >= MAX_WORKFLOW_CONDITIONS && <FieldError id="workflow-conditions-limit">Up to {MAX_WORKFLOW_CONDITIONS} conditions</FieldError>}
+              {atLimit && <FieldError id="workflow-conditions-limit">Up to {MAX_WORKFLOW_CONDITIONS} conditions</FieldError>}
             </>
           )}
         </SettingBlock>

@@ -62,6 +62,12 @@ test("Add condition with ten says why it adds none", async () => {
   await click(box.querySelector("#workflow-add-condition")!);
   expect(box.querySelectorAll('[aria-label="Conditions"] > li')).toHaveLength(10);
   expect(box.querySelector("#workflow-conditions-limit")!.textContent).toBe("Up to 10 conditions");
+  // A row gone, it's gone too, and doesn't come back on its own once the list is full again.
+  await click(box.querySelector("#workflow-remove-condition-9")!);
+  expect(box.querySelector("#workflow-conditions-limit")).toBeNull();
+  await click(box.querySelector("#workflow-add-condition")!);
+  expect(box.querySelectorAll('[aria-label="Conditions"] > li')).toHaveLength(10);
+  expect(box.querySelector("#workflow-conditions-limit")).toBeNull();
 });
 
 test("Enter in a condition's value saves, as in the name", async () => {
