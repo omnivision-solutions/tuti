@@ -45,7 +45,10 @@ test("match conditions keep their values as block rules do, and refuse what woul
   expect(parse("x".repeat(101), "body", "pattern").error?.issues[0]?.message).toBe("Keep a pattern under 100 characters");
   expect(parse("!!", "subject", "contains").error?.issues[0]?.message).toBe("Add a word");
   // "is" on a domain or an address takes only one: anything else could never match.
-  expect(parse("https://acme.example").error?.issues[0]?.message).toBe("Enter a domain, like acme.example");
+  for (const notADomain of ["https://acme.example", "1.2.3.4", "-acme.example", "acme-.example", "acme.example-", "acme"]) {
+    expect(parse(notADomain).error?.issues[0]?.message, notADomain).toBe("Enter a domain, like acme.example");
+  }
+  expect(parse("mail.acme-corp.co.uk").success).toBe(true);
   expect(parse("Kim Lee", "sender_address").error?.issues[0]?.message).toBe("Enter an address, like kim@acme.example");
   expect(parse("sales", "sent_to").error?.issues[0]?.message).toBe("Enter an address, like kim@acme.example");
   expect(parse("E2E-Sales@Example.com", "sent_to").data).toEqual([{ kind: "match", field: "sent_to", matcher: "is", value: "e2e-sales@example.com" }]);

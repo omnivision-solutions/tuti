@@ -71,8 +71,9 @@ export function matchValueProblem(matcher: SpamRuleMatcher, field: MatchField, v
     return "Enter a value";
   }
   // "is" compares the whole: only a domain, or an address, can ever match one of these. The domain's shape only (the
-  // spam filter's check also asks the public suffix list, too big for the editor's page).
-  if (matcher === "is" && field === "sender_domain" && !/^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(value)) {
+  // spam filter's check also asks the public suffix list, too big for the editor's page): labels that don't start or end
+  // with a hyphen, the last with a letter in it.
+  if (matcher === "is" && field === "sender_domain" && !/^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?=[\p{N}-]*\p{L})[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?$/u.test(value)) {
     return "Enter a domain, like acme.example";
   }
   if (matcher === "is" && (field === "sender_address" || field === "sent_to") && !z.email().safeParse(value).success) {
