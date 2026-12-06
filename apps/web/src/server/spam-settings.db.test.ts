@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { prisma } from "@tuti/db";
+import { lockProject } from "@tuti/jobs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
@@ -373,6 +374,38 @@ test("adding a group rule while a report holds a share of the project's row (its
   release.resolve();
   await Promise.all([report, adding]);
   expect((await rules()).sort()).toEqual(["in_group is abusers", "sender_address is e2e-lee@strangers.example"]);
+});
+
+test("adding a group rule while the group is being deleted waits for the delete and is refused: no deadlock", { timeout: 30_000 }, async () => {
+  const { projectId, update, rules } = await setup();
+  await prisma.readerGroup.create({ data: { projectId, key: "abusers", name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] } });
+  // groups.delete: the project's row first, then the group's.
+  const locked = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const deleting = prisma.$transaction(
+    async (tx) => {
+      await lockProject(tx, projectId);
+      locked.resolve();
+      await release.promise;
+      await tx.readerGroup.delete({ where: { projectId_key: { projectId, key: "abusers" } } });
+    },
+    { timeout: 20_000 },
+  );
+  await locked.promise;
+  const adding = update({ addRules: [rule("in_group", "is", "abusers")] });
+  const refused = expect(adding).rejects.toMatchObject({ status: 400, message: "There's no group “abusers”: add it in Settings → Groups first" });
+  await vi.waitFor(
+    async () => {
+      const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      expect(waiting).toBeGreaterThan(0);
+    },
+    { timeout: 10_000, interval: 50 },
+  );
+  release.resolve();
+  await deleting;
+  await refused;
+  expect(await rules()).toEqual([]);
 });
 
 test("an address on the allowed list is spared the hourly limit too; a domain on it isn't", { timeout: 60_000 }, async () => {
