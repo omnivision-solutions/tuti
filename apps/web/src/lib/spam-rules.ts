@@ -13,6 +13,7 @@ export const SPAM_RULE_FIELDS = {
   body: "Body",
   subject_or_body: "Subject or body",
   sent_to: "Sent to",
+  in_group: "User in group",
 } as const;
 
 export const SPAM_RULE_MATCHERS = {
@@ -41,9 +42,15 @@ export const isSenderRule = (rule: { field: string }) => rule.field === "sender_
 /** Fields whose "contains" matches whole words ("sex" isn't in "Essex"). */
 const WORDS = new Set<string>(["subject", "body", "subject_or_body"]);
 
-/** A rule in words: "Sender domain is spam.example", and "(strangers only)" after one that is. */
-export const describeSpamRule = (rule: { field: string; matcher: string; value: string; appliesTo?: string }) =>
-  `${SPAM_RULE_FIELDS[rule.field as SpamRuleField]} ${SPAM_RULE_MATCHERS[rule.matcher as SpamRuleMatcher]} ${rule.value}${rule.appliesTo === "strangers" ? " (strangers only)" : ""}`;
+/** A rule on the reader group (its key) the arrival's user is in now: "is" only, matched on the server (server/spam.ts). */
+export const isGroupRule = (rule: { field: string }) => rule.field === "in_group";
+
+/**
+ * A rule in words: "Sender domain is spam.example", and "(strangers only)" after one that is. `value`: what to show for
+ * its value, where that isn't it (a group's name for its key).
+ */
+export const describeSpamRule = (rule: { field: string; matcher: string; value: string; appliesTo?: string }, value = rule.value) =>
+  `${SPAM_RULE_FIELDS[rule.field as SpamRuleField]} ${SPAM_RULE_MATCHERS[rule.matcher as SpamRuleMatcher]} ${value}${rule.appliesTo === "strangers" ? " (strangers only)" : ""}`;
 
 /** A value as a rule keeps it: addresses and domains lowercase, and "@acme.example" the domain. */
 export function spamRuleValue(field: SpamRuleField, value: string) {
@@ -151,6 +158,8 @@ export function spamRuleMatcher(input: SpamRuleInput): (rule: SpamRule) => boole
     body: [cut(input.text)],
     subject_or_body: [cut(input.subject), cut(input.text)],
     sent_to: (input.sentTo ?? []).map(cut),
+    // Not a text: the server knows who's in a group.
+    in_group: [],
   };
   const once = <T>(fn: (text: string) => T) => {
     const done = new Map<string, T>();

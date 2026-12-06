@@ -56,6 +56,9 @@ const senders = (what: string) => z.array(sender).max(100, "Send up to 100 at a 
 
 /** What a rule's value must be: said on the page under the field. */
 function ruleProblem(field: SpamRuleField, matcher: SpamRuleMatcher, value: string): string | null {
+  if (field === "in_group") {
+    return matcher === "is" ? null : "Pick “is” for a group";
+  }
   if (matcher === "is" && field === "sender_domain") {
     if (!isDomain(value)) {
       return "Enter a domain, like acme.example";
@@ -82,7 +85,7 @@ function ruleProblem(field: SpamRuleField, matcher: SpamRuleMatcher, value: stri
 
 const rule = z
   .object({
-    field: z.enum(SPAM_RULE_FIELD_KEYS).describe(`What it looks at: ${SPAM_RULE_FIELD_KEYS.map((key) => `${key} (${SPAM_RULE_FIELDS[key].toLowerCase()})`).join(", ")}. sender_domain and sender_address go by a proven sender (never an address a signed-out visitor typed). sent_to is the To and Cc of an email`),
+    field: z.enum(SPAM_RULE_FIELD_KEYS).describe(`What it looks at: ${SPAM_RULE_FIELD_KEYS.map((key) => `${key} (${SPAM_RULE_FIELDS[key].toLowerCase()})`).join(", ")}. sender_domain and sender_address go by a proven sender (never an address a signed-out visitor typed). sent_to is the To and Cc of an email. in_group is the user (signed in, or their email passed DMARC) in a reader group now: matcher is, value its key (groups.list)`),
     matcher: z
       .enum(SPAM_RULE_MATCHER_KEYS)
       .describe(`How, ignoring case: ${SPAM_RULE_MATCHER_KEYS.map((key) => `${key} (${SPAM_RULE_MATCHERS[key]})`).join(", ")}. A sender_domain that "is" a domain is its subdomains too; "contains" on the subject or body matches whole words; a pattern has * (any characters) and ? (any one), never a regex, up to ${MAX_PATTERN} characters, and a project holds ${MAX_PATTERN_RULES} pattern rules`),
@@ -93,6 +96,11 @@ const rule = z
     value: z.string().trim().min(1, "Enter a value").max(MAX_SPAM_RULE_VALUE, `Keep it under ${MAX_SPAM_RULE_VALUE} characters`).describe("What it compares with"),
   })
   .transform((input, ctx) => {
+    // A group's users are the project's own, whom the trust check vouches for: never strangers.
+    if (input.field === "in_group" && input.appliesTo === "strangers") {
+      ctx.addIssue({ code: "custom", message: "A group's users aren't strangers: pick Everyone", path: ["appliesTo"] });
+      return z.NEVER;
+    }
     const value = spamRuleValue(input.field, input.value);
     // "@" alone is no domain once its "@" goes: a rule with nothing in it would match everyone.
     const problem = value ? ruleProblem(input.field, input.matcher, value) : "Enter a value";
@@ -186,8 +194,15 @@ export const updateSpamSettings = defineOperation({
       throw new OperationError(400, "invalid_input", `Anyone can get an address at ${free}, so it isn't blocked: block its addresses`);
     }
     const blocks = block.map((entry) => ({ field: entry.includes("@") ? ("sender_address" as const) : ("sender_domain" as const), matcher: "is" as const, value: entry }));
+    const keys = addRules.filter((added) => added.field === "in_group").map((added) => added.value);
     await prisma.$transaction(async (tx) => {
       await lockSpamRules(tx, projectId);
+      // groups.delete and groups.create (holding the project's row for update) wait for the rule, or it for them, and
+      // neither waits for the rules' lock held here. A share as the rule's own foreign key takes: a report holding one
+      // too (its mark's) never waits for this.
+      if (keys.length > 0) {
+        await tx.$queryRaw`SELECT id FROM project WHERE id = ${projectId} FOR KEY SHARE`;
+      }
       // Only this project's: another's ID, or one already removed, is refused.
       const { count } = await tx.spamRule.deleteMany({ where: { projectId, id: { in: removeRules } } });
       if (count < new Set(removeRules).size) {
@@ -197,6 +212,11 @@ export const updateSpamSettings = defineOperation({
       await tx.spamRule.deleteMany({ where: { projectId, field: { in: ["sender_address", "sender_domain"] }, matcher: "is", value: { in: remove } } });
       for (const entry of allow) {
         await allowSender(tx, projectId, entry);
+      }
+      const groups = keys.length > 0 ? await tx.readerGroup.findMany({ where: { projectId, key: { in: keys } }, select: { key: true } }) : [];
+      const missing = keys.find((key) => !groups.some((group) => group.key === key));
+      if (missing !== undefined) {
+        throw new OperationError(400, "invalid_input", `There's no group “${missing}”: add it in Settings → Groups first`);
       }
       for (const added of [...blocks, ...addRules]) {
         await addSpamRule(tx, projectId, added);

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { prisma } from "@tuti/db";
+import { lockProject } from "@tuti/jobs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
@@ -14,6 +15,7 @@ import { postEmail, rawEmail } from "@/test/inbound";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { updateConversation } from "./operations/conversations";
 import { OperationError } from "./operations/define";
+import { createGroup } from "./operations/groups";
 import { getSpamSettings, trySpamFilter, updateSpamSettings } from "./operations/spam";
 import { upsertProjectUser } from "./project-users";
 import { arrivalOf, lockSpamRules, spamChoices, spamVerdict } from "./spam";
@@ -175,6 +177,48 @@ test("a rule on the sender's name reads a signed-in account's name; Strangers on
   expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, fan))).toMatchObject({ spam: false, check: "trusted" });
 });
 
+test("a rule on a reader group files a proven user in it now: not one outside it, nor one unproven; an unknown group is refused, a deleted one matches nobody", async () => {
+  const { projectId, admin, update, rules, mail, filed } = await setup();
+  await prisma.readerGroup.create({ data: { projectId, key: "abusers", name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] } });
+  const refused = (input: Parameters<typeof update>[0], message: string) => expect(update(input), message).rejects.toMatchObject({ status: 400, code: "invalid_input", message });
+  await refused({ addRules: [rule("in_group", "is", "nobody")] }, "There's no group “nobody”: add it in Settings → Groups first");
+  await refused({ addRules: [rule("in_group", "contains", "abusers")] }, "Pick “is” for a group");
+  await refused({ addRules: [rule("in_group", "is", "abusers", "strangers")] }, "A group's users aren't strangers: pick Everyone");
+  await update({ addRules: [rule("in_group", "is", "abusers")] });
+
+  const abuser = await upsertProjectUser(projectId, "user-1", { name: "Abe", email: "e2e-abe@example.com", properties: { plan: "abuse" } });
+  const fan = await upsertProjectUser(projectId, "user-2", { name: "Fan", email: "e2e-fan@example.com", properties: { plan: "pro" } });
+  // Signed in: theirs is checked, and the rule files them; one outside the group is trusted as the project's user.
+  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, abuser))).toMatchObject({ spam: true, reason: "rule", phrase: "User in group is abusers" });
+  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, fan))).toMatchObject({ spam: false, check: "trusted" });
+  // By email where DMARC passed, as their user; not where it failed.
+  await mail("e2e-abe@example.com"); // #1
+  await mail("e2e-fan@example.com"); // #2
+  expect(await filed()).toEqual(["rule", "inbox"]);
+  // A second, ordinary Tuti account with their address is still them, signed in or by email.
+  const second = await signUp("Abe again", "e2e-abe@example.com");
+  actAs(null);
+  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, second.id))).toMatchObject({ spam: true, reason: "rule", phrase: "User in group is abusers" });
+  await mail("e2e-abe@example.com"); // #3
+  expect(await filed()).toEqual(["rule", "inbox", "rule"]);
+  // Unproven, whoever Tuti took them for: no group.
+  expect(await spamVerdict(prisma, { projectId, address: null, userId: abuser, proven: false })).toMatchObject({ spam: false });
+  // In the group since: filed now.
+  await upsertProjectUser(projectId, "user-2", { properties: { plan: "abuse" } });
+  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, fan))).toMatchObject({ spam: true, reason: "rule" });
+
+  // The group deleted: its rule stays listed, matching nobody, and can be removed.
+  await prisma.readerGroup.delete({ where: { projectId_key: { projectId, key: "abusers" } } });
+  expect(await rules()).toEqual(["in_group is abusers"]);
+  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, abuser))).toMatchObject({ spam: false, check: "trusted" });
+  // A new group of that name never takes the key the rule names, so the rule doesn't come back to file its users.
+  expect((await call(createGroup, admin, { name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] })).key).toBe("abusers-2");
+  expect(await spamVerdict(prisma, await arrivalOf(prisma, projectId, abuser))).toMatchObject({ spam: false, check: "trusted" });
+  const [{ id }] = (await call(getSpamSettings, admin, {})).rules;
+  await update({ removeRules: [id] });
+  expect(await rules()).toEqual([]);
+});
+
 test("check 1: a rule on the address files everyone, an allowed address or Not spam included; an allowed address, or an owner's Not spam, beats a rule on its domain and a member's doesn't", async () => {
   const { projectId, admin, update, mail, filed } = await setup();
   const member = await addMember(projectId, "MEMBER");
@@ -273,6 +317,95 @@ test("two admins adding a rule at the same moment both keep theirs, and the same
   const { update, rules } = await setup();
   await Promise.all(["facebook admin", "free followers", "seo services", "seo services"].map((value) => update({ addRules: [rule("subject_or_body", "contains", value)] })));
   expect((await rules()).sort()).toEqual(["subject_or_body contains facebook admin", "subject_or_body contains free followers", "subject_or_body contains seo services"]);
+});
+
+test("adding a group rule while another change to the rules holds their lock waits for it, and both land: no deadlock on the project's row", { timeout: 30_000 }, async () => {
+  const { projectId, update, rules } = await setup();
+  await prisma.readerGroup.create({ data: { projectId, key: "abusers", name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] } });
+  // Another change to the rules (a report blocking its sender, say) holds their lock.
+  const locked = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const holding = prisma.$transaction(
+    async (tx) => {
+      await lockSpamRules(tx, projectId);
+      locked.resolve();
+      await release.promise;
+      // Its rule's row checks the project's: that waits for whoever holds the project row.
+      await tx.spamRule.create({ data: { projectId, field: "subject", matcher: "contains", value: "crypto" } });
+    },
+    { timeout: 20_000 },
+  );
+  await locked.promise;
+  const adding = update({ addRules: [rule("in_group", "is", "abusers")] });
+  await vi.waitFor(
+    async () => {
+      const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%pg_advisory_xact_lock(41%'`;
+      expect(waiting).toBeGreaterThan(0);
+    },
+    { timeout: 10_000, interval: 50 },
+  );
+  release.resolve();
+  await Promise.all([holding, adding]);
+  expect((await rules()).sort()).toEqual(["in_group is abusers", "subject contains crypto"]);
+});
+
+test("adding a group rule while a report holds a share of the project's row (its mark) and then takes the rules' lock: both land", { timeout: 30_000 }, async () => {
+  const { projectId, update, rules } = await setup();
+  await prisma.readerGroup.create({ data: { projectId, key: "abusers", name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] } });
+  // A report: its mark's row checks the project's (a share of it, till commit), then it blocks the sender under the rules' lock.
+  const marked = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const report = prisma.$transaction(
+    async (tx) => {
+      await tx.spamSender.create({ data: { projectId, sender: "e2e-lee@strangers.example", blocked: true, byAdmin: true, decidedAt: new Date() } });
+      marked.resolve();
+      await release.promise;
+      await lockSpamRules(tx, projectId);
+      await tx.spamRule.create({ data: { projectId, field: "sender_address", matcher: "is", value: "e2e-lee@strangers.example" } });
+    },
+    { timeout: 20_000 },
+  );
+  await marked.promise;
+  // The group rule takes the rules' lock first; it must not then wait for the report's share of the project's row.
+  const adding = update({ addRules: [rule("in_group", "is", "abusers")] });
+  await vi.waitFor(async () => expect(await prisma.spamRule.count({ where: { projectId, field: "in_group" } })).toBe(1), { timeout: 10_000, interval: 50 });
+  release.resolve();
+  await Promise.all([report, adding]);
+  expect((await rules()).sort()).toEqual(["in_group is abusers", "sender_address is e2e-lee@strangers.example"]);
+});
+
+test("adding a group rule while the group is being deleted waits for the delete and is refused: no deadlock", { timeout: 30_000 }, async () => {
+  const { projectId, update, rules } = await setup();
+  await prisma.readerGroup.create({ data: { projectId, key: "abusers", name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] } });
+  // groups.delete: the project's row first, then the group's.
+  const locked = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const deleting = prisma.$transaction(
+    async (tx) => {
+      await lockProject(tx, projectId);
+      locked.resolve();
+      await release.promise;
+      await tx.readerGroup.delete({ where: { projectId_key: { projectId, key: "abusers" } } });
+    },
+    { timeout: 20_000 },
+  );
+  await locked.promise;
+  const adding = update({ addRules: [rule("in_group", "is", "abusers")] });
+  const refused = expect(adding).rejects.toMatchObject({ status: 400, message: "There's no group “abusers”: add it in Settings → Groups first" });
+  await vi.waitFor(
+    async () => {
+      const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      expect(waiting).toBeGreaterThan(0);
+    },
+    { timeout: 10_000, interval: 50 },
+  );
+  release.resolve();
+  await deleting;
+  await refused;
+  expect(await rules()).toEqual([]);
 });
 
 test("an address on the allowed list is spared the hourly limit too; a domain on it isn't", { timeout: 60_000 }, async () => {

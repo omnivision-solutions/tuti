@@ -22,7 +22,7 @@ test("the screen's saves land in the order made: one waits for the one before it
   const box = document.createElement("div");
   document.body.append(box);
   await act(async () =>
-    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "" })),
+    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
   );
   let release!: () => void;
   mutate.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve({}))));
@@ -43,7 +43,7 @@ test("Try a message waits for a rule still saving: it's tried against the rules 
   const box = document.createElement("div");
   document.body.append(box);
   await act(async () =>
-    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "" })),
+    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
   );
   let release!: () => void;
   mutate.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve({}))));
@@ -59,4 +59,18 @@ test("Try a message waits for a rule still saving: it's tried against the rules 
   expect(tryMutate).not.toHaveBeenCalled();
   await act(async () => release());
   expect(tryMutate).toHaveBeenCalledTimes(1);
+});
+
+test("a rule on a deleted group reads as deleted, even one keyed like an object's own property", async () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const rules = ["constructor", "abusers"].map((value, i) => ({ id: `r${i}`, field: "in_group" as const, matcher: "is" as const, value, appliesTo: "everyone" as const, fromReport: false }));
+  await act(async () =>
+    createRoot(box).render(
+      h(SpamSettings, { projectSlug: "acme", settings: { rules, allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: { abusers: "Abusers" } }),
+    ),
+  );
+  expect(box.textContent).toContain("“constructor” (deleted)");
+  expect(box.textContent).toContain("Abusers");
+  expect(box.textContent).not.toContain("native code");
 });
