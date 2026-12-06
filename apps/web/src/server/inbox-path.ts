@@ -1,8 +1,6 @@
 import { type ConversationOrigin, type Prisma, prisma } from "@tuti/db";
 import { isLanguage, isOpen, type Language, LANGUAGE_CODES, log, storedOfficeHours } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
-import { inGroup, storedRule } from "@tuti/shared/group-conditions";
-import { storedProperties } from "@tuti/shared/user-properties";
 import { createTranslator } from "next-intl";
 
 import { describeSpamRule, type SpamRule, type SpamRuleInput, spamRuleMatcher } from "@/lib/spam-rules";
@@ -11,6 +9,7 @@ import { ACTIONS, AUTOMATED_REPLIES_PER_HOUR, type HandoverReason, type MatchFie
 import { aiAnswersFirst, newestFromUser, teamRepliedSince, toAi } from "./ai-turn";
 import { logEvents } from "./conversation-events";
 import { emitEvent } from "./events";
+import { groupsOf } from "./groups-of";
 import { notifyInbox } from "./live";
 import { announceConversation, announceUserMessage, conversationSelect, messageSelect, messageView, tellTeam } from "./operations/conversations";
 import { conversationSender } from "./spam";
@@ -159,19 +158,6 @@ const RUN: { [Kind in WorkflowAction["kind"]]: (tx: Prisma.TransactionClient, he
     return true;
   },
 };
-
-/**
- * The project's reader groups by key, with their names and whether the conversation's person is in each now: their
- * properties against each group's conditions, as the panel beside the conversation works them out (operations/users.ts,
- * viewsOf). Only one of the project's users has properties: a signed-out visitor, an address that isn't a user's and a
- * portal account are in no group.
- */
-async function groupsOf(tx: Prisma.TransactionClient, projectId: string, userId: string | null) {
-  const identity = userId ? await tx.ssoIdentity.findFirst({ where: { userId, projectId }, select: { properties: true } }) : null;
-  const properties = identity && storedProperties(identity.properties);
-  const groups = await tx.readerGroup.findMany({ where: { projectId }, select: { key: true, name: true, conditions: true, match: true } });
-  return new Map(groups.map((group) => [group.key, { name: group.name, in: !!properties && inGroup(storedRule(group), properties) }]));
-}
 
 type Checked = { name: string; matched: boolean; notIn?: string; unmet?: string; did: string[] }[];
 

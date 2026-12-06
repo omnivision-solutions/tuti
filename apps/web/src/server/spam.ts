@@ -2,8 +2,9 @@ import type { ConversationOrigin, Prisma } from "@tuti/db";
 import { getDomain } from "tldts";
 
 import { NEW_BY_EMAIL_PER_HOUR, type SpamReason } from "@/lib/spam-reasons";
-import { describeSpamRule, isSenderRule, MAX_SPAM_RULES, type SpamRule, spamRuleKey, spamRuleMatcher } from "@/lib/spam-rules";
+import { describeSpamRule, isGroupRule, isSenderRule, MAX_SPAM_RULES, type SpamRule, spamRuleKey, spamRuleMatcher } from "@/lib/spam-rules";
 
+import { groupsOf } from "./groups-of";
 import { OperationError } from "./operations/define";
 import { spamModelsOn } from "./spam-models";
 
@@ -112,7 +113,11 @@ async function decided(db: Db, arrival: Arrival): Promise<Answer | null> {
   // A "Strangers only" rule files nobody the trust check vouches for (check 2, asked here only where one exists).
   const vouched = all.some((rule) => rule.appliesTo === "strangers") && !!(await trusted(db, arrival));
   const rules = vouched ? all.filter((rule) => rule.appliesTo !== "strangers") : all;
-  const matches = spamRuleMatcher({ address, subject, text, name, sentTo });
+  const texts = spamRuleMatcher({ address, subject, text, name, sentTo });
+  // "User in group": the groups a proven user of the project's is in now, by their account or their proven address (a
+  // second account with the same address is still them, as the trust check finds them), asked only where such a rule exists.
+  const groups = rules.some(isGroupRule) && arrival.proven && (arrival.userId || address) ? await groupsOf(db, projectId, arrival.userId, address) : null;
+  const matches = (rule: Rule) => (isGroupRule(rule) ? !!groups?.get(rule.value)?.in : texts(rule));
   const everyone = rules.find((rule) => rule.field !== "sender_domain" && (rule.field !== "sender_address" || address) && matches(rule));
   if (everyone) {
     return ruleAnswer(everyone);

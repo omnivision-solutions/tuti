@@ -330,8 +330,12 @@ export const createGroup = defineOperation({
     const key = await prisma.$transaction(async (tx) => {
       await lockProject(tx, projectId);
       const base = titleSlug(name, "group").slice(0, 45).replace(/-+$/, "");
-      const keys = await tx.readerGroup.findMany({ where: { projectId, key: { startsWith: base } }, select: { key: true } });
-      const used = new Set(keys.map((group) => group.key));
+      const [keys, rules] = await Promise.all([
+        tx.readerGroup.findMany({ where: { projectId, key: { startsWith: base } }, select: { key: true } }),
+        // A deleted group's spam rule still names its key: a new group never takes it, or the rule would file its users.
+        tx.spamRule.findMany({ where: { projectId, field: "in_group", value: { startsWith: base } }, select: { value: true } }),
+      ]);
+      const used = new Set([...keys.map((group) => group.key), ...rules.map((rule) => rule.value)]);
       let candidate = base;
       for (let n = 2; used.has(candidate); n++) {
         candidate = `${base}-${n}`;
