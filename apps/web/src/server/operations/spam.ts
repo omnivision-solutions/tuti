@@ -1,5 +1,4 @@
 import { prisma } from "@tuti/db";
-import { lockProject } from "@tuti/jobs";
 import { getDomain } from "tldts";
 import { z } from "zod";
 
@@ -197,13 +196,7 @@ export const updateSpamSettings = defineOperation({
     const blocks = block.map((entry) => ({ field: entry.includes("@") ? ("sender_address" as const) : ("sender_domain" as const), matcher: "is" as const, value: entry }));
     const keys = addRules.filter((added) => added.field === "in_group").map((added) => added.value);
     await prisma.$transaction(async (tx) => {
-      // The rules' lock first, as every change to them takes it: one holding it can wait for the project's row (a rule's
-      // foreign key), never the other way round.
       await lockSpamRules(tx, projectId);
-      // groups.delete and groups.create's lock: the group stays till the rule's in, and a new one never takes its key.
-      if (keys.length > 0) {
-        await lockProject(tx, projectId);
-      }
       // Only this project's: another's ID, or one already removed, is refused.
       const { count } = await tx.spamRule.deleteMany({ where: { projectId, id: { in: removeRules } } });
       if (count < new Set(removeRules).size) {
@@ -214,7 +207,10 @@ export const updateSpamSettings = defineOperation({
       for (const entry of allow) {
         await allowSender(tx, projectId, entry);
       }
-      const groups = keys.length > 0 ? await tx.readerGroup.findMany({ where: { projectId, key: { in: keys } }, select: { key: true } }) : [];
+      // The groups' own rows, held till the rule's in: groups.delete waits for it, and groups.create (which never reuses a
+      // key a rule names) reads it once that delete is done. Never the project's row: a report holding a share of it (a
+      // mark's foreign key) waits for the rules' lock held here.
+      const groups = keys.length > 0 ? await tx.$queryRaw<{ key: string }[]>`SELECT key FROM reader_group WHERE "projectId" = ${projectId} AND key = ANY(${keys}) FOR SHARE` : [];
       const missing = keys.find((key) => !groups.some((group) => group.key === key));
       if (missing !== undefined) {
         throw new OperationError(400, "invalid_input", `There's no group “${missing}”: add it in Settings → Groups first`);

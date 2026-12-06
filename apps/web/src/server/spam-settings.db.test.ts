@@ -350,6 +350,31 @@ test("adding a group rule while another change to the rules holds their lock wai
   expect((await rules()).sort()).toEqual(["in_group is abusers", "subject contains crypto"]);
 });
 
+test("adding a group rule while a report holds a share of the project's row (its mark) and then takes the rules' lock: both land", { timeout: 30_000 }, async () => {
+  const { projectId, update, rules } = await setup();
+  await prisma.readerGroup.create({ data: { projectId, key: "abusers", name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] } });
+  // A report: its mark's row checks the project's (a share of it, till commit), then it blocks the sender under the rules' lock.
+  const marked = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const report = prisma.$transaction(
+    async (tx) => {
+      await tx.spamSender.create({ data: { projectId, sender: "e2e-lee@strangers.example", blocked: true, byAdmin: true, decidedAt: new Date() } });
+      marked.resolve();
+      await release.promise;
+      await lockSpamRules(tx, projectId);
+      await tx.spamRule.create({ data: { projectId, field: "sender_address", matcher: "is", value: "e2e-lee@strangers.example" } });
+    },
+    { timeout: 20_000 },
+  );
+  await marked.promise;
+  // The group rule takes the rules' lock first; it must not then wait for the report's share of the project's row.
+  const adding = update({ addRules: [rule("in_group", "is", "abusers")] });
+  await vi.waitFor(async () => expect(await prisma.spamRule.count({ where: { projectId, field: "in_group" } })).toBe(1), { timeout: 10_000, interval: 50 });
+  release.resolve();
+  await Promise.all([report, adding]);
+  expect((await rules()).sort()).toEqual(["in_group is abusers", "sender_address is e2e-lee@strangers.example"]);
+});
+
 test("an address on the allowed list is spared the hourly limit too; a domain on it isn't", { timeout: 60_000 }, async () => {
   const { update, mail, filed } = await setup();
   await update({ allow: ["e2e-forms@relay.example", "relay2.example"] });
