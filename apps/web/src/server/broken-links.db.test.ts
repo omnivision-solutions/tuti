@@ -120,15 +120,22 @@ test("a page that doesn't answer counts only on its second check in a row", asyn
   expect(await listed()).toEqual([{ url: `${site.origin}/slow`, kind: "external", status: null, article: "guide" }]);
 });
 
-test("a moved article's old address still works, and a redirect added for a missing one fixes it", async () => {
+test("a moved article's old address still works, and a redirect added for a missing one fixes the links at its address", async () => {
   const moved = await article("plans", []);
   await prisma.docsRedirect.create({ data: { projectId: project.id, slug: "pricing", articleId: moved.id } });
   await article("guide", [portal("/help/pricing"), portal("/help/refunds")]);
+  await article("old", [portal("/docs/refunds")]);
 
   await check();
-  expect(await listed()).toEqual([{ url: portal("/help/refunds"), kind: "internal", status: 404, article: "guide" }]);
+  const broken = (url: string, from: string) => ({ url: portal(url), kind: "internal", status: 404, article: from });
+  expect(await listed()).toEqual(expect.arrayContaining([broken("/help/refunds", "guide"), broken("/docs/refunds", "old")]));
+  expect(await listed()).toHaveLength(2);
 
+  // A rule from /docs/refunds is followed only for a link written there: the portal looks a /help link up at /help.
   await call(createRedirect, as(), { from: "/docs/refunds", to: "/docs/plans" });
+  await check();
+  expect(await listed()).toEqual([broken("/help/refunds", "guide")]);
+  await call(createRedirect, as(), { from: "/help/refunds", to: "/help/plans" });
   await check();
   expect(await listed()).toEqual([]);
 });
