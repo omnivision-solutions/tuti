@@ -23,7 +23,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { keepFocus } from "@/lib/keep-focus";
 import { askedBy, loadOrder } from "@/lib/load-order";
 import { WIDGET_LABEL, WIDGET_ROW } from "@/lib/portal-look";
-import { docsHref } from "@/lib/widget-docs";
+import { widgetSourceHref } from "@/lib/widget-docs";
 import { WIDGET_SHOWN_MESSAGE, WIDGET_UNSEEN_MESSAGES } from "@/lib/widget-messages";
 import { useAskAi } from "@/components/ask-ai-calls";
 import { type MessagesCalls, useMessages } from "@/components/widget-messages-calls";
@@ -1046,7 +1046,7 @@ function AiAnswerFooter({ projectSlug, answer }: { projectSlug: string; answer: 
     <div className="mt-2 flex flex-col gap-2">
       {answer.sources.length > 0 && (
         // An article, or an API reference's operation, opens in the panel's Help center.
-        <AnswerSources sources={answer.sources} href={(slug) => at(docsHref({ article: slug }))} />
+        <AnswerSources sources={answer.sources} href={(slug) => at(widgetSourceHref(slug))} />
       )}
       {/* The thumbs stay (pressed once rated, and can be changed), so the focus stays on them. */}
       <div className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">

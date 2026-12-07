@@ -11,3 +11,8 @@ export function docsHref({ q, docsTab, collection, article }: { q?: string; docs
   }
   return `/widget?${params}`;
 }
+
+/** Where an AI answer's source opens in the widget: in the panel's Help center, an article or an API reference's operation ("<reference>/<operation>"). */
+export function widgetSourceHref(slug: string): string {
+  return docsHref({ article: slug });
+}

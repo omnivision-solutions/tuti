@@ -60,7 +60,7 @@ export async function WidgetDocs({
   const read = (input: { q?: string; article?: string }) => serverCaller().then((caller) => caller.widget.docs({ project: projectSlug, ...input }));
   // An API reference's operation ("<reference>/<operation>", as AI answers cite it and Tuti.open({ article }) takes it).
   const [reference, operation, ...rest] = article?.split("/") ?? [];
-  if (operation && rest.length === 0) {
+  if (reference && operation && rest.length === 0) {
     const link = await portalLinks();
     return (
       <WidgetOperation

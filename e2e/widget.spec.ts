@@ -2101,6 +2101,13 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await checkpoint(visitor, "widget-docs-api-operation");
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect.poll(panelWidth).toBe(400);
+  // One without its reference (or an operation that isn't there) is a missing article, not an error.
+  for (const missing of ["/list-posts", "acme-api/delete-everything"]) {
+    await visitor.evaluate((article) => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article }), missing);
+    await expect(widget.getByText("Article not found")).toBeVisible();
+    await widget.getByRole("link", { name: "All articles" }).click();
+    await expect(widget.getByText("Article not found")).toBeHidden();
+  }
 });
 
 test("a visitor asks the docs' AI in the widget's assistant: an answer with its source, asking a person after a thumbs-down, a follow-up, or “I don't know” and posting it from the widget", async ({ browser }, testInfo) => {

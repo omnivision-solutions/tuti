@@ -968,8 +968,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   }
   function newFrame(path) {
     var element = document.createElement("iframe");
-    // Before its address: the widget's "Attach a screenshot" captures this tab (a frame's allowance counts from its load).
-    element.setAttribute("allow", "display-capture");
+    // Before its address (a frame's allowance counts from its load): the widget's "Attach a screenshot" captures this tab,
+    // and its copy buttons (an API operation's Copy page and examples) write to the clipboard.
+    element.setAttribute("allow", "display-capture; clipboard-write");
     // What it was given, as given (a browser's src may be written otherwise): it's in another language when that changes.
     element.__tutiPath = path;
     element.__tutiAt = element.src = address(path);

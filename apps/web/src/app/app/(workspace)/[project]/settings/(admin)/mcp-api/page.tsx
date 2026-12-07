@@ -9,7 +9,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { AddWebhookDialog, Webhooks } from "@/components/webhooks";
 import { appUrl } from "@/lib/hosts";
 import { TUTI_HELP } from "@/lib/tuti-help";
-import { helpInWidget } from "@/lib/app-portal";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "MCP & API · Settings" };
@@ -28,14 +27,7 @@ export default async function McpApiSettingsPage(props: PageProps<"/app/[project
       description="Keys for your code and AI tools, and webhooks for your servers."
       actions={
         <IconTooltip label="API docs">
-          {/* In Tuti's own widget where the app has it (as HelpLink), else a new tab. */}
-          <a
-            href={`${TUTI_HELP}/api-and-mcp`}
-            target="_blank"
-            rel="noreferrer"
-            data-tuti-article={helpInWidget() ? "api-and-mcp" : undefined}
-            aria-label={helpInWidget() ? "API docs" : "API docs (opens in a new tab)"}
-            className={buttonVariants({ variant: "outline", size: "icon-sm" })}>
+          <a href={`${TUTI_HELP}/api-and-mcp`} target="_blank" rel="noreferrer" aria-label="API docs" className={buttonVariants({ variant: "outline", size: "icon-sm" })}>
             <BookOpenIcon aria-hidden />
           </a>
         </IconTooltip>
