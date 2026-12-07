@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-/** What a board's post button says (Settings → Boards → Button); a board without its own words says "New post". */
+/** What a board's post button says (Settings → Boards & tags → Edit → Button); a board without its own words says "New post". */
 export const postButtonText = (board: { postButton: string | null }, newPost = "New post") => board.postButton ?? newPost;
 
 /**

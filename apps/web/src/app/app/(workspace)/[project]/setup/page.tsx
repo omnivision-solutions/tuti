@@ -33,15 +33,16 @@ const MOVED = new Map([
 /**
  * The first run, right after "Create project" (docs/plan.md, Onboarding and Home): one question a screen, with the
  * project's live portal beside it (Settings → Branding's frame; under the question where Settings' portal pages stack).
- * Where the team is coming from (an import from Featurebase runs while the rest goes on), what it will use (its sample
- * content follows it), and its logo and colour, then Home. Each step can be skipped, and so can all of it.
+ * Where the team is coming from (an import from Featurebase runs while the rest goes on), what it will use (the
+ * products' switches, which its sample content follows), and its logo and colour, then Home. Each step can be skipped,
+ * and so can all of it.
  */
 export default async function SetupPage(props: PageProps<"/app/[project]/setup">) {
   const { project: slug } = await props.params;
   const { step: asked } = await props.searchParams;
   const trpc = await serverCaller();
   // Owners and admins (off the team: not found; signed out: the sign-in page).
-  const [{ role }, { uses }] = await Promise.all([trpc.settings.role({ project: slug }), trpc.project.get({ project: slug })]);
+  const [{ role }, { products }] = await Promise.all([trpc.settings.role({ project: slug }), trpc.project.get({ project: slug })]);
   if (!isAdminRole(role)) {
     notFound();
   }
@@ -109,7 +110,7 @@ export default async function SetupPage(props: PageProps<"/app/[project]/setup">
                       next={next("use")}
                     />
                   )}
-                  {step === "use" && <SetupUses projectSlug={slug} picked={uses} offerSample={offerSample} next={next("brand")} skip={skip(next("brand"))} />}
+                  {step === "use" && <SetupUses projectSlug={slug} products={products} offerSample={offerSample} next={next("brand")} skip={skip(next("brand"))} />}
                   {step === "brand" && <SetupBrand projectSlug={slug} logo={brand!.logo} color={brand!.color ?? DEFAULT_WIDGET_COLOR} defaultColor={DEFAULT_WIDGET_COLOR} home={home} />}
                 </div>
               </div>

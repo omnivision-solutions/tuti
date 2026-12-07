@@ -333,20 +333,6 @@ test("Get set up follows the switches, not the picks: a product left out of them
   }
 });
 
-test("a first run ticking only Feedback: its sample content is Feedback's alone (the picks steer it until ST41), and Home has every product that's on", async () => {
-  const owner = await signUp("Olive Owner");
-  const project = await createProject(owner);
-  actAs(owner);
-  vi.stubEnv("OPENAI_API_KEY", "");
-  expect(await setProjectUses(project.slug, ["feedback"])).toEqual({});
-  expect(await addSampleContent(project.slug)).toEqual({});
-  const where = { projectId: project.id, sample: true };
-  const counts = await Promise.all([prisma.post.count({ where }), prisma.article.count({ where }), prisma.changelogEntry.count({ where }), prisma.conversation.count({ where })]);
-  expect(counts).toEqual([3, 0, 0, 0]);
-  expect((await homeOverview(project.id, project.slug)).setup!.map((step) => step.key)).toEqual(["import", "brand", "article", "changelog", "widget", "support", "sso", "team"]);
-  vi.unstubAllEnvs();
-});
-
 test("Home lists the newest of what waits across kinds, a kind's oldest when filtered, with how many of each; counts Autopilot's posts and articles to review, and offers no merge Feedback wouldn't list", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);

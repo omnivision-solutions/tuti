@@ -92,9 +92,16 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
       { name: "Hold for approval", id: "moderation" },
       { name: "A post's value", id: "value" },
     ],
-    words: ["comments", "posts", "ideas", "voting", "votes", "approval", "anonymous", "guests", "boards", "roadmap", "value", "who's asking", "mrr"],
+    words: ["comments", "posts", "ideas", "voting", "votes", "approval", "anonymous", "guests", "roadmap", "value", "who's asking", "mrr"],
   },
-  tags: { words: ["labels", "categories"] },
+  "boards-tags": {
+    settings: [
+      { name: "Boards", id: "boards" },
+      { name: "New board", id: "boards" },
+      { name: "Tags", id: "tags" },
+    ],
+    words: ["boards", "feature requests", "bug reports", "turn off", "post button", "placeholders", "labels", "categories"],
+  },
   changelog: {
     settings: [
       { name: "Cover", id: "cover" },
@@ -158,7 +165,7 @@ const INBOX_LANGUAGES: SearchSetting[] = [
 export const PRODUCT_SETTINGS: Record<Product, string[]> = {
   // AI replies: the AI's answers and drafts in the inbox, its model and instructions for them.
   INBOX: ["support", "workflows", "spam", "inbox-ai"],
-  FEEDBACK: ["feedback", "tags"],
+  FEEDBACK: ["feedback", "boards-tags"],
   CHANGELOG: ["changelog"],
   HELP_CENTER: ["help-center"],
 };
@@ -221,7 +228,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
       title: "Feedback",
       pages: [
         page("General", "feedback"),
-        page("Tags", "tags"),
+        page("Boards & tags", "boards-tags"),
       ],
     },
     { title: "Changelog", pages: [page("Changelog", "changelog")] },

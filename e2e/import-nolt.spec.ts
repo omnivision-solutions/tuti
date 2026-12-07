@@ -53,7 +53,7 @@ test("in the first run the team comes from Nolt: a bad key is refused, a good on
   await expect(visitor.getByRole("heading", { name: "Dark mode" })).toHaveCount(0);
 
   // The team turns it on once they've checked: everyone sees its posts.
-  await owner.goto(`/app/${slug}/feedback/boards`);
+  await owner.goto(`/app/${slug}/settings/boards-tags`);
   await owner.getByRole("button", { name: "Turn on" }).click();
   await expect(owner.getByText("Acme Feedback is on the portal")).toBeVisible();
   await visitor.goto("/feedback/acme-feedback/dark-mode-1");

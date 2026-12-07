@@ -83,6 +83,7 @@ export const APP_ROUTES = [
   "[project]/settings/autopilot",
   "[project]/settings/autopilot/tuning",
   "[project]/settings/billing",
+  "[project]/settings/boards-tags",
   "[project]/settings/branding",
   "[project]/settings/changelog",
   "[project]/settings/code-changes",

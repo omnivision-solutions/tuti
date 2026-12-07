@@ -82,7 +82,7 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   }
   await sidebar.getByRole("button", { name: /^Search/ }).click();
   await expect(menu.getByRole("option", { name: "New article" })).toBeVisible();
-  for (const name of [/^New post/, /^New changelog entry/, /^Feedback$/, /^Roadmap$/, /^Boards$/, /^Changelog$/, /^Tags$/]) {
+  for (const name of [/^New post/, /^New changelog entry/, /^Feedback$/, /^Roadmap$/, /^Boards$/, /^Changelog$/, /^Boards & tags$/]) {
     await expect(menu.getByRole("option", { name }), String(name)).toHaveCount(0);
   }
   await team.keyboard.press("Escape");
