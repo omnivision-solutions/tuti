@@ -77,7 +77,7 @@ import {
  * public portal's when a newer one is for some reader groups only (/api/widget/latest's `groups`): the newest the
  * person may read, theirs included; the popup, whose card is everyone's latest, waits then.
  *
- * With the popup on (Settings → Widget), a new announcement also shows as a small card above the launcher (its cover,
+ * With the popup on (Settings → Changelog), a new announcement also shows as a small card above the launcher (its cover,
  * title, two lines and Read more), when it's unseen by the dot's rule and was published since this browser last loaded a
  * page with the widget (kept in localStorage; never on the first visit, so nobody's greeted by old news). Closing it
  * keeps it away for that entry in this browser (the dot stays till What's new is opened); a reload is a new visit, so

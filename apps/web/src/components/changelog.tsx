@@ -1946,7 +1946,7 @@ export function ChangelogStyleForm({
     // drop out of what the form holds, which "Save changes" compares with what's saved.
     <form {...form} inert={pending} className="flex flex-col gap-7">
       {model && (
-        <SettingsCard title="Drafting with AI">
+        <SettingsCard id="drafting" title="Drafting with AI">
           {/* Saved as it's chosen, not by the page's Save: Enter in its Custom boxes doesn't save the form too (the boxes
               cancel the browser's own submitting themselves; Enter on a level's button still picks it). */}
           <div onKeyDown={(event) => event.stopPropagation()}>{model}</div>
@@ -2040,7 +2040,7 @@ export function ChangelogStyleForm({
           </SettingRow>
         </SettingsCard>
       )}
-      <SettingsCard title="Cover" info="Picked first when you publish an entry without a cover, or make one. Automatic is Screenshot when the entry has a large enough image, else Title.">
+      <SettingsCard id="cover" title="Cover" info="Picked first when you publish an entry without a cover, or make one. Automatic is Screenshot when the entry has a large enough image, else Title.">
         <SettingBlock>
           <fieldset ref={designField} className="grid grid-cols-2 gap-x-3 gap-y-4 @min-[34rem]/settings:grid-cols-3">
             <legend className="sr-only">Cover picked first</legend>
