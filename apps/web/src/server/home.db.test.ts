@@ -333,11 +333,12 @@ test("Get set up follows the switches, not the picks: a product left out of them
   }
 });
 
-test("Inbox › General's setup steps are done as Home's: the widget seen, the first email in (where the server takes email), single sign-on", async () => {
+test("Inbox › General's setup steps are done as Home's (the widget seen, the first email in where the server takes email, single sign-on), and Messages shows in the widget unless hidden there", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
-  const setup = async () => (await (await callerNow()).settings.inbox({ project: project.slug })).setup;
+  const read = async () => (await callerNow()).settings.inbox({ project: project.slug });
+  const setup = async () => (await read()).setup;
   try {
     // A server that takes no email: no email step.
     vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "");
@@ -350,6 +351,10 @@ test("Inbox › General's setup steps are done as Home's: the widget seen, the f
     expect((await postEmail(rawEmail({ from: "e2e-kim@example.com", to: address }), { recipient: address })).body).toEqual({ outcome: "added" });
     await prisma.project.update({ where: { id: project.id }, data: { widgetSeenAt: new Date(), ssoSecret: "e2e-secret" } });
     expect(await setup()).toEqual({ widget: true, email: true, sso: true });
+    // The widget's Messages tab: Messages in the widget on, unless it's hidden on Widget.
+    expect((await read()).messages).toBe(true);
+    await prisma.project.update({ where: { id: project.id }, data: { widgetHidden: ["messages"] } });
+    expect((await read()).messages).toBe(false);
   } finally {
     vi.unstubAllEnvs();
   }

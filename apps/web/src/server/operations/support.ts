@@ -339,24 +339,28 @@ export const removeEmailDomain = defineOperation({
 
 /**
  * Internal: Settings → Inbox › General's setup steps done, as Home's say: the widget seen on a site, the support email
- * working (its first email in; null where the server takes no email), single sign-on set up.
+ * working (its first email in; null where the server takes no email), single sign-on set up; and whether the widget has
+ * its Messages tab (Messages in the widget on, and not hidden on Widget), as "Ask a person" reads it.
  */
 export const getInboxSettings = defineOperation({
   name: "settings.inbox",
   title: "Get Inbox › General",
-  summary: "Settings → Inbox › General: its setup steps done (the widget, the support email, single sign-on).",
+  summary: "Settings → Inbox › General: its setup steps done (the widget, the support email, single sign-on), and whether the widget has its Messages tab.",
   method: "GET",
   internal: true,
   scope: "read",
   access: "admin",
   input: z.object({}),
-  output: z.object({ setup: z.object({ widget: z.boolean(), email: z.boolean().nullable(), sso: z.boolean() }) }),
+  output: z.object({ setup: z.object({ widget: z.boolean(), email: z.boolean().nullable(), sso: z.boolean() }), messages: z.boolean() }),
   run: async ({ projectId }) => {
     const [project, email] = await Promise.all([
-      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { widgetSeenAt: true, ssoSecret: true } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { widgetSeenAt: true, ssoSecret: true, supportInbox: true, widgetHidden: true } }),
       supportDomain() === null ? null : supportEmailReceived(projectId),
     ]);
-    return { setup: { widget: project.widgetSeenAt !== null, email, sso: project.ssoSecret !== null } };
+    return {
+      setup: { widget: project.widgetSeenAt !== null, email, sso: project.ssoSecret !== null },
+      messages: project.supportInbox && !project.widgetHidden.includes("messages"),
+    };
   },
 });
 

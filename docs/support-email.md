@@ -8,15 +8,15 @@ users keep writing to the address they know.
 
 ## For teams
 
-1. In Settings → Inbox and email, under Email, choose **Get a support address** (turning on Messages in the widget
+1. In Settings → Inbox › General, under Email, choose **Get a support address** (turning on Messages in the widget
    gets you one too) and copy it.
 2. In your email provider, forward your support address to it, keeping the original sender. Most
    providers send a confirmation first; it lands in your Inbox in Tuti. Step by step for Google
    Workspace, Microsoft 365, Zoho Mail, Fastmail, Proton Mail and Cloudflare Email Routing are in the
    help center: [Use your own email address](https://tuti.so/support/help/own-email-address). With your
-   own address set (Settings → Inbox and email → Send from your own address), Receiving emails names your domain's
+   own address set (Settings → Inbox › General → Send from your own address), Receiving emails names your domain's
    provider and links its guide.
-3. Send your support address a test email: it shows in the Inbox, and Settings → Inbox and email says when
+3. Send your support address a test email: it shows in the Inbox, and Settings → Inbox › General says when
    the last email came in (and, for your own address, that it's forwarded).
 
 Mailing lists (like Google Groups) don't work for forwarding: their mail is list mail, which the inbox
@@ -154,12 +154,12 @@ may only manage tenants and identities.
 #### Sending from the team's own domain
 
 On a Pro plan, with the `SES_*` settings, a team can have replies come from its own address
-(`support@acme.com`) instead of the project's support address: Settings → Inbox and email takes the
+(`support@acme.com`) instead of the project's support address: Settings → Inbox › General takes the
 address, the app adds its domain to SES (Easy DKIM, tagged with the project) and shows the 3 CNAMEs
 SES gives. Once SES finds them ("Check", and a daily check), replies come from that address under
 the project's tenant, with the domain associated with it; Reply-To stays the conversation's own
 address, so replies still come back. If SES stops finding them, replies come from the project's
-support address again, with the reason on Settings → Inbox and email. A domain is one project's alone; one
+support address again, with the reason on Settings → Inbox › General. A domain is one project's alone; one
 SES already has for anything else, or under a domain that sends for anyone else, is refused, and one
 nobody verifies within a week is let go. Removing it has SES forget it.
 
