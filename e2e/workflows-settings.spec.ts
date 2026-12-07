@@ -34,14 +34,15 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   const order = async (trigger: string) =>
     ((await api("/workflows", undefined, "GET")) as unknown as { workflows: { id: string; name: string; trigger: string; enabled: boolean }[] }).workflows.filter((workflow) => workflow.trigger === trigger);
 
-  // Under Spam in the menu; the path top to bottom, the built-in steps fixed in it.
-  await owner.goto(`/app/${slug}/settings/spam`);
+  // Under Inbox in the menu; the path top to bottom, the built-in steps fixed in it.
+  await owner.goto(`/app/${slug}/settings/support`);
   await owner.locator(`a[href="/app/${slug}/settings/workflows"]`).click();
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
   await expect(owner).toHaveTitle(/Workflows · Settings · Acme/);
+  await expect(owner.locator('[data-slot="pane-header"]')).toContainText("What happens to a new message, from spam to your team.");
   const main = owner.getByRole("main");
   // The path, in the order a message takes it: the AI answers once the message triggers have run.
-  await expect(main.getByRole("region", { name: "Workflows" }).getByRole("heading", { level: 2 })).toHaveText(["Spam filter", "New conversation", "User replies", "AI answers first", "Before handover", "Your team"]);
+  await expect(main.getByRole("region", { name: "Workflows" }).getByRole("heading", { level: 2 })).toHaveText(["Spam filter", "New conversation", "User replies", "Tuti AI answers first", "Before handover", "Your team"]);
   // Each stop's ⓘ says what it does.
   await main.getByRole("button", { name: "About User replies" }).hover();
   await expect(owner.getByText("On every later message from the user, one that reopens a closed conversation too.")).toBeVisible();
@@ -51,7 +52,8 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   await expect(main.getByText("No workflows", { exact: true })).toHaveCount(1);
   // No published articles yet: off for now, whatever its switches say (its own journey below).
   await expect(main).toContainText("Off for now: No published articles");
-  await expect(main.getByRole("link", { name: "Spam filter settings" })).toHaveAttribute("href", `/app/${slug}/settings/spam`);
+  // The spam filter's settings are its step's (their own journey, spam-settings.spec.ts).
+  await expect(main.locator("li#spam").getByRole("heading", { level: 3 })).toContainText([/^Block rules/]);
   const started = main.getByRole("list", { name: "When a conversation starts" });
   const replied = main.getByRole("list", { name: "When a user replies" });
   await expect(replied.getByRole("listitem")).toHaveCount(1);
@@ -184,7 +186,7 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   await checkpoint(owner, "workflows-phone");
 });
 
-test("an owner turns AI answers first off and on for the widget and email on Settings → AI replies, names its emails, saves it with the drafts' instructions at once, and sees what keeps it off", async ({ browser }, testInfo) => {
+test("an owner opens Tuti AI's settings from its Workflows step, turns AI answers first off and on for the widget and email on Settings → AI replies, names its emails, saves it with the drafts' instructions at once, and sees what keeps it off", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -199,10 +201,10 @@ test("an owner turns AI answers first off and on for the widget and email on Set
   const pane = main.getByRole("region", { name: "AI replies" });
   const save = owner.getByRole("button", { name: "Save changes" });
 
-  // Nothing published: off for now, said on the row and on Settings → AI replies, which the row's chevron opens.
+  // Nothing published: off for now, said on the step and on Settings → AI replies, which the step's Open opens.
   await owner.goto(`/app/${slug}/settings/workflows`);
   await expect(row).toContainText("Off for now: No published articles");
-  await row.getByRole("link", { name: "AI answers first settings" }).click();
+  await row.getByRole("link", { name: "Open Tuti AI answers first settings" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/inbox-ai`);
   await expect(owner).toHaveTitle(/AI replies · Settings · Acme/);
   await expect(pane.getByRole("heading", { level: 2 })).toHaveText(["AI answers first", "Drafts"]);
@@ -262,7 +264,7 @@ test("an owner turns AI answers first off and on for the widget and email on Set
   await owner.goto(`/app/${slug}/settings/workflows`);
   // Off by its switches: no reason given, whatever would keep it off.
   await expect(row.getByText("Off", { exact: true })).toBeVisible();
-  await row.getByRole("link", { name: "AI answers first settings" }).click();
+  await row.getByRole("link", { name: "Open Tuti AI answers first settings" }).click();
   await widget.click();
   await name.fill("");
   await save.click();

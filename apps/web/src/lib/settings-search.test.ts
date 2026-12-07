@@ -15,7 +15,7 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
   vi.stubEnv("OPENAI_BASE_URL", "");
   // A page's name, from the start of a word.
-  expect(search("spa")).toEqual([["Inbox", ["Spam"]]]);
+  expect(search("work")).toEqual([["Inbox", ["Workflows"]]]);
   // Its settings, named under it; a setting with a card to go to goes there.
   expect(search("LOGO")).toEqual([["Portal & widget", ["Branding", "Logo", "Dark mode logo"]]]);
   expect(search("redirects")).toEqual([["Help center", ["Help center", "Redirects"]]]);
@@ -35,6 +35,9 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email.example");
   expect(search("smtp")).toEqual([["Inbox", ["Email"]]]);
   expect(searchSettings(settingsGroups("acme", true), "support address")[0]!.pages[0]!.settings).toEqual([{ name: "Support address", id: "address" }]);
+  // Spam is Workflows' first step: its settings go to it.
+  expect(search("spam")).toEqual([["Inbox", ["Workflows", "Spam filter"]]]);
+  expect(searchSettings(settingsGroups("acme", true), "try a message")[0]!.pages[0]!.settings).toEqual([{ name: "Try a message", id: "spam" }]);
   // Delete project is owners' alone, so a word: General.
   expect(search("delete project")).toEqual([["Project", ["General"]]]);
   // Links are Navigation's (the portal's header, Docs sidebar and footer links), not Branding's.
