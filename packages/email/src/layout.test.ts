@@ -157,6 +157,8 @@ test("Tuti's own emails name the part of Tuti they're from: Verify for Verify's,
     ].map(async (email) => (await render(email.body)).match(/>(Verify|Billing|Code changes|Inbox)<\/p>/)?.[1]),
   );
   expect(labels).toEqual(["Verify", "Verify", "Billing", "Billing"]);
+  // Verify's emails come from Tuti AI, which wrote their fixes.
+  expect([verifyArticleEmail({ projectName: "Acme", articleTitle: "Export", counts: { current: 1, outdated: 1, unclear: 0 }, reason: "Moved.", url }), verifyAllEmail({ projectName: "Acme", checked: 2, total: 2, fixed: ["Export"], stopped: "", url })].map((email) => email.fromName)).toEqual(["Tuti AI", "Tuti AI"]);
   // Out of credits, the inbox's preview names what stopped: Tuti AI.
   expect(await render(creditsEmail({ projectName: "Acme", out: true, left: "0", url }).body)).toContain("Tuti AI is paused until Acme has more credits.");
 });
