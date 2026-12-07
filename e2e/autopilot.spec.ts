@@ -1564,9 +1564,10 @@ test("the email's Approve, clicked signed out: sign in, and it's done; the post 
   await expect(inbox.getByRole("link", { name: "Approve" })).toHaveCount(2);
   await checkpoint(inbox, "autopilot-email");
 
-  // Clicked on another device, signed out: sign in first, then it's done.
+  // Clicked on another device, signed out: sign in first, then it's done. (At Autopilot's old address, as in an email
+  // sent before the rename: it keeps the button's token through the sign-in.)
   const elsewhere = await (await browser.newContext()).newPage();
-  await elsewhere.goto(approves[0]!);
+  await elsewhere.goto(approves[0]!.replace("/code-changes/", "/autopilot/"));
   await elsewhere.waitForURL("**/sign-in?next=*");
   await elsewhere.getByLabel("Email").fill(owner.email);
   await elsewhere.getByLabel("Password").fill("correct horse battery staple");

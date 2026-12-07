@@ -24,7 +24,6 @@ export const APP_ROUTES = [
   "licenses/redeem",
   "new",
   "[project]",
-  "[project]/autopilot/[[...path]]",
   "[project]/boards",
   "[project]/changelog",
   "[project]/changelog/new",
