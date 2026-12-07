@@ -59,24 +59,28 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await expect(owner.getByText("Rule added")).toBeVisible();
   await expect(rules.getByRole("listitem")).toHaveText(["Sender domain · is · spam-corp.example"]);
   await expect(rules.getByLabel("Value")).toHaveValue("");
+  // Narrower, so the page's column (lined up under its title) reaches the window's middle, under the top-centre toasts.
+  await owner.setViewportSize({ width: 1100, height: 900 });
   await add("Facebook Admin", "Subject or body", "contains");
   // Field's list opens over its field, up to the pane's top, where the rules' toasts are: the list draws over a toast, so
-  // the option under it can be picked. Looked at as soon as a toast is over that option, whichever of the two came first.
+  // the option under it can be picked. Looked at as soon as a toast is over an option, whichever of the two came first.
   await rules.getByRole("combobox", { name: "Field" }).click();
   const drawn = await owner.waitForFunction(() => {
-    const option = [...document.querySelectorAll('[role="option"]')].find((one) => one.textContent === "Sender address");
-    const { left = 0, top = 0, width = 0, height = 0 } = option?.getBoundingClientRect() ?? {};
-    const [x, y] = [left + width / 2, top + height / 2];
-    const toastOver = [...document.querySelectorAll("[data-sonner-toast]")].some((toast) => {
-      const box = toast.getBoundingClientRect();
-      return box.left <= x && x <= box.right && box.top <= y && y <= box.bottom;
-    });
-    return option && toastOver ? { optionOnTop: option.contains(document.elementFromPoint(x, y)) } : null;
+    const toasts = [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => toast.getBoundingClientRect());
+    for (const option of document.querySelectorAll('[role="option"]')) {
+      const { left, top, width, height } = option.getBoundingClientRect();
+      const [x, y] = [left + width / 2, top + height / 2];
+      if (toasts.some((box) => box.left <= x && x <= box.right && box.top <= y && y <= box.bottom)) {
+        return { optionOnTop: option.contains(document.elementFromPoint(x, y)) };
+      }
+    }
+    return null;
   });
   expect(await drawn.jsonValue()).toEqual({ optionOnTop: true });
   // No groups: no "User in group" to pick.
   await expect(owner.getByRole("option", { name: "User in group" })).toHaveCount(0);
   await owner.keyboard.press("Escape");
+  await owner.setViewportSize({ width: 1440, height: 900 });
   await add("*giveaway*", "Sender name", "matches pattern", "Strangers only");
   // With the lists closed again, that rule's toast is on top, where toasts are (sonner's own layer).
   await expect(owner.locator("[data-sonner-toaster]")).toHaveCSS("z-index", "999999999");

@@ -1,10 +1,13 @@
 import localFont from "next/font/local";
 
-// Brand type (docs/design.md): Figtree for text, Bricolage Grotesque for headings. The files are in
+// Brand type (docs/design.md): Figtree for text, Bricolage Grotesque for headings, STIX Two Text for Settings' titles. The files are in
 // packages/ui/src/fonts (scripts/fetch-fonts.mjs), so builds don't download them.
 const figtree = localFont({ src: "./fonts/figtree.woff2", weight: "300 900", variable: "--font-sans" });
 
 const bricolage = localFont({ src: "./fonts/bricolage-grotesque.woff2", weight: "200 800", variable: "--font-heading" });
+
+// Settings' titles (the redesign's serif): not preloaded, so only a page that shows one downloads it.
+const stixTwoText = localFont({ src: "./fonts/stix-two-text.woff2", weight: "400", variable: "--font-serif", preload: false });
 
 const geistMono = localFont({ src: "./fonts/geist-mono.woff2", weight: "100 900", variable: "--font-geist-mono" });
 
@@ -22,4 +25,4 @@ const symbols = localFont({
 });
 
 /** The brand fonts' CSS variables, for the root `<html>` of each app (globals.css reads them). */
-export const brandFonts = `${figtree.variable} ${bricolage.variable} ${geistMono.variable} ${symbols.variable}`;
+export const brandFonts = `${figtree.variable} ${bricolage.variable} ${stixTwoText.variable} ${geistMono.variable} ${symbols.variable}`;

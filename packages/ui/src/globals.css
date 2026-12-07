@@ -50,6 +50,7 @@
   --font-sans: var(--font-sans), var(--font-symbols);
   --font-mono: var(--font-geist-mono), var(--font-symbols);
   --font-heading: var(--font-heading), var(--font-symbols);
+  --font-serif: var(--font-serif), var(--font-symbols);
   --color-soft: var(--soft);
   --color-divider: var(--divider);
   --color-card-edge: var(--card-edge);
@@ -353,6 +354,11 @@
   @apply text-[0.75rem] leading-4 font-semibold tracking-[0.06em] text-muted-foreground uppercase;
 }
 
+/* Settings' group labels (its menu's and its cards'; docs/design.md → Type): the redesign's small capitals in the accent. */
+@utility accent-label {
+  @apply text-[0.6875rem] leading-4 font-bold tracking-[0.1em] text-primary uppercase;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -400,18 +406,18 @@
       overscroll-behavior-y: none;
     }
   }
-  /* A Portal settings page (PortalSettingsPane), where the page scrolls, scrolls under its pane's header (60px; and the
-     menu row on phones). */
+  /* A Portal settings page (PortalSettingsPane), where the page scrolls, scrolls under its pane's header (its group and
+     title: 84px, 96px once the pane is 48rem wide; and the menu row on phones). */
   @media (width < 64rem) {
     html:has([data-slot="portal-settings"]) {
-      scroll-padding-top: calc(3.75rem + var(--app-top));
+      scroll-padding-top: calc(6rem + var(--app-top));
     }
   }
   /* A page's actions pinned to the bottom on phones (PageActions), or the tab bar (AppTabBar): what's focused near the
      bottom scrolls above them. */
   @media (width < 48rem) {
     html:has([data-slot="portal-settings"]) {
-      scroll-padding-top: calc(6.75rem + var(--app-top));
+      scroll-padding-top: calc(8.25rem + var(--app-top));
     }
     html:has([data-pinned-actions]),
     html:has([data-tab-bar]) {

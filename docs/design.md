@@ -30,7 +30,7 @@ cute at the expense of clarity.
   for the team's, and the text in a soft rounded fill (`Message`); asides are soft rounded notes (`Note`). Layout is
   tables and inline styles (no flexbox or grid), so it holds in Gmail, Outlook and Apple Mail.
 - **Type:** Figtree for text, Bricolage Grotesque for headings (`h1`–`h3` and
-  `font-heading` pick it up automatically) in the app; Inter for both on the public portal, unless the project picks
+  `font-heading` pick it up automatically) in the app, STIX Two Text (`font-serif`) for Settings' titles (its menu's and its pages'); Inter for both on the public portal, unless the project picks
   its own (Settings → Branding; see Layout → Portals). Every font is a file: these and the symbols font in
   `packages/ui/src/fonts` (`brand-fonts.ts`, the app's and the marketing site's), the portals' 16 in `apps/web/src/fonts`
   (`node scripts/fetch-fonts.mjs` fetches
@@ -160,11 +160,12 @@ the list picks none to approve at once.
 | Secondary | `text-sm text-muted-foreground` |
 | Meta | `text-xs text-muted-foreground` in rows, parts joined with ` · `; under a post's title in its pane `text-sm` |
 | Group label | `group-label` (a utility in `globals.css`: 12px semibold capitals, tracked 0.06em, muted; capitals read a size up, the one size under 13px): the heading of a group inside a list or card (a pull request's activity page's Help center and Feedback). Quieter than the items under it, never in a colour. A section pane's groups (Panes) are sentence case instead |
+| Settings label | `accent-label` (`globals.css`: 11px bold capitals, tracked 0.1em, in the accent): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows). The redesign's, and the one exception to the 13px floor and to "never in a colour": capitals read a size up |
 
 | Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Autopilot's list: Feedback, Help center, a board, a collection) |
 
 `text-sm` is 15px and `text-xs` 13px here (`globals.css` raises Tailwind's 14px and 12px: Figtree reads small):
-`text-xs` is the smallest text anywhere. No `text-[11px]`,
+`text-xs` is the smallest text anywhere but Settings' labels (`accent-label`). No `text-[11px]`,
 `text-[0.625rem]` or other sizes below it for words a person reads.
 
 ## Layout
@@ -439,7 +440,7 @@ the list picks none to approve at once.
   (Docs home, Article page), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
-  pane titled by the page (the title stands alone), then its `SettingsCard`s (a form that isn't a row in a
+  pane titled by the page under its menu group, with one line under the title on what the page decides, then its `SettingsCard`s (a form that isn't a row in a
   `SettingBlock`); the pages about how the portal looks (`PORTAL_PAGES`: Branding, Navigation, Widget, SEO, Custom
   code, and Docs' Docs home and Article page) are `PortalSettingsPane`s instead, their settings beside a preview
   (Portal settings, below). Reporting is a
@@ -952,13 +953,20 @@ widths, in light and dark (in development only).
   string too), or the section the page is in (`currentIs="true"`, `aria-current="true"`, not the page: Feedback's All
   posts or board on a status's tab, the Inbox's view with a conversation open); the pane finds its links in its children, so a client component that renders SectionLinks hides them
   (pass them as elements, or give them `active`).
+  Settings' is `paper`, the redesign's menu column: on the canvas, not a panel (264px), titled "Settings" in the serif at
+  30px, its groups under `accent-label`s, its links words alone (14px, muted), the open one the page's white with a faint
+  shadow, lifted off the canvas; its page is a sheet (`SettingsPane`: 18px corners, a soft shadow) with its group over
+  its title (`PaperPaneHeader`: the title in the serif at 28px, its line 14px muted under it), its cards in a 640px
+  column lined up under the title. The drawer on phones is the canvas too.
 - **`FilterPills`** (`pillClass` for a pill that isn't a link): a page's views as rounded pills with counts, the open
   one filled; one row that scrolls sideways when it doesn't fit (`useScrollingRow`). A portal board's sorts wrap below
   `lg` instead (`className`).
 - **`ItemGroup`**: a list's group (posts by status): a tinted (`muted`) bar with its icon, title and count that folds
   what's under it.
 - **`SettingsCard`** (`title`, `count`, `info`, `action`) + **`SettingRow`** (`label`, `description`, `info`, `htmlFor`,
-  `inline`): settings as one card of rows, the label on the left, the control on the right. In a card under 34rem wide
+  `inline`): settings as one card of rows (12px corners), the card's title an `accent-label` over it, a line across
+  the column between cards; each row's label 15px semibold, its line 13px muted, a faint fill on hover; the label on
+  the left, the control on the right. In a card under 34rem wide
   the control goes under them at the card's width; `inline` keeps a short control (a switch, a button) on the right.
   **Settings rows**, the rules every settings page follows:
   - A setting is one row. Under its label, at most one short line; a label that says it needs none. What takes longer
@@ -971,8 +979,8 @@ widths, in light and dark (in development only).
     agent.", with "It will:" and two or three short steps only where the page doesn't already say them (Sub-folder),
     Copy prompt, and the full text only behind "Show full prompt". It's the first tab; doing it by hand (code, rules)
     is the other.
-  - The page's title stands alone: no line on what the page is for. A rule someone may need goes behind an ⓘ on its
-    card or row, or in the help center.
+  - Under the page's title, one line on what the page decides (`SettingsPane`'s `description`): in a menu this size it's
+    what tells pages apart. A rule someone may need goes behind an ⓘ on its card or row, or in the help center.
   - One Save: "Save changes" in the pane's header, there once the page has a form (`useCustomizeForm`), enabled once
     something differs. A switch that acts alone saves at once.
   - A choice of two to five short options is a `Segmented` (`components/ui/segmented.tsx`); more, or long ones, a
