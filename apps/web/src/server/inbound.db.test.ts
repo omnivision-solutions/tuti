@@ -380,6 +380,45 @@ test("auto-replies, bounces, our own mail and loops are kept as ignored, with th
   ]);
 });
 
+test("mail to an Inbox that's off is kept as ignored, never a conversation; a proven sender is told once a day, an unproven one never", async () => {
+  const { project, address } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  const post = (from: string, auth?: string) => postEmail(rawEmail({ from, to: address, subject: "Refund" }), { recipient: address, auth });
+  const to = (address: string) => mailbox.emails.filter((email) => email.to.includes(address));
+
+  expect(await post("e2e-off-kim@example.com")).toEqual({ status: 200, body: { outcome: "inbox_off" } });
+  expect(await post("e2e-off-kim@example.com")).toEqual({ status: 200, body: { outcome: "inbox_off" } });
+  expect(await post("e2e-off-lee@example.com", "spf=none dkim=none dmarc=none")).toEqual({ status: 200, body: { outcome: "inbox_off" } });
+  expect(await conversations(project.id)).toEqual([]);
+  expect((await inbound(project.id)).map((row) => [row.sender, row.status, row.reason, row.raw])).toEqual([
+    ["e2e-off-kim@example.com", "IGNORED", "inbox_off_answered", null],
+    ["e2e-off-kim@example.com", "IGNORED", "inbox_off", null],
+    ["e2e-off-lee@example.com", "IGNORED", "inbox_off", null],
+  ]);
+  const [reply, ...more] = to("e2e-off-kim@example.com");
+  expect(more).toEqual([]);
+  expect(reply).toMatchObject({ subject: "Re: Refund", headers: { "auto-submitted": "auto-replied" } });
+  expect(reply!.text).toContain("doesn't read email sent here at the moment");
+  expect(to("e2e-off-lee@example.com")).toEqual([]);
+
+  // A day after the last answer, they're told again.
+  await prisma.inboundEmail.updateMany({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 25 * 60 * 60_000) } });
+  await post("e2e-off-kim@example.com");
+  expect(to("e2e-off-kim@example.com")).toHaveLength(2);
+});
+
+test("a reply to a conversation while the Inbox is off adds nothing to it", async () => {
+  const { project, address, subdomain } = await setup();
+  await postEmail(rawEmail({ from: "e2e-kim@example.com", to: address, subject: "Refund" }), { recipient: address });
+  const { replyToken } = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+
+  const replyAddress = supportAddress(subdomain, DOMAIN, replyToken);
+  const reply = rawEmail({ from: "e2e-kim@example.com", to: replyAddress, subject: "Re: Refund", body: "Any news?" });
+  expect(await postEmail(reply, { recipient: replyAddress })).toEqual({ status: 200, body: { outcome: "inbox_off" } });
+  expect((await conversations(project.id)).map((c) => c.messages.map((m) => m.body))).toEqual([["Hello"]]);
+});
+
 test("without a Message-ID, a redelivery is still known by its bytes; another sender reusing a Message-ID is still taken", async () => {
   const { project, address } = await setup();
   const raw = rawEmail({ from: "e2e-kim@example.com", to: address, messageId: null });

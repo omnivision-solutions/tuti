@@ -3,7 +3,7 @@ export { changelogEmail } from "./changelog-email";
 export { changelogConfirmEmail } from "./changelog-confirm-email";
 export { commentEmail } from "./comment-email";
 export { conversationEmail } from "./conversation-email";
-export { conversationReplyEmail } from "./conversation-reply-email";
+export { conversationReplyEmail, inboxOffEmail } from "./conversation-reply-email";
 export { creditsEmail } from "./credits-email";
 export { emailLimitEmail } from "./email-limit-email";
 export { emailPausedEmail, emailPausedTeamEmail, pausedNotice } from "./email-paused-email";

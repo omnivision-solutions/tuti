@@ -56,6 +56,9 @@ first), with these limits, so two machines never answer each other and nobody ge
 - **One set reply per conversation**: a workflow's set reply is sent once, whatever triggers it again.
 - The AI's answer that **Ask a person** copies into a new conversation was already seen by the reader,
   and is never emailed.
+- **Mail to an Inbox that's off** is kept as ignored (reason `inbox_off`) and joins or starts no
+  conversation. A sender whose mail passed DMARC and isn't automatic is told once a day that nobody reads
+  it (`inbox_off_answered`); anyone else gets nothing.
 
 ## For servers
 

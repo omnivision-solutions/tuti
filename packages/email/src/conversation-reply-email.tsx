@@ -42,3 +42,21 @@ export const conversationReplyEmail = (props: ReplyProps & { subject: string }) 
   subject: /^re:/i.test(props.subject) ? props.subject : `Re: ${props.subject}`,
   body: <ConversationReplyEmail {...props} />,
 });
+
+/**
+ * To someone who emailed a project whose Inbox is off (docs/plan.md, "Products on and off for real"): nobody reads it.
+ * Only to a proven sender, at most once a day (apps/web/src/server/inbound.ts).
+ */
+export function InboxOffEmail({ projectName, accent, poweredBy, logo, logoText }: EmailBrand) {
+  const text = `${projectName} doesn't read email sent here at the moment, so nobody will see your message.`;
+  return (
+    <Layout preview={text} project={{ projectName, accent, poweredBy, logo, logoText }} footer={<>An automatic reply, sent at most once a day.</>}>
+      <Text style={{ fontSize: 15, color: colors.text, lineHeight: "24px" }}>{text}</Text>
+    </Layout>
+  );
+}
+
+export const inboxOffEmail = (props: EmailBrand & { subject: string }) => ({
+  subject: !props.subject ? `Your email to ${props.projectName}` : /^re:/i.test(props.subject) ? props.subject : `Re: ${props.subject}`,
+  body: <InboxOffEmail {...props} />,
+});
