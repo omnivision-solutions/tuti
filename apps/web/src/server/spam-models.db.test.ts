@@ -578,7 +578,7 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
   return null;
 }
 
-test("Try a message's To starts as the team's own address where it has one, else the support address", async () => {
+test("Try a message's To starts as the team's own address once email forwarded from it has come, else the support address", async () => {
   const sesFake = await startSesFake();
   onTestFinished(() => sesFake.close());
   for (const [name, value] of Object.entries(sesFake.env)) {
@@ -591,8 +591,12 @@ test("Try a message's To starts as the team's own address where it has one, else
     const page = await SpamSettingsPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/spam">);
     return find(page, SpamSettings)!.props.supportAddress;
   };
-  expect(await to()).toBe(supportAddress(await mailSubdomain(projectId), DOMAIN));
+  const support = await to();
+  expect(support).toBe(supportAddress(await mailSubdomain(projectId), DOMAIN));
+  // Set, but nothing forwarded from it yet: mail still comes addressed to the support address.
   await prisma.emailDomain.create({ data: { projectId, domain: `${slug}.example.com`, address: `e2e-help@${slug}.example.com`, dkimTokens: [] } });
+  expect(await to()).toBe(support);
+  await prisma.emailDomain.update({ where: { projectId }, data: { receivedAt: new Date() } });
   expect(await to()).toBe(`e2e-help@${slug}.example.com`);
 });
 

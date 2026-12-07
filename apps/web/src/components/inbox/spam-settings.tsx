@@ -97,7 +97,7 @@ export function SpamSettings({
   groups: Record<string, string>;
   maxValue: number;
   maxGuidance: number;
-  /** Try a message's To to start with: the project's support address, where it has one. */
+  /** Try a message's To to start with: the team's own address once email forwarded from it has come, else the project's support address. */
   supportAddress: string;
 }) {
   // Decided once per visit: removing the last entry leaves the card, with its empty line and the keyboard's focus in it.
@@ -476,7 +476,7 @@ function Guidance({ projectSlug, guidance, max, inOrder }: { projectSlug: string
 /**
  * Try a message: one row whose "Try it" opens the form in a dialog (a rare tool, so it doesn't push the rules down).
  * What the filter would do with this email, and why. From takes "Name <address>" or an address; To starts as the
- * project's support address. Nothing is saved. Kept mounted while closed, so what was typed and said stays.
+ * team's address (SpamSettings' `supportAddress`). Nothing is saved. Kept mounted while closed, so what was typed and said stays.
  */
 function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: string; supportAddress: string; inOrder: InOrder }) {
   const trpc = useTRPCClient();
