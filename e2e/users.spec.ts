@@ -23,7 +23,7 @@ test("the team syncs its users over the API and finds them on the Users page, by
   await owner.getByRole("link", { name: "Users", exact: true }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/users$`));
   await expect(owner.getByText("No users yet")).toBeVisible();
-  await expect(owner.getByRole("link", { name: "Syncing users" })).toHaveAttribute("href", "/api/docs#users.sync");
+  await expect(owner.getByRole("link", { name: "Syncing users" })).toHaveAttribute("href", "https://tuti.so/support/help/tuti-api/add-or-update-users");
 
   // The team's app sends three users, and there's a group for enterprise customers.
   const api = await apiFor(owner, slug);
@@ -44,7 +44,7 @@ test("the team syncs its users over the API and finds them on the Users page, by
   await expect(header.getByRole("heading", { name: "Users", level: 1 })).toBeVisible();
   await expect(header.getByRole("navigation", { name: "Users views" }).getByRole("link")).toHaveText(["People 3", "Companies", "Subscribers"]);
   await expect(header.getByRole("link", { name: /^People\s*3$/ })).toHaveAttribute("aria-current", "page");
-  await expect(header.getByRole("link", { name: "Sync from your app" })).toHaveAttribute("href", "/api/docs#users.sync");
+  await expect(header.getByRole("link", { name: "Sync from your app" })).toHaveAttribute("href", "https://tuti.so/support/help/tuti-api/add-or-update-users");
   const table = owner.getByRole("main").getByRole("table");
   const rows = table.locator("tbody").getByRole("row");
   await expect(rows).toHaveCount(3);

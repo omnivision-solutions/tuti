@@ -161,8 +161,8 @@ export async function proxy(request: NextRequest) {
 const OWN_PORTAL_PATH = "/support";
 const OWN_PORTAL_OLD_PATH = "/help";
 
-/** The API, on every host: but not its reference (/api/docs), a page of the app's own. */
-const isSharedApi = (path: string) => path.startsWith("/api/") && path !== "/api/docs";
+/** The API, on every host. */
+const isSharedApi = (path: string) => path.startsWith("/api/");
 
 /**
  * The request's headers without the portal language's: only servePortal says them (a page's address decides its
