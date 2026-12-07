@@ -463,7 +463,7 @@ export async function blockSenderOf(db: Db, conversation: Marked, admin: boolean
     throw new OperationError(409, "no_sender", "This conversation's sender isn't proven, so there's no address to block");
   }
   if (await allowedEntry(db, conversation.projectId, sender)) {
-    throw new OperationError(409, "allowed", "This address is on the allowed list: change it in Settings → Workflows");
+    throw new OperationError(409, "allowed", "This address is on the allowed list: change it in Settings → Workflows → Spam filter");
   }
   return { value: sender, ruleId: await addReportedRule(db, conversation.projectId, { field: "sender_address", matcher: "is", value: sender }) };
 }
@@ -490,7 +490,7 @@ export async function blockDomainOf(db: Db, conversation: Marked, admin: boolean
   }
   const on = await listed(db, conversation.projectId, sender);
   if ((on.domain && !on.domain.blocked) || (await allowedEntry(db, conversation.projectId, domain))) {
-    throw new OperationError(409, "allowed", "This domain is on the allowed list: change it in Settings → Workflows");
+    throw new OperationError(409, "allowed", "This domain is on the allowed list: change it in Settings → Workflows → Spam filter");
   }
   return { value: domain, ruleId: await addReportedRule(db, conversation.projectId, { field: "sender_domain", matcher: "is", value: domain }) };
 }
