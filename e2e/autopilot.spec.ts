@@ -393,7 +393,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(happens).toContainText("Open → Completed");
   // Why it waits, in plain words: its only follower is the team's, so completing it emails nobody, and it's the setting
   // that holds it (with people to email: "Completing emails everyone on the post").
-  await expect(happens).toContainText("Waits for you: Autopilot's settings ask first for completing posts.");
+  await expect(happens).toContainText("Waits for you: Code changes' settings ask first for completing posts.");
   await expect(owner.getByText("It adds the dark theme the post asks for.")).toHaveCount(0);
   await expect(owner.getByRole("checkbox")).toHaveCount(0);
   const chip = owner.getByRole("list", { name: "Pull requests" }).getByRole("button", { name: `PR #${number}: ${pr}` });
@@ -471,7 +471,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(owner.getByRole("combobox", { name: "Status" })).toContainText("Completed");
   await expect(owner.getByText("Dark is here: pick Dark in Settings.")).toBeVisible();
   await expect(owner.getByRole("link", { name: `acme/app#${number} · ${pr}` })).toBeVisible();
-  await owner.getByRole("link", { name: "From Autopilot" }).click();
+  await owner.getByRole("link", { name: "From Tuti AI" }).click();
   // Its activity: the pull request, what changed and (folded away) why, then what it touched, each opening its review.
   await expect(owner.getByRole("heading", { name: pr, level: 1 })).toBeVisible();
   await expect(list.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true");
@@ -545,7 +545,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await checkpoint(owner, "changelog-autopilot-lines", { fullPage: false });
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
   const asTheyAre = owner.getByRole("alertdialog", { name: "Publish “Next release”?" });
-  await expect(asTheyAre).toContainText("Its text is still Autopilot's lines, one per pull request.");
+  await expect(asTheyAre).toContainText("Its text is still Tuti AI's lines, one per pull request.");
   await asTheyAre.getByRole("button", { name: "Cancel" }).click();
   // Edited by hand, it's written: Publish is the main action, and Draft with AI is in the header's Ask AI.
   await owner.getByRole("textbox", { name: "What changed" }).getByText("Dark theme", { exact: true }).click();
@@ -876,7 +876,7 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   // Its owner is emailed: what goes out by itself and when; Review opens the pull request's activity page.
   await runAutopilot(slug, { emailNow: true });
   const email = await latestEmailTo(owner.email, { subject: new RegExp(`· ${pr}$`) });
-  expect(email.from).toContain("Tuti Autopilot");
+  expect(email.from).toContain("Tuti AI");
   expect(email.subject).toBe(`1 goes out in 24 hours · ${pr}`);
   expect(email.text).toMatch(new RegExp(`Out of date ${article}\\s+in 24 hours · \\d+% sure`));
   // The edit as lines: what it takes out, what it puts in.
@@ -941,7 +941,7 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   await runAutopilot(slug, { dueNow: true });
   await owner.reload();
   await chip.click();
-  await expect(part).toContainText("Published by Autopilot");
+  await expect(part).toContainText("Published by Tuti AI");
   const portalArticle = await owner.context().newPage();
   await portalArticle.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(portalArticle.getByText("Pick Light, Dark or System in Settings.")).toBeVisible();
@@ -1260,7 +1260,7 @@ test("a draft holding a pull request's edit, published from Docs: the dialog say
   await owner.goto(`/app/${slug}/docs/${draftSlug}`);
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
   const confirm = owner.getByRole("alertdialog", { name: `Publish “${draft}”?` });
-  await expect(confirm).toContainText("It includes 1 edit Autopilot suggested; it goes live too.");
+  await expect(confirm).toContainText("It includes 1 edit Tuti AI suggested; it goes live too.");
   await checkpoint(owner, "docs-publish-draft-with-autopilot-edit");
   // Another pull request's edit lands while the page is open: publishing what it loaded is refused, and the page reloads
   // to show the draft as it is now.
@@ -1284,7 +1284,7 @@ test("a draft holding a pull request's edit, published from Docs: the dialog say
   await owner.getByRole("button", { name: /^(Save|Saved|Saving…)$/ }).filter({ visible: true }).click();
   await expect(owner.getByText("Saved", { exact: true }).first()).toBeVisible();
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(confirm).toContainText("It includes 2 edits Autopilot suggested; they go live too.");
+  await expect(confirm).toContainText("It includes 2 edits Tuti AI suggested; they go live too.");
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(confirm).toBeHidden();
   // Then an earlier version restored, on the same page: the one the second edit left, before the save. It keeps the
@@ -1308,7 +1308,7 @@ test("a draft holding a pull request's edit, published from Docs: the dialog say
   // None of the team's own changes (the save, the restore, the move) refuse Publish: only an edit of Autopilot's the
   // page didn't show does. It says what the page has now: the one edit still waiting, which goes live with it.
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(confirm).toContainText("It includes 1 edit Autopilot suggested; it goes live too.");
+  await expect(confirm).toContainText("It includes 1 edit Tuti AI suggested; it goes live too.");
   await confirm.getByRole("button", { name: "Publish" }).click();
   await expect(owner.locator("[data-sonner-toast]").getByText("Published", { exact: true })).toBeVisible();
   const published = (await api(`/articles/${draftSlug}`, undefined, "GET")) as unknown as { status: string; body: string };
@@ -1358,9 +1358,9 @@ test("an editor open as Autopilot's edit lands: saving the same paragraph is ref
   await expect(owner.getByText("It was saved since you opened it. Your text is kept")).toBeVisible();
   // …then saves: refused, their text still there, the newest shown beside it.
   await owner.getByRole("button", { name: /^(Save|Saved|Saving…)$/ }).filter({ visible: true }).click();
-  await expect(owner.getByText("Autopilot changed the same part of the article since you opened it. Your text is kept")).toBeVisible();
+  await expect(owner.getByText("Tuti AI changed the same part of the article since you opened it. Your text is kept")).toBeVisible();
   await expect(editor).toContainText("Pick a theme from the menu in the corner.");
-  const newest = owner.getByRole("region", { name: "The newest version, with Autopilot's edit" });
+  const newest = owner.getByRole("region", { name: "The newest version, with Tuti AI's edit" });
   await expect(newest).toContainText("Pick Light, Dark or System in Settings.");
   // Its text scrolls in a box the keyboard reaches.
   const box = newest.getByRole("region", { name: "Its text" });

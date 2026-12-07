@@ -366,7 +366,7 @@ test("a comment written over a part dismissed since waits for the team, saying s
   expect((await call(listCodeChangeTargets, team(), {})).feedback).toEqual([expect.objectContaining({ path: `feedback/${post.id}`, likely: [] })]);
   await queueAutopilotNotices(second.codeChangeId!);
   await sendAutopilotEmails(new Date(Date.now() + 11 * 60_000));
-  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti Autopilot"'))!;
+  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti AI"'))!;
   expect(email.text).toContain("Dark mode and high contrast are out.");
   expect(email.text).not.toMatch(/Approve http/);
 });
@@ -413,7 +413,7 @@ test("the email shows the post's whole update, and its one click approves only t
   const second = await part("MOVES_FORWARD", "Monthly ones are out too.");
   await queueAutopilotNotices(second.codeChangeId!);
   await sendAutopilotEmails(new Date(Date.now() + 11 * 60_000));
-  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti Autopilot"'))!;
+  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti AI"'))!;
   // Both pull requests' words: what Approve posts.
   expect(email.text).toMatch(/\+ Weekly repeats are out\.\s+Monthly ones are out too\./);
   // Its Approve is for that version.
@@ -500,7 +500,7 @@ test("a part a teammate stopped: the email has no one-click Approve for its upda
   await prisma.codeChangeAction.update({ where: { id: second.id }, data: { decidedById: owner.id, decidedAt: new Date(), waitReason: "Stopped by Olive Owner" } });
   await queueAutopilotNotices(first.codeChangeId!);
   await sendAutopilotEmails(new Date(Date.now() + 11 * 60_000));
-  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti Autopilot"'))!;
+  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti AI"'))!;
   // Its update shows (both pull requests' words), with Edit: Review on the page, which shows the Stop and asks.
   expect(email.text).toMatch(/\+ Weekly repeats are out\.\s+Monthly ones are out too\./);
   expect(email.text).not.toMatch(/Approve http/);

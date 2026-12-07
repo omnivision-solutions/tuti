@@ -1391,7 +1391,7 @@ describe("deciding", () => {
     model.reply(JSON.stringify({ files: ["src/theme.ts"] }));
     model.reply(JSON.stringify({ statements: [{ statement: "Light and dark themes", verdict: "current", evidence: ["src/theme.ts"], note: "" }], reason: "", sections: {} }));
     await merge(16);
-    expect(await verifications()).toEqual([{ state: "DONE", startedById: null, startedReason: "Started by Autopilot: 3 pull requests' edits wait on it." }]);
+    expect(await verifications()).toEqual([{ state: "DONE", startedById: null, startedReason: "Started by Tuti AI: 3 pull requests' edits wait on it." }]);
   });
 
   test("deciding on Verify failing leaves the analysis saved, ready, and says so in the log", async () => {
@@ -1465,7 +1465,7 @@ describe("deciding", () => {
     expect((await actionsOf(18)).filter((action) => action.kind === "LINKS")).toEqual([{ kind: "LINKS", status: "APPLIED", post: "themes" }]);
 
     const change = await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id, number: 17 }, select: { id: true } });
-    expect((await codeChangeDetail(project.id, change.id))!.actions.find((action) => action.post?.title === "Custom colour themes")).toMatchObject({ status: "applied", decidedBy: "Autopilot", auto: true });
+    expect((await codeChangeDetail(project.id, change.id))!.actions.find((action) => action.post?.title === "Custom colour themes")).toMatchObject({ status: "applied", decidedBy: "Tuti AI", auto: true });
 
     // Drafts going out by themselves or not, the changelog line is written as the analysis is saved: it never waits.
     // The ready event counts what waits for the team, not what goes out by itself.

@@ -183,10 +183,10 @@ export function AutopilotEmail({ projectName, changes, totals, digest, more, aut
   return (
     <Layout
       preview={previewOf(changes)}
-      label="Autopilot"
+      label="Code changes"
       footer={
         <>
-          You&apos;re told about {projectName}&apos;s Autopilot. <FooterLink href={emailsUrl}>Choose when you hear from it</FooterLink> (owners
+          You&apos;re told about {projectName}&apos;s code changes. <FooterLink href={emailsUrl}>Choose when you hear about them</FooterLink> (owners
           always hear what goes out by itself).
         </>
       }
@@ -271,7 +271,7 @@ function previewOf(changes: AutopilotEmailChange[]): string {
 }
 
 export const autopilotEmail = (props: AutopilotProps) => ({
-  fromName: "Tuti Autopilot",
+  fromName: "Tuti AI",
   subject: subjectOf(props.changes, props.totals, props.digest),
   body: <AutopilotEmail {...props} />,
 });

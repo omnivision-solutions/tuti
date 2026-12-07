@@ -248,7 +248,7 @@ function PoweredBy({ mono, language }: { mono: boolean; language?: string }) {
  *   unless the project hides it (EmailBrand). With an uploaded logo, the logo and its text instead, as the portal's
  *   header; the logo is WebP, which Outlook for Windows can't show, so there it keeps the letter's square.
  * - From Tuti to a team (no `project`): the parrot and the wordmark, with the part of Tuti it's from (`label`:
- *   "Autopilot") beside them, on Tuti's cream page, and always "Powered by tuti" in Tuti's colours.
+ *   "Code changes") beside them, on Tuti's cream page, and always "Powered by tuti" in Tuti's colours.
  */
 export function Layout({
   preview,
