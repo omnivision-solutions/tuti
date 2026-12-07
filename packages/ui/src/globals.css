@@ -354,10 +354,11 @@
   @apply text-[0.75rem] leading-4 font-semibold tracking-[0.06em] text-muted-foreground uppercase;
 }
 
-/* Settings' page column (SettingsPane): a line between its cards (and what holds one, a page's own form), not between
-   notices or a line of text. */
+/* Settings' page column (SettingsPane): a line between its cards (and what holds them, a page's own form, and the cards
+   in it), not between notices or a line of text. */
 @utility settings-cards {
-  & > :is(section, :has(> section)) + :is(section, :has(> section)) {
+  & > :is(section, :has(> section)) + :is(section, :has(> section)),
+  & > :has(> section) > section + section {
     border-top-width: 1px;
     padding-top: 2rem;
   }

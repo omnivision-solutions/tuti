@@ -30,7 +30,7 @@ cute at the expense of clarity.
   for the team's, and the text in a soft rounded fill (`Message`); asides are soft rounded notes (`Note`). Layout is
   tables and inline styles (no flexbox or grid), so it holds in Gmail, Outlook and Apple Mail.
 - **Type:** Figtree for text, Bricolage Grotesque for headings (`h1`–`h3` and
-  `font-heading` pick it up automatically) in the app, STIX Two Text (`font-serif`) for Settings' titles (its menu's and its pages'); Inter for both on the public portal, unless the project picks
+  `font-heading` pick it up automatically) in the app, STIX Two Text (`font-serif`) for Settings' titles (its menu's and its pages', Account's too); Inter for both on the public portal, unless the project picks
   its own (Settings → Branding; see Layout → Portals). Every font is a file: these and the symbols font in
   `packages/ui/src/fonts` (`brand-fonts.ts`, the app's and the marketing site's), the portals' 16 in `apps/web/src/fonts`
   (`node scripts/fetch-fonts.mjs` fetches
@@ -160,7 +160,7 @@ the list picks none to approve at once.
 | Secondary | `text-sm text-muted-foreground` |
 | Meta | `text-xs text-muted-foreground` in rows, parts joined with ` · `; under a post's title in its pane `text-sm` |
 | Group label | `group-label` (a utility in `globals.css`: 12px semibold capitals, tracked 0.06em, muted; capitals read a size up, the one size under 13px): the heading of a group inside a list or card (a pull request's activity page's Help center and Feedback). Quieter than the items under it, never in a colour. A section pane's groups (Panes) are sentence case instead |
-| Settings label | `accent-label` (`globals.css`: 11px bold capitals, tracked 0.1em, in the accent): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows). The redesign's, and the one exception to the 13px floor and to "never in a colour": capitals read a size up |
+| Settings label | `accent-label` (`globals.css`: 11px bold capitals, tracked 0.1em, in the accent): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows; Account's cards too). The redesign's, and the one exception to the 13px floor and to "never in a colour": capitals read a size up |
 
 | Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Autopilot's list: Feedback, Help center, a board, a collection) |
 
@@ -1015,9 +1015,8 @@ widths, in light and dark (in development only).
     a box of its own and green dots by the titles: here titles stay above the cards, actions are rows, and no dots.
   - An upload is its thumbnail and an Upload button on the row; what files it takes is said when one is refused.
   - A number carries its unit in the field ("25 people").
-- **A pane of one form or settings** (New project, Account, the first Welcome): one `Pane` with its
-  `PaneHeader`, the body centred in it, max-w-2xl for a form's card, max-w-3xl for
-  settings cards, as Settings' pages.
+- **A pane of one form or settings** (New project, the first Welcome): one `Pane` with its
+  `PaneHeader`, the body centred in it, max-w-2xl for a form's card. Account is a `SettingsPane`, in Settings' look.
 - **The first run** (Setup, right after "Create project"): one `Pane`, "Set up" and Skip setup in its header; one
   question a screen on the left (a bar per step, this one and those before it in primary, "Step 1 of 3" to screen
   readers; the question as a large heading, 32px, 24px on phones; no card), and beside it, from 61rem of the shell,
