@@ -111,6 +111,21 @@ async function rendered(node: ReactNode): Promise<void> {
   await rendered(props.children as ReactNode);
 }
 
+test("an open widget's Home leaves out what an off product would show: the latest update and what's new, the suggested articles", async () => {
+  const { project } = await widget();
+  // Read lately, so Home suggests it.
+  const { id } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: "getting-started" }, select: { id: true } });
+  await prisma.articleViewDay.create({ data: { articleId: id, day: new Date(), views: 5 } });
+  const home = async () => (await caller()).widget.home({ project: project.slug, docs: true });
+  const on = await home();
+  expect(on.latest).toMatchObject({ title: "Dark mode is here" });
+  expect(on.seen.fresh).toHaveLength(1);
+  expect(on.suggested).toEqual([{ slug: "getting-started", title: "Getting started" }]);
+  // Switched off (operations/products.ts), as What's new and the Help center refuse then.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["CHANGELOG", "HELP_CENTER"] } });
+  expect(await home()).toMatchObject({ latest: null, seen: { fresh: [] }, suggested: [] });
+});
+
 test("a malformed widget address is the panel's own answer, never a server error: an article no page could name, a search or update that can't be one", async () => {
   const { project } = await widget();
   // The panel at `searchParams`, its tab's server components rendered (WidgetDocs, WhatsNew, WhatsNewEntry and theirs).
