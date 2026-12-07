@@ -8,7 +8,7 @@ export { BROKEN_AFTER, CHECK_STALE_MS, checkedArticle, linkCheck, linkChecksDue,
 import { changelogEmailed, resubmitChangelogEmails } from "./changelog-email";
 export { conditionsSql, inGroupSql } from "./group-conditions-sql";
 export { changelogReach, type ChangelogReach, emailedOf, optedOutOf, optedOutSql, reached, subscriberCount, subscribersLeft } from "./changelog-email";
-import { cleanupMedia, releaseMedia } from "./cleanup";
+import { cleanupMedia, releaseMedia, sweepDeletedProjects } from "./cleanup";
 export { GUEST_LIMIT_WINDOW_MS } from "./cleanup";
 import { pruneDocsSearches } from "./docs-searches";
 import { deleteOldHistory } from "./history";
@@ -74,7 +74,7 @@ export { lastingMediaUrl, lastingMediaUrls } from "./lasting-media";
 export { emailBrand } from "./email-brand";
 export { resumePause, resumeToken, tellPaused } from "./email-pause";
 export { cappedProjects, claimProjectEmail, type EmailClaim, emailsThisMonth, monthlyLimitReached, NEW_PROJECT_EMAILS_PER_DAY, nextMonth, pauseIfOverLimits, pausing, releaseProjectEmail } from "./email-limits";
-export { checkEmailDomain, dropEmailDomain, forgetIdentity, UNVERIFIED_FOR_MS, withEmailDomainLocks } from "./email-domains";
+export { checkEmailDomain, dropEmailDomain, forgetDeletedProjectDomain, forgetIdentity, UNVERIFIED_FOR_MS, withEmailDomainLocks } from "./email-domains";
 export { inboxDue, inboxDueToken } from "./inbox-due";
 export { aiFor, duplicatesMeter, imagesMeter, importsMeter, screenshotsMeter } from "./ai-usage";
 export { ANNOUNCEMENT_WAITS_MS, applyGlossaryChanges, behindOf, type GlossaryChanges, type GlossaryPlan, glossaryRetranslation, languageTranslationSize, planGlossaryChanges, type BehindList, type Draft, entryTranslationsPending, languageTranslationsDone, lostAfterMs, markProductSettingBehind, nameBatch, nameVersion, otherReasons, PRODUCT_SETTING_CHANGED, queueArticleTranslations, removedChanged, queueChangelogTranslations, queueEntryVersion, queueLanguageTranslations, queueVersion, retryBatch, retryDelay, sourceAdded, sourceChanged, translateArticle, translateChangelogEntry, TRANSLATION_WAITS, translationInstructions, translationSource, versionPublished } from "./article-translation";
@@ -143,6 +143,7 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   apiReferenceChanged,
   imageUploaded,
   cleanupMedia,
+  sweepDeletedProjects,
   releaseMedia,
   purgeArticles,
   pruneDocsSearches,

@@ -235,6 +235,27 @@ export const getSlackStatus = defineOperation({
  * Settings → Integrations' Remove: the token is revoked with Slack (best effort: one Slack doesn't revoke is logged) and
  * deleted. An admin's move never revokes: the new project may hold the same token.
  */
+/**
+ * A deleted project's Slack token, revoked with Slack as Remove does, under its workspace's lock; not if another project
+ * holds that workspace now (Slack may have handed it the same token).
+ */
+export async function revokeDeletedProjectSlack(teamId: string, botToken: string) {
+  const slack = slackConfig();
+  if (!slack) {
+    return;
+  }
+  await prisma.$transaction(async (tx) => {
+    await lockSlackInstalls(tx, teamId, []);
+    if (await tx.slackInstallation.findUnique({ where: { teamId }, select: { projectId: true } })) {
+      return;
+    }
+    const { ok, error } = await slackApi(slack, "auth.revoke", {}, openSlackToken(botToken));
+    if (!ok) {
+      log.warn("Slack didn't revoke a deleted project's token", { error });
+    }
+  }, LOCKED);
+}
+
 export const removeSlack = defineOperation({
   name: "slack.remove",
   title: "Remove Slack",

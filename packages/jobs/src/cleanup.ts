@@ -67,6 +67,39 @@ export async function cleanupMedia(_input: JobInput<"cleanupMedia">, log: JobLog
   return { deleted: claimed.length, unsentAttachments: unsent.length, failedFiles: failed, guestActions };
 }
 
+/** How long after a project is deleted its stored files are swept (an upload or job still running then finishes within it). */
+const DELETED_PROJECT_SWEEP_HOURS = 24;
+
+/**
+ * A deleted project's stored files (project.delete saved its uploads' keys, in its transaction): every hour for a day,
+ * those keys and everything under `attachments/<id>/` (an upload, import or inbound email still running stores there,
+ * as ids are never reused), deleted in storage's batch deletes, so a file put after the deletion goes too; then its row.
+ * ponytail: every deleted project each run (a few a day); a row whose delete fails stays for the next run, past the day too.
+ */
+export async function sweepDeletedProjects(_input: JobInput<"sweepDeletedProjects">, log: JobLogger): Promise<JobResult> {
+  const storage = mediaStorage();
+  const cutoff = new Date(Date.now() - DELETED_PROJECT_SWEEP_HOURS * 60 * 60 * 1000);
+  let failed = 0;
+  let forgotten = 0;
+  const projects = await prisma.deletedProject.findMany({ select: { id: true, keys: true, deletedAt: true } });
+  for (const { id, keys, deletedAt } of projects) {
+    try {
+      // Without media storage, nothing was stored.
+      if (storage) {
+        await storage.deleteMany([...keys, ...(await storage.list(`attachments/${id}/`))]);
+      }
+      if (deletedAt < cutoff) {
+        forgotten += (await prisma.deletedProject.deleteMany({ where: { id } })).count;
+      }
+    } catch (error) {
+      failed++;
+      log.warn(`couldn't delete deleted project ${id}'s files: ${(error as Error).message}`);
+    }
+  }
+  log.info(`swept ${projects.length} deleted project(s)' files, ${forgotten} for the last time; ${failed} failed`);
+  return { swept: projects.length, forgotten, failed };
+}
+
 /** An upload stays attached for this long after the last save of content that uses it. */
 export const RELEASE_AFTER_HOURS = 24;
 

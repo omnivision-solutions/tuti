@@ -9,7 +9,7 @@ export type S3Fake = {
   env: Record<string, string>;
   /** Stored objects by key. */
   objects: Map<string, { body: Buffer; contentType: string }>;
-  /** Keys whose DELETE answers 500, to test failures. */
+  /** Keys whose DELETE answers 500 (and a DeleteObjects lists as an error), to test failures. */
   failDeletes: Set<string>;
   /** Keys whose PUT answers 500, to test failures. */
   failPuts: Set<string>;
@@ -27,8 +27,8 @@ export type S3Fake = {
 
 /**
  * A local stand-in for S3-compatible storage: PUT (and copies), GET, HEAD and DELETE on
- * path-style URLs (reads honouring `response-content-type` and `response-content-disposition`), with
- * CORS so browsers can upload to it. Like the real (private)
+ * path-style URLs (reads honouring `response-content-type` and `response-content-disposition`), listing
+ * keys and deleting many at once on the bucket's own URL, with CORS so browsers can upload to it. Like the real (private)
  * bucket, it refuses requests that aren't signed, presigned or with a signed header, and presigned ones
  * past their expiry (by the clock as it is in tests); signatures themselves aren't checked.
  */
@@ -62,6 +62,39 @@ export async function startS3Fake(bucket = "tuti-media-test"): Promise<S3Fake> {
       }
     }
     const path = decodeURIComponent(url.pathname);
+    // The bucket's own: listing keys (ListObjectsV2, a thousand a page, as S3) and deleting many (DeleteObjects, at most a thousand, as S3).
+    if (path === `/${bucket}`) {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        if (req.method === "GET" && url.searchParams.get("list-type") === "2") {
+          const under = url.searchParams.get("prefix") ?? "";
+          // The page after the token's key (the last key of the page before).
+          const after = url.searchParams.get("continuation-token") ?? "";
+          const found = [...objects.keys()].filter((key) => key.startsWith(under) && key > after).sort();
+          const page = found.slice(0, 1000);
+          const next = found.length > page.length ? `<NextContinuationToken>${xml(page.at(-1)!)}</NextContinuationToken>` : "";
+          res.writeHead(200, { "Content-Type": "application/xml" }).end(`<ListBucketResult><IsTruncated>${!!next}</IsTruncated>${page.map((key) => `<Contents><Key>${xml(key)}</Key></Contents>`).join("")}${next}</ListBucketResult>`);
+          return;
+        }
+        if (req.method === "POST" && url.searchParams.has("delete")) {
+          const keys = [...Buffer.concat(chunks).toString().matchAll(/<Key>([^<]*)<\/Key>/g)].map(([, key]) => key!.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
+          if (keys.length > 1000) {
+            res.writeHead(400, { "Content-Type": "application/xml" }).end("<Error><Code>MalformedXML</Code></Error>");
+            return;
+          }
+          const failed = keys.filter((key) => failDeletes.has(key));
+          for (const key of keys.filter((key) => !failDeletes.has(key))) {
+            objects.delete(key);
+          }
+          res.writeHead(200, { "Content-Type": "application/xml" }).end(`<DeleteResult>${failed.map((key) => `<Error><Key>${xml(key)}</Key><Code>InternalError</Code></Error>`).join("")}</DeleteResult>`);
+          return;
+        }
+        res.writeHead(405).end();
+      });
+      return;
+    }
     const prefix = `/${bucket}/`;
     if (!path.startsWith(prefix)) {
       res.writeHead(404).end();

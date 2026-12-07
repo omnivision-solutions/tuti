@@ -259,11 +259,12 @@ test("a subscription Tuti didn't start, and invoices that aren't a plan's period
   expect(await planGrants()).toEqual([]);
 });
 
-test("a project deleted meanwhile: Stripe's events are answered, and nothing is given", async () => {
-  const { events } = await subscribe("pro");
+test("a project deleted meanwhile: Stripe's events are answered, nothing is given, and its subscription is cancelled", async () => {
+  const { subscription, events } = await subscribe("pro");
   await prisma.project.delete({ where: { id: project.id } });
   await deliver(...events);
   expect(await prisma.creditGrant.count({ where: { projectId: project.id } })).toBe(0);
+  expect(stripe.subscriptions.get(subscription)!.status).toBe("canceled");
 });
 
 test("any plan the file sells is bought by its key, and Stripe's webhook stores that key", async () => {
