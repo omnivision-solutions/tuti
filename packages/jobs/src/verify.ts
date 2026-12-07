@@ -30,7 +30,7 @@ import { lockProject } from "./running-draft";
 /** Why there's no Verify: the project doesn't analyse merged pull requests (Settings → Code changes), or this server can't. */
 /** This server has no AI (Settings → Code changes isn't there either): what to set, as Autopilot's empty state says. */
 export const noAi = () => `Verify isn't available on this server yet: it needs ${codeChangesFix()}.`;
-export const VERIFY_OFF = "Verify reads your repository like Autopilot: an owner turns on Analyse merged pull requests in Settings → Code changes";
+export const VERIFY_OFF = "Verify reads your repository, as Code changes does: an owner turns on Analyse merged pull requests in Settings → Code changes";
 export const NO_REPOSITORY = "Verify reads your repository: add one in Settings → Integrations → GitHub";
 const SOMETHING_WRONG = "Something went wrong. Verify again.";
 const NO_READ = "GitHub didn't let Tuti read the repository.";
