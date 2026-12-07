@@ -19,7 +19,7 @@ import { answerFields, saveAnswer } from "./docs-insights";
 import { SEARCH_PAGE_RESULTS } from "./docs-portal";
 
 /**
- * "Ask AI" on the portal (its search box's assistant, /docs?q=) and in the widget, for anyone who may read the portal,
+ * "Ask AI" on the portal (its search box's assistant, /help?q=) and in the widget, for anyone who may read the portal,
  * signed in or not: an answer from the articles they may read, a thumbs up or down on it, and "Ask a person" after one
  * that didn't help. The asker is the signed-in user, else an anonymous reader known by a random id in a first-party
  * cookie (readerId). Internal: the public API's are docs.ask and docs.escalate, which a key asks as itself.

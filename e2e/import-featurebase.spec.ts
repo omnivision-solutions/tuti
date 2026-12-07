@@ -444,7 +444,7 @@ test("the help center comes across from Featurebase: the portal's docs have its 
 
   // On the portal: the collections at the top, with what's in them.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   const cards = visitor.getByRole("list", { name: "Collections" });
   await expect(cards.getByRole("link", { name: /^Getting started/ })).toContainText("Your first steps.");
   await expect(cards.getByRole("link", { name: /^Getting started/ }).locator("svg.lucide-lightbulb")).toBeVisible();
@@ -452,7 +452,7 @@ test("the help center comes across from Featurebase: the portal's docs have its 
   await checkpoint(visitor, "portal-docs-imported");
 
   // An article with its formatting, image and document; its draft and the one only some could see aren't there.
-  await visitor.goto("/docs/welcome-to-acme");
+  await visitor.goto("/help/welcome-to-acme");
   const welcome = visitor.getByRole("article", { name: "Welcome to Acme" });
   await expect(welcome.getByRole("heading", { name: "Start here", level: 2 })).toBeVisible();
   await expect(welcome.locator("strong", { hasText: "every invoice" })).toBeVisible();
@@ -465,9 +465,9 @@ test("the help center comes across from Featurebase: the portal's docs have its 
 
   // Its link to another imported article goes to that one's page here, in the same tab (a link to the portal's own article).
   const link = welcome.getByRole("paragraph").getByRole("link", { name: "Paying by card" });
-  await expect(link).toHaveAttribute("href", "/docs/paying-by-card");
+  await expect(link).toHaveAttribute("href", "/help/paying-by-card");
   await link.click();
-  await visitor.waitForURL(`${portalUrl(slug)}/docs/paying-by-card`);
+  await visitor.waitForURL(`${portalUrl(slug)}/help/paying-by-card`);
   await expect(visitor.getByRole("article", { name: "Paying by card" })).toContainText("Cards are charged on the 1st.");
   await checkpoint(visitor, "portal-imported-linked-article");
 });
@@ -679,7 +679,7 @@ test("an import's old addresses go to their pages, and Settings → Address → 
   await expect(owner.getByRole("status").filter({ hasText: "Featurebase" })).toContainText("Imported from Featurebase.", { timeout: 30_000 });
 
   await owner.goto(`${portalUrl(slug)}/de/articles/0200002-paying-by-card`);
-  await expect(owner).toHaveURL(`${portalUrl(slug)}/docs/paying-by-card`);
+  await expect(owner).toHaveURL(`${portalUrl(slug)}/help/paying-by-card`);
   await owner.goto(`/app/${slug}/settings/address`);
   const imported = owner.getByText(/^\d+ imported redirects/);
   await expect(imported).toBeVisible();
@@ -698,5 +698,5 @@ test("an import's old addresses go to their pages, and Settings → Address → 
   await expect(imported).toHaveCount(0);
   await expect(owner.getByText("No redirects yet. Send your old help center's addresses to the new ones, so links and search results keep working.")).toBeVisible();
   await owner.goto(`${portalUrl(slug)}/de/articles/0200002-paying-by-card`);
-  await expect(owner).not.toHaveURL(`${portalUrl(slug)}/docs/paying-by-card`);
+  await expect(owner).not.toHaveURL(`${portalUrl(slug)}/help/paying-by-card`);
 });

@@ -94,7 +94,7 @@ test("the team attaches a file to an article from the / menu, publishes it, and 
 
   // A visitor downloads it from the article, under its name, as it was uploaded.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs/price-list");
+  await visitor.goto("/help/price-list");
   const link = visitor.getByRole("article", { name: "Price list" }).getByRole("link", { name: "Price list 2026.pdf 1 KB" });
   await expect(link).toBeVisible();
   await checkpoint(visitor, "portal-article-file");

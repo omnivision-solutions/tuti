@@ -7,8 +7,8 @@ import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 import { rendered } from "@/test/rendered";
 import { operationFile } from "@/server/portal-files/operation-md";
-import DocsOperationPage from "@/app/portal/[project]/(site)/docs/[slug]/[operation]/page";
-import DocsSlugPage from "@/app/portal/[project]/(site)/docs/[slug]/page";
+import DocsOperationPage from "@/app/portal/[project]/(site)/help/[slug]/[operation]/page";
+import DocsSlugPage from "@/app/portal/[project]/(site)/help/[slug]/page";
 
 import { apiReferencePage } from "./api-reference-queries";
 import { createApiReference, updateApiReference } from "./operations/api-references";
@@ -206,12 +206,12 @@ test("an operation's page at a language's address links to its Markdown there, i
   at("de");
   const german = await page();
   expect(german.length).toBeGreaterThan(0);
-  for (const url of german) expect(url).toMatch(/\/de\/docs\/api\/list-posts\.md$/);
+  for (const url of german) expect(url).toMatch(/\/de\/help\/api\/list-posts\.md$/);
   at(null);
   const english = await page();
   expect(english.length).toBeGreaterThan(0);
   for (const url of english) {
-    expect(url).toMatch(/\/docs\/api\/list-posts\.md$/);
+    expect(url).toMatch(/\/help\/api\/list-posts\.md$/);
     expect(url).not.toContain("/de/");
   }
 });
@@ -220,7 +220,7 @@ test("an operation's .md at a live language's address has the words there, its c
   at("de");
   const german = await operationFile(project.slug, "api", "list-posts");
   expect(german!.body).toContain("Beiträge auflisten");
-  expect(german!.headers.link).toMatch(/\/de\/docs\/api\/list-posts>; rel="canonical"$/);
+  expect(german!.headers.link).toMatch(/\/de\/help\/api\/list-posts>; rel="canonical"$/);
   at(null);
   const english = await operationFile(project.slug, "api", "list-posts");
   expect(english!.body).toContain("List posts");
@@ -235,6 +235,6 @@ test("an operation's .md at a language that isn't live yet (the team's preview) 
   const preview = await operationFile(project.slug, "api", "list-posts");
   // Its words there, as its page shows the team; its canonical, the default's.
   expect(preview!.body).toContain("Beiträge auflisten");
-  expect(preview!.headers.link).toMatch(/[^/]\/docs\/api\/list-posts>; rel="canonical"$/);
+  expect(preview!.headers.link).toMatch(/[^/]\/help\/api\/list-posts>; rel="canonical"$/);
   expect(preview!.headers.link).not.toContain("/de/");
 });

@@ -62,7 +62,7 @@ export type ApiReferenceState = {
 
 const typeKey = (name: string) => `type:${name}`;
 
-/** Addresses under a reference that aren't a page's to take: /docs/<slug>/md is the Markdown of the docs page <slug>. */
+/** Addresses under a reference that aren't a page's to take: /help/<slug>/md is the Markdown of the docs page <slug>. */
 const RESERVED_SLUGS = ["md"];
 
 /**

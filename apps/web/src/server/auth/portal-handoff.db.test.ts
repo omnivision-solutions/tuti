@@ -110,9 +110,9 @@ test("the \"Continue to\" card shows where it goes: the portal's address, its te
   expect(await card()).toContain(`Use your Tuti account on ${(await prisma.project.findUniqueOrThrow({ where: { slug } })).name}'s portal, at ${portalHost()}.`);
   // Under a path of its team's site, once verified: that address, not the Tuti one.
   const { id } = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
-  await prisma.siteMount.create({ data: { projectId: id, origin: "https://site.example", path: "/help", verificationToken: "t", verifiedAt: new Date() } });
+  await prisma.siteMount.create({ data: { projectId: id, origin: "https://site.example", path: "/support", verificationToken: "t", verifiedAt: new Date() } });
   forgetCustomDomain("");
-  expect(await card()).toContain("'s portal, at site.example/help.");
+  expect(await card()).toContain("'s portal, at site.example/support.");
 });
 
 test("confirming signs the same account into the portal, once", async () => {

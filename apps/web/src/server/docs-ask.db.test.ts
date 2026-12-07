@@ -96,8 +96,8 @@ describe("answers", () => {
       status: "answered",
       answer: "Owners and admins invite people from the Team page.\n\n- Open Team\n- Click Invite",
       sources: [
-        { slug: inviting, title: "Inviting your team", url: expect.stringMatching(/\/docs\/inviting-your-team$/) },
-        { slug: roles, title: "Roles", url: expect.stringMatching(/\/docs\/roles$/) },
+        { slug: inviting, title: "Inviting your team", url: expect.stringMatching(/\/help\/inviting-your-team$/) },
+        { slug: roles, title: "Roles", url: expect.stringMatching(/\/help\/roles$/) },
       ],
     });
 
@@ -205,8 +205,8 @@ paths:
 
     const answer = await ask();
     expect(answer.sources).toEqual([
-      { slug: "reference/create-a-post", title: "Create a post (POST /posts)", url: expect.stringMatching(/\/docs\/reference\/create-a-post$/) },
-      { slug: inviting, title: "Inviting your team", url: expect.stringMatching(/\/docs\/inviting-your-team$/) },
+      { slug: "reference/create-a-post", title: "Create a post (POST /posts)", url: expect.stringMatching(/\/help\/reference\/create-a-post$/) },
+      { slug: inviting, title: "Inviting your team", url: expect.stringMatching(/\/help\/inviting-your-team$/) },
     ]);
     const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article: string; text: string }[] };
     expect(sent.sections[0]).toMatchObject({ article: "Create a post (POST /posts)", text: expect.stringContaining("`POST /posts`") });
@@ -226,7 +226,7 @@ paths:
 
     const suggested = await call(suggestReply, as(), { number: 1 });
     expect(suggested.status).toBe("suggested");
-    expect(suggested.draft).toMatch(/^Send a POST to \/posts\.\n\n- Create a post \(POST \/posts\): .*\/docs\/reference\/create-a-post$/);
+    expect(suggested.draft).toMatch(/^Send a POST to \/posts\.\n\n- Create a post \(POST \/posts\): .*\/help\/reference\/create-a-post$/);
   });
 });
 
@@ -674,7 +674,7 @@ describe("the portal's Ask AI and the question log", () => {
     const slug = await write("Inviting your team", "Owners invite people.", 0.1);
     // The page's load: proxy.ts sets the reader's cookie, there being none.
     const host = `${project.slug}.localhost:3100`;
-    const loaded = await proxy(new NextRequest(`http://${host}/docs`, { headers: { host, "sec-fetch-dest": "document" } }));
+    const loaded = await proxy(new NextRequest(`http://${host}/help`, { headers: { host, "sec-fetch-dest": "document" } }));
     const id = /^tuti_reader=([^;]+)/.exec(loaded.headers.getSetCookie().find((cookie) => cookie.startsWith("tuti_reader=")) ?? "")?.[1];
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
     request.cookie = `tuti_reader=${id}`;

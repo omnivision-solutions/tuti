@@ -29,7 +29,7 @@ export default async function PortalNotFound() {
         <Link href={at("/changelog")} className="text-muted-foreground hover:text-foreground hover:underline">
           Changelog
         </Link>
-        <Link href={at("/docs")} className="text-muted-foreground hover:text-foreground hover:underline">
+        <Link href={at("/help")} className="text-muted-foreground hover:text-foreground hover:underline">
           Documentation
         </Link>
       </nav>

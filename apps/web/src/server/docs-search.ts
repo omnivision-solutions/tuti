@@ -13,7 +13,7 @@ import { currentVersionSql, searchTranslatedDocs } from "./translated-search";
 
 /**
  * `locked`: an article this reader may not read, found by its title alone (no snippet). An API reference's operation has
- * its `method` (GET, or GraphQL's query) and a slug that's its path under /docs: "<reference>/<operation>".
+ * its `method` (GET, or GraphQL's query) and a slug that's its path under /help: "<reference>/<operation>".
  */
 export type DocsSearchResult = {
   slug: string;
@@ -337,7 +337,7 @@ const operationResult = (row: OperationRow): DocsSearchResult => ({
 
 /**
  * A section AI answers may use: an article's, or an API reference's operation (`operation`: its Markdown's start, `articleId`
- * the operation's entry, `slug` its path under /docs, and its method and path after its title, for the sources).
+ * the operation's entry, `slug` its path under /help, and its method and path after its title, for the sources).
  */
 export type AnswerSection = {
   articleId: string;

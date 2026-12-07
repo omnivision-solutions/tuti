@@ -525,7 +525,7 @@ the list picks none to approve at once.
     (`pills`) and the actions on the right (`actions`, the page's one filled primary last); on phones the actions
     beside the title (`phoneActions`: round icon buttons, a round + primary). No rule under it.
   - **Header.** The logo, or without one a square in the brand's colour with the name's first letter, then the name;
-    the four parts (Feedback, Roadmap, Changelog, Documentation (at `/docs`); `components/portal-nav.tsx`) in medium weight, the open one
+    the four parts (Feedback, Roadmap, Changelog, Documentation (at `/help`); `components/portal-nav.tsx`) in medium weight, the open one
     underlined on the header's bottom edge; Sign in a secondary (grey fill) at the end; 64px tall (56px on phones). Its contents in
     one 82rem container on every page (100rem from 1536px), so the logo never moves between parts; the pages' own containers sit
     centred under it (Docs' tree and "On this page" span the window instead).

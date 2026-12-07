@@ -141,7 +141,7 @@ describe("asking a person", () => {
     const [conversation] = await conversations();
     expect(conversation!.messages[1]).toMatchObject({
       author: "AI",
-      body: expect.stringMatching(/^Send a POST to \/posts\.\n\nSources: Billing \(http.*\/docs\/billing\), Create a post \(POST \/posts\) \(http.*\/docs\/reference\/create-a-post\)$/),
+      body: expect.stringMatching(/^Send a POST to \/posts\.\n\nSources: Billing \(http.*\/help\/billing\), Create a post \(POST \/posts\) \(http.*\/help\/reference\/create-a-post\)$/),
     });
 
     // Off the help center since: the article only.
@@ -150,7 +150,7 @@ describe("asking a person", () => {
     model.reply("They want to create posts through the API.");
     await escalateDocs(project.slug, again.id, newAddress(), "");
     const [, second] = await conversations();
-    expect(second!.messages[1]!.body).toMatch(/\n\nSources: Billing \(http.*\/docs\/billing\)$/);
+    expect(second!.messages[1]!.body).toMatch(/\n\nSources: Billing \(http.*\/help\/billing\)$/);
   });
 
   test("on the portal, signed out: a conversation with the address they typed, the AI's answer and a note with the summary, theirs in Messages", async () => {
@@ -173,7 +173,7 @@ describe("asking a person", () => {
     expect(messages(conversation!)).toEqual([
       // The note is text, as they typed it.
       { author: "USER", note: false, body: "Can I pay with crypto?\n\nWe're a <b>crypto</b> company." },
-      { author: "AI", note: false, body: expect.stringMatching(/^You can pay by card\.\n\nSources: Billing \(http.*\/docs\/billing\)$/) },
+      { author: "AI", note: false, body: expect.stringMatching(/^You can pay by card\.\n\nSources: Billing \(http.*\/help\/billing\)$/) },
       { author: "AI", note: true, body: "Summary: They want to pay for their plan in crypto.\nThey marked the AI's answer not helpful." },
     ]);
     expect(await escalated(question.id)).toEqual(expect.any(Date));

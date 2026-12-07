@@ -305,7 +305,7 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
     await checkpoint(visitor, `branded-widget-${colorScheme}`);
 
     // The docs are the same portal, branded the same way.
-    await visitor.goto("/docs");
+    await visitor.goto("/help");
     await expect(visitor.getByRole("navigation", { name: "Footer" })).toBeVisible();
     await expect(visitor.getByRole("contentinfo").getByText("Powered by")).toBeVisible();
     await visitor.context().close();

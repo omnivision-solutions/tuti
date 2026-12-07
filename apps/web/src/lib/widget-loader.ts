@@ -39,7 +39,7 @@ import {
  *
  * `data-on-portal` is the portal's own tag (Customize → Widget): the panel is the page's own
  * origin's `/widget` (a custom domain's too, where the reader's session is), under the path its value
- * names for a portal under a path of the team's site (`data-on-portal="/help"`: /help/widget), and the page
+ * names for a portal under a path of the team's site (`data-on-portal="/support"`: /support/widget), and the page
  * isn't one of the team's sites for Home's "Get set up".
  *
  * `data-theme` (or `TutiSettings.theme`) picks light or dark for every panel and the button, unless it has the team's own colour ("auto", the default,

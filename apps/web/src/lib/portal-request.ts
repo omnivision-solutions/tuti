@@ -26,12 +26,12 @@ export async function portalLinkBase(): Promise<string> {
   return `${base}${prefix}`;
 }
 
-/** A root-relative portal path for this request: /docs becomes /portal/docs under acme.com/portal, /de/docs on a German page. */
+/** A root-relative portal path for this request: /help becomes /portal/help under acme.com/portal, /de/help on a German page. */
 export async function portalHref(path: string): Promise<string> {
   return (await portalLinks())(path);
 }
 
-/** For a page making several links: `at("/docs")` is that path for this request. */
+/** For a page making several links: `at("/help")` is that path for this request. */
 export async function portalLinks(): Promise<(path: string) => string> {
   const [base, { prefix }] = await Promise.all([portalBase(), portalLanguage()]);
   return (path) => withBase(base, withLanguage(prefix, path));

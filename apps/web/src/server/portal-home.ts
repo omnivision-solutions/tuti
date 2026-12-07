@@ -12,6 +12,9 @@ export async function portalHomePath(slug: string): Promise<string | null> {
   if (!project) {
     return null;
   }
+  if (project.portalHome === "DOCS") {
+    return "/help";
+  }
   if (project.portalHome !== "FEEDBACK") {
     return `/${project.portalHome.toLowerCase()}`;
   }

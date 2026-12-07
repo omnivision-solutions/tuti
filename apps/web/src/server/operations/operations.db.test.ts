@@ -428,7 +428,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // The portal's language switcher, to its default.
   "readerLanguage.choose": () => ({ code: "en" }),
   // Like the rest of Customize: admins only in the app.
-  "redirects.create": () => ({ from: "/hc/en-us/articles/1", to: "/docs" }),
+  "redirects.create": () => ({ from: "/hc/en-us/articles/1", to: "/help" }),
   "redirects.delete": (f) => ({ id: f.redirectId }),
   "redirects.list": () => ({}),
   "redirects.removeImported": () => ({}),
@@ -479,7 +479,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "site.get": () => ({}),
   "site.remove": () => ({}),
   // Like domain.set: admins only in the app.
-  "site.set": () => ({ url: `${site.origin}/help` }),
+  "site.set": () => ({ url: `${site.origin}/support` }),
   "site.verify": () => ({}),
   "slack.connect": () => ({}),
   "slack.finish": () => ({ state: "not-a-state" }),
@@ -857,7 +857,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
   });
   // A redirect, to delete (redirects.create adds another, from its own address).
   await prisma.portalRedirect.deleteMany({ where: { projectId: project.id } });
-  const redirect = await prisma.portalRedirect.create({ data: { projectId: project.id, from: "/old/matrix", to: "/docs" } });
+  const redirect = await prisma.portalRedirect.create({ data: { projectId: project.id, from: "/old/matrix", to: "/help" } });
   // A GitHub repository, for Verify (articles.verify) to read.
   const installation = await prisma.githubInstallation.upsert({
     where: { projectId: project.id },

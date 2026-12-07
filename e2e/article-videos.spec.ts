@@ -54,7 +54,7 @@ test("the team uploads a video into an article from the / menu, publishes it, an
 
   // A visitor sees the browser's own player, which loads the video when asked to.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs/product-tour");
+  await visitor.goto("/help/product-tour");
   const video = visitor.getByRole("article", { name: "Product tour" }).locator("video");
   await expect(video).toHaveAttribute("controls", "");
   await expect(video).toHaveAttribute("preload", "metadata");

@@ -26,7 +26,7 @@ export default async function ApiReferencePage(props: PageProps<"/app/[project]/
         title={reference.name}
         icon={<BracesIcon />}
         // Published, with something on the help center: a reference with every operation off has no page there.
-        helpCenter={reference.published && reference.counts.onHelpCenter > 0 ? `${portal}/docs/${reference.slug}` : undefined}
+        helpCenter={reference.published && reference.counts.onHelpCenter > 0 ? `${portal}/help/${reference.slug}` : undefined}
         actions={<ApiReferenceSync projectSlug={slug} slug={reference.slug} source={reference.source} maxBytes={OPENAPI_MAX_BYTES} />}
         more={<ApiReferenceMore projectSlug={slug} slug={reference.slug} name={reference.name} published={reference.published} />}
         filters={<ApiReferenceTabs projectSlug={slug} slug={reference.slug} endpoints={reference.counts.operations} />}

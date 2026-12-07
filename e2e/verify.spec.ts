@@ -133,7 +133,7 @@ test("Verify checks an article against the repository: its history, and its fix 
   await expect(owner.locator("[data-sonner-toast]").getByText("Published", { exact: true })).toBeVisible();
 
   const portal = await owner.context().newPage();
-  await portal.goto(`${portalUrl(slug)}/docs/${articleSlug}`);
+  await portal.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(portal.getByText("Each plan has 10 seats.")).toBeVisible();
 });
 

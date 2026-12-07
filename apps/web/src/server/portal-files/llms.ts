@@ -70,7 +70,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
         const items = await Promise.all(
           operations.map(async (operation) => {
             const line = await firstLine(operation.description);
-            const url = `${portal}/docs/${referenceSlug}/${operation.slug}.md`;
+            const url = `${portal}/help/${referenceSlug}/${operation.slug}.md`;
             return { type: "listItem", content: [linkParagraph({ name: operation.title, url, note: `${operation.kind} ${operation.path}${line && `. ${line}`}` })] };
           }),
         );
@@ -86,7 +86,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
               const { note, items = [] } = lines.get(reference.slug) ?? {};
               return {
                 type: "listItem",
-                content: [linkParagraph({ name: reference.name, url: `${portal}/docs/${reference.slug}`, note }), ...(items.length > 0 ? [list(items)] : [])],
+                content: [linkParagraph({ name: reference.name, url: `${portal}/help/${reference.slug}`, note }), ...(items.length > 0 ? [list(items)] : [])],
               };
             }),
           ),
@@ -108,7 +108,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
     return [
       {
         type: "listItem",
-        content: [linkParagraph({ name: collection.name, url: `${portal}/docs/${collection.slug}`, note: collection.description }), ...(items.length > 0 ? [list(items)] : [])],
+        content: [linkParagraph({ name: collection.name, url: `${portal}/help/${collection.slug}`, note: collection.description }), ...(items.length > 0 ? [list(items)] : [])],
       },
     ];
   };
@@ -125,7 +125,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
       ];
     }
     return [
-      heading(level, collection.name, `${portal}/docs/${collection.slug}`),
+      heading(level, collection.name, `${portal}/help/${collection.slug}`),
       ...(collection.description ? [paragraph(collection.description)] : []),
       ...(items.length > 0 ? [list(items)] : []),
       ...(level < DEEPEST_HEADING ? collection.collections.flatMap((child) => collectionBlocks(child, level + 1)) : []),

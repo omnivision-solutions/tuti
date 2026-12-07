@@ -43,7 +43,7 @@ paths:
 
 const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
 const setTab = (access: ReadAccess) => prisma.docsTab.update({ where: { projectId_slug: { projectId: project.id, slug: "api" } }, data: { access } });
-/** What a search finds for this reader, operations included, as "<method> <path under /docs>". */
+/** What a search finds for this reader, operations included, as "<method> <path under /help>". */
 const found = async (query: string, reader = SIGNED_OUT) =>
   (await searchDocs(project.id, query, 10, reader, { log: false, operations: true })).map((result) => `${result.method ?? "article"} ${result.slug}`);
 const reference = () => prisma.apiReference.findUniqueOrThrow({ where: { projectId_slug: { projectId: project.id, slug: "reference" } }, select: { id: true } });

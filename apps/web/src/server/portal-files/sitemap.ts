@@ -66,7 +66,7 @@ export async function sitemapFile(slug: string): Promise<PortalFile | null> {
   if (!project) {
     return null;
   }
-  // For search engines, like llms.txt: what's for everyone (nothing for signed-in readers or some groups only). The first tab is /docs.
+  // For search engines, like llms.txt: what's for everyone (nothing for signed-in readers or some groups only). The first tab is /help.
   const [articles, docs] = await Promise.all([
     prisma.article.findMany({
       where: { projectId: project.id, ...listedArticle, noindex: false, sample: false, ...(await readableArticle(project.id, SIGNED_OUT)) },
@@ -98,7 +98,7 @@ export async function sitemapFile(slug: string): Promise<PortalFile | null> {
   const referenceDates = new Map(project.apiReferences.map((reference) => [reference.slug, reference.updatedAt]));
   const referencesDates = (list: { slug: string }[]) => list.map((reference) => referenceDates.get(reference.slug));
   const operations = [...(await shownOperations(slug, docs.references.map((reference) => reference.slug)))].flatMap(([reference, shown]) =>
-    shown.operations.map((operation) => ({ path: `/docs/${reference}/${operation.slug}`, lastmod: shown.changedAt })),
+    shown.operations.map((operation) => ({ path: `/help/${reference}/${operation.slug}`, lastmod: shown.changedAt })),
   );
   const homeReferences = (docs.tabs.find((tab) => tab.slug === docs.home) ?? (docs.tabs.length === 0 ? docs : null))?.references ?? [];
   const datesOf = (links: DocsArticleLink[]) => links.flatMap((link) => articleDates.get(link.slug) ?? []);
@@ -152,11 +152,11 @@ export async function sitemapFile(slug: string): Promise<PortalFile | null> {
       inLanguages: (entryTranslations.get(entry.id) ?? []).map((version): [string, string] => [version.language, `/changelog/${entry.number}`]),
     })),
     {
-      path: "/docs",
+      path: "/help",
       lastmod: newest([...articles.map((article) => article.updatedAt), ...referencesDates(homeReferences)]),
-      // The tab /docs shows: the first, or the first with something to read (as docsHome).
+      // The tab /help shows: the first, or the first with something to read (as docsHome).
       teamText: showsArticle(docs.tabs.find((tab) => tab.slug === docs.home) ?? docs.tabs[0]),
-      inLanguages: tabLanguages(docs.tabs.find((tab) => tab.slug === docs.home) ?? docs.tabs[0], "/docs"),
+      inLanguages: tabLanguages(docs.tabs.find((tab) => tab.slug === docs.home) ?? docs.tabs[0], "/help"),
     },
     ...docs.tabs
       .filter((tab) => tab.slug !== docs.home)
@@ -166,19 +166,19 @@ export async function sitemapFile(slug: string): Promise<PortalFile | null> {
         teamText: showsArticle(tab),
         inLanguages: tabLanguages(tab, docsTabPath(docs, tab.slug)),
       })),
-    ...docs.references.map((reference) => ({ path: `/docs/${reference.slug}`, lastmod: referenceDates.get(reference.slug) })),
+    ...docs.references.map((reference) => ({ path: `/help/${reference.slug}`, lastmod: referenceDates.get(reference.slug) })),
     ...operations,
     ...everyCollection(docs.collections)
       .filter((collection) => !collection.sample)
       .map((collection) => ({
-        path: `/docs/${collection.slug}`,
+        path: `/help/${collection.slug}`,
         lastmod: newest(datesIn(collection)),
       })),
     ...articles.map((article) => ({
-      path: `/docs/${article.slug}`,
+      path: `/help/${article.slug}`,
       lastmod: article.updatedAt,
       teamText: true,
-      inLanguages: (translations.get(article.id) ?? []).map((version): [string, string] => [version.language, `/docs/${version.slug}`]),
+      inLanguages: (translations.get(article.id) ?? []).map((version): [string, string] => [version.language, `/help/${version.slug}`]),
     })),
     // Posts last, newest first: past the limit, the oldest are the ones left out.
     // ponytail: one file of up to 50,000 URLs; a sitemap index of several files when a portal outgrows it.

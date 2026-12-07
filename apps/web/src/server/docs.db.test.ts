@@ -42,7 +42,7 @@ describe("articles", () => {
   test("a draft is the team's until it's published; unpublishing hides it again", async () => {
     const article = await call(createArticle, as(owner), { title: "Getting started", body: "Make a board." });
     expect(article).toMatchObject({ slug: "getting-started", status: "draft", body: "Make a board.", collection: null });
-    expect(article.url).toMatch(/\/docs\/getting-started$/);
+    expect(article.url).toMatch(/\/help\/getting-started$/);
 
     await expect(call(getArticle, as(visitor), { slug: "getting-started" })).rejects.toMatchObject({ status: 404 });
     await expect(call(listArticles, as(visitor), { status: "draft" })).rejects.toMatchObject({ status: 403 });
@@ -79,7 +79,7 @@ describe("articles", () => {
     expect((await call(createArticle, as(owner), { title: "???" })).slug).toBe("article");
     // "new" is the team's new-article page, so an article can't have it.
     expect((await call(createArticle, as(owner), { title: "New" })).slug).toBe("new-2");
-    // Nor /docs/api, the API reference.
+    // Nor /help/api, the API reference.
     expect((await call(createArticle, as(owner), { title: "API" })).slug).toBe("api-2");
     // Nor the app's pages of a tab or a collection (/app/<project>/docs/tabs/…, /collections/…).
     expect((await call(createArticle, as(owner), { title: "Tabs" })).slug).toBe("tabs-2");
