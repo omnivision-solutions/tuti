@@ -80,7 +80,7 @@ test("with Cloudflare, only once its certificate is active: links never go where
   }
   expect(await verified()).toMatchObject({ certificate: "pending" });
   expect(await portalAddress(project.slug)).toBe(tutiAddress());
-  expect((await visit("/docs")).status).not.toBe(308);
+  expect((await visit("/help")).status).not.toBe(308);
   cloudflare.certificate(host, "active");
   // Settings (or domain.get) learns it's active.
   await call(getDomain, as(), {});
@@ -89,24 +89,24 @@ test("with Cloudflare, only once its certificate is active: links never go where
 
 test("the Tuti address sends pages on to the domain, with their path and query; not the auth API, the widget's panel or forms", async () => {
   await verified();
-  const response = await visit("/docs/getting-started?q=x");
+  const response = await visit("/help/getting-started?q=x");
   expect(response.status).toBe(308);
-  expect(response.headers.get("location")).toBe(`http://${host}:3100/docs/getting-started?q=x`);
+  expect(response.headers.get("location")).toBe(`http://${host}:3100/help/getting-started?q=x`);
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect((await visit("/api/auth/get-session")).status).not.toBe(308);
   expect((await visit("/widget")).status).not.toBe(308);
   expect((await visit("/feedback/feature-requests", "POST")).status).not.toBe(308);
   // Customize's preview shows the portal at its Tuti address: so does a page its frame goes on to without saying so
   // (a page's own redirect, such as the home's to the part it opens).
-  expect((await visit("/docs?customize=1")).status).not.toBe(308);
-  expect((await visit("/docs", "GET", { "sec-fetch-dest": "iframe" })).status).not.toBe(308);
+  expect((await visit("/help?customize=1")).status).not.toBe(308);
+  expect((await visit("/help", "GET", { "sec-fetch-dest": "iframe" })).status).not.toBe(308);
 });
 
 test("with custom domains off on the server, everything stays at the Tuti address", async () => {
   await verified();
   vi.stubEnv("TUTI_CONFIG", configFile({ customDomains: { target: "" } }));
   expect(await portalAddress(project.slug)).toBe(tutiAddress());
-  expect((await visit("/docs")).status).not.toBe(308);
+  expect((await visit("/help")).status).not.toBe(308);
 });
 
 test("links Tuti makes use the domain: sign-in emails, the sitemap, the API, and the way back from the app", async () => {
@@ -123,7 +123,7 @@ test("links Tuti makes use the domain: sign-in emails, the sitemap, the API, and
 
   await call(createArticle, as(), { title: "Getting started", body: "Hello" });
   await call(publishArticle, as(), { slug: "getting-started" });
-  expect(await call(getArticle, as(), { slug: "getting-started" })).toMatchObject({ url: `http://${host}:3100/docs/getting-started` });
+  expect(await call(getArticle, as(), { slug: "getting-started" })).toMatchObject({ url: `http://${host}:3100/help/getting-started` });
   expect(await call(createPost, as(), { board: "feature-requests", title: "Dark mode" })).toMatchObject({ url: `http://${host}:3100/feedback/feature-requests/dark-mode-1` });
 
   // "Continue as" signs them in on the domain, where they started.

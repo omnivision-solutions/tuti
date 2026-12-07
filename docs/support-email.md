@@ -13,7 +13,7 @@ users keep writing to the address they know.
 2. In your email provider, forward your support address to it, keeping the original sender. Most
    providers send a confirmation first; it lands in your Inbox in Tuti. Step by step for Google
    Workspace, Microsoft 365, Zoho Mail, Fastmail, Proton Mail and Cloudflare Email Routing are in the
-   help center: [Use your own email address](https://tuti.so/support/docs/own-email-address). With your
+   help center: [Use your own email address](https://tuti.so/support/help/own-email-address). With your
    own address set (Settings → Inbox and email → Send from your own address), Receiving emails names your domain's
    provider and links its guide.
 3. Send your support address a test email: it shows in the Inbox, and Settings → Inbox and email says when

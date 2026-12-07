@@ -48,7 +48,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await team.getByRole("link", { name: "Docs", exact: true }).click();
   await expect(team.getByText("No articles yet")).toBeVisible();
   // The portal's docs, in words beside the create button.
-  await expect(team.getByRole("link", { name: "View on help center", exact: true }).first()).toHaveAttribute("href", `${portalUrl(slug)}/docs`);
+  await expect(team.getByRole("link", { name: "View on help center", exact: true }).first()).toHaveAttribute("href", `${portalUrl(slug)}/help`);
   // The docs' home adds an article or a collection.
   await team.getByRole("button", { name: "Add content" }).click();
   await team.getByRole("menuitem", { name: "New collection" }).click();
@@ -184,10 +184,10 @@ test("the team writes a docs article in a collection, publishes it, and a visito
 
   // Visitors don't see it yet.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs/inviting-your-team");
+  await visitor.goto("/help/inviting-your-team");
   await expect(visitor.getByRole("heading", { name: "Inviting your team" })).toHaveCount(0);
-  expect((await visitor.request.get(`${portalUrl(slug)}/docs/inviting-your-team.md`)).status()).toBe(404);
-  await visitor.goto("/docs");
+  expect((await visitor.request.get(`${portalUrl(slug)}/help/inviting-your-team.md`)).status()).toBe(404);
+  await visitor.goto("/help");
   await expect(visitor.getByText("Nothing here yet")).toBeVisible();
 
   await team.getByRole("button", { name: "Publish" }).click();
@@ -237,12 +237,12 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   }
   await checkpoint(visitor, "portal-docs");
   await card.click();
-  await visitor.waitForURL(/\/docs\/getting-started$/);
+  await visitor.waitForURL(/\/help\/getting-started$/);
   await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Getting started");
   // Its icon before its name in the muted text colour, not the accent.
   await expect(visitor.getByRole("heading", { level: 1 }).locator("svg.lucide-rocket")).toHaveCSS("color", await token(visitor, "--muted-foreground"));
   await visitor.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Inviting your team" }).click();
-  await visitor.waitForURL(/\/docs\/inviting-your-team$/);
+  await visitor.waitForURL(/\/help\/inviting-your-team$/);
   const article = visitor.getByRole("article", { name: "Inviting your team" });
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByRole("columnheader", { name: "Can invite" })).toBeVisible();
@@ -251,7 +251,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // here: Next.js renders a page's metadata in a Suspense boundary of its own, and a link clicked before that boundary
   // hydrated leaves the last page's server-rendered tags in <head> beside the new page's.)
   await expect(visitor).toHaveTitle("Inviting your team · Acme");
-  const head = (await (await visitor.request.get(`${portalUrl(slug)}/docs/inviting-your-team`)).text()).split("</head>")[0];
+  const head = (await (await visitor.request.get(`${portalUrl(slug)}/help/inviting-your-team`)).text()).split("</head>")[0];
   expect([...head.matchAll(/<meta name="description" content="([^"]*)"/g)].map(([, content]) => content)).toEqual([
     expect.stringMatching(/^Who can invite Owners and admins send invites/),
   ]);
@@ -274,10 +274,10 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // "Was this page helpful?" at the article's end (not beside it); above the title, the level above: the collection it's in.
   await expect(visitor.locator("aside", { has: onThisPage }).getByRole("region", { name: "Was this page helpful?" })).toHaveCount(0);
   await expect(article.getByRole("region", { name: "Was this page helpful?" })).toBeVisible();
-  await expect(article.getByRole("link", { name: "Getting started" })).toHaveAttribute("href", "/docs/getting-started");
+  await expect(article.getByRole("link", { name: "Getting started" })).toHaveAttribute("href", "/help/getting-started");
   await checkpoint(visitor, "portal-docs-article");
   await onThisPage.getByRole("link", { name: "Roles" }).click();
-  await visitor.waitForURL(/\/docs\/inviting-your-team#roles$/);
+  await visitor.waitForURL(/\/help\/inviting-your-team#roles$/);
   await expect(article.getByRole("heading", { name: "Roles", level: 2 })).toBeInViewport();
   // The section being read is marked.
   await expect(onThisPage.getByRole("link", { name: "Roles" })).toHaveAttribute("aria-current", "location");
@@ -337,7 +337,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(visitor.getByRole("banner").getByRole("button", { name: "Menu" })).toBeHidden();
 
   // AI tools get it as Markdown: at its .md URL, copied, or opened in ChatGPT or Claude with that URL.
-  const markdownUrl = `${portalUrl(slug)}/docs/inviting-your-team.md`;
+  const markdownUrl = `${portalUrl(slug)}/help/inviting-your-team.md`;
   const markdown = await visitor.request.get(markdownUrl);
   expect(markdown.headers()["content-type"]).toBe("text/markdown; charset=utf-8");
   expect(await markdown.text()).toBe(
@@ -382,7 +382,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await box.press("ArrowDown");
   await expect(asTyped.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
   await box.press("Enter");
-  await visitor.waitForURL(/\/docs\/inviting-your-team$/);
+  await visitor.waitForURL(/\/help\/inviting-your-team$/);
   // A search that fails (offline, the server down) says so, rather than finding nothing or loading forever.
   await visitor.route("**/api/trpc/**", (route) => (route.request().url().includes("readerDocs.search") ? route.abort() : route.fallback()));
   await typeSearch(visitor, "invites");
@@ -397,8 +397,8 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(visitor.getByRole("dialog", { name: "Search or ask AI" }).getByRole("combobox", { name: "Search or ask AI" })).toBeFocused();
   await visitor.keyboard.press("Escape");
   await expect(visitor.getByRole("dialog")).toBeHidden();
-  // A link to all the results (/docs?q=): the box starts from it.
-  await visitor.goto("/docs?q=send+invites");
+  // A link to all the results (/help?q=): the box starts from it.
+  await visitor.goto("/help?q=send+invites");
   await expect(searchButton).toHaveText(/send invites/);
   await expect(searchButton).toHaveAccessibleName("Search or ask AI: send invites");
   const results = visitor.getByRole("list", { name: "Search results" });
@@ -410,20 +410,20 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // The Enter that ends composing a word with an input method (Japanese, Chinese…) is the reader's: nothing opens.
   await visitor.getByRole("dialog").getByRole("combobox", { name: "Search or ask AI" }).dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
   await expect(visitor.getByRole("dialog").getByRole("combobox", { name: "Search or ask AI" })).toBeVisible();
-  await expect(visitor).toHaveURL(/\/docs\?q=send\+invites$/);
+  await expect(visitor).toHaveURL(/\/help\?q=send\+invites$/);
   // Closed, it counts as a search (one that found nothing); so does the results page for it.
   await visitor.keyboard.press("Escape");
-  await visitor.goto("/docs?q=refunds");
+  await visitor.goto("/help?q=refunds");
   await expect(visitor.getByText("No articles match “refunds”")).toBeVisible();
   await checkpoint(visitor, "portal-docs-search-empty");
   await visitor.getByRole("link", { name: "All articles" }).click();
-  await visitor.waitForURL(/\/docs$/);
+  await visitor.waitForURL(/\/help$/);
   // Back to the results (restored as they were) counts nothing more: the counts below stay the same.
   await visitor.goBack();
-  await visitor.waitForURL(/\/docs\?q=refunds$/);
+  await visitor.waitForURL(/\/help\?q=refunds$/);
   await expect(visitor.getByText("No articles match “refunds”")).toBeVisible();
   await visitor.goForward();
-  await visitor.waitForURL(/\/docs$/);
+  await visitor.waitForURL(/\/help$/);
   await visitor.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Getting started/ }).click();
 
   // The visitor (signed out) says the article didn't help, and what was missing.
@@ -639,19 +639,19 @@ test("the team reviews article history, changes visibility and restores a delete
   // Its page is gone: the Docs home instead.
   await team.waitForURL(`**/app/${slug}/docs`);
   await expect(team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Inviting your team" })).toBeVisible();
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   // In the home's articles in no collection (one article read is too few for Popular articles); no card for the collection.
   await expect(visitor.getByRole("main").getByRole("link", { name: "Inviting your team" })).toHaveCount(1);
   await expect(visitor.getByRole("main").getByRole("link", { name: /^Getting started/ })).toHaveCount(0);
   // In no collection now, the level above it is all of them.
-  await visitor.goto("/docs/inviting-your-team");
-  await expect(article.getByRole("link", { name: "All collections" })).toHaveAttribute("href", "/docs");
+  await visitor.goto("/help/inviting-your-team");
+  await expect(article.getByRole("link", { name: "All collections" })).toHaveAttribute("href", "/help");
   // So is it for an article whose collection has no page for readers: an unlisted article is all that's in it.
   await api("/collections", { name: "Hidden away" });
   const unlisted = await api("/articles", { title: "Only by link", body: "Here.", collection: "hidden-away", listing: "unlisted" });
   await api(`/articles/${unlisted.slug}/publish`, {});
-  await visitor.goto(`/docs/${unlisted.slug}`);
-  await expect(visitor.getByRole("article", { name: "Only by link" }).getByRole("link", { name: "All collections" })).toHaveAttribute("href", "/docs");
+  await visitor.goto(`/help/${unlisted.slug}`);
+  await expect(visitor.getByRole("article", { name: "Only by link" }).getByRole("link", { name: "All collections" })).toHaveAttribute("href", "/help");
   await team.goto(`/app/${slug}/docs`);
 
   // The team edits it twice. It's published, so the edits wait as unpublished changes until the team publishes them.
@@ -687,7 +687,7 @@ test("the team reviews article history, changes visibility and restores a delete
   // Beside that pill, when it was published is in words.
   await expect(team.locator(".docs-editor-state")).toContainText(/Published \d{1,2} [A-Z][a-z]{2,3} \d{4}/);
   await checkpoint(team, "team-docs-article-unpublished-changes");
-  await visitor.goto("/docs/inviting-your-team");
+  await visitor.goto("/help/inviting-your-team");
   await expect(visitor.getByText(original, { exact: true })).toBeVisible();
   await expect(visitor.getByText(/Members can ask them/)).toHaveCount(0);
 
@@ -720,7 +720,7 @@ test("the team reviews article history, changes visibility and restores a delete
   await review.getByRole("button", { name: "Publish changes" }).click();
   await expect(team.getByText("Changes published")).toBeVisible();
   await expect(unpublished).toHaveCount(0);
-  await visitor.goto("/docs/inviting-your-team");
+  await visitor.goto("/help/inviting-your-team");
   await expect(visitor.getByText(edited, { exact: true })).toBeVisible();
   // Changed since it was published, so readers see when.
   await expect(visitor.getByText(/^Updated \d+ \w+ \d{4}$/)).toBeVisible();
@@ -770,7 +770,7 @@ test("the team reviews article history, changes visibility and restores a delete
   await historyPanel.getByRole("button", { name: "Collapse article tools" }).click();
   await team.waitForURL(`**/app/${slug}/docs/inviting-your-team`);
 
-  // Listing: unlisted, it's gone from /docs but its link still works; hidden, its page is a 404.
+  // Listing: unlisted, it's gone from /help but its link still works; hidden, its page is a 404.
   await teamTree.getByRole("link", { name: "Inviting your team" }).click();
   await team.waitForURL(`**/app/${slug}/docs/inviting-your-team`);
   // The page header's line under the title.
@@ -793,24 +793,24 @@ test("the team reviews article history, changes visibility and restores a delete
   await expect(unpublished).toHaveCount(0);
   await expect(header).toContainText("Unlisted");
   await checkpoint(team, "team-docs-article-unlisted");
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   await expect(visitor.getByText("Nothing here yet")).toBeVisible();
-  await visitor.goto("/docs/inviting-your-team");
+  await visitor.goto("/help/inviting-your-team");
   await expect(visitor.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
 
   await setListing("Hidden", "Stays published, but isn't shown anywhere, not even at its link.");
   await expect(header).toContainText("Hidden");
   await checkpoint(team, "team-docs-article-hidden");
-  expect((await visitor.goto("/docs/inviting-your-team"))!.status()).toBe(404);
-  expect((await visitor.request.get(`${portalUrl(slug)}/docs/inviting-your-team.md`)).status()).toBe(404);
+  expect((await visitor.goto("/help/inviting-your-team"))!.status()).toBe(404);
+  expect((await visitor.request.get(`${portalUrl(slug)}/help/inviting-your-team.md`)).status()).toBe(404);
 
   await setListing("Everywhere", "In your docs, search, the widget and AI answers.");
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   // Listed again: in the articles in no collection.
   await expect(visitor.getByRole("main").getByRole("link", { name: "Inviting your team" })).toHaveCount(1);
 
   // "Show the updated date", unticked in Settings and saved there: readers no longer see when it changed.
-  await visitor.goto("/docs/inviting-your-team");
+  await visitor.goto("/help/inviting-your-team");
   await expect(visitor.getByText(/^Updated \d+ \w+ \d{4}$/)).toBeVisible();
   await team.getByRole("button", { name: "Settings" }).click();
   await articleSettings.getByRole("checkbox", { name: /^Show the updated date/ }).uncheck();
@@ -840,7 +840,7 @@ test("the team reviews article history, changes visibility and restores a delete
   await checkpoint(team, "team-docs-recently-deleted");
   // Docs has no filter of its own: ⌘K finds articles by name, anywhere in the app.
   await expect(team.getByRole("searchbox", { name: "Filter docs" })).toHaveCount(0);
-  await visitor.goto("/docs/inviting-your-team");
+  await visitor.goto("/help/inviting-your-team");
   await expect(visitor.getByRole("heading", { name: "Inviting your team" })).toHaveCount(0);
 
   // From the keyboard: at the bottom of the page, the button can be under a toast, which waits while the pointer is over it.
@@ -953,22 +953,22 @@ test("the team arranges the docs: collections three levels deep, moves with the 
 
   // The portal follows: Billing first with Invoices in it, then Getting started in its new order.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   const main = visitor.getByRole("main");
   await expect(main.getByRole("list", { name: "Collections" }).getByRole("heading", { level: 2 })).toHaveText(["Billing", "Getting started"]);
   await main.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Billing/ }).click();
-  await expect(visitor).toHaveURL(/\/docs\/billing$/);
+  await expect(visitor).toHaveURL(/\/help\/billing$/);
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Invoices"]);
   // Its articles as a card of rows, then a card for Invoices: its article, then Taxes (in it) as a folder that opens its own page.
   await expect(main.getByRole("list", { name: "Articles" }).getByRole("listitem")).toHaveText(["Card payments"]);
   const invoices = main.getByRole("region", { name: "Invoices" });
   await expect(invoices.getByRole("heading")).toHaveCount(1);
   await expect(invoices.getByRole("listitem")).toHaveText(["Downloading invoices", "Taxes"]);
-  await expect(invoices.getByRole("link", { name: "Taxes" })).toHaveAttribute("href", /\/docs\/taxes$/);
+  await expect(invoices.getByRole("link", { name: "Taxes" })).toHaveAttribute("href", /\/help\/taxes$/);
   await checkpoint(visitor, "portal-docs-nested");
   // A collection's page: the ones in it a level up; in the tree, its branch open and the rest closed.
   await invoices.getByRole("link", { name: "Invoices", exact: true }).click();
-  await expect(visitor).toHaveURL(/\/docs\/invoices$/);
+  await expect(visitor).toHaveURL(/\/help\/invoices$/);
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Taxes"]);
   const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
   await expect(tree.getByRole("link", { name: "Invoices", exact: true })).toHaveAttribute("aria-current", "page");
@@ -976,20 +976,20 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   await expect(tree.getByRole("link")).toHaveText(["Billing", "Card payments", "Invoices", "Downloading invoices", "Taxes", "Getting started", "Your first board", "Inviting your team"]);
   await checkpoint(visitor, "portal-docs-collection-nested");
   await tree.getByRole("link", { name: "Taxes" }).click();
-  await expect(visitor).toHaveURL(/\/docs\/taxes$/);
+  await expect(visitor).toHaveURL(/\/help\/taxes$/);
   await expect(tree.getByRole("link", { name: "VAT rates" })).toBeVisible();
   // Above its title, the level above: the one it's in (here on a phone, where the tree isn't beside it).
   await visitor.setViewportSize({ width: 390, height: 844 });
-  await expect(main.getByRole("link", { name: "Invoices" })).toHaveAttribute("href", "/docs/invoices");
+  await expect(main.getByRole("link", { name: "Invoices" })).toHaveAttribute("href", "/help/invoices");
   // With every collection open the tree runs past a short window: the current page is scrolled into view in it.
   await visitor.setViewportSize({ width: 1280, height: 240 });
-  await visitor.goto("/docs/inviting-your-team");
+  await visitor.goto("/help/inviting-your-team");
   const lastRow = tree.getByRole("link", { name: "Inviting your team" });
   await expect(lastRow).toHaveAttribute("aria-current", "page");
   await expect(lastRow).toBeInViewport({ ratio: 1 });
   // And after moving between pages without a reload (here Back, from the tree's first page): in view again.
   await tree.getByRole("link", { name: "Billing", exact: true }).click();
-  await expect(visitor).toHaveURL(/\/docs\/billing$/);
+  await expect(visitor).toHaveURL(/\/help\/billing$/);
   await expect(lastRow).not.toBeInViewport();
   await visitor.goBack();
   await expect(lastRow).toHaveAttribute("aria-current", "page");
@@ -1014,12 +1014,12 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   await visitor.getByRole("link", { name: "All articles" }).click();
   await expect(visitor.getByRole("list", { name: "Collections" })).toBeVisible();
   // An old URL of an article (and of its Markdown) sends readers to its current one.
-  await visitor.goto("/docs/payments");
-  await expect(visitor).toHaveURL(/\/docs\/card-payments$/);
+  await visitor.goto("/help/payments");
+  await expect(visitor).toHaveURL(/\/help\/card-payments$/);
   await expect(visitor.getByRole("heading", { name: "Card payments", level: 1 })).toBeVisible();
-  const markdown = await visitor.request.get(`${portalUrl(slug)}/docs/payments.md`);
-  expect([markdown.status(), new URL(markdown.url()).pathname]).toEqual([200, "/docs/card-payments.md"]);
-  await visitor.goto("/docs");
+  const markdown = await visitor.request.get(`${portalUrl(slug)}/help/payments.md`);
+  expect([markdown.status(), new URL(markdown.url()).pathname]).toEqual([200, "/help/card-payments.md"]);
+  await visitor.goto("/help");
 
   // Dragged by its row: Getting started back above Billing.
   await row("Getting started").dragTo(row("Billing"), { targetPosition: { x: 40, y: 2 } });
@@ -1125,14 +1125,14 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   await checkpoint(team, "team-docs-tab-page");
   await team.getByRole("navigation", { name: "Tab", exact: true }).getByRole("link", { name: "Settings", exact: true }).click();
   const settings = team.getByRole("region", { name: "Settings", exact: true });
-  await expect(settings.getByLabel("Address")).toHaveValue("/docs");
+  await expect(settings.getByLabel("Address")).toHaveValue("/help");
   await settings.getByText("A page you choose").click();
   await settings.getByRole("combobox", { name: "Page" }).click();
   await team.getByRole("option", { name: "Inviting your team" }).click();
   await settings.getByRole("button", { name: "Save" }).click();
   await expect(team.getByText("Tab saved")).toBeVisible();
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   await expect(visitor.getByRole("main").getByRole("heading", { level: 1 })).toHaveText("Inviting your team");
 
   // A collection's page, then its settings' Access: for signed-in readers only.
@@ -1154,14 +1154,14 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   await team.getByRole("option", { name: "Show with a lock" }).click();
   // What it inherits is said only while it inherits.
   await expect(access.getByText("Hidden (the default)")).toBeHidden();
-  await expect(access.getByRole("link", { name: "View as a reader" })).toHaveAttribute("href", `${portalUrl(slug)}/docs/billing?preview=signed-out`);
+  await expect(access.getByRole("link", { name: "View as a reader" })).toHaveAttribute("href", `${portalUrl(slug)}/help/billing?preview=signed-out`);
   await team.getByRole("button", { name: "Save" }).click();
   await expect(team.getByText("Collection saved")).toBeVisible();
   await team.locator(".docs-tab-switcher").click();
   await team.getByRole("link", { name: "Guides", exact: true }).click();
   await expect(team.getByRole("region", { name: "Content", exact: true }).getByRole("region").first().getByText("Signed-in", { exact: true })).toBeVisible();
   await api("/articles/downloading-invoices/publish", {});
-  await visitor.goto("/docs/downloading-invoices");
+  await visitor.goto("/help/downloading-invoices");
   await expect(visitor.getByText("Sign in to read this.")).toBeVisible();
   await expect(visitor.getByText("Every invoice is a PDF")).toHaveCount(0);
 
@@ -1283,16 +1283,16 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await team.setViewportSize({ width: 1280, height: 720 });
   await team.goto(`/app/${slug}/docs/tabs/api-reference`);
 
-  // Readers get a tab for each one with something to read: the first at /docs, the others at their own path.
+  // Readers get a tab for each one with something to read: the first at /help, the others at their own path.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   const main = visitor.getByRole("main");
   // They're the row under the header's Documentation.
   await expect(visitor.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Documentation" })).toHaveAttribute("aria-current", "page");
   const docsTabs = visitor.getByRole("navigation", { name: "Docs tabs" });
   await expect(docsTabs.getByRole("link")).toHaveText(["API reference", "Guides"]);
   await expect(docsTabs.getByRole("link", { name: "API reference" })).toHaveAttribute("aria-current", "page");
-  await expect(docsTabs.getByRole("link", { name: "API reference" })).toHaveAttribute("href", "/docs");
+  await expect(docsTabs.getByRole("link", { name: "API reference" })).toHaveAttribute("href", "/help");
   // An underlined row the whole width under the site bar, which gives it its line; the open tab underlined in the foreground.
   // (It covers the header's own line, which stays for when the row is hidden.)
   const header = (await visitor.locator("header.portal-header").boundingBox())!;
@@ -1305,7 +1305,7 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Endpoints", "Webhooks"]);
   await checkpoint(visitor, "portal-docs-tabs");
   await docsTabs.getByRole("link", { name: "Guides" }).click();
-  await expect(visitor).toHaveURL(/\/docs\/guides$/);
+  await expect(visitor).toHaveURL(/\/help\/guides$/);
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Getting started", "Billing"]);
   // A tab has its name, without the docs home's subtitle.
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Guides");
@@ -1313,7 +1313,7 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await checkpoint(visitor, "portal-docs-tab");
   // A collection has a page, in its tab, marked in the tree; so does an article.
   await main.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Billing/ }).click();
-  await expect(visitor).toHaveURL(/\/docs\/billing$/);
+  await expect(visitor).toHaveURL(/\/help\/billing$/);
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Billing");
   await expect(docsTabs.getByRole("link", { name: "Guides" })).toHaveAttribute("aria-current", "page");
   // Beside a collection's page, its tab's tree: the other tab's collections aren't in it.
@@ -1331,19 +1331,19 @@ test("the team splits the docs into tabs: the first takes the collections, other
   // Above its title, the level above: its collection (here on a phone, where the tree isn't beside it).
   await visitor.setViewportSize({ width: 390, height: 844 });
   await main.getByRole("link", { name: "Billing", exact: true }).click();
-  await expect(visitor).toHaveURL(/\/docs\/billing$/);
+  await expect(visitor).toHaveURL(/\/help\/billing$/);
   // And a top-level collection's is its tab.
-  await expect(main.getByRole("link", { name: "Guides", exact: true })).toHaveAttribute("href", "/docs/guides");
+  await expect(main.getByRole("link", { name: "Guides", exact: true })).toHaveAttribute("href", "/help/guides");
   await visitor.setViewportSize({ width: 1280, height: 720 });
   // Off Docs, its row goes.
   await visitor.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Feedback" }).click();
   await expect(visitor).toHaveURL(/\/feedback\/feature-requests$/);
   await expect(docsTabs).toHaveCount(0);
-  // The first tab has one address: /docs.
-  await visitor.goto("/docs/api-reference");
-  await expect(visitor).toHaveURL(/\/docs$/);
+  // The first tab has one address: /help.
+  await visitor.goto("/help/api-reference");
+  await expect(visitor).toHaveURL(/\/help$/);
   // A search, from the header on any Docs page, covers every tab.
-  await visitor.goto("/docs/guides");
+  await visitor.goto("/help/guides");
   await expect((await foundAsTyped(visitor, "payloads")).getByRole("option").nth(1)).toContainText("Signing payloads");
   await visitor.keyboard.press("Escape");
 
@@ -1413,14 +1413,14 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   const main = visitor.getByRole("main");
   for (const article of ["invoices", "listing-posts", "invoices", "card-payments", "your-first-board", "invoices", "card-payments", "partner-pricing"]) {
     const counted = visitor.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
-    await visitor.goto(`/docs/${article}`);
+    await visitor.goto(`/help/${article}`);
     await counted;
   }
 
   // By default a tab shows its overview: its Popular articles, a card per collection with how many articles
   // it has, then (on the first) the articles in none. The collections once: no tree beside them; the docs home's heading
   // has the big box for searching and asking (the header's too).
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("How can we help?");
   await expect(main.getByRole("region", { name: "Popular articles" }).getByRole("link")).toHaveText(["Invoices", "Card payments", "Your first board"]);
   const cards = main.getByRole("list", { name: "Collections" }).getByRole("link");
@@ -1479,7 +1479,7 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   await expect(listing.getByRole("option").nth(1)).toContainText("Listing posts");
   await visitor.keyboard.press("Escape");
   // Its results page says what it's for, and marks the first tab, whose tree is beside it.
-  await visitor.goto("/docs?q=listing");
+  await visitor.goto("/help?q=listing");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Results for “listing”");
   await expect(visitor).toHaveTitle(/^Results for “listing” · Documentation/);
   await expect(main.getByRole("list", { name: "Search results" }).getByRole("link")).toHaveText(["Listing posts"]);
@@ -1504,13 +1504,13 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   await team.locator(".docs-tab-switcher").click();
   await team.getByRole("link", { name: "Guides", exact: true }).click();
   await team.getByRole("navigation", { name: "Tab", exact: true }).getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(settings.getByLabel("Address")).toHaveValue("/docs");
+  await expect(settings.getByLabel("Address")).toHaveValue("/help");
   await expect(settings).toContainText("Your docs' home");
   await team.locator(".docs-tab-switcher").click();
   await team.getByRole("link", { name: "API", exact: true }).click();
   await team.waitForURL(`**/app/${slug}/docs/tabs/api`);
   await team.getByRole("navigation", { name: "Tab", exact: true }).getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(settings.getByLabel("Address")).toHaveValue("/docs/api");
+  await expect(settings.getByLabel("Address")).toHaveValue("/help/api");
   await expect(settings.getByRole("radio", { name: /^Overview/ })).toBeChecked();
   await settings.getByText("A page you choose").click();
   await settings.getByRole("combobox", { name: "Page" }).click();
@@ -1521,14 +1521,14 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
 
   // Readers get that article at the tab's path, which is its canonical address there; the article's own path keeps its own.
   const portal = portalUrl(slug);
-  await visitor.goto("/docs/api");
-  await expect(visitor).toHaveURL(/\/docs\/api$/);
+  await visitor.goto("/help/api");
+  await expect(visitor).toHaveURL(/\/help\/api$/);
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Listing posts");
   await expect(visitor.getByRole("navigation", { name: "Docs tabs" }).getByRole("link", { name: "API" })).toHaveAttribute("aria-current", "page");
-  await expect(visitor.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portal}/docs/api`);
+  await expect(visitor.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portal}/help/api`);
   await checkpoint(visitor, "portal-docs-tab-landing-page");
-  await visitor.goto("/docs/listing-posts");
-  await expect(visitor.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portal}/docs/listing-posts`);
+  await visitor.goto("/help/listing-posts");
+  await expect(visitor.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portal}/help/listing-posts`);
 
   // Back to the overview: the tab's cards.
   await team.reload();
@@ -1540,7 +1540,7 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   await settings.getByRole("button", { name: "Save" }).click();
   await saved;
   await expect(team.getByText("Tab saved")).toBeVisible();
-  await visitor.goto("/docs/api");
+  await visitor.goto("/help/api");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("API");
   await expect(cards).toHaveText([/^Endpoints/]);
   // One article read in it isn't much of a list: no Popular articles under three.
@@ -1548,10 +1548,10 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   // Three read: the tab's own, none of Guides'.
   for (const article of ["creating-posts", "creating-posts", "creating-posts", "creating-posts", "creating-posts", "voting-on-posts", "voting-on-posts", "voting-on-posts", "voting-on-posts"]) {
     const counted = visitor.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
-    await visitor.goto(`/docs/${article}`);
+    await visitor.goto(`/help/${article}`);
     await counted;
   }
-  await visitor.goto("/docs/api");
+  await visitor.goto("/help/api");
   await expect(main.getByRole("region", { name: "Popular articles" }).getByRole("link")).toHaveText(["Creating posts", "Voting on posts", "Listing posts"]);
 });
 
@@ -1610,10 +1610,10 @@ test("an article's settings: its own address (the old one redirects), keywords r
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await team.waitForURL(`**/app/${slug}/docs/invites`);
   // (Under "More actions" in an editor.)
-  await expect(team.locator(".docs-editor-state").getByRole("link", { name: "Open on help center", exact: true })).toHaveAttribute("href", `${portalUrl(slug)}/docs/invites`);
+  await expect(team.locator(".docs-editor-state").getByRole("link", { name: "Open on help center", exact: true })).toHaveAttribute("href", `${portalUrl(slug)}/help/invites`);
 
   await bar("More actions").click();
-  await expect(team.getByRole("menuitem", { name: "View on help center", exact: true })).toHaveAttribute("href", `${portalUrl(slug)}/docs/invites`);
+  await expect(team.getByRole("menuitem", { name: "View on help center", exact: true })).toHaveAttribute("href", `${portalUrl(slug)}/help/invites`);
   await team.keyboard.press("Escape");
 
   // On a phone, the toolbar opens the same settings in a scrolling sheet.
@@ -1629,14 +1629,19 @@ test("an article's settings: its own address (the old one redirects), keywords r
 
   // Readers find it at its new address, with its description; the old one redirects there.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs/inviting-your-team");
-  await expect(visitor).toHaveURL(/\/docs\/invites$/);
+  await visitor.goto("/help/inviting-your-team");
+  await expect(visitor).toHaveURL(/\/help\/invites$/);
   await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Inviting your team");
   await expect(visitor.locator('meta[name="description"]')).toHaveAttribute("content", "Add teammates to your project, and what they can do.");
   // And under its title.
   await expect(visitor.getByRole("article")).toHaveAccessibleDescription("Add teammates to your project, and what they can do.");
+  // The help center's address before /help: a /docs one goes on to its /help one for good, its query kept, then on as before.
+  const before = await visitor.request.get(`${portalUrl(slug)}/docs/invites?ref=mail`, { maxRedirects: 0 });
+  expect([before.status(), before.headers().location]).toEqual([308, `${portalUrl(slug)}/help/invites?ref=mail`]);
+  await visitor.goto("/docs/inviting-your-team");
+  await expect(visitor).toHaveURL(/\/help\/invites$/);
   // A word only its keywords have finds it.
-  await visitor.goto("/docs?q=colleague");
+  await visitor.goto("/help?q=colleague");
   await expect(visitor.getByRole("main").getByRole("list", { name: "Search results" }).getByRole("link")).toHaveText(["Inviting your team"]);
   await checkpoint(visitor, "portal-docs-search-by-keyword");
 });
@@ -1671,12 +1676,12 @@ test("article settings keep collection changes unpublished, preserve a typed tit
   const unpublished = team.getByRole("region", { name: "Unpublished changes" });
   await expect(unpublished).toBeVisible();
   await expect(title).toHaveValue("Inviting your whole team");
-  await visitor.goto("/docs/invites");
+  await visitor.goto("/help/invites");
   await expect(visitor.getByRole("article", { name: "Inviting your team" }).getByRole("link", { name: "All collections" })).toBeVisible();
   await unpublished.getByRole("button", { name: "Publish changes" }).click();
   await expect(team.getByText("Changes published")).toBeVisible();
   await visitor.reload();
-  await expect(visitor.getByRole("article", { name: "Inviting your team" }).getByRole("link", { name: "Team basics" })).toHaveAttribute("href", "/docs/team-basics");
+  await expect(visitor.getByRole("article", { name: "Inviting your team" }).getByRole("link", { name: "Team basics" })).toHaveAttribute("href", "/help/team-basics");
 
   // A new address and a new collection in one save: both are kept as the editor opens at the new address.
   await team.getByRole("button", { name: "Settings" }).click();
@@ -1783,7 +1788,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   // The visitor searches, then asks the AI: in the box, asking comes first, and it asks in the widget's assistant (the
   // portal's own widget, at Messages), which the portal has for it.
   const visitor = await signUp(browser, portalUrl(slug), "Vera Visitor");
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   // The docs home's big box has Ask AI at its end too, straight to the assistant.
   await expect(visitor.getByRole("main").getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
   // The home's one filled primary.
@@ -1923,11 +1928,11 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await checkpoint(team, "team-settings-billing");
 
   // The conversation is the reader's: signed out, the assistant starts afresh (a follow-up only continues their own).
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   await visitor.getByRole("button", { name: "Account" }).click();
   await visitor.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(visitor.getByRole("banner").getByRole("link", { name: "Sign in" })).toBeVisible();
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   await openAssistant(visitor);
   await expect(conversation).toContainText("Ask anything about Acme.");
   await expect(conversation).not.toContainText(question);
@@ -1955,7 +1960,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   const launcher = visitor.locator('body > button[aria-controls="tuti-widget"]');
   await visitor.goto("/feedback/feature-requests");
   await expect(launcher).toBeVisible();
-  await visitor.goto(`/docs/${article.slug}`);
+  await visitor.goto(`/help/${article.slug}`);
   const bar = visitor.getByRole("textbox", { name: "Ask a question" });
   await expect(bar).toBeVisible();
   // The loader's launcher is on the page (it added it), not shown.
@@ -2012,25 +2017,25 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
       throw new DOMException("Blocked", "SecurityError");
     };
   });
-  await unstored.goto("/docs");
+  await unstored.goto("/help");
   await openAssistant(unstored);
   const unstoredAssistant = unstored.frameLocator('iframe[title="Feedback"]').getByRole("dialog", { name: "Assistant" });
   await unstoredAssistant.getByRole("textbox", { name: "Ask a question" }).fill("Is there an API?");
   await unstoredAssistant.getByRole("button", { name: "Send" }).click();
   await expect(unstoredAssistant.getByText("I don't know")).toBeVisible();
   // A search's "Ask a follow-up" there too: its answer goes to the assistant with it, not through storage.
-  await unstored.goto(`/docs?${new URLSearchParams({ q: "Is there a light mode?" })}`);
+  await unstored.goto(`/help?${new URLSearchParams({ q: "Is there a light mode?" })}`);
   const unstoredAnswer = unstored.getByRole("region", { name: "AI answer" });
   await unstoredAnswer.getByRole("button", { name: "Ask AI" }).click();
   await expect(unstoredAnswer.getByText("I don't know")).toBeVisible();
   await unstoredAnswer.getByRole("button", { name: "Ask a follow-up" }).click();
   await expect(unstoredAssistant.getByRole("log", { name: "Conversation" })).toContainText("Is there a light mode?");
 
-  // Asked on the search page (a link to /docs?q=), the answer can go on in the assistant: the same answer, not asked again.
+  // Asked on the search page (a link to /help?q=), the answer can go on in the assistant: the same answer, not asked again.
   const ai = visitor.getByRole("region", { name: "AI answer" });
   // Another question it can't answer.
   const another = "Is there a dark mode?";
-  await visitor.goto(`/docs?${new URLSearchParams({ q: another })}`);
+  await visitor.goto(`/help?${new URLSearchParams({ q: another })}`);
   // The answer is a card (the soft shadow, no edge); Ask AI the search page's one filled primary.
   await expect(ai).not.toHaveCSS("box-shadow", "none");
   await expect(ai).toHaveCSS("border-top-width", "0px");
@@ -2048,7 +2053,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
 
   // An off-limits topic: the fixed reply, without asking the model.
   const offLimits = "Can I get a Refund for last month?";
-  await visitor.goto(`/docs?${new URLSearchParams({ q: offLimits })}`);
+  await visitor.goto(`/help?${new URLSearchParams({ q: offLimits })}`);
   await ai.getByRole("button", { name: "Ask AI" }).click();
   await expect(ai.getByText("I can't help with that here.")).toBeVisible();
   await expect(ai.getByRole("link", { name: "Post this as feedback" })).toBeVisible();
@@ -2134,7 +2139,7 @@ test("with Messages on, a visitor the AI couldn't help asks a person on the port
   // A visitor asks something the docs don't cover.
   const visitor = await signUp(browser, portalUrl(slug), "Vera Visitor");
   const question = `Can I pay with crypto for ${slug}?`;
-  await visitor.goto(`/docs?${new URLSearchParams({ q: question })}`);
+  await visitor.goto(`/help?${new URLSearchParams({ q: question })}`);
   const ai = visitor.getByRole("region", { name: "AI answer" });
   await ai.getByRole("button", { name: "Ask AI" }).click();
   await expect(ai.getByText("I don't know")).toBeVisible();
@@ -2206,7 +2211,7 @@ test("a docs-first team makes the docs the portal's home page", async ({ browser
   await expect(home).not.toHaveAttribute("data-readonly");
   await checkpoint(team, "settings-home-page");
   await visitor.goto("/");
-  await expect(visitor).toHaveURL(`${portalUrl(slug)}/docs`);
+  await expect(visitor).toHaveURL(`${portalUrl(slug)}/help`);
 });
 
 test("the team's docs lists (Content, a collection's page, a tab's page): in reading order, a status only where work waits, and each article's views and helpful answers", async ({
@@ -2238,7 +2243,7 @@ test("the team's docs lists (Content, a collection's page, a tab's page): in rea
   const visitor = await newPerson(browser, portalUrl(slug));
   // Its view is counted as the page opens (the answer's action runs after it anyway): waited for, so the count is there.
   const viewed = visitor.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
-  await visitor.goto("/docs/inviting-your-team");
+  await visitor.goto("/help/inviting-your-team");
   await viewed;
   await visitor.getByRole("region", { name: "Was this page helpful?" }).getByRole("button", { name: "Yes" }).click();
   await expect(visitor.getByText("Thanks for letting us know.")).toBeVisible();
@@ -2564,7 +2569,7 @@ test("an article ends with the previous and next in reading order, after “Was 
   }
 
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs/installing");
+  await visitor.goto("/help/installing");
   const main = visitor.getByRole("main");
   // First, after a rule, "Was this page helpful?"; no way to reach the team yet (it answers no messages).
   const feedback = main.getByRole("region", { name: "Was this page helpful?" });
@@ -2600,7 +2605,7 @@ test("an article ends with the previous and next in reading order, after “Was 
   });
   await contactUs.click();
   await expect(visitor.locator("body")).toHaveAttribute("data-opened", '{"tab":"messages"}');
-  await expect(visitor).toHaveURL(/\/docs\/installing$/);
+  await expect(visitor).toHaveURL(/\/help\/installing$/);
   // Yes is the one picked, in the accent; answered from the keyboard, focus stays on it.
   await feedback.getByRole("button", { name: "Yes" }).focus();
   await visitor.keyboard.press("Enter");
@@ -2637,9 +2642,9 @@ test("an article ends with the previous and next in reading order, after “Was 
   await steps.getByRole("link", { name: /Next/ }).click();
   await visitor.waitForURL("**/docs/plans");
   await expect(steps.getByRole("link")).toHaveText([/Installing\s*Previous/, /Paying invoices\s*Next/]);
-  await visitor.goto("/docs/welcome");
+  await visitor.goto("/help/welcome");
   await expect(steps.getByRole("link")).toHaveText([/Installing\s*Next/]);
-  await visitor.goto("/docs/paying-invoices");
+  await visitor.goto("/help/paying-invoices");
   await expect(steps.getByRole("link")).toHaveText([/Plans\s*Previous/]);
 });
 
@@ -2674,7 +2679,7 @@ test("on the portal an article's asides are fills: inline code, callouts, detail
   await api(`/articles/${article.slug}/publish`, {});
 
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto(`/docs/${article.slug}`);
+  await visitor.goto(`/help/${article.slug}`);
   const main = visitor.getByRole("main");
   const [grey, card] = [await token(visitor, "--secondary"), await token(visitor, "--card")];
   const background = (locator: Locator) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -2742,7 +2747,7 @@ test("on the portal a code block's Copy sits in a strip above the code, never ov
   await api(`/articles/${article.slug}/publish`, {});
 
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto(`/docs/${article.slug}`);
+  await visitor.goto(`/help/${article.slug}`);
   const main = visitor.getByRole("main");
   const copies = main.getByRole("button", { name: "Copy code" });
   await expect(copies).toHaveCount(3);
@@ -2805,7 +2810,7 @@ test("a link in an article to another of the portal's articles stays on the port
   // The team links to them by their Tuti addresses (as they'd copy them), one to a heading; and to another site. And far
   // down a long article, once more.
   const text = (words: string, href?: string) => ({ type: "text", text: words, ...(href && { marks: [{ type: "link", attrs: { href } }] }) });
-  const at = (page: string) => `${portalUrl(slug)}/docs/${page}`;
+  const at = (page: string) => `${portalUrl(slug)}/help/${page}`;
   const content = {
     type: "doc",
     content: [
@@ -2831,16 +2836,16 @@ test("a link in an article to another of the portal's articles stays on the port
 
   // On the portal: the article's link stays here, in this tab; the other site's opens in a new one.
   const reader = await newPerson(browser, portalUrl(slug));
-  await reader.goto(`/docs/${guide.slug}`);
+  await reader.goto(`/help/${guide.slug}`);
   const body = reader.getByRole("article");
   const link = body.getByRole("link", { name: "your invoices" });
-  await expect(link).toHaveAttribute("href", `/docs/${invoices.slug}#download`);
+  await expect(link).toHaveAttribute("href", `/help/${invoices.slug}#download`);
   await expect(link).not.toHaveAttribute("target", /.*/);
   await expect(body.getByRole("link", { name: "our status page" })).toHaveAttribute("target", "_blank");
   // An address that changed: the link goes where the article is now.
-  await expect(body.getByRole("link", { name: "refunds", exact: true })).toHaveAttribute("href", "/docs/returns");
+  await expect(body.getByRole("link", { name: "refunds", exact: true })).toHaveAttribute("href", "/help/returns");
   // One this reader may not open is a link here too, but without a card: nothing of it is shown.
-  await expect(body.getByRole("link", { name: "what Pro adds" })).toHaveAttribute("href", `/docs/${pro.slug}`);
+  await expect(body.getByRole("link", { name: "what Pro adds" })).toHaveAttribute("href", `/help/${pro.slug}`);
   await expect(body.getByRole("link", { name: "what Pro adds" })).not.toHaveAttribute("data-preview");
   await expect(link).toHaveAttribute("data-preview", "");
   // Pointed at, it previews the article: its collection, title and description.
@@ -2852,7 +2857,7 @@ test("a link in an article to another of the portal's articles stays on the port
   await checkpoint(reader, "docs-article-link-preview");
   // Clicked, it opens there.
   await link.click();
-  await expect(reader).toHaveURL(`${portalUrl(slug)}/docs/${invoices.slug}#download`);
+  await expect(reader).toHaveURL(`${portalUrl(slug)}/help/${invoices.slug}#download`);
   await expect(reader.getByRole("heading", { level: 1, name: "Invoices" })).toBeVisible();
 
   // In the widget's Help center, it opens the article in the panel (one this reader may not open, on the portal as before),

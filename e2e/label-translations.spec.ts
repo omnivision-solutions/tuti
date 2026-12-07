@@ -246,11 +246,11 @@ test("the docs home's settings show its title and subtitle in each language once
 
   // Readers at German's address see its title and subtitle, marked as German; at the default address, the team's.
   const reader = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
-  await reader.goto("/de/docs");
+  await reader.goto("/de/help");
   await expect(reader.getByRole("heading", { level: 1 })).toHaveText(`Hilfe ${token}`);
   await expect(reader.getByRole("heading", { level: 1 })).toHaveAttribute("lang", "de");
   await expect(reader.getByText("Anleitungen und Antworten.")).toBeVisible();
-  await reader.goto("/docs");
+  await reader.goto("/help");
   await expect(reader.getByRole("heading", { level: 1 })).toHaveText(`Help ${token}`);
 
   // On a phone: the rows fit.

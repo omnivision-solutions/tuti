@@ -25,14 +25,14 @@ test("the team puts the portal under a path of its own site: its site forwards i
   await owner.getByRole("textbox", { name: "Your site" }).fill(siteUrl());
   await owner.getByRole("textbox", { name: "Path" }).fill("/portal");
   // A row each. What takes longer to say is behind the row's ⓘ.
-  const pathRow = owner.locator('[data-slot="setting-row"]', { hasText: "Where on it, like /help or /support." });
+  const pathRow = owner.locator('[data-slot="setting-row"]', { hasText: "Where on it, like /support." });
   await pathRow.getByRole("button", { name: "More about this setting" }).click();
   await expect(owner.getByText(`Until it's checked, your portal stays at ${new URL(portalUrl(slug)).host}.`)).toBeVisible();
   await owner.keyboard.press("Escape");
   // On a phone each field goes under its label; nothing runs off the side.
   const desktop = owner.viewportSize()!;
   await owner.setViewportSize({ width: 390, height: 844 });
-  const pathLabel = (await pathRow.getByText("Where on it, like /help or /support.").boundingBox())!;
+  const pathLabel = (await pathRow.getByText("Where on it, like /support.").boundingBox())!;
   expect((await owner.getByRole("textbox", { name: "Path" }).boundingBox())!.y).toBeGreaterThanOrEqual(pathLabel.y + pathLabel.height);
   expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -116,7 +116,7 @@ test("the team puts the portal under a path of its own site: its site forwards i
   await expect(visitor).toHaveURL(`${siteUrl()}/portal/roadmap`);
   await expect(visitor.getByRole("heading", { name: "Roadmap" })).toBeVisible();
   await visitor.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Documentation" }).click();
-  await expect(visitor).toHaveURL(`${siteUrl()}/portal/docs`);
+  await expect(visitor).toHaveURL(`${siteUrl()}/portal/help`);
   await expect(visitor.getByRole("banner").getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/portal/sign-in?next=%2Fdocs");
   await checkpoint(visitor, "portal-on-site");
 
@@ -136,7 +136,7 @@ test("the team puts the portal under a path of its own site: its site forwards i
   await owner.getByLabel("Custom HTML").fill('<p id="team-html">From the team</p><script>document.body.dataset.teamScript = "ran"</script>');
   await owner.getByRole("button", { name: "Save changes" }).click();
   await expect(owner.getByText("Custom code saved")).toBeVisible();
-  await visitor.goto("/portal/docs");
+  await visitor.goto("/portal/help");
   await expect(visitor.locator("#team-html")).toHaveText("From the team");
   await expect(visitor.locator("body")).toHaveAttribute("data-team-script", "ran");
   // The project's own widget (Customize → Widget): the launcher opens its panel under the path too, through the site (its
@@ -152,7 +152,7 @@ test("the team puts the portal under a path of its own site: its site forwards i
   await expect(panel.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
   await checkpoint(visitor, "portal-on-site-widget");
   const direct = await newPerson(browser, portalUrl(slug));
-  await direct.goto("/portal/docs");
+  await direct.goto("/portal/help");
   await expect(direct.getByRole("heading", { name: "How can we help?" }).first()).toBeVisible();
   await expect(direct.locator("#team-html")).toHaveCount(0);
   await expect(direct.locator("body")).not.toHaveAttribute("data-team-script", "ran");
@@ -178,7 +178,7 @@ test("the team puts the portal under a path of its own site: its site forwards i
   await fillSignUp(visitor, "Ada", email);
   await visitor.waitForURL((url) => url.pathname === "/app/auth/continue");
   await backToPortal(visitor);
-  await expect(visitor).toHaveURL(`${siteUrl()}/portal/docs`);
+  await expect(visitor).toHaveURL(`${siteUrl()}/portal/help`);
   await expect(visitor.getByRole("button", { name: "Account" })).toBeVisible();
   await visitor.goto("/portal/feedback/feature-requests");
   await visitor.getByRole("button", { name: "New post" }).click();
@@ -263,7 +263,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
     content: [
       {
         type: "paragraph",
-        content: [text("Start with "), text("inviting people", `${portalUrl(slug)}/docs/${inviting.slug}`), text(", then "), text("roles", `${siteUrl()}/help/docs/${roles.slug}`)],
+        content: [text("Start with "), text("inviting people", `${portalUrl(slug)}/help/${inviting.slug}`), text(", then "), text("roles", `${siteUrl()}/help/help/${roles.slug}`)],
       },
     ],
   };
@@ -362,7 +362,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await visitor.getByRole("link", { name: "Inviting your team" }).click();
   await expect(visitor).toHaveURL(under({ tab: "docs", collection: collection.slug, article: inviting.slug }));
   await expect(visitor.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
-  await expect(visitor.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", `/help/docs/${inviting.slug}`);
+  await expect(visitor.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", `/help/help/${inviting.slug}`);
   await checkpoint(visitor, "widget-under-path-article");
   await visitor.getByRole("link", { name: "Getting started" }).click();
   await expect(visitor).toHaveURL((url) => under({ tab: "docs", collection: collection.slug })(url) && !url.searchParams.has("article"));
@@ -436,10 +436,10 @@ test("the widget's panel under a path of the team's site keeps the path in its t
 
   // An article's links to others, at either address, stay under the path: on its page, and in the panel.
   const linkReader = await newPerson(browser, siteUrl());
-  await linkReader.goto(`/help/docs/${setup.slug}`);
+  await linkReader.goto(`/help/help/${setup.slug}`);
   const page = linkReader.getByRole("article");
   for (const [name, article] of [["inviting people", inviting.slug], ["roles", roles.slug]]) {
-    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/help/docs/${article}`);
+    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/help/help/${article}`);
     await expect(page.getByRole("link", { name, exact: true })).not.toHaveAttribute("target", /.*/);
   }
   await linkReader.goto(`/help/widget?tab=docs&article=${setup.slug}`);

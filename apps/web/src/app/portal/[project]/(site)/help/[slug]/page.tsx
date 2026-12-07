@@ -12,10 +12,10 @@ import { shellPageMetadata } from "@/lib/portal-shell-metadata";
  * collection's). A tab showing an article or collection in its place has that one's, with the tab's
  * address as canonical.
  */
-export async function generateMetadata(props: PageProps<"/portal/[project]/docs/[slug]">): Promise<Metadata> {
+export async function generateMetadata(props: PageProps<"/portal/[project]/help/[slug]">): Promise<Metadata> {
   const { project, slug } = await props.params;
   const page = await portalDocsPage(project, slug);
-  const path = `/docs/${slug}`;
+  const path = `/help/${slug}`;
   if (!page || page.view.kind === "redirect") {
     return {};
   }
@@ -40,11 +40,11 @@ export async function generateMetadata(props: PageProps<"/portal/[project]/docs/
   }
   // An article's page: in each language it's translated into, at its slug there (its canonical there); else in the default
   // language's (canonical there, by its default-language slug), with its line saying so (docs/plan.md, "A page not yet translated").
-  return shellPageMetadata({ ...docsPageListing(view, docs), path: `/docs/${view.slug}`, markdown: view.kind === "article", addresses: view.addresses });
+  return shellPageMetadata({ ...docsPageListing(view, docs), path: `/help/${view.slug}`, markdown: view.kind === "article", addresses: view.addresses });
 }
 
-/** /docs/<slug>: an article, a tab, a collection or an API reference (one name each), or where one went since. */
-export default async function DocsSlugPage(props: PageProps<"/portal/[project]/docs/[slug]">) {
+/** /help/<slug>: an article, a tab, a collection or an API reference (one name each), or where one went since. */
+export default async function DocsSlugPage(props: PageProps<"/portal/[project]/help/[slug]">) {
   const at = await portalLinks();
   const { project, slug } = await props.params;
   const page = await portalDocsPage(project, slug);
@@ -56,7 +56,7 @@ export default async function DocsSlugPage(props: PageProps<"/portal/[project]/d
     permanentRedirect(at(view.path));
   }
   if (tab) {
-    return <DocsTabPage project={project} page={page} path={`/docs/${slug}`} />;
+    return <DocsTabPage project={project} page={page} path={`/help/${slug}`} />;
   }
   switch (view.kind) {
     case "reference":

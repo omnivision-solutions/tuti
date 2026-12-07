@@ -38,11 +38,11 @@ test("An API reference's Endpoints: switches for the help center, a new version'
   // Exactly: only a draft's count goes on to "when published".
   await expect(team.getByText("3 of 3 on the help center", { exact: true })).toBeVisible();
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
-  await expect(team.getByRole("link", { name: "View on help center" })).toHaveAttribute("href", /\/docs\/api-reference$/);
+  await expect(team.getByRole("link", { name: "View on help center" })).toHaveAttribute("href", /\/help\/api-reference$/);
   // It opens the reference's page on the help center.
   const [helpCenter] = await Promise.all([team.context().waitForEvent("page"), team.getByRole("link", { name: "View on help center" }).click()]);
   await expect(helpCenter.getByRole("heading", { name: "API reference", level: 1 })).toBeVisible();
-  await expect(helpCenter).toHaveURL(/\/docs\/api-reference$/);
+  await expect(helpCenter).toHaveURL(/\/help\/api-reference$/);
   await helpCenter.close();
   const posts = team.getByRole("region", { name: "Posts", exact: true });
   await expect(posts.getByText("What people asked for.")).toBeVisible();

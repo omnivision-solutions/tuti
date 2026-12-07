@@ -200,7 +200,7 @@ test("the team writes install steps as code tabs and a config file as named code
 
   // A reader sees the first tab's code, and switches with a click or the arrow keys.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs/installing-acme");
+  await visitor.goto("/help/installing-acme");
   const article = visitor.getByRole("article", { name: "Installing Acme" });
   const tab = (name: string) => article.getByRole("radio", { name, exact: true });
   await expect(tab("npm")).toBeChecked();
@@ -241,7 +241,7 @@ test("the team writes install steps as code tabs and a config file as named code
   await visitor.setViewportSize({ width: 1280, height: 720 });
   const phoneContext = await browser.newContext({ baseURL: portalUrl(slug), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const phone = await phoneContext.newPage();
-  await phone.goto("/docs/installing-acme");
+  await phone.goto("/help/installing-acme");
   const phoneArticle = phone.getByRole("article", { name: "Installing Acme" });
   const phoneConfig = phoneArticle.getByRole("figure", { name: "acme.json" }).locator("pre");
   await expect.poll(() => shown(phoneConfig)).toEqual({ bar: "1", fade: "48px", scrollbar: "none" });

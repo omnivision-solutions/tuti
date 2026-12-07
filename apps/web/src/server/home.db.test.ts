@@ -174,7 +174,7 @@ test("Get set up's ten steps in two stages; importing, branding and asking the A
     expect([await href("import"), await href("brand"), await href("ask"), await href("changelog")]).toEqual([
       `${base}/settings/import-export`,
       `${base}/settings/branding`,
-      `http://${project.slug}.localhost:3100/docs`,
+      `http://${project.slug}.localhost:3100/help`,
       `${base}/changelog/new`,
     ]);
     // Without a key the AI answers with (an OpenAI key embeds only; none at all), nothing to ask.

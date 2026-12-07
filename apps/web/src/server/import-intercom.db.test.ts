@@ -120,8 +120,8 @@ test("the help center comes across: collections in their tree and order, article
   const json = JSON.stringify(welcome.content);
   // Links to another article and a collection, at intercom.help/<workspace>/en/…, point at their new pages.
   const portal = await portalAddress(project.slug);
-  expect(json).toContain(`"href":"${portal}/docs/paying-by-card"`);
-  expect(json).toContain(`"href":"${portal}/docs/billing"`);
+  expect(json).toContain(`"href":"${portal}/help/paying-by-card"`);
+  expect(json).toContain(`"href":"${portal}/help/billing"`);
   // The image is a copy in the project's media.
   expect(json).not.toContain(fake.url);
   expect(await prisma.media.count({ where: { projectId: project.id } })).toBe(1);

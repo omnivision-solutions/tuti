@@ -4,8 +4,8 @@ import { FAKE_OPENAI_KEY, startOpenAIFake } from "@tuti/testkit";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { generateMetadata as changelogMetadata } from "@/app/portal/[project]/(site)/changelog/[number]/page";
-import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
-import { generateMetadata as docsMetadata } from "@/app/portal/[project]/(site)/docs/[slug]/page";
+import { GET as markdown } from "@/app/portal/[project]/(site)/help/[slug]/md/route";
+import { generateMetadata as docsMetadata } from "@/app/portal/[project]/(site)/help/[slug]/page";
 import { generateMetadata as postMetadata } from "@/app/portal/[project]/(site)/feedback/[board]/[post]/page";
 import { GET as rss } from "@/app/portal/[project]/(site)/changelog/rss.xml/route";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
@@ -228,20 +228,20 @@ test("sample content is kept from search engines and AI tools: out of the sitema
 
   const xml = await (await sitemap(request, params())).text();
   expect(xml).toContain(`${postPath({ ...own, board: { slug: "feature-requests" } })}<`);
-  expect(xml).toContain(`/docs/${ownArticle.slug}<`);
+  expect(xml).toContain(`/help/${ownArticle.slug}<`);
   expect(xml).toContain(`/changelog/${ownEntry.number}<`);
   for (const post of posts) {
     expect(xml).not.toContain(`-${post.number}<`);
   }
   for (const page of [...articles, ...collections]) {
-    expect(xml).not.toContain(`/docs/${page.slug}<`);
+    expect(xml).not.toContain(`/help/${page.slug}<`);
   }
   expect(xml).not.toContain(`/changelog/${entries[0]!.number}<`);
 
   const text = await (await llms(request, params())).text();
-  expect(text).toContain(`/docs/${ownArticle.slug}.md`);
+  expect(text).toContain(`/help/${ownArticle.slug}.md`);
   for (const page of [...articles, ...collections]) {
-    expect(text).not.toContain(`/docs/${page.slug}`);
+    expect(text).not.toContain(`/help/${page.slug}`);
   }
 
   // Each sample page says noindex (and the Markdown copy, x-robots-tag); the team's own don't.
@@ -688,10 +688,10 @@ test("llms.txt keeps the team's article in the sample collection, without the co
   actAs(null);
   const text = await (await llms(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) } as never)).text();
   // In the sample collection's place, at its level: the article under a heading of its own, the collection as a top one.
-  expect(text).toMatch(new RegExp(`^## More articles\\n\\n- \\[Billing\\]\\(\\S*/docs/${billing.slug}\\.md\\)`, "m"));
+  expect(text).toMatch(new RegExp(`^## More articles\\n\\n- \\[Billing\\]\\(\\S*/help/${billing.slug}\\.md\\)`, "m"));
   expect(text).toMatch(/^## \[Advanced\]/m);
-  expect(text).toContain(`/docs/${sso.slug}.md`);
-  expect(text).not.toContain(`/docs/${collection!.slug})`);
+  expect(text).toContain(`/help/${sso.slug}.md`);
+  expect(text).not.toContain(`/help/${collection!.slug})`);
   expect(text).not.toContain(collection!.name);
   expect(text).not.toContain(collection!.description);
 });

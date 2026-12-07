@@ -261,7 +261,7 @@ export function AnswerSources({
                   )}
                 </a>
               ) : (
-                <Link href={inPlace ?? at(`/docs/${source.slug}`)} onClick={onOpen} lang={lang} className="break-words text-primary hover:underline">
+                <Link href={inPlace ?? at(`/help/${source.slug}`)} onClick={onOpen} lang={lang} className="break-words text-primary hover:underline">
                   {source.title}
                 </Link>
               )}

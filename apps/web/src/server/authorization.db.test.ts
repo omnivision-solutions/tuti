@@ -280,7 +280,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     data: { entry: { connect: { projectId_number: { projectId, number: 1 } } }, author: { connect: { id: users.outsider.id } }, body: "A comment", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A comment" }] }] } },
   });
   await prisma.portalReader.create({ data: { projectId, email: "e2e-reader@example.com" } });
-  const redirect = await prisma.portalRedirect.create({ data: { projectId, from: "/old/matrix", to: "/docs" } });
+  const redirect = await prisma.portalRedirect.create({ data: { projectId, from: "/old/matrix", to: "/help" } });
   // A workflow, to move and delete.
   const spamRule = await prisma.spamRule.create({ data: { projectId, field: "subject", matcher: "contains", value: "matrix" } });
   const workflow = await prisma.workflow.create({ data: { projectId, name: "Matrix workflow", trigger: "conversation_started", position: 0, actions: [{ kind: "mark_priority" }] } });
@@ -1564,13 +1564,13 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "readerDocs.view": { allowed: "public", peopleOnly: true, scope: "write", call: (caller, slug) => caller.readerDocs.view({ project: slug, slug: "matrix-article" }) },
 
   // Each caller's own old address: a second for the same one is a conflict.
-  "redirects.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.redirects.create({ project: slug, from: `/hc/${crypto.randomUUID()}`, to: "/docs" }) },
+  "redirects.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.redirects.create({ project: slug, from: `/hc/${crypto.randomUUID()}`, to: "/help" }) },
   // Back for the next caller once one deleted it.
   "redirects.delete": {
     allowed: "ADMIN",
     scope: "write",
     takesIds: true,
-    seed: (f) => prisma.portalRedirect.upsert({ where: { id: f.redirectId }, create: { id: f.redirectId, projectId: f.projectId, from: "/old/matrix", to: "/docs" }, update: {} }),
+    seed: (f) => prisma.portalRedirect.upsert({ where: { id: f.redirectId }, create: { id: f.redirectId, projectId: f.projectId, from: "/old/matrix", to: "/help" }, update: {} }),
     call: (caller, slug, f) => caller.redirects.delete({ project: slug, id: f.redirectId }),
   },
   "redirects.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.redirects.list({ project: slug }) },

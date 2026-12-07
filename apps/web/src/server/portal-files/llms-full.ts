@@ -41,7 +41,7 @@ export async function llmsFullFile(slug: string): Promise<PortalFile | null> {
   const bySlug = new Map(
     rows.map((row) => {
       const version = versions.get(row.id)?.[0];
-      return [row.slug, version ? { ...row, title: version.title, body: version.body, content: version.content, path: `${prefix}/docs/${version.slug ?? row.slug}` } : { ...row, path: `/docs/${row.slug}` }];
+      return [row.slug, version ? { ...row, title: version.title, body: version.body, content: version.content, path: `${prefix}/help/${version.slug ?? row.slug}` } : { ...row, path: `/help/${row.slug}` }];
     }),
   );
   // Its title, then where it's from, then what it says.
@@ -53,7 +53,7 @@ export async function llmsFullFile(slug: string): Promise<PortalFile | null> {
     part.references.flatMap((reference) => {
       const { doc, baseUrl, operations = [] } = shown.get(reference.slug) ?? {};
       return operations.map((operation) =>
-        sourced(operationMarkdown(doc!, operation, { base: baseUrl ?? undefined }), `/docs/${reference.slug}/${operation.slug}`),
+        sourced(operationMarkdown(doc!, operation, { base: baseUrl ?? undefined }), `/help/${reference.slug}/${operation.slug}`),
       );
     });
   const articles = (

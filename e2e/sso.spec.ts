@@ -338,14 +338,14 @@ test("a collection for one reader group: people the app signs in with that group
 
   // A visitor sees what's for everyone; the SAML article isn't there.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   await expect(visitor.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Basics"]);
-  expect((await visitor.request.get("/docs/setting-up-saml")).status()).toBe(404);
+  expect((await visitor.request.get("/help/setting-up-saml")).status()).toBe(404);
 
   // Someone the app signs in with the group sees it too.
   const sam = await newPerson(browser, portalUrl(slug));
-  await sam.goto(`/sso?token=${ssoToken(secret, { sub: "user-42", name: "Sam from Acme", groups: ["enterprise"] })}&redirect=${encodeURIComponent("/docs")}`);
-  await expect(sam).toHaveURL(/\/docs$/);
+  await sam.goto(`/sso?token=${ssoToken(secret, { sub: "user-42", name: "Sam from Acme", groups: ["enterprise"] })}&redirect=${encodeURIComponent("/help")}`);
+  await expect(sam).toHaveURL(/\/help$/);
   await expect(sam.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Basics", "Enterprise"]);
   await sam.getByRole("main").getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Enterprise/ }).click();
   await sam.getByRole("main").getByRole("list", { name: "Articles" }).getByRole("link", { name: "Setting up SAML" }).click();
@@ -438,13 +438,13 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
 
   // Someone signed out doesn't find it; anyone signed in on the portal reads it.
   const visitor = await newPerson(browser, portalUrl(slug));
-  expect((await visitor.request.get("/docs/pricing")).status()).toBe(404);
-  await visitor.goto("/docs");
+  expect((await visitor.request.get("/help/pricing")).status()).toBe(404);
+  await visitor.goto("/help");
   // Basics' card counts only what they may read.
   await expect(visitor.getByRole("main").getByRole("link", { name: /^Basics.*1 article$/ })).toBeVisible();
   await expect(visitor.getByRole("main").getByRole("link", { name: "Pricing" })).toHaveCount(0);
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
-  await reader.goto("/docs/pricing");
+  await reader.goto("/help/pricing");
   await expect(reader.getByRole("heading", { level: 1, name: "Pricing" })).toBeVisible();
 
   // The Enterprise tab, for the group: "Who can read" in its page's Access.
@@ -489,15 +489,15 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
 
   // The tab, its collection and article are gone for everyone but the group (and the team).
   for (const person of [visitor, reader]) {
-    await person.goto("/docs");
+    await person.goto("/help");
     await expect(person.getByRole("link", { name: "Enterprise", exact: true })).toHaveCount(0);
-    for (const path of ["/docs/enterprise", "/docs/saml", "/docs/setting-up-saml"]) {
+    for (const path of ["/help/enterprise", "/help/saml", "/help/setting-up-saml"]) {
       expect((await person.request.get(path)).status()).toBe(404);
     }
   }
   const sam = await newPerson(browser, portalUrl(slug));
-  await sam.goto(`/sso?token=${ssoToken(secret, { sub: "user-42", name: "Sam from Acme", groups: ["enterprise"] })}&redirect=${encodeURIComponent("/docs")}`);
-  await expect(sam).toHaveURL(/\/docs$/);
+  await sam.goto(`/sso?token=${ssoToken(secret, { sub: "user-42", name: "Sam from Acme", groups: ["enterprise"] })}&redirect=${encodeURIComponent("/help")}`);
+  await expect(sam).toHaveURL(/\/help$/);
   await sam.getByRole("link", { name: "Enterprise", exact: true }).first().click();
   await sam.getByRole("main").getByRole("link", { name: /^SAML/ }).click();
   await sam.getByRole("main").getByRole("list", { name: "Articles" }).getByRole("link", { name: "Setting up SAML" }).click();
@@ -536,7 +536,7 @@ test("people without access: an article shown with a lock asks people signed out
   await expect(withoutAccess.getByRole("radio", { name: "Inherit from Basics" })).toBeChecked();
   await expect(withoutAccess).toContainText("Hidden (the default)");
   await withoutAccess.getByRole("radio", { name: "Show with a lock" }).check();
-  await expect(withoutAccess.getByRole("link", { name: "Preview as a reader" })).toHaveAttribute("href", `${portalUrl(slug)}/docs/pricing?preview=signed-out`);
+  await expect(withoutAccess.getByRole("link", { name: "Preview as a reader" })).toHaveAttribute("href", `${portalUrl(slug)}/help/pricing?preview=signed-out`);
   await withoutAccess.scrollIntoViewIfNeeded();
   await checkpoint(owner, "team-docs-article-people-without-access", { fullPage: false });
   await articleSettings.getByRole("button", { name: "Save changes" }).click();
@@ -550,11 +550,11 @@ test("people without access: an article shown with a lock asks people signed out
   // Signed out: listed with a lock; its page has its title and asks them to sign in, never its text.
   const visitor = await newPerson(browser, portalUrl(slug));
   // On the docs' home a card counts only what they may open: Basics its one article, Enterprise (nothing) no count.
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   const cards = visitor.getByRole("main").getByRole("list", { name: "Collections" }).getByRole("link");
   await expect(cards).toHaveText([/^Basics.*1 article$/, /^Enterprise/]);
   await expect(cards.filter({ hasText: /^Enterprise/ })).not.toContainText(/\d+ articles?/);
-  await visitor.goto("/docs/basics");
+  await visitor.goto("/help/basics");
   // The collection's list (the tree, in the page too, comes first).
   const locked = visitor.getByRole("main").getByRole("link", { name: "Pricing Locked" }).last();
   await expect(locked).toBeVisible();
@@ -566,20 +566,20 @@ test("people without access: an article shown with a lock asks people signed out
   await expect(visitor.getByRole("main").getByRole("link", { name: "Sign in" })).toHaveAttribute("href", /\/sign-in\?next=%2Fdocs%2Fpricing$/);
   await expect(visitor.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await checkpoint(visitor, "portal-docs-locked-page");
-  const page = await visitor.request.get("/docs/pricing");
+  const page = await visitor.request.get("/help/pricing");
   expect(page.status()).toBe(200);
   expect(await page.text()).not.toContain("zebra");
-  expect((await visitor.request.get("/docs/pricing.md")).status()).toBe(404);
+  expect((await visitor.request.get("/help/pricing.md")).status()).toBe(404);
   // Search finds it by its title, with nothing of its text.
-  await visitor.goto("/docs?q=pricing");
+  await visitor.goto("/help?q=pricing");
   await expect(visitor.getByRole("list", { name: "Search results" }).getByRole("link", { name: "Pricing Locked" })).toBeVisible();
   // Words only in its text find nothing.
-  await visitor.goto("/docs?q=zebra");
+  await visitor.goto("/help?q=zebra");
   await expect(visitor.getByText("No articles match “zebra”")).toBeVisible();
 
   // Signed in, but not in the group: they don't have access.
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
-  await reader.goto("/docs/pricing");
+  await reader.goto("/help/pricing");
   await expect(reader.getByText("You don't have access to this.")).toBeVisible();
   await expect(reader.getByText("zebra")).toHaveCount(0);
   await checkpoint(reader, "portal-docs-locked-signed-in");
@@ -604,8 +604,8 @@ test("a group from conditions: readers whose properties match read its collectio
   // The app has signed in two people: one on the Pro plan, one on Free.
   const signIn = async (sub: string, name: string, properties: Record<string, unknown>) => {
     const person = await newPerson(browser, portalUrl(slug));
-    await person.goto(`/sso?token=${ssoToken(secret, { sub, name, properties })}&redirect=${encodeURIComponent("/docs")}`);
-    await expect(person).toHaveURL(/\/docs$/);
+    await person.goto(`/sso?token=${ssoToken(secret, { sub, name, properties })}&redirect=${encodeURIComponent("/help")}`);
+    await expect(person).toHaveURL(/\/help$/);
     return person;
   };
   await signIn("user-1", "Ada from Acme", { plan: "pro", seats: 12 });
@@ -711,7 +711,7 @@ test("a group from conditions: readers whose properties match read its collectio
   // Bea (Free) doesn't see it; Ada (Pro) reads it.
   const bea = await signIn("user-2", "Bea from Acme", { plan: "free" });
   await expect(bea.getByRole("link", { name: /Pro guides/ })).toHaveCount(0);
-  expect((await bea.request.get("/docs/bulk-export")).status()).toBe(404);
+  expect((await bea.request.get("/help/bulk-export")).status()).toBe(404);
   const ada = await signIn("user-1", "Ada from Acme", { plan: "pro", seats: 12 });
   await ada.getByRole("main").getByRole("link", { name: /^Pro guides/ }).click();
   await ada.getByRole("main").getByRole("list", { name: "Articles" }).getByRole("link", { name: "Bulk export" }).click();

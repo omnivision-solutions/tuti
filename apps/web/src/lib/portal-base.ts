@@ -37,10 +37,10 @@ export const PREVIEW_TTL_SECONDS = 60 * 60;
 /** Where pages load Next.js's files from (next.config.ts's assetPrefix): a path of its own on every host, so a team's site forwards it too. */
 export const ASSET_PATH = "/_tuti";
 
-/** One or more lowercase segments, e.g. /portal or /help/center. */
+/** One or more lowercase segments, e.g. /portal or /support/center. */
 export const BASE_PATTERN = /^(\/[a-z0-9][a-z0-9-]*)+$/;
 
-/** `path` (root-relative, e.g. /docs/x) where the portal is under `base`. */
+/** `path` (root-relative, e.g. /help/x) where the portal is under `base`. */
 export function withBase(base: string, path: string): string {
   if (!base || !path.startsWith("/") || path.startsWith("//")) {
     return path;

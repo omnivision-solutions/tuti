@@ -8,7 +8,7 @@ import { useDocsSearch } from "@/components/docs-search-calls";
 const LOGGED = "docsSearchLogged";
 
 /**
- * Counts /docs?q='s search in the team's insights (readerDocs.logSearch) once the reader has its results: from the
+ * Counts /help?q='s search in the team's insights (readerDocs.logSearch) once the reader has its results: from the
  * browser, once per visit to the results (one history entry), so the page's read changes nothing. `results`: how many
  * the page shows (a failed search is none).
  */

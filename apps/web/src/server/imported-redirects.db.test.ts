@@ -65,16 +65,16 @@ test("an imported translated address goes to the language's page while it's live
   expect(await call(listRedirects, as(), {})).toEqual({ redirects: [], imported: 2 });
 
   // The default language's address (its `en` segment, a language prefix here too) to no prefix.
-  expect(await where("/en/articles/0200001-welcome-to-acme")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
+  expect(await where("/en/articles/0200001-welcome-to-acme")).toBe(`308 http://${host()}/help/welcome-to-acme`);
   await setLive(true);
-  expect(await where("/de/articles/0200001-Willkommen-bei-Acme/?ref=mail")).toBe(`308 http://${host()}/de/docs/willkommen-bei-acme?ref=mail`);
-  expect(await where("/de/docs/willkommen-bei-acme")).toBe("served");
+  expect(await where("/de/articles/0200001-Willkommen-bei-Acme/?ref=mail")).toBe(`308 http://${host()}/de/help/willkommen-bei-acme?ref=mail`);
+  expect(await where("/de/help/willkommen-bei-acme")).toBe("served");
   await setLive(false);
-  expect(await where("/de/articles/0200001-willkommen-bei-acme")).toBe(`307 http://${host()}/docs/welcome-to-acme`);
+  expect(await where("/de/articles/0200001-willkommen-bei-acme")).toBe(`307 http://${host()}/help/welcome-to-acme`);
 
   // The team's rule for the same address wins.
-  await call(createRedirect, as(), { from: "/de/articles/0200001-willkommen-bei-acme", to: "/docs" });
-  expect(await where("/de/articles/0200001-willkommen-bei-acme")).toBe(`308 http://${host()}/docs`);
+  await call(createRedirect, as(), { from: "/de/articles/0200001-willkommen-bei-acme", to: "/help" });
+  expect(await where("/de/articles/0200001-willkommen-bei-acme")).toBe(`308 http://${host()}/help`);
 
   // Not while an import brings the help center across: it would keep adding them.
   const running = await prisma.dataImport.create({ data: { projectId: project.id, source: "FEATUREBASE", parts: ["docs"], state: "RUNNING", step: "docs-content" } });
@@ -96,10 +96,10 @@ test("an imported translated address goes to the language's page while it's live
 });
 
 test("an address that's one of the portal's own pages, under a language's prefix or not, isn't redirected, and is reported", async () => {
-  Object.assign(featurebase.fixtures.articles[0]!, { externalUrl: "https://help.acme.example/docs/billing" });
-  Object.assign(featurebase.fixtures.articles[1]!, { externalUrl: "https://help.acme.example/de/docs/billing" });
+  Object.assign(featurebase.fixtures.articles[0]!, { externalUrl: "https://help.acme.example/help/billing" });
+  Object.assign(featurebase.fixtures.articles[1]!, { externalUrl: "https://help.acme.example/de/help/billing" });
   // An API operation's page.
-  Object.assign(featurebase.fixtures.articles[3]!, { externalUrl: "https://help.acme.example/docs/api/create-user" });
+  Object.assign(featurebase.fixtures.articles[3]!, { externalUrl: "https://help.acme.example/help/api/create-user" });
   const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
   await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {} } });
   await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
@@ -107,47 +107,52 @@ test("an address that's one of the portal's own pages, under a language's prefix
   expect((await call(getImport, as(), {})).import!.counts.notRedirected).toEqual({ imported: 0, leftOut: { "taken by the portal's own pages (not redirected)": 3 } });
   expect(await prisma.importedRedirect.count({ where: { projectId: project.id } })).toBe(0);
   // Nor is a rule there followed, whatever made it: the page's own handling (here, German isn't a language of the portal's).
-  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/de/docs/billing", to: "/docs/welcome-to-acme" } });
-  expect(await where("/de/docs/billing")).toBe(`307 http://${host()}/docs/billing`);
-  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/docs/api/create-user", to: "/docs/welcome-to-acme" } });
-  expect(await where("/docs/api/create-user")).toBe("served");
+  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/de/help/billing", to: "/help/welcome-to-acme" } });
+  expect(await where("/de/help/billing")).toBe(`307 http://${host()}/help/billing`);
+  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/help/api/create-user", to: "/help/welcome-to-acme" } });
+  expect(await where("/help/api/create-user")).toBe("served");
 });
 
 test("an import's target in an offline language with a team rule of its own goes by that rule, as the chain check followed it", async () => {
   await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", automatic: false } });
-  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old", to: "/de/docs/foo" } });
-  await call(createRedirect, as(), { from: "/de/docs/foo", to: "/docs/safe" });
-  await call(createRedirect, as(), { from: "/docs/foo", to: "/old" });
-  // Not straight to /docs/foo (German being offline), whose rule would send it back to /old: to the target, whose rule answers.
-  expect(await where("/old")).toBe(`308 http://${host()}/de/docs/foo`);
-  expect(await where("/de/docs/foo")).toBe(`308 http://${host()}/docs/safe`);
+  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old", to: "/de/help/foo" } });
+  await call(createRedirect, as(), { from: "/de/help/foo", to: "/help/safe" });
+  await call(createRedirect, as(), { from: "/help/foo", to: "/old" });
+  // Not straight to /help/foo (German being offline), whose rule would send it back to /old: to the target, whose rule answers.
+  expect(await where("/old")).toBe(`308 http://${host()}/de/help/foo`);
+  expect(await where("/de/help/foo")).toBe(`308 http://${host()}/help/safe`);
 });
 
 test("a team rule and an import's never send each other round", async () => {
   Object.assign(featurebase.fixtures.articles[0]!, { externalUrl: "https://help.acme.example/kb/welcome-to-acme" });
   await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
   await importsSettled();
-  expect(await where("/kb/welcome-to-acme")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
-  // The team sends the article back to its old address: the two would go round, so neither is followed.
-  await call(createRedirect, as(), { from: "/docs/welcome-to-acme", to: "/kb/welcome-to-acme" });
-  expect(await where("/docs/welcome-to-acme")).toBe("served");
-  expect(await where("/kb/welcome-to-acme")).toBe("served");
+  expect(await where("/kb/welcome-to-acme")).toBe(`308 http://${host()}/help/welcome-to-acme`);
+  // The team sends an address the import leads to back to the old one: the two would go round, so neither is followed.
+  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/kb/moved", to: "/help/moved" } });
+  await call(createRedirect, as(), { from: "/help/moved", to: "/kb/moved" });
+  expect(await where("/help/moved")).toBe("served");
+  expect(await where("/kb/moved")).toBe("served");
+  // The article's own page wins over the team's rule from its address (docs/plan.md ST6), so the import's goes on to it.
+  await call(createRedirect, as(), { from: "/help/welcome-to-acme", to: "/kb/welcome-to-acme" });
+  expect(await where("/help/welcome-to-acme")).toBe("served");
+  expect(await where("/kb/welcome-to-acme")).toBe(`308 http://${host()}/help/welcome-to-acme`);
 });
 
 test("an address with the team's rule, or past 10,000 imported ones, isn't redirected, and is reported", async () => {
   const [welcome, paying] = featurebase.fixtures.articles;
   Object.assign(welcome!, { externalUrl: "https://help.acme.example/en/articles/0200001-welcome-to-acme" });
   Object.assign(paying!, { externalUrl: "https://help.acme.example/en/articles/0200002-paying-by-card" });
-  await call(createRedirect, as(), { from: "/en/articles/0200001-welcome-to-acme", to: "/docs" });
+  await call(createRedirect, as(), { from: "/en/articles/0200001-welcome-to-acme", to: "/help" });
   // The allowance full (made in the database: 10,000 rows sent from here take seconds).
-  await prisma.$executeRaw`INSERT INTO imported_redirect (id, "projectId", "from", "to") SELECT 'seed-' || g, ${project.id}, '/old/' || g, '/docs' FROM generate_series(1, 10000) g`;
+  await prisma.$executeRaw`INSERT INTO imported_redirect (id, "projectId", "from", "to") SELECT 'seed-' || g, ${project.id}, '/old/' || g, '/help' FROM generate_series(1, 10000) g`;
   await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
   await importsSettled();
   expect((await call(getImport, as(), {})).import!.counts.notRedirected?.leftOut).toEqual({
     "already part of another redirect (not redirected)": 1,
     "past the portal's 10,000 imported redirects (not redirected)": 1,
   });
-  expect(await where("/en/articles/0200001-welcome-to-acme")).toBe(`308 http://${host()}/docs`);
+  expect(await where("/en/articles/0200001-welcome-to-acme")).toBe(`308 http://${host()}/help`);
   expect(await prisma.importedRedirect.count({ where: { projectId: project.id } })).toBe(10_000);
 });
 
@@ -172,10 +177,10 @@ test("a version that didn't come goes to the default language's page; a draft's 
   await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
   await importsSettled();
   expect((await call(getImport, as(), {})).import!.counts.oldAddresses).toEqual({ imported: 3, leftOut: {} });
-  expect(await where("/fr/articles/0200001-bienvenue")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
-  expect(await where("/tlh/articles/0200001-acme")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
+  expect(await where("/fr/articles/0200001-bienvenue")).toBe(`308 http://${host()}/help/welcome-to-acme`);
+  expect(await where("/tlh/articles/0200001-acme")).toBe(`308 http://${host()}/help/welcome-to-acme`);
   await setLive(true);
-  expect(await where("/de/articles/0200004-single-sign-on")).toBe(`308 http://${host()}/de/docs/single-sign-on`);
+  expect(await where("/de/articles/0200004-single-sign-on")).toBe(`308 http://${host()}/de/help/single-sign-on`);
 });
 
 test("an address with a stray % is reported, not kept, and breaks neither the import nor the team's rules", async () => {
@@ -189,10 +194,10 @@ test("an address with a stray % is reported, not kept, and breaks neither the im
   const run = (await call(getImport, as(), {})).import!;
   expect([run.state, run.counts.oldAddresses, run.counts.notRedirected]).toEqual(["done", undefined, { imported: 0, leftOut: { "with a broken % escape (not redirected)": 1 } }]);
   expect(await prisma.importedRedirect.count({ where: { projectId: project.id } })).toBe(0);
-  expect((await visitStatus("/docs/100%/refunds"))).toBe(404);
+  expect((await visitStatus("/help/100%/refunds"))).toBe(404);
   // A team rule to such an address still answers.
-  await call(createRedirect, as(), { from: "/promo", to: "/docs/50%off/x" });
-  expect(await where("/promo")).toBe(`308 http://${host()}/docs/50%off/x`);
+  await call(createRedirect, as(), { from: "/promo", to: "/help/50%off/x" });
+  expect(await where("/promo")).toBe(`308 http://${host()}/help/50%off/x`);
 });
 
 // The first run's frame asks the portal just before an import (docs/design.md → The first run).
@@ -204,7 +209,7 @@ test("a portal asked just before an import sends its old addresses on once it's 
     expect(await where("/en/articles/0200001-welcome-to-acme")).not.toMatch(/^308 /);
     await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
     await importsSettled();
-    expect(await where("/en/articles/0200001-welcome-to-acme")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
+    expect(await where("/en/articles/0200001-welcome-to-acme")).toBe(`308 http://${host()}/help/welcome-to-acme`);
   } finally {
     clock.mockRestore();
   }
@@ -216,10 +221,10 @@ test("while an import runs the portal's redirects are kept a second, not ten: th
   try {
     await prisma.dataImport.create({ data: { projectId: project.id, source: "FEATUREBASE", parts: ["docs"], state: "RUNNING", step: "docs-content" } });
     expect(await where("/old/help")).toBe("served");
-    await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old/help", to: "/docs" } });
+    await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old/help", to: "/help" } });
     expect(await where("/old/help")).toBe("served");
     clock.mockReturnValue(now + 1_000);
-    expect(await where("/old/help")).toBe(`308 http://${host()}/docs`);
+    expect(await where("/old/help")).toBe(`308 http://${host()}/help`);
   } finally {
     clock.mockRestore();
   }
@@ -231,12 +236,12 @@ test("a portal without imported redirects never looks one up: whether it has any
   const lookups = () => spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0);
   expect(await where("/wp-login.php")).toBe("served");
   expect(await where("/old/help")).toBe("served");
-  expect(await where("/docs/old/help")).toBe("served");
+  expect(await where("/help/old/help")).toBe("served");
   expect(lookups()).toBe(0);
   // One added (as an import's page saves it): asked for once the portal's redirects are read again.
-  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old/help", to: "/docs" } });
+  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old/help", to: "/help" } });
   forgetRedirects(project.slug);
-  expect(await where("/old/help")).toBe(`308 http://${host()}/docs`);
+  expect(await where("/old/help")).toBe(`308 http://${host()}/help`);
   expect(lookups()).toBeGreaterThan(0);
   spies.forEach((spy) => spy.mockRestore());
 });
@@ -244,9 +249,9 @@ test("a portal without imported redirects never looks one up: whether it has any
 test("on a portal with imported redirects, an API operation's page reads no references unless a rule would take it", async () => {
   const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
   await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {} } });
-  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old/help", to: "/docs" } });
+  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old/help", to: "/help" } });
   const references = vi.spyOn(prisma.apiReference, "findMany");
-  expect(await where("/docs/api/create-user")).toBe("served");
+  expect(await where("/help/api/create-user")).toBe("served");
   expect(references).not.toHaveBeenCalled();
   references.mockRestore();
 });
@@ -271,8 +276,8 @@ test("a version in the portal's own language, one that couldn't be converted, an
   await importsSettled();
   expect((await call(getImport, as(), {})).import!.counts.oldAddresses).toEqual({ imported: 4, leftOut: {} });
   forgetLanguages(project.slug);
-  expect(await where("/en/articles/0200001-welcome")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
-  expect(await where("/de/articles/0200001-willkommen")).toBe(`308 http://${host()}/de/docs/willkommen`);
-  expect(await where("/de-at/articles/0200001-servus")).toBe(`308 http://${host()}/de/docs/willkommen`);
-  expect(await where("/de/articles/0200002-zahlen")).toBe(`308 http://${host()}/docs/paying-by-card`);
+  expect(await where("/en/articles/0200001-welcome")).toBe(`308 http://${host()}/help/welcome-to-acme`);
+  expect(await where("/de/articles/0200001-willkommen")).toBe(`308 http://${host()}/de/help/willkommen`);
+  expect(await where("/de-at/articles/0200001-servus")).toBe(`308 http://${host()}/de/help/willkommen`);
+  expect(await where("/de/articles/0200002-zahlen")).toBe(`308 http://${host()}/help/paying-by-card`);
 });

@@ -70,21 +70,21 @@ test("in the first run the team comes from Ferndesk: a bad key is refused, a goo
 
   // On the portal: its sections as collections, an article with its image and its link to another, which goes there.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   const cards = visitor.getByRole("list", { name: "Collections" });
   await expect(cards.getByRole("link", { name: /^Guides/ })).toBeVisible();
   await expect(cards.getByRole("link", { name: /^API/ })).toBeVisible();
   // Its changelog isn't a section of the help center: it's the changelog.
   await expect(cards.getByRole("link", { name: /^Changelog/ })).toHaveCount(0);
-  await visitor.goto("/docs/welcome-to-acme");
+  await visitor.goto("/help/welcome-to-acme");
   const welcome = visitor.getByRole("article", { name: "Welcome to Acme" });
   await expect(welcome.getByRole("heading", { name: "Start here", level: 2 })).toBeVisible();
   await expect(welcome.getByRole("img", { name: "The dashboard" })).toBeVisible();
   await checkpoint(visitor, "portal-ferndesk-article");
   const link = welcome.getByRole("paragraph").getByRole("link", { name: "Paying by card" });
-  await expect(link).toHaveAttribute("href", "/docs/paying-by-card");
+  await expect(link).toHaveAttribute("href", "/help/paying-by-card");
   await link.click();
-  await visitor.waitForURL(`${portalUrl(slug)}/docs/paying-by-card`);
+  await visitor.waitForURL(`${portalUrl(slug)}/help/paying-by-card`);
   await expect(visitor.getByRole("article", { name: "Paying by card" })).toContainText("Cards are charged on the 1st.");
 
   // The changelog: published entries, the draft not on the portal.

@@ -2,11 +2,12 @@ import { prisma } from "@tuti/db";
 import { lockProject } from "@tuti/jobs";
 import { z } from "zod";
 
-import { destinationKey, MAX_REDIRECTS, redirectFrom, redirectTo } from "@/lib/portal-redirects";
+import { atHelp, destinationKey, helpCenterPage, MAX_REDIRECTS, redirectFrom, redirectTo } from "@/lib/portal-redirects";
 
 import { portalUrl } from "@/lib/hosts";
 
 import { portalAddress } from "../custom-domains";
+import { isHelpCenterSlug } from "../docs-queries";
 import { forgetRedirects } from "../portal-redirects";
 import { projectSlug } from "./read";
 import { defineOperation, OperationError } from "./define";
@@ -35,7 +36,12 @@ const redirectOutput = z
   .object({
     id: z.string().describe("The redirect's id").meta({ examples: ["cm3redirect0001"] }),
     from: z.string().describe("The old address: a path of the portal, lowercase").meta({ examples: ["/hc/en-us/articles/123-billing"] }),
-    to: z.string().describe("Where requests for it are sent: a path of the portal, or a whole https address").meta({ examples: ["/docs/billing"] }),
+    to: z.string().describe("Where requests for it are sent: a path of the portal, or a whole https address").meta({ examples: ["/help/billing"] }),
+    hidden: z
+      .literal(true)
+      .optional()
+      .describe("Set when one of the help center's pages is at `from` (since the help center moved to /help): the page shows there, not the redirect")
+      .meta({ examples: [true] }),
   })
   .meta({ id: "Redirect", description: "An old address on the portal sent on to a new one" });
 
@@ -59,10 +65,15 @@ export const listRedirects = defineOperation({
     })
     .describe("The portal's redirects"),
   run: async ({ projectId }) => {
-    const [redirects, imported] = await Promise.all([
+    const [rows, imported, slug] = await Promise.all([
       prisma.portalRedirect.findMany({ where: { projectId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: view }),
       prisma.importedRedirect.count({ where: { projectId } }),
+      projectSlug(projectId),
     ]);
+    const isReference = async (reference: string) => Boolean(await prisma.apiReference.findFirst({ where: { projectId, slug: reference }, select: { id: true } }));
+    const redirects = await Promise.all(
+      rows.map(async (redirect) => ((await helpCenterPage(redirect.from, (name) => isHelpCenterSlug(slug, name), isReference)) ? { ...redirect, hidden: true as const } : redirect)),
+    );
     return { redirects, imported };
   },
 });
@@ -88,19 +99,19 @@ export const createRedirect = defineOperation({
       .string()
       .max(2000)
       .describe("A path of the portal or a whole https address, which gets the request's query unless it has its own")
-      .meta({ examples: ["/docs/billing"] }),
+      .meta({ examples: ["/help/billing"] }),
   }),
   output: z.object({ redirect: redirectOutput.describe("The redirect, as saved") }).describe("The new redirect"),
-  example: { from: "/hc/en-us/articles/123-billing", to: "/docs/billing" },
+  example: { from: "/hc/en-us/articles/123-billing", to: "/help/billing" },
   run: async ({ projectId }, input) => {
     const from = redirectFrom(input.from);
     if ("error" in from) {
       throw new OperationError(400, "invalid_input", from.error);
     }
     // A whole address on this portal (its Tuti address, or its own) is a path of it: the checks below
-    // then see where it goes, so it can't go round in circles.
+    // then see where it goes, so it can't go round in circles. One at /docs is its /help address (atHelp).
     const slug = await projectSlug(projectId);
-    const to = redirectTo(onPortal(input.to.trim(), [portalUrl(slug), await portalAddress(slug)]));
+    const to = redirectTo(atHelp(onPortal(input.to.trim(), [portalUrl(slug), await portalAddress(slug)])));
     if ("error" in to) {
       throw new OperationError(400, "invalid_input", to.error);
     }
@@ -120,7 +131,7 @@ export const createRedirect = defineOperation({
         throw new OperationError(400, "invalid_input", `Up to ${MAX_REDIRECTS} redirects. Delete some you no longer need first`);
       }
       // No chains: they'd be one rule too many at best, and round in circles at worst.
-      if ((target && rules.some((rule) => rule.from === target)) || rules.some((rule) => destinationKey(rule.to) === from.from)) {
+      if ((target && rules.some((rule) => rule.from === target)) || rules.some((rule) => destinationKey(atHelp(rule.to)) === from.from)) {
         throw new OperationError(400, "invalid_input", "That address is already part of another redirect. Point both at where people should end up instead");
       }
       return tx.portalRedirect.create({ data: { projectId, from: from.from, to: to.to }, select: view });

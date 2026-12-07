@@ -62,11 +62,11 @@ test("in Settings → Import & export from UserJot, a bad token is refused on it
   await checkpoint(visitor, "portal-userjot-changelog");
 
   // The help center: the article with its note and image, its link to another article pointing here.
-  await visitor.goto("/docs/welcome");
+  await visitor.goto("/help/welcome");
   const welcome = visitor.getByRole("article", { name: "Welcome" });
   await expect(welcome.getByText("Read this first.")).toBeVisible();
   await expect(welcome.getByRole("img", { name: "The dashboard" })).toBeVisible();
-  await expect(welcome.getByRole("link", { name: "setup" })).toHaveAttribute("href", "/docs/setup");
+  await expect(welcome.getByRole("link", { name: "setup" })).toHaveAttribute("href", "/help/setup");
   await checkpoint(visitor, "portal-userjot-article");
   // The inbox: Mira's conversation with the AI agent's reply as the AI's, the team's note and reply; spam left out.
   await owner.goto(`/app/${slug}/inbox`);

@@ -1,8 +1,8 @@
 import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { generateMetadata } from "@/app/portal/[project]/(site)/docs/[slug]/page";
-import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
+import { generateMetadata } from "@/app/portal/[project]/(site)/help/[slug]/page";
+import { GET as markdown } from "@/app/portal/[project]/(site)/help/[slug]/md/route";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { SIGNED_OUT } from "@/lib/read-access";
@@ -40,7 +40,7 @@ async function redirects() {
 describe("a custom slug", () => {
   test("set on create, it stays when the draft is retitled; turned off, the draft follows its title again", async () => {
     const created = await call(createArticle, as(), { title: "Inviting your team", slug: "invites" });
-    expect(created).toMatchObject({ slug: "invites", customSlug: true, url: expect.stringMatching(/\/docs\/invites$/) });
+    expect(created).toMatchObject({ slug: "invites", customSlug: true, url: expect.stringMatching(/\/help\/invites$/) });
     expect(await call(updateArticle, as(), { slug: "invites", title: "Adding teammates" })).toMatchObject({ slug: "invites" });
 
     expect(await call(updateArticle, as(), { slug: "invites", newSlug: null })).toMatchObject({ slug: "adding-teammates", customSlug: false });
@@ -258,7 +258,7 @@ describe("readers' pages", () => {
     expect(await generateMetadata(params({ slug: plain }) as never)).toMatchObject({ description: "Plans are billed monthly, by card." });
     // Its own link card: the portal's name, the article's own share image, as an article.
     expect(await generateMetadata(params({ slug: own }) as never)).toMatchObject({
-      openGraph: { siteName: project.name, type: "article", images: [{ url: `${portalUrl(project.slug)}/og/docs/${own}`, width: 1200, height: 630 }] },
+      openGraph: { siteName: project.name, type: "article", images: [{ url: `${portalUrl(project.slug)}/og/help/${own}`, width: 1200, height: 630 }] },
     });
   });
 
@@ -274,11 +274,11 @@ describe("readers' pages", () => {
     expect((await md(shown)).headers.get("x-robots-tag")).toBeNull();
 
     const xml = await (await sitemap(new Request("http://x"), params() as never)).text();
-    expect(xml).toContain(`/docs/${shown}<`);
-    expect(xml).not.toContain(`/docs/${hidden}`);
+    expect(xml).toContain(`/help/${shown}<`);
+    expect(xml).not.toContain(`/help/${hidden}`);
     const text = await (await llms(new Request("http://x"), params() as never)).text();
-    expect(text).toContain(`/docs/${shown}.md`);
-    expect(text).not.toContain(`/docs/${hidden}`);
+    expect(text).toContain(`/help/${shown}.md`);
+    expect(text).not.toContain(`/help/${hidden}`);
 
     expect((await docsContents(project.slug)).uncollected.map((a) => a.slug)).toEqual([hidden, shown]);
     expect((await searchDocs(project.id, "billed", 10, SIGNED_OUT)).map((r) => r.slug).sort()).toEqual([hidden, shown]);

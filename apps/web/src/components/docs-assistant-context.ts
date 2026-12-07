@@ -10,7 +10,7 @@ export type DocsAssistant = {
   ask: (question: string, options?: { fresh?: boolean }) => void;
   /** Opens it as it was. */
   open: () => void;
-  /** Opens it with a question already answered elsewhere (/docs?q=), to follow up on. */
+  /** Opens it with a question already answered elsewhere (/help?q=), to follow up on. */
   continueWith: (question: string, answer: DocsAnswer) => void;
 };
 

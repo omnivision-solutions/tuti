@@ -322,7 +322,7 @@ describe("order", () => {
 });
 
 describe("readers", () => {
-  test("/docs, the widget, llms.txt and the API list collections and articles in the team's order, nested", async () => {
+  test("/help, the widget, llms.txt and the API list collections and articles in the team's order, nested", async () => {
     for (const [name, parent] of [["Basics", null], ["Billing", null], ["Invoices", "billing"], ["Empty", "billing"]] as const) {
       await call(createCollection, as(), { name, parent });
     }
@@ -367,12 +367,12 @@ describe("readers", () => {
     const text = await (await llms(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
     expect(text).toContain(
       [
-        `## [Billing](${portal}/docs/billing)`,
-        `- [Card payments](${portal}/docs/card-payments.md)`,
-        `### [Invoices](${portal}/docs/invoices)`,
-        `- [Downloading invoices](${portal}/docs/downloading-invoices.md)`,
-        `## [Basics](${portal}/docs/basics)`,
-        `- [Inviting your team](${portal}/docs/inviting-your-team.md)\n- [Your first board](${portal}/docs/your-first-board.md)`,
+        `## [Billing](${portal}/help/billing)`,
+        `- [Card payments](${portal}/help/card-payments.md)`,
+        `### [Invoices](${portal}/help/invoices)`,
+        `- [Downloading invoices](${portal}/help/downloading-invoices.md)`,
+        `## [Basics](${portal}/help/basics)`,
+        `- [Inviting your team](${portal}/help/inviting-your-team.md)\n- [Your first board](${portal}/help/your-first-board.md)`,
         "## Changelog",
       ].join("\n\n"),
     );
@@ -388,7 +388,7 @@ describe("readers", () => {
     expect(articles.find((a) => a.slug === "inviting-your-team")).toMatchObject({ order: 0, collection: { slug: "basics" } });
   });
 
-  test("5 levels deep: /docs nests them all, and llms.txt has headings to ####, then lists", async () => {
+  test("5 levels deep: /help nests them all, and llms.txt has headings to ####, then lists", async () => {
     await chain("Billing", "Invoices", "Taxes", "Europe", "Germany");
     await call(updateCollection, as(), { slug: "europe", description: "Inside the EU." });
     await published("Card payments", "billing");
@@ -404,16 +404,16 @@ describe("readers", () => {
     const text = await (await llms(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
     expect(text).toContain(
       [
-        `## [Billing](${portal}/docs/billing)`,
-        `- [Card payments](${portal}/docs/card-payments.md)`,
-        `### [Invoices](${portal}/docs/invoices)`,
-        `#### [Taxes](${portal}/docs/taxes)`,
+        `## [Billing](${portal}/help/billing)`,
+        `- [Card payments](${portal}/help/card-payments.md)`,
+        `### [Invoices](${portal}/help/invoices)`,
+        `#### [Taxes](${portal}/help/taxes)`,
         [
-          `- [Reverse charge](${portal}/docs/reverse-charge.md)`,
-          `- [Europe](${portal}/docs/europe): Inside the EU.`,
-          `  - [VAT](${portal}/docs/vat.md)`,
-          `  - [Germany](${portal}/docs/germany)`,
-          `    - [Steuernummer](${portal}/docs/steuernummer.md)`,
+          `- [Reverse charge](${portal}/help/reverse-charge.md)`,
+          `- [Europe](${portal}/help/europe): Inside the EU.`,
+          `  - [VAT](${portal}/help/vat.md)`,
+          `  - [Germany](${portal}/help/germany)`,
+          `    - [Steuernummer](${portal}/help/steuernummer.md)`,
         ].join("\n"),
         "## Changelog",
       ].join("\n\n"),

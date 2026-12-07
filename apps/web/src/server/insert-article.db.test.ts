@@ -92,7 +92,7 @@ test("a link goes to the article on the portal, where the team's site has it onc
   await prisma.siteMount.create({ data: { projectId: project.id, origin: "https://acme.example", path: "/help", verificationToken: "token", verifiedAt: new Date() } });
   const slug = await write("Refunds");
   expect((await findArticlesToInsert(project.slug, await conversation(1, false), "refunds")).articles).toEqual([
-    { slug, title: "Refunds", url: `https://acme.example/help/docs/${slug}` },
+    { slug, title: "Refunds", url: `https://acme.example/help/help/${slug}` },
   ]);
 });
 

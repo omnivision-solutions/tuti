@@ -72,7 +72,7 @@ test("the team writes an article's how-to as numbered steps, and a visitor follo
 
   // On the portal: a list of numbered steps, each its title and body.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs/connecting-github");
+  await visitor.goto("/help/connecting-github");
   const article = visitor.getByRole("article", { name: "Connecting GitHub" });
   const items = article.locator("ol.rich-steps").getByRole("listitem");
   await expect(items).toHaveCount(3);

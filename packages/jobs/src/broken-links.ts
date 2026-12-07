@@ -250,7 +250,7 @@ async function check(projectId: string): Promise<JobResult> {
 }
 
 /**
- * Which of `slugs` are a docs page on the portal (/docs/<slug>) for someone: a served article's slug, current, old or in
+ * Which of `slugs` are a docs page on the portal (/help/<slug>) for someone: a served article's slug, current, old or in
  * another language; a collection's or a tab's with something to read, or a published API reference's showing operations;
  * a redirect to one of those; or an address one of the portal's redirects (Settings → Redirects, or an import's) sends on,
  * wherever it goes.
@@ -260,7 +260,8 @@ async function docsPages(projectId: string, slugs: string[]): Promise<Set<string
     return new Set();
   }
   const where = { projectId, slug: { in: slugs } };
-  const paths = new Map(slugs.map((slug) => [redirectKey(`/docs/${slug}`), slug]));
+  // A rule from the page's address at /docs, the help center's before /help (docs/plan.md ST6), takes it too: /docs/<slug> goes on to /help/<slug> after it.
+  const paths = new Map(slugs.flatMap((slug) => [[redirectKey(`/help/${slug}`), slug] as const, [redirectKey(`/docs/${slug}`), slug] as const]));
   const rules = { projectId, from: { in: [...paths.keys()] } };
   const redirected = (rows: { from: string }[]) => rows.map((row) => ({ slug: paths.get(row.from) }));
   const lists = await Promise.all([

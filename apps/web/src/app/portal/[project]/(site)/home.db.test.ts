@@ -26,7 +26,7 @@ test("the first board, then the roadmap, the changelog or the docs once picked",
   expect(await call(getPortal, as(), {})).toEqual({ access: "public", home: "feedback" });
   expect(await home()).toBe("/feedback/feature-requests");
   for (const [pick, path] of [
-    ["docs", "/docs"],
+    ["docs", "/help"],
     ["roadmap", "/roadmap"],
     ["changelog", "/changelog"],
     ["feedback", "/feedback/feature-requests"],
