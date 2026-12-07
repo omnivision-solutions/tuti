@@ -100,9 +100,9 @@ const ROLE_LINES: Record<AiRole, string> = {
   support_draft: "The Inbox's drafted replies",
   support_summary: "The Inbox's summaries of a conversation",
   changelog: "Drafting and rewriting changelog entries",
-  code_changes_decide: "Autopilot deciding what a code change means for the docs, changelog and posts",
-  code_changes_check: "Autopilot checking its own work (`off` skips the checks)",
-  code_changes: "Autopilot writing, and Verify",
+  code_changes_decide: "Tuti AI deciding what a code change means for the docs, changelog and posts",
+  code_changes_check: "Tuti AI checking its own work (`off` skips the checks)",
+  code_changes: "Tuti AI writing Code changes' updates, and Verify",
   translation: "Translating the Inbox's conversations into the team's language and replies into the customer's",
 };
 const groupLevelOutput = z
@@ -138,7 +138,7 @@ const aiModelsOutput = z
 export const getAiModels = defineOperation({
   name: "aiModels.get",
   title: "Get the AI models",
-  summary: "Get the model each AI role uses (Autopilot has three), each group of roles' level, and the project's one level.",
+  summary: "Get the model each AI role uses (Code changes has three), each group of roles' level, and the project's one level.",
   method: "GET",
   path: "/ai-models",
   scope: "read",
@@ -154,7 +154,7 @@ const modelId = z
   .max(200, "Model ids are under 200 characters")
   .optional()
   .describe(
-    "A model id the AI endpoint lists (OpenRouter's, e.g. anthropic/claude-sonnet-5.5), or \"\" for the server's default; \"off\" skips Autopilot's checks (code_changes_check only: 400 for another role). Picking a model puts the role's group on the custom level, which needs a plan with it (402); \"off\" and \"\" work on every plan",
+    "A model id the AI endpoint lists (OpenRouter's, e.g. anthropic/claude-sonnet-5.5), or \"\" for the server's default; \"off\" skips Code changes' checks (code_changes_check only: 400 for another role). Picking a model puts the role's group on the custom level, which needs a plan with it (402); \"off\" and \"\" work on every plan",
   )
   .meta({ examples: ["anthropic/claude-sonnet-5.5"] });
 
@@ -162,7 +162,7 @@ export const updateAiModels = defineOperation({
   name: "aiModels.update",
   title: "Update the AI models",
   summary:
-    "Pick the model an AI role uses for this project, each group's level, or one level for every group. Roles left out keep theirs. Autopilot's roles take only models with tool calls, and the server may cap a model's price (the config file's ai.maxPrice).",
+    "Pick the model an AI role uses for this project, each group's level, or one level for every group. Roles left out keep theirs. Code changes' roles take only models with tool calls, and the server may cap a model's price (the config file's ai.maxPrice).",
   method: "PATCH",
   path: "/ai-models",
   scope: "write",
@@ -192,7 +192,7 @@ export const updateAiModels = defineOperation({
     const chosen = picked.filter(([, model]) => model !== "");
     for (const [pick, id] of chosen) {
       if (id === "off" && !roleCanBeOff(pick)) {
-        throw new OperationError(400, "invalid_input", "Only Autopilot's checks can be off");
+        throw new OperationError(400, "invalid_input", "Only Code changes' checks can be off");
       }
     }
     // The one level puts every group on it; a model picked puts its group on Custom; a level sent for the group wins.
@@ -226,7 +226,7 @@ export const updateAiModels = defineOperation({
           throw new OperationError(400, "model_over_cap", `“${id}” ${price}; this server allows models up to $${modelMaxPrice()}`);
         }
         if (roleNeedsTools(pick) && !model.tools) {
-          throw new OperationError(400, "model_without_tools", `“${id}” can't call tools, which Autopilot's docs agent needs`);
+          throw new OperationError(400, "model_without_tools", `“${id}” can't call tools, which Code changes' docs agent needs`);
         }
       }
       for (const level of rowLevels) {

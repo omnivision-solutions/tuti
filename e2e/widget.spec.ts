@@ -3454,7 +3454,7 @@ test("with the support inbox on, “Ask a person” in the widget starts a conve
   await owner.goto(`/app/${slug}/inbox`);
   // A row opens by its link (who it's with), found by its subject.
   await owner.getByRole("main").getByRole("listitem").filter({ hasText: question }).getByRole("link").click();
-  await expect(owner.getByText(/started from an AI answer/)).toBeVisible();
+  await expect(owner.getByText(/started from a Tuti AI answer/)).toBeVisible();
   const messages = owner.getByRole("list", { name: "Messages" }).getByRole("listitem");
   await expect(messages).toHaveCount(3);
   await expect(messages.nth(0)).toContainText("I'm not an admin.");

@@ -23,7 +23,7 @@ const userOf = (actor: Actor) => (actor as Extract<Actor, { kind: "user" }>).use
 export const getAccount = defineOperation({
   name: "account.get",
   title: "Get your account",
-  summary: "The signed-in person's name, email, photo, Autopilot emails choice and sign-in methods.",
+  summary: "The signed-in person's name, email, photo, Code changes emails choice and sign-in methods.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -127,20 +127,20 @@ export const setAvatar = defineOperation({
 });
 
 /**
- * Account → Autopilot's email: as each change is analysed, a daily digest (in the morning of `timeZone`,
+ * Account → Code changes' email: as each change is analysed, a daily digest (in the morning of `timeZone`,
  * the one their browser reports), or off (owners still hear what goes out by itself).
  */
 export const setAutopilotEmails = defineOperation({
   name: "account.setAutopilotEmails",
-  title: "Choose Autopilot's emails",
-  summary: "When the signed-in person hears from Autopilot: as changes are analysed, a daily digest in their time zone, or off.",
+  title: "Choose Code changes' emails",
+  summary: "When the signed-in person hears from Code changes: as changes are analysed, a daily digest in their time zone, or off.",
   method: "POST",
   internal: true,
   scope: "write",
   access: "account",
   input: z
     .object({
-      choice: z.enum(["AS_THEY_HAPPEN", "DIGEST", "OFF"], { error: "Pick when you hear from Autopilot" }),
+      choice: z.enum(["AS_THEY_HAPPEN", "DIGEST", "OFF"], { error: "Pick when you hear from Code changes" }),
       timeZone: z.string().max(100, "Your browser didn't say which time zone you're in").optional(),
     })
     .refine(({ choice, timeZone }) => choice !== "DIGEST" || (timeZone !== undefined && knownZone(timeZone)), {

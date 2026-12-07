@@ -150,11 +150,11 @@ export const refreshGithubRepositories = defineOperation({
 const accountsInput = z.object({ accounts: z.string().max(10_000).optional() });
 const accountsOutput = z.array(z.object({ id: z.number(), account: z.object({ login: z.string(), type: z.string() }) }));
 
-/** Internal: Settings → Integrations: GitHub's connection (its account) or none, whether Autopilot reads pull requests, and the accounts to pick from. */
+/** Internal: Settings → Integrations: GitHub's connection (its account) or none, whether Tuti AI reads pull requests, and the accounts to pick from. */
 export const getIntegrationsSettings = defineOperation({
   name: "settings.integrations",
   title: "Get the integrations",
-  summary: "Settings → Integrations: GitHub's connected account, whether Autopilot reads pull requests, and the accounts brought back to pick from.",
+  summary: "Settings → Integrations: GitHub's connected account, whether Tuti AI reads pull requests, and the accounts brought back to pick from.",
   method: "GET",
   internal: true,
   scope: "read",

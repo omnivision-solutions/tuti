@@ -16,7 +16,7 @@ test("The app's tabs say the page and the project, its pages keep out of search,
   await expect(visitor).toHaveTitle("Sign in · Tuti");
   expect(await meta(visitor, 'name="robots"')).toBe("noindex, nofollow");
   expect(await meta(visitor, 'property="og:description"')).toBe(
-    "The help center that stays in sync with your code: docs, AI answers, an inbox, feedback, a roadmap and a changelog.",
+    "The help center that stays in sync with your code: articles, Tuti AI answers, an inbox, feedback, a roadmap and a changelog.",
   );
   expect(await meta(visitor, 'name="twitter:card"')).toBe("summary_large_image");
   // On a phone's home screen, the parrot.

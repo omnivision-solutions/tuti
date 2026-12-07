@@ -18,7 +18,7 @@ import { actingUserId, defineOperation, OperationError } from "./define";
 import { requirePlan } from "./plan";
 
 /**
- * Autopilot's Advanced tuning (docs/plan.md, Autopilot's docs agent, D6): a project's own values for a few of Autopilot's
+ * Code changes' Advanced tuning (docs/plan.md, Code changes' docs agent, D6): a project's own values for a few of Autopilot's
  * settings (code-changes-tuning.ts), owners only, on a plan with Advanced tuning. Each is the server's until the project sets it.
  */
 
@@ -112,13 +112,13 @@ const tuningOut = z
       .object(Object.fromEntries(TUNING_KEYS.map((key) => [key, tuningEntryOut(key)])) as Record<TuningKey, ReturnType<typeof tuningEntryOut>>)
       .describe("Each value, by its path"),
   })
-  .describe("Autopilot's Advanced tuning");
+  .describe("Code changes' Advanced tuning");
 
 export const getCodeChangesTuning = defineOperation({
   name: "codeChangesTuning.get",
-  title: "Get Autopilot's tuning",
+  title: "Get Code changes' tuning",
   summary:
-    "Get Autopilot's Advanced tuning: for each value, what analyses use, the server's default, the project's own and its range; whether the plan includes Advanced tuning, and who changed it last",
+    "Get Code changes' Advanced tuning: for each value, what analyses use, the server's default, the project's own and its range; whether the plan includes Advanced tuning, and who changed it last",
   method: "GET",
   path: "/code-changes-tuning",
   scope: "read",
@@ -157,9 +157,9 @@ const shown = (range: TuningRange, n: number, round: (n: number) => number) =>
 
 export const updateCodeChangesTuning = defineOperation({
   name: "codeChangesTuning.update",
-  title: "Update Autopilot's tuning",
+  title: "Update Code changes' tuning",
   summary:
-    "Change Autopilot's Advanced tuning (owners only; where plans are sold, on a plan with Advanced tuning, 402 otherwise): any of its values. Values left out keep theirs",
+    "Change Code changes' Advanced tuning (owners only; where plans are sold, on a plan with Advanced tuning, 402 otherwise): any of its values. Values left out keep theirs",
   method: "PATCH",
   path: "/code-changes-tuning",
   scope: "write",

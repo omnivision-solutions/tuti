@@ -123,7 +123,7 @@ export function publishReaders(
   const anyone = who === ANYONE;
   const subject = !anyone ? who : privatePortal ? "Anyone who can open your private portal" : "Anyone";
   if (listing === "ai_only") {
-    return `${subject} can get it in AI answers, but it has no page in your portal's docs.`;
+    return `${subject} can get it from Tuti AI, but it has no page in your portal's docs.`;
   }
   const where = listing === "unlisted" ? "at its link" : "in your portal's docs";
   const found = anyone && !privatePortal && listing === "everywhere" && indexed;

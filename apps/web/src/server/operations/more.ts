@@ -407,7 +407,7 @@ export const listTeam = defineOperation({
               name: z.string().describe("Their name in Tuti").meta({ examples: ["Olive Owner"] }),
               role: z
                 .enum(["owner", "admin", "member"])
-                .describe("What they may do: owners and admins change the project's settings, and only owners change some, like Autopilot's")
+                .describe("What they may do: owners and admins change the project's settings, and only owners change some, like Code changes'")
                 .meta({ examples: ["owner"] }),
             })
             .meta({ id: "TeamMember", description: "Someone on the project's team" }),

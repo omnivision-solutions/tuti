@@ -27,8 +27,8 @@ test("sign-up pitches the free trial, its days and plan from the billing file, a
   await expect(page.getByText("7-day free trial · No card needed")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ship code. Your help center keeps up." })).toBeVisible();
   await expect(page.getByRole("listitem")).toHaveText([
-    "Help center and AI answers from your docs",
-    "Autopilot keeps them current from your pull requests",
+    "Help center and Tuti AI answers from your articles",
+    "Tuti AI keeps them current from your pull requests",
     "One inbox for chat and email",
     "Feedback board, roadmap and changelog",
   ]);
