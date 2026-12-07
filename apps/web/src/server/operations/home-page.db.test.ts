@@ -92,12 +92,16 @@ test("a product switched off: its setup steps, numbers, what waits on the team a
   }
   actAs(owner);
   const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
-  // Something of each product's waiting: a conversation to reply to, a post to triage with a vote this week, a search
-  // that found nothing, and Autopilot's updates to that post and to an article.
+  // Something of each product's waiting: a conversation to reply to, two posts to triage that may be the same (trending
+  // with their authors' votes), one held for approval, a search that found nothing, and Autopilot's updates to a post and an article.
   await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Can't log in", status: "OPEN", origin: "API", lastMessageAt: new Date(), waitingSince: new Date() } });
   const { number } = await call(createPost, team, { board: "feature-requests", title: "Dark mode" });
   const post = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number } });
-  await prisma.vote.create({ data: { projectId: project.id, postId: post.id, userId: (await signUp("Vera Voter")).id } });
+  const same = await call(createPost, team, { board: "feature-requests", title: "Night theme" });
+  const { id: sameId } = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: same.number } });
+  await prisma.duplicateSuggestion.create({ data: { projectId: project.id, postId: sameId, originalId: post.id, similarity: 0.9 } });
+  const held = await call(createPost, team, { board: "feature-requests", title: "Free plan" });
+  await prisma.post.updateMany({ where: { projectId: project.id, number: held.number }, data: { heldAt: new Date() } });
   await prisma.docsFailedSearchDay.create({ data: { projectId: project.id, day: new Date(), query: "refund", count: 1 } });
   const article = await call(createArticle, team, { title: "Change the theme", body: "Pick Light in Settings." });
   await call(publishArticle, team, { slug: article.slug });
@@ -113,41 +117,42 @@ test("a product switched off: its setup steps, numbers, what waits on the team a
       steps: overview.setup!.map((step) => step.key),
       tiles: (page.numbers as HomeNumbers | null)?.tiles ?? null,
       waiting: overview.kinds.map((kind) => `${kind.key} ${kind.total}`),
-      links: overview.attention.map((item) => item.href.split("/")[3]),
+      // Where its rows lead.
+      links: [...new Set(overview.attention.map((item) => item.href.split(/[/?]/)[3]))].toSorted(),
       trending: overview.trending.length,
     };
   };
   expect(await read([])).toEqual({
     steps: ["import", "brand", "article", "ask", "github", "changelog", "widget", "support", "sso", "team"],
     tiles: ["conversations", "answered", "firstReply", "searches"],
-    waiting: ["replies 1", "review 2", "triage 1", "docs 1"],
-    links: expect.arrayContaining(["inbox", "autopilot", "p", "docs"]),
-    trending: 1,
+    waiting: ["replies 1", "review 2", "held 1", "triage 2", "duplicates 1", "docs 1"],
+    links: ["autopilot", "docs", "feedback", "inbox", "p"],
+    trending: 2,
   });
   // Feedback has no step of its own (SSO and GitHub are other products' too) nor a number among the first four.
   expect(await read(["FEEDBACK"])).toEqual({
     steps: ["import", "brand", "article", "ask", "github", "changelog", "widget", "support", "sso", "team"],
     tiles: ["conversations", "answered", "firstReply", "searches"],
     waiting: ["replies 1", "review 1", "docs 1"],
-    links: expect.not.arrayContaining(["p"]),
+    links: ["autopilot", "docs", "inbox"],
     trending: 0,
   });
   expect(await read(["INBOX"])).toEqual({
     steps: ["import", "brand", "article", "ask", "github", "changelog", "widget", "sso", "team"],
     tiles: ["answered", "searches", "views", "posts"],
-    waiting: ["review 2", "triage 1", "docs 1"],
-    links: expect.not.arrayContaining(["inbox"]),
-    trending: 1,
+    waiting: ["review 2", "held 1", "triage 2", "duplicates 1", "docs 1"],
+    links: ["autopilot", "docs", "feedback", "p"],
+    trending: 2,
   });
   // Asking the AI is on the portal's help center, so it goes with it, though the Inbox's AI still answers.
   expect(await read(["HELP_CENTER"])).toEqual({
     steps: ["import", "brand", "github", "changelog", "widget", "support", "sso", "team"],
     tiles: ["conversations", "answered", "firstReply", "posts"],
-    waiting: ["replies 1", "review 1", "triage 1"],
-    links: expect.not.arrayContaining(["docs"]),
-    trending: 1,
+    waiting: ["replies 1", "review 1", "held 1", "triage 2", "duplicates 1"],
+    links: ["autopilot", "feedback", "inbox", "p"],
+    trending: 2,
   });
-  expect(await read(["CHANGELOG"])).toMatchObject({ steps: ["import", "brand", "article", "ask", "github", "widget", "support", "sso", "team"], waiting: ["replies 1", "review 2", "triage 1", "docs 1"] });
+  expect(await read(["CHANGELOG"])).toMatchObject({ steps: ["import", "brand", "article", "ask", "github", "widget", "support", "sso", "team"], waiting: ["replies 1", "review 2", "held 1", "triage 2", "duplicates 1", "docs 1"] });
   // Every product off: what's every project's, and no numbers.
   expect(await read(["FEEDBACK", "INBOX", "HELP_CENTER", "CHANGELOG"])).toEqual({ steps: ["import", "brand", "widget", "team"], tiles: null, waiting: [], links: [], trending: 0 });
 });
