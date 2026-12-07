@@ -60,8 +60,8 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["menu", "tabs", "header", "footer", "sidebar", "docs sidebar", "nav"],
   },
   widget: {
-    settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Announcement popup", "Panel", "Greeting", "Heading", "Install"],
-    words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble", "popup"],
+    settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Panel", "Greeting", "Heading", "Install"],
+    words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble"],
   },
   address: {
     settings: ["Portal address", { name: "Redirects", id: "redirects" }],
@@ -89,7 +89,15 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["comments", "posts", "ideas", "voting", "votes", "moderation", "anonymous", "boards", "roadmap"],
   },
   tags: { words: ["labels", "categories"] },
-  changelog: { settings: ["Cover"], words: ["drafting with ai", "screenshots", "release notes", "updates", "announcements", "covers", "style"] },
+  changelog: {
+    settings: [
+      { name: "Cover", id: "cover" },
+      { name: "Announcements", id: "announcements" },
+      { name: "Announcement popup", id: "announcements" },
+    ],
+    // Drafting with AI's card only where the server has AI: words.
+    words: ["drafting with ai", "instructions", "style examples", "screenshots", "release notes", "updates", "covers", "style", "writing style", "popup", "what's new"],
+  },
   "docs-home": { settings: ["Title", "Subtitle", "Popular articles"], words: ["docs", "knowledge base", "articles", "home page"] },
   "content-actions": {
     settings: ["Page actions menu", "Copy as Markdown", "Open in ChatGPT", "Open in Claude", "Last updated date"],

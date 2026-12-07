@@ -219,7 +219,7 @@ with `identify` who may read it hear of an announcement; nobody else's button sh
 groups only works the same way on a public portal: users you sign in with `identify` who are in one of its groups get
 the dot for it, and everyone else's button shows only the announcements for everyone.
 
-With **Announcement popup** on (Settings → Widget), a new announcement also shows as a small card
+With **Announcement popup** on (Settings → Changelog), a new announcement also shows as a small card
 above Tuti's button: its cover, title, two lines and Read more, which opens it in the panel and marks it seen. It shows only for an
 announcement published since this browser last loaded a page with the widget (`tuti:visit:<project>`), still unseen
 by the rule above, so a first visit or an announcement someone has ignored for a while gets just the dot. Closing it
