@@ -61,8 +61,8 @@ export default async function TutiAiSettingsPage(props: PageProps<"/app/[project
             <p>Tuti AI sends {aiProvider()} what each job needs:</p>
             <ul className="flex list-disc flex-col gap-1.5 pl-5">
               <li>Answers, drafts and summaries: the conversation, and the articles and knowledge they come from.</li>
-              <li>Search: your articles, API references, and the websites and files Tuti AI answers from.</li>
-              <li>Translation: the messages it translates.</li>
+              <li>Search: what readers search for and ask, and your articles, API references, and the websites and files Tuti AI answers from.</li>
+              <li>Translation: the messages, articles, changelog entries, API references and portal labels it translates.</li>
               <li>Spam and duplicates: new messages and posts.</li>
               <li>Changelog: the merged pull requests and entries it drafts and edits.</li>
               <li>Help center edits and imports: the article or file being worked on.</li>
