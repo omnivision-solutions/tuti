@@ -16,7 +16,7 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   general: { settings: ["Project name", "What you use", "Portal address"], words: ["name", "rename", "products"] },
   team: { words: ["members", "invites", "roles", "admins", "owners", "people", "leave"] },
   billing: { settings: ["Usage"], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
-  languages: { settings: ["Default language", "Other languages", "Translating"], words: ["translations", "translate", "locale", "glossary", "terms"] },
+  languages: { settings: ["Default language", "Other languages"], words: ["translating", "translations", "translate", "locale", "glossary", "terms"] },
   properties: { words: ["attributes", "custom fields", "user data", "traits", "formats"] },
   groups: { words: ["segments", "audiences", "user data", "readers"] },
   branding: {
@@ -37,8 +37,8 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   access: { settings: ["Who can see your portal", "Readers"], words: ["private", "public", "visibility", "permissions", "sign in", "login"] },
   sso: { settings: ["Single sign-on", "Return address", "Secret key", "Your app's sign-in page"], words: ["sso", "jwt", "login", "sign in", "authentication", "identify users"] },
   support: {
-    settings: ["Support address", "Messages in the widget", "Translate conversations", "Team language", "Office hours", "Time zone", "Your address", "Receiving emails", "Sending emails"],
-    words: ["smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "support"],
+    settings: ["Messages in the widget", "Translate conversations", "Team language", "Office hours"],
+    words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "support"],
   },
   workflows: { words: ["rules", "automation", "assign", "routing", "triggers", "auto close"] },
   spam: { settings: ["Block rules", "Try a message"], words: ["junk", "block", "filter", "blocklist", "allowed"] },

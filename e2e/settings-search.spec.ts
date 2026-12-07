@@ -14,6 +14,14 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   await owner.goto(`/app/${slug}/settings/general`);
   const menu = owner.getByRole("navigation", { name: "Settings" });
   const search = owner.getByRole("searchbox", { name: "Search settings" });
+  // What it found, for screen readers.
+  const found = owner.getByRole("search").getByRole("status");
+  // Every page the app goes to (its requests for a page's content, not its prefetches).
+  const opened: string[] = [];
+  owner.on("request", (request) => {
+    const headers = request.headers();
+    if (headers.rsc && !headers["next-router-prefetch"] && !headers["next-router-segment-prefetch"]) opened.push(new URL(request.url()).pathname);
+  });
 
   // A setting's name: its page, with the setting under it.
   await search.fill("logo");
@@ -26,15 +34,24 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   // A word the team uses for it; Enter opens the first match.
   await search.fill("SMTP");
   await expect(menu.getByRole("group", { name: "Inbox" }).getByRole("link")).toHaveText(["Inbox and email"]);
+  await expect(found).toHaveText("1 page");
   await search.press("Enter");
   await owner.waitForURL(`**/app/${slug}/settings/support`);
 
   // Nothing found says so; Escape brings the whole menu back.
   await search.fill("zzqx");
   await expect(menu).toHaveText("No settings match");
+  await expect(found).toHaveText("No settings match");
   await search.press("Escape");
   await expect(search).toHaveValue("");
   await expect(menu.getByRole("group")).toHaveCount(8);
+  await expect(found).toHaveText("");
+  // Enter with nothing typed opens nothing (not the menu's first page).
+  await search.press("Enter");
+  await search.fill("spam");
+  await search.press("Enter");
+  await owner.waitForURL(`**/app/${slug}/settings/spam`);
+  expect(opened.filter((path) => path.endsWith("/settings/general"))).toEqual([]);
 
   // On a phone the same field tops the menu's drawer; Escape empties it before it closes the drawer.
   await owner.setViewportSize({ width: 390, height: 844 });
