@@ -12,6 +12,7 @@ import { createProject, signUp } from "@/test/helpers";
 
 import { createCustomHostname } from "./cloudflare";
 import { deleteProject } from "./operations/more";
+import { revokeDeletedProjectSlack } from "./operations/slack";
 
 let s3: S3Fake;
 let stripe: StripeFake;
@@ -181,9 +182,10 @@ test("a license moved to another project while the delete waits for it stays the
 test("two deletes at once both answer, and a plan paid for while one asks Stripe stops it, deleting nothing", async () => {
   const { project, as } = await ownedProject();
   await onPlan(project.id);
+  // Both waiting: one on the project's row, the other on the Slack lock taken before it.
   const both = await racing(
     () => Prisma.sql`SELECT id FROM project WHERE id = ${project.id} FOR UPDATE`,
-    "%FROM project WHERE id%FOR UPDATE%",
+    "SELECT %",
     () => Promise.all([call(deleteProject, as, { name: project.name }), call(deleteProject, as, { name: project.name })]),
     undefined,
     2,
@@ -229,5 +231,21 @@ test("deleting lets go of the project's custom domain at Cloudflare, its email d
     expect(slack.calls.filter((c) => c.method === "auth.revoke").map((c) => c.token)).toEqual([token]);
   } finally {
     await Promise.all([cloudflare.close(), sesFake.close(), slack.close()]);
+  }
+});
+
+test("a deleted project's Slack token isn't revoked while another project holds its workspace (Slack may have handed it the same token)", async () => {
+  const slack = await startSlackFake();
+  try {
+    for (const [name, value] of Object.entries(slack.env)) {
+      vi.stubEnv(name, value);
+    }
+    const { project } = await ownedProject();
+    const team = `T-${project.id}`;
+    await prisma.slackInstallation.create({ data: { projectId: project.id, teamId: team, teamName: "Acme", botToken: sealSlackToken("xoxb-shared") } });
+    await revokeDeletedProjectSlack(team, sealSlackToken("xoxb-shared"));
+    expect(slack.calls.filter((c) => c.method === "auth.revoke")).toEqual([]);
+  } finally {
+    await slack.close();
   }
 });

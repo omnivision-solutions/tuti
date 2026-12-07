@@ -15,7 +15,7 @@ import { defineOperation, OperationError } from "./define";
 import { releaseCustomHostname } from "./domain";
 import { findVisiblePost, postNumber, postRef } from "./read";
 import { rememberPageLanguage } from "@/server/portal-language";
-import { revokeDeletedProjectSlack } from "./slack";
+import { lockSlackInstalls, revokeDeletedProjectSlack } from "./slack";
 import { person } from "./team";
 
 /** The project, its team, votes and duplicate suggestions. */
@@ -252,6 +252,10 @@ export const deleteProject = defineOperation({
     }
     const gone = await prisma.$transaction(
       async (tx) => {
+        // Slack's locks first, as adding Slack takes them before the project's row: an install meanwhile either lands
+        // first, so its token is the one revoked below, or waits and finds the project gone.
+        const slackTeam = await tx.slackInstallation.findUnique({ where: { projectId }, select: { teamId: true } });
+        await lockSlackInstalls(tx, slackTeam?.teamId ?? null, [projectId]);
         // The license's row before the project's, as assigning one takes them; locked as this project's, so one moved
         // to another project meanwhile is left there.
         const [license] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM plan_license WHERE "projectId" = ${projectId} FOR UPDATE`;
