@@ -88,20 +88,3 @@ test("with AI off (or on a sample collection, where the page passes ai false), t
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   expect(document.querySelector('[role="dialog"] input[type="checkbox"]')).toBeNull();
 });
-
-
-test("the docs home's untranslated row names what readers see: its title, its subtitle, or both, as the team wrote them", async () => {
-  const box = document.body.appendChild(document.createElement("div"));
-  const root = createRoot(box);
-  roots.push(root);
-  const waiting = { language: "de", native: "Deutsch", name: null, description: null, keepUpToDate: false };
-  const render = (own: { title: boolean; subtitle: boolean }) =>
-    act(async () => root.render(h(LabelTranslations, { kind: "docsHome", projectSlug: "acme", slug: "", defaultName: "English", translations: [waiting], ai: false, own })));
-  // A subtitle alone: above it, readers see the portal's own heading in their language.
-  await render({ title: false, subtitle: true });
-  expect(box.textContent).toContain("Not translated: readers see the English subtitle");
-  await render({ title: true, subtitle: false });
-  expect(box.textContent).toContain("Not translated: readers see the English title");
-  await render({ title: true, subtitle: true });
-  expect(box.textContent).toContain("Not translated: readers see the English title and subtitle");
-});

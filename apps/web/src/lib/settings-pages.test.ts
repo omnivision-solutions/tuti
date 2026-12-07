@@ -42,6 +42,10 @@ test("an off product's group goes from the menu, with its pages elsewhere (Inbox
   vi.stubEnv("OPENAI_BASE_URL", "");
   expect(menu(true, ["INBOX", "FEEDBACK", "CHANGELOG", "HELP_CENTER"]).map(([title]) => title)).toEqual(["Project", "Portal & widget", "Tuti AI", "Connections"]);
   expect(Object.fromEntries(menu(true, ["INBOX"]).map(([title, ...pages]) => [title, pages]))["Tuti AI"]).toEqual(["AI answers", "Code changes", "Screenshots"]);
+  // Languages stays, its search without the Inbox card's settings.
+  const languages = (off: Product[]) => settingsGroups("acme", true, off)[0]!.pages.find((page) => page.title === "Languages")!.settings.map((setting) => setting.name);
+  expect(languages([])).toContain("Team language");
+  expect(languages(["INBOX"])).not.toContain("Team language");
 });
 
 test("every page in the menu has words for its search", () => {

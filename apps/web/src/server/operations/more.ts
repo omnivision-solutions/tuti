@@ -29,7 +29,7 @@ const projectFields = {
   name: z.string().describe("The name its portal, emails and the app show").meta({ examples: ["Acme"] }),
   uses: z
     .array(z.string())
-    .describe("What the team said it will use (feedback, docs, changelog, support; set with project.update): Home's Get set up follows it")
+    .describe("What the team said it will use (feedback, docs, changelog, support). Kept for released clients: it no longer changes what's on, and Home shows every product that's on")
     .meta({ examples: [["feedback", "changelog"]] }),
   portalUrl: z.string().describe("The portal's address: its own domain or site path once verified, else its Tuti address").meta({ examples: ["https://acme.tuti.so"] }),
 };
@@ -122,7 +122,7 @@ export const updateProject = defineOperation({
       .array(z.enum(PROJECT_USE_KEYS))
       .transform((uses) => [...new Set(uses)])
       .optional()
-      .describe("What the team will use: Home's Get set up follows it; none: every step")
+      .describe("What the team will use (feedback, docs, changelog, support). Kept for released clients: it's stored, but no longer changes what's on or what Home shows")
       .meta({ examples: [["feedback", "changelog"]] }),
     skipSetupStep: z
       .enum(SETUP_STEP_KEYS)

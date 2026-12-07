@@ -155,6 +155,16 @@ changelog entries, Autopilot's articles and checks) and Claude Sonnet for the re
 price, Best isn't offered until you raise the cap or give Best cheaper models in `ai.levels`. The cap is checked when
 a level is saved: a project already on Best keeps it, and runs on Opus, until it picks another level.
 
+### GitHub and Slack
+
+Both are optional; Settings → Integrations says "Not set up on this server." until every variable of one is set.
+`apps/web/.env.example` has the steps to register each app (its URLs, permissions and events).
+
+| Variable | |
+|---|---|
+| `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` | GitHub: a GitHub App feeding merged pull requests to the changelog's draft and, with AI set up, to Code changes. All six together. `GITHUB_URL` and `GITHUB_API_URL` for GitHub Enterprise |
+| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | Slack: Add to Slack, and the message action that turns a message into a post. All three together, on the web app and the worker |
+
 ### The config file
 
 What you tune, by feature, is in one JSON file: point `TUTI_CONFIG` at it, on the web app and the worker alike, and on the

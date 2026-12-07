@@ -122,7 +122,7 @@ export function TranslationSettings({
           }}
         />
       </SettingRow>
-      <SettingRow label={<span id="team-language-label">Team language</span>} description="What your team reads and writes." htmlFor="team-language" inline>
+      <SettingRow label={<span id="team-language-label">Team language</span>} description="What your team reads and replies in." htmlFor="team-language" inline>
         <Select
           items={items}
           value={language}
