@@ -324,7 +324,7 @@ export function GithubAccountChoice({
   );
 }
 
-/** Settings → AI → Autopilot: a switch, a row of its card, saved at once; only owners change it (`owner`). */
+/** Settings → Tuti AI → Code changes: a switch, a row of its card, saved at once; only owners change it (`owner`). */
 export function CodeChangeSwitch({
   projectSlug,
   setting,
@@ -366,9 +366,9 @@ export function CodeChangeSwitch({
               return;
             }
             if (setting === "analysis") {
-              toast.success(next ? "Autopilot on" : "Autopilot off");
+              toast.success(next ? "Code changes on" : "Code changes off");
             } else {
-              toast.success(next ? "Autopilot links posts by itself" : "Autopilot doesn't link posts");
+              toast.success(next ? "Tuti AI links posts by itself" : "Tuti AI doesn't link posts");
             }
             router.refresh();
           });

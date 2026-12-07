@@ -7,12 +7,15 @@ import { AutopilotOptions, AutopilotPanes, ChangeLink } from "@/components/autop
 import { CollectionIcon } from "@/components/collection-icon";
 import { AnalyseCodeChangeButton } from "@/components/code-changes";
 import { GoesOut } from "@/components/goes-out";
+import { InfoTip } from "@/components/settings-card";
 import { SampleBadge } from "@/components/sample-badge";
 import { TargetBadge, TONES } from "@/components/target-badge";
 import { Badge } from "@/components/ui/badge";
-import { changeRow, updateChips } from "@/lib/autopilot-words";
+import { autopilotRecordText, changeRow, updateChips } from "@/lib/autopilot-words";
 import { formatDate, longDuration, shortDuration } from "@/lib/format";
 import { lucideIcon } from "@/lib/lucide-icons";
+import { projectShell } from "@/lib/product-sections";
+import { isAdminRole } from "@/lib/roles";
 import type { AutopilotTarget, CodeChangeView } from "@/server/operations/code-changes";
 import { serverCaller } from "@/server/trpc/server";
 
@@ -24,12 +27,18 @@ const SECTIONS = { feedback: "Feedback", help_center: "Help center" } as const;
  * and Reviewed, each in two sections, Feedback (posts on every board) then Help center (articles, and new articles'
  * drafts); and Activity, every merged pull request (those with nothing to do folded away at the end). The open one's
  * page is beside it. Approving or dismissing refreshes the route, so a post or article moves to Reviewed by itself.
- * Posts and articles are a tree: Feedback → board → post, Help center → collection → article.
+ * Posts and articles are a tree: Feedback → board → post, Help center → collection → article. Under Reviewed, owners and
+ * admins see how it's doing (it was on its settings page, theirs: docs/plan.md, ST26).
  */
 export default async function AutopilotLayout({ children, params }: LayoutProps<"/app/[project]/code-changes">) {
   const { project: slug } = await params;
   const caller = await serverCaller();
-  const { toReview: targets, reviewed: decided, changes, waiting, included } = await caller.autopilot.list({ project: slug });
+  const shell = await projectShell(slug);
+  const [{ toReview: targets, reviewed: decided, changes, waiting, included }, record] = await Promise.all([
+    caller.autopilot.list({ project: slug }),
+    // Owners' and admins' (autopilot.record), where the server has Code changes.
+    codeChangesEnabled() && shell && isAdminRole(shell.role) ? caller.autopilot.record({ project: slug }) : null,
+  ]);
   // A post or article, in its board or collection: its title (the whole row opens it; cut to a line, in full on hover)
   // and its badge, and when its updates go out by themselves.
   const targetRow = (target: AutopilotTarget) => ({
@@ -168,6 +177,19 @@ export default async function AutopilotLayout({ children, params }: LayoutProps<
       unread={changes.filter((change) => change.state === "analysing" || change.state === "failed" || change.state === "paused").length}
       // The way to their own emails choice (on Account): where this server has Code changes, whatever the project's plan.
       options={codeChangesEnabled() && <AutopilotOptions />}
+      record={
+        record && (
+          <section aria-labelledby="how-its-doing" className="mt-6 flex flex-col gap-1 border-t pt-4">
+            <div className="flex items-center gap-1.5">
+              <h2 id="how-its-doing" className="text-sm font-medium">
+                How it&apos;s doing
+              </h2>
+              <InfoTip label="More about how it's doing">Kept as written: not edited before approving, nor undone since. New articles, and drafts finished in the editor, aren&apos;t counted.</InfoTip>
+            </div>
+            <p className="text-sm text-muted-foreground">{autopilotRecordText(record)}</p>
+          </section>
+        )
+      }
     >
       {children}
     </AutopilotPanes>

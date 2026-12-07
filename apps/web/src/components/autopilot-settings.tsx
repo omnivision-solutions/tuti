@@ -39,10 +39,10 @@ const SWITCHES = [
 
 const CHECKS_DOES = "Reviews every article edit and double-checks new articles. Off, edits written from then on wait for your team.";
 
-/** A refused Autopilot save's message: a refusal says it's the owners' (as Settings → Code changes always has); otherwise the server's, or `otherwise`. */
+/** A refused Code changes save's message: a refusal says it's the owners' (as Settings → Code changes always has); otherwise the server's, or `otherwise`. */
 export function autopilotError(error: unknown, otherwise?: string) {
   return error instanceof TRPCClientError && (error.data as { httpStatus?: number } | undefined)?.httpStatus === 403
-    ? "Only project owners can change Autopilot's settings"
+    ? "Only project owners can change Code changes' settings"
     : errorMessage(error, otherwise);
 }
 
@@ -278,7 +278,7 @@ function LimitsForm({ projectSlug, settings }: { projectSlug: string; settings: 
       } catch (error) {
         return { error: autopilotError(error) };
       }
-      toast.success("Autopilot's settings saved");
+      toast.success("Code changes' settings saved");
       router.refresh();
       return {};
     },
@@ -341,7 +341,7 @@ export function AutopilotRecipientsForm({
   const rest = members.filter((member) => !picked.told.includes(member.userId));
   return (
     <>
-      <SettingRow label="Owners" info="Owners always hear when something customers see goes out by itself. Everyone picks how often they get these emails in Code changes' options." inline>
+      <SettingRow label="Owners" info="Owners always hear when something customers see goes out by itself. Everyone picks how often they get these emails in their account's notifications." inline>
         <span className="text-sm text-muted-foreground">Always</span>
       </SettingRow>
       <SettingRow label="Admins" htmlFor="autopilot-tell-admins" inline>
@@ -350,7 +350,7 @@ export function AutopilotRecipientsForm({
       {members.length > 0 && (
         <SettingRow label="Others">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 @min-[34rem]/settings:max-w-[26rem] @min-[34rem]/settings:justify-end">
-            <ul aria-label="Others who get Autopilot's emails" className="contents">
+            <ul aria-label="Others who get Code changes' emails" className="contents">
               {told.map((member) => (
                 <li key={member.userId} className={cn("flex max-w-full items-center gap-0.5 rounded-lg bg-muted py-0.5 pl-2.5 text-sm", owner ? "pr-0.5" : "pr-2.5")}>
                   <span className="min-w-0 break-words">{member.name}</span>
@@ -377,7 +377,7 @@ export function AutopilotRecipientsForm({
                 <DropdownMenuTrigger
                   // Focusable with no one left to add (removing a chip sends focus here).
                   render={<Button ref={add} type="button" variant="outline" size="sm" className="rounded-full" disabled={rest.length === 0} focusableWhenDisabled />}
-                  aria-label="Add someone to Autopilot's emails"
+                  aria-label="Add someone to Code changes' emails"
                 >
                   <PlusIcon />
                   Add

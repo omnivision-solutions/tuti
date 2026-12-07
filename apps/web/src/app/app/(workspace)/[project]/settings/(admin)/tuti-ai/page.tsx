@@ -69,8 +69,9 @@ export default async function TutiAiSettingsPage(props: PageProps<"/app/[project
               <li>AI images: what the image should show, and the images picked to work from.</li>
               {codeChangesEnabled() && (
                 <li>
-                  Code changes: each merged pull request&apos;s title, description, commits and diff, the repository files it reads, and your help center&apos;s
-                  articles. Verify sends the files it checks an article against. Files that hold secrets (like .env and keys) are left out, and secret-looking strings are masked.
+                  Code changes: each merged pull request&apos;s title, description, commits and diff, the repository files it reads at its merge commit, and
+                  your help center&apos;s articles and drafts (to find what to fix). Verify sends the files it checks an article against. Lockfiles, generated files
+                  and files that hold secrets (like .env and keys) are left out, and secret-looking strings are masked.
                 </li>
               )}
             </ul>

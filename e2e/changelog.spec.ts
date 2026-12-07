@@ -921,7 +921,7 @@ test("the next release waits to be written; its entry gets a featured image read
   const installationId = await connectGithub(team, slug);
   await team.goto(`/app/${slug}/settings/code-changes`);
   await team.getByRole("switch", { name: "Analyse merged pull requests" }).click();
-  await expect(team.getByText("Autopilot off")).toBeVisible();
+  await expect(team.getByText("Code changes off")).toBeVisible();
   await team.goto(`/app/${slug}/changelog`);
   const drafts = team.getByRole("region", { name: "Drafts" });
   await expect(drafts).toHaveCount(0);
