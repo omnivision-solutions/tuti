@@ -433,15 +433,15 @@ function NewestVersion({ newest, merged = false }: { newest: NewestVersionData; 
       <h2 id="newest-version" className="text-base font-semibold">
         {merged
           ? newest.byAutopilot
-            ? "Saved, with Autopilot's edit to another part"
+            ? "Saved, with Tuti AI's edit to another part"
             : "Saved, with a change since to another part"
           : newest.byAutopilot
-            ? "The newest version, with Autopilot's edit"
+            ? "The newest version, with Tuti AI's edit"
             : "The newest version, saved since you opened it"}
       </h2>
       <p className="text-sm text-muted-foreground">
         {merged
-          ? `Your save kept ${newest.byAutopilot ? "Autopilot's edit" : "a change saved since"} to another part, as saved here. What you typed while it saved is below, without it: Save again and yours is kept where you changed it, the rest as saved.`
+          ? `Your save kept ${newest.byAutopilot ? "Tuti AI's edit" : "a change saved since"} to another part, as saved here. What you typed while it saved is below, without it: Save again and yours is kept where you changed it, the rest as saved.`
           : "Your text below is as you left it. Copy what you need from this into it, then Save: yours is kept where you both changed it, and the rest of the newest version stays."}
       </p>
       {/* Scrolls: focusable, so it scrolls from the keyboard too. */}
@@ -588,8 +588,8 @@ export function ArticleActions({
                 {readers}
                 {shown.length > 0 &&
                   (shown.length === 1
-                    ? " It includes 1 edit Autopilot suggested; it goes live too."
-                    : ` It includes ${shown.length} edits Autopilot suggested; they go live too.`)}
+                    ? " It includes 1 edit Tuti AI suggested; it goes live too."
+                    : ` It includes ${shown.length} edits Tuti AI suggested; they go live too.`)}
               </>
             )}
           </AlertDialogDescription>

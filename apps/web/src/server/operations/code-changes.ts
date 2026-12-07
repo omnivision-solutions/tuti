@@ -763,7 +763,7 @@ export async function autopilotTargets(projectId: string, { decided = false } = 
       badge: targetBadge(mine.filter((row) => row.status !== "DISMISSED" && row.status !== "UNDONE").map((row) => KINDS[row.kind])),
       /**
        * Decided: what became of it (`completed`, `in_progress`, `published`, `drafted`, `linked`, `dismissed` or
-       * `undone`), who decided it ("Approved by Olive", "Published by Autopilot") and when. Null while something waits.
+       * `undone`), who decided it ("Approved by Olive", "Published by Tuti AI") and when. Null while something waits.
        */
       outcome: decided
         ? (() => {
@@ -1283,7 +1283,7 @@ const targetOut = z
         outcome: z
           .enum(["completed", "in_progress", "published", "approved", "drafted", "linked", "dismissed", "undone"])
           .describe("What became of it (`approved`: an edit kept unpublished)"),
-        line: z.string().describe("Who decided it, as a row says it: \"Approved by Olive\", \"Published by Autopilot\""),
+        line: z.string().describe("Who decided it, as a row says it: \"Approved by Olive\", \"Published by Tuti AI\""),
         at: z.string().nullable().describe("When"),
       })
       .nullable()

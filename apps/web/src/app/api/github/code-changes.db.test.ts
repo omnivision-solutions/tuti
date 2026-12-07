@@ -1391,7 +1391,7 @@ describe("deciding", () => {
     model.reply(JSON.stringify({ files: ["src/theme.ts"] }));
     model.reply(JSON.stringify({ statements: [{ statement: "Light and dark themes", verdict: "current", evidence: ["src/theme.ts"], note: "" }], reason: "", sections: {} }));
     await merge(16);
-    expect(await verifications()).toEqual([{ state: "DONE", startedById: null, startedReason: "Started by Autopilot: 3 pull requests' edits wait on it." }]);
+    expect(await verifications()).toEqual([{ state: "DONE", startedById: null, startedReason: "Started by Tuti AI: 3 pull requests' edits wait on it." }]);
   });
 
   test("deciding on Verify failing leaves the analysis saved, ready, and says so in the log", async () => {

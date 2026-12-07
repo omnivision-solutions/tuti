@@ -75,7 +75,7 @@ const runAfterEdits = async (data: Omit<Prisma.ArticleVerificationUncheckedCreat
 };
 
 /** A seeded Autopilot run's reason, told apart from the one a decision would start. */
-const EARLIER_TRY = "Started by Autopilot: an earlier try.";
+const EARLIER_TRY = "Started by Tuti AI: an earlier try.";
 
 const PICK = JSON.stringify({ files: ["src/seats.ts"] });
 const FIX = JSON.stringify({
@@ -116,7 +116,7 @@ test("pull requests' edits piling up on an article: Verify starts, by Autopilot,
   model.reply(NOTHING);
   expect(await decide()).toBe(true);
   expect(model.decisions[1]!.state).toEqual({ article: "Your team", pull_requests_edits_waiting: 3, edits_rewriting_an_earlier_edit: 1, least_sure_edit: 0.6 });
-  const reason = "Started by Autopilot: 3 pull requests' edits wait on it, PR #13 rewriting a section an earlier one changed.";
+  const reason = "Started by Tuti AI: 3 pull requests' edits wait on it, PR #13 rewriting a section an earlier one changed.";
   expect(await runs()).toEqual([{ state: "DONE", startedById: null, startedReason: reason }]);
   // Its history says why, with nobody named.
   expect((await call(listVerifications, team(), { slug: article.slug })).verifications).toEqual([expect.objectContaining({ startedBy: null, startedReason: reason })]);
@@ -132,7 +132,7 @@ test("pull requests' edits piling up on an article: Verify starts, by Autopilot,
   model.reply(NOTHING);
   expect(await decide()).toBe(true);
   expect(model.decisions[2]!.state).toMatchObject({ pull_requests_edits_waiting: 2 });
-  expect((await runs()).map((run) => run.startedReason)).toContain("Started by Autopilot: 2 pull requests' edits wait on it since its last check.");
+  expect((await runs()).map((run) => run.startedReason)).toContain("Started by Tuti AI: 2 pull requests' edits wait on it since its last check.");
 });
 
 test("a run that changed before it checked anything isn't a check: the edits before it still count", async () => {
@@ -156,8 +156,8 @@ test.each([
   { run: { state: "CHANGED" as const, unclear: 2 }, counted: 4 },
   { run: { state: "FAILED" as const, current: 1 }, counted: 4 },
   // Autopilot's own try that checked nothing: asked (two edits since it), told about every edit its last check didn't see.
-  { run: { state: "DONE" as const, unclear: 2, startedReason: "Started by Autopilot: 2 pull requests' edits wait on it." }, counted: 4 },
-  { run: { state: "FAILED" as const, startedReason: "Started by Autopilot: 2 pull requests' edits wait on it." }, counted: 4 },
+  { run: { state: "DONE" as const, unclear: 2, startedReason: "Started by Tuti AI: 2 pull requests' edits wait on it." }, counted: 4 },
+  { run: { state: "FAILED" as const, startedReason: "Started by Tuti AI: 2 pull requests' edits wait on it." }, counted: 4 },
 ])("which runs are the article's last check: $run.state $run", async ({ run, counted }) => {
   await landArticleEdit(project.id, article.id, 71, setBlock(2, "Each plan has 8 seats."));
   await landArticleEdit(project.id, article.id, 72, setBlock(4, "Owners, admins or members."));
@@ -189,7 +189,7 @@ test("Autopilot's run that told nothing: the next single merge isn't asked, two 
 test("after Autopilot's run that failed, two more edits ask about all four, and the reason claims no check", async () => {
   await landArticleEdit(project.id, article.id, 131, setBlock(2, "Each plan has 8 seats."), { probability: 0.5 });
   await landArticleEdit(project.id, article.id, 132, setBlock(2, "Each plan has 9 seats."), { probability: 0.9 });
-  await runAfterEdits({ state: "FAILED", reason: "GitHub didn't let Tuti read the repository.", startedReason: "Started by Autopilot: 2 pull requests' edits wait on it, PR #132 rewriting a section an earlier one changed." });
+  await runAfterEdits({ state: "FAILED", reason: "GitHub didn't let Tuti read the repository.", startedReason: "Started by Tuti AI: 2 pull requests' edits wait on it, PR #132 rewriting a section an earlier one changed." });
   await landArticleEdit(project.id, article.id, 133, setBlock(0, "Invite your whole team."), { probability: 0.9 });
   await landArticleEdit(project.id, article.id, 134, setBlock(4, "Owners, admins or members."), { probability: 0.9 });
   model.decide({ verify: 0.9 });
@@ -197,7 +197,7 @@ test("after Autopilot's run that failed, two more edits ask about all four, and 
   model.reply(NOTHING);
   expect(await decide()).toBe(true);
   expect(model.decisions[0]!.state).toEqual({ article: "Your team", pull_requests_edits_waiting: 4, edits_rewriting_an_earlier_edit: 1, least_sure_edit: 0.5 });
-  expect((await runs()).map((run) => run.startedReason)).toContain("Started by Autopilot: 4 pull requests' edits wait on it, PR #132 rewriting a section an earlier one changed.");
+  expect((await runs()).map((run) => run.startedReason)).toContain("Started by Tuti AI: 4 pull requests' edits wait on it, PR #132 rewriting a section an earlier one changed.");
 });
 
 test("a run in a Verify all is a person's check: it counts only when it told something", async () => {
@@ -250,7 +250,7 @@ test.each([
   model.reply(PICK);
   model.reply(NOTHING);
   expect(await decide()).toBe(true);
-  expect(await runs()).toEqual([expect.objectContaining({ state: "DONE", startedReason: "Started by Autopilot: 2 pull requests' edits wait on it." })]);
+  expect(await runs()).toEqual([expect.objectContaining({ state: "DONE", startedReason: "Started by Tuti AI: 2 pull requests' edits wait on it." })]);
   // Seeing it stuck changed nothing: Docs' home page still settles and moves it on.
   expect(await prisma.articleVerification.findFirstOrThrow({ where: { verifyAllId: verifyAll.id }, select: { state: true } })).toEqual({ state: run.state });
 });
@@ -329,7 +329,7 @@ test("an edit landing while it decided: no run on the older edits, the newest ed
   model.reply(NOTHING);
   expect(await decide()).toBe(true);
   expect(model.decisions[1]!.state).toMatchObject({ pull_requests_edits_waiting: 3 });
-  expect((await runs())[0]!.startedReason).toBe("Started by Autopilot: 3 pull requests' edits wait on it.");
+  expect((await runs())[0]!.startedReason).toBe("Started by Tuti AI: 3 pull requests' edits wait on it.");
 });
 
 // Decided (2026-11-03): a fix from a run Autopilot started holds the article's edits that were going out by themselves,

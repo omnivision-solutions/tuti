@@ -56,8 +56,8 @@ test("Restore that takes out Autopilot's waiting edits asks first, naming them; 
 });
 
 test("a refusal keeps its code for the publish queue: the operation's (the formatter's data.code), a router's own in lower case, or unreachable", async () => {
-  publish.mockRejectedValueOnce(refused("An Autopilot edit needs review first", "edits_required"));
-  expect(await saves.publish("billing")).toEqual({ error: "An Autopilot edit needs review first", code: "edits_required" });
+  publish.mockRejectedValueOnce(refused("A Tuti AI edit needs review first", "edits_required"));
+  expect(await saves.publish("billing")).toEqual({ error: "A Tuti AI edit needs review first", code: "edits_required" });
   publish.mockRejectedValueOnce(refused("Only the project's team can do this", "forbidden", 403));
   expect(await saves.publish("billing")).toEqual({ error: "Only the project's team can do this", code: "forbidden" });
   // One article gone (the operation's not_found) fails alone; the project refused (off the team: the router's own

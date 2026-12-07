@@ -77,7 +77,7 @@ export async function saveArticleForm(calls: EditorCalls, slug: string | null, f
           code === "changed"
             ? "Someone saved the article since you opened it. Your text is kept: compare it with the newest version, then save again."
             : code === "revision_required"
-              ? "Autopilot changed the article since you opened it. Your text is kept: compare it with the newest version, then save again."
+              ? "Tuti AI changed the article since you opened it. Your text is kept: compare it with the newest version, then save again."
               : message,
         newest: { ...newest, byAutopilot: code !== "changed" },
       },

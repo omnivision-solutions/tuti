@@ -25,7 +25,7 @@ export const emailConfigured = () => !!process.env.SMTP_HOST;
  * `replyTo` is where replies go (e.g. the person who sent an invite); `headers` are
  * extra headers (e.g. List-Unsubscribe); `from` replaces EMAIL_FROM (a project's support
  * address, which the SMTP provider must also let it send from); `fromName` names EMAIL_FROM's sender
- * for what it's about ("Tuti Autopilot"). Returns the SMTP server's answer to the message (with its
+ * for what it's about ("Tuti AI"). Returns the SMTP server's answer to the message (with its
  * id there, e.g. Amazon SES's).
  */
 export async function sendEmail({

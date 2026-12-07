@@ -235,16 +235,24 @@ async function fixSummaries(articleId: string, runs: Awaited<ReturnType<typeof r
 
 /**
  * An article's versions for its History panel (articleRevisions: the ones its plan keeps, newest first), each with who
- * saved it and their photo (people are shown with their photo everywhere; none when their account is gone).
+ * saved it and their photo (people are shown with their photo everywhere; none when their account is gone). One a code
+ * change's edit saved is Tuti AI's, so the AI's work never reads as a former teammate's.
  */
 async function versionsOf(articleId: string) {
   const revisions = await articleRevisions(articleId);
-  const photos = await prisma.articleRevision.findMany({ where: { id: { in: revisions.map((r) => r.id) } }, select: { id: true, author: { select: { image: true } } } });
-  const photoOf = new Map(photos.map((r) => [r.id, r.author?.image ?? null]));
+  const extras = await prisma.articleRevision.findMany({
+    where: { id: { in: revisions.map((r) => r.id) } },
+    select: { id: true, codeChangeActionId: true, author: { select: { image: true } } },
+  });
+  const extraOf = new Map(extras.map((r) => [r.id, r]));
   return revisions.map(({ author, createdAt, ...revision }) => ({
     ...revision,
     savedAt: createdAt.toISOString(),
-    author: author && { name: author.name, image: photoOf.get(revision.id) ?? null },
+    author: author
+      ? { name: author.name, image: extraOf.get(revision.id)?.author?.image ?? null }
+      : extraOf.get(revision.id)?.codeChangeActionId
+        ? { name: "Tuti AI", image: null }
+        : null,
   }));
 }
 
