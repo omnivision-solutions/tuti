@@ -48,9 +48,11 @@ type Preview = {
   register: (id: string, form: SaveForm | null) => void;
   /** While "Save changes" is saving one of the page's forms. */
   saving: boolean;
+  /** Opens the portal's page `path` in the preview (a card's own page: PreviewShows). */
+  show: (path: string) => void;
 };
 
-const PreviewContext = createContext<Preview>({ reload: () => {}, version: 0, draft: {}, setDraft: () => {}, register: () => {}, saving: false });
+const PreviewContext = createContext<Preview>({ reload: () => {}, version: 0, draft: {}, setDraft: () => {}, register: () => {}, saving: false, show: () => {} });
 
 /** The preview beside a Customize section's settings (a no-op anywhere else). */
 export const usePreview = () => useContext(PreviewContext);
@@ -234,6 +236,9 @@ export function usePreviewPage(title: string) {
   const [draft, setDraftState] = useState<Draft>({});
   const [forms, setForms] = useState<Record<string, SaveForm>>({});
   const [leaving, setLeaving] = useState<string | null>(null);
+  // A new object each time, so showing a page again after the frame left it opens it again.
+  const [shown, setShown] = useState<{ path: string } | null>(null);
+  const show = useCallback((path: string) => setShown({ path }), []);
   // The draft stays: once saved, it's what's saved (and the new frame gets it again when it opens).
   const reload = useCallback(() => {
     setVersion((v) => v + 1);
@@ -301,7 +306,7 @@ export function usePreviewPage(title: string) {
     };
   }, [dirty]);
 
-  const provider = (children: ReactNode) => <PreviewContext value={{ reload, version, draft, setDraft, register, saving: Object.values(forms).some((form) => form.saving) }}>{children}</PreviewContext>;
+  const provider = (children: ReactNode) => <PreviewContext value={{ reload, version, draft, setDraft, register, saving: Object.values(forms).some((form) => form.saving), show }}>{children}</PreviewContext>;
   const leaveDialog = (
     <AlertDialog open={leaving !== null} onOpenChange={(open) => !open && setLeaving(null)}>
       <AlertDialogContent>
@@ -328,13 +333,34 @@ export function usePreviewPage(title: string) {
       </AlertDialogContent>
     </AlertDialog>
   );
-  return { provider, leaveDialog, version, draft, hasForms: Object.keys(forms).length > 0, dirty, pending, save };
+  return { provider, leaveDialog, version, draft, shown, hasForms: Object.keys(forms).length > 0, dirty, pending, save };
+}
+
+/**
+ * Opens the portal's page `path` in the preview while focus is in `children` (from outside them): a card about one of
+ * the portal's pages beside others (Help center's Article page beside its Home).
+ */
+export function PreviewShows({ path, children }: { path: string; children: ReactNode }) {
+  const { show } = usePreview();
+  return (
+    <div
+      className="flex flex-col gap-4"
+      onFocus={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          show(path);
+        }
+      }}
+    >
+      {children}
+    </div>
+  );
 }
 
 /** The portal in a frame: it says which page is open, and takes changes not saved yet and light or dark mode. */
 export function PortalPreview({
   version,
   draft,
+  shown,
   origin,
   path: firstPath,
   address,
@@ -342,6 +368,8 @@ export function PortalPreview({
 }: {
   version: number;
   draft: Draft;
+  /** A page to open (PreviewShows), unless it's open already. */
+  shown?: { path: string } | null;
   origin: string;
   path: string;
   address: string;
@@ -358,6 +386,14 @@ export function PortalPreview({
   const [opened, setOpened] = useState({ version, path: firstPath, token });
   if (opened.version !== version) {
     setOpened({ version, path, token });
+  }
+  const [wentTo, setWentTo] = useState(shown);
+  if (shown !== wentTo) {
+    setWentTo(shown);
+    if (shown && shown.path !== path) {
+      setPath(shown.path);
+      setOpened((current) => ({ ...current, path: shown.path }));
+    }
   }
   const tokenAt = useRef(0);
   // An Effect Event, so the timer goes by the token alone: the router can be a new object after a refresh,

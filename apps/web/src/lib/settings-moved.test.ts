@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 
 import Access from "@/app/app/(workspace)/[project]/settings/(admin)/access/page";
+import ArticlePage from "@/app/app/(workspace)/[project]/settings/(admin)/(help-center)/content-actions/page";
+import DocsHome from "@/app/app/(workspace)/[project]/settings/(admin)/(help-center)/docs-home/page";
 import Address from "@/app/app/(workspace)/[project]/settings/(admin)/domain/page";
 import CodeChanges from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/page";
 import Tuning from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/tuning/page";
@@ -35,6 +37,9 @@ test("Settings' renamed and merged pages: each old address opens its new one (a 
   // Merged into User data: each opens at its card, after the query.
   expect(await redirected(Properties)).toEqual(["/app/acme/settings/user-data#properties", "308"]);
   expect(await redirected(Groups, { from: "docs" })).toEqual(["/app/acme/settings/user-data?from=docs#groups", "308"]);
+  // Merged into Help center: each opens at its card.
+  expect(await redirected(DocsHome)).toEqual(["/app/acme/settings/help-center#home", "308"]);
+  expect(await redirected(ArticlePage, { from: "docs" })).toEqual(["/app/acme/settings/help-center?from=docs#article-page", "308"]);
   // A DNS provider returning to the page, or Broken links' "Add redirect" sent before the rename.
   expect(await redirected(Address, { dns: "added", redirect: "/docs/a b", tag: ["x", "y"] })).toEqual(["/app/acme/settings/address?dns=added&redirect=%2Fdocs%2Fa+b&tag=x&tag=y", "308"]);
 });

@@ -30,7 +30,7 @@ const OLD_ADDRESS = "redirect-from";
 const NEW_ADDRESS = "redirect-to";
 
 /**
- * Settings → Address → Redirects (see the redirects.* operations): old addresses on the portal, and where they now go.
+ * Settings → Help center → Old addresses (see the redirects.* operations): old addresses on the portal, and where they now go.
  * `prefill`: an old address to fill in (redirectLink's), with focus on the new one.
  */
 export function RedirectsSettings({
@@ -83,7 +83,7 @@ export function RedirectsSettings({
       id="redirects"
       title={
         <>
-          Redirects{" "}
+          Old addresses{" "}
           <span className="font-normal text-muted-foreground">
             {redirects.length} of {max}
           </span>{" "}

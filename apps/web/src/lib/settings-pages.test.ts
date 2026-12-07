@@ -19,7 +19,7 @@ test("Settings' menu: Project, each product, Tuti AI and Connections, pages to m
     ["Inbox", "Inbox and email", "Workflows", "Spam"],
     ["Feedback", "Feedback", "Tags"],
     ["Changelog", "Changelog"],
-    ["Help center", "Docs home", "Article page"],
+    ["Help center", "Help center"],
     ["Tuti AI", "AI replies", "AI answers", "Code changes", "Screenshots"],
     ["Connections", "Integrations", "MCP & API", "Import & export"],
   ]);

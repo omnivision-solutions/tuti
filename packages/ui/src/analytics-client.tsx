@@ -95,6 +95,7 @@ export const APP_ROUTES = [
   "[project]/settings/feedback",
   "[project]/settings/general",
   "[project]/settings/groups",
+  "[project]/settings/help-center",
   "[project]/settings/import",
   "[project]/settings/import-export",
   "[project]/settings/inbox-ai",
