@@ -614,13 +614,16 @@ describe("a translated conversation", () => {
     expect(screen.getByRole("button", { name: "Show translation" })).toBeTruthy();
   });
 
-  it("shows a reply sent translated as the team wrote it, what the customer got a tap away", async () => {
+  it("shows a reply sent translated as the team wrote it, what the customer got a tap away; an unnamed language just says Translated", async () => {
     const reply = message({ id: "m1", author: "team", name: "Olive", body: "Sí, hasta 10.000 filas.", teamText: "Yes, up to 10,000 rows.", language: "es" });
-    mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(conversation([reply])) : Promise.resolve({})));
+    // Its language unnamed (a phone whose Intl can't name it says the same).
+    const unnamed = message({ id: "m2", body: "Merci", teamText: "Thanks", language: null });
+    mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(conversation([reply, unnamed])) : Promise.resolve({})));
     await render(<ConversationRoute />);
 
     expect(await screen.findByText("Yes, up to 10,000 rows.")).toBeTruthy();
     expect(screen.getByText("Sent in Español ·")).toBeTruthy();
+    expect(screen.getByText("Translated ·")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "Show translation" }));
 
