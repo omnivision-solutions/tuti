@@ -50,7 +50,7 @@ import { pageTitle } from "@/lib/page-title";
 import { retriedByTryAgain } from "@/lib/translation-retries";
 import { serverCaller } from "@/server/trpc/server";
 
-const ORIGINS = { WIDGET: "the widget", EMAIL: "email", ESCALATION: "an AI answer", API: "the API" } as const;
+const ORIGINS = { WIDGET: "the widget", EMAIL: "email", ESCALATION: "a Tuti AI answer", API: "the API" } as const;
 
 /** The way back to the inbox, hidden where its list is beside the conversation (it would only close the conversation's pane). */
 const INBOX_BACK = "@min-[52.5rem]/inbox:hidden";
@@ -169,7 +169,7 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
                 #{conversation.number} · {personName}{person.email && !person.verified && " (not verified)"}
               </span>
               <span className={cn("inbox-origin", conversation.origin !== "ESCALATION" && "max-md:hidden")}>
-                {conversation.origin === "ESCALATION" ? " · started from an AI answer" : ` · via ${ORIGINS[conversation.origin].replace(/^the /, "")}`}
+                {conversation.origin === "ESCALATION" ? " · started from a Tuti AI answer" : ` · via ${ORIGINS[conversation.origin].replace(/^the /, "")}`}
               </span>
             </>
           </p>

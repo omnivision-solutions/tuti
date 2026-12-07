@@ -574,11 +574,16 @@ test("on a laptop a Portal settings page fits the window, and each side scrolls 
   await owner.mouse.wheel(0, 600);
   await expect.poll(() => settings.evaluate((pane) => pane.scrollTop)).toBeGreaterThan(0);
   expect(await owner.evaluate(() => window.scrollY)).toBe(0);
-  // The menu and preview stay put, with the page's title and "Save changes" in the pane's header above.
+  // The menu stays put, with the page's title and "Save changes" in the pane's header above, shrunk to one row: the
+  // settings and the preview keep their sides and their bottom, and take the room it gave up.
   await expect(header).toBeHidden();
-  expect(await settings.boundingBox()).toEqual(before.settings);
+  await expect(owner.getByRole("region", { name: "Branding" }).locator('[data-slot="pane-header"]')).toHaveAttribute("data-compact", "true");
   expect(await rail.boundingBox()).toEqual(before.rail);
-  expect(await preview.boundingBox()).toEqual(before.preview);
+  for (const [box, was] of [[await settings.boundingBox(), before.settings], [await preview.boundingBox(), before.preview]] as const) {
+    const sides = (b: typeof box) => ({ x: Math.round(b!.x), width: Math.round(b!.width), bottom: Math.round(b!.y + b!.height) });
+    expect(sides(box)).toEqual(sides(was));
+    expect(box!.y).toBeLessThan(was!.y);
+  }
   await expect(owner.getByRole("button", { name: "Save changes" })).toBeInViewport();
   await expect(owner.getByRole("heading", { name: "Branding", level: 1 })).toBeInViewport();
   await checkpoint(owner, "customize-branding-scrolled", { fullPage: false });

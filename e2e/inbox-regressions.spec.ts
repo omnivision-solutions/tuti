@@ -195,7 +195,7 @@ test("the AI-answer origin stays visible with details collapsed and on phones", 
   await update(`UPDATE conversation c SET origin = 'ESCALATION' FROM project p WHERE c."projectId" = p.id AND p.slug = $1`, [slug]);
   await owner.goto(url);
   await owner.getByRole("button", { name: "Hide details" }).click();
-  const origin = owner.locator(".inbox-conversation-meta").getByText(/started from an AI answer/);
+  const origin = owner.locator(".inbox-conversation-meta").getByText(/started from a Tuti AI answer/);
   await expect(origin).toBeVisible();
   await owner.setViewportSize({ width: 390, height: 844 });
   await expect(origin).toBeVisible();

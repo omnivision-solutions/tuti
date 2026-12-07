@@ -76,7 +76,7 @@ const KINDS: Record<CodeChangeActionKind, string> = {
 const ACTION_STATUSES: Record<CodeChangeActionStatus, string> = { PENDING: "pending", APPLIED: "applied", DISMISSED: "dismissed", STALE: "stale", UNDONE: "undone", SCHEDULED: "scheduled" };
 
 /**
- * An update the review page ticks as it opens: one Autopilot is sure of (above its kind's likely
+ * An update the review page ticks as it opens: one Tuti AI is sure of (above its kind's likely
  * threshold; the changelog line always), and for a progress update, with a comment to post.
  */
 export function likelyToApply(action: { kind: CodeChangeActionKind; probability: number; payload: Prisma.JsonValue }): boolean {
@@ -313,7 +313,7 @@ export async function codeChangeList(projectId: string, { waiting = false, pause
 export type WaitingUpdates = {
   /** Each update waiting (out of date ones too), most likely first: the list's chips, each opening its first. */
   updates: { id: string; kind: string }[];
-  /** How sure Autopilot is of them on average (the changelog line isn't a guess), likely by their kinds' thresholds on average. */
+  /** How sure Tuti AI is of them on average (the changelog line isn't a guess), likely by their kinds' thresholds on average. */
   sure: { percent: number; likely: boolean } | null;
   /** What approving the change from the list approves: those its page ticks as it opens, with how many people each emails. */
   likely: { id: string; kind: string; emails?: number }[];
@@ -533,7 +533,7 @@ async function actionViews(projectId: string, actions: ActionRow[]) {
       codeChangeId: action.codeChangeId,
       /** When it was proposed (an article's edits are layered in this order). */
       createdAt: action.createdAt.toISOString(),
-      /** Where it's reviewed under Autopilot (`feedback/<post id>`, `articles/<id>`). */
+      /** Where it's reviewed under Code changes (`feedback/<post id>`, `articles/<id>`). */
       reviewPath: reviewPath(action),
       kind: KINDS[action.kind],
       status: stale ? "stale" : ACTION_STATUSES[action.status],
@@ -583,9 +583,9 @@ async function actionViews(projectId: string, actions: ActionRow[]) {
       /** Who applied or dismissed it: "Tuti AI" for a link it applied by itself (see `decisions.autoLink`, and `auto`). */
       // Autopilot's only while what it applied stands: undone (its flag stays), whoever undid it, or nobody known.
       decidedBy: action.decidedBy?.name ?? ((payload as { auto?: boolean }).auto && action.status === "APPLIED" ? "Tuti AI" : null),
-      /** Applied by Autopilot itself, nobody approving it. */
+      /** Applied by Tuti AI itself, nobody approving it. */
       auto: Boolean((payload as { auto?: boolean }).auto),
-      /** Autopilot went to apply it by itself and couldn't tell whether it went out: someone should check. */
+      /** Tuti AI went to apply it by itself and couldn't tell whether it went out: someone should check. */
       unsure: Boolean((payload as { unsure?: boolean }).unsure),
       /** An article edit approved into the article's unpublished changes, not published (the previous release could). */
       unpublished: undoOf(action.payload, action.kind)?.published === false,
@@ -697,7 +697,7 @@ const titleOf = (row: { post: { title: string } | null; article: { title: string
   row.post?.title ?? row.article?.title ?? ((row.payload ?? {}) as { title?: string }).title ?? "";
 
 /**
- * Autopilot's list by what it updates: the posts (Feedback) and articles (Help center: edits, and new articles' drafts)
+ * Code changes' list by what it updates: the posts (Feedback) and articles (Help center: edits, and new articles' drafts)
  * with updates waiting for the team or going out by themselves, the ones that reach the most people first (a post's
  * author, voters, commenters and subscribers; an article's views in 30 days). `decided`: those whose updates were all
  * decided, the latest first. ponytail: the latest 100 decided; page when teams need older ones.
@@ -796,7 +796,7 @@ export async function autopilotTargets(projectId: string, { decided = false } = 
       /** Updates going out by themselves (Publish now, Stop), and when the first goes. */
       scheduled: scheduled.map((row) => row.id),
       nextDueAt: scheduled[0]?.dueAt?.toISOString() ?? null,
-      /** How sure Autopilot is of those waiting, on average, and what approving it from the list approves. */
+      /** How sure Tuti AI is of those waiting, on average, and what approving it from the list approves. */
       sure: picks.get(path)?.sure ?? null,
       likely: picks.get(path)?.likely ?? [],
     };
@@ -927,7 +927,7 @@ export async function targetReview(projectId: string, type: "feedback" | "articl
     post: actions[0]!.post,
     article: actions.find((action) => action.article)?.article ?? null,
     pullRequests: pullRequestsOf(waiting.length > 0 ? waiting : rows),
-    /** What each pull request changed for users, and why Autopilot suggests its updates. */
+    /** What each pull request changed for users, and why Tuti AI suggests its updates. */
     changes: pullRequestsOf(rows).map((pr) => {
       const change = rows.find((row) => row.codeChange?.id === pr.id)!.codeChange!;
       return { ...pr, summary: change.summary, why: change.why };
@@ -1047,7 +1047,7 @@ export async function editedRange(articleId: string, updates: { kind: string; st
 }
 
 /**
- * How Autopilot is doing: of its last 50 updates that went out (approved, or applied by itself), how
+ * How Tuti AI is doing: of its last 50 updates that went out (approved, or applied by itself), how
  * many were kept as it wrote them: not undone since, and not edited (the team's own words before
  * approving; a draft or an edit finished in the editor, saved again since). Those approved before this
  * was recorded aren't counted either way.
@@ -1118,7 +1118,7 @@ const pullRequestOut = z
     author: z.string().describe("Its author's GitHub login").meta({ examples: ["octocat"] }),
     mergedAt: when("When it merged"),
   })
-  .meta({ id: "CodeChangePullRequest", description: "A merged pull request behind Autopilot's updates" });
+  .meta({ id: "CodeChangePullRequest", description: "A merged pull request behind Tuti AI's updates" });
 
 /** A code change as codeChanges.analyse returns it (changeView). */
 const codeChangeFields = {
@@ -1139,7 +1139,7 @@ const codeChangeFields = {
     .nullable()
     .describe("Failed because the AI provider didn't answer: when it's analysed again by itself (null: it isn't)")
     .meta({ examples: [null] }),
-  summary: z.string().describe("What changed for users, as Autopilot read it").meta({ examples: ["Events can repeat weekly."] }),
+  summary: z.string().describe("What changed for users, as Tuti AI read it").meta({ examples: ["Events can repeat weekly."] }),
   waiting: z.number().int().describe("Proposed actions waiting for the team").meta({ examples: [2] }),
   tuned: z
     .array(z.string().meta({ examples: ["decide.rounds"] }))
@@ -1172,19 +1172,19 @@ const actionFields = {
   reviewPath: z
     .string()
     .nullable()
-    .describe("Where it's reviewed under Autopilot: `feedback/<post id>` or `articles/<id>` (codeChanges.target's `type` and `id`); null for the changelog line")
+    .describe("Where it's reviewed under Code changes: `feedback/<post id>` or `articles/<id>` (codeChanges.target's `type` and `id`); null for the changelog line")
     .meta({ examples: ["feedback/cm3x9post0000000000000000"] }),
   kind: actionKind,
   status: z
     .enum(["pending", "applied", "dismissed", "stale", "undone", "scheduled"])
     .describe("`pending` (waiting for the team), `scheduled` (going out by itself after the hold), `stale` (out of date), `applied`, `dismissed` or `undone`")
     .meta({ examples: ["pending"] }),
-  probability: z.number().describe("How sure Autopilot is, 0 to 1").meta({ examples: [0.92] }),
+  probability: z.number().describe("How sure Tuti AI is, 0 to 1").meta({ examples: [0.92] }),
   confidence: z.enum(["likely", "maybe"]).describe("`likely` above its kind's threshold, else `maybe`").meta({ examples: ["likely"] }),
   applyLikely: z.boolean().describe("Ticked as the review page opens").meta({ examples: [true] }),
   emailed: z.number().int().optional().describe("For a post it completed or moved to In progress: how many it emailed so (Undo can't take those back)").meta({ examples: [0] }),
   emails: z.number().int().optional().describe("For a post it completes or moves forward: how many people approving (or publishing) it emails").meta({ examples: [14] }),
-  reason: z.string().describe("Why Autopilot proposes it").meta({ examples: ["The pull request ships weekly repeats, which this post asks for."] }),
+  reason: z.string().describe("Why Tuti AI proposes it").meta({ examples: ["The pull request ships weekly repeats, which this post asks for."] }),
   comment: z
     .string()
     .optional()
@@ -1233,8 +1233,8 @@ const actionFields = {
     .nullable()
     .describe("Who applied, dismissed, undid or stopped it, or held a comment it wasn't sure of: \"Tuti AI\" for one it applied by itself; null while nobody has")
     .meta({ examples: [null] }),
-  auto: z.boolean().describe("Applied by Autopilot itself, nobody approving it").meta({ examples: [false] }),
-  unsure: z.boolean().describe("Autopilot went to apply it by itself and couldn't tell whether it went out: someone should check").meta({ examples: [false] }),
+  auto: z.boolean().describe("Applied by Tuti AI itself, nobody approving it").meta({ examples: [false] }),
+  unsure: z.boolean().describe("Tuti AI went to apply it by itself and couldn't tell whether it went out: someone should check").meta({ examples: [false] }),
   unpublished: z.boolean().describe("An article edit approved into the article's unpublished changes, not published").meta({ examples: [false] }),
   publishedNew: z.boolean().describe("A new article published as it was approved (`publishDraft`): no Undo, unpublish or delete it in Docs").meta({ examples: [false] }),
   canUndo: z.boolean().describe("Applied, with what it changed recorded: codeChangeActions.undo can put it back").meta({ examples: [false] }),
@@ -1254,7 +1254,7 @@ const actionFields = {
     .describe("Why it waits for the team after all (it stopped qualifying, or someone stopped it: \"Stopped by …\")")
     .meta({ examples: [null] }),
 };
-const actionOut = z.object(actionFields).meta({ id: "CodeChangeAction", description: "An update Autopilot proposes: to a post, an article or the changelog" });
+const actionOut = z.object(actionFields).meta({ id: "CodeChangeAction", description: "An update Tuti AI proposes: to a post, an article or the changelog" });
 
 /** A post or an article in Autopilot's review list (autopilotTargets). */
 const targetOut = z
@@ -1303,7 +1303,7 @@ const targetOut = z
     nextDueAt: z.string().nullable().describe("When the first of those goes").meta({ examples: [null] }),
     sure: z
       .object({
-        percent: z.number().int().describe("How sure Autopilot is of those waiting, on average").meta({ examples: [88] }),
+        percent: z.number().int().describe("How sure Tuti AI is of those waiting, on average").meta({ examples: [88] }),
         likely: z.boolean().describe("Likely by their kinds' thresholds, on average").meta({ examples: [true] }),
       })
       .nullable()
@@ -1319,7 +1319,7 @@ const targetOut = z
       )
       .describe("What approving it from the list approves (codeChangeActions.applyMany)"),
   })
-  .meta({ id: "AutopilotTarget", description: "A post or an article with updates from Autopilot" });
+  .meta({ id: "AutopilotTarget", description: "A post or an article with updates from Tuti AI" });
 
 /** A pull request's line in codeChanges.target's `also`. */
 const alsoOut = z.object({
@@ -1357,7 +1357,7 @@ const appliedOut = z
 const reviewPullRequestOut = z.object({
   ...pullRequestOut.shape,
   summary: z.string().describe("What it changed for users").meta({ examples: ["Events can repeat weekly."] }),
-  why: z.string().describe("Why Autopilot suggests its updates").meta({ examples: ["Two posts ask for this."] }),
+  why: z.string().describe("Why Tuti AI suggests its updates").meta({ examples: ["Two posts ask for this."] }),
 });
 
 /** codeChanges.target's result (targetReview). */
@@ -1426,7 +1426,7 @@ const targetReviewOut = z
     post: postOut.nullable().describe("The post (feedback)"),
     article: actionFields.article.describe("The article (or null, for a new article's draft not written yet)"),
     pullRequests: z.array(pullRequestOut).describe("The pull requests behind its waiting updates (all of them, once none waits), the latest merged first"),
-    changes: z.array(reviewPullRequestOut).describe("Every pull request behind its updates: what it changed for users, and why Autopilot suggests them"),
+    changes: z.array(reviewPullRequestOut).describe("Every pull request behind its updates: what it changed for users, and why Tuti AI suggests them"),
     actions: z
       .array(
         z.object({
@@ -1447,7 +1447,7 @@ export const listCodeChanges = defineOperation({
   name: "codeChanges.list",
   title: "List code changes",
   summary:
-    "List code changes (Autopilot): the latest 100 merged pull requests, each with how many updates it suggests waiting for the team; those with updates waiting first",
+    "List code changes: the latest 100 merged pull requests, each with how many updates it suggests waiting for the team; those with updates waiting first",
   method: "GET",
   path: "/code-changes",
   scope: "read",
@@ -1463,7 +1463,7 @@ export const listCodeChanges = defineOperation({
               scheduled: z.array(z.string()).describe("Its updates going out by themselves (for publishNow and stop), by id").meta({ examples: [[]] }),
               nextDueAt: z.string().nullable().describe("When the first of those goes").meta({ examples: [null] }),
             })
-            .meta({ id: "CodeChange", description: "A merged pull request Autopilot analysed" }),
+            .meta({ id: "CodeChange", description: "A merged pull request Tuti AI analysed" }),
         )
         .describe("Those with updates waiting first, then the latest merged first"),
     })
@@ -1475,7 +1475,7 @@ export const listCodeChangeTargets = defineOperation({
   name: "codeChanges.targets",
   title: "List updates by target",
   summary:
-    "Autopilot's review by what it updates: the posts and articles with updates waiting for the team or going out by themselves, the ones that reach the most people first (`view: decided`: the latest 100 decided). The changelog line isn't here: it's written into the running draft by itself",
+    "Code changes' review by what it updates: the posts and articles with updates waiting for the team or going out by themselves, the ones that reach the most people first (`view: decided`: the latest 100 decided). The changelog line isn't here: it's written into the running draft by itself",
   method: "GET",
   path: "/code-change-targets",
   scope: "read",
@@ -1492,7 +1492,7 @@ export const listCodeChangeTargets = defineOperation({
       feedback: z.array(targetOut).describe("Posts"),
       helpCenter: z.array(targetOut).describe("Articles: edits, and new articles' drafts"),
     })
-    .describe("Posts and articles with updates from Autopilot"),
+    .describe("Posts and articles with updates from Tuti AI"),
   example: { view: "waiting" },
   run: async ({ projectId }, input) => autopilotTargets(projectId, { decided: input.view === "decided" }),
 });
@@ -1501,7 +1501,7 @@ export const getCodeChangeTarget = defineOperation({
   name: "codeChanges.target",
   title: "Get a target's updates",
   summary:
-    "Get a post's or an article's review in Autopilot: the pull requests behind it, every update on it, waiting or decided, and what else those pull requests update that still waits",
+    "Get a post's or an article's review in Code changes: the pull requests behind it, every update on it, waiting or decided, and what else those pull requests update that still waits",
   method: "GET",
   path: "/code-change-targets/{type}/{id}",
   scope: "read",
@@ -1534,7 +1534,7 @@ export const getCodeChange = defineOperation({
   output: z
     .object({
       ...codeChangeFields,
-      why: z.string().describe("Why Autopilot proposes its actions").meta({ examples: ["Two posts ask for this."] }),
+      why: z.string().describe("Why Tuti AI proposes its actions").meta({ examples: ["Two posts ask for this."] }),
       changelog: z
         .object({
           number: z.number().int().describe("The entry's number").meta({ examples: [18] }),
@@ -1594,7 +1594,7 @@ export const analyseCodeChange = defineOperation({
       // Past the gate for nothing to do ("Analyse anyway"), and for a run that was to go past it (the team's pick, failed
       // or stopped), as its retry would.
       const pastGate = change.state === "NOTHING_TO_DO" || ((change.state === "FAILED" || change.state === "ANALYSING") && change.retryPastGate);
-      // What it was, to be put back so if Autopilot is turned off before the run.
+      // What it was, to be put back so if Tuti AI is turned off before the run.
       const was = change.state === "READY" || change.state === "NOTHING_TO_DO" ? change.state : undefined;
       await enqueue("codeChange", { codeChangeId: change.id, force: true, pastGate, resume: false, ...(was && { was }) });
     } catch {
@@ -1724,7 +1724,7 @@ export const applyCodeChangeAction = defineOperation({
   input: z.object({
     id: id.describe("The action's id").meta({ examples: ["cm3x9a1b2c3d4e5f6g7h8i9j1"] }),
     comment: postComment.describe(
-      "For a post's update: the comment to post, if the team changed it (it replaces Autopilot's; for a completion, empty for none). A post's update is every pull request's part waiting on it, applied as one: one status change, one comment, each pull request linked",
+      "For a post's update: the comment to post, if the team changed it (it replaces Tuti AI's; for a completion, empty for none). A post's update is every pull request's part waiting on it, applied as one: one status change, one comment, each pull request linked",
     ),
     line: z
       .string()
@@ -2165,13 +2165,13 @@ export const applyCodeChangeActions = defineOperation({
         if (saved === true) {
           results.push({ id: action.id, status: "applied" });
         } else if (saved === "unknown") {
-          log.error("Approving an Autopilot update: couldn't tell whether it went", { error, actionId: action.id });
+          log.error("Approving a Code changes update: couldn't tell whether it went", { error, actionId: action.id });
           results.push({ id: action.id, status: "failed", code: "unknown", message: "Couldn't tell whether it went out: check it before doing it again" });
         } else if (error instanceof OperationError) {
           // Refused (out of date, decided already, not found): nothing went.
           results.push({ id: action.id, status: "failed", code: error.code, message: error.message });
         } else {
-          log.error("Approving an Autopilot update failed", { error, actionId: action.id });
+          log.error("Approving a Code changes update failed", { error, actionId: action.id });
           results.push({ id: action.id, status: "failed", code: "internal", message: "Couldn't apply it. Try again in a moment." });
         }
       }
@@ -3099,7 +3099,7 @@ export async function runDueAutopilot(now = new Date()): Promise<{ applied: numb
         data: { decidedById: null, payload: { ...((one.payload ?? {}) as Prisma.JsonObject), auto: true, autoAt: markedAt.toISOString() } },
       });
       applied++;
-      // What customers see went out: its owners hear of it (Autopilot's email), whenever its notices were queued.
+      // What customers see went out: its owners hear of it (Code changes' email), whenever its notices were queued.
       // Told now, so a later update failing can't keep this one from them.
       if (action.kind === "RESOLVES" || action.kind === "MOVES_FORWARD" || action.kind === "ARTICLE_EDIT") {
         if (one.codeChangeId) {

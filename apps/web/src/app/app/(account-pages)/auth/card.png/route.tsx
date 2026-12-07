@@ -32,7 +32,7 @@ function Mark({ size }: { size: number }) {
   );
 }
 
-const PARTS = ["Docs", "AI answers", "Inbox", "Feedback", "Changelog"];
+const PARTS = ["Help center", "Tuti AI", "Inbox", "Feedback", "Changelog"];
 
 export async function GET() {
   const [heading, text] = await Promise.all([font("bricolage-grotesque-700.ttf"), font("figtree-500.ttf")]);

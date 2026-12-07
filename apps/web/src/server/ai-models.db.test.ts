@@ -178,12 +178,12 @@ test("Autopilot's roles: Decides and Checks have their own picks (Off only for C
     code_changes_decide: { model: "acme/tiny" },
     code_changes_check: { model: "off" },
   });
-  await expect(call(updateAiModels, as(), { code_changes_decide: "off" })).rejects.toMatchObject({ status: 400, message: "Only Autopilot's checks can be off" });
+  await expect(call(updateAiModels, as(), { code_changes_decide: "off" })).rejects.toMatchObject({ status: 400, message: "Only Code changes' checks can be off" });
   for (const pick of ["code_changes_decide", "code_changes_check", "code_changes"]) {
     await expect(call(updateAiModels, as(), { [pick]: "acme/no-tools" })).rejects.toMatchObject({
       status: 400,
       code: "model_without_tools",
-      message: "“acme/no-tools” can't call tools, which Autopilot's docs agent needs",
+      message: "“acme/no-tools” can't call tools, which Code changes' docs agent needs",
     });
   }
   // Other features take it.

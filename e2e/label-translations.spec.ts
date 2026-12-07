@@ -220,6 +220,29 @@ test("Languages: a language opens its labels, the help center home's title and s
   await owner.waitForURL(`**/app/${slug}/settings/languages/de`);
   await expect(owner.getByRole("region", { name: "Deutsch" }).getByText("No labels of your own yet")).toBeVisible();
   await expect(owner.getByRole("list", { name: "Labels" })).toHaveCount(0);
+  // Reached by a link, so hydrated: scrolled with focus on its way back, the header shrinks and the way back is an
+  // arrow, the same link, still focused and named; the page's line is still there for screen readers.
+  const deutsch = owner.getByRole("region", { name: "Deutsch" });
+  const header = deutsch.locator('[data-slot="pane-header"]');
+  const back = header.getByRole("link", { name: "Languages" });
+  await back.focus();
+  const body = deutsch.locator('[data-slot="pane-body"]');
+  await body.evaluate((box) => {
+    const room = document.createElement("div");
+    room.dataset.testRoom = "";
+    room.style.height = "1200px";
+    box.append(room);
+    box.scrollTo(0, 400);
+  });
+  await expect(header).toHaveAttribute("data-compact", "true");
+  await expect(back).toBeFocused();
+  await expect(back).toBeInViewport();
+  await expect(header).toContainText("Your labels in Deutsch.");
+  await body.evaluate((box) => {
+    box.querySelector("[data-test-room]")!.remove();
+    box.scrollTo(0, 0);
+  });
+  await expect(header).not.toHaveAttribute("data-compact");
   // Not one of the project's other languages (the default, or one it hasn't added): not found.
   for (const code of ["en", "es"]) {
     await owner.goto(`/app/${slug}/settings/languages/${code}`);

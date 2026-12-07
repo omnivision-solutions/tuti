@@ -47,8 +47,8 @@ export function SignUpPitch({ trialDays }: { trialDays?: number }) {
       <Headline />
       <ul className="mt-2 flex flex-col gap-2.5 max-md:hidden">
         {[
-          "Help center and AI answers from your docs",
-          "Autopilot keeps them current from your pull requests",
+          "Help center and Tuti AI answers from your articles",
+          "Tuti AI keeps them current from your pull requests",
           "One inbox for chat and email",
           "Feedback board, roadmap and changelog",
         ].map((item) => (

@@ -13,10 +13,10 @@ export const LISTING_LABELS: Record<Listing, string> = {
 };
 
 export const LISTING_DESCRIPTIONS: Record<Listing, string> = {
-  everywhere: "In your docs, search, the widget and AI answers.",
-  unlisted: "Anyone with the link can read it, but it's in no list or search. AI answers can cite it.",
+  everywhere: "In your docs, search, the widget and Tuti AI.",
+  unlisted: "Anyone with the link can read it, but it's in no list or search. Tuti AI can cite it.",
   hidden: "Stays published, but isn't shown anywhere, not even at its link.",
-  ai_only: "AI answers use it and name it without a link. It has no page and isn't in any list or search.",
+  ai_only: "Tuti AI uses it and names it without a link. It has no page and isn't in any list or search.",
 };
 
 /** Under an article's embed snippet: when the widget can't open it (it opens only an article with a page), else nothing. */

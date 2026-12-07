@@ -47,6 +47,40 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   // "Save changes" waits for a change.
   const save = owner.getByRole("button", { name: "Save changes" });
   await expect(save).toBeDisabled();
+  // Scrolling the settings column shrinks the header to its title and Save; back at the top it grows again.
+  const brandingHeader = owner.getByRole("region", { name: "Branding" }).locator('[data-slot="pane-header"]');
+  const settingsColumn = owner.locator('[data-slot="portal-settings"]');
+  await settingsColumn.evaluate((column) => column.scrollTo(0, 200));
+  await expect(brandingHeader).toHaveAttribute("data-compact", "true");
+  await expect(save).toBeVisible();
+  await settingsColumn.evaluate((column) => column.scrollTo(0, 0));
+  await expect(brandingHeader).not.toHaveAttribute("data-compact");
+  // Narrower (a tablet, the sidebar open), the preview comes after the settings and what holds both scrolls: the same.
+  // Shrunk as the window narrows, the header grows back and the column gives up the room it had at its top.
+  const wide = owner.viewportSize()!;
+  const padding = await settingsColumn.evaluate((column) => getComputedStyle(column).paddingTop);
+  await settingsColumn.evaluate((column) => column.scrollTo(0, 200));
+  await expect(brandingHeader).toHaveAttribute("data-compact", "true");
+  // A shorter window (a keyboard opening) changes nothing: the column still scrolls. The window's width each time the
+  // header grows back: only once it's narrowed.
+  await brandingHeader.evaluate((element) => {
+    const grown: number[] = ((window as unknown as { grown: number[] }).grown = []);
+    new MutationObserver(() => !element.hasAttribute("data-compact") && grown.push(window.innerWidth)).observe(element, { attributes: true, attributeFilter: ["data-compact"] });
+  });
+  const columnHeight = await settingsColumn.evaluate((column) => column.clientHeight);
+  await owner.setViewportSize({ width: wide.width, height: wide.height - 100 });
+  await expect.poll(() => settingsColumn.evaluate((column) => column.clientHeight)).toBeLessThan(columnHeight);
+  await owner.setViewportSize({ width: 900, height: 700 });
+  await expect(brandingHeader).not.toHaveAttribute("data-compact");
+  expect(await owner.evaluate(() => (window as unknown as { grown: number[] }).grown)).toEqual([900]);
+  expect(await settingsColumn.evaluate((column) => getComputedStyle(column).paddingTop)).toBe(padding);
+  const holder = settingsColumn.locator("..");
+  await expect.poll(() => holder.evaluate((box) => getComputedStyle(box).overflowY)).toBe("auto");
+  await holder.evaluate((box) => box.scrollTo(0, 200));
+  await expect(brandingHeader).toHaveAttribute("data-compact", "true");
+  await holder.evaluate((box) => box.scrollTo(0, 0));
+  await expect(brandingHeader).not.toHaveAttribute("data-compact");
+  await owner.setViewportSize(wide);
   const card = owner.locator("form").first();
   // Uploads go through the image pipeline (the S3 fake, processed inline); each shows a preview when ready.
   await card.getByLabel("Logo", { exact: true }).setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: light });
@@ -235,7 +269,34 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   const paneHeader = owner.getByRole("region", { name: "Branding" }).locator('[data-slot="pane-header"]');
   const gap = async () => (await owner.locator("#custom-code").boundingBox())!.y - (await paneHeader.boundingBox().then((box) => box!.y + box!.height));
   await expect.poll(async () => { const below = await gap(); return below >= 0 && below < 48; }).toBe(true);
+  // The window's scrolled there, so the header's shrunk to its title.
+  await expect(paneHeader).toHaveAttribute("data-compact", "true");
   await checkpoint(owner, "branding-settings-phone", { fullPage: false });
+  // A short scroll from the top keeps the header: shrunk, it would pull the page up, the browser would scroll up as much
+  // to keep it in place, land at the top and grow it again. Where the window is each time it shrinks: first at a longer
+  // scroll, not at its 10px. (A wheel first: the page stops following the card's address.)
+  const scrollWindow = (y: number) => owner.evaluate((top) => new Promise((done) => {
+    document.addEventListener("scroll", done, { capture: true, once: true });
+    window.scrollTo(0, top);
+  }), y);
+  await owner.evaluate(() => window.dispatchEvent(new WheelEvent("wheel")));
+  // As in Safari, which keeps no place in the page as things above it change (Chrome's scroll anchoring does).
+  await owner.addStyleTag({ content: "* { overflow-anchor: none }" });
+  await scrollWindow(0);
+  await expect(paneHeader).not.toHaveAttribute("data-compact");
+  await paneHeader.evaluate((element) => {
+    const shrunk: number[] = ((window as unknown as { shrunk: number[] }).shrunk = []);
+    new MutationObserver(() => element.hasAttribute("data-compact") && shrunk.push(window.scrollY)).observe(element, { attributes: true, attributeFilter: ["data-compact"] });
+  });
+  await scrollWindow(10);
+  expect(await owner.evaluate(() => window.scrollY)).toBe(10);
+  const customCode = owner.locator("#custom-code");
+  const cardTop = (await customCode.boundingBox())!.y;
+  await scrollWindow(600);
+  await expect(paneHeader).toHaveAttribute("data-compact", "true");
+  // The page stays where the scroll put it as the header shrinks.
+  expect(Math.abs((await customCode.boundingBox())!.y - (cardTop - 590))).toBeLessThanOrEqual(1);
+  expect(await owner.evaluate(() => (window as unknown as { shrunk: number[] }).shrunk[0])).toBeGreaterThan(100);
   await owner.setViewportSize(viewport);
 
   // "Powered by tuti" (in Branding now; its old address lands there): hiding the badge needs a licence for the

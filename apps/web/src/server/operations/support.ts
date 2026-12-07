@@ -399,7 +399,7 @@ export const updateSupportSettings = defineOperation({
       inbox: z
         .boolean()
         .optional()
-        .describe("Turn the support inbox on or off; it takes “Ask a person” after an AI answer too (docs.escalate)")
+        .describe("Turn the support inbox on or off; it takes “Ask a person” after a Tuti AI answer too (docs.escalate)")
         .meta({ examples: [true] }),
       email: z
         .literal(true)
