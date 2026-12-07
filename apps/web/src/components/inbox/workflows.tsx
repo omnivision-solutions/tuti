@@ -55,7 +55,7 @@ function aiFirstLine(aiFirst: AiFirstSettings | null) {
 /**
  * Settings → Workflows (docs/plan.md, Inbox automation, W9): the path a user's message takes, top to bottom, as a rail
  * of stops: the built-in ones grey and fixed, each trigger's green with its workflows under it and its Add, the team at
- * the end. Each stop's ⓘ says what it does. The spam filter's settings (`spam`) are its stop's (ST17); Tuti AI's stop
+ * the end. Each stop's ⓘ says what it does. The spam filter's stop counts its rules, its Edit opening its page (ST17); Tuti AI's stop
  * opens its settings (`aiFirst`: AI answers first's, W14), null where the server has no AI answers.
  */
 export function Workflows({
@@ -63,41 +63,15 @@ export function Workflows({
   workflows,
   groupNames,
   aiFirst,
-  spam,
-  spamStatus,
+  spamRules,
 }: {
   projectSlug: string;
   workflows: WorkflowRow[];
   groupNames: Record<string, string>;
   aiFirst: AiFirstSettings | null;
-  spam: ReactNode;
-  /** The spam filter's line while it's folded: its rules and its AI check. */
-  spamStatus: string;
+  /** The spam filter's block rules, counted on its step. */
+  spamRules: number;
 }) {
-  // Folded, so the team's workflows come first; opened by its Edit, or a link to it (the old Spam page's address, or
-  // Settings search's: the client's navigation, with no hashchange and no new mount, so its click says so). Kept
-  // mounted while folded: the guidance saves with the page's "Save changes".
-  const [spamOpen, setSpamOpen] = useState(false);
-  useEffect(() => {
-    const at = (url: URL) => url.pathname === location.pathname && url.hash === "#spam" && setSpamOpen(true);
-    at(new URL(location.href));
-    const onClick = (event: MouseEvent) => {
-      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (link instanceof HTMLAnchorElement) {
-        at(new URL(link.href));
-      }
-    };
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-  }, []);
-  const toggleSpam = () => {
-    // Not folded over unsaved guidance (its form's `data-dirty`): its change, and a failed save's error, would be out of sight.
-    if (spamOpen && document.querySelector("#spam-settings form[data-dirty]")) {
-      toast("Save your changes first");
-      return;
-    }
-    setSpamOpen(!spamOpen);
-  };
   return (
     <ol className="relative flex flex-col gap-3 pl-11 before:absolute before:inset-y-5 before:left-[15px] before:w-0.5 before:bg-border">
       <Stop
@@ -105,17 +79,13 @@ export function Workflows({
         icon={ShieldIcon}
         name="Spam filter"
         info="Stops spam before your workflows run."
-        status={spamOpen ? undefined : spamStatus}
+        status={spamRules === 0 ? "No rules" : spamRules === 1 ? "1 rule" : `${spamRules} rules`}
         action={
-          <Button variant="outline" size="sm" aria-label={spamOpen ? "Done with spam filter settings" : "Edit spam filter settings"} aria-expanded={spamOpen} aria-controls="spam-settings" onClick={toggleSpam}>
-            {spamOpen ? "Done" : "Edit"}
-          </Button>
+          <Link href={`/app/${projectSlug}/settings/workflows/spam`} aria-label="Edit spam filter" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Edit
+          </Link>
         }
-      >
-        <div id="spam-settings" hidden={!spamOpen} className="flex flex-col gap-8 pt-2">
-          {spam}
-        </div>
-      </Stop>
+      />
       {TRIGGER_KEYS.map((trigger) => (
         <Fragment key={trigger}>
           {/* After the message triggers, as the AI answers once they've run, and before the handover's. */}

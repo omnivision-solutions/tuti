@@ -52,21 +52,9 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   await expect(main.getByText("No workflows", { exact: true })).toHaveCount(1);
   // No published articles yet: off for now, whatever its switches say (its own journey below).
   await expect(main).toContainText("Off for now: No published articles");
-  // The spam filter's settings are its step's (their own journey, spam-settings.spec.ts), folded to a line till Edit.
-  const spam = main.locator("li#spam");
-  await expect(spam.getByRole("heading", { level: 3 })).toHaveCount(0);
-  await expect(spam).toContainText("0 block rules");
-  await spam.getByRole("button", { name: "Edit spam filter settings" }).click();
-  await expect(spam.getByRole("heading", { level: 3 })).toContainText([/^Block rules/]);
-  await expect(spam).not.toContainText("0 block rules");
-  await spam.getByRole("button", { name: "Done with spam filter settings" }).click();
-  await expect(spam.getByRole("heading", { level: 3 })).toHaveCount(0);
-  // Settings search, from this page, opens it at what it found.
-  await owner.getByRole("searchbox", { name: "Search settings" }).fill("block rules");
-  await owner.getByRole("link", { name: "Block rules" }).click();
-  await owner.waitForURL((url) => url.hash === "#spam");
-  await expect(spam.getByRole("heading", { level: 3 })).toContainText([/^Block rules/]);
-  await owner.getByRole("searchbox", { name: "Search settings" }).fill("");
+  // The spam filter's step counts its rules; Edit opens its page (its own journey, spam-settings.spec.ts).
+  await expect(main.locator("li#spam")).toContainText("Spam filterNo rules");
+  await expect(main.locator("li#spam").getByRole("link", { name: "Edit spam filter" })).toHaveAttribute("href", `/app/${slug}/settings/workflows/spam`);
   const started = main.getByRole("list", { name: "When a conversation starts" });
   const replied = main.getByRole("list", { name: "When a user replies" });
   await expect(replied.getByRole("listitem")).toHaveCount(1);

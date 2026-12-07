@@ -11,7 +11,7 @@ import { nextDecision } from "./model";
 // Wide enough for the Inbox's four panes: its views, the list, the conversation and its details.
 test.use({ viewport: { width: 1440, height: 900 } });
 
-test("an owner adds block rules of a few kinds in Settings → Workflows' Spam filter step, tries a message, and the next emails are filed by them; a rule removed lets its sender in again", async ({ browser }, testInfo) => {
+test("an owner adds block rules of a few kinds in Settings → Workflows → Spam filter, tries a message, and the next emails are filed by them; a rule removed lets its sender in again", async ({ browser }, testInfo) => {
   // Four emails and as many page loads.
   test.setTimeout(120_000);
   const checkpoint = checkpoints(testInfo);
@@ -23,17 +23,21 @@ test("an owner adds block rules of a few kinds in Settings → Workflows' Spam f
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
 
-  // Settings → Workflows, its first step the spam filter's; the Spam page's old address opens it there.
-  await owner.goto(`/app/${slug}/settings/spam`);
-  await owner.waitForURL(`**/app/${slug}/settings/workflows#spam`);
-  await expect(owner.getByRole("heading", { name: "Workflows", level: 1 })).toBeVisible();
-  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Spam", exact: true })).toHaveCount(0);
+  // Settings → Workflows → Spam filter, opened by the step's Edit, which counts the rules; the Spam page's old address opens it too.
+  await owner.goto(`/app/${slug}/settings/workflows`);
   const step = owner.locator("li#spam");
-  await expect(step.getByRole("heading", { level: 2 })).toHaveText("Spam filter");
-  const card = (title: string) => step.locator("section").filter({ has: owner.getByRole("heading", { name: new RegExp(`^${title}`), level: 3 }) });
+  await expect(step).toContainText("No rules");
+  await step.getByRole("link", { name: "Edit spam filter" }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/workflows/spam`);
+  await expect(owner.getByRole("heading", { name: "Spam filter", level: 1 })).toBeVisible();
+  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Spam", exact: true })).toHaveCount(0);
+  await owner.goto(`/app/${slug}/settings/spam`);
+  await owner.waitForURL(`**/app/${slug}/settings/workflows/spam`);
+  const main = owner.getByRole("main");
+  const card = (title: string) => main.locator("section:not(:has(section))").filter({ has: owner.getByRole("heading", { name: new RegExp(`^${title}`), level: 2 }) });
   const rules = card("Block rules");
   // In Settings a card's title is its small capitals (docs/design.md → Settings label).
-  await expect(rules.getByRole("heading", { level: 3 })).toHaveCSS("font-size", "11px");
+  await expect(rules.getByRole("heading", { level: 2 })).toHaveCSS("font-size", "11px");
   /** Adds a rule: the field, matcher and who it applies to picked where given (Sender domain, "is", Everyone to start), then the value. */
   const add = async (value: string, field?: string, matcher?: string, appliesTo?: string) => {
     for (const [label, option] of [["Field", field], ["Matcher", matcher], ["Applies to", appliesTo]] as const) {
@@ -69,7 +73,7 @@ test("an owner adds block rules of a few kinds in Settings → Workflows' Spam f
   await add("Facebook Admin", "Subject or body", "contains");
   // Field's list opens over its field, up to the pane's top, where the rules' toasts are: the list draws over a toast, so
   // the option under it can be picked. Looked at as soon as a toast is over an option, whichever of the two came first.
-  // The rules' form scrolled to the pane's top first: under the step's heading, its list wouldn't reach the toasts.
+  // The rules' form scrolled to the pane's top first: under the page's header, its list wouldn't reach the toasts.
   await rules.getByRole("combobox", { name: "Field" }).evaluate((field) => field.scrollIntoView({ block: "start" }));
   await rules.getByRole("combobox", { name: "Field" }).click();
   const drawn = await owner.waitForFunction(() => {
@@ -96,7 +100,7 @@ test("an owner adds block rules of a few kinds in Settings → Workflows' Spam f
     "Subject or body · contains · Facebook Admin",
     "Sender domain · is · spam-corp.example",
   ]);
-  await expect(rules.getByRole("heading", { level: 3 })).toHaveText("Block rules 3");
+  await expect(rules.getByRole("heading", { level: 2 })).toHaveText("Block rules 3");
   // One that's there already, however it's written, says so.
   await add("facebook-admin", "Subject or body", "contains", "Everyone");
   await expect(rules).toContainText("That rule is already there");
@@ -106,22 +110,14 @@ test("an owner adds block rules of a few kinds in Settings → Workflows' Spam f
 
   // The AI spam check: Off till it's described, saved with the page's Save changes, and On on the next visit.
   const check = card("AI spam check");
-  await expect(check.getByRole("heading", { level: 3 })).toHaveText("AI spam check Off");
+  await expect(check.getByRole("heading", { level: 2 })).toHaveText("AI spam check Off");
   await expect(check).toContainText("Tuti AI checks what the rules miss.");
-  await check.getByLabel("Describe your spam").fill("Agencies offering SEO work are spam\n");
-  // Not folded over the unsaved guidance; folded once it's saved (trimmed, its line break not a change).
-  await step.getByRole("button", { name: "Done with spam filter settings" }).click();
-  await expect(owner.getByText("Save your changes first")).toBeVisible();
-  await expect(check.getByLabel("Describe your spam")).toBeVisible();
+  await check.getByLabel("Describe your spam").fill("Agencies offering SEO work are spam");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await expect(owner.getByText("Guidance saved")).toBeVisible();
-  await step.getByRole("button", { name: "Done with spam filter settings" }).click();
-  await expect(check).toBeHidden();
-  // Folded, its line: the rules as saved, and the AI check now on.
-  await expect(step).toContainText("3 block rules · AI check on");
   await owner.reload();
   await expect(card("AI spam check").getByLabel("Describe your spam")).toHaveValue("Agencies offering SEO work are spam");
-  await expect(card("AI spam check").getByRole("heading", { level: 3 })).toHaveText("AI spam check On");
+  await expect(card("AI spam check").getByRole("heading", { level: 2 })).toHaveText("AI spam check On");
 
   // Try a message: a row whose Try it opens the form in a dialog, focus in it. What the filter would do with it, and
   // which rule. What was typed stays, to change and try again.
@@ -204,8 +200,10 @@ test("an owner adds block rules of a few kinds in Settings → Workflows' Spam f
   await expect(owner.locator(".inbox-spam-notice").getByRole("button", { name: "Not spam, and remove the rule" })).toBeVisible();
   await checkpoint(owner, "filed-by-a-rule", { fullPage: false });
 
-  // Removed (under its ⋯), the domain's next email arrives.
-  await owner.goto(`/app/${slug}/settings/workflows#spam`);
+  // Removed (under its ⋯), the domain's next email arrives. Workflows' step counts the rules there are.
+  await owner.goto(`/app/${slug}/settings/workflows`);
+  await expect(step).toContainText("3 rules");
+  await step.getByRole("link", { name: "Edit spam filter" }).click();
   await rules.getByRole("button", { name: "Actions for Sender domain is spam-corp.example" }).click();
   await owner.getByRole("menuitem", { name: "Remove" }).click();
   await expect(owner.getByText("Rule removed")).toBeVisible();
@@ -224,7 +222,7 @@ test("an owner adds block rules of a few kinds in Settings → Workflows' Spam f
   // is added here.
   const api = await apiFor(owner, slug);
   await api("/spam", { allow: ["e2e-forms@relay.example"] }, "PATCH");
-  await owner.goto(`/app/${slug}/settings/workflows#spam`);
+  await owner.goto(`/app/${slug}/settings/workflows/spam`);
   await expect(card("Allowed")).toContainText("Rules on their domain don't apply to them.");
   await expect(card("Allowed").getByRole("listitem")).toHaveText(["e2e-forms@relay.example"]);
   await expect(card("Allowed").getByRole("textbox")).toHaveCount(0);
@@ -239,15 +237,15 @@ test("an owner adds block rules of a few kinds in Settings → Workflows' Spam f
   await expect(owner.getByRole("heading", { name: /^Allowed/ })).toHaveCount(0);
 });
 
-test("an owner blocks a reader group in Settings → Workflows' Spam filter step: picked by name, read by name, and shown as deleted once the group is", async ({ browser }, testInfo) => {
+test("an owner blocks a reader group in Settings → Workflows → Spam filter: picked by name, read by name, and shown as deleted once the group is", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   await api("/groups", { name: "Trial abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] });
-  await owner.goto(`/app/${slug}/settings/workflows#spam`);
-  const rules = owner.locator("li#spam section").filter({ has: owner.getByRole("heading", { name: /^Block rules/, level: 3 }) });
+  await owner.goto(`/app/${slug}/settings/workflows/spam`);
+  const rules = owner.getByRole("main").locator("section:not(:has(section))").filter({ has: owner.getByRole("heading", { name: /^Block rules/, level: 2 }) });
 
   // "User in group" makes the matcher "is" alone, and the value a list of the groups.
   await rules.getByRole("combobox", { name: "Matcher" }).click();
