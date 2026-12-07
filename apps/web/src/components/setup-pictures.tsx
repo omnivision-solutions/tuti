@@ -129,7 +129,7 @@ const PICTURES: Record<string, (props: { projectName: string; can: Can }) => Rea
         <>
           <div className="flex items-center gap-1.5 bg-soft px-3.5 py-1 text-xs font-semibold text-soft-foreground">
             <SparklesIcon className="size-3.5" />
-            Autopilot
+            Tuti AI
           </div>
           <div className="py-1.5">
             <Got icon={MegaphoneIcon} label="Changelog entry drafted" done />

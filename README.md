@@ -19,7 +19,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-dark.png">
-    <img src=".github/assets/hero.png" alt="Tuti's Autopilot proposing a help article fix after a pull request, with the support widget open beside it">
+    <img src=".github/assets/hero.png" alt="Tuti AI proposing a help article fix after a pull request, with the support widget open beside it">
   </picture>
 </p>
 
@@ -31,7 +31,7 @@
 Most help centers are out of date the day after a release. Tuti reads every pull request you merge and works out what it changed for your customers. It fixes the help articles the change made wrong, writes the update for everyone who asked for the feature, and drafts the changelog entry. You read it over, click approve, and everything your customers see is up to date.
 
 <p align="center">
-  <img src=".github/assets/autopilot.gif" alt="A pull request merges; Autopilot fixes a help article, writes the update for the people who asked, and the changelog is ready">
+  <img src=".github/assets/autopilot.gif" alt="A pull request merges; Tuti AI fixes a help article, writes the update for the people who asked, and the changelog is ready">
 </p>
 
 ## One place for every customer question
@@ -42,7 +42,7 @@ Four tools that usually live in four tabs, built to work together. A question in
   <tr>
     <td width="50%" valign="top">
       <h3>📚 Help center</h3>
-      Docs your customers can actually find, with AI answers drawn from your own articles.
+      Docs your customers can actually find, with Tuti AI's answers drawn from your own articles.
       <br><br><img src=".github/assets/help-center.png" alt="A help center home page with search and Ask AI">
     </td>
     <td width="50%" valign="top">
@@ -78,7 +78,7 @@ Your name, colour and fonts, light or dark. The widget matches too, down to its 
 ## Why teams pick Tuti
 
 - **Docs that stay true.** Articles are checked against your code, so what you ship and what you say match.
-- **Answers, not search results.** AI answers come from your own help center, in the widget and on the site.
+- **Answers, not search results.** Tuti AI answers from your own help center, in the widget and on the site.
 - **Bring everything with you.** Import from Intercom, Featurebase, Canny and more, or bring any public help center by its address.
 - **Built for your agents too.** Your help center, inbox, feedback and changelog are all in its REST API and MCP server.
 - **Open source.** Read every line, suggest changes, or run it on your own servers.

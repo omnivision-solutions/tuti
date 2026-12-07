@@ -75,7 +75,7 @@ const conversationFields = {
     .meta({ examples: ["open"] }),
   origin: z
     .enum(["widget", "email", "escalation", "api"])
-    .describe("Where it started: the widget, an email, an AI answer passed to a person (escalation), or the API")
+    .describe("Where it started: the widget, an email, a Tuti AI answer passed to a person (escalation), or the API")
     .meta({ examples: ["widget"] }),
   user: conversationUserOutput,
   assignee: z
@@ -1704,11 +1704,11 @@ export const updateConversation = defineOperation({
       // report decides, as `marked` has it) keeps the rule its report added for Not spam to undo, and another block is
       // made in Settings.
       if ((input.blockSender || input.blockDomain) && held!.spam && !(held!.spamHeldAt && !held!.spamMarkedAt)) {
-        throw new OperationError(409, "already_spam", "It's in Spam already: block in Settings → Spam");
+        throw new OperationError(409, "already_spam", "It's in Spam already: block in Settings → Workflows");
       }
       // Removing the rule goes with taking it out of Spam: one a teammate took out meanwhile is said, not passed over.
       if (input.removeRule && !marked) {
-        throw new OperationError(409, "no_rule", "It's out of Spam already: remove the rule in Settings → Spam");
+        throw new OperationError(409, "no_rule", "It's out of Spam already: remove the rule in Settings → Workflows");
       }
       let markedAt = new Date();
       // The rule a report added ("Report spam and block …"), kept apart from the filter's: Not spam can remove it.

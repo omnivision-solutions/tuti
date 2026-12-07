@@ -359,7 +359,7 @@ test("an edit the previous release wrote, while its pull request is analysed aga
   // Autopilot turned off in Settings: no Write it again, and why.
   await setAnalysis(slug, false);
   await owner.reload();
-  await expect(owner.getByText("It can't be written again while Autopilot is off in Settings → Code changes: dismiss it.", { exact: false })).toBeVisible();
+  await expect(owner.getByText("It can't be written again while Code changes is off in Settings → Code changes: dismiss it.", { exact: false })).toBeVisible();
   await expect(owner.getByRole("button", { name: /^Write/ })).toHaveCount(0);
   await expect(owner.getByRole("button", { name: "Dismiss it" })).toBeVisible();
 });

@@ -174,7 +174,7 @@ test("the docs' cards follow who may read them: a collection for people signed i
   expect((await image(project.slug, ["help", slug])).status).toBe(404);
 });
 
-test("a tab showing its one API reference, and /help when the first tab or the docs without tabs hold one alone: the reference's name under Documentation", async () => {
+test("a tab showing its one API reference, and /help when the first tab or the docs without tabs hold one alone: the reference's name under Help center", async () => {
   const { owner, project } = await portalWithPost();
   const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
   const spec = "openapi: 3.1.0\ninfo: { title: Acme, version: '1' }\npaths:\n  /a: { get: { summary: One, responses: { '200': { description: ok } } } }\n";
@@ -186,7 +186,7 @@ test("a tab showing its one API reference, and /help when the first tab or the d
   await call(publishArticle, as(), { slug });
   await call(createApiReference, as(), { name: "Acme API", spec, tab: "api" });
   const card = (path: string[]) => drawn(project.slug, path);
-  const reference = { eyebrow: "Documentation", title: "Acme API", picture: "page" };
+  const reference = { eyebrow: "Help center", title: "Acme API", picture: "page" };
   expect(await card(["help", "api"])).toEqual(reference);
   // The first tab holding it alone: /help.
   await prisma.article.deleteMany({ where: { projectId: project.id } });

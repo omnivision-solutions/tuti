@@ -455,15 +455,15 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   await expect(examples.getByRole("listitem")).toHaveText(["Dark mode is here"]);
   await expect(team.getByRole("button", { name: "Save changes" })).toBeDisabled();
 
-  // The AI model, on the same page, for the draft below (changelog-settings.spec.ts has its levels and labels).
-  const aiModel = team.getByRole("radiogroup", { name: "AI model" });
-  await aiModel.getByRole("radio", { name: "Best" }).click();
-  await expect(team.getByText("AI model saved")).toBeVisible();
   await checkpoint(team, "team-settings-changelog");
   // Where the page was: its old address still opens it.
   await team.goto(`/app/${slug}/settings/writing-style`);
   await team.waitForURL(`**/app/${slug}/settings/changelog#drafting`);
-  await expect(team.getByRole("radiogroup", { name: "AI model" }).getByRole("radio", { name: "Best" })).toBeChecked();
+  await expect(team.getByLabel("Instructions")).toHaveValue(tone);
+  // The AI level, on Tuti AI › General, for the draft below (tuti-ai-settings.spec.ts has its levels).
+  await team.goto(`/app/${slug}/settings/tuti-ai`);
+  await team.getByRole("radiogroup", { name: "AI level" }).getByRole("radio", { name: "Best" }).click();
+  await expect(team.getByText("AI level saved")).toBeVisible();
 
   // The next AI draft follows the instructions and examples, written by the level's model.
   await team.goto(`/app/${slug}/changelog`);

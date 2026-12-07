@@ -9,6 +9,7 @@ import { call } from "@/test/call";
 import { actAs, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 import { updateAutopilotSettings } from "@/server/operations/autopilot";
 import { addChangelogPullRequests, addedPullRequestsAnalysed, removeChangelogPullRequest } from "@/server/operations/changelog";
+import { getAutopilotTarget } from "@/server/operations/autopilot-pages";
 import { analyseCodeChange, codeChangeDetail, codeChangeList, dismissCodeChangeAction, getCodeChangeTarget, resumeCodeChanges, runDueAutopilot } from "@/server/operations/code-changes";
 
 import { POST as webhook } from "./webhook/route";
@@ -1593,6 +1594,18 @@ describe("deciding", () => {
     expect(await changes()).toEqual([expect.objectContaining({ state: "FAILED" })]);
     expect(await text()).toBe(`Dark mode 13 (${repo}#13)`);
   });
+  test("a review on a plan without code changes says why it can't be analysed again; a post with nothing from Tuti AI isn't found", async () => {
+    const change = await prisma.codeChange.create({
+      data: { projectId: project.id, repoId: installationId, repo, number: 60, url: `https://github.com/${repo}/pull/60`, title: "Dark mode 60", author: "octo", mergedAt: new Date(), state: "READY" },
+    });
+    await prisma.codeChangeAction.create({
+      data: { codeChangeId: change.id, kind: "MOVES_FORWARD", postId: posts.themes!.id, probability: 0.8, payload: { comment: "Dark is out." }, status: "PENDING", reason: "Themes need a dark one first." },
+    });
+    const owners = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+    vi.stubEnv("BILLING_CONFIG", billingFile((_, plans) => (plans.free.features = [])));
+    expect(await call(getAutopilotTarget, owners, { type: "feedback", id: posts.themes!.id })).toMatchObject({ included: false, analysisOff: "the plan doesn't include Code changes" });
+    await expect(call(getCodeChangeTarget, owners, { type: "feedback", id: posts.exports!.id })).rejects.toMatchObject({ status: 404, code: "not_found", message: "Nothing from Tuti AI on it" });
+  });
 });
 
 describe("out of credits", () => {
@@ -1782,12 +1795,16 @@ describe("out of credits", () => {
     expect(await retry()).toMatchObject({ state: "NOTHING_TO_DO" });
   });
 
-  test("“Resume all” is refused with the reason when the project turned code changes off", async () => {
+  test("“Resume all” and Analyse again are refused with the reason when the project turned code changes off", async () => {
     github.pullRequest(repo, pullRequest(51));
     expect(await merge(51)).toBe(200);
     await grantCredits(project.id, "TOPUP", 10, { days: 365 });
     await prisma.project.update({ where: { id: project.id }, data: { analyseCodeChanges: false } });
-    await expect(call(resumeCodeChanges, team(), {})).rejects.toMatchObject({ status: 409, code: "analysis_off" });
+    const off = { status: 409, code: "analysis_off", message: "Code changes is off: an owner turns it on in Settings → Code changes" };
+    await expect(call(resumeCodeChanges, team(), {})).rejects.toMatchObject(off);
+    // Analyse again on one of them says the same.
+    const { id } = await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id } });
+    await expect(call(analyseCodeChange, team(), { id })).rejects.toMatchObject(off);
   });
 
   test("“Resume all” says which analyses stopped (jobs inline), and resumes the rest", async () => {

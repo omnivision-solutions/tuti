@@ -224,7 +224,7 @@ export const checkEmailDomainOperation = defineOperation({
 });
 
 /**
- * Internal: Settings → Inbox › General's "Send a test email": one to whoever asks, from the team's verified address, under
+ * Internal: Settings → Inbox › Email's "Send a test email": one to whoever asks, from the team's verified address, under
  * the project's tenant, as replies go. People only: it goes to their own address.
  */
 export const testEmailDomain = defineOperation({
@@ -272,14 +272,14 @@ export const testEmailDomain = defineOperation({
 });
 
 /**
- * Internal: Settings → Inbox › General's one-click DNS: while the team's own address waits for its DKIM records, its DNS
+ * Internal: Settings → Inbox › Email's one-click DNS: while the team's own address waits for its DKIM records, its DNS
  * provider's link that adds them (Domain Connect), coming back to the page; null where there's none. Read on its own,
  * so the page doesn't wait for its lookups.
  */
 export const getEmailDomainConnect = defineOperation({
   name: "settings.emailDomainConnect",
   title: "Get the email domain's one-click DNS link",
-  summary: "Settings → Inbox › General: the own address's DNS provider's link that adds its DKIM records in one click, while it waits for them; null where there's none.",
+  summary: "Settings → Inbox › Email: the own address's DNS provider's link that adds its DKIM records in one click, while it waits for them; null where there's none.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -294,19 +294,19 @@ export const getEmailDomainConnect = defineOperation({
     }
     const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
     return {
-      oneClick: await oneClickDns(dkim[0]![1]!, "email-domain", { dkim1: dkim[0]![0]!, dkim2: dkim[1]![0]!, dkim3: dkim[2]![0]! }, new URL(`/app/${slug}/settings/support`, appUrl()).href),
+      oneClick: await oneClickDns(dkim[0]![1]!, "email-domain", { dkim1: dkim[0]![0]!, dkim2: dkim[1]![0]!, dkim3: dkim[2]![0]! }, new URL(`/app/${slug}/settings/email`, appUrl()).href),
     };
   },
 });
 
 /**
- * Internal: Settings → Inbox › General's forwarding guide: who receives the own address's email (its domain's MX), until
+ * Internal: Settings → Inbox › Email's forwarding guide: who receives the own address's email (its domain's MX), until
  * an email forwarded from it has come; null then, or without an address. Read on its own, as above.
  */
 export const getEmailReceiver = defineOperation({
   name: "settings.emailReceiver",
   title: "Get who receives the own address's email",
-  summary: "Settings → Inbox › General: the mail provider of the own address's domain, for how to forward it, until it's forwarded.",
+  summary: "Settings → Inbox › Email: the mail provider of the own address's domain, for how to forward it, until it's forwarded.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -399,7 +399,7 @@ export const updateSupportSettings = defineOperation({
       inbox: z
         .boolean()
         .optional()
-        .describe("Turn the support inbox on or off; it takes “Ask a person” after an AI answer too (docs.escalate), while Messages' tab is shown (widget.update's messages turns both on)")
+        .describe("Turn the support inbox on or off; it takes “Ask a person” after a Tuti AI answer too (docs.escalate), while Messages' tab is shown (widget.update's messages turns both on)")
         .meta({ examples: [true] }),
       email: z
         .literal(true)

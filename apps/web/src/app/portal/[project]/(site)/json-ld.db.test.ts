@@ -76,7 +76,7 @@ test("a published article's page has a TechArticle with its canonical address an
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "Documentation", item: `${portal}/help` },
+        { "@type": "ListItem", position: 1, name: "Help center", item: `${portal}/help` },
         { "@type": "ListItem", position: 2, name: "Billing", item: `${portal}/help/billing` },
         { "@type": "ListItem", position: 3, name: "Paying by card", item: `${portal}/help/${article.slug}` },
       ],
@@ -109,7 +109,7 @@ test("a tab showing an article in its place gives the tab's address", async () =
   const [data, breadcrumb] = JSON.parse((jsonLdIn(await DocsArticle(article.props)))!);
   expect(data.url).toBe(`${portal}/help/api`);
   expect(breadcrumb.itemListElement.map((crumb: { name: string; item: string }) => `${crumb.name} ${crumb.item}`)).toEqual([
-    `Documentation ${portal}/help`,
+    `Help center ${portal}/help`,
     `Endpoints ${portal}/help/endpoints`,
     `Authentication ${portal}/help/api`,
   ]);
@@ -218,12 +218,12 @@ async function articleIn(collection: string) {
 }
 const steps = (data: { itemListElement: { name: string; item: string }[] } | null) => data?.itemListElement.map(({ name, item }) => `${name} ${item}`);
 
-test("a collection's page has its breadcrumb: Documentation, the collection it's in, then itself", async () => {
+test("a collection's page has its breadcrumb: Help center, the collection it's in, then itself", async () => {
   expect(await collectionJsonLd("billing")).toMatchObject({ "@context": "https://schema.org", "@type": "BreadcrumbList" });
-  expect(steps(await collectionJsonLd("billing"))).toEqual([`Documentation ${portal}/help`, `Billing ${portal}/help/billing`]);
+  expect(steps(await collectionJsonLd("billing"))).toEqual([`Help center ${portal}/help`, `Billing ${portal}/help/billing`]);
   await call(createCollection, as, { name: "Refunds", parent: "billing" });
   await articleIn("refunds");
-  expect(steps(await collectionJsonLd("refunds"))).toEqual([`Documentation ${portal}/help`, `Billing ${portal}/help/billing`, `Refunds ${portal}/help/refunds`]);
+  expect(steps(await collectionJsonLd("refunds"))).toEqual([`Help center ${portal}/help`, `Billing ${portal}/help/billing`, `Refunds ${portal}/help/refunds`]);
   // A private portal isn't for search engines: none (its reader signed in, to see the page at all).
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
   actAs(owner);
@@ -240,7 +240,7 @@ test("a tab showing a collection in its place gives the tab's address; one locke
   await call(updateTab, as, { slug: "api", landing: "page", landingPage: "endpoints" });
   const tab = (await DocsSlugPage({ params: Promise.resolve({ project: project.slug, slug: "api" }) } as never)) as ReactElement<Parameters<typeof DocsTabPage>[0]>;
   const collection = (await DocsTabPage(tab.props)) as ReactElement<Parameters<typeof DocsCollectionPage>[0]>;
-  expect(steps(JSON.parse(jsonLdIn(await DocsCollectionPage(collection.props))!))).toEqual([`Documentation ${portal}/help`, `Endpoints ${portal}/help/api`]);
+  expect(steps(JSON.parse(jsonLdIn(await DocsCollectionPage(collection.props))!))).toEqual([`Help center ${portal}/help`, `Endpoints ${portal}/help/api`]);
   // For signed-in readers only, shown locked to the rest: this (signed-out) reader sees its page locked.
   await prisma.collection.updateMany({ where: { projectId: project.id, slug: "billing" }, data: { access: "SIGNED_IN", noAccess: "LOCK" } });
   expect(await collectionJsonLd("billing")).toBeNull();

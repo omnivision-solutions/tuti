@@ -419,7 +419,7 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
   await owner.getByRole("button", { name: "More actions" }).click();
   await owner.getByRole("menuitem", { name: "Unpublish" }).click();
   const unpublishing = owner.getByRole("alertdialog", { name: "Unpublish “Pricing”?" });
-  await expect(unpublishing).toContainText("Until you publish it again, readers can't open it and AI answers don't use it.");
+  await expect(unpublishing).toContainText("Until you publish it again, readers can't open it and Tuti AI doesn't answer from it.");
   await checkpoint(owner, "team-docs-article-unpublish", { fullPage: false });
   await unpublishing.getByRole("button", { name: "Unpublish" }).click();
   await expect(owner.getByText("Unpublished", { exact: true })).toBeVisible();
@@ -560,7 +560,7 @@ test("people without access: an article shown with a lock asks people signed out
   // The collection's list (the tree, in the page too, comes first).
   const locked = visitor.getByRole("main").getByRole("link", { name: "Pricing Locked" }).last();
   await expect(locked).toBeVisible();
-  await expect(visitor.getByRole("navigation", { name: "Docs" }).getByRole("link", { name: "Pricing Locked" })).toBeVisible();
+  await expect(visitor.getByRole("navigation", { name: "Help center" }).getByRole("link", { name: "Pricing Locked" })).toBeVisible();
   await checkpoint(visitor, "portal-docs-locked-in-list");
   await locked.click();
   await expect(visitor.getByRole("heading", { level: 1, name: "Pricing" })).toBeVisible();

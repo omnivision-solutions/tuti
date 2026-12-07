@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { TrpcProvider } from "@/components/trpc";
 import { appUrl } from "@/lib/hosts";
 
-const description = "The help center that stays in sync with your code: docs, AI answers, an inbox, feedback, a roadmap and a changelog.";
+const description = "The help center that stays in sync with your code: articles, Tuti AI answers, an inbox, feedback, a roadmap and a changelog.";
 
 /**
  * Every /app page's tags (not the root layout's: portals are the teams' own sites, with their own names). Never indexed:

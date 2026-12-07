@@ -324,7 +324,7 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await checkpoint(owner, "customize-address-free-plan");
 
   // Its own address for emails needs a plan too: "Set up" looks like any other, says what it needs and opens the upgrade prompt, not its steps.
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   const setUp = owner.getByRole("button", { name: "Set up", exact: true });
   await expect(setUp).toHaveAccessibleDescription(/^Emailing from your own domain needs the \w+ plan\.$/);

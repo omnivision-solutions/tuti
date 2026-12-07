@@ -101,7 +101,7 @@ const articleFields = {
     .enum(LISTINGS)
     .optional()
     .describe(
-      "Where it's served once published: `everywhere` (the default); `unlisted` (readable at its link, in no list or search; AI answers cite it); `hidden` (nowhere public); `ai_only` (only a source for AI answers, named without a link)",
+      "Where it's served once published: `everywhere` (the default); `unlisted` (readable at its link, in no list or search; Tuti AI cites it); `hidden` (nowhere public); `ai_only` (only a source for Tuti AI, named without a link)",
     ),
   description: z
     .string()
@@ -115,7 +115,7 @@ const articleFields = {
     .transform((keywords) => keywords.filter((k, i) => keywords.findIndex((other) => other.toLowerCase() === k.toLowerCase()) === i))
     .optional()
     .describe(
-      `Words readers search for that the text doesn't have (up to ${MAX_KEYWORDS}, each up to ${MAX_KEYWORD} characters; the same word twice, in any case, is kept once): searched like the text by docs search, and AI answers find the article by them. Replaces the ones it has`,
+      `Words readers search for that the text doesn't have (up to ${MAX_KEYWORDS}, each up to ${MAX_KEYWORD} characters; the same word twice, in any case, is kept once): searched like the text by docs search, and Tuti AI finds the article by them. Replaces the ones it has`,
     )
     .meta({ examples: [["invite", "teammates"]] }),
   noindex: z
@@ -193,7 +193,7 @@ const articleOutput = z
     showUpdatedDate: z.boolean().describe("Whether the portal shows “Updated <date>” once it's edited after it was published").meta({ examples: [true] }),
     listing: z
       .enum(LISTINGS)
-      .describe("Where it's served once published: `everywhere`, `unlisted` (at its link only), `hidden` (nowhere public) or `ai_only` (only a source for AI answers)")
+      .describe("Where it's served once published: `everywhere`, `unlisted` (at its link only), `hidden` (nowhere public) or `ai_only` (only a source for Tuti AI)")
       .meta({ examples: ["everywhere"] }),
     deletedAt: z.string().optional().describe("When it was deleted (ISO 8601): only in the list of deleted articles").meta({ examples: ["2026-11-10T08:00:00.000Z"] }),
     collection: collectionRef.describe("The collection it's in, or null for none").meta({ examples: [{ slug: "basics", name: "Basics" }] }),
@@ -211,7 +211,7 @@ const articleOutput = z
     noAccess: accessOutput.noAccess.optional().describe("Only for the team: what people it isn't for see of it: `inherit`, `lock` or `hide`"),
     customSlug: z.boolean().optional().describe("Only for the team: whether the team set its slug (else it comes from the title)").meta({ examples: [false] }),
     description: z.string().optional().describe("Only for the team: its meta description, also its summary under its title on its page and in search results and link previews (empty: nothing under the title; search results and previews use the text)").meta({ examples: [""] }),
-    keywords: z.array(z.string()).optional().describe("Only for the team: words docs search and AI answers find it by besides its text").meta({ examples: [["onboarding"]] }),
+    keywords: z.array(z.string()).optional().describe("Only for the team: words docs search and Tuti AI find it by besides its text").meta({ examples: [["onboarding"]] }),
     noindex: z.boolean().optional().describe("Only for the team: whether search engines are asked not to list it").meta({ examples: [false] }),
     changes: z
       .object({
@@ -568,7 +568,7 @@ async function keepChanges(tx: Prisma.TransactionClient, articleId: string, chan
 
 /**
  * Saves a new text into a published article's unpublished changes, by `authorId` (null: Autopilot), and records it as
- * a revision: Autopilot's edits taken out by section (Dismiss, Undo). Call it with the project locked.
+ * a revision: Tuti AI's edits taken out by section (Dismiss, Undo). Call it with the project locked.
  */
 export async function keepText(tx: Prisma.TransactionClient, articleId: string, doc: Doc, authorId: string | null) {
   await keepChanges(tx, articleId, { body: toPlainText(doc), content: doc as Prisma.JsonValue });
@@ -675,7 +675,7 @@ async function saveChanges(
     if (Object.keys(version).length > 0) {
       await keepChanges(tx, article.id, version);
     }
-    // Autopilot's edits waiting in the changes go live with them: approved. Only while the plan has room for the
+    // Tuti AI's edits waiting in the changes go live with them: approved. Only while the plan has room for the
     // project's published articles (a project past it, after a downgrade, saves but publishes nothing).
     if (publish && (await tx.articleChanges.count({ where: { articleId: article.id } }))) {
       if (!restoring) {
@@ -709,7 +709,7 @@ async function saveChanges(
 
 /**
  * The text a save writes (`text`, made on version `revision`), checked against what was saved since. Someone else's
- * text saved since: refused (409). Only Autopilot's edits (tagged revisions) since, or saves that didn't change the
+ * text saved since: refused (409). Only Tuti AI's edits (tagged revisions) since, or saves that didn't change the
  * text (its title, its collection), and the edits changed other sections than `text` did: `text` applied by section
  * onto the newest. The same section: refused, saying so (the editor keeps its text and shows the newest beside it).
  * With `seen` (the newest version shown after such a refusal, still the newest): `text` applied by section onto it,
@@ -737,19 +737,19 @@ async function textOnNewest(
       await dismissTakenOut(tx, articleId, text.doc, by, { reason: "Replaced in the editor" });
       return { text, merged: false, fields };
     }
-    // A new text, or publishing (Autopilot's edits would go live as approved by someone who didn't say they saw them).
+    // A new text, or publishing (Tuti AI's edits would go live as approved by someone who didn't say they saw them).
     if ((text || publish) && (await editsInChanges(articleId, tx)).length > 0) {
       throw new OperationError(
         409,
         "revision_required",
-        "Autopilot's edits wait in this article's unpublished changes: save with the version your text was made on (`revision`, from articles.revisions), so they aren't overwritten",
+        "Tuti AI's edits wait in this article's unpublished changes: save with the version your text was made on (`revision`, from articles.revisions), so they aren't overwritten",
       );
     }
     return { text, merged: false, fields };
   }
   const newest = await tx.articleRevision.findFirst({ where: { articleId }, orderBy: newestFirst, select: { id: true } });
   if (newest?.id === revision) {
-    // Made on the newest: the saver had Autopilot's edits in front of them, so a change to one's sections is a
+    // Made on the newest: the saver had Tuti AI's edits in front of them, so a change to one's sections is a
     // teammate's edit on top of it, as V3 has it: the edit keeps waiting ("Its article has a teammate's unpublished
     // edit"), and Approve publishes them together. Only a save that saw the newest after a refusal (below) replaces one.
     return { text, merged: false, fields };
@@ -898,7 +898,7 @@ async function textOnNewest(
     await dismissTakenOut(tx, articleId, merged, by, { reason: "Replaced in the editor", edits: oursWin ? edits : unseen });
     return { text: { ...text, doc: merged, text: toPlainText(merged) }, merged: !sameDoc(merged, text.doc), fields: placed };
   }
-  // Otherwise (an API caller), by version: every save since must be one of Autopilot's edits (or the base it recorded as
+  // Otherwise (an API caller), by version: every save since must be one of Tuti AI's edits (or the base it recorded as
   // it landed, by nobody), or one that left the text as it was; anyone else's text is the usual 409.
   if (!oursWin) {
     const since = await tx.articleRevision.findMany({
@@ -961,7 +961,7 @@ export async function restoreTakesOut(projectId: string, slug: string, revision:
 
 /**
  * An article's revisions its project's plan hides from its team: past its newest articleVersionsKept, but not those
- * Autopilot's edits still use (revisionsPast). They stay stored until the plan is back or they're past articleVersionsStored.
+ * Tuti AI's edits still use (revisionsPast). They stay stored until the plan is back or they're past articleVersionsStored.
  */
 async function hiddenRevisions(articleId: string) {
   const { project } = await prisma.article.findUniqueOrThrow({ where: { id: articleId }, select: { project: { select: { plan: true } } } });
@@ -1216,7 +1216,7 @@ const updateInput = z.object({
   ...accessFields,
   title: articleFields.title.optional(),
   listing: articleFields.listing.describe(
-    "Where it's served: `everywhere`, `unlisted` (readable at its link, in no list or search; AI answers cite it), `hidden` (nowhere public) or `ai_only` (only a source for AI answers). Changes at once, on a published article too",
+    "Where it's served: `everywhere`, `unlisted` (readable at its link, in no list or search; Tuti AI cites it), `hidden` (nowhere public) or `ai_only` (only a source for Tuti AI). Changes at once, on a published article too",
   ),
   newSlug: customSlug
     .nullable()
@@ -1234,7 +1234,7 @@ const updateInput = z.object({
     .min(1)
     .optional()
     .describe(
-      "The version (its id from articles.revisions) the change was made on. Someone's text saved since: a 409, except that a text made before Autopilot's edits saved since is applied by section onto the newest when they changed other sections (the same section: a 409). A title or collection sent as it was at that version keeps the newest; one changed since by someone else too is a 409. With `publish: true` on a published article it must be the newest (else a 409): publishing goes only through a version you saw. Required for a new text, or to publish, while Autopilot's edits wait in the article's unpublished changes (without it, a 409), so they're never overwritten or published unseen",
+      "The version (its id from articles.revisions) the change was made on. Someone's text saved since: a 409, except that a text made before Tuti AI's edits saved since is applied by section onto the newest when they changed other sections (the same section: a 409). A title or collection sent as it was at that version keeps the newest; one changed since by someone else too is a 409. With `publish: true` on a published article it must be the newest (else a 409): publishing goes only through a version you saw. Required for a new text, or to publish, while Tuti AI's edits wait in the article's unpublished changes (without it, a 409), so they're never overwritten or published unseen",
     )
     .meta({ examples: ["cm3x9a1b2c3d4e5f6g7h8i9j0"] }),
   seen: z
@@ -1242,14 +1242,14 @@ const updateInput = z.object({
     .min(1)
     .optional()
     .describe(
-      "After such a 409: the newest version you were shown (still the newest). The text is applied by section onto it, yours where you both changed a section (merged by hand), and Autopilot's edits it writes over are dismissed",
+      "After such a 409: the newest version you were shown (still the newest). The text is applied by section onto it, yours where you both changed a section (merged by hand), and Tuti AI's edits it writes over are dismissed",
     ),
   own: z
     .string()
     .min(1)
     .optional()
     .describe(
-      "The version an earlier save of this same text left (its `revision` in that save's result), when that save merged it onto Autopilot's edits: it's the saver's own, not someone else's, so later edits are layered onto it by section",
+      "The version an earlier save of this same text left (its `revision` in that save's result), when that save merged it onto Tuti AI's edits: it's the saver's own, not someone else's, so later edits are layered onto it by section",
     ),
   edited: z
     .array(z.string().max(2_000))
@@ -1280,7 +1280,7 @@ export const updateArticle = defineOperation({
         .meta({ examples: ["cm3x9a1b2c3d4e5f6g7h8i9j1"] }),
       merged: z
         .boolean()
-        .describe("Whether the text was applied by section onto a newer version than `revision` said (changes saved since, Autopilot's edits or someone's): the text saved isn't the one sent")
+        .describe("Whether the text was applied by section onto a newer version than `revision` said (changes saved since, Tuti AI's edits or someone's): the text saved isn't the one sent")
         .meta({ examples: [false] }),
       newVersion: z
         .boolean()
@@ -1353,7 +1353,7 @@ export async function saveArticle(
     ...articleView(updated.saved, portal, true),
     /** The version this save left newest (its id from articles.revisions). */
     revision: updated.revision?.id ?? null,
-    /** Whether the text was applied by section onto a newer version than `revision` said (changes saved since, Autopilot's edits or someone's): the text saved isn't the one sent. */
+    /** Whether the text was applied by section onto a newer version than `revision` said (changes saved since, Tuti AI's edits or someone's): the text saved isn't the one sent. */
     merged: updated.merged,
     /**
      * Whether it made a new version: not when the text, title and collection it leaves are the newest's as they were
@@ -1384,7 +1384,7 @@ export const listRevisions = defineOperation({
             author: z
               .object({ name: z.string().describe("Their name").meta({ examples: ["Ada Admin"] }) })
               .nullable()
-              .describe("Who saved it; null for Autopilot, or someone no longer there")
+              .describe("Who saved it; null for Tuti AI, or someone no longer there")
               .meta({ examples: [{ name: "Ada Admin" }] }),
             createdAt: isoTime("When it was saved"),
             current: z.boolean().describe("Whether it's the current version: the first one").meta({ examples: [true] }),
@@ -1414,7 +1414,7 @@ export const restoreArticle = defineOperation({
   name: "articles.restore",
   title: "Restore an article",
   summary:
-    "Restore a deleted docs article, or bring back one of its versions. A version that takes out Autopilot's edits waiting in the article's unpublished changes is refused (409 `edits_waiting`, naming them) unless `dismissEdits` lists them",
+    "Restore a deleted docs article, or bring back one of its versions. A version that takes out Tuti AI's edits waiting in the article's unpublished changes is refused (409 `edits_waiting`, naming them) unless `dismissEdits` lists them",
   method: "POST",
   path: "/articles/{slug}/restore",
   scope: "write",
@@ -1438,7 +1438,7 @@ export const restoreArticle = defineOperation({
       .max(1_000)
       .optional()
       .describe(
-        "Autopilot's edits to dismiss with it, by their update ids as given in the 409 naming them: those waiting in the article's unpublished changes that the version takes out. They're dismissed with it. One it takes out that isn't listed (landed since, say) is a 409 naming them again",
+        "Tuti AI's edits to dismiss with it, by their update ids as given in the 409 naming them: those waiting in the article's unpublished changes that the version takes out. They're dismissed with it. One it takes out that isn't listed (landed since, say) is a 409 naming them again",
       ),
   }),
   output: articleOutput.describe("The article restored"),
@@ -1491,7 +1491,7 @@ export const restoreArticle = defineOperation({
           // Its slugs in the other languages too.
           await restoreLanguageSlugs(tx, projectId, id);
         }
-        // Autopilot's edits waiting in the changes that the version takes out: said first (a 409), then dismissed with it.
+        // Tuti AI's edits waiting in the changes that the version takes out: said first (a 409), then dismissed with it.
         const edits = version ? await editsInChanges(id, tx) : [];
         const now = version ? await newestText(id, tx) : null;
         const taken = version && now ? edits.filter((edit) => !keepsEdit(edit, version.text.doc, now, { any: true })) : [];
@@ -1523,7 +1523,7 @@ export const restoreArticle = defineOperation({
 export const getRestoreTakesOut = defineOperation({
   name: "articles.restoreTakesOut",
   title: "Read what a restore takes out",
-  summary: "The Autopilot edits restoring an article's version would take out, named, for Restore to confirm.",
+  summary: "The Tuti AI edits restoring an article's version would take out, named, for Restore to confirm.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -1546,7 +1546,7 @@ export const publishArticle = defineOperation({
   name: "articles.publish",
   title: "Publish an article",
   summary:
-    "Publish a docs article on the portal: it goes live for readers, search and AI answers. Refused (402 `article_limit`) where the project's plan has a limit on published articles and it would go past it",
+    "Publish a docs article on the portal: it goes live for readers, search and Tuti AI. Refused (402 `article_limit`) where the project's plan has a limit on published articles and it would go past it",
   method: "POST",
   path: "/articles/{slug}/publish",
   scope: "write",
@@ -1559,7 +1559,7 @@ export const publishArticle = defineOperation({
       .max(500)
       .optional()
       .describe(
-        "Required while Autopilot's edits wait in the draft, which go live with it (409 `edits_required` without it): the ids of those you reviewed (codeChanges.target's `actions`). One waiting that isn't among them is a 409 `changed`; one gone since is fine",
+        "Required while Tuti AI's edits wait in the draft, which go live with it (409 `edits_required` without it): the ids of those you reviewed (codeChanges.target's `actions`). One waiting that isn't among them is a 409 `changed`; one gone since is fine",
       ),
     revision: z
       .string()
@@ -1580,7 +1580,7 @@ export const publishArticle = defineOperation({
     // Only the first publish sets the date. Locked, so a draft's slug can't change as it's published.
     await prisma.$transaction(async (tx) => {
       await lockProject(tx, projectId);
-      // Autopilot's edits waiting in the draft go live with it: only those the page showed (one landing since refuses it,
+      // Tuti AI's edits waiting in the draft go live with it: only those the page showed (one landing since refuses it,
       // and the page reloads to show it; one gone since doesn't matter, nothing unseen goes live). The team's own saves,
       // moves and restores don't. Only a draft going live: one published already changes nothing here.
       const draft = (await tx.article.findUniqueOrThrow({ where: { id: article.id }, select: { publishedAt: true } })).publishedAt === null;
@@ -1590,7 +1590,7 @@ export const publishArticle = defineOperation({
           throw new OperationError(
             409,
             "edits_required",
-            "Autopilot's edits wait in this draft and would go live with it: publish with the ids of those you reviewed (`edits`, from codeChanges.target's `actions`)",
+            "Tuti AI's edits wait in this draft and would go live with it: publish with the ids of those you reviewed (`edits`, from codeChanges.target's `actions`)",
           );
         }
         if (waiting.some((edit) => !input.edits!.includes(edit.actionId))) {
@@ -1603,7 +1603,7 @@ export const publishArticle = defineOperation({
         refuseScreenshotLines(await tx.article.findUniqueOrThrow({ where: { id: article.id }, select: { body: true, content: true } }));
       }
       const { count } = await tx.article.updateMany({ where: { id: article.id, publishedAt: null, deletedAt: null }, data: { publishedAt: new Date() } });
-      // Autopilot's edits still waiting from before it was unpublished are in the text going live: approved. Counted
+      // Tuti AI's edits still waiting from before it was unpublished are in the text going live: approved. Counted
       // with it, the project's published articles must fit its plan (else nothing is written).
       if (count > 0) {
         await requireArticleRoom(tx, projectId);
@@ -1654,7 +1654,7 @@ export const publishChanges = defineOperation({
   name: "articles.publishChanges",
   title: "Publish an article's changes",
   summary:
-    "Publish a docs article's unpublished `changes` (articles.update): readers, search and AI answers get them, and Autopilot's edits waiting in them are approved. Refused (402 `article_limit`) while the project has more published articles than its plan allows: unpublish some first",
+    "Publish a docs article's unpublished `changes` (articles.update): readers, search and Tuti AI's answers get them, and Tuti AI's edits waiting in them are approved. Refused (402 `article_limit`) while the project has more published articles than its plan allows: unpublish some first",
   method: "POST",
   path: "/articles/{slug}/publish-changes",
   scope: "write",
@@ -1702,7 +1702,7 @@ export const discardChanges = defineOperation({
   name: "articles.discardChanges",
   title: "Discard an article's changes",
   summary:
-    "Drop a docs article's unpublished `changes`: it's back to the published version (saved as a new version, so the changes stay in articles.revisions), and Autopilot's edits waiting in them are dismissed. Without changes it does nothing",
+    "Drop a docs article's unpublished `changes`: it's back to the published version (saved as a new version, so the changes stay in articles.revisions), and Tuti AI's edits waiting in them are dismissed. Without changes it does nothing",
   method: "POST",
   path: "/articles/{slug}/discard-changes",
   scope: "write",
@@ -1732,7 +1732,7 @@ export const discardChanges = defineOperation({
 export const unpublishArticle = defineOperation({
   name: "articles.unpublish",
   title: "Unpublish an article",
-  summary: "Take a docs article off the portal, and out of search and AI answers: it's back to a draft, with its unpublished changes as the draft's text",
+  summary: "Take a docs article off the portal, and out of search and Tuti AI: it's back to a draft, with its unpublished changes as the draft's text",
   method: "POST",
   path: "/articles/{slug}/unpublish",
   scope: "write",
@@ -1743,7 +1743,7 @@ export const unpublishArticle = defineOperation({
     // Looked up before writing, like articles.create.
     const portal = await portalOf(projectId);
     const article = await teamArticle(projectId, input.slug);
-    // Its chunks go with it, so search and AI answers stop using it at once. Its unpublished
+    // Its chunks go with it, so search and Tuti AI stop using it at once. Its unpublished
     // changes become the draft's text (it's what was saved last; nothing of it goes live).
     await prisma.$transaction(async (tx) => {
       await lockProject(tx, projectId);

@@ -258,8 +258,12 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   // Seen now, here and after a reload.
   await expect(launcher).toHaveAccessibleName("Feedback");
   // Read more opens it in the panel, the way back to the list above it.
+  // The panel widens for it, and narrows back on the list.
+  const panelWidth = async () => (await ada.locator("#tuti-widget").boundingBox())?.width;
+  expect(await panelWidth()).toBe(400);
   await darkMode.getByRole("link", { name: "Read more about Dark mode is here" }).click();
   await expect(widget.getByRole("heading", { level: 1, name: "Dark mode is here" })).toBeVisible();
+  await expect.poll(panelWidth).toBe(560);
   // At its top, though the list was scrolled down to it.
   await expect(widget.getByRole("link", { name: "What's new", exact: true })).toBeInViewport();
   await expect(widget.getByText("Every screen follows your system's setting until you pick one.").first()).toBeVisible();
@@ -273,6 +277,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   const answers = await seenAnswers(ada, "whats-new");
   await widget.getByRole("link", { name: "What's new", exact: true }).click();
   await expect(darkMode).toBeVisible();
+  await expect.poll(panelWidth).toBe(400);
   await expect.poll(answers).toBeGreaterThan(0);
   await expect(darkMode.getByText("Unread")).toHaveCount(0);
   // Home and the list, dark and on a phone.
@@ -1984,8 +1989,8 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(collections).toBeVisible();
 
   // Search: results come as the visitor types, with no button to press. Cleared, the docs are back.
-  const search = widget.getByRole("searchbox", { name: "Search the docs" });
-  await expect(search).toHaveAttribute("placeholder", "Search docs");
+  const search = widget.getByRole("searchbox", { name: "Search the help center" });
+  await expect(search).toHaveAttribute("placeholder", "Search the help center");
   await expect(widget.getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
   await search.pressSequentially("invi");
   const results = widget.getByRole("list", { name: "Search results" });
@@ -2040,9 +2045,12 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await search.fill("invite");
   await expect.poll(panelUrl).toContain("q=billing");
   await expect(search).toHaveValue("invite");
-  // Read a result, and go back to the results.
+  // Read a result, and go back to the results: the panel widens for the article, and narrows again.
+  const panelWidth = async () => (await visitor.locator("#tuti-widget").boundingBox())?.width;
+  expect(await panelWidth()).toBe(400);
   await results.getByRole("link", { name: "Inviting your team" }).click();
   const article = widget.getByRole("article", { name: "Inviting your team" });
+  await expect.poll(panelWidth).toBe(560);
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByText("Owners and admins send invites from the Team page.")).toBeVisible();
   await expect(article.getByText("Getting started")).toBeVisible();
@@ -2053,6 +2061,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await article.getByRole("link", { name: "Search results" }).click();
   await expect(results.getByRole("link", { name: "Inviting your team" })).toBeVisible();
   await expect(search).toHaveValue("invite");
+  await expect.poll(panelWidth).toBe(400);
   // Reporting counts what they searched for: "export" (from Home), "refunds" and "billing" (Enter),
   // "invite" (typed, then a result opened) and its results again (going back); not what they typed on the way.
   await owner.goto(`/app/${slug}/reporting/searches`);
@@ -2077,6 +2086,36 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await checkpoint(visitor, "widget-docs-opened-at-article");
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect(widget.getByRole("list", { name: "Collections" }).getByRole("link", { name: "Getting started" })).toBeVisible();
+
+  // An API reference's operation opens in the panel too ("<reference>/<operation>", as AI answers cite it), widened, with its page a tab away.
+  const paths = { "/posts": { get: { summary: "List posts", description: "Every post on the board, newest first.", responses: { 200: { description: "OK" } } } } };
+  await api("/api-references", { name: "Acme API", spec: JSON.stringify({ openapi: "3.1.0", info: { title: "Acme API", version: "1" }, paths }) });
+  await visitor.evaluate(() => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article: "acme-api/list-posts" }));
+  await expect(widget.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
+  await expect(widget.getByText("Every post on the board, newest first.")).toBeVisible();
+  await expect(widget.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", "/help/acme-api/list-posts");
+  // Without the page's actions (Copy page, Open in ChatGPT), as an article in the panel: the team sets those for the portal.
+  await expect(widget.getByRole("button", { name: "Copy page" })).toHaveCount(0);
+  await expect.poll(panelWidth).toBe(560);
+  await checkpoint(visitor, "widget-docs-api-operation");
+  await widget.getByRole("link", { name: "All articles" }).click();
+  await expect.poll(panelWidth).toBe(400);
+  // One in a tab for signed-in readers only, shown locked: its title, and how to read it.
+  const { slug: privateTab } = await api("/tabs", { name: "Partners", access: "signed_in", noAccess: "lock" });
+  await api("/api-references", { name: "Partner API", tab: privateTab, spec: JSON.stringify({ openapi: "3.1.0", info: { title: "Partner API", version: "1" }, paths }) });
+  await visitor.evaluate(() => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article: "partner-api/list-posts" }));
+  await expect(widget.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
+  await expect(widget.getByText("Every post on the board, newest first.")).toHaveCount(0);
+  await expect(widget.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", "/help/partner-api/list-posts");
+  await checkpoint(visitor, "widget-docs-api-operation-locked");
+  await widget.getByRole("link", { name: "All articles" }).click();
+  // One without its reference (or an operation that isn't there) is a missing article, not an error.
+  for (const missing of ["/list-posts", "acme-api/delete-everything"]) {
+    await visitor.evaluate((article) => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article }), missing);
+    await expect(widget.getByText("Article not found")).toBeVisible();
+    await widget.getByRole("link", { name: "All articles" }).click();
+    await expect(widget.getByText("Article not found")).toBeHidden();
+  }
 });
 
 test("a visitor asks the docs' AI in the widget's assistant: an answer with its source, asking a person after a thumbs-down, a follow-up, or “I don't know” and posting it from the widget", async ({ browser }, testInfo) => {
@@ -2118,7 +2157,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
-  const search = widget.getByRole("searchbox", { name: "Search the docs" });
+  const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await search.fill(question);
   await search.press("Enter");
   // Asked from the search, in the assistant, which takes the panel.
@@ -3207,8 +3246,8 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await createProject(owner, "Acme", slug);
   await turnOnMessages(owner, slug);
   // Turning Messages on gave the project its support address, so the team's replies can be emailed too.
-  // (Shown on its own row, and as where replies come from.)
-  await owner.goto(`/app/${slug}/settings/support`);
+  // (Shown on Inbox › Email: on its own row, and as where replies come from.)
+  await owner.goto(`/app/${slug}/settings/email`);
   await expect(owner.getByText(`support@${slug}.${SUPPORT_EMAIL_DOMAIN}`).first()).toBeVisible();
   await checkpoint(owner, "support-settings-messages-on");
   // Someone the team's app already told Tuti about.
@@ -3387,7 +3426,7 @@ test("with the support inbox on, “Ask a person” in the widget starts a conve
   // With docs and the inbox on, all four tabs; the docs are the Help center here.
   await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Feedback", "Help center", "Messages"]);
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
-  const search = widget.getByRole("searchbox", { name: "Search the docs" });
+  const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await search.fill(question);
   await search.press("Enter");
   await nextModelReply(JSON.stringify({ answer: "Owners and admins send invites from the Team page.", sources: ["s1"] }), question);
@@ -3415,7 +3454,7 @@ test("with the support inbox on, “Ask a person” in the widget starts a conve
   await owner.goto(`/app/${slug}/inbox`);
   // A row opens by its link (who it's with), found by its subject.
   await owner.getByRole("main").getByRole("listitem").filter({ hasText: question }).getByRole("link").click();
-  await expect(owner.getByText(/started from an AI answer/)).toBeVisible();
+  await expect(owner.getByText(/started from a Tuti AI answer/)).toBeVisible();
   const messages = owner.getByRole("list", { name: "Messages" }).getByRole("listitem");
   await expect(messages).toHaveCount(3);
   await expect(messages.nth(0)).toContainText("I'm not an admin.");
@@ -3483,7 +3522,7 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
-  const search = widget.getByRole("searchbox", { name: "Search the docs" });
+  const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await search.fill(question);
   await search.press("Enter");
   await nextModelReply(JSON.stringify({ answer: body, sources: ["s1"] }), question);
@@ -3777,6 +3816,7 @@ test("someone who emailed the team sees that conversation in the widget's Messag
   await turnOnMessages(owner, slug);
   await owner.goto(`/app/${slug}/settings/support`);
   const supportAddress = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
+  await owner.goto(`/app/${slug}/settings/email`);
   await expect(owner.getByText(supportAddress).first()).toBeVisible();
 
   // Sam emails the team before the customer's app has ever signed them in to the widget, and the team answers.

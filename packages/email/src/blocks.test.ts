@@ -131,7 +131,7 @@ test("the account and subscription emails: an eyebrow where it says what they're
 
   const invite = await read(portalReaderEmail({ ...brand, inviterName: "Ada", email: "e2e-reader@example.com", url: u }).body);
   expect(eyebrow(invite.html)).toBe("You&#x27;re invited");
-  expect(invite.text).toContain(`ADA GAVE YOU ACCESS TO ACME'S PORTAL Read the docs, follow the changelog and share feedback with the Acme team. Open the portal ${u}`);
+  expect(invite.text).toContain(`ADA GAVE YOU ACCESS TO ACME'S PORTAL Read the help center, follow the changelog and share feedback with the Acme team. Open the portal ${u}`);
   expect(invite.text).toContain("Sign in as e2e-reader@example.com.");
   expect(note(invite.html)).toBe("#fafaf9");
 });

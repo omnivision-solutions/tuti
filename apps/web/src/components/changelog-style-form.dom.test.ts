@@ -24,10 +24,10 @@ const published = [
 ];
 
 /** Settings → Changelog's form saved as it opened: what it sends to changelogStyle.update. */
-async function saved(model: boolean) {
+async function saved(drafting: boolean) {
   const box = document.createElement("div");
   document.body.append(box);
-  await act(async () => createRoot(box).render(h(ChangelogStyleForm, { projectSlug: "acme", model: model ? h("div", null, "AI model") : null, ...style, published })));
+  await act(async () => createRoot(box).render(h(ChangelogStyleForm, { projectSlug: "acme", drafting, ...style, published })));
   await act(async () => box.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   expect(mutate).toHaveBeenCalledTimes(1);
   return mutate.mock.calls[0]![0];

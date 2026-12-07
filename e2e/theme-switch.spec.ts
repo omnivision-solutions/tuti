@@ -46,7 +46,7 @@ test("a reader picks dark mode in the portal's footer and keeps it; with the swi
   await expect(switcher.getByRole("radio", { name: "Dark" })).toBeChecked();
   expect(await owner.frame({ name: "tuti-preview" })!.evaluate(() => localStorage.getItem("theme"))).toBeNull();
   // Another page's footer, mounted since, says the same.
-  const docsLink = preview.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: /^Doc/ });
+  const docsLink = preview.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: /^Help center/ });
   await docsLink.click();
   await expect(docsLink).toHaveAttribute("aria-current", "page");
   await expect(preview.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "Dark" })).toBeChecked();

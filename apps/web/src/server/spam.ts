@@ -226,7 +226,7 @@ export async function spamVerdict(db: Db, arrival: Arrival): Promise<{ spam: boo
   if (passedBy || !spamModelsOn()) {
     return { spam: false, reason: null, check: passedBy };
   }
-  // The AI check runs only for a team that has told it what spam is to them (its guidance, Settings → Spam).
+  // The AI check runs only for a team that has told it what spam is to them (its guidance, Settings → Workflows).
   const { spamGuidance } = await db.project.findUniqueOrThrow({ where: { id: arrival.projectId }, select: { spamGuidance: true } });
   return { spam: false, reason: null, check: null, ...(spamGuidance.trim() !== "" && { askModels: true }) };
 }
@@ -463,7 +463,7 @@ export async function blockSenderOf(db: Db, conversation: Marked, admin: boolean
     throw new OperationError(409, "no_sender", "This conversation's sender isn't proven, so there's no address to block");
   }
   if (await allowedEntry(db, conversation.projectId, sender)) {
-    throw new OperationError(409, "allowed", "This address is on the allowed list: change it in Settings → Spam");
+    throw new OperationError(409, "allowed", "This address is on the allowed list: change it in Settings → Workflows");
   }
   return { value: sender, ruleId: await addReportedRule(db, conversation.projectId, { field: "sender_address", matcher: "is", value: sender }) };
 }
@@ -490,7 +490,7 @@ export async function blockDomainOf(db: Db, conversation: Marked, admin: boolean
   }
   const on = await listed(db, conversation.projectId, sender);
   if ((on.domain && !on.domain.blocked) || (await allowedEntry(db, conversation.projectId, domain))) {
-    throw new OperationError(409, "allowed", "This domain is on the allowed list: change it in Settings → Spam");
+    throw new OperationError(409, "allowed", "This domain is on the allowed list: change it in Settings → Workflows");
   }
   return { value: domain, ruleId: await addReportedRule(db, conversation.projectId, { field: "sender_domain", matcher: "is", value: domain }) };
 }

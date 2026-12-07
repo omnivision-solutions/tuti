@@ -13,14 +13,15 @@ test("Settings' menu: Project, each product, Tuti AI and Connections, pages to m
   // AI with Code changes: an OpenRouter key.
   vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
   vi.stubEnv("OPENAI_BASE_URL", "");
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email.example");
   expect(menu(true)).toEqual([
     ["Project", "General", "Team", "Billing", "Languages", "User data"],
     ["Portal & widget", "Branding", "Navigation", "Widget", "Address", "Access & sign-in"],
-    ["Inbox", "General", "Workflows", "Spam"],
+    ["Inbox", "General", "Email", "Workflows"],
     ["Feedback", "General", "Boards & tags"],
     ["Changelog", "Changelog"],
     ["Help center", "Help center"],
-    ["Tuti AI", "AI replies", "AI answers", "Code changes", "Screenshots"],
+    ["Tuti AI", "General", "AI replies", "AI answers", "Code changes", "Screenshots"],
     ["Connections", "Integrations", "MCP & API", "Import & export"],
   ]);
   expect(menu(false)).toEqual([["Project", "Team"]]);
@@ -29,10 +30,15 @@ test("Settings' menu: Project, each product, Tuti AI and Connections, pages to m
   expect(settingsGroups("acme", false)[0]!.pages[0]!.href).toBe("/app/acme/settings/team");
 });
 
+test("a server that takes no email has no Email page in the Inbox's group", () => {
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "");
+  expect(menu(true).find(([title]) => title === "Inbox")).toEqual(["Inbox", "General", "Workflows"]);
+});
+
 test("without AI on the server, AI replies and Code changes leave the menu; AI answers, Changelog and Screenshots stay", () => {
   vi.stubEnv("OPENAI_API_KEY", "");
   const groups = Object.fromEntries(menu(true).map(([title, ...pages]) => [title, pages]));
-  expect(groups["Tuti AI"]).toEqual(["AI answers", "Screenshots"]);
+  expect(groups["Tuti AI"]).toEqual(["General", "AI answers", "Screenshots"]);
   // Its covers need no AI.
   expect(groups.Changelog).toEqual(["Changelog"]);
 });
@@ -41,15 +47,17 @@ test("an off product's group goes from the menu, with its pages elsewhere (Inbox
   vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
   vi.stubEnv("OPENAI_BASE_URL", "");
   expect(menu(true, ["INBOX", "FEEDBACK", "CHANGELOG", "HELP_CENTER"]).map(([title]) => title)).toEqual(["Project", "Portal & widget", "Tuti AI", "Connections"]);
-  expect(Object.fromEntries(menu(true, ["INBOX"]).map(([title, ...pages]) => [title, pages]))["Tuti AI"]).toEqual(["AI answers", "Code changes", "Screenshots"]);
+  expect(Object.fromEntries(menu(true, ["INBOX"]).map(([title, ...pages]) => [title, pages]))["Tuti AI"]).toEqual(["General", "AI answers", "Code changes", "Screenshots"]);
   // Languages stays, its search without the Inbox card's settings.
   const languages = (off: Product[]) => settingsGroups("acme", true, off)[0]!.pages.find((page) => page.title === "Languages")!.settings.map((setting) => setting.name);
   expect(languages([])).toContain("Team language");
   expect(languages(["INBOX"])).not.toContain("Team language");
-  // Help center's Old addresses are on Address while it's off: its search finds them there.
-  const address = (off: Product[]) => settingsGroups("acme", true, off)[1]!.pages.find((page) => page.title === "Address")!.settings;
-  expect(address([])).not.toContainEqual({ name: "Old addresses", id: "redirects" });
-  expect(address(["HELP_CENTER"])).toContainEqual({ name: "Old addresses", id: "redirects" });
+  // Old addresses cover the whole portal: Address's, whether or not the help center is on, and never Help center's.
+  const named = (off: Product[], title: string) => settingsGroups("acme", true, off).flatMap((group) => group.pages).find((page) => page.title === title)?.settings ?? [];
+  for (const off of [[], ["HELP_CENTER"]] satisfies Product[][]) {
+    expect(named(off, "Address")).toEqual(expect.arrayContaining([{ name: "Old addresses", id: "redirects" }, { name: "Redirects", id: "redirects" }]));
+  }
+  expect(named([], "Help center").map((setting) => setting.name)).not.toContain("Old addresses");
 });
 
 test("every page in the menu has words for its search", () => {

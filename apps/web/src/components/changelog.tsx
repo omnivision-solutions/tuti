@@ -1780,14 +1780,14 @@ export function changelogStyleSaved({
 const MAX_EXAMPLES = 3;
 
 /**
- * Settings → Changelog, saved by the page's "Save changes": "Drafting with AI" (with `model`, where the server has AI),
- * the AI model, the team's instructions (stored as tone notes), up to 3 published entries as examples and the
+ * Settings → Changelog, saved by the page's "Save changes": "Drafting with AI" (`drafting`, where the server has AI),
+ * the team's instructions (stored as tone notes), up to 3 published entries as examples and the
  * screenshots' markers; then "Cover", the design picked first, each drawn on a sample entry, the team's own background
  * one of them.
  */
 export function ChangelogStyleForm({
   projectSlug,
-  model,
+  drafting,
   tone,
   examples,
   screenshotMarkers,
@@ -1796,8 +1796,8 @@ export function ChangelogStyleForm({
   published,
 }: {
   projectSlug: string;
-  /** The AI model's setting; null where the server has no AI, which shows the covers only. */
-  model: ReactNode;
+  /** Whether the server has AI: without, the form shows the covers only. */
+  drafting: boolean;
   tone: string;
   /** AI drafts mark where a screenshot belongs. */
   screenshotMarkers: boolean;
@@ -1905,7 +1905,7 @@ export function ChangelogStyleForm({
   // The dialog, opened, has had its pick.
   const done = useRef(false);
   const { state, pending, form } = useCustomizeForm({
-    saved: changelogStyleSaved({ drafting: Boolean(model), tone, examples, screenshotMarkers, coverDesign, coverBackground }),
+    saved: changelogStyleSaved({ drafting, tone, examples, screenshotMarkers, coverDesign, coverBackground }),
     busy: background.uploading,
     save: async (_prev, formData) => {
       // Without AI, the form has the cover only: what drafts follow stays as it is.
@@ -1945,11 +1945,8 @@ export function ChangelogStyleForm({
     // Locked while saving: an edit made then wouldn't be in what's saved. `inert`, not disabled fields: those would
     // drop out of what the form holds, which "Save changes" compares with what's saved.
     <form {...form} inert={pending} className="flex flex-col gap-7">
-      {model && (
+      {drafting && (
         <SettingsCard id="drafting" title="Drafting with AI">
-          {/* Saved as it's chosen, not by the page's Save: Enter in its Custom boxes doesn't save the form too (the boxes
-              cancel the browser's own submitting themselves; Enter on a level's button still picks it). */}
-          <div onKeyDown={(event) => event.stopPropagation()}>{model}</div>
           <SettingBlock className="gap-2">
             <label htmlFor="style-tone" className="font-medium">
               Instructions

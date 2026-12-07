@@ -2,6 +2,7 @@ import { prisma } from "@tuti/db";
 import { creditBalance, inboxDue, inboxDueToken } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { configFile, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
+import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 // What the path leaves to `after`: kept here to run by hand, as Next.js would once the request has answered.
@@ -11,7 +12,7 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import ConversationPage from "@/app/app/(workspace)/[project]/inbox/[number]/page";
-import SpamSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/(inbox)/spam/page";
+import WorkflowsPage from "@/app/app/(workspace)/[project]/settings/(admin)/(inbox)/workflows/page";
 import { POST as due } from "@/app/api/inbox/due/route";
 import { SpamNotice } from "@/components/inbox/conversation-controls";
 import { SpamSettings } from "@/components/inbox/spam-settings";
@@ -560,15 +561,15 @@ test("a conversation the free checks decided keeps no Reply-To: nothing will rea
   expect(await prisma.inboundEmail.count({ where: { conversationId: (await conversation(number)).id, replyTo: { not: null } } })).toBe(0);
 });
 
-/** The element `type` in a tree of React elements, as a page returns it (nothing rendered). */
+/** The element `type` in a tree of React elements, as a page returns it (nothing rendered), in any prop that holds elements. */
 function find(node: ReactNode, type: unknown): ReactElement<Record<string, unknown>> | null {
-  if (!isValidElement<{ children?: ReactNode }>(node)) {
+  if (!isValidElement<Record<string, unknown>>(node)) {
     return null;
   }
   if (node.type === type) {
     return node as ReactElement<Record<string, unknown>>;
   }
-  for (const child of Children.toArray(node.props.children)) {
+  for (const child of Object.values(node.props).flatMap((prop) => (isValidElement(prop) || Array.isArray(prop) ? Children.toArray(prop as ReactNode) : []))) {
     const found = find(child, type);
     if (found) {
       return found;
@@ -577,14 +578,36 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
   return null;
 }
 
-test("the guidance is there (Settings → Spam's card, spam.get) only where the server has the model for the filter", async () => {
+test("Try a message's To starts as the team's own address once email forwarded from it has come, else the support address", async () => {
+  const sesFake = await startSesFake();
+  onTestFinished(() => sesFake.close());
+  for (const [name, value] of Object.entries(sesFake.env)) {
+    vi.stubEnv(name, value);
+  }
+  const { owner, projectId } = await setup();
+  const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
+  actAs(owner);
+  const to = async () => {
+    const page = await WorkflowsPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/workflows">);
+    return find(page, SpamSettings)!.props.supportAddress;
+  };
+  const support = await to();
+  expect(support).toBe(supportAddress(await mailSubdomain(projectId), DOMAIN));
+  // Set, but nothing forwarded from it yet: mail still comes addressed to the support address.
+  await prisma.emailDomain.create({ data: { projectId, domain: `${slug}.example.com`, address: `e2e-help@${slug}.example.com`, dkimTokens: [] } });
+  expect(await to()).toBe(support);
+  await prisma.emailDomain.update({ where: { projectId }, data: { receivedAt: new Date() } });
+  expect(await to()).toBe(`e2e-help@${slug}.example.com`);
+});
+
+test("the guidance is there (Settings → Workflows' spam filter card, spam.get) only where the server has the model for the filter", async () => {
   const { owner, admin } = await setup();
   await call(updateSpamSettings, admin, { guidance: "SEO pitches are spam" });
   const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: admin.projectId }, select: { slug: true } });
   actAs(owner);
   // The card shows where the page gives the settings their guidance.
   const shown = async () => {
-    const page = await SpamSettingsPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/spam">);
+    const page = await WorkflowsPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/workflows">);
     return (find(page, SpamSettings)!.props.settings as { guidance?: string }).guidance;
   };
   expect([await shown(), (await call(getSpamSettings, admin, {})).guidance]).toEqual(["SEO pitches are spam", "SEO pitches are spam"]);

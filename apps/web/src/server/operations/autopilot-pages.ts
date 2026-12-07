@@ -28,8 +28,8 @@ const role = z.enum(["OWNER", "ADMIN", "MEMBER"]);
 
 export const getAutopilotList = defineOperation({
   name: "autopilot.list",
-  title: "Read Autopilot's list",
-  summary: "Autopilot's list beside each of its pages: posts and articles to review and reviewed, and every merged pull request.",
+  title: "Read Code changes' list",
+  summary: "Code changes' list beside each of its pages: posts and articles to review and reviewed, and every merged pull request.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -63,8 +63,8 @@ export const getAutopilotList = defineOperation({
 
 export const getAutopilotNotices = defineOperation({
   name: "autopilot.notices",
-  title: "Read Autopilot's notices",
-  summary: "What Autopilot's page says with nothing open: whether it has anything yet, and why not.",
+  title: "Read Code changes' notices",
+  summary: "What Code changes' page says with nothing open: whether it has anything yet, and why not.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -72,7 +72,7 @@ export const getAutopilotNotices = defineOperation({
   input: z.object({}),
   output: z.object({
     any: z.boolean(),
-    /** GitHub connected: whether Autopilot is on; null when it isn't connected. */
+    /** GitHub connected: whether Tuti AI is on; null when it isn't connected. */
     on: z.boolean().nullable(),
     included: z.boolean(),
     role,
@@ -90,7 +90,7 @@ export const getAutopilotNotices = defineOperation({
 /** Internal: How it's doing, under the Code changes screen's Reviewed tab (owners and admins). */
 export const getAutopilotRecord = defineOperation({
   name: "autopilot.record",
-  title: "Read how Autopilot is doing",
+  title: "Read how Code changes is doing",
   summary: "How many of its last updates (up to 50 it can count) went out as written, and whether any went out.",
   method: "GET",
   internal: true,
@@ -123,7 +123,7 @@ export const getAutopilotReviewPath = defineOperation({
 export const getAutopilotActivity = defineOperation({
   name: "autopilot.activity",
   title: "Read a pull request's activity",
-  summary: "A merged pull request's activity in Autopilot: what it changed, why, and the posts and articles it touched.",
+  summary: "A merged pull request's activity in Code changes: what it changed, why, and the posts and articles it touched.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -182,14 +182,14 @@ async function articleView(articleId: string | null, review: TargetReview) {
 export const getAutopilotTarget = defineOperation({
   name: "autopilot.target",
   title: "Read a post's or article's review",
-  summary: "A post's or an article's review in Autopilot: the pull requests with updates on it, and what happens to it.",
+  summary: "A post's or an article's review in Code changes: the pull requests with updates on it, and what happens to it.",
   method: "GET",
   internal: true,
   scope: "read",
   access: "team",
   input: z.object({ type: z.enum(["feedback", "articles"]), id: z.string() }),
   output: z.object({
-    /** Null: nothing from Autopilot on it any more. */
+    /** Null: nothing from Tuti AI on it any more. */
     review: z.unknown(),
     role,
     /** Who's looking: their own updates' undo. */
@@ -211,7 +211,7 @@ export const getAutopilotTarget = defineOperation({
     if (!review) {
       return { ...base, review: null, analysisOff: null, collections: [], board: null, article: null };
     }
-    const analysisOff = codeChangesOff() ?? (!shown.analyseCodeChanges ? "Autopilot is off in Settings → Code changes" : !shown.included ? "the plan doesn't include Autopilot" : null);
+    const analysisOff = codeChangesOff() ?? (!shown.analyseCodeChanges ? "Code changes is off in Settings → Code changes" : !shown.included ? "the plan doesn't include Code changes" : null);
     // A new article's draft waiting for the team: Approve takes a collection picked instead of its place.
     const draft = !review.post && !review.article && review.actions.find((action) => action.kind === "new_article" && WAITS.includes(action.status))?.status === "pending";
     const [collections, board, article] = await Promise.all([

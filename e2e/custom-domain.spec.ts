@@ -30,6 +30,76 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   await expect(address).toContainText("Always works, also beside a domain.");
   await expect(address.getByRole("link", { name: portalUrl(slug) })).toHaveAttribute("href", portalUrl(slug));
   await checkpoint(owner, "settings-domain");
+  // The page's column is centred in its sheet, wide enough that the examples of a domain and a sub-folder aren't cut short.
+  const body = owner.locator('[data-slot="pane-body"]').last();
+  const column = (await body.locator(".settings-cards").boundingBox())!;
+  const sheet = (await body.boundingBox())!;
+  expect(Math.abs(column.x - sheet.x - (sheet.x + sheet.width - column.x - column.width))).toBeLessThanOrEqual(2);
+  for (const option of [domainOption, owner.getByRole("radio", { name: /Sub-folder/ })]) {
+    expect(await option.locator(".truncate").evaluateAll((spans) => spans.filter((span) => span.scrollWidth > span.clientWidth).length)).toBe(0);
+  }
+  // Scrolled past its height, the header shrinks to the title alone, and what's on the page stays where the scroll put
+  // it (a click on what was just scrolled to lands there); a shorter scroll keeps the header. Back at the top, the
+  // group's over the title again.
+  await owner.setViewportSize({ width: 1440, height: 320 });
+  // Room to scroll past the header, and further, however tall the page's own content is.
+  await body.evaluate((box) => {
+    const room = document.createElement("div");
+    room.dataset.testRoom = "";
+    room.style.height = "300px";
+    box.append(room);
+  });
+  await expect.poll(() => body.evaluate((box) => box.scrollHeight - box.clientHeight)).toBeGreaterThan(200);
+  const header = owner.getByRole("region", { name: "Address" }).locator('[data-slot="pane-header"]');
+  const tall = (await header.boundingBox())!.height;
+  // Where the page is scrolled each time the header shrinks.
+  await header.evaluate((element) => {
+    const body = element.parentElement!.querySelector('[data-slot="pane-body"]')!;
+    const shrunk: number[] = ((window as unknown as { shrunk: number[] }).shrunk = []);
+    new MutationObserver(() => element.hasAttribute("data-compact") && shrunk.push(body.scrollTop)).observe(element, { attributes: true, attributeFilter: ["data-compact"] });
+  });
+  // Each scroll's event handled before the next step (the header's listener came first).
+  const scrollBody = (top: number) => body.evaluate((box, y) => new Promise((done) => {
+    document.addEventListener("scroll", done, { capture: true, once: true });
+    const from = box.scrollTop;
+    box.scrollTo(0, y);
+    // Already there (at the bottom): no scroll, no event.
+    if (box.scrollTop === from) done(undefined);
+  }), top);
+  const top = (await address.boundingBox())!.y;
+  await scrollBody(50);
+  await scrollBody(150);
+  await expect(header).toHaveAttribute("data-compact", "true");
+  expect(await owner.evaluate(() => (window as unknown as { shrunk: number[] }).shrunk[0])).toBeGreaterThan(50);
+  expect(Math.abs((await address.boundingBox())!.y - (top - 150))).toBeLessThanOrEqual(1);
+  // The group's still there for screen readers, taking no room.
+  expect((await header.getByText("Portal & widget").boundingBox())!.height).toBeLessThanOrEqual(1);
+  await expect(header.getByRole("heading", { level: 1, name: "Address" })).toBeVisible();
+  expect((await header.boundingBox())!.height).toBeLessThan(tall - 30);
+  await checkpoint(owner, "settings-header-compact");
+  await scrollBody(0);
+  await expect.poll(async () => (await header.getByText("Portal & widget").boundingBox())!.height).toBeGreaterThan(1);
+  // Shrinking at the very bottom leaves the page at its bottom.
+  await scrollBody(10_000);
+  await expect(header).toHaveAttribute("data-compact", "true");
+  expect(await body.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop)).toBeLessThanOrEqual(1);
+  await scrollBody(0);
+  await expect(header).not.toHaveAttribute("data-compact");
+  // A smooth scroll (Page Down, End) goes all the way, shrinking the header on its way rather than stopping there.
+  await body.evaluate((box) => box.scrollTo({ top: 10_000, behavior: "smooth" }));
+  await expect(header).toHaveAttribute("data-compact", "true");
+  await expect.poll(() => body.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop)).toBeLessThanOrEqual(1);
+  await scrollBody(0);
+  // On a page that overflows only a little past the header's height too: shrinking near its bottom doesn't stop it.
+  const room = await body.evaluate((box) => box.scrollHeight - box.clientHeight);
+  await owner.setViewportSize({ width: 1440, height: Math.round(320 + room - tall - 20) });
+  await expect.poll(() => body.evaluate((box) => box.scrollHeight - box.clientHeight)).toBeLessThanOrEqual(tall + 21);
+  await body.evaluate((box) => box.scrollTo({ top: 10_000, behavior: "smooth" }));
+  await expect(header).toHaveAttribute("data-compact", "true");
+  await expect.poll(() => body.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop)).toBeLessThanOrEqual(1);
+  await scrollBody(0);
+  await body.evaluate((box) => box.querySelector("[data-test-room]")!.remove());
+  await owner.setViewportSize({ width: 1440, height: 900 });
   // On a phone the options go one under another and the address under its label; nothing runs off the side.
   await owner.setViewportSize({ width: 390, height: 844 });
   const tutiBox = (await tutiOption.boundingBox())!;

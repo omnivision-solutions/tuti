@@ -29,10 +29,8 @@ test("an owner sets office hours on Settings → Inbox › General, sees them af
   await expect(step("Add the widget")).toHaveAttribute("href", `/app/${slug}/settings/widget#tabs`);
   await expect(owner.getByRole("switch", { name: /Messages/ })).toHaveCount(0);
   await expect(step("Set up SSO")).toHaveAttribute("href", `/app/${slug}/settings/access-sign-in#sso`);
-  // The support email's step goes to its card, below on this page.
-  await step("Forward your support email").click();
-  await expect(owner).toHaveURL(/#email$/);
-  await expect(owner.locator("#email")).toBeInViewport();
+  // The support email's step goes to Inbox › Email, its own page.
+  await expect(step("Forward your support email")).toHaveAttribute("href", `/app/${slug}/settings/email`);
   await checkpoint(owner, "inbox-general");
 
   // Off by default: always open, nothing to save.
@@ -139,13 +137,12 @@ test("an owner sets office hours on Settings → Inbox › General, sees them af
   await expect(officeHours).not.toBeChecked();
   await expect(owner.getByText("Always open")).toBeVisible();
 
-  // A teammate's hours saved meanwhile, then another card's save refreshing the page: this card shows theirs, with
-  // nothing to save (Save changes would put the old ones back).
-  // Messages turned on meanwhile too; the other card's save is Email's: once its address is there, the refresh has landed.
+  // A teammate's hours saved meanwhile, with Messages turned on and a support address (the page's only other ways in,
+  // set on Widget and Email): after a reload, this card shows theirs, with nothing to save.
   await api("/office-hours", { hours: { timeZone: "Europe/Berlin", days: { mon: [{ start: "09:00", end: "17:00" }] } } }, "PATCH");
+  await api("/support", { email: true }, "PATCH");
   await api("/widget", { messages: true }, "PATCH");
-  await owner.getByRole("button", { name: "Get a support address" }).click();
-  await expect(owner.getByRole("button", { name: "Get a support address" })).toHaveCount(0);
+  await owner.reload();
   // Messages on and an address: the status says both ways in, and the widget's step goes to its snippet.
   await expect(status).toContainText("People write to your team from the widget and by email.");
   await expect(step("Add the widget")).toHaveText("Get snippet");

@@ -4,7 +4,7 @@ import type { CodeChangeDetail } from "@/server/operations/code-changes";
 export { plural };
 
 /** Settings → Code changes, where the AI model level in use has no model for Checks (so no switch): every article edit waits. */
-export const CHECKS_UNAVAILABLE = "Checks doesn't run on this AI model level, so every article edit waits for your team. Pick a level or a model for Checks above.";
+export const CHECKS_UNAVAILABLE = "Checks doesn't run on this AI level, so every article edit waits for your team.";
 
 /** What an update is, as the review page names it. */
 export function updateKind(update: { kind: string; problem?: string }): string {
@@ -50,6 +50,10 @@ const ASKS_FIRST: Record<string, string> = {
 export function plainWhy(why: string | null | undefined, kind: string, reach?: number | null, emails?: number): string | null {
   if (!why || /^Less than \d+% sure$/.test(why)) {
     return null;
+  }
+  // Stored by its old name, which released code still matches on (@tuti/jobs checksSay).
+  if (why === "Autopilot is off") {
+    return "Code changes is off";
   }
   if (why === "Autopilot asks first for these") {
     return kind === "resolves" && emails === 0 ? "Code changes' settings ask first for completing posts" : (ASKS_FIRST[kind] ?? why);

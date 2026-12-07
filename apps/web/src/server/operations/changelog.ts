@@ -1038,7 +1038,7 @@ export const draftChangelogEntry = defineOperation({
   name: "changelog.draft",
   title: "Draft an entry with AI",
   summary:
-    "Replace a draft entry's text with release notes the AI writes from its pull requests (with what Autopilot found each changed for users), the public posts it completes, most voted first, and its text, and name it if it still has the running draft's title. A published entry is a 409",
+    "Replace a draft entry's text with release notes the AI writes from its pull requests (with what Tuti AI found each changed for users), the public posts it completes, most voted first, and its text, and name it if it still has the running draft's title. A published entry is a 409",
   method: "POST",
   path: "/changelog/{number}/draft",
   scope: "write",
@@ -1099,7 +1099,7 @@ export const draftChangelogEntry = defineOperation({
 });
 
 /**
- * A draft's pull requests with what Autopilot found (code-changes.ts): each one's summary for users, where its analysis
+ * A draft's pull requests with what Tuti AI found (code-changes.ts): each one's summary for users, where its analysis
  * wrote one, and which of `posts` it's linked to (a post's pull request links, whoever made them). Only those posts:
  * a link to one the entry doesn't list, or lists but readers can't see, says nothing here.
  */
@@ -1208,7 +1208,7 @@ export const listMissingChanges = defineOperation({
             forUsers: z
               .boolean()
               .nullable()
-              .describe("What Autopilot found: true if it changes something users see, false if nothing for them; null if it hasn't analysed it")
+              .describe("What Tuti AI found: true if it changes something users see, false if nothing for them; null if it hasn't analysed it")
               .meta({ examples: [true] }),
           }),
         )
@@ -1270,7 +1270,7 @@ export const addChangelogPullRequests = defineOperation({
   name: "changelog.addPullRequests",
   title: "Add pull requests",
   summary:
-    "Add merged pull requests to the running draft (\"Next release\", started if there's none), as a merge does: a line each, and its analysis where Autopilot is on. One already in an entry stays where it is",
+    "Add merged pull requests to the running draft (\"Next release\", started if there's none), as a merge does: a line each, and its analysis where Code changes is on. One already in an entry stays where it is",
   method: "POST",
   path: "/changelog-pull-requests",
   scope: "write",

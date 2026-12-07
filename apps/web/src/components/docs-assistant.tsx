@@ -425,11 +425,8 @@ function AssistantReply({
       onLeave={onLeave}
     />
   );
-  // An article opens in the panel's Help center, an API reference's operation on its page (widgetSourceHref).
-  const sourceHref = (slug: string) => {
-    const href = widgetSourceHref(slug);
-    return href === null ? null : at(href);
-  };
+  // An article, or an API reference's operation ("<reference>/<operation>"), opens in the panel's Help center.
+  const sourceHref = (slug: string) => at(widgetSourceHref(slug));
   if (answer.status === "failed") {
     return (
       <div className="flex flex-col items-start gap-2 text-sm">

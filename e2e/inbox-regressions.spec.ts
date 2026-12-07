@@ -11,7 +11,7 @@ async function inbox(browser: Browser) {
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   // A support address, so replies are emailed at all (replyRecipient).
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   const api = await apiFor(owner, slug);
@@ -195,7 +195,7 @@ test("the AI-answer origin stays visible with details collapsed and on phones", 
   await update(`UPDATE conversation c SET origin = 'ESCALATION' FROM project p WHERE c."projectId" = p.id AND p.slug = $1`, [slug]);
   await owner.goto(url);
   await owner.getByRole("button", { name: "Hide details" }).click();
-  const origin = owner.locator(".inbox-conversation-meta").getByText(/started from an AI answer/);
+  const origin = owner.locator(".inbox-conversation-meta").getByText(/started from a Tuti AI answer/);
   await expect(origin).toBeVisible();
   await owner.setViewportSize({ width: 390, height: 844 });
   await expect(origin).toBeVisible();

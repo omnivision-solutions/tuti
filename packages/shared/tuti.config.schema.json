@@ -89,7 +89,7 @@
                   "type": "null"
                 }
               ],
-              "description": "AI answers' model, instead of `ai.model`"
+              "description": "Tuti AI answers' model, instead of `ai.model`"
             },
             "escalations": {
               "default": null,
@@ -145,7 +145,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Autopilot's articles' model, instead of `ai.model` (without either, Autopilot's write model)"
+              "description": "Code changes' articles' model, instead of `ai.model` (without either, Code changes' write model)"
             },
             "translation": {
               "default": null,
@@ -400,7 +400,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1,
-              "description": "A link Autopilot applies by itself from this probability (with \"Link posts\" on); at least `autopilot.decisions.links.maybe` (a number from 0 to 1)"
+              "description": "A link Tuti AI applies by itself from this probability (with \"Link posts\" on); at least `autopilot.decisions.links.maybe` (a number from 0 to 1)"
             }
           },
           "additionalProperties": false
@@ -572,7 +572,7 @@
               "type": "string",
               "maxLength": 200,
               "pattern": "^\\S+$",
-              "description": "The model that writes each edit and new article, with the same tools, and Autopilot's other text (the summary, reasons, the changelog line) and Verify's. A project's own pick for Autopilot wins, then `ai.features.codeChanges`, then `ai.model`, then this (a model id)"
+              "description": "The model that writes each edit and new article, with the same tools, and Code changes' other text (the summary, reasons, the changelog line) and Verify's. A project's own pick for Code changes wins, then `ai.features.codeChanges`, then `ai.model`, then this (a model id)"
             },
             "rounds": {
               "default": 10,
@@ -726,7 +726,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1,
-              "description": "How sure the decision model must be that edits piling up on an article call for Verify, before Autopilot starts one (a number from 0 to 1)"
+              "description": "How sure the decision model must be that edits piling up on an article call for Verify, before Tuti AI starts one (a number from 0 to 1)"
             }
           },
           "additionalProperties": false
@@ -947,7 +947,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 100000,
-          "description": "The most model requests the spam filter makes for one project in a day (UTC); past it, new conversations go to the inbox unchecked. The team's tries in Settings → Spam get a tenth more (at least one). 0 turns the model checks off"
+          "description": "The most model requests the spam filter makes for one project in a day (UTC); past it, new conversations go to the inbox unchecked. The team's tries in Settings → Workflows get a tenth more (at least one). 0 turns the model checks off"
         }
       },
       "additionalProperties": false

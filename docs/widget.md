@@ -57,12 +57,12 @@ And the **Panel**, what its Home shows:
   it still counts in `Tuti.unseen()`, for a dot of your own. With Feedback off, the
   docs' assistant doesn't offer "Post this as feedback".
 - **Messages** (in Tabs): the one switch for chat with your team, off for a new project. Off, there's
-  no Messages anywhere: not on Home, in the bar, by `Tuti.open`, nor "Ask a person" after an AI
+  no Messages anywhere: not on Home, in the bar, by `Tuti.open`, nor "Ask a person" after a Tuti AI
   answer (here or on the portal).
-- **AI answers first** (on by default; in Settings → AI replies): a new message in Messages starts
+- **Tuti AI answers first** (on by default; in Settings → AI replies): a new message in Messages starts
   a conversation the docs' AI answers first, in the thread, with its sources and thumbs, and
   follow-ups too. **Ask a person** under its answers hands the conversation to your team, with a
-  short summary for you. Only where your server has AI answers and you've published articles; a
+  short summary for you. Only where your server has Tuti AI and you've published articles; a
   message with files goes straight to your team. Turned off, every new message goes to your team.
 - **Quick links**: up to 5 links (a label and an `https://` address) on the panel's Home,
   such as your status page or docs. They open in a new tab.
@@ -146,7 +146,7 @@ If your site switches between light and dark without reloading, tell the widget 
 ## Language
 
 The panel is in your visitor's language when your portal serves it (Settings → Languages, live): its own words, and
-your articles, changelog and AI answers where they're translated. Say which language with `data-locale` on the script
+your articles, changelog and Tuti AI's answers where they're translated. Say which language with `data-locale` on the script
 tag (or `locale` in `TutiSettings`), a language tag such as `de` or `pt-BR`; a region's tag (`de-AT`) is its
 language's. Without one, the `locale` in the sign-in token of a user you sign in with `identify` picks it
 ([sso.md](sso.md#in-the-widget)), and this browser remembers it for their next visit; without that either, the
@@ -190,6 +190,9 @@ too, as do the ones it had before, but a later article could take an old one. Wi
 the link still works where the script isn't loaded; with the script, it opens the
 panel instead of leaving the page.
 
+An API reference's operation opens the same way, by its address after `/help/`:
+`data-tuti-article="acme-api/list-posts"`.
+
 ## JavaScript
 
 `window.Tuti` is there once the script has run:
@@ -198,8 +201,8 @@ panel instead of leaving the page.
 | --- | --- |
 | `Tuti.open()` | Opens the panel where it was (Home the first time). |
 | `Tuti.open({ tab })` | Opens it at a tab: `"home"`, `"messages"`, `"docs"` (Help center), `"feedback"` or `"whats-new"` (Home's What's new list). |
-| `Tuti.open({ article: "<id>" })` | Opens it at an article from your docs, by its ID (`a_…`, in the article's Settings) or its URL name. |
-| `Tuti.open({ ask: "<question>" })` | Where the server has AI answers on: opens it with the AI assistant answering the question (up to 300 characters; over Home the first time), following on from the visitor's conversation so far. `ask: true` opens the assistant as it was. Your portal's Ask AI uses this. |
+| `Tuti.open({ article: "<id>" })` | Opens it at an article from your docs, by its ID (`a_…`, in the article's Settings) or its URL name; or at an API reference's operation, as `"<reference>/<operation>"` (its address after `/help/`). |
+| `Tuti.open({ ask: "<question>" })` | Where the server has Tuti AI on: opens it with the AI assistant answering the question (up to 300 characters; over Home the first time), following on from the visitor's conversation so far. `ask: true` opens the assistant as it was. Your portal's Ask AI uses this. |
 | `Tuti.close()` | Closes it (as do Escape and the panel's close button). Inline panels stay. |
 | `Tuti.setTheme(theme)` | `"light"`, `"dark"` or `"auto"` (your portal's default theme): every panel changes now, and the button unless it has its own colour (see [Light or dark](#light-or-dark)). |
 | `Tuti.identify(getToken)` | Signs your users in with SSO: see [sso.md](sso.md#in-the-widget). |

@@ -82,7 +82,7 @@ async function cardFor(slug: string, site: Site, path: string[]): Promise<ShareC
 
 /** /help: what it shows (the first tab's article or collection in its place, else the docs' home). */
 function docsCard(site: Site, home: Awaited<ReturnType<typeof docsHome>>): ShareCard {
-  return landingCard(home.landing) ?? { eyebrow: "Documentation", title: site.brand.docsHome.title || DOCS_HEADING.title, picture: "page" };
+  return landingCard(home.landing) ?? { eyebrow: "Help center", title: site.brand.docsHome.title || DOCS_HEADING.title, picture: "page" };
 }
 
 function landingCard(landing: TabLanding): ShareCard | null {
@@ -91,13 +91,13 @@ function landingCard(landing: TabLanding): ShareCard | null {
 
 /** An API reference's own page: its name (a locked one's too, as a locked article's). */
 function referenceCard(page: ApiReferencePage | null): ShareCard | null {
-  return page && { eyebrow: "Documentation", title: page.reference.name, picture: "page" };
+  return page && { eyebrow: "Help center", title: page.reference.name, picture: "page" };
 }
 
 /** An API reference's operation: its title under the reference's name (a locked one's too, as a locked article's). */
 function operationCard(page: ApiReferencePage | null, slug: string): ShareCard | null {
   const title = page?.operations.find((operation) => operation.slug === slug)?.title;
-  return page && title !== undefined ? { eyebrow: `Documentation · ${page.reference.name}`, title, picture: "page" } : null;
+  return page && title !== undefined ? { eyebrow: `Help center · ${page.reference.name}`, title, picture: "page" } : null;
 }
 
 function docsPageCard(site: Site | null, page: DocsPage | TabLanding | null): ShareCard | null {
@@ -105,24 +105,24 @@ function docsPageCard(site: Site | null, page: DocsPage | TabLanding | null): Sh
     case "article": {
       const { article } = page;
       return {
-        eyebrow: article.collection ? `Documentation · ${article.collection.name}` : "Documentation",
+        eyebrow: article.collection ? `Help center · ${article.collection.name}` : "Help center",
         title: article.title,
         facts: article.updatedAt ? [`Updated ${formatDate(article.updatedAt)}`] : [],
         picture: "page",
       };
     }
     case "locked":
-      return { eyebrow: page.article.collection ? `Documentation · ${page.article.collection.name}` : "Documentation", title: page.article.title, picture: "page" };
+      return { eyebrow: page.article.collection ? `Help center · ${page.article.collection.name}` : "Help center", title: page.article.title, picture: "page" };
     case "collection": {
       const count = articleCount(page.collection);
-      return { eyebrow: "Documentation", title: page.collection.name, facts: count ? [plural(count, "article")] : [], picture: "page" };
+      return { eyebrow: "Help center", title: page.collection.name, facts: count ? [plural(count, "article")] : [], picture: "page" };
     }
     case "reference":
-      return { eyebrow: "Documentation", title: page.name, picture: "page" };
+      return { eyebrow: "Help center", title: page.name, picture: "page" };
     case "tab":
-      return (page.tab.locked ? null : landingCard(page.landing)) ?? { eyebrow: "Documentation", title: page.tab.name, picture: "page" };
+      return (page.tab.locked ? null : landingCard(page.landing)) ?? { eyebrow: "Help center", title: page.tab.name, picture: "page" };
     case "overview":
-      return site && { eyebrow: "Documentation", title: site.brand.docsHome.title || DOCS_HEADING.title, picture: "page" };
+      return site && { eyebrow: "Help center", title: site.brand.docsHome.title || DOCS_HEADING.title, picture: "page" };
     default:
       return null;
   }

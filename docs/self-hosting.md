@@ -54,7 +54,7 @@ Requirements:
   from a URL is read again only on its Sync now (one from GitHub also when a pull request
   changing its file merges), not every 6 hours.
 - Optional: an AI provider for duplicate detection, docs search by meaning, AI drafting and
-  answers, and Autopilot (`OPENAI_API_KEY`: an [OpenRouter](https://openrouter.ai) key, or any
+  answers, and Code changes (`OPENAI_API_KEY`: an [OpenRouter](https://openrouter.ai) key, or any
   OpenAI-compatible provider's with `OPENAI_BASE_URL`). Without it, similar posts are still
   suggested by title and docs search matches words.
 
@@ -126,7 +126,7 @@ in the image: it applies migrations, then serves the app) and `pnpm --filter @tu
 | `BETTER_AUTH_SECRET` | Random secret for sessions: `openssl rand -base64 32` |
 | `HATCHET_CLIENT_TOKEN` | Hatchet API token (web and worker), or set `JOBS_DRIVER=inline` instead |
 | `OPENAI_API_KEY` | Optional: AI (chat and embeddings), web and worker. An OpenRouter key (`sk-or-…`) needs nothing else; without `OPENAI_BASE_URL`, any other key is used for embeddings only, on OpenAI. At start-up the server checks the key and address and logs what looks wrong |
-| `OPENAI_BASE_URL` | Optional: the AI provider's OpenAI-compatible address, `https://openrouter.ai/api/v1` by default. Embeddings need OpenAI's `text-embedding-3-small` there (OpenAI serves it, and OpenRouter as `openai/text-embedding-3-small`); the start-up check says when the provider doesn't. Autopilot and Verify need OpenRouter's Decisions API, which only OpenRouter has: they're on at `openrouter.ai` or with an OpenRouter key (`sk-or-…`, e.g. through a proxy in front of OpenRouter), and off with another provider's key elsewhere, which the server logs at start-up. Generating images with AI needs OpenRouter the same way; its model is the config file's `ai.imageModel` |
+| `OPENAI_BASE_URL` | Optional: the AI provider's OpenAI-compatible address, `https://openrouter.ai/api/v1` by default. Embeddings need OpenAI's `text-embedding-3-small` there (OpenAI serves it, and OpenRouter as `openai/text-embedding-3-small`); the start-up check says when the provider doesn't. Code changes and Verify need OpenRouter's Decisions API, which only OpenRouter has: they're on at `openrouter.ai` or with an OpenRouter key (`sk-or-…`, e.g. through a proxy in front of OpenRouter), and off with another provider's key elsewhere, which the server logs at start-up. Generating images with AI needs OpenRouter the same way; its model is the config file's `ai.imageModel` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM` | Email (sign-up verification, invites) over any SMTP provider (Resend, SES, Postmark, your own server…). `EMAIL_FROM` is required with `SMTP_HOST`. Port 587 by default; some hosts block 465. Without `SMTP_HOST` emails are written to the log. With it, a password account signs in only once its address is verified (the emailed link), so accounts made before it was set must open that link (signing in sends it) |
 | `EXPO_ACCESS_TOKEN` | Optional, worker (or web, with `JOBS_DRIVER=inline`): push notifications to the mobile app go through Expo's push service with no setup. Only for your own build of the app whose Expo project has enhanced push security on: its access token |
 | `TRUSTED_IP_HEADER` | Set it behind a proxy: the header your proxy sets to the visitor's IP address (e.g. `cf-connecting-ip` behind Cloudflare; if it holds a list, the last value counts, the one your proxy added). It tells visitors apart for the limits on password sign-in, sign-up and verification emails, and for a per-visitor limit on emailed sign-in and password reset links (only a keyed hash of the address is stored, for an hour). Without it, sign-in limits go by `X-Forwarded-For`, which a visitor can set, and which puts everyone in one bucket when the proxy adds to it; emailed links have no per-visitor limit |
@@ -144,14 +144,14 @@ key in `OPENAI_API_KEY`, and a provider other than OpenRouter's address in `OPEN
 only an OpenAI key in `OPENAI_API_KEY` keeps embeddings on OpenAI and chat off. A server that set
 `OPENAI_BASE_URL` for embeddings alone now sends chat there too: that
 endpoint must serve the config file's `ai.model` (or Tuti's default), and the server logs at start-up which model it
-doesn't list. Autopilot and Verify stay off there: they need OpenRouter's Decisions API.
+doesn't list. Code changes and Verify stay off there: they need OpenRouter's Decisions API.
 
 **AI levels.** A project runs each feature's AI on a level: Balanced is your server's models (the config file's
 `ai.model` and `ai.features`), Custom is models the project picks. Affordable and Best need a row of models each, the
 config file's `ai.levels` (a model id per role, by level; see `packages/shared/tuti.config.example.json`). Without
-it, Tuti's own rows are used, unless you set a model (`ai.model` or a feature's, or Autopilot's): then only Balanced
+it, Tuti's own rows are used, unless you set a model (`ai.model` or a feature's, or Code changes'): then only Balanced
 and Custom are offered. Tuti's own Best row uses Claude Opus where the model writes (answers, drafted replies,
-changelog entries, Autopilot's articles and checks) and Claude Sonnet for the rest; with `ai.maxPrice` under Opus's
+changelog entries, Code changes' articles and checks) and Claude Sonnet for the rest; with `ai.maxPrice` under Opus's
 price, Best isn't offered until you raise the cap or give Best cheaper models in `ai.levels`. The cap is checked when
 a level is saved: a project already on Best keeps it, and runs on Opus, until it picks another level.
 
@@ -190,11 +190,11 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `media.maxMb.teamVideo` | `200` | A video the team uploads, in megabytes |
 | `media.projectQuotaMb` | `1024` | All of a project's uploads together, in megabytes |
 | `ai.model` | `null` | Every AI feature's model (an OpenRouter model id, or one your endpoint serves), where its own isn't set; Tuti's default without |
-| `ai.features.answers` | `null` | AI answers' model, instead of `ai.model` |
+| `ai.features.answers` | `null` | Tuti AI answers' model, instead of `ai.model` |
 | `ai.features.escalations` | `null` | Escalation summaries' model, instead of `ai.model` |
 | `ai.features.support` | `null` | The inbox's drafted replies and summaries' model, instead of `ai.model` |
 | `ai.features.changelog` | `null` | Changelog drafts' model, instead of `ai.model` |
-| `ai.features.codeChanges` | `null` | Autopilot's articles' model, instead of `ai.model` (without either, Autopilot's write model) |
+| `ai.features.codeChanges` | `null` | Code changes' articles' model, instead of `ai.model` (without either, Code changes' write model) |
 | `ai.features.translation` | `null` | Translating conversations' model, instead of `ai.model` (without either, openai/gpt-6.1-terra) |
 | `ai.translationCheck` | `"typesafe/jev-1.14"` | Before a customer's message is translated, the decision model asked whether it needs it (a Decisions API model through OpenRouter); messages in the team's language then cost a decision rather than a translation. `off`, or without OpenRouter, every message long enough to tell is translated (a model id, or off) |
 | `ai.imageModel` | `"google/gemini-nano-banana-2.1"` | The AI image generator's model, an OpenRouter model that makes images in Gemini's aspect ratios (1:1 to 21:9, 1:8 and 8:1) at 1K, 2K and 4K (image_config). Image generation needs OpenRouter |
@@ -208,7 +208,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `autopilot.decisions.movesForward.likely` | `0.75` | Moving a post forward: proposed as likely from this probability (a number from 0 to 1) |
 | `autopilot.decisions.links.maybe` | `0.65` | Linking a post: below this the pull request isn't linked to it at all (links are only applied by themselves, see `autopilot.decisions.autoLink`) (a number from 0 to 1) |
 | `autopilot.decisions.links.likely` | `0.85` | Linking a post: an applied link is labelled likely from this probability (a number from 0 to 1) |
-| `autopilot.decisions.autoLink` | `0.95` | A link Autopilot applies by itself from this probability (with "Link posts" on); at least `autopilot.decisions.links.maybe` (a number from 0 to 1) |
+| `autopilot.decisions.autoLink` | `0.95` | A link Tuti AI applies by itself from this probability (with "Link posts" on); at least `autopilot.decisions.links.maybe` (a number from 0 to 1) |
 | `autopilot.propose.edit.maybe` | `0.5` | Editing an article: proposed, as "maybe", from this probability (a number from 0 to 1) |
 | `autopilot.propose.edit.likely` | `0.75` | Editing an article: proposed as likely from this probability (a number from 0 to 1) |
 | `autopilot.propose.newArticle.maybe` | `0.3` | A new article: proposed, as "maybe", from this probability (a number from 0 to 1) |
@@ -225,7 +225,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `autopilot.redecide.model` | `"anthropic/claude-sonnet-5.5"` | The double-check's model: when the docs agent proposes a new article (see `autopilot.redecide.whenNewArticle`), it decides the pull request again from scratch, with the same tools, and its answer is used; it's also Checks' model on the Balanced level, which reviews every article edit. `off` skips both, and every article edit then asks first, except on a level whose `ai.levels` row or Custom setting gives Checks its own model (a model id, or off) |
 | `autopilot.redecide.rounds` | `12` | Its rounds of tool calls at most, before it must answer (a whole number from 1 to 50) |
 | `autopilot.redecide.whenNewArticle` | `0.2` | The double-check runs when the docs agent proposes a new article this sure or more (a number from 0 to 1) |
-| `autopilot.write.model` | `"anthropic/claude-sonnet-5.5"` | The model that writes each edit and new article, with the same tools, and Autopilot's other text (the summary, reasons, the changelog line) and Verify's. A project's own pick for Autopilot wins, then `ai.features.codeChanges`, then `ai.model`, then this (a model id) |
+| `autopilot.write.model` | `"anthropic/claude-sonnet-5.5"` | The model that writes each edit and new article, with the same tools, and Code changes' other text (the summary, reasons, the changelog line) and Verify's. A project's own pick for Code changes wins, then `ai.features.codeChanges`, then `ai.model`, then this (a model id) |
 | `autopilot.write.rounds` | `10` | Its rounds of tool calls at most, for each edit or new article (a whole number from 1 to 50) |
 | `autopilot.write.maxTokens` | `6000` | The most it writes in one reply, in tokens (a whole number from 500 to 64000) |
 | `autopilot.tools.listChars` | `30000` | List files: the answer's characters at most (a whole number from 1000 to 500000) |
@@ -244,7 +244,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `autopilot.limits.readBytes` | `1000000000` | The repository's archive unpacked, everything in it, in bytes at most (a whole number from 1000000 to 10000000000) |
 | `autopilot.limits.fileBytes` | `1000000` | One file in the repository, in bytes at most; bigger ones are left out (a whole number from 10000 to 100000000) |
 | `autopilot.limits.downloadMs` | `120000` | How long downloading the repository may take, in milliseconds (a whole number from 5000 to 900000) |
-| `autopilot.verify.after` | `0.7` | How sure the decision model must be that edits piling up on an article call for Verify, before Autopilot starts one (a number from 0 to 1) |
+| `autopilot.verify.after` | `0.7` | How sure the decision model must be that edits piling up on an article call for Verify, before Tuti AI starts one (a number from 0 to 1) |
 | `ownPortal.project` | `""` | The project whose portal is under a path of the app's domain, the path being its slug ("support": /support/help). Its slug may be a reserved one, like support (not one of the app's own paths, like api). Not help: its help center would be at /help/help, so a server whose own portal's slug is help renames it; empty: none |
 | `ownPortal.owner` | `""` | The only address (verified) that can create `ownPortal.project`'s project; it also gets told when a project's email is paused. Empty: nobody |
 | `ownPortal.widgetProject` | `""` | A project whose widget shows in the team app (never on portals); with SSO on there, it signs people in with their account. Empty: none |
@@ -267,11 +267,11 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `screenshots.maxCostUsd` | `1` | The most one run may cost, in dollars, its retry included: Browser Use stops it there (a number above 0, at most 100) |
 | `spam.decisions.model` | `"nace-ai/drex-max"` | Check 6: the decision model saying whether a new conversation is spam (at least 0.9 is, at most 0.3 isn't); OpenRouter only (elsewhere, and with `off`, check 7 alone) |
 | `spam.chat.model` | `null` | Check 7: the chat model asked where the decision model wasn't sure (or without one): spam, not spam or unsure; `off` for none. Without, `ai.model`, then Tuti's default |
-| `spam.requestsPerDay` | `200` | The most model requests the spam filter makes for one project in a day (UTC); past it, new conversations go to the inbox unchecked. The team's tries in Settings → Spam get a tenth more (at least one). 0 turns the model checks off |
+| `spam.requestsPerDay` | `200` | The most model requests the spam filter makes for one project in a day (UTC); past it, new conversations go to the inbox unchecked. The team's tries in Settings → Workflows get a tenth more (at least one). 0 turns the model checks off |
 
-### Autopilot's settings
+### Code changes' settings
 
-The config file's `autopilot` keys (above): how Autopilot decides what a merged pull request
+The config file's `autopilot` keys (above): how Code changes decides what a merged pull request
 changes, and its docs agent's models, tools and time limits. Each has a default, so none needs
 setting; change one to try another model, or the values that suit it, without a new release. Each
 key's description ends with its range; a value outside it stops start-up, naming the key.
