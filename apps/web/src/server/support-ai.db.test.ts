@@ -144,7 +144,7 @@ test("drafts follow AI answers' instructions, then a project's drafts-only ones,
 
   // None to start with, and none can be added.
   expect((await call(getSupportSettings, team, {})).draftInstructions).toBe("");
-  const refused = { status: 400, code: "draft_instructions_closed", message: "Instructions only for drafts can be shortened or emptied, not added to: put new ones in AI answers' instructions, which drafts follow too" };
+  const refused = { status: 400, code: "draft_instructions_closed", message: "Instructions only for drafts can be shortened or emptied, not added to: put new ones in the instructions on Tuti AI › Answers, which drafts follow too" };
   await expect(call(updateSupportSettings, team, { draftInstructions: "Sign off as the Acme team." })).rejects.toMatchObject(refused);
   // A project's drafts-only instructions from before (as the previous release saved them, nothing migrated): returned as they are.
   await prisma.project.update({ where: { id: project.id }, data: { supportDraftInstructions: "End by asking whether that helped. Be brief." } });

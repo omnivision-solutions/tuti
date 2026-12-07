@@ -455,7 +455,7 @@ export const updateSupportSettings = defineOperation({
         if (at === -1) break;
       }
       if (at === -1) {
-        throw new OperationError(400, "draft_instructions_closed", "Instructions only for drafts can be shortened or emptied, not added to: put new ones in AI answers' instructions, which drafts follow too", "draftInstructions");
+        throw new OperationError(400, "draft_instructions_closed", "Instructions only for drafts can be shortened or emptied, not added to: put new ones in the instructions on Tuti AI › Answers, which drafts follow too", "draftInstructions");
       }
     }
     if (input.email && !supportDomain()) {

@@ -5,6 +5,7 @@ import { log } from "@tuti/shared";
 import { checkWebhookUrl, HOST_NOT_FOUND } from "@tuti/shared/webhook-url";
 import { z } from "zod";
 
+import { answerableArticle } from "@/server/docs-queries";
 import { defineOperation, OperationError } from "./define";
 
 /**
@@ -113,15 +114,15 @@ export const listKnowledge = defineOperation({
   output: z
     .object({
       sources: z.array(sourceOutput).describe("Every source, oldest first"),
-      articles: z.number().int().describe("The help center's published articles that aren't hidden, which it answers from while the help center is on").meta({ examples: [12] }),
+      articles: z.number().int().describe("The help center's published articles that aren't hidden or sample content, which it answers from while the help center is on").meta({ examples: [12] }),
       apiReferences: z.number().int().describe("The help center's published API references, which it answers from while the help center is on").meta({ examples: [1] }),
     })
     .describe("The knowledge sources"),
   run: async ({ projectId }) => {
     const [sources, articles, apiReferences] = await Promise.all([
       prisma.knowledgeSource.findMany({ where: { projectId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: sourceSelect }),
-      // As docs-search answers from them: published (and articles not deleted, not hidden).
-      prisma.article.count({ where: { projectId, publishedAt: { not: null }, deletedAt: null, listing: { not: "HIDDEN" } } }),
+      // As answers read them: published, and articles not hidden or sample content.
+      prisma.article.count({ where: { projectId, ...answerableArticle } }),
       prisma.apiReference.count({ where: { projectId, publishedAt: { not: null } } }),
     ]);
     return { sources: sources.map(toOutput), articles, apiReferences };

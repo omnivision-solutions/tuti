@@ -100,9 +100,9 @@ async function readAgain(id: string) {
 const sourceOf = (id: string) => prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: { state: true, error: true, pages: true, readAt: true } });
 const chunksOf = (sourceId: string) => prisma.knowledgeChunk.findMany({ where: { sourceId }, orderBy: { position: "asc" }, select: { id: true, page: true, title: true, heading: true, text: true } });
 
-test("knowledge.list counts the help center's articles and API references answers read: published, and articles not hidden or deleted", async () => {
+test("knowledge.list counts the help center's articles and API references answers read: published, and articles not hidden, deleted or sample content", async () => {
   const article = (slug: string, extra: Partial<Prisma.ArticleUncheckedCreateInput> = {}) => prisma.article.create({ data: { projectId: project.id, slug, title: slug, publishedAt: new Date(), ...extra } });
-  await Promise.all([article("live"), article("also-live"), article("draft", { publishedAt: null }), article("hidden", { listing: "HIDDEN" }), article("deleted", { publishedAt: null, deletedAt: new Date() })]);
+  await Promise.all([article("live"), article("also-live"), article("draft", { publishedAt: null }), article("hidden", { listing: "HIDDEN" }), article("deleted", { publishedAt: null, deletedAt: new Date() }), article("sample", { sample: true })]);
   const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "reference", name: "Reference" } });
   const reference = (slug: string, publishedAt: Date | null) =>
     prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug, name: slug, format: "OPENAPI", spec: "{}", doc: {}, state: {}, publishedAt } });
