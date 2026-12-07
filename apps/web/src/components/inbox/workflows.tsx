@@ -74,15 +74,31 @@ export function Workflows({
   /** The spam filter's line while it's folded: its rules and its AI check. */
   spamStatus: string;
 }) {
-  // Folded, so the team's workflows come first; opened by its Edit, or a link to it (settings search, the old Spam page).
-  // Kept mounted while folded: the guidance saves with the page's "Save changes".
+  // Folded, so the team's workflows come first; opened by its Edit, or a link to it (the old Spam page's address, or
+  // Settings search's: the client's navigation, with no hashchange and no new mount, so its click says so). Kept
+  // mounted while folded: the guidance saves with the page's "Save changes".
   const [spamOpen, setSpamOpen] = useState(false);
   useEffect(() => {
-    const opened = () => location.hash === "#spam" && setSpamOpen(true);
-    opened();
-    addEventListener("hashchange", opened);
-    return () => removeEventListener("hashchange", opened);
+    const at = (url: URL) => url.pathname === location.pathname && url.hash === "#spam" && setSpamOpen(true);
+    at(new URL(location.href));
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (link instanceof HTMLAnchorElement) {
+        at(new URL(link.href));
+      }
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
   }, []);
+  const toggleSpam = () => {
+    // Not folded over unsaved guidance: its change, and a failed save's error, would be out of sight.
+    const guidance = document.getElementById("spam-guidance");
+    if (spamOpen && guidance instanceof HTMLTextAreaElement && guidance.value !== guidance.defaultValue) {
+      toast("Save your changes first");
+      return;
+    }
+    setSpamOpen(!spamOpen);
+  };
   return (
     <ol className="relative flex flex-col gap-3 pl-11 before:absolute before:inset-y-5 before:left-[15px] before:w-0.5 before:bg-border">
       <Stop
@@ -92,7 +108,7 @@ export function Workflows({
         info="Stops spam before your workflows run."
         status={spamOpen ? undefined : spamStatus}
         action={
-          <Button variant="outline" size="sm" aria-expanded={spamOpen} aria-controls="spam-settings" onClick={() => setSpamOpen(!spamOpen)}>
+          <Button variant="outline" size="sm" aria-label={spamOpen ? "Done with spam filter settings" : "Edit spam filter settings"} aria-expanded={spamOpen} aria-controls="spam-settings" onClick={toggleSpam}>
             {spamOpen ? "Done" : "Edit"}
           </Button>
         }

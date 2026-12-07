@@ -56,10 +56,17 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   const spam = main.locator("li#spam");
   await expect(spam.getByRole("heading", { level: 3 })).toHaveCount(0);
   await expect(spam).toContainText("0 block rules");
-  await spam.getByRole("button", { name: "Edit" }).click();
+  await spam.getByRole("button", { name: "Edit spam filter settings" }).click();
   await expect(spam.getByRole("heading", { level: 3 })).toContainText([/^Block rules/]);
   await expect(spam).not.toContainText("0 block rules");
-  await spam.getByRole("button", { name: "Done" }).click();
+  await spam.getByRole("button", { name: "Done with spam filter settings" }).click();
+  await expect(spam.getByRole("heading", { level: 3 })).toHaveCount(0);
+  // Settings search, from this page, opens it at what it found.
+  await owner.getByRole("searchbox", { name: "Search settings" }).fill("block rules");
+  await owner.getByRole("link", { name: "Block rules" }).click();
+  await owner.waitForURL((url) => url.hash === "#spam");
+  await expect(spam.getByRole("heading", { level: 3 })).toContainText([/^Block rules/]);
+  await owner.getByRole("searchbox", { name: "Search settings" }).fill("");
   const started = main.getByRole("list", { name: "When a conversation starts" });
   const replied = main.getByRole("list", { name: "When a user replies" });
   await expect(replied.getByRole("listitem")).toHaveCount(1);
