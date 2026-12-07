@@ -47,7 +47,6 @@ export async function GET(request: Request) {
     latestAnnouncement({ slug, portalAccess: "PUBLIC" }, SIGNED_OUT),
     widgetSettings({ slug }),
     prisma.project.findUnique({ where: { slug }, select: {
-        supportInbox: true,
         productsOff: true,
         plan: true,
         widgetSeenAt: true,
@@ -137,8 +136,8 @@ export async function GET(request: Request) {
       // announcement published since counts as new on the next one, even if this page view was told the one before.
       now,
       launcher: shownLauncher,
-      // Not while the inbox is off (Project.productsOff): the widget's Messages refuses then.
-      inbox: !!project?.supportInbox && !project.productsOff.includes("INBOX"),
+      // Not while Messages or the inbox is off (Project.productsOff): the widget's Messages refuses then.
+      inbox: !!settings?.messages && !!project && !project.productsOff.includes("INBOX"),
       hidden: settings?.hidden ?? [],
       colorScheme: project?.colorScheme ?? "system",
       ...(languages && { languages }),

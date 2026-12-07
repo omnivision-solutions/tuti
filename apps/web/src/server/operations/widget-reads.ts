@@ -5,7 +5,7 @@ import { answersEnabled } from "@tuti/shared";
 import { z } from "zod";
 
 import { initial } from "@/lib/format";
-import { WIDGET_PARTS, type WidgetPart } from "@/lib/portal-look";
+import { messagesOn, WIDGET_PARTS, type WidgetPart } from "@/lib/portal-look";
 import { visibleEntry } from "@/lib/reader-groups";
 
 import { aiAvailable } from "../ai-turn";
@@ -133,6 +133,7 @@ export const getWidgetFrame = defineOperation({
         boards: { where: PORTAL_BOARDS, orderBy: { createdAt: "asc" }, take: 1, select: { slug: true, postButton: true, titlePlaceholder: true, detailsPlaceholder: true } },
         articles: { where: listedArticle, take: 1, select: { id: true } },
         supportInbox: true,
+        widgetHidden: true,
         widgetAiFirst: true,
         widgetTranslations: true,
         productsOff: true,
@@ -140,7 +141,7 @@ export const getWidgetFrame = defineOperation({
     });
     const off = WIDGET_PARTS.filter((part) => project.productsOff.some((product) => PART_OF[product] === part));
     const docs = project.articles.length > 0 && !off.includes("docs");
-    const messages = project.supportInbox && !off.includes("messages");
+    const messages = messagesOn(project) && !off.includes("messages");
     // Who's on the team (faces, how soon they reply) only where it shows: Home and Messages. Not a tab that never shows
     // Home (Feedback, What's new, the Help center when there are docs); an unknown one, or an off product's, falls back to
     // Home, so it counts.

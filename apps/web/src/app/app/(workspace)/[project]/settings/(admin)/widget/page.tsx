@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 
 import { CopyButton } from "@/components/copy-button";
 import { PortalSettingsPane } from "@/components/portal-settings-pane";
-import { MessagesOffNotice } from "@/components/inbox/messages-off";
 import { TranslatedOnLanguages } from "@/components/language-labels";
 import { SettingBlock, SettingsCard } from "@/components/settings-card";
 import { WidgetPreview } from "@/components/widget-preview";
@@ -19,7 +18,7 @@ export default async function WidgetPage(props: PageProps<"/app/[project]/settin
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
   // Owners and admins only (settings.widget): anyone else gets a 404.
-  const [widget, { defaultColor, served, launcherIcon, supportInbox }, languages] = await Promise.all([
+  const [widget, { defaultColor, served, launcherIcon }, languages] = await Promise.all([
     trpc.widget.get({ project: slug }),
     trpc.settings.widget({ project: slug }),
     trpc.languages.get({ project: slug }),
@@ -36,7 +35,6 @@ export default async function WidgetPage(props: PageProps<"/app/[project]/settin
         ),
       }}
     >
-      {!supportInbox && <MessagesOffNotice projectSlug={slug} admin />}
       <div className="flex flex-col gap-4">
         <SettingsCard title="Install">
           <SettingBlock className="gap-2">
@@ -63,6 +61,8 @@ export default async function WidgetPage(props: PageProps<"/app/[project]/settin
           title={widget.title}
           greeting={widget.greeting}
           hidden={widget.hidden}
+          messages={widget.messages}
+          updatedAt={widget.updatedAt}
           onPortal={widget.onPortal}
         />
         {/* With another language: the panel's words of the team's are translated there (docs/plan.md, ST11). */}

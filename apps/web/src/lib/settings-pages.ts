@@ -60,8 +60,20 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["menu", "tabs", "header", "footer", "sidebar", "docs sidebar", "nav"],
   },
   widget: {
-    settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Panel", "Greeting", "Heading", "Install"],
-    words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble"],
+    settings: [
+      "Button",
+      "Colour",
+      "Position",
+      "Icon",
+      "Show on your portal",
+      "Panel",
+      "Greeting",
+      "Heading",
+      "Install",
+      { name: "Tabs", id: "tabs" },
+      { name: "Messages", id: "tabs" },
+    ],
+    words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble", "ask a person", "live chat"],
   },
   address: {
     settings: ["Portal address", { name: "Old addresses", id: "redirects" }, { name: "Redirects", id: "redirects" }],
@@ -79,11 +91,8 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["readers", "private", "public", "visibility", "permissions", "login", "secret key", "sign-in page", "sso", "jwt", "authentication", "identify users"],
   },
   support: {
-    settings: [
-      { name: "Messages in the widget", id: "chat" },
-      { name: "Office hours", id: "office-hours" },
-    ],
-    words: ["time zone", "chat", "business hours", "opening hours", "away", "support", "status", "set up"],
+    settings: [{ name: "Office hours", id: "office-hours" }],
+    words: ["time zone", "business hours", "opening hours", "away", "support", "status", "set up"],
   },
   // Only where the server receives email (its page is): its own address only with Amazon SES, a word.
   email: {

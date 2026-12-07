@@ -2125,16 +2125,13 @@ test("with Messages on, a visitor the AI couldn't help asks a person on the port
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
 
-  // "Ask a person" starts a conversation in the inbox, so it's on with Messages in the widget (Settings → Inbox › General).
+  // "Ask a person" starts a conversation in the inbox, so it's on with the widget's Messages (Settings → Widget's Tabs).
   await team.goto(`/app/${slug}/settings/ask-a-person`);
-  await team.waitForURL(`**/app/${slug}/settings/support`);
-  // Said behind the row's ⓘ.
-  await team.getByRole("button", { name: "More about this setting" }).first().click();
-  await expect(team.getByText("“Ask a person” after a Tuti AI answer is off while this is.")).toBeVisible();
-  await team.keyboard.press("Escape");
-  await team.getByRole("switch", { name: "Messages in the widget" }).click();
-  await expect(team.getByText("Messages on")).toBeVisible();
-  await checkpoint(team, "team-support-messages-on");
+  await team.waitForURL(`**/app/${slug}/settings/widget#tabs`);
+  await team.getByRole("switch", { name: "Messages", exact: true }).click();
+  await team.getByRole("button", { name: "Save changes" }).click();
+  await expect(team.getByText("Widget saved")).toBeVisible();
+  await checkpoint(team, "team-widget-messages-on");
 
   // A visitor asks something the docs don't cover.
   const visitor = await signUp(browser, portalUrl(slug), "Vera Visitor");
@@ -2595,7 +2592,7 @@ test("an article ends with the previous and next in reading order, after “Was 
   await expect(copyPage.locator("..")).toHaveCSS("background-color", await token(visitor, "--secondary"));
   await expect(visitor.locator("aside").filter({ has: visitor.getByRole("navigation", { name: "Help center", exact: true }) })).toHaveCSS("border-right-width", "0px");
 
-  // Once it answers messages (Messages in the widget, which gives it its support address), "Contact us" at the feedback
+  // Once it answers messages (the widget's Messages, which gives it its support address), "Contact us" at the feedback
   // row's right: an email to that address… (A server that receives no email has no address: the widget's Messages on a page of their own.)
   await api("/support", { inbox: true }, "PATCH");
   await visitor.reload();

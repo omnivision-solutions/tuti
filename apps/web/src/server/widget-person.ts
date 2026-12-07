@@ -1,6 +1,7 @@
 import { type Prisma, prisma } from "@tuti/db";
 import { historySince, visibleConversations } from "@tuti/jobs";
 
+import { messagesOn } from "@/lib/portal-look";
 import { newVisitor, visitorHash } from "@/server/auth/visitor-session";
 import { widgetTokenUser } from "@/server/auth/widget-session";
 
@@ -104,8 +105,8 @@ const visitor = (projectId: string, hash: string, shown: Prisma.ConversationWher
 
 /** Whoever the panel says is here, signed in first; null if nobody is (or the inbox is off). */
 export async function widgetPerson(projectSlug: string, auth: WidgetAuth): Promise<WidgetPerson | null> {
-  const project = await prisma.project.findUnique({ where: { slug: String(projectSlug) }, select: { id: true, supportInbox: true } });
-  if (!project?.supportInbox) {
+  const project = await prisma.project.findUnique({ where: { slug: String(projectSlug) }, select: { id: true, supportInbox: true, widgetHidden: true } });
+  if (!project || !messagesOn(project)) {
     return null;
   }
   if (auth.token) {
@@ -128,8 +129,8 @@ export async function widgetPerson(projectSlug: string, auth: WidgetAuth): Promi
  * anyone who isn't a person, or a portal session that can't act in the project (never a visitor token beside it instead).
  */
 export async function messagesPerson(context: { actor: Actor; projectId: string }): Promise<WidgetPerson | null> {
-  const project = await prisma.project.findUniqueOrThrow({ where: { id: context.projectId }, select: { supportInbox: true } });
-  if (!project.supportInbox) {
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: context.projectId }, select: { supportInbox: true, widgetHidden: true } });
+  if (!messagesOn(project)) {
     throw new OperationError(404, "not_found", "Messages are off for this project");
   }
   return widgetPersonOf(context);

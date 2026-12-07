@@ -5,7 +5,7 @@ import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { apiFor, backToPortal, createProject, fillSignUp, holdActions, newPerson, signUp, trpcRequest } from "./helpers";
+import { apiFor, backToPortal, createProject, fillSignUp, holdActions, newPerson, signUp, trpcRequest, turnOnMessages } from "./helpers";
 import { latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
 import { similar } from "./openai";
@@ -280,9 +280,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await api("/posts", { board: "feature-requests", title: "CSV export" });
   await api("/changelog", { title: "CSV export is here", posts: [2] });
   await api("/changelog/1/publish", {});
-  await owner.goto(`/app/${slug}/settings/support`);
-  await owner.getByRole("switch", { name: "Messages in the widget" }).click();
-  await expect(owner.getByText("Messages on")).toBeVisible();
+  await turnOnMessages(owner, slug);
 
   // The portal under /support on the team's site.
   await owner.goto(`/app/${slug}/customize/address`);

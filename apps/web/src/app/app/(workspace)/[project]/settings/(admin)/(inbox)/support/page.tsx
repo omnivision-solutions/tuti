@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
 import { OfficeHoursSettings } from "@/components/inbox/office-hours-settings";
-import { SupportInboxSwitch } from "@/components/inbox/support-settings";
 import { ProductStatus, type SetupStep, SetupSteps } from "@/components/product-setup";
-import { SettingsCard, SettingsPane } from "@/components/settings-card";
+import { SettingsPane } from "@/components/settings-card";
 import { inboxStatus } from "@/lib/inbox-status";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "General · Inbox · Settings" };
 
 /**
- * Settings → Inbox › General (docs/plan.md, ST16): the Inbox's status and setup steps, Messages in the widget and its
- * office hours (OH2). Its email is Inbox › Email's; translating its conversations is on Languages (ST11).
+ * Settings → Inbox › General (docs/plan.md, ST16): the Inbox's status and setup steps and its office hours (OH2). Its
+ * email is Inbox › Email's, Messages in the widget is Widget › Tabs' (ST14); translating its conversations is on Languages (ST11).
  */
 export default async function SupportSettingsPage(props: PageProps<"/app/[project]/settings/support">) {
   const { project: slug } = await props.params;
@@ -23,11 +22,11 @@ export default async function SupportSettingsPage(props: PageProps<"/app/[projec
   ]);
   const at = (path: string) => `/app/${slug}/settings/${path}`;
   const steps: SetupStep[] = [
-    // Done once it's seen on a site with its Messages tab. Without the tab: Messages off turns on here (Chat), hidden shows on Widget.
+    // Done once it's seen on a site with its Messages tab; without the tab, Messages turns on on Widget (docs/plan.md ST14).
     {
       title: "Add the widget",
       description: "People write from inside your app.",
-      ...(contact.messages || settings.inbox ? { action: contact.messages ? "Get snippet" : "Show Messages", href: at("widget") } : { action: "Turn on Messages", href: "#chat" }),
+      ...(contact.messages ? { action: "Get snippet", href: at("widget") } : { action: "Turn on Messages", href: at("widget#tabs") }),
       done: setup.widget,
     },
     // Where the server takes email.
@@ -35,14 +34,11 @@ export default async function SupportSettingsPage(props: PageProps<"/app/[projec
     { title: "Set up SSO", description: "Messages say who they're from.", action: "Set up", href: at("access-sign-in#sso"), done: setup.sso },
   ];
   // How people can write in now, as the portal's "Contact us" says it.
-  const status = inboxStatus({ ...contact, messagesOn: settings.inbox, serverEmail: settings.email !== null });
+  const status = inboxStatus({ ...contact, serverEmail: settings.email !== null });
   return (
     <SettingsPane title="General" description="How people reach your team, and when it's in.">
       <ProductStatus product="Inbox">{status}</ProductStatus>
       <SetupSteps steps={steps} />
-      <SettingsCard id="chat" title="Chat">
-        <SupportInboxSwitch projectSlug={slug} on={settings.inbox} />
-      </SettingsCard>
       <OfficeHoursSettings projectSlug={slug} hours={officeHours.hours} />
     </SettingsPane>
   );

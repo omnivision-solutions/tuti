@@ -90,6 +90,11 @@ export const DEFAULT_LOOK: PortalLook = {
 /** Parts of the widget's panel the team can turn off: Home's card for each, and its tab (What's new has none). */
 export const WIDGET_PARTS = ["docs", "messages", "feedback", "whatsNew"] as const;
 export type WidgetPart = (typeof WIDGET_PARTS)[number];
+/**
+ * The widget's Messages, the one switch for chat (docs/plan.md, ST14): on only while both of its stored halves are, the
+ * support inbox and the tab (so a project that had either off doesn't open chat by itself). widget.update's `messages` turns both on, or hides the tab.
+ */
+export const messagesOn = (project: { supportInbox: boolean; widgetHidden: string[] }) => project.supportInbox && !project.widgetHidden.includes("messages");
 /** The most Home's heading and greeting can be. */
 export const MAX_WIDGET_HOME_TEXT = 60;
 

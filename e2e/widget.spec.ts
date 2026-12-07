@@ -8,7 +8,7 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, callsTrpc, createApiKey, createProject, openPersonDetails, newPerson, png, postFeedback, replaceText, signInWithPassword, signUp, trpcRequest } from "./helpers";
+import { apiFor, callsTrpc, createApiKey, createProject, openPersonDetails, newPerson, png, postFeedback, replaceText, signInWithPassword, signUp, trpcRequest, turnOnMessages } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { latestEmailTo, linkIn } from "./mail";
 import { heldModelReply, modelRequests, nextDecision, nextModelReply, releaseModelReply } from "./model";
@@ -1694,14 +1694,6 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await expect(thread).toContainText("Hi! I've made them an admin for you.");
   await expect(thread.getByRole("listitem").filter({ hasText: "Hi! I've made them an admin for you." })).toContainText("Olive Owner ·");
 
-  // With Messages hidden but opened by the page's own code, the AI still answers there: its first line says so.
-  await api("/widget", { hidden: ["messages"] }, "PATCH");
-  const hiddenTab = await (await browser.newContext()).newPage();
-  await hiddenTab.goto(sitePage("customer.localhost", slug));
-  await hiddenTab.evaluate(() => (window as unknown as { Tuti: { open: (options: object) => void } }).Tuti.open({ tab: "messages" }));
-  await expect(hiddenTab.frameLocator('iframe[title="Feedback"]').getByText("Ask anything: you'll get an answer right away, and a person if you need one.")).toBeVisible();
-  await api("/widget", { hidden: [] }, "PATCH");
-
   // Turned off (Settings → Tuti AI → Answers, its own journey), a new message goes straight to the team.
   await api("/ai-first", { widget: false }, "PATCH");
   await widget.getByRole("button", { name: "Messages" }).click();
@@ -2516,9 +2508,9 @@ test("the team sets up the launcher; a customer's site shows it, opens articles 
   await expect(owner.locator('iframe[title="Widget panel preview"]')).not.toBeFocused();
   await owner.unroute(appScripts);
   await checkpoint(owner, "widget-preview-open");
-  // Three cards of rows, no paragraphs: what the preview can't show is behind a row's ⓘ.
+  // Four cards of rows, no paragraphs: what the preview can't show is behind a row's ⓘ.
   const column = owner.locator("[data-slot=portal-settings]");
-  await expect(column.getByRole("heading", { level: 2 })).toHaveText(["Install", "Button", "Panel"]);
+  await expect(column.getByRole("heading", { level: 2 })).toHaveText(["Install", "Button", "Panel", "Tabs"]);
   await expect(column.getByText(/screen readers read its name/)).toHaveCount(0);
   await column.locator('[data-slot="setting-row"]').filter({ hasText: "Name" }).getByRole("button", { name: "More about this setting" }).click();
   await expect(owner.getByText("The button shows an icon: screen readers read its name, and it's the tooltip.")).toBeVisible();
@@ -2905,11 +2897,8 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await expect(before.frameLocator('iframe[title="Feedback"]').getByText("Posting as Sam from Acme")).toBeVisible();
   await expect(before.frameLocator('iframe[title="Feedback"]').getByRole("link", { name: "Messages" })).toHaveCount(0);
 
-  // Customize → Widget and the Inbox say so, the Inbox with the way to turn it on.
+  // The Inbox says so, with the way to turn it on: Settings → Widget's Messages, chat's one switch (ST14).
   const off = owner.getByRole("note").filter({ hasText: "Messages in the widget is off" });
-  await owner.goto(`/app/${slug}/settings/widget`);
-  await expect(off).toContainText("so the widget has no Messages tab.");
-  await checkpoint(owner, "customize-widget-messages-off");
   await owner.goto(`/app/${slug}/inbox`);
   await expect(off).toBeVisible();
   await checkpoint(owner, "inbox-messages-off");
@@ -2918,9 +2907,22 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await checkpoint(owner, "inbox-messages-off-phone");
   await owner.setViewportSize({ width: 1440, height: 900 });
   await off.getByRole("link", { name: "Turn it on" }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/support`);
-  await owner.getByRole("switch", { name: "Messages in the widget" }).click();
-  await expect(owner.getByText("Messages on")).toBeVisible();
+  await owner.waitForURL(`**/app/${slug}/settings/widget#tabs`);
+  const tabs = owner.locator("#tabs");
+  await expect(tabs.getByRole("switch", { name: "Messages", exact: true })).not.toBeChecked();
+  await expect(tabs.getByRole("switch", { name: "Messages", exact: true })).toHaveAccessibleDescription("People write to your team.");
+  await checkpoint(owner, "widget-messages-off");
+  await tabs.getByRole("switch", { name: "Messages", exact: true }).click();
+  await owner.getByRole("button", { name: "Save changes" }).click();
+  await expect(owner.getByText("Widget saved")).toBeVisible();
+  await checkpoint(owner, "widget-messages-on");
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await tabs.scrollIntoViewIfNeeded();
+  await checkpoint(owner, "widget-messages-on-phone");
+  await owner.setViewportSize({ width: 1440, height: 900 });
+  // Saved as chat's switch: the Inbox's note is gone.
+  await owner.goto(`/app/${slug}/inbox`);
+  await expect(off).toHaveCount(0);
 
   // Sam writes to the team (in a new browser: the script reads whether the inbox is on once a minute at most).
   const visitor = await (await browser.newContext()).newPage();
@@ -3249,9 +3251,7 @@ test("signed out, a visitor leaves their email to message the team, and their br
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/support`);
-  await owner.getByRole("switch", { name: "Messages in the widget" }).click();
-  await expect(owner.getByText("Messages on")).toBeVisible();
+  await turnOnMessages(owner, slug);
   // Turning Messages on gave the project its support address, so the team's replies can be emailed too.
   // (Shown on Inbox › Email: on its own row, and as where replies come from.)
   await owner.goto(`/app/${slug}/settings/email`);
@@ -3823,9 +3823,8 @@ test("someone who emailed the team sees that conversation in the widget's Messag
   await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
+  await turnOnMessages(owner, slug);
   await owner.goto(`/app/${slug}/settings/support`);
-  await owner.getByRole("switch", { name: "Messages in the widget" }).click();
-  await expect(owner.getByText("Messages on")).toBeVisible();
   const supportAddress = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
   await owner.goto(`/app/${slug}/settings/email`);
   await expect(owner.getByText(supportAddress).first()).toBeVisible();

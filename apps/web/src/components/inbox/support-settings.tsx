@@ -15,45 +15,6 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { nativeLanguageName } from "@/lib/language-name";
 
-/** Turns the support inbox on or off. */
-export function SupportInboxSwitch({ projectSlug, on }: { projectSlug: string; on: boolean }) {
-  const trpc = useTRPCClient();
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [checked, setChecked] = useState(on);
-  return (
-    <SettingRow
-      label="Messages in the widget"
-      description="Users write to your team from the widget."
-      info="“Ask a person” after a Tuti AI answer is off while this is."
-      htmlFor="support-inbox"
-      inline
-    >
-      <Switch
-        id="support-inbox"
-        aria-describedby="support-inbox-description"
-        checked={checked}
-        disabled={pending}
-        onChange={(event) => {
-          const next = event.currentTarget.checked;
-          setChecked(next);
-          startTransition(async () => {
-            try {
-              await trpc.support.update.mutate({ project: projectSlug, inbox: next });
-            } catch (error) {
-              setChecked(!next);
-              toast.error(errorMessage(error));
-              return;
-            }
-            toast.success(next ? "Messages on" : "Messages off");
-            router.refresh();
-          });
-        }}
-      />
-    </SettingRow>
-  );
-}
-
 /**
  * Translate conversations and the team's language (docs/plan.md L22), each saved as it changes. Without AI on the server
  * the switch can't be turned on (only off), and says why; what it costs only where credits are on.

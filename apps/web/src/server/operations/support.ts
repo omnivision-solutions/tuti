@@ -102,7 +102,7 @@ const supportEmailOutput = z
   .meta({ id: "SupportEmail", description: "The support inbox's email" });
 
 const supportSettingsFields = {
-  inbox: z.boolean().describe('Whether the support inbox is on: Messages in the widget, and "Ask a person" starts a conversation').meta({ examples: [true] }),
+  inbox: z.boolean().describe(`Whether the support inbox is on: Messages in the widget, and "Ask a person" starts a conversation, while Messages' tab is shown too (widget.get's messages)`).meta({ examples: [true] }),
   draftInstructions: z
     .string()
     .describe(
@@ -399,7 +399,7 @@ export const updateSupportSettings = defineOperation({
       inbox: z
         .boolean()
         .optional()
-        .describe("Turn the support inbox on or off; it takes “Ask a person” after a Tuti AI answer too (docs.escalate)")
+        .describe("Turn the support inbox on or off; it takes “Ask a person” after a Tuti AI answer too (docs.escalate), while Messages' tab is shown (widget.update's messages turns both on)")
         .meta({ examples: [true] }),
       email: z
         .literal(true)

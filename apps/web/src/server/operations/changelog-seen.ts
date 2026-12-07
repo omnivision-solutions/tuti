@@ -1,6 +1,7 @@
 import { type Prisma, prisma } from "@tuti/db";
 import { z } from "zod";
 
+import { messagesOn } from "@/lib/portal-look";
 import type { Reader } from "@/lib/read-access";
 import { visibleEntry } from "@/lib/reader-groups";
 
@@ -106,11 +107,11 @@ export const getWidgetSeen = defineOperation({
   output: z.object({ seen: z.string().nullable(), messages: z.number().int(), latest: z.string().nullable() }),
   run: async ({ actor, projectId }) => {
     const userId = actingUserId(actor);
-    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true, productsOff: true } });
+    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true, widgetHidden: true, productsOff: true } });
     const [seen, messages, latest] = await Promise.all([
       changelogSeenAt(projectId, userId),
       // None while the inbox is off (Project.productsOff), as the widget's Messages refuses then.
-      project.supportInbox && !project.productsOff.includes("INBOX") ? unseenRepliesOf(projectId, userId) : 0,
+      messagesOn(project) && !project.productsOff.includes("INBOX") ? unseenRepliesOf(projectId, userId) : 0,
       canReadPortal({ id: projectId }, userId).then(async (may) => (may ? latestAnnouncedAt({ id: projectId }, await readerOf(projectId, userId, undefined, true)) : null)),
     ]);
     return { seen: seen?.toISOString() ?? null, messages, latest: latest?.toISOString() ?? null };

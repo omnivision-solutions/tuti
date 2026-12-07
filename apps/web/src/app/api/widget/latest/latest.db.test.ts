@@ -86,11 +86,12 @@ test("the widget learns how its launcher looks (name, colour with readable text,
   // An accent that wouldn't stand out on a light page (or a dark one) leaves it the brand green, which has a shade for each.
   await prisma.project.update({ where: { id: project.id }, data: { brandColor: "#fde047" } });
   expect(await ask()).toMatchObject({ launcher: { color: null, textColor: null } });
-  // With Messages turned off, the inbox is still on for the page; the script keeps the launcher's dot for the other parts.
+  // Messages' tab hidden is Messages off (ST14: chat's one switch), the support inbox on or not: the script asks about no
+  // messages, and keeps the launcher's dot for the other parts.
   await prisma.project.update({ where: { id: project.id }, data: { widgetHidden: ["messages"] } });
-  expect(await ask()).toMatchObject({ inbox: true, hidden: ["messages"] });
+  expect(await ask()).toMatchObject({ inbox: false, hidden: ["messages"] });
   // The inbox switched off (operations/products.ts): the script asks about no messages.
-  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  await prisma.project.update({ where: { id: project.id }, data: { widgetHidden: [], productsOff: ["INBOX"] } });
   expect(await ask()).toMatchObject({ inbox: false });
 });
 

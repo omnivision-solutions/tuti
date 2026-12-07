@@ -111,6 +111,11 @@ test("nobody reaches another person's conversations, another project's, or any w
   expect(await widgetConversations(off.project.slug, off.auth)).toEqual({ ...isOff, code: "not_found" });
   expect(await widgetStartConversation(off.project.slug, {}, "Hi", "e2e-kim@example.com")).toEqual(isOff);
   expect(await prisma.conversation.count({ where: { projectId: { in: [other.project.id, off.project.id] } } })).toBe(0);
+  // The inbox on but Messages' tab hidden is Messages off too (ST14: the one switch for chat).
+  const hidden = await setup();
+  await prisma.project.update({ where: { id: hidden.project.id }, data: { widgetHidden: ["messages"] } });
+  expect(await widgetConversations(hidden.project.slug, hidden.auth)).toEqual({ ...isOff, code: "not_found" });
+  expect(await widgetStartConversation(hidden.project.slug, hidden.auth, "Hi")).toEqual(isOff);
 });
 
 test("their list: only their own conversations in this project, newest first, each with its latest line and whether the team replied", async () => {

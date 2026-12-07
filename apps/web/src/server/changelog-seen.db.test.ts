@@ -165,6 +165,10 @@ test("with the support inbox on, it also says how many of the team's messages th
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
   expect((await ask(await ssoToken("app-user-1"))).body).toMatchObject({ messages: 1 });
   expect((await ask(await ssoToken("app-user-2"))).body).toMatchObject({ messages: 0 });
+  // Messages' tab hidden is Messages off (ST14): none, the inbox on or not.
+  await prisma.project.update({ where: { id: project.id }, data: { widgetHidden: ["messages"] } });
+  expect((await ask(await ssoToken("app-user-1"))).body).toMatchObject({ messages: 0 });
+  await prisma.project.update({ where: { id: project.id }, data: { widgetHidden: [] } });
   // The inbox switched off (operations/products.ts): none to point at, as Messages refuses.
   await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
   expect((await ask(await ssoToken("app-user-1"))).body).toMatchObject({ messages: 0 });

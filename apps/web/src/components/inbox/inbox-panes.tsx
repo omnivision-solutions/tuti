@@ -122,7 +122,7 @@ export async function InboxPanes({
 }) {
   const trpc = await serverCaller();
   // The team's only (inbox.list's access): anyone else gets a 404.
-  const { counts, total, hidden, conversations, admin, supportInbox, plan, stats } = await trpc.inbox.list({ project: slug, view, q, pages, overview: open === null });
+  const { counts, total, hidden, conversations, admin, messages: chat, plan, stats } = await trpc.inbox.list({ project: slug, view, q, pages, overview: open === null });
   const views = Object.keys(INBOX_VIEWS) as View[];
   // What its rows say apart from a view's: Needs reply and Closed on those that are, the message found.
   const shown = q ? "search" : view;
@@ -179,9 +179,9 @@ export async function InboxPanes({
               }
             />
             {/* Off, the widget offers no way to write in: said above the list (outside it: the list is only its conversations), whatever is in it. */}
-            {!supportInbox && (
+            {!chat && (
               <div className="px-4.5 pt-4 pb-1">
-                <MessagesOffNotice projectSlug={slug} admin={admin} compact />
+                <MessagesOffNotice projectSlug={slug} admin={admin} />
               </div>
             )}
             {hidden > 0 && (
