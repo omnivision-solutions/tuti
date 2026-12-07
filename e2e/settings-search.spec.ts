@@ -33,7 +33,7 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
 
   // A word the team uses for it; Enter opens the first match.
   await search.fill("SMTP");
-  await expect(menu.getByRole("group", { name: "Inbox" }).getByRole("link")).toHaveText(["Inbox and email"]);
+  await expect(menu.getByRole("group", { name: "Inbox" }).getByRole("link")).toHaveText(["General"]);
   await expect(found).toHaveText("1 page");
   await search.press("Enter");
   await owner.waitForURL(`**/app/${slug}/settings/support`);

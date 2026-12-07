@@ -25,7 +25,7 @@ export function SupportInboxSwitch({ projectSlug, on }: { projectSlug: string; o
     <SettingRow
       label="Messages in the widget"
       description="Users write to your team from the widget."
-      info="Your users get a Messages tab in the widget to write to your team and see your replies there. Signed out, they leave their email first. “Ask a person” after an AI answer starts a conversation here too, so it's off while this is."
+      info="“Ask a person” after an AI answer is off while this is."
       htmlFor="support-inbox"
       inline
     >

@@ -32,7 +32,7 @@ const CHECK = "Check the hours";
 const valueOf = (on: boolean, timeZone: string, rows: Rows) => JSON.stringify(on ? toHours(timeZone, rows) : null);
 
 /**
- * Settings → Inbox and email's "Office hours" (docs/plan.md, OH2): off (always open) by default; on, the team's time
+ * Settings → Inbox › General's "Office hours" (docs/plan.md, OH2): off (always open) by default; on, the team's time
  * zone and each weekday's hours, saved with the page's "Save changes" (officeHours.update).
  */
 export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: string; hours: OfficeHours | null }) {
@@ -95,10 +95,11 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
     <form {...form} inert={pending} className="flex flex-col gap-2">
       <input ref={field} type="hidden" name="hours" value={value} />
       <SettingsCard
-        title={<label htmlFor="office-hours">Office hours</label>}
+        id="office-hours"
+        title={<label htmlFor="office-hours-on">Office hours</label>}
         action={
           <Switch
-            id="office-hours"
+            id="office-hours-on"
             checked={on}
             onChange={(event) => {
               const next = event.currentTarget.checked;

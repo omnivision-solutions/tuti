@@ -32,7 +32,7 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(search("seo")).toEqual([["Portal & widget", ["Branding"]]]);
   expect(search("css")).toEqual([["Portal & widget", ["Branding"]]]);
   // Words a team might use: the page alone.
-  expect(search("smtp")).toEqual([["Inbox", ["Inbox and email"]]]);
+  expect(search("smtp")).toEqual([["Inbox", ["General"]]]);
   // Spam is Workflows' first step: its settings go to it.
   expect(search("spam")).toEqual([["Inbox", ["Workflows", "Spam filter"]]]);
   expect(searchSettings(settingsGroups("acme", true), "try a message")[0]!.pages[0]!.settings).toEqual([{ name: "Try a message", id: "spam" }]);
@@ -46,6 +46,10 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(feedback("hold for approval")).toEqual([{ name: "Hold for approval", id: "moderation" }]);
   expect(feedback("a post's value")).toEqual([{ name: "A post's value", id: "value" }]);
   expect(feedback("guests can post")).toEqual([{ name: "Guests can post and vote", id: "posting-and-voting" }]);
+  // Inbox › General's too.
+  const inbox = (query: string) => searchSettings(settingsGroups("acme", true), query).flatMap((group) => group.pages).find((page) => page.href.endsWith("/settings/support"))?.settings;
+  expect(inbox("office hours")).toEqual([{ name: "Office hours", id: "office-hours" }]);
+  expect(inbox("messages in the widget")).toEqual([{ name: "Messages in the widget", id: "chat" }]);
   // Boards are managed beside tags: each finds its card.
   expect(search("new board")).toEqual([["Feedback", ["Boards & tags", "New board"]]]);
   expect(search("tags")).toEqual([["Feedback", ["Boards & tags", "Tags"]]]);
@@ -56,7 +60,7 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   // A group's name finds its pages.
   expect(search("help center")).toEqual([["Help center", ["Help center"]]]);
   // Not inside a word: "ai" isn't "email".
-  expect(search("ai").flat(2)).not.toContain("Inbox and email");
+  expect(search("ai").map(([group]) => group)).not.toContain("Inbox");
   expect(search("zzqx")).toEqual([]);
   expect(search("  ")).toEqual([]);
 });

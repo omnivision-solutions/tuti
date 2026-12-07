@@ -87,11 +87,11 @@ test("the allowed list takes no new entries: those a project has show with their
   document.body.append(box);
   await act(async () =>
     createRoot(box).render(
-      h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: ["e2e-forms@relay.example"], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} }),
+      h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: ["e2e-forms@example.com"], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} }),
     ),
   );
   const allowed = box.querySelector("#spam-allowed")!.closest("section")!;
   expect(allowed.querySelector("h3")?.textContent).toBe("Allowed 1");
   expect(allowed.querySelectorAll("input, form")).toHaveLength(0);
-  expect([...allowed.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Actions for e2e-forms@relay.example"]);
+  expect([...allowed.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Actions for e2e-forms@example.com"]);
 });

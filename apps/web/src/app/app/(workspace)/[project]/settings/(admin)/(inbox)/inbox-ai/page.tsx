@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "AI replies · Settings" };
  * step, W14): where it answers before the team and under what name, only where the server has AI answers. "Drafts": the
  * AI model for the inbox's drafted replies and summaries, and a project's instructions for drafts while it has any (only where
  * it drafts: Draft with AI needs docs search too). Each card is a form of its own, both saved by the page's "Save changes".
- * Only where the server has AI. The model for translating conversations is beside its switch, on Settings → Inbox and email.
+ * Only where the server has AI. The model for translating conversations is beside its switch, on Settings → Inbox › General.
  */
 export default async function InboxAiSettingsPage(props: PageProps<"/app/[project]/settings/inbox-ai">) {
   const { project: slug } = await props.params;
