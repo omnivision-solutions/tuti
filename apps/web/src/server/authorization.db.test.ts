@@ -414,6 +414,10 @@ async function createFixture(own: "domain" | "site" = "domain") {
   });
   // A company, to read and set the users of.
   const company = await prisma.company.create({ data: { projectId, name: "Matrix company" } });
+  // A ready export, to download.
+  const projectExport = await prisma.projectExport.create({
+    data: { projectId, requestedById: users.ADMIN.id, state: "READY", key: `attachments/${projectId}/exports/matrix.zip`, readyAt: new Date(), expiresAt: new Date(Date.now() + 86_400_000) },
+  });
   return {
     slug: project.slug,
     projectId,
@@ -455,6 +459,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     escalatableId: escalatable.id,
     revisionId: revision.id,
     companyId: company.id,
+    exportId: projectExport.id,
   };
 }
 
@@ -1249,6 +1254,11 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "duplicates.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.duplicates.list({ project: slug }) },
   // A portal's Account: the reader's own email settings.
   "emailPreferences.update": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.emailPreferences.update({ project: slug, followedPosts: false }) },
+  // Settings → Import & export, and the export's emailed link: owners and admins, people only (a key has no inbox to email
+  // and isn't signed in to download), an owner or admin at that moment (a removed admin: its own test below).
+  "exports.download": { allowed: "ADMIN", scope: "read", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.exports.download({ project: slug, id: f.exportId }) },
+  "exports.get": { allowed: "ADMIN", scope: "read", peopleOnly: true, call: (caller, slug) => caller.exports.get({ project: slug }) },
+  "exports.start": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.exports.start({ project: slug }) },
   // Feedback's list, the team's.
   "feedback.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.feedback.list({ project: slug }) },
   // Feedback's menu, beside its list, the Roadmap, Boards and a post.
@@ -2022,6 +2032,17 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule })))("p
   }
   await rule.seed?.(fixture);
   expect(await procedureOutcome(rule.call(await callerAs(writeKey), fixture.slug, fixture))).toBe(byKey);
+});
+
+test("exports.download: an admin who asked for the export, removed from the team since, is refused", async () => {
+  const fixture = await createFixture();
+  const admin = await signUp("Removed admin");
+  const membership = await prisma.teamMember.create({ data: { projectId: fixture.projectId, userId: admin.id, role: "ADMIN" } });
+  await prisma.projectExport.update({ where: { id: fixture.exportId }, data: { requestedById: admin.id } });
+  const download = async () => procedureOutcome((await callerAs(admin)).exports.download({ project: fixture.slug, id: fixture.exportId }));
+  expect(await download()).toBe("ok");
+  await prisma.teamMember.delete({ where: { id: membership.id } });
+  expect(await download()).toMatch(REFUSED);
 });
 
 test("Autopilot's pages: another project's team, with its own slug and this project's ids, finds nothing", async () => {

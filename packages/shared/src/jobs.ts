@@ -359,6 +359,19 @@ export const jobs = {
     input: z.object({}),
     cron: "37 * * * *",
   },
+  /** Builds a project's export (exports.start): its zip, stored and emailed to who asked as a link that works 7 days. */
+  buildExport: {
+    name: "build-export",
+    input: z.object({ exportId: z.string() }),
+    // A failure is kept on the export, to start again: no retries.
+    retries: 0,
+  },
+  /** Deletes exports' files once their 7 days are over. */
+  expireExports: {
+    name: "expire-exports",
+    input: z.object({}),
+    cron: "47 * * * *",
+  },
   /** Marks uploads no content uses any more as unused, so `cleanup-media` deletes them and the quota frees. */
   releaseMedia: {
     name: "release-media",

@@ -29,6 +29,8 @@ import { knowledgeReadsDue, readKnowledgeSource } from "./knowledge";
 export { claimKnowledgeRead, firecrawlRead, KNOWLEDGE_FILE_TYPES, knowledgeRead, knowledgeReadsDue, knowledgeReadsSettled, MAX_KNOWLEDGE_FILE_BYTES, MAX_KNOWLEDGE_PAGES, MAX_KNOWLEDGE_SOURCES, queueKnowledgeRead, readKnowledgeSource, startKnowledgeRead } from "./knowledge";
 import { failStaleImports, importStep, resumeImports } from "./imports";
 import { postCreated } from "./post-created";
+import { buildExport, expireExports } from "./project-export";
+export { EXPORT_DAYS, exportKey, exportPath } from "./project-export";
 import { translateMessage } from "./conversation-translation";
 import { retryArticleTranslations, translateArticle, translateChangelogEntry } from "./article-translation";
 import { translateLabels } from "./label-translation";
@@ -144,6 +146,8 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   imageUploaded,
   cleanupMedia,
   sweepDeletedProjects,
+  buildExport,
+  expireExports,
   releaseMedia,
   purgeArticles,
   pruneDocsSearches,

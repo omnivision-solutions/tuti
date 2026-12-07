@@ -99,6 +99,7 @@ model User {
   screenshotRuns        ScreenshotRun[]
   verifyAlls            VerifyAll[]
   dataImports           DataImport[]
+  projectExports        ProjectExport[]
   conversations         Conversation[]        @relation("ConversationUser")
   assignedConversations Conversation[]        @relation("ConversationAssignee")
   conversationEvents    ConversationEvent[]   @relation("ConversationEventActor")
@@ -584,6 +585,7 @@ model Project {
   articleVerifications     ArticleVerification[]
   verifyAlls               VerifyAll[]
   dataImports              DataImport[]
+  exports                  ProjectExport[]
   importedRecords          ImportedRecord[]
   aiUsage                  AiUsage[]
   creditGrants             CreditGrant[]
@@ -1745,6 +1747,41 @@ enum InboundStatus {
   FAILED
   /// Over a limit: refused before its body was stored.
   REFUSED
+}
+
+/// An export of a project (exports.start, Settings → Import & export): a zip the `build-export` job stores at `key`
+/// (under `attachments/<project id>/exports/`, so deleting the project's sweep clears it), emailed to who asked as a
+/// link that works until `expiresAt`, then `expire-exports` deletes the file. Goes with its project.
+model ProjectExport {
+  id            String      @id @default(cuid())
+  projectId     String
+  /// Who asked, emailed when it's ready (null: they left Tuti since).
+  requestedById String?
+  state         ExportState @default(RUNNING)
+  /// The zip in media storage, once ready; null again once expired and deleted.
+  key           String?
+  size          Int?
+  /// Why it failed, once FAILED.
+  error         String?
+  readyAt       DateTime?
+  expiresAt     DateTime?
+  /// When it was last downloaded (exports.download), by an owner or admin.
+  downloadedAt  DateTime?
+  createdAt     DateTime    @default(now())
+
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requestedBy User?   @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt])
+  @@index([state, expiresAt])
+  @@map("project_export")
+}
+
+/// An export's state; one READY past its `expiresAt` reads as expired.
+enum ExportState {
+  RUNNING
+  READY
+  FAILED
 }
 
 /// A deleted project's stored files (project.delete): its uploads' keys, saved in the deletion's transaction (none is
