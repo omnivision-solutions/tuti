@@ -85,7 +85,7 @@ export default async function AnswersSettingsPage(props: PageProps<"/app/[projec
             </SettingRow>
             <SettingRow label="API reference" description={helpCenter ? published(knowledge.apiReferences, "reference", "references") : "Off with Help center"} inline>
               {helpCenter && (
-                <Link href={`/app/${slug}/docs/references`} aria-label="Open API reference" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <Link href={`/app/${slug}/docs`} aria-label="Open API reference" className={buttonVariants({ variant: "outline", size: "sm" })}>
                   Open
                 </Link>
               )}
