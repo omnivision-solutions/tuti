@@ -86,7 +86,7 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
     if (current !== undefined && current?.key !== key) {
       await storage!.delete(key).catch((cause: unknown) => log.warn(`export ${exportId}'s file wasn't deleted: ${(cause as Error).message}`));
     }
-    const message = error instanceof TooBig ? "This project is too big to export as one file. Contact support." : "The export couldn't be built. Try again.";
+    const message = error instanceof TooBig ? "This project is too big to export as one file: over 65,534 files or 4 GB." : "The export couldn't be built. Try again.";
     await prisma.projectExport.updateMany({ where: { id: exportId, state: "RUNNING" }, data: { state: "FAILED", error: message } });
     return { failed: true };
   } finally {

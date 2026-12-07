@@ -365,7 +365,7 @@ test("a project with more files than one zip holds without ZIP64 (65,534) ends f
     SELECT 'many-' || n, ${project.id}, 'article-' || n, 'Article', now()
     FROM generate_series(1, ${articles}::int) AS n`;
   const { id } = await exported(owner, project.id);
-  expect((await call(getExport, as(owner, project.id), {})).export).toMatchObject({ id, state: "failed", error: "This project is too big to export as one file. Contact support." });
+  expect((await call(getExport, as(owner, project.id), {})).export).toMatchObject({ id, state: "failed", error: "This project is too big to export as one file: over 65,534 files or 4 GB." });
   expect(filesOf(project.id, id)).toEqual([]);
 }, 120_000);
 
