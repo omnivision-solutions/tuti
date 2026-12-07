@@ -1,10 +1,14 @@
-import { prisma } from "@tuti/db";
+import { type Product, prisma } from "@tuti/db";
 import { answersEnabled } from "@tuti/shared";
 import { billingFile } from "@tuti/testkit";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { addMember, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import type { HomeOverview } from "@/server/home";
+import { call } from "@/test/call";
+import { actAs, addMember, callerAs, createProject, landArticleEdit, signUp, type TestUser } from "@/test/helpers";
 
+import { createPost } from "./create";
+import { createArticle, publishArticle } from "./docs";
 import type { HomeNumbers } from "./home";
 
 /** A project's Home (home.page): an import's progress is the owners' and admins' only, as imports.get is. */
@@ -78,4 +82,79 @@ test("a plan without Reporting, or with under 30 days of it: made-up numbers (fo
   await prisma.project.update({ where: { id: project.id }, data: { plan: "pro" } });
   // Its card says what longer ranges need, not that Reporting does.
   expect(await numbers()).toMatchObject({ sample: true, hint: "Longer ranges need the Business plan." });
+});
+
+test("a product switched off: its setup steps, numbers, what waits on the team and trending feedback go from Home; the rest stay", async () => {
+  // A server whose AI answers and that can connect GitHub, so every step and tile is one Home can show.
+  vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
+  for (const name of ["GITHUB_APP_SLUG", "GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_WEBHOOK_SECRET", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY"]) {
+    vi.stubEnv(name, "test");
+  }
+  actAs(owner);
+  const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  // Something of each product's waiting: a conversation to reply to, a post to triage with a vote this week, a search
+  // that found nothing, and Autopilot's updates to that post and to an article.
+  await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Can't log in", status: "OPEN", origin: "API", lastMessageAt: new Date(), waitingSince: new Date() } });
+  const { number } = await call(createPost, team, { board: "feature-requests", title: "Dark mode" });
+  const post = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number } });
+  await prisma.vote.create({ data: { projectId: project.id, postId: post.id, userId: (await signUp("Vera Voter")).id } });
+  await prisma.docsFailedSearchDay.create({ data: { projectId: project.id, day: new Date(), query: "refund", count: 1 } });
+  const article = await call(createArticle, team, { title: "Change the theme", body: "Pick Light in Settings." });
+  await call(publishArticle, team, { slug: article.slug });
+  const { id: articleId } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: article.slug } });
+  const { codeChangeId } = await landArticleEdit(project.id, articleId, 7, (doc) => ({ ...doc, content: [...(doc.content ?? []), { type: "paragraph", content: [{ type: "text", text: "Dark too." }] }] }));
+  await prisma.codeChangeAction.create({ data: { codeChangeId, kind: "RESOLVES", probability: 0.9, status: "PENDING", postId: post.id } });
+
+  const read = async (off: Product[]) => {
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: off } });
+    const page = await home(owner);
+    const overview = page.overview as HomeOverview;
+    return {
+      steps: overview.setup!.map((step) => step.key),
+      tiles: (page.numbers as HomeNumbers | null)?.tiles ?? null,
+      waiting: overview.kinds.map((kind) => `${kind.key} ${kind.total}`),
+      links: overview.attention.map((item) => item.href.split("/")[3]),
+      trending: overview.trending.length,
+    };
+  };
+  expect(await read([])).toEqual({
+    steps: ["import", "brand", "article", "ask", "github", "changelog", "widget", "support", "sso", "team"],
+    tiles: ["conversations", "answered", "firstReply", "searches"],
+    waiting: ["replies 1", "review 2", "triage 1", "docs 1"],
+    links: expect.arrayContaining(["inbox", "autopilot", "p", "docs"]),
+    trending: 1,
+  });
+  // Feedback has no step of its own (SSO and GitHub are other products' too) nor a number among the first four.
+  expect(await read(["FEEDBACK"])).toEqual({
+    steps: ["import", "brand", "article", "ask", "github", "changelog", "widget", "support", "sso", "team"],
+    tiles: ["conversations", "answered", "firstReply", "searches"],
+    waiting: ["replies 1", "review 1", "docs 1"],
+    links: expect.not.arrayContaining(["p"]),
+    trending: 0,
+  });
+  expect(await read(["INBOX"])).toEqual({
+    steps: ["import", "brand", "article", "ask", "github", "changelog", "widget", "sso", "team"],
+    tiles: ["answered", "searches", "views", "posts"],
+    waiting: ["review 2", "triage 1", "docs 1"],
+    links: expect.not.arrayContaining(["inbox"]),
+    trending: 1,
+  });
+  // Asking the AI is on the portal's help center, so it goes with it, though the Inbox's AI still answers.
+  expect(await read(["HELP_CENTER"])).toEqual({
+    steps: ["import", "brand", "github", "changelog", "widget", "support", "sso", "team"],
+    tiles: ["conversations", "answered", "firstReply", "posts"],
+    waiting: ["replies 1", "review 1", "triage 1"],
+    links: expect.not.arrayContaining(["docs"]),
+    trending: 1,
+  });
+  expect(await read(["CHANGELOG"])).toMatchObject({ steps: ["import", "brand", "article", "ask", "github", "widget", "support", "sso", "team"], waiting: ["replies 1", "review 2", "triage 1", "docs 1"] });
+  // Every product off: what's every project's, and no numbers.
+  expect(await read(["FEEDBACK", "INBOX", "HELP_CENTER", "CHANGELOG"])).toEqual({ steps: ["import", "brand", "widget", "team"], tiles: null, waiting: [], links: [], trending: 0 });
+});
+
+test("with every step left done, a product switched off ends Get set up", async () => {
+  await prisma.project.update({ where: { id: project.id }, data: { setupSkipped: ["import", "brand", "article", "ask", "github", "widget", "support", "sso", "team"] } });
+  expect(((await home(owner)).overview as HomeOverview).setup?.map((step) => step.key)).toContain("changelog");
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["CHANGELOG"] } });
+  expect(((await home(owner)).overview as HomeOverview).setup).toBeNull();
 });
