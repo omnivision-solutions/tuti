@@ -22,7 +22,9 @@ export function ExportSettings({ projectSlug, latest, mediaStorage }: { projectS
   const router = useRouter();
   const trpc = useTRPCClient();
   const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  // A failed start's message, for the export shown then: one the refresh brings in (the start got through) clears it.
+  const [failed, setFailed] = useState<{ message: string; on: string | undefined } | null>(null);
+  const error = failed && failed.on === latest?.id ? failed.message : null;
   const running = latest?.state === "running";
   const status =
     latest?.state === "running" ? (
@@ -41,10 +43,10 @@ export function ExportSettings({ projectSlug, latest, mediaStorage }: { projectS
     startTransition(async () => {
       try {
         await trpc.exports.start.mutate({ project: projectSlug });
-        setError(null);
+        setFailed(null);
         router.refresh();
       } catch (caught) {
-        setError(errorMessage(caught));
+        setFailed({ message: errorMessage(caught), on: latest?.id });
         // The start may have saved an export before failing (its job refused): the card shows the one that now exists.
         router.refresh();
       }

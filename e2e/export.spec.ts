@@ -45,9 +45,10 @@ test("Settings → Import & export's Export: a build's state updates without a r
     await route.abort();
   }, { times: 1 });
   await card.getByRole("button", { name: "Try again" }).click();
-  await expect(card.getByRole("alert")).toHaveText("Something went wrong. Try again.");
-  await expect(card.getByText("Storage refused the file. Try again.")).toHaveCount(0);
   await expect(card.getByText(/^Ready until \d{1,2} [A-Z][a-z]+$/)).toBeVisible({ timeout: 10_000 });
+  await expect(card.getByText("Storage refused the file. Try again.")).toHaveCount(0);
+  // No "went wrong" beside it: the start it was about got through.
+  await expect(card.getByRole("alert")).toHaveCount(0);
   await expect(status).toHaveText("Ready");
   await checkpoint(owner, "ready");
   const download = owner.waitForEvent("download");
