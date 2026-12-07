@@ -9,12 +9,13 @@ export type SettingsGroup = { title: string; pages: SettingsPage[] };
 
 /**
  * What the menu's search finds each page by (SettingsSearch), by its path under /settings: the settings on it (its cards'
- * and rows' names) and the words a team might use for it. Every page in the menu has an entry (settings-pages.test.ts).
+ * and rows' names, only those every server and project shows; the rest are words) and the words a team might use for it.
+ * Every page in the menu has an entry (settings-pages.test.ts).
  */
 const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: string[] }> = {
   general: { settings: ["Project name", "What you use", "Portal address"], words: ["name", "rename", "products"] },
-  team: { settings: [{ name: "Pending invites", id: "pending-invites" }], words: ["members", "invite", "roles", "admins", "owners", "people", "leave"] },
-  billing: { settings: ["Plan", "Add-ons", "Usage", "Buy credits"], words: ["subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
+  team: { words: ["members", "invites", "roles", "admins", "owners", "people", "leave"] },
+  billing: { settings: ["Usage"], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
   languages: { settings: ["Default language", "Other languages", "Translating"], words: ["translations", "translate", "locale", "glossary", "terms"] },
   properties: { words: ["attributes", "custom fields", "user data", "traits", "formats"] },
   groups: { words: ["segments", "audiences", "user data", "readers"] },
@@ -24,7 +25,7 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   },
   seo: { settings: ["Page title", "Share image"], words: ["search engines", "google", "meta", "social", "sharing", "og image"] },
   "custom-code": { words: ["css", "javascript", "script", "html", "analytics", "tracking", "styles"] },
-  navigation: { settings: ["Home page", "Translations"], words: ["menu", "tabs", "links", "header", "nav"] },
+  navigation: { settings: ["Home page"], words: ["translations", "menu", "tabs", "links", "header", "nav"] },
   widget: {
     settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Announcement popup", "Panel", "Greeting", "Heading", "Install"],
     words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble", "popup"],
@@ -46,14 +47,14 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["posts", "ideas", "voting", "votes", "moderation", "anonymous", "boards", "roadmap"],
   },
   tags: { words: ["labels", "categories"] },
-  changelog: { settings: ["Drafting with AI", "Mark where screenshots go", "Cover"], words: ["release notes", "updates", "announcements", "covers", "style"] },
-  "docs-home": { settings: ["Title", "Subtitle", "Popular articles", "Translations"], words: ["docs", "knowledge base", "articles", "home page"] },
+  changelog: { settings: ["Mark where screenshots go", "Cover"], words: ["drafting with ai", "release notes", "updates", "announcements", "covers", "style"] },
+  "docs-home": { settings: ["Title", "Subtitle", "Popular articles"], words: ["translations", "docs", "knowledge base", "articles", "home page"] },
   "content-actions": {
     settings: ["Page actions menu", "Copy as Markdown", "Open in ChatGPT", "Open in Claude", "Last updated date"],
     words: ["docs", "articles", "markdown"],
   },
   "inbox-ai": { settings: ["AI answers first", "Name on emails", "Drafts"], words: ["ai", "bot", "chatbot", "auto reply", "model", "instructions", "agent"] },
-  "ai-answers": { settings: ["Answer length", "Add votes from chat", { name: "Sources", id: "sources" }], words: ["ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
+  "ai-answers": { settings: ["Answer length", "Add votes from chat"], words: ["sources", "ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
   "code-changes": {
     settings: ["Does by itself", "Waits for your team when", "Emails", "Advanced tuning"],
     words: ["autopilot", "pull requests", "github", "commits", "automation"],

@@ -44,9 +44,14 @@ export function SettingsSearch({ groups, children }: { groups: SettingsGroup[]; 
  * Enter opens the first match; Tab goes on through the matches.
  */
 export function SettingsSearchField() {
-  const { query, setQuery } = useContext(SettingsSearchContext);
+  const { groups, query, setQuery } = useContext(SettingsSearchContext);
+  const found = searchSettings(groups, query).reduce((count, group) => count + group.pages.length, 0);
   return (
     <div role="search" className="relative">
+      {/* Always on the page, so a screen reader hears each change to what's found. */}
+      <p role="status" className="sr-only">
+        {query.trim() && (found ? `${found} ${found === 1 ? "page" : "pages"}` : "No settings match")}
+      </p>
       <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-2.75 size-3.75 -translate-y-1/2 text-muted-foreground" />
       <Input
         type="search"
@@ -56,7 +61,7 @@ export function SettingsSearchField() {
           if (event.key === "Escape" && query) {
             event.stopPropagation();
             setQuery("");
-          } else if (event.key === "Enter") {
+          } else if (event.key === "Enter" && query.trim()) {
             event.currentTarget.closest("[data-slot=section-pane], [data-slot=sheet-content]")?.querySelector<HTMLAnchorElement>("nav a")?.click();
           }
         }}
@@ -74,7 +79,7 @@ export function SettingsSearchResults({ children }: { children: ReactNode }) {
   const { groups, query } = useContext(SettingsSearchContext);
   const results = searchSettings(groups, query);
   if (!query.trim()) return children;
-  if (results.length === 0) return <p role="status" className="px-2.5 py-4 text-sm text-muted-foreground">No settings match</p>;
+  if (results.length === 0) return <p className="px-2.5 py-4 text-sm text-muted-foreground">No settings match</p>;
   return results.map((group) => (
     <SectionGroup key={group.title} label={group.title}>
       {group.pages.map((page) => (

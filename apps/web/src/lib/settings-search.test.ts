@@ -32,5 +32,5 @@ test("the menu's search finds pages by name, by the settings on them and by the 
 
 test("a member's search finds only the pages they can open", () => {
   expect(search("billing", false)).toEqual([]);
-  expect(search("invite", false)).toEqual([["Project", ["Team", "Pending invites"]]]);
+  expect(search("invite", false)).toEqual([["Project", ["Team"]]]);
 });
