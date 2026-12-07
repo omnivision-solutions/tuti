@@ -198,6 +198,29 @@ test("Tuti's own portal under its path on the app's domain (tuti.example/help/â€
   expect((await proxy(request("help.tuti.example", "/widget"))).headers.get("x-middleware-rewrite")).toBe("http://help.tuti.example/portal/help/widget");
 });
 
+test("Tuti's own portal moved from /help to /support (ST35): either path goes to wherever the config file puts it", async () => {
+  const redirect = async (path: string) => {
+    const response = await proxy(request("tuti.example", path));
+    return `${response.status} ${response.headers.get("location")}`;
+  };
+  vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "support" } }));
+  // Not kept by browsers either way: the config file decides where the portal is.
+  expect((await proxy(request("tuti.example", "/help/roadmap"))).headers.get("cache-control")).toBe("no-store");
+  // Every old address, for good: the same page under /support (languages, Markdown copies and the query too).
+  expect(await redirect("/help")).toBe("308 https://tuti.example/support");
+  expect(await redirect("/help/de/docs/getting-started.md?x=1")).toBe("308 https://tuti.example/support/de/docs/getting-started.md?x=1");
+  expect(await redirect("/help/roadmap")).toBe("308 https://tuti.example/support/roadmap");
+  expect(await redirect("/helpx")).not.toMatch(/^30/);
+  // Before the project's renamed (the config file still says help), links to /support go back there, for now.
+  vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "help" } }));
+  expect(await redirect("/support/changelog")).toBe("307 https://tuti.example/help/changelog");
+  expect((await proxy(request("tuti.example", "/support/changelog"))).headers.get("cache-control")).toBe("no-store");
+  expect(await redirect("/supportx")).not.toMatch(/^30/);
+  // Another server's own portal keeps both paths to itself.
+  vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "acme" } }));
+  expect(await redirect("/help/docs")).not.toMatch(/^30/);
+});
+
 test("Next.js's files are served under /_tuti on every host (a team's site forwards that with its portal)", async () => {
   for (const host of ["tuti.example", "acme.tuti.example", "localhost:3000"]) {
     expect((await proxy(request(host, "/_tuti/_next/static/chunks/app.js"))).headers.get("x-middleware-rewrite")).toBe(`http://${host}/_next/static/chunks/app.js`);

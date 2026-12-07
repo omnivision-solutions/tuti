@@ -102,7 +102,7 @@ export async function setPullRequestState(slug: string, number: number, state: "
   }
 }
 
-/** Turns Autopilot's analysis on or off for the project, as an owner does in Settings → Autopilot. */
+/** Turns Autopilot's analysis on or off for the project, as an owner does in Settings → Code changes. */
 export async function setAnalysis(slug: string, on: boolean) {
   const client = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
   await client.connect();

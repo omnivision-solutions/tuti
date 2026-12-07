@@ -26,11 +26,11 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
 
-  // Settings → AI models is gone from the menu, and its address opens Autopilot's settings.
+  // Settings → AI models is gone from the menu, and its address opens Code changes' settings.
   await owner.goto(`/app/${slug}/settings/ai-models`);
-  await owner.waitForURL(`**/app/${slug}/settings/autopilot`);
+  await owner.waitForURL(`**/app/${slug}/settings/code-changes`);
   const menu = owner.getByRole("navigation", { name: "Settings" });
-  await expect(menu.getByRole("link", { name: "Autopilot", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("link", { name: "Code changes", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(menu.getByRole("link", { name: "AI models", exact: true })).toHaveCount(0);
 
   // The switch that turns Autopilot on comes first; then the AI model: a level, saved as it's chosen, with the model each of its three roles runs on behind its ⓘ.
@@ -148,9 +148,9 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
 
   // The way to Advanced tuning, a page of its own, with the way back.
   await owner.getByRole("link", { name: "Advanced tuning" }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/autopilot/tuning`);
-  await owner.getByRole("region", { name: "Advanced tuning" }).getByRole("link", { name: /Autopilot/ }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/autopilot`);
+  await owner.waitForURL(`**/app/${slug}/settings/code-changes/tuning`);
+  await owner.getByRole("region", { name: "Advanced tuning" }).getByRole("link", { name: /Code changes/ }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/code-changes`);
 });
 
 // On Tuti's cloud, which sells plans: levels are on Pro, Custom and Advanced tuning on Business.
@@ -160,7 +160,7 @@ test("on a plan without AI levels, choosing Autopilot's level opens the upgrade 
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
   await createProject(owner, "Acme", slug, cloudPortalUrl);
 
-  await owner.goto(`/app/${slug}/settings/autopilot`);
+  await owner.goto(`/app/${slug}/settings/code-changes`);
   const aiModel = owner.getByRole("radiogroup", { name: "AI model" });
   const level = (name: string) => aiModel.getByRole("radio", { name, exact: true });
   await expect(aiModel.getByRole("radio")).toHaveText(["Affordable", "Balanced", "Best", "Custom"]);
@@ -214,8 +214,8 @@ test("Autopilot's limits read as sentences with their unit in the field and save
   await join(admin, "ADMIN");
   const member = await signUp(browser, APP_URL, "Priya Shah");
   await join(member, "MEMBER");
-  await owner.goto(`/app/${slug}/settings/autopilot`);
-  const pane = owner.getByRole("region", { name: "Autopilot" });
+  await owner.goto(`/app/${slug}/settings/code-changes`);
+  const pane = owner.getByRole("region", { name: "Code changes" });
 
   // The cards: what it does by itself, when it waits, who gets its emails.
   await expect(pane.getByRole("heading", { level: 2 })).toHaveText(["Does by itself", "Waits for your team when", "Emails", "How it's doing"]);

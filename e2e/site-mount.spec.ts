@@ -18,8 +18,8 @@ test("the team puts the portal under a path of its own site: its site forwards i
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
 
-  await owner.goto(`/app/${slug}/settings/domain`);
-  // Settings → Domain: the Tuti address, a domain of its own or a sub-folder of the site: they pick the sub-folder.
+  await owner.goto(`/app/${slug}/settings/address`);
+  // Settings → Address: the Tuti address, a domain of its own or a sub-folder of the site: they pick the sub-folder.
   await checkpoint(owner, "settings-own-address-choice");
   await owner.getByRole("radio", { name: /Sub-folder/ }).click();
   await owner.getByRole("textbox", { name: "Your site" }).fill(siteUrl());
@@ -163,7 +163,7 @@ test("the team puts the portal under a path of its own site: its site forwards i
   await owner.locator('[data-slot="setting-row"]').filter({ hasText: "Show on your portal" }).getByRole("button", { name: "More about this setting" }).click();
   await expect(owner.getByText("The launcher on every page of your portal too, opening the same panel as on your site.")).toBeVisible();
   await owner.keyboard.press("Escape");
-  await owner.goto(`/app/${slug}/settings/domain`);
+  await owner.goto(`/app/${slug}/settings/address`);
 
   // Signing up, posting and signing out there, all under the path (the panel closed: it's over the header's corner).
   await visitor.reload();

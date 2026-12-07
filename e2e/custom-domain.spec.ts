@@ -17,8 +17,8 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
 
-  await owner.goto(`/app/${slug}/settings/domain`);
-  // Settings → Domain: three ways to go live, side by side, the Tuti address picked: its address is one row, to open or copy.
+  await owner.goto(`/app/${slug}/settings/address`);
+  // Settings → Address: three ways to go live, side by side, the Tuti address picked: its address is one row, to open or copy.
   await expect(owner.getByRole("heading", { level: 2, name: "Portal address" })).toBeVisible();
   const tutiOption = owner.getByRole("radio", { name: /Tuti address/ });
   const domainOption = owner.getByRole("radio", { name: /Custom domain/ });
@@ -104,14 +104,14 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   owner.on("request", (request) => {
     if (callsTrpc(request, "domain.verify")) checks++;
   });
-  await owner.goto(`/app/${slug}/settings/domain?dns=added&error=access_denied`);
+  await owner.goto(`/app/${slug}/settings/address?dns=added&error=access_denied`);
   const copyName = txt.getByRole("button", { name: "Copy TXT name" });
   await owner.waitForFunction((button) => Object.keys(button!).some((key) => key.startsWith("__reactFiber")), await copyName.elementHandle());
   await copyName.click();
   await expect(owner.getByText("Copied")).toBeVisible();
   await expect(domainStep.getByText("Waiting for DNS")).toBeVisible();
   // Back with the records added: checked at once, without Check DNS, and only the once.
-  await owner.goto(`/app/${slug}/settings/domain?dns=added`);
+  await owner.goto(`/app/${slug}/settings/address?dns=added`);
   await expect(owner.getByText(`${domain} is verified`)).toBeVisible();
   expect(checks).toBe(1);
   // The page drops `?dns=added` once it has checked (waited for: it's replaced after the check renders).
@@ -257,7 +257,7 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   await checkpoint(visitor, "portal-on-custom-domain");
 
   // Removed, it stops answering there.
-  await owner.goto(`/app/${slug}/settings/domain`);
+  await owner.goto(`/app/${slug}/settings/address`);
   // A destructive button, hovered: its text reads on the tint (colours.test.ts holds the contrast).
   await owner.getByRole("button", { name: "Remove domain" }).hover();
   await checkpoint(owner, "settings-custom-domain-remove");

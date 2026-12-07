@@ -5,7 +5,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Tags · Settings" };
 
-/** Settings → Feedback and changelog → Tags: the tags the team sorts posts by (owners and admins). */
+/** Settings → Feedback → Tags: the tags the team sorts posts by (owners and admins). */
 export default async function TagsSettingsPage(props: PageProps<"/app/[project]/settings/tags">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();

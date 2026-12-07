@@ -2343,7 +2343,7 @@ test("the team's own address: add it, put SES's records in DNS, check, a test em
   await expect(owner.getByRole("region", { name: "Sending emails" }).getByText("Waiting for DNS")).toBeVisible();
   const receiving = owner.getByRole("region", { name: "Receiving emails" });
   await expect(receiving).toContainText(`${domain}'s email is at Google Workspace. There, forward support@${domain} to your support address`);
-  await expect(receiving.getByRole("link", { name: "How to forward with Google Workspace" })).toHaveAttribute("href", "https://tuti.so/help/docs/forward-from-google-workspace");
+  await expect(receiving.getByRole("link", { name: "How to forward with Google Workspace" })).toHaveAttribute("href", "https://tuti.so/support/docs/forward-from-google-workspace");
   await expect(receiving.getByText("Waiting for an email")).toBeVisible();
   const records = owner.getByRole("table", { name: `DNS records for ${domain}` }).getByRole("row").filter({ hasText: "CNAME" });
   await expect(records).toHaveCount(3);

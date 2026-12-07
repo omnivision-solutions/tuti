@@ -11,10 +11,10 @@ import { appPortalSlug } from "./project-slugs";
 const APP_PATHS = new Set(["app", "api", "portal", "_tuti", "_next"]);
 
 /**
- * Where Tuti's own portal is on the app's domain (tuti.so/help/…), as a site mount, or null: when ownPortal.project
- * names its project ("help"), the project's slug is the path. Served like a portal under a path of a team's site (see
+ * Where Tuti's own portal is on the app's domain (tuti.so/support/…), as a site mount, or null: when ownPortal.project
+ * names its project ("support"), the project's slug is the path. Served like a portal under a path of a team's site (see
  * lib/portal-base.ts), with the app's own domain as the site, so sign-in there is the app's (one account, one session).
- * Its slug may be a reserved one ("help"; see isUsableSlug), which only ownPortal.owner may create the project with.
+ * Its slug may be a reserved one ("support"; see isUsableSlug), which only ownPortal.owner may create the project with.
  */
 export function appPortalMount(): { slug: string; origin: string; path: string } | null {
   const slug = appPortalSlug();

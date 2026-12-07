@@ -577,7 +577,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
 let owner: TestUser;
 /** The fixture's waiting upload (createFixture), replaced by each new one. */
 let fixtureUpload = "";
-/** A member of the team, for Team & roles' changes (team.leave leaves as them: the owner is the only one). */
+/** A member of the team, for Team' changes (team.leave leaves as them: the owner is the only one). */
 let teammate: TestUser;
 let model: ModelFake;
 let dns: DnsFake;

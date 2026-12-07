@@ -199,8 +199,8 @@ test("an article's review with nothing to show says why, and offers Write again 
     "Nothing to show yet: 2 of its edits were written on an earlier version of the article. Write them again to see what they change, or dismiss them.",
   );
   // Analysis can't run (Autopilot off in Settings, AI not set up, a plan without it): why, and only Dismiss.
-  expect(nothingToShow(1, { ...can, off: "Autopilot is off in Settings → Autopilot" })).toBe(
-    "Nothing to show yet: its edit was written on an earlier version of the article. It can't be written again while Autopilot is off in Settings → Autopilot: dismiss it.",
+  expect(nothingToShow(1, { ...can, off: "Autopilot is off in Settings → Code changes" })).toBe(
+    "Nothing to show yet: its edit was written on an earlier version of the article. It can't be written again while Autopilot is off in Settings → Code changes: dismiss it.",
   );
   // Verify's fixes: no pull request to analyse again, only dismissed; with a pull request's, only that one is written again.
   expect(nothingToShow(1, { ...can, rewritable: 0 })).toBe("Nothing to show yet: its edit was written on an earlier version of the article. Dismiss it.");

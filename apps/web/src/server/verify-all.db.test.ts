@@ -371,7 +371,7 @@ test("Verify turned off mid-run (the switch, or the repository gone) stops it be
     state: "stopped",
     checked: 1,
     total: 3,
-    reason: "It stopped after checking 1 of 3 articles: Analyse merged pull requests was turned off (Settings → Autopilot).",
+    reason: "It stopped after checking 1 of 3 articles: Analyse merged pull requests was turned off (Settings → Code changes).",
   });
   expect(await prisma.articleVerification.count({ where: { verifyAllId: off.id } })).toBe(1);
 

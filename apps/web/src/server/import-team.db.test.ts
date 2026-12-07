@@ -32,7 +32,7 @@ vi.mock("@tuti/email", async (importOriginal) => {
 
 /**
  * The team from Featurebase (docs/plan.md, Switching from Featurebase, I6): its admins as invitations to the project, not
- * sent, for an owner or admin to send from Team & roles.
+ * sent, for an owner or admin to send from Team.
  */
 
 const log = { info: () => {}, warn: () => {} };
@@ -344,7 +344,7 @@ test("unsent, an invitation never lapses: weeks later it's listed and can be sen
   await importTeam();
   const [invitation] = await invitationsOf();
   await prisma.invitation.update({ where: { id: invitation!.id }, data: { createdAt: new Date(Date.now() - 30 * 24 * 60 * 60_000) } });
-  // How the release before lists pending invites, on a dashboard or Team & roles, and joins one: never this one.
+  // How the release before lists pending invites, on a dashboard or Team, and joins one: never this one.
   expect(await prisma.invitation.count({ where: { projectId: project.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } } })).toBe(0);
   expect((await call(getImport, asOwner(), {})).import).toMatchObject({ invitationsToSend: 1 });
   expect(await sendInvitation(project.slug, invitation!.id)).toEqual({ sent: 1, waiting: 0 });

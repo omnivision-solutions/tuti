@@ -1565,7 +1565,7 @@ export const analyseCodeChange = defineOperation({
       throw new OperationError(404, "not_found", "Code change not found");
     }
     if (!codeChangesEnabled() || !change.project.analyseCodeChanges) {
-      throw new OperationError(409, "analysis_off", "Autopilot is off: an owner turns it on in Settings → Autopilot");
+      throw new OperationError(409, "analysis_off", "Autopilot is off: an owner turns it on in Settings → Code changes");
     }
     await requirePlan(projectId, "codeChanges");
     // Out of credits, the team hears so now, rather than finding it paused again.
@@ -1626,7 +1626,7 @@ export const resumeCodeChanges = defineOperation({
   run: async ({ projectId }) => {
     const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { analyseCodeChanges: true } });
     if (!codeChangesEnabled() || !project.analyseCodeChanges) {
-      throw new OperationError(409, "analysis_off", "Autopilot is off: an owner turns it on in Settings → Autopilot");
+      throw new OperationError(409, "analysis_off", "Autopilot is off: an owner turns it on in Settings → Code changes");
     }
     await requirePlan(projectId, "codeChanges");
     await aiOrRefuse(projectId, "code_changes");

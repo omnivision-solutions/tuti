@@ -58,8 +58,8 @@ test("in the first run the team comes from Ferndesk: a bad key is refused, a goo
   await owner.getByText("1 invitation ready to send.").scrollIntoViewIfNeeded();
   await expect(owner.getByText("1 invitation ready to send.")).toBeInViewport();
   await checkpoint(owner, "setup-ferndesk-imported");
-  // Team & roles says where they came from, and what removing one means.
-  await owner.getByRole("link", { name: "Send them in Team & roles" }).click();
+  // Team says where they came from, and what removing one means.
+  await owner.getByRole("link", { name: "Send them in Team" }).click();
   const fromFerndesk = owner.getByRole("heading", { name: "From Ferndesk, not sent yet" });
   await expect(fromFerndesk).toBeVisible();
   await expect(owner.getByText(/^Your team in Ferndesk, invited as members\./)).toBeVisible();
@@ -166,11 +166,11 @@ test("changelog entries published in Ferndesk come as drafts by default; publish
   await expect(owner.getByText("Published 2 April 2024", { exact: true })).toBeVisible();
 });
 
-test("in Settings → Import, Ferndesk's published changelog entries come as drafts to begin with, as published once picked", async ({ browser }) => {
+test("in Settings → Import & export, Ferndesk's published changelog entries come as drafts to begin with, as published once picked", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/import`);
+  await owner.goto(`/app/${slug}/settings/import-export`);
   await owner.getByRole("radio", { name: "Ferndesk", exact: true }).check();
   await owner.getByRole("checkbox", { name: "Team", exact: true }).uncheck();
   await owner.getByRole("checkbox", { name: "Contacts", exact: true }).uncheck();

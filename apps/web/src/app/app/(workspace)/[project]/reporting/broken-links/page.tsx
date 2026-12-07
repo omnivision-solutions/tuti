@@ -21,7 +21,7 @@ const outcome = (link: { kind: "internal" | "external"; status: number | null })
 
 /**
  * Reporting → Help center → Broken links (docs.brokenLinks): links in published articles that lead nowhere, as the latest check found them,
- * each opening its article; a missing docs page, Settings → Domain's redirects too (owners and admins). No plan gate and no range.
+ * each opening its article; a missing docs page, Settings → Address's redirects too (owners and admins). No plan gate and no range.
  */
 export default async function ReportingBrokenLinksPage(props: PageProps<"/app/[project]/reporting/broken-links">) {
   const { project: slug } = await props.params;
