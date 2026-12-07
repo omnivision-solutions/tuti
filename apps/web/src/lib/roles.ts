@@ -12,9 +12,9 @@ export const ROLE_LABELS: Record<TeamRole, string> = {
  * its settings are the owners'.
  */
 export const ROLE_DESCRIPTIONS: Record<TeamRole, string> = {
-  OWNER: "Everything, other owners included",
-  ADMIN: "Everything a member can, plus Settings and boards",
-  MEMBER: "Day-to-day work, without Settings or boards",
+  OWNER: "Everything, including other owners and deleting the project",
+  ADMIN: "Everything a member can, plus most settings and setting up boards",
+  MEMBER: "Day-to-day work, without changing settings or setting up boards",
 };
 
 export function isAdminRole(role: TeamRole): boolean {
