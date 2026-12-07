@@ -181,7 +181,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   );
   // What's new isn't a tab: Home's card, with the latest update and how many are new to this browser
   // (the announcement; quiet ones aren't news), opens it.
-  const whatsNewCard = widget.getByRole("link", { name: /^What's new/ });
+  const whatsNewCard = widget.getByRole("link", { name: /^Latest update/ });
   await expect(whatsNewCard).toContainText("Quiet fix 12");
   await expect(whatsNewCard).toContainText("2 new");
   await checkpoint(ada, "widget-home");
@@ -788,7 +788,7 @@ test("a private portal's widget asks visitors to sign in; people the customer's 
   await visitor.reload();
   await expect(visitor.getByRole("button", { name: /^Feedback/ })).toHaveAccessibleName("Feedback, new updates");
   await visitor.getByRole("button", { name: /^Feedback/ }).click();
-  await expect(widget.getByRole("link", { name: /What's new/ })).toContainText("1 new");
+  await expect(widget.getByRole("link", { name: /^Latest update/ })).toContainText("1 new");
   await checkpoint(visitor, "widget-private-whats-new");
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
@@ -995,8 +995,8 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await checkpoint(phone, "widget-new-for-signed-in-user");
   await launcher.click();
   const widget = phone.frameLocator('iframe[title="Feedback"]');
-  await expect(widget.getByRole("link", { name: /^What's new/ })).toContainText("1 new");
-  await widget.getByRole("link", { name: /^What's new/ }).click();
+  await expect(widget.getByRole("link", { name: /^Latest update/ })).toContainText("1 new");
+  await widget.getByRole("link", { name: /^Latest update/ }).click();
   await expect(widget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread")).toBeAttached();
   await expect(launcher).toHaveAttribute("aria-label", "Feedback");
   await checkpoint(phone, "widget-whats-new-seen");
@@ -1014,7 +1014,7 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await expect(laptopWidget.getByText("How can we help?")).toBeVisible();
   // Counting What's new's own answer: Home's (asked as it hydrates) says nothing about the list.
   const answered = await seenAnswers(laptop, "whats-new");
-  await laptopWidget.getByRole("link", { name: /^What's new/ }).click();
+  await laptopWidget.getByRole("link", { name: /^Latest update/ }).click();
   await expect(laptopWidget.getByRole("article", { name: "Calendar sync is here" })).toBeVisible();
   await expect.poll(answered).toBeGreaterThan(0);
   await expect(laptopWidget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread")).toHaveCount(0);
@@ -1054,7 +1054,7 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await tablet.goto(site);
   await tablet.getByRole("button", { name: /^Feedback/ }).click();
   const tabletWidget = tablet.frameLocator('iframe[title="Feedback"]');
-  await tabletWidget.getByRole("link", { name: /^What's new/ }).click();
+  await tabletWidget.getByRole("link", { name: /^Latest update/ }).click();
   await tabletWidget.getByRole("link", { name: "Read more about Calendar sync is here" }).click();
   await expect.poll(() => held).toBe(true);
   const tabletTada = tabletWidget.getByRole("button", { name: "React with 🎉 (1)" });
@@ -1086,7 +1086,7 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   await sam.goto(sitePage("customer.localhost", slug));
   await sam.getByRole("button", { name: /^Feedback/ }).click();
   const widget = sam.frameLocator('iframe[title="Feedback"]');
-  await widget.getByRole("link", { name: /^What's new/ }).click();
+  await widget.getByRole("link", { name: /^Latest update/ }).click();
   await widget.getByRole("link", { name: "Read more about Calendar sync is here" }).click();
   const comments = widget.getByRole("region", { name: "Comments" });
   await expect(comments.getByRole("heading", { name: "0 comments" })).toBeVisible();
@@ -1143,7 +1143,7 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   });
   await sam.reload();
   await sam.getByRole("button", { name: /^Feedback/ }).click();
-  await widget.getByRole("link", { name: /^What's new/ }).click();
+  await widget.getByRole("link", { name: /^Latest update/ }).click();
   await widget.getByRole("link", { name: "Read more about Calendar sync is here" }).click();
   const setup = comments.getByRole("listitem").filter({ hasText: "Here's my setup." });
   await setup.getByRole("button", { name: "Edit your comment" }).click();
@@ -1830,7 +1830,7 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   // Her visit is recorded on the server once What's new shows (changelog.seen). Still unread for the rest of this visit:
   // that time is stored, not shown.
   const recorded = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.seen"));
-  await widget.getByRole("link", { name: /^What's new/ }).click();
+  await widget.getByRole("link", { name: /^Latest update/ }).click();
   const unread = widget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread");
   await expect(unread).toBeAttached();
   await recorded;
@@ -1845,7 +1845,7 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   expect((await saved).ok()).toBe(true);
   await ada.reload();
   await ada.getByRole("button", { name: /^Feedback/ }).click();
-  await widget.getByRole("link", { name: /^What's new/ }).click();
+  await widget.getByRole("link", { name: /^Latest update/ }).click();
   await widget.getByRole("link", { name: "Read more about Calendar sync is here" }).click();
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toHaveAttribute("aria-pressed", "true");
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toBeEnabled();
@@ -2602,7 +2602,7 @@ test("the team sets up the launcher; a customer's site shows it, opens articles 
   await expect(previewPanel.getByText("Welcome to Acme")).toBeVisible();
   await expect(previewPanel.getByText("Questions about Acme?")).toBeVisible();
   await expect(previewPanel.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Help center"]);
-  await expect(previewPanel.getByRole("link", { name: /Share an idea/ })).toHaveCount(0);
+  await expect(previewPanel.getByRole("link", { name: /Share feedback/ })).toHaveCount(0);
   await owner.getByLabel("Heading").scrollIntoViewIfNeeded();
   await checkpoint(owner, "widget-home-settings", { fullPage: false });
   await owner.getByRole("button", { name: "Save changes" }).click();
@@ -3626,8 +3626,8 @@ test("the widget's Home: help first with suggested articles, a message to the te
   // The team's faces: Olive's, the only one.
   await expect(message.locator('[data-slot="avatar"]')).toHaveCount(1);
   const top = async (locator: Locator) => (await locator.boundingBox())!.y;
+  expect(await top(message)).toBeLessThan(await top(search));
   expect(await top(search)).toBeLessThan(await top(suggested));
-  expect(await top(suggested)).toBeLessThan(await top(message));
   await expect(widget.getByRole("region", { name: "Your ideas" })).toHaveCount(0);
   await checkpoint(visitor, "widget-home");
   await visitor.emulateMedia({ colorScheme: "dark" });
@@ -3648,6 +3648,13 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await search.fill("webhooks");
   await search.press("Enter");
   await expect(widget.getByRole("list", { name: "Search results" }).getByRole("link", { name: "Webhooks" })).toBeVisible();
+  await tabs.getByRole("link", { name: "Home" }).click();
+  // What they write in Home's message box opens Messages with it, for them to give their email first and send.
+  await widget.getByRole("textbox", { name: "Message" }).fill("Can I export to CSV?");
+  await widget.getByRole("textbox", { name: "Message" }).press("Enter");
+  await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
+  await expect(widget.getByRole("textbox", { name: "Message" })).toHaveValue("Can I export to CSV?");
+  await expect(widget.getByRole("textbox", { name: "Your email" })).toBeFocused();
   await tabs.getByRole("link", { name: "Home" }).click();
   // And "Send us a message" opens Messages.
   await message.click();
@@ -3793,6 +3800,22 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   };
   await open();
   await expect(tabs().getByRole("link")).toHaveText(["Home", "Feedback", "Help center", "Messages"]);
+  // Home's cards: writing to the team, searching for help, sharing feedback, the latest update.
+  const card = (name: RegExp) => widget().getByRole("link", { name });
+  await expect(card(/^Share feedback/)).toContainText("Suggest a feature or report a problem");
+  await expect(card(/^Latest update/)).toContainText("Dark mode is here");
+  await expect(card(/^Latest update/)).toContainText("See all");
+  const top = async (locator: Locator) => (await locator.boundingBox())!.y;
+  const order = [card(/^Send us a message/), widget().getByRole("searchbox", { name: "Search for help" }), card(/^Share feedback/), card(/^Latest update/)];
+  for (const [i, locator] of order.slice(1).entries()) {
+    expect(await top(order[i]!)).toBeLessThan(await top(locator));
+  }
+  await checkpoint(visitor!, "widget-home-cards");
+  await card(/^Share feedback/).click();
+  await expect(tabs().getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
+  await tabs().getByRole("link", { name: "Home" }).click();
+  await card(/^Latest update/).click();
+  await expect(widget().getByRole("heading", { name: "Dark mode is here" })).toBeVisible();
 
   // Feedback and Help center switched off (Project.productsOff; Project › General's switches come later): their tabs and
   // Home's search and "Share an idea" go; Messages and What's new stay.
@@ -3800,17 +3823,27 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await switchOff(["FEEDBACK", "HELP_CENTER"]);
   await open();
   await expect(tabs().getByRole("link")).toHaveText(["Home", "Messages"]);
-  await expect(widget().getByRole("link", { name: /What's new/ })).toBeVisible();
+  await expect(widget().getByRole("link", { name: /^Latest update/ })).toBeVisible();
   await expect(widget().getByRole("link", { name: /Send us a message/ })).toBeVisible();
   await expect(widget().getByRole("searchbox", { name: "Search for help" })).toHaveCount(0);
-  await expect(widget().getByRole("link", { name: /Share an idea/ })).toHaveCount(0);
+  await expect(widget().getByRole("link", { name: /Share feedback/ })).toHaveCount(0);
   await checkpoint(visitor!, "widget-feedback-help-center-off");
+
+  // Messages alone: its card, then the team's quick links as rows.
+  await api("/widget", { links: [{ label: "Status", url: "https://status.example.com" }] }, "PATCH");
+  await switchOff(["FEEDBACK", "HELP_CENTER", "CHANGELOG"]);
+  await open();
+  await expect(widget().getByRole("link", { name: /^Latest update/ })).toHaveCount(0);
+  const status = widget().getByRole("navigation", { name: "Quick links" }).getByRole("link", { name: "Status" });
+  expect((await widget().getByRole("link", { name: /^Send us a message/ }).boundingBox())!.y).toBeLessThan((await status.boundingBox())!.y);
+  await expect(widget().getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Message…");
+  await checkpoint(visitor!, "widget-home-messages-only");
 
   // Every product off: Home alone, its greeting and heading.
   await switchOff(["FEEDBACK", "HELP_CENTER", "INBOX", "CHANGELOG"]);
   await open();
   await expect(tabs().getByRole("link")).toHaveText(["Home"]);
-  await expect(widget().getByRole("link", { name: /What's new|Send us a message/ })).toHaveCount(0);
+  await expect(widget().getByRole("link", { name: /^(Latest update|Send us a message)/ })).toHaveCount(0);
   await checkpoint(visitor!, "widget-every-product-off");
 });
 

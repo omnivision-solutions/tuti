@@ -1618,7 +1618,7 @@ Three models rated our widget against UserJot's, screen by screen and blind: Use
 - [x] WR3. No tab bar while one item is open (its Back link the way out); an update's cover capped at 192px in the panel. Done (#1715)
 - [ ] WR4. Back to where it was opened from: an article opened from Home (its suggested articles) or from an AI answer in Messages goes back there, not to the Help center's articles (a `from` in its address, as an article opened from a collection has)
 - [ ] WR5. On a phone (the panel full screen), a long item's Back link stays in view: pinned at the top of what scrolls, or in the panel's header while one item is open
-- [ ] WR6. Home: the greeting on a white header, then cards: Send us a message (the team's faces, when they usually reply, a message box in the card), Search for help, Share an idea, the latest update
+- [x] WR6. Home: the greeting on a white header, then cards: Send us a message (the team's faces, when they usually reply, a message box in the card that opens Messages with what was written), Search for help, Share feedback, the latest update; Your ideas and the quick links below on every Home. Done
 - [ ] WR7. Feedback: status filter pills (Top, Planned, In progress, Done), rows with the vote box on the left, a full-width "Share an idea"; a post opens in the panel (its vote, description, comments and a comment box), not a new tab
 - [ ] WR8. Messages: the conversations as a chat list, "Send us a message" at the bottom
 - [ ] WR9. Help: search with Ask AI, collections as cards with their article counts, then popular articles
