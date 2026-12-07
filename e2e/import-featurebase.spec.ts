@@ -182,7 +182,7 @@ test("after setup, Settings → Import & export brings what's in Featurebase acr
   await createProject(owner, "Acme", slug);
 
   await owner.goto(`/app/${slug}/settings/general`);
-  await owner.getByRole("link", { name: "Import", exact: true }).click();
+  await owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Import & export", exact: true }).click();
   await owner.waitForURL(`**/app/${slug}/settings/import-export`);
   // Only the tools to import from: starting fresh is the first run's.
   await expect(owner.getByRole("radio", { name: /^Featurebase/ })).toBeChecked();
