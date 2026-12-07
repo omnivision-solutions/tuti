@@ -83,13 +83,19 @@ test("a post's link card: its title, description, canonical address, an article'
   expect([...png.slice(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
 });
 
-test("an off product's pages have no link card: a post's with Feedback off", async () => {
+test("an off product's pages have no link card: a post's with Feedback off, the help center's with it off", async () => {
   const { project, board } = await portalWithPost();
   const path = ["feedback", board.slug, "dark-mode-7"];
   expect((await image(project.slug, path)).status).toBe(200);
+  expect((await image(project.slug, ["help"])).status).toBe(200);
   await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
   expect((await image(project.slug, path)).status).toBe(404);
   expect((await image(project.slug, ["roadmap"])).status).toBe(404);
+  // The help center at /help (and its old /docs addresses) too.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["HELP_CENTER"] } });
+  expect((await image(project.slug, ["help"])).status).toBe(404);
+  expect((await image(project.slug, ["docs"])).status).toBe(404);
+  expect((await image(project.slug, path)).status).toBe(200);
 });
 
 test("a changelog entry's link card is an article's, with its date", async () => {
