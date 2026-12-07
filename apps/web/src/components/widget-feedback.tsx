@@ -356,12 +356,13 @@ export function WidgetFeedback({
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Opened by its button (not by the address): the title takes the focus the button had; closed, the button takes it back.
-    if (postingTo && opened.current) {
+    // By the board's slug, not its object: a refresh (someone signed in meanwhile) leaves the focus where it is.
+    if (posting && opened.current) {
       document.getElementById("post-title")?.focus();
-    } else if (!postingTo && opened.current) {
+    } else if (!posting && opened.current) {
       bar.current?.querySelector("button")?.focus();
     }
-  }, [postingTo]);
+  }, [posting]);
   const open = (slug: string) => {
     opened.current = true;
     setPosting(slug);

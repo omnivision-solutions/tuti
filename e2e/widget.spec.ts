@@ -528,6 +528,11 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(sorts.getByRole("button", { name: "Mine" })).toHaveAttribute("aria-pressed", "true");
   await expect(rita).toHaveURL(/[?&]sort=mine/);
   await expect(titles).toHaveText(["Typo in the footer"]);
+  // Read as the address asks from the start: a reload keeps the board and Mine.
+  await rita.reload();
+  await expect(rita.getByRole("button", { name: "Board: Bugs 2" })).toBeVisible();
+  await expect(sorts.getByRole("button", { name: "Mine" })).toHaveAttribute("aria-pressed", "true");
+  await expect(titles).toHaveText(["Typo in the footer"]);
 
   // On a phone (the panel full screen): All boards, with its menu.
   await rita.setViewportSize({ width: 390, height: 844 });
