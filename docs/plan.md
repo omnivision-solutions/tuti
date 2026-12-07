@@ -1566,13 +1566,13 @@ Names across the app:
 
 Pages, each on the redesign with its line and its rows' words:
 
-- [ ] ST7. Products on and off (server), as decided: each product's switch (on until switched off), the operations and inbound email refusing an off product, each with a test (unverified mail to an off inbox gets no reply). Nothing switches a product off yet, and Home, sample content and the first run keep today's picks until ST41
+- [ ] ST7. Products on and off (server), as decided: each product's switch (on until switched off), the operations and inbound email refusing an off product, each with a test (unverified mail to an off inbox gets no reply). Nothing switches a product off until ST8, and Home, sample content and the first run keep today's picks until ST41
 - [ ] ST37. An off product in the portal: its pages answer as missing, its tab and links go
 - [ ] ST38. An off product in the widget: its tab goes
 - [ ] ST39. An off product in the app: its sidebar section and Settings group go
 - [ ] ST40. An off product on Home: its steps and numbers go
-- [ ] ST8. Project › General: the products as switches with their status, the portal's address, Delete project. After ST41
-- [ ] ST41. The switches take over (server), after ST37–ST40 hide an off product everywhere: `project.update`'s `uses` sets them (a product unticked is off, so the first run's "What will you use?" works unchanged), `project.get` returns `uses` from them, and Home and sample content read them; a test that a product unticked in the first run gets no sample content
+- [ ] ST8. Project › General: the products as switches with their status (in place of the "What you use" row, writing the switches, not `uses`), the portal's address, Delete project. After ST37–ST40
+- [ ] ST41. The switches take over (after ST8): the first run's "What will you use?" sets them, its words saying an unticked product is off everywhere (nothing ticked leaves every product on, as an empty pick means today); Home and sample content read them; `project.get` returns `uses` from them; and `project.update`'s `uses`, which released clients still send stale, only switches products on, so an empty or stale list turns nothing off. Tests: `uses: []` and a stale `uses` switch nothing off; a product unticked in the first run gets no sample content
 - [ ] ST9. Delete project (server): the operation, owners only, with its plan or license ended
 - [ ] ST10. Team: what each role can do, beside the roles
 - [ ] ST11. Languages: the inbox's translation and team language, and every label translation (Navigation's, Widget's, Help center home's) in one list per language
