@@ -6,10 +6,11 @@ export const ROLE_LABELS: Record<TeamRole, string> = {
   MEMBER: "Member",
 };
 
+/** What each role may do (the router's middleware: `access` "team", "admin" or "owner"), on Team's Roles card and in the invite. */
 export const ROLE_DESCRIPTIONS: Record<TeamRole, string> = {
-  OWNER: "Everything, including Autopilot's settings and managing owners",
-  ADMIN: "All a member does, plus settings (not Autopilot's), boards, billing and the team",
-  MEMBER: "Feedback, the inbox, docs, the changelog and Autopilot's reviews",
+  OWNER: "Everything, Code changes' settings and other owners included",
+  ADMIN: "Everything a member can, plus settings, billing, boards and the team",
+  MEMBER: "Feedback, the inbox, the help center, the changelog and Code changes",
 };
 
 export function isAdminRole(role: TeamRole): boolean {
