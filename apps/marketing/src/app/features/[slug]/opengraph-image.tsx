@@ -8,7 +8,7 @@ export const contentType = "image/png";
 export function generateImageMetadata({ params }: { params: { slug: string } }) {
   const f = feature(params.slug);
   // An unknown slug has no image: its address answers 404, like its page.
-  return f ? [{ id: "card", alt: `Tuti ${f.name}: ${CONTENT[f.slug].headline}`, size: { width: 1200, height: 630 }, contentType }] : [];
+  return f ? [{ id: "card", alt: `${f.name.startsWith("Tuti") ? f.name : `Tuti ${f.name}`}: ${CONTENT[f.slug].headline}`, size: { width: 1200, height: 630 }, contentType }] : [];
 }
 
 // Each feature's picture: a window onto it, in the home page's story (Lumen, pull request #230).
@@ -22,7 +22,7 @@ const WINDOWS: Record<string, { url: string; query?: string; answer?: string; ro
       { text: "Set up reminders", pill: ["Article", "open"] },
     ],
   },
-  "ai-answers": {
+  "tuti-ai": {
     url: "help.lumen.app",
     query: "Does Lumen sync with Google?",
     answer: "Yes. Connect Google in Settings, and changes sync both ways.",

@@ -59,7 +59,7 @@ function Check() {
 
 const card = { display: "flex", flexDirection: "column", background: "#fff", border: `2px solid ${LINE}`, borderRadius: 22, boxShadow: "0 18px 40px -16px rgba(28,25,23,0.22)" } as const;
 
-/** A merged pull request and what it changed for customers: the home page's hero (HeroAutopilot). */
+/** A merged pull request and what it changed for customers: the home page's hero (HeroCodeChanges). */
 export function MergeVisual() {
   const results: [string, string][] = [
     ["Article updated", "Sync with Google Calendar"],
