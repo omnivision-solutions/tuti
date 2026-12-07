@@ -355,7 +355,7 @@ function Entry({ entry, shown, removed, remove }: { entry: string; shown: ReactN
  */
 function Guidance({ projectSlug, guidance, max, inOrder }: { projectSlug: string; guidance: string; max: number; inOrder: InOrder }) {
   const update = useSpamUpdate(projectSlug, inOrder);
-  const { state, pending, form } = useCustomizeForm({
+  const { state, pending, dirty, form } = useCustomizeForm({
     save: async (_prev, formData) => {
       const result = await update({ guidance: String(formData.get("guidance") ?? "") });
       if (!result.error) {
@@ -374,8 +374,9 @@ function Guidance({ projectSlug, guidance, max, inOrder }: { projectSlug: string
       }
       description="Tuti AI checks what the rules miss."
     >
-      {/* Locked while saving, as other settings forms: an edit made meanwhile would be lost. */}
-      <form {...form} inert={pending} className="flex flex-col">
+      {/* Locked while saving, as other settings forms: an edit made meanwhile would be lost. Unsaved: `data-dirty` (the
+          Workflows step isn't folded over it). */}
+      <form {...form} inert={pending} data-dirty={dirty || undefined} className="flex flex-col">
         <SettingBlock className="gap-2">
           <label htmlFor="spam-guidance" className="sr-only">
             Describe your spam

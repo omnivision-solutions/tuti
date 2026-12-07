@@ -91,9 +91,8 @@ export function Workflows({
     return () => document.removeEventListener("click", onClick);
   }, []);
   const toggleSpam = () => {
-    // Not folded over unsaved guidance: its change, and a failed save's error, would be out of sight.
-    const guidance = document.getElementById("spam-guidance");
-    if (spamOpen && guidance instanceof HTMLTextAreaElement && guidance.value !== guidance.defaultValue) {
+    // Not folded over unsaved guidance (its form's `data-dirty`): its change, and a failed save's error, would be out of sight.
+    if (spamOpen && document.querySelector("#spam-settings form[data-dirty]")) {
       toast("Save your changes first");
       return;
     }

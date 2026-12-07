@@ -108,13 +108,15 @@ test("an owner adds block rules of a few kinds in Settings → Workflows' Spam f
   const check = card("AI spam check");
   await expect(check.getByRole("heading", { level: 3 })).toHaveText("AI spam check Off");
   await expect(check).toContainText("Tuti AI checks what the rules miss.");
-  await check.getByLabel("Describe your spam").fill("Agencies offering SEO work are spam");
-  // Not folded over the unsaved guidance.
+  await check.getByLabel("Describe your spam").fill("Agencies offering SEO work are spam\n");
+  // Not folded over the unsaved guidance; folded once it's saved (trimmed, its line break not a change).
   await step.getByRole("button", { name: "Done with spam filter settings" }).click();
   await expect(owner.getByText("Save your changes first")).toBeVisible();
   await expect(check.getByLabel("Describe your spam")).toBeVisible();
   await owner.getByRole("button", { name: "Save changes" }).click();
   await expect(owner.getByText("Guidance saved")).toBeVisible();
+  await step.getByRole("button", { name: "Done with spam filter settings" }).click();
+  await expect(check).toBeHidden();
   await owner.reload();
   await expect(card("AI spam check").getByLabel("Describe your spam")).toHaveValue("Agencies offering SEO work are spam");
   await expect(card("AI spam check").getByRole("heading", { level: 3 })).toHaveText("AI spam check On");
