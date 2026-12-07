@@ -64,6 +64,19 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await expect(dialog).toBeHidden();
   await checkpoint(owner, "settings-developers");
 
+  // Connecting an AI tool: each tool's setup with the MCP server's address, copied whole.
+  const connect = owner.locator("#connect-ai");
+  await expect(connect.getByText(`${APP_URL}/api/mcp`, { exact: true })).toBeVisible();
+  await expect(connect.getByRole("tabpanel")).toContainText(`claude mcp add --transport http tuti ${APP_URL}/api/mcp`);
+  await connect.getByRole("tab", { name: "Cursor" }).click();
+  await expect(connect.getByRole("tabpanel")).toContainText("~/.cursor/mcp.json");
+  await owner.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await connect.getByRole("button", { name: "Copy config" }).click();
+  await expect(owner.getByText("Copied", { exact: true })).toBeVisible();
+  expect(JSON.parse(await owner.evaluate(() => navigator.clipboard.readText()))).toEqual({
+    mcpServers: { tuti: { url: `${APP_URL}/api/mcp`, headers: { Authorization: "Bearer YOUR_API_KEY" } } },
+  });
+
   const posts = () => fetch(`${APP_URL}/api/v1/posts`, { headers: { authorization: `Bearer ${key}` } });
   const response = await posts();
   expect(response.status).toBe(200);

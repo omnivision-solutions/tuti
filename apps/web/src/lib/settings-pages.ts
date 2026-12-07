@@ -76,7 +76,15 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   },
   screenshots: { words: ["your app", "app address", "residential proxy", "browser", "capture", "images", "login"] },
   integrations: { settings: ["GitHub", "Slack"], words: ["connect", "apps", "repositories"] },
-  "mcp-api": { settings: ["API keys", "Webhooks"], words: ["keys", "webhooks", "token", "developers", "rest", "agents"] },
+  "mcp-api": {
+    settings: [
+      { name: "API keys", id: "api-keys" },
+      { name: "Connect an AI tool", id: "connect-ai" },
+      { name: "Server address", id: "connect-ai" },
+      { name: "Webhooks", id: "webhooks" },
+    ],
+    words: ["keys", "webhooks", "token", "developers", "rest", "agents", "claude", "chatgpt", "codex", "cursor", "model context protocol"],
+  },
   "import-export": { words: ["from", "files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
 };
 

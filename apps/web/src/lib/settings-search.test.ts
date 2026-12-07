@@ -26,6 +26,7 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   // Links are Navigation's (the portal's header, Docs sidebar and footer links), not Branding's.
   expect(search("footer")).toEqual([["Portal & widget", ["Navigation"]]]);
   expect(search("Webhöoks")).toEqual([["Connections", ["MCP & API", "Webhooks"]]]);
+  expect(search("cursor")).toEqual([["Connections", ["MCP & API"]]]);
   // A setting some projects don't show is a word: its full name finds its page, with nothing under it.
   expect(search("Waits for your team when")).toEqual([[expect.any(String), ["Code changes"]]]);
   // A group's name finds its pages.
