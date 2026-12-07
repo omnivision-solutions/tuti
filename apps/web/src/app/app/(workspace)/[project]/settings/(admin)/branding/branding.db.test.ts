@@ -74,6 +74,10 @@ test("a project on a plan license buys the add-on on its own, billed monthly whe
   await prisma.project.update({ where: { id: projectId }, data: { plan: "pro" } });
   expect(await addOn()).toEqual({ addOn: false, perMonth: 49, paid: true, licensed: "monthly" });
   expect(await row()).toContain("$49 a month to hide, billed monthly.");
+  // With a subscription too, the add-on bills on it (plan.badge), as any plan's.
+  await prisma.project.update({ where: { id: projectId }, data: { planStatus: "active", planInterval: "month" } });
+  expect(await addOn()).toEqual({ addOn: false, perMonth: 49, paid: true, licensed: null });
+  await prisma.project.update({ where: { id: projectId }, data: { planStatus: null, planInterval: null } });
   await prisma.planLicense.update({ where: { id: license.id }, data: { revokedAt: new Date() } });
   expect((await addOn()).perMonth).toBeNull();
 });

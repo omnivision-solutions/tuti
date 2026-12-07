@@ -314,15 +314,17 @@ export const getBrandingBadge = defineOperation({
         select: { badgeAddOn: true, plan: true, planStatus: true, planInterval: true, planLicense: { select: { revokedAt: true } } },
       }),
     ]);
-    // As Billing has them: a plan license that's active gives the plan, and its add-on bills on its own (plan.badge).
-    const licensed = project.planLicense !== null && project.planLicense.revokedAt === null;
+    // As plan.badge has them: a plan license that's active gives the plan, and with no subscription its add-on bills on
+    // its own; with one, on the subscription.
+    const active = project.planLicense !== null && project.planLicense.revokedAt === null;
+    const licensed = active && project.planStatus === null;
     return {
       licensedUntil: license.licensedUntil,
       buyLicenseUrl: license.buyUrl,
       plan: plansEnabled()
         ? {
             addOn: project.badgeAddOn,
-            perMonth: planSalesEnabled() && (!project.planLicense || licensed) ? badgeOffered(project) : null,
+            perMonth: planSalesEnabled() && (!project.planLicense || active) ? badgeOffered(project) : null,
             paid: licensed || project.planStatus !== null || !onDefaultPlan(project.plan),
             licensed: licensed ? (badgePrice("month") ? ("monthly" as const) : ("yearly" as const)) : null,
           }

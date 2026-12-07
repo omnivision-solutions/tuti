@@ -778,7 +778,7 @@ export function PoweredBySettings({
         onOpenChange={setOpen}
         actions={
           <>
-            <Button type="button" variant="outline" disabled={checking} onClick={() => void check()}>
+            <Button type="button" variant="outline" disabled={checking} focusableWhenDisabled onClick={() => void check()}>
               {checking ? "Checking…" : "Check now"}
             </Button>
             <a
