@@ -432,7 +432,7 @@ export async function setPostEta(project: string, postId: string, eta: string | 
   return asForm(async () => caller.posts.update({ project, number: await numberOf(postId), eta }));
 }
 
-/** Feedback → Boards → New board as its form sends it (boards.create through the router, as whoever actAs() signed in). */
+/** Settings → Boards & tags → New board as its form sends it (boards.create through the router, as whoever actAs() signed in). */
 export async function createBoard(project: string, _prev: unknown, form: FormData): Promise<{ error?: string }> {
   const caller = await cookieCallerNow();
   return asForm(() => caller.boards.create({ project, name: formField(form, "name"), slug: formField(form, "slug"), description: formField(form, "description"), ...visibilityOf(form) }));

@@ -4,14 +4,14 @@ import { expect, test } from "vitest";
 import { InOrderProvider } from "@/components/trpc";
 import { actAs, createProject, signUp } from "@/test/helpers";
 
-import BoardsPage from "./boards/page";
 import FeedbackPage from "./page";
 import RoadmapPage from "./roadmap/page";
 
 /**
  * Saves through tRPC don't wait for each other as server actions did: each Feedback page that saves from more than one
  * component gives them one queue (useInOrder). On the list, a post's row menu and the open post's Status; on the
- * Roadmap, a card's drag and its menu; on Boards, a board's Turn on and its menu's Turn off.
+ * Roadmap, a card's drag and its menu. (Boards' Turn on and Turn off are on Settings' Boards & tags, whose SettingsPane is
+ * one queue.)
  */
 function contains(node: ReactNode, type: unknown): boolean {
   if (Array.isArray(node)) return node.some((child) => contains(child, type));
@@ -19,7 +19,7 @@ function contains(node: ReactNode, type: unknown): boolean {
   return node.type === type || contains(node.props.children, type);
 }
 
-test("Feedback's list (a post open beside it), its Roadmap and its Boards keep their saves in one queue", async () => {
+test("Feedback's list (a post open beside it) and its Roadmap keep their saves in one queue", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -28,7 +28,6 @@ test("Feedback's list (a post open beside it), its Roadmap and its Boards keep t
   // The whole page: its rows and the open post's pane.
   expect(isValidElement(list) && list.type).toBe(InOrderProvider);
   expect(contains(await RoadmapPage(props({})), InOrderProvider)).toBe(true);
-  expect(contains(await BoardsPage(props({})), InOrderProvider)).toBe(true);
 });
 
 test("the Roadmap with a board in its address no board has (too long for any) shows every board, not an error", async () => {

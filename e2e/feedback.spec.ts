@@ -460,11 +460,14 @@ test("Feedback's menu: beside its pages from tablet width up, a drawer on a phon
   const menu = team.getByRole("navigation", { name: "Feedback" });
   // Needs triage, a status tab: All posts is marked as the section, not the page (the pill is the page).
   await expect(menu.getByRole("link", { name: /^All posts/ })).toHaveAttribute("aria-current", "true");
-  // Its + beside Boards adds one, listed under it with its posts' count.
-  await menu.getByRole("button", { name: "Add a board" }).click();
+  // A board added in Settings is listed under Boards with its posts' count; boards aren't added here.
+  await expect(menu.getByRole("button", { name: "Add a board" })).toHaveCount(0);
+  await team.goto(`/app/${slug}/settings/boards-tags`);
+  await team.getByRole("button", { name: "New board" }).click();
   await team.getByRole("dialog", { name: "New board" }).getByLabel("Name").fill("Bug reports");
   await team.getByRole("dialog", { name: "New board" }).getByRole("button", { name: "Create board" }).click();
   await expect(team.getByText("Board created")).toBeVisible();
+  await team.goto(`/app/${slug}/feedback`);
   await expect(menu.getByRole("link", { name: "Bug reports 0" })).toHaveAttribute("href", `/app/${slug}/feedback?board=bug-reports&status=all`);
   // A board's posts: the board's link is the open one, and the list's title says which.
   await menu.getByRole("link", { name: "Bug reports 0" }).click();
@@ -473,9 +476,9 @@ test("Feedback's menu: beside its pages from tablet width up, a drawer on a phon
   await expect(menu.getByRole("link", { name: /^All posts/ })).not.toHaveAttribute("aria-current");
   await expect(team.getByRole("heading", { name: "Bug reports", level: 1 })).toBeAttached();
   // The menu is on the Boards page and the Roadmap too, marking it.
-  await menu.getByRole("link", { name: "Manage boards" }).click();
+  await menu.getByRole("link", { name: "All boards" }).click();
   await team.waitForURL(`**/app/${slug}/feedback/boards`);
-  await expect(menu.getByRole("link", { name: "Manage boards" })).toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("link", { name: "All boards" })).toHaveAttribute("aria-current", "page");
   await checkpoint(team, "feedback-menu-boards");
   // On a phone the menu is a drawer from the pane header's button; a link in it goes there and closes it.
   await team.setViewportSize({ width: 390, height: 844 });
@@ -1582,7 +1585,7 @@ test("the team's roadmap: a card dragged to another column changes its status; a
   await expect(column("In progress").getByRole("listitem").filter({ hasText: "Calendar sync" }).getByRole("button", { name: "Status: In progress" })).not.toBeFocused();
 
   // A board at a time: a bug planned on another board leaves when Feature requests is picked.
-  await team.goto(`/app/${slug}/feedback/boards`);
+  await team.goto(`/app/${slug}/settings/boards-tags`);
   await team.getByRole("button", { name: "New board" }).click();
   const newBoard = team.getByRole("dialog", { name: "New board" });
   await newBoard.getByLabel("Name").fill("Bugs");
@@ -1993,7 +1996,7 @@ test("Feedback's split view: a row opens the post beside the list, to triage and
   await expect(eta).toHaveText(before!);
 
   // Filtered so the open post isn't listed any more (another board), J opens the new list's first.
-  await team.goto(`/app/${slug}/feedback/boards`);
+  await team.goto(`/app/${slug}/settings/boards-tags`);
   await team.getByRole("button", { name: "New board" }).click();
   await team.getByRole("dialog", { name: "New board" }).getByLabel("Name").fill("Bug reports");
   await team.getByRole("dialog", { name: "New board" }).getByRole("button", { name: "Create board" }).click();
@@ -2406,7 +2409,7 @@ test("Feedback's picked rows moved to a board and merged; Completed asks first",
   // Night theme has a vote: it's the one kept by default when merged with Dark mode. Dark mode is planned: merged, its page keeps that.
   await api("/posts/2/vote", { voted: true, author: { id: "user-1" } });
   for (const number of [1, 3, 4]) await api(`/posts/${number}`, { status: "planned" }, "PATCH");
-  await team.goto(`/app/${slug}/feedback/boards`);
+  await team.goto(`/app/${slug}/settings/boards-tags`);
   await team.getByRole("button", { name: "New board" }).click();
   await team.getByRole("dialog", { name: "New board" }).getByLabel("Name").fill("Bug reports");
   await team.getByRole("dialog", { name: "New board" }).getByRole("button", { name: "Create board" }).click();
@@ -2774,7 +2777,7 @@ test("Feedback's picked rows' bar takes the header's row on a phone, the status 
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(team, "Acme", slug);
-  await team.goto(`/app/${slug}/feedback/boards`);
+  await team.goto(`/app/${slug}/settings/boards-tags`);
   await team.getByRole("button", { name: "New board" }).click();
   const dialog = team.getByRole("dialog", { name: "New board" });
   await dialog.getByLabel("Name").fill("Integrations and partner requests");
@@ -2931,7 +2934,7 @@ test("a board on a phone: its pills in two rows, Tab in the order they show, and
   }
   await checkpoint(ada, "portal-board-one-board-phone", { fullPage: false });
   // A second board, so the pills start with the board switcher.
-  await team.goto(`/app/${slug}/feedback/boards`);
+  await team.goto(`/app/${slug}/settings/boards-tags`);
   await team.getByRole("button", { name: "New board" }).click();
   await team.getByRole("dialog", { name: "New board" }).getByLabel("Name").fill("Bug reports");
   await team.getByRole("dialog", { name: "New board" }).getByRole("button", { name: "Create board" }).click();

@@ -82,8 +82,9 @@ export const getFeedbackMenu = defineOperation({
 });
 
 /**
- * Feedback → Boards: each board with its settings, its posts as Feedback lists them (merged duplicates aside) and the open
- * ones; for owners and admins (`admin`), each one's names in the project's other languages (none: no Translations).
+ * Feedback → Boards, and Settings → Feedback › Boards & tags: each board with its settings, its posts as Feedback lists
+ * them (merged duplicates aside) and the open ones; for owners and admins (`admin`), each one's names in the project's
+ * other languages (none: no Translations).
  */
 export const getBoardsPage = defineOperation({
   name: "boards.page",

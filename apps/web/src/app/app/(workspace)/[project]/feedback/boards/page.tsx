@@ -1,37 +1,28 @@
 import type { Metadata } from "next";
-import { boardLimit, planDisplay, roomierPlan } from "@tuti/shared";
 import { ArrowUpRightIcon } from "lucide-react";
 import Link from "next/link";
 
-import { BoardMenu, BoardOnButton, EditBoardDialog, NewBoardDialog } from "@/components/boards";
 import { VisibilityBadge } from "@/components/visibility-badge";
 import { feedbackMenu } from "@/components/feedback-menu";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { InOrderProvider } from "@/components/trpc";
 import { plural } from "@/lib/autopilot-words";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Boards" };
 
-/** Feedback → Boards: the portal's boards, each with its settings; "New board" in a dialog (owners and admins). */
+/**
+ * Feedback → Boards: the portal's boards, each opening its posts; they're managed in Settings → Feedback › Boards & tags,
+ * which "Manage boards" opens (owners and admins).
+ */
 export default async function BoardsPage(props: PageProps<"/app/[project]/feedback/boards">) {
   const { project: slug } = await props.params;
   const caller = await serverCaller();
-  // The team's (others get a 404); its settings and translations, owners and admins' (`admin`).
-  const [{ admin: isAdmin, portal, boards, plan }, menu] = await Promise.all([caller.boards.page({ project: slug }), feedbackMenu({ project: { slug } })]);
+  // The team's (others get a 404); `admin`: whether Settings is theirs to open.
+  const [{ admin: isAdmin, portal, boards }, menu] = await Promise.all([caller.boards.page({ project: slug }), feedbackMenu({ project: { slug } })]);
   const project = { slug };
-
-  // A project past its plan's limit (after a downgrade, or an import's boards, brought off) keeps its boards; it just
-  // can't add more. One that's off turns on while there's room for one more that's on.
-  const limit = boardLimit(plan);
-  const roomier = roomierPlan(plan, boardLimit);
-  const on = boards.filter((board) => !board.off).length;
-  const full = limit !== null && boards.length >= limit;
-  const room = limit === null || on < limit;
-  const someOff = boards.some((board) => board.off);
 
   return (
     <PaneLayout>
@@ -39,36 +30,21 @@ export default async function BoardsPage(props: PageProps<"/app/[project]/feedba
       <Pane aria-label="Boards">
       <PaneHeader
         title="Boards"
-        actions={isAdmin && !full && <NewBoardDialog projectSlug={project.slug} />}
+        actions={
+          isAdmin && (
+            <Link href={`/app/${slug}/settings/boards-tags#boards`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              Manage boards
+            </Link>
+          )
+        }
       />
       <PaneBody className="flex flex-col gap-4 p-3 @min-[48rem]/app:p-5">
 
-      {isAdmin && full && (
-        <Alert>
-          <AlertDescription>
-            <p>
-              Projects on the {planDisplay(plan).name} plan have up to {limit} feedback boards.
-              {roomier && (
-                <>
-                  {" "}
-                  <Link href={`/app/${project.slug}/settings/billing`} className="underline underline-offset-4">
-                    Upgrade to {roomier.name}
-                  </Link>{" "}
-                  {someOff && !room ? "to add more, or to turn on the boards that are off." : "to add more."}
-                </>
-              )}
-            </p>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* A card a board: its name and who sees it, its description, its counts and where it is on the portal; then its actions. */}
-      {/* One queue for the page's saves (useInOrder): turning a board on and off again land in the order asked. */}
-      <InOrderProvider>
+      {/* A card a board: its name and who sees it, its description, and its counts and where it is on the portal. */}
       <ul aria-label="Boards" className="grid gap-4 md:grid-cols-2">
         {boards.map((board) => (
           <li key={board.id} className="min-w-0">
-            {/* The whole card opens its posts (its name's link stretched over it); its buttons sit above that. */}
+            {/* The whole card opens its posts (its name's link stretched over it); its portal link sits above that. */}
             <Card className="relative h-full gap-4 transition-shadow hover:shadow-sm">
               <CardContent className="flex flex-1 flex-col gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -105,27 +81,11 @@ export default async function BoardsPage(props: PageProps<"/app/[project]/feedba
                     <ArrowUpRightIcon aria-hidden className="size-3.5 shrink-0" />
                   </a>
                 </p>
-                {isAdmin && (
-                    <div className="relative mt-auto -mb-1 flex items-center gap-1">
-                      <EditBoardDialog projectSlug={project.slug} board={board} translations={board.translations ?? undefined} />
-                      {board.off && <BoardOnButton projectSlug={project.slug} boardId={board.id} name={board.name} off teamOnly={board.postVisibility === "TEAM"} stuck={limit !== null && on > limit} />}
-                      <BoardMenu
-                        projectSlug={project.slug}
-                        boardId={board.id}
-                        name={board.name}
-                        off={board.off}
-                        teamOnly={board.postVisibility === "TEAM"}
-                        stuck={limit !== null && on > limit}
-                        deletable={board.posts + board.held === 0 && boards.length > 1}
-                      />
-                    </div>
-                )}
               </CardContent>
             </Card>
           </li>
         ))}
       </ul>
-      </InOrderProvider>
       </PaneBody>
       </Pane>
     </PaneLayout>

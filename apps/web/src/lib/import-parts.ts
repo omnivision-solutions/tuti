@@ -206,7 +206,7 @@ export const IMPORT_SOURCES = {
     partDescriptions: {
       contacts: "Your board's users, as Users.",
       feedback:
-        "Your board, with its posts, upvotes and comments and their dates. It comes turned off (seen only by your team), as Nolt's API doesn't say who can see it: turn it on in Feedback → Boards once you've checked. Posts and comments waiting for moderation stay out.",
+        "Your board, with its posts, upvotes and comments and their dates. It comes turned off (seen only by your team), as Nolt's API doesn't say who can see it: turn it on in Settings → Boards & tags once you've checked. Posts and comments waiting for moderation stay out.",
     },
     partBrings: { contacts: "Your board's users", feedback: "Your board's posts, upvotes and comments" },
     credential: {

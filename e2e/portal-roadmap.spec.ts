@@ -88,7 +88,7 @@ test("the portal's roadmap: a board filter, New post in each board's words", asy
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
   // A second board.
-  await team.goto(`/app/${slug}/feedback/boards`);
+  await team.goto(`/app/${slug}/settings/boards-tags`);
   await team.getByRole("button", { name: "New board" }).click();
   const newBoard = team.getByRole("dialog", { name: "New board" });
   await newBoard.getByLabel("Name").fill("Bug reports");
@@ -175,7 +175,7 @@ test("the portal's roadmap: a Team only board's card; the fullest roadmap in lig
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
   // A second board, for the pills; and one that turns Team only.
-  await team.goto(`/app/${slug}/feedback/boards`);
+  await team.goto(`/app/${slug}/settings/boards-tags`);
   const newBoard = team.getByRole("dialog", { name: "New board" });
   for (const name of ["Bug reports", "Internal"]) {
     await team.getByRole("button", { name: "New board" }).click();
@@ -195,7 +195,7 @@ test("the portal's roadmap: a Team only board's card; the fullest roadmap in lig
   await api("/changelog/1/publish", {});
   await api("/posts/4", { status: "planned" }, "PATCH");
   // A public idea on a board then made Team only: still a card under All boards, the board without a pill.
-  await team.goto(`/app/${slug}/feedback/boards`);
+  await team.goto(`/app/${slug}/settings/boards-tags`);
   await team.getByRole("listitem").filter({ hasText: "Internal" }).getByRole("button", { name: "Edit" }).click();
   const editBoard = team.getByRole("dialog", { name: "Edit board" });
   await editBoard.getByRole("combobox", { name: "Who sees new posts" }).click();

@@ -55,28 +55,15 @@ function slugify(value: string) {
     .slice(0, 40);
 }
 
-/** "New board" on Feedback → Boards: its form in a dialog, closed once the board is made. */
-export function NewBoardDialog({
-  projectSlug,
-  icon = false,
-}: {
-  projectSlug: string;
-  /** A small + (beside Boards in Feedback's menu). */
-  icon?: boolean;
-}) {
+/** "New board" on Settings → Feedback › Boards & tags: its form in a dialog, closed once the board is made. */
+export function NewBoardDialog({ projectSlug }: { projectSlug: string }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {icon ? (
-        <DialogTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Add a board" className="-mr-1.5" />}>
-          <PlusIcon />
-        </DialogTrigger>
-      ) : (
-        <DialogTrigger render={<Button />}>
-          <PlusIcon />
-          New board
-        </DialogTrigger>
-      )}
+      <DialogTrigger render={<Button variant="outline" size="sm" />}>
+        <PlusIcon aria-hidden />
+        New board
+      </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-5 sm:max-w-md sm:p-6">
         <DialogHeader>
           <DialogTitle className="text-xl font-semibold">New board</DialogTitle>
