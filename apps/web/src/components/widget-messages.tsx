@@ -45,6 +45,15 @@ const tellPage = (count: number) => window.parent.postMessage({ type: WIDGET_UNS
  * site, so the customer's page can't read it. The token expires by itself after 30 days. Kept in
  * memory too, so where storage is blocked or full they're still a visitor for this page view.
  */
+/**
+ * What they wrote in Home's message box (carryToMessages), for Messages to start a new message with: Home opens Messages in
+ * the same page (a client-side navigation), so it's never in an address or storage.
+ */
+let homeDraft = "";
+export const carryToMessages = (text: string) => {
+  homeDraft = text;
+};
+
 export const visitorStore = {
   key: (projectSlug: string) => `tuti:visitor:${projectSlug}`,
   memory: new Map<string, string>(),
@@ -102,6 +111,12 @@ export function useVisitor(projectSlug: string): Visitor | null {
  */
 export function WidgetMessages({ projectSlug, portalSignedIn, team, aiFirst = false }: { projectSlug: string; portalSignedIn: boolean; team: ReactNode; aiFirst?: boolean }) {
   const t = useTranslations("widget");
+  // What they wrote in Home's message box, in the one new message Messages opens with (gone once it's sent or left).
+  const [draft, setDraft] = useState(() => homeDraft);
+  const draftUsed = () => setDraft("");
+  useEffect(() => {
+    homeDraft = "";
+  }, []);
   const { signedIn, error, known: pageAnswered, pending: pageSigningIn } = useWidgetSignIn(projectSlug, !portalSignedIn);
   const visitor = useVisitor(projectSlug);
   const token = signedIn?.token ?? null;
@@ -138,6 +153,17 @@ export function WidgetMessages({ projectSlug, portalSignedIn, team, aiFirst = fa
   const waiting = !known && !pageAnswered;
   // A sign-in that came later, still being traded: what's on screen stays (with anything typed), but can't be sent.
   const signingIn = !known && pageSigningIn;
+  // Whose view is shown (Messages' own key below; "first" for someone new writing their first message), none while waiting.
+  const person = waiting ? null : !known && !visitor ? "first" : auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal");
+  // The draft is for the view it first opens in: the page signing someone else in (or out) drops it before they see it.
+  const [draftFor, setDraftFor] = useState<string | null>(null);
+  if (draft && person !== null) {
+    if (draftFor === null) {
+      setDraftFor(person);
+    } else if (draftFor !== person) {
+      setDraft("");
+    }
+  }
   // The page signing someone in or out swaps what's here for another person's (or disables it while it's
   // traded): if that took the focus from something here, it stays with Messages, not lost to the panel's
   // body. Only while the panel has the focus: someone working on the customer's page keeps it there.
@@ -185,8 +211,13 @@ export function WidgetMessages({ projectSlug, portalSignedIn, team, aiFirst = fa
         projectSlug={projectSlug}
         team={team}
         aiFirst={aiFirst}
-        onStarted={setStarted}
+        draft={draft}
+        onStarted={(number) => {
+          draftUsed();
+          setStarted(number);
+        }}
         onSignedIn={(number) => {
+          draftUsed();
           setStarted(number);
           setSignedInSince(true);
         }}
@@ -201,6 +232,8 @@ export function WidgetMessages({ projectSlug, portalSignedIn, team, aiFirst = fa
         team={team}
         visitorEmail={known ? null : visitor!.email}
         opened={known && !signedInSince ? null : started}
+        draft={draft}
+        onDraftUsed={draftUsed}
         onNewVisitor={setStarted}
         onStatus={setListStatus}
       />
@@ -225,6 +258,8 @@ function Messages({
   team,
   visitorEmail,
   opened,
+  draft,
+  onDraftUsed,
   onNewVisitor,
   onStatus,
 }: {
@@ -233,11 +268,15 @@ function Messages({
   team: ReactNode;
   visitorEmail: string | null;
   opened: number | null;
+  /** Written on Home: a new message with it opens first. */
+  draft: string;
+  /** Its new message sent or left: the next one starts empty. */
+  onDraftUsed: () => void;
   /** Their token had expired, so starting a conversation made them a new visitor: open it once they are. */
   onNewVisitor: (number: number) => void;
   onStatus: (text: string) => void;
 }) {
-  const [view, setView] = useState<View>(opened ? { kind: "conversation", number: opened } : { kind: "list" });
+  const [view, setView] = useState<View>(opened ? { kind: "conversation", number: opened } : draft ? { kind: "new" } : { kind: "list" });
   const live = useLive(projectSlug, auth);
   useHere(projectSlug, auth);
   if (view.kind === "new") {
@@ -246,9 +285,19 @@ function Messages({
         projectSlug={projectSlug}
         auth={auth}
         visitorEmail={visitorEmail}
-        onBack={() => setView({ kind: "list" })}
-        onStarted={(number) => setView({ kind: "conversation", number })}
-        onNewVisitor={onNewVisitor}
+        draft={draft}
+        onBack={() => {
+          onDraftUsed();
+          setView({ kind: "list" });
+        }}
+        onStarted={(number) => {
+          onDraftUsed();
+          setView({ kind: "conversation", number });
+        }}
+        onNewVisitor={(number) => {
+          onDraftUsed();
+          onNewVisitor(number);
+        }}
       />
     );
   }
@@ -601,12 +650,15 @@ function Composer({
   placeholder,
   label,
   email,
+  draft = "",
   send,
   upload,
 }: {
   placeholder: string;
   label: string;
   email?: string;
+  /** What's in the box as it opens (written on Home), with the focus on the box, or on the email field before it. */
+  draft?: string;
   send: (text: string, email: string, attachments: string[]) => Promise<{ error?: string }>;
   /** Where files they attach upload (with "Attach files"); without it, there's no attaching. */
   upload?: StartUpload;
@@ -615,7 +667,9 @@ function Composer({
   // No attaching before the first message: what it says, in the panel's language.
   const noUploads: StartUpload = async () => ({ error: t("attachAfterFirst") });
   const files = useUploads(upload ?? noUploads);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(draft);
+  // A draft from Home: the email field first where it's still empty, else the message.
+  const focusEmail = !!draft && email !== undefined && !email;
   const [address, setAddress] = useState(email ?? "");
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -647,6 +701,7 @@ function Composer({
           placeholder={t("yourEmail")}
           autoComplete="email"
           required
+          autoFocus={focusEmail}
           value={address}
           onChange={(event) => setAddress(event.target.value)}
         />
@@ -656,6 +711,7 @@ function Composer({
         placeholder={placeholder}
         value={text}
         rows={3}
+        autoFocus={!!draft && !focusEmail}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !pending && !files.uploading) {
@@ -693,10 +749,12 @@ function FirstMessage({
   onStarted,
   onSignedIn,
   aiFirst,
+  draft,
 }: {
   projectSlug: string;
   team: ReactNode;
   aiFirst: boolean;
+  draft: string;
   onStarted: (number: number) => void;
   /** It turned out they'd signed in on the portal meanwhile (no visitor token came back): the conversation is theirs. */
   onSignedIn: (number: number) => void;
@@ -721,6 +779,7 @@ function FirstMessage({
         label={t("message")}
         placeholder={t("howCanWeHelp")}
         email=""
+        draft={draft}
         send={async (text, email) => {
           const result = await widgetStartConversation(projectSlug, {}, text, email);
           if ("error" in result) {
@@ -743,6 +802,7 @@ function NewConversation({
   projectSlug,
   auth,
   visitorEmail,
+  draft,
   onBack,
   onStarted,
   onNewVisitor,
@@ -750,6 +810,7 @@ function NewConversation({
   projectSlug: string;
   auth: WidgetAuth;
   visitorEmail: string | null;
+  draft: string;
   onBack: () => void;
   onStarted: (number: number) => void;
   onNewVisitor: (number: number) => void;
@@ -763,6 +824,7 @@ function NewConversation({
         label={t("message")}
         placeholder={t("howCanWeHelp")}
         email={visitorEmail ?? undefined}
+        draft={draft}
         upload={(file) => widgetUploadAttachment(projectSlug, auth, file)}
         send={async (text, email, attachments) => {
           const result = await widgetStartConversation(projectSlug, auth, text, visitorEmail === null ? undefined : email, attachments);
