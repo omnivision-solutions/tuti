@@ -183,6 +183,10 @@ test("drafts follow AI answers' instructions, then a project's drafts-only ones,
   model.reply(JSON.stringify({ answer: "From the Team page.", sources: ["s1"] }));
   expect((await call(suggestReply, team, { number: 1 })).status).toBe("suggested");
   expect(JSON.parse(model.requests[2]!.user.slice(model.requests[2]!.user.indexOf("{"))).teamSettings).toEqual({ standingInstructions: "Call the product Acme." });
+  // A mark (an accent, a vowel sign) belongs to its word: dropping one makes a new word, refused; the same word written either way isn't.
+  await prisma.project.update({ where: { id: project.id }, data: { supportDraftInstructions: "Say cafe\u0301 bar." } });
+  await expect(call(updateSupportSettings, team, { draftInstructions: "Say cafe." })).rejects.toMatchObject(refused);
+  expect((await call(updateSupportSettings, team, { draftInstructions: "Say caf\u00e9." })).draftInstructions).toBe("Say caf\u00e9.");
 });
 
 test("where the project translates conversations, a reply is drafted from their messages' translations, in the team's language", async () => {
