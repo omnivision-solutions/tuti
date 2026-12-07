@@ -80,7 +80,7 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
       }}
     >
       <p id="setup-uses-off" className="-mt-2 text-sm text-muted-foreground">
-        Anything unticked is off everywhere until you switch it on in Settings; none ticked keeps all on.
+        Anything unticked is off everywhere until you switch it on in Settings; none ticked turns them all on.
       </p>
       <div role="group" aria-label="What will you use? Pick any" aria-describedby="setup-uses-off" className="grid gap-2 sm:grid-cols-2">
         {PRODUCTS.map(([product, label]) => {

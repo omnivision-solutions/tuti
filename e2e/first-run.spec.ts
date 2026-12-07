@@ -58,7 +58,7 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await expect(setupPane.getByRole("img", { name: "Step 2 of 3" })).toBeVisible();
   await expect(question).toHaveText("What will you use?");
   const uses = ["Inbox", "Feedback", "Changelog", "Help center"].map((name) => owner.getByRole("checkbox", { name: new RegExp(`^${name}`) }));
-  await expect(owner.getByRole("group", { name: "What will you use? Pick any" })).toHaveAccessibleDescription("Anything unticked is off everywhere until you switch it on in Settings; none ticked keeps all on.");
+  await expect(owner.getByRole("group", { name: "What will you use? Pick any" })).toHaveAccessibleDescription("Anything unticked is off everywhere until you switch it on in Settings; none ticked turns them all on.");
   for (const use of uses) {
     await expect(use).toBeChecked();
   }
