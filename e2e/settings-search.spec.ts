@@ -15,7 +15,7 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   const menu = owner.getByRole("navigation", { name: "Settings" });
   const search = owner.getByRole("searchbox", { name: "Search settings" });
   // What it found, for screen readers.
-  const found = owner.getByRole("search").getByRole("status");
+  const found = owner.getByRole("search").locator("[aria-live]");
   // Every page the app goes to (its requests for a page's content, not its prefetches).
   const opened: string[] = [];
   owner.on("request", (request) => {

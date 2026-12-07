@@ -31,8 +31,8 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble", "popup"],
   },
   address: {
-    settings: ["Portal address", "Your Tuti address", { name: "Redirects", id: "redirects" }],
-    words: ["your site", "path", "sub-folder", "domain", "custom domain", "dns", "cname", "subdomain", "url", "ssl"],
+    settings: ["Portal address", { name: "Redirects", id: "redirects" }],
+    words: ["tuti address", "your site", "path", "sub-folder", "domain", "custom domain", "dns", "cname", "subdomain", "url", "ssl"],
   },
   access: { settings: ["Who can see your portal"], words: ["readers", "private", "public", "visibility", "permissions", "sign in", "login"] },
   sso: { settings: ["Single sign-on"], words: ["return address", "secret key", "sign-in page", "sso", "jwt", "login", "sign in", "authentication", "identify users"] },
@@ -56,13 +56,13 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   "inbox-ai": { settings: ["AI answers first", "Name on emails", "Drafts"], words: ["ai", "bot", "chatbot", "auto reply", "model", "instructions", "agent"] },
   "ai-answers": { settings: ["Answer length", "Add votes from chat"], words: ["sources", "ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
   "code-changes": {
-    settings: ["Does by itself", "Waits for your team when", "Emails", "Advanced tuning"],
-    words: ["autopilot", "pull requests", "github", "commits", "automation"],
+    settings: ["Advanced tuning"],
+    words: ["does by itself", "waits for your team", "emails", "autopilot", "pull requests", "github", "commits", "automation"],
   },
   screenshots: { words: ["your app", "app address", "residential proxy", "browser", "capture", "images", "login"] },
   integrations: { settings: ["GitHub", "Slack"], words: ["connect", "apps", "repositories"] },
   "mcp-api": { settings: ["API keys", "Webhooks"], words: ["keys", "webhooks", "token", "developers", "rest", "agents"] },
-  "import-export": { settings: ["From", "Files"], words: ["import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
+  "import-export": { settings: ["From"], words: ["files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
 };
 
 /**

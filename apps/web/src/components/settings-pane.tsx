@@ -48,8 +48,9 @@ export function SettingsSearchField() {
   const found = searchSettings(groups, query).reduce((count, group) => count + group.pages.length, 0);
   return (
     <div role="search" className="relative">
-      {/* Always on the page, so a screen reader hears each change to what's found. */}
-      <p role="status" className="sr-only">
+      {/* Always on the page, so a screen reader hears each change to what's found. A live region, not a status: the
+          page's own status (a save's, a test's) stays the one there. */}
+      <p aria-live="polite" aria-atomic className="sr-only">
         {query.trim() && (found ? `${found} ${found === 1 ? "page" : "pages"}` : "No settings match")}
       </p>
       <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-2.75 size-3.75 -translate-y-1/2 text-muted-foreground" />
@@ -61,7 +62,7 @@ export function SettingsSearchField() {
           if (event.key === "Escape" && query) {
             event.stopPropagation();
             setQuery("");
-          } else if (event.key === "Enter" && query.trim()) {
+          } else if (event.key === "Enter" && !event.nativeEvent.isComposing && query.trim()) {
             event.currentTarget.closest("[data-slot=section-pane], [data-slot=sheet-content]")?.querySelector<HTMLAnchorElement>("nav a")?.click();
           }
         }}
