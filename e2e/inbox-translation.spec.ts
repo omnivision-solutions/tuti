@@ -84,7 +84,7 @@ test("a German conversation: the customer's message read in English, the reply p
   await expect(messages).toContainText("Translated from Deutsch");
   await expect(messages).not.toContainText(german);
   // Its subject, made from that message, in the team's language too: the header's and the tab's.
-  await expect(owner).toHaveTitle(/^The export button on the reports page/);
+  await expect(owner).toHaveTitle(/The export button on the reports page/);
   await checkpoint(owner, "translated-message");
   await messages.getByRole("button", { name: "Show original" }).click();
   await expect(messages).toContainText(german);

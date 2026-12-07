@@ -231,6 +231,8 @@ test("the team reads a translated message's line, and a subject made from one, i
   for (const q of ["evening", "buenas"]) {
     expect((await call(searchApp, team, { q })).results.map((r) => [r.kind, r.title])).toEqual([["conversation", "good evening"]]);
   }
+  // Not by a later message's: ⌘K searches subjects.
+  expect((await call(searchApp, team, { q: "possible" })).results).toEqual([]);
   expect((await homeOverview(project.id, project.slug, "replies")).attention.map((a) => a.title)).toEqual(["good evening", "Factura"]);
   // Beside another of Sam's conversations, the panel lists this one so too.
   await call(createConversation, context, { user: sam, body: "otra pregunta" });

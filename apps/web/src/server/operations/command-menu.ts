@@ -56,7 +56,7 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
   // Not those past the plan's history.
   const shown = visibleConversations(await historySince(projectId));
   // The post and conversation with the number typed come first, then those with it in their title.
-  const [numberedPost, numberedConversation, titled, subjects, articles, collections, { users }] = await Promise.all([
+  const [numberedPost, numberedConversation, titled, subjects, translated, articles, collections, { users }] = await Promise.all([
     number === null || !feedback ? null : prisma.post.findFirst({ where: { projectId, number, duplicateOfId: null }, select: postSelect }),
     number === null || !inbox ? null : prisma.conversation.findFirst({ where: { projectId, number, spam: false, AND: [shown] }, select: conversationSelect }),
     !feedback ? [] : prisma.post.findMany({
@@ -65,21 +65,25 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
       take: EACH,
       select: postSelect,
     }),
-    // By its subject, or the one the team reads where Tuti translated it (teamSubjects): those with a translated message
-    // that has `q`, kept below where either subject has it. A few times EACH of them, so ones whose later message alone
-    // has it rarely leave fewer than EACH.
     !inbox ? [] : prisma.conversation.findMany({
-      where: {
-        projectId,
-        spam: false,
-        OR: [{ subject: has }, { messages: { some: { projectId, teamText: has } } }],
-        AND: [shown],
-        ...(number !== null && { NOT: { number } }),
-      },
+      where: { projectId, spam: false, subject: has, AND: [shown], ...(number !== null && { NOT: { number } }) },
       orderBy: { lastMessageAt: "desc" },
-      take: EACH * 4,
+      take: EACH,
       select: conversationSelect,
     }),
+    // And by the subject the team reads where Tuti translated the first message it was made from (teamSubjects): those
+    // whose first message's translation has it, kept below where that subject does.
+    !inbox ? [] : prisma.$queryRaw<{ id: string }[]>`
+      SELECT c.id FROM conversation_message m JOIN conversation c ON c.id = m."conversationId"
+      WHERE m."projectId" = ${projectId} AND m."teamText" ILIKE ${`%${has.contains}%`} AND NOT m.note
+        AND m.id = (SELECT f.id FROM conversation_message f WHERE f."conversationId" = c.id AND NOT f.note ORDER BY f."createdAt", f.id LIMIT 1)
+      ORDER BY c."lastMessageAt" DESC LIMIT ${EACH}`.then((rows) =>
+      prisma.conversation.findMany({
+        where: { id: { in: rows.map((r) => r.id) }, spam: false, AND: [shown], ...(number !== null && { NOT: { number } }) },
+        orderBy: { lastMessageAt: "desc" },
+        select: conversationSelect,
+      }),
+    ),
     !helpCenter ? [] : prisma.article.findMany({
       where: { projectId, deletedAt: null, title: has },
       orderBy: { updatedAt: "desc" },
@@ -95,12 +99,14 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
     runOperation(listUsers, context, { q: query, limit: EACH }),
   ]);
   const posts = [numberedPost, ...titled].filter((post) => post !== null).slice(0, EACH);
-  const teamSubject = await teamSubjects([numberedConversation, ...subjects].filter((c) => c !== null));
+  const others = translated.filter((c) => !subjects.some((s) => s.id === c.id));
+  const teamSubject = await teamSubjects([numberedConversation, ...subjects, ...others].filter((c) => c !== null));
   const withTitle = (c: (typeof subjects)[number]) => ({ ...c, title: teamSubject.get(c.id) ?? c.subject });
-  const lower = query.toLowerCase();
   const conversations = [
     ...(numberedConversation ? [withTitle(numberedConversation)] : []),
-    ...subjects.map(withTitle).filter((c) => [c.subject, c.title].some((s) => s.toLowerCase().includes(lower))),
+    ...subjects.map(withTitle),
+    // Its translation had it, but the subject made from it may have cut it off.
+    ...others.map(withTitle).filter((c) => c.title.toLowerCase().includes(query.toLowerCase())),
   ].slice(0, EACH);
   return {
     results: [
