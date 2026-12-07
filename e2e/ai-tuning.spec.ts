@@ -155,7 +155,8 @@ test("an owner finds Advanced tuning on Settings → Code changes, where it open
   // The header keeps the way back whole there: "Reset to defaults" shows as "Reset".
   await expect(resetAll.getByText("Reset to defaults")).toBeHidden();
   await expect(resetAll.getByText("Reset", { exact: true })).toBeVisible();
-  expect(await owner.getByRole("region", { name: "Advanced tuning" }).getByRole("link", { name: /Code changes/ }).locator("span").evaluate((label) => label.scrollWidth - label.clientWidth)).toBeLessThanOrEqual(0);
+  // Polled: Reset's narrower phone padding eases in (the button's transition), squeezing the label until it has.
+  await expect.poll(() => owner.getByRole("region", { name: "Advanced tuning" }).getByRole("link", { name: /Code changes/ }).locator("span").evaluate((label) => label.scrollWidth - label.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await checkpoint(owner, "team-settings-ai-tuning-phone");
