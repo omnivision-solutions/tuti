@@ -33,8 +33,11 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await owner.goto(`/app/${slug}/team`);
   await owner.getByRole("button", { name: "Invite people" }).click();
   const inviting = owner.getByRole("dialog", { name: "Invite people" });
-  // What the picked role may do, under its picker.
+  // What the picked role may do, under its picker, and read with it.
   await expect(inviting.getByText("Day-to-day work, without changing settings or setting up boards")).toBeVisible();
+  await expect(inviting.getByRole("combobox", { name: "Role for the new team member" })).toHaveAccessibleDescription(
+    "Day-to-day work, without changing settings or setting up boards",
+  );
   await owner.getByRole("textbox", { name: "Email of the person to invite" }).fill(inviteeEmail);
   // Through tRPC (invitations.create), not a server action.
   const created = trpcRequest(owner, "invitations.create");
