@@ -264,6 +264,10 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await darkMode.getByRole("link", { name: "Read more about Dark mode is here" }).click();
   await expect(widget.getByRole("heading", { level: 1, name: "Dark mode is here" })).toBeVisible();
   await expect.poll(panelWidth).toBe(560);
+  // Without the tab bar while reading (Back is the way out), the cover short enough to show the title and text under it.
+  await expect(tabs).toHaveCount(0);
+  const entryCover = widget.getByRole("img", { name: "Dark mode is here" });
+  await expect.poll(() => entryCover.evaluate((img) => img.getBoundingClientRect().height)).toBeLessThanOrEqual(192);
   // At its top, though the list was scrolled down to it.
   await expect(widget.getByRole("link", { name: "What's new", exact: true })).toBeInViewport();
   await expect(widget.getByText("Every screen follows your system's setting until you pick one.").first()).toBeVisible();
@@ -278,6 +282,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await widget.getByRole("link", { name: "What's new", exact: true }).click();
   await expect(darkMode).toBeVisible();
   await expect.poll(panelWidth).toBe(400);
+  await expect(tabs).toBeVisible();
   await expect.poll(answers).toBeGreaterThan(0);
   await expect(darkMode.getByText("Unread")).toHaveCount(0);
   // Home and the list, dark and on a phone.
@@ -2061,6 +2066,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect.poll(panelWidth).toBe(560);
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByText("Owners and admins send invites from the Team page.")).toBeVisible();
+  await expect(tabs).toHaveCount(0);
   await expect(article.getByText("Getting started")).toBeVisible();
   const newTab = article.getByRole("link", { name: "Open in new tab" });
   await expect(newTab).toHaveAttribute("target", "_blank");
@@ -2070,6 +2076,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(results.getByRole("link", { name: "Inviting your team" })).toBeVisible();
   await expect(search).toHaveValue("invite");
   await expect.poll(panelWidth).toBe(400);
+  await expect(tabs).toBeVisible();
   // Reporting counts what they searched for: "export" (from Home), "refunds" and "billing" (Enter),
   // "invite" (typed, then a result opened) and its results again (going back); not what they typed on the way.
   await owner.goto(`/app/${slug}/reporting/searches`);

@@ -143,6 +143,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   const aiFirst = tab === "messages" && frame.aiFirst;
   // Home's own (widget.home): the latest update, suggested articles, what's new to them, the portal's reader's news.
   const home = tab === "home" && !whatsNew ? await caller.widget.home({ project: slug, docs: hasDocs }) : null;
+  // One item open (an article or API operation, a changelog entry): the panel widens for it and drops the tab bar (its
+  // Back link is the way out).
+  const reading = (tab === "docs" && typeof article === "string" && article !== "") || (whatsNew && typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry));
 
   return (
     <PortalBaseProvider base={base} slug={slug} prefix={prefix}>
@@ -176,7 +179,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       </header>
       {/* One item (an article or API operation, a changelog entry): the floating panel widens for it. Outside the keyed
           view below, so going from one item to another keeps it wide rather than narrowing it in between. */}
-      {((tab === "docs" && typeof article === "string" && article !== "") || (whatsNew && typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry))) && <WidgetWide />}
+      {reading && <WidgetWide />}
       {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, What's new, an
           update opened from it, an article, from another's link too) starts at its top: the same element would keep the
           scroll from the one before. */}
@@ -216,8 +219,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           />
         )}
       </div>
-      <footer className="flex flex-col gap-1 border-t pb-2">
-        <nav aria-label={t("nav")} className="flex">
+      <footer className={cn("flex flex-col gap-1 border-t pb-2", reading && (brand.poweredBy ? "pt-2" : "hidden"))}>
+        {!reading && <nav aria-label={t("nav")} className="flex">
           {tabs.map(({ tab: key, href, name, Icon }) => {
             const active = key === tab;
             const link = (
@@ -245,7 +248,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
               </WidgetPart>
             );
           })}
-        </nav>
+        </nav>}
         {brand.poweredBy && <PoweredByTuti source="widget" className="self-center" />}
       </footer>
     </main>
