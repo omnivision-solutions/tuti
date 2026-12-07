@@ -18,18 +18,7 @@ type ExportView = NonNullable<inferRouterOutputs<AppRouter>["exports"]["get"]["e
  * Settings → Import & export's Export (exports.start, exports.get): a zip of the project, and the last export's state,
  * read again every few seconds while it builds. Its Download is the emailed link (app/[project]/exports/[id]).
  */
-export function ExportSettings({
-  projectSlug,
-  latest,
-  mediaStorage,
-  email,
-}: {
-  projectSlug: string;
-  latest: ExportView | null;
-  mediaStorage: boolean;
-  /** Whether the server sends email (its link is emailed only then). */
-  email: boolean;
-}) {
+export function ExportSettings({ projectSlug, latest, mediaStorage }: { projectSlug: string; latest: ExportView | null; mediaStorage: boolean }) {
   const router = useRouter();
   const trpc = useTRPCClient();
   const [pending, startTransition] = useTransition();
@@ -37,7 +26,8 @@ export function ExportSettings({
   const running = latest?.state === "running";
   const status =
     latest?.state === "running" ? (
-      email ? "Building… we'll email you a link." : "Building…"
+      // No email promised: it goes only to whoever asked, and only from a server that sends email.
+      "Building…"
     ) : latest?.state === "ready" ? (
       <>Ready until <ViewerDate at={latest.expiresAt!} /></>
     ) : latest?.state === "expired" ? (

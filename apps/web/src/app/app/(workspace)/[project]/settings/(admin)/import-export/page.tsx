@@ -1,4 +1,3 @@
-import { emailConfigured } from "@tuti/email";
 import type { Metadata } from "next";
 
 import { ExportSettings } from "@/components/export-settings";
@@ -24,7 +23,7 @@ export default async function ImportSettingsPage(props: PageProps<"/app/[project
   return (
     <SettingsPane title="Import & export" description="Bring your data from another tool, or take a copy of all of it.">
       <SetupImport projectSlug={slug} latest={latest} mediaStorage={mediaStorage} />
-      <ExportSettings projectSlug={slug} latest={latestExport} mediaStorage={mediaStorage} email={emailConfigured()} />
+      <ExportSettings projectSlug={slug} latest={latestExport} mediaStorage={mediaStorage} />
     </SettingsPane>
   );
 }

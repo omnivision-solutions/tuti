@@ -21,8 +21,8 @@ test("Settings → Import & export's Export: a build's state updates without a r
   const card = owner.locator("#export");
   // Each state is heard as it changes (the page's status) and shown in the card's last row.
   const status = owner.getByRole("status").filter({ hasText: /Building|Ready|Expired|Try again/ });
-  await expect(card.getByText("Building… we'll email you a link.")).toBeVisible();
-  await expect(status).toHaveText("Building… we'll email you a link.");
+  await expect(card.getByText("Building…")).toBeVisible();
+  await expect(status).toHaveText("Building…");
   await expect(card.getByRole("button", { name: "Export" })).toBeDisabled();
   await checkpoint(owner, "building");
 
