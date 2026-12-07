@@ -5,6 +5,7 @@ import { LoaderCircleIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
+import { ViewerDate } from "@/components/inbox/viewer-date";
 import { SettingRow, SettingsCard } from "@/components/settings-card";
 import { RefreshWhile } from "@/components/setup-import";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
@@ -12,9 +13,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import type { AppRouter } from "@/server/trpc/router";
 
 type ExportView = NonNullable<inferRouterOutputs<AppRouter>["exports"]["get"]["export"]>;
-
-// UTC, so the server's render and the browser's agree.
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /**
  * Settings → Import & export's Export (exports.start, exports.get): a zip of the project, and the last export's state,
@@ -26,6 +24,16 @@ export function ExportSettings({ projectSlug, latest, mediaStorage }: { projectS
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const running = latest?.state === "running";
+  const status =
+    latest?.state === "running" ? (
+      "Building… we'll email you a link."
+    ) : latest?.state === "ready" ? (
+      <>Ready until <ViewerDate at={latest.expiresAt!} /></>
+    ) : latest?.state === "expired" ? (
+      <>Expired on <ViewerDate at={latest.expiresAt!} /></>
+    ) : (
+      latest?.error
+    );
   const start = () =>
     startTransition(async () => {
       try {
@@ -37,55 +45,53 @@ export function ExportSettings({ projectSlug, latest, mediaStorage }: { projectS
       }
     });
   return (
-    <SettingsCard title="Export">
-      <RefreshWhile on={running} />
-      <SettingRow
-        label="Export the project"
-        description={
-          error ? (
-            <span className="text-destructive">{error}</span>
-          ) : mediaStorage ? (
-            "Posts, articles, changelog, people and conversations, as a zip."
-          ) : (
-            "Needs file storage, which isn't set up on this server."
-          )
-        }
-        inline
-      >
-        <Button variant="outline" disabled={!mediaStorage || running || pending} focusableWhenDisabled onClick={start}>
-          {latest?.state === "failed" ? "Try again" : "Export"}
-        </Button>
-      </SettingRow>
-      {latest && (
+    <>
+      <SettingsCard id="export" title="Export">
+        <RefreshWhile on={running} />
         <SettingRow
-          label="Last export"
+          label="Export the project"
           description={
-            // Heard as it changes: the build ends while the page is open.
-            <span role="status" className={latest.state === "failed" ? "text-destructive" : undefined}>
-              {latest.state === "running" ? (
-                <>
-                  <LoaderCircleIcon aria-hidden className="mr-1 inline size-3 animate-spin" />
-                  Building… we&apos;ll email you a link.
-                </>
-              ) : latest.state === "ready" ? (
-                `Ready until ${day(latest.expiresAt!)}`
-              ) : latest.state === "expired" ? (
-                `Expired on ${day(latest.expiresAt!)}`
-              ) : (
-                latest.error
-              )}
-            </span>
+            error ? (
+              <span role="alert" className="text-destructive">
+                {error}
+              </span>
+            ) : mediaStorage ? (
+              "Posts, articles, changelog, people and conversations, as a zip."
+            ) : (
+              "Needs file storage, which isn't set up on this server."
+            )
           }
           inline
         >
-          {latest.state === "ready" && (
-            // A plain link: the route redirects to the file.
-            <a href={`/app/${projectSlug}/exports/${latest.id}`} className={buttonVariants({ variant: "outline" })}>
-              Download
-            </a>
-          )}
+          <Button variant="outline" disabled={!mediaStorage || running || pending} focusableWhenDisabled onClick={start}>
+            {latest?.state === "failed" ? "Try again" : "Export"}
+          </Button>
         </SettingRow>
-      )}
-    </SettingsCard>
+        {latest && (
+          <SettingRow
+            label="Last export"
+            description={
+              <span className={latest.state === "failed" ? "text-destructive" : undefined}>
+                {running && <LoaderCircleIcon aria-hidden className="mr-1 inline size-3 animate-spin" />}
+                {status}
+              </span>
+            }
+            inline
+          >
+            {latest.state === "ready" && (
+              // A plain link: the route redirects to the file.
+              <a href={`/app/${projectSlug}/exports/${latest.id}`} className={buttonVariants({ variant: "outline" })}>
+                Download
+              </a>
+            )}
+          </SettingRow>
+        )}
+      </SettingsCard>
+      {/* Outside the card, so its lines and corners stay; on the page before there's an export, so screen readers hear
+          the first one start, and each change after. */}
+      <p role="status" className="sr-only">
+        {status}
+      </p>
+    </>
   );
 }

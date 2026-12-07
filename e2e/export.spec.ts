@@ -18,20 +18,23 @@ test("Settings → Import & export's Export: a build's state updates without a r
   const exportId = randomUUID();
   await query(`INSERT INTO project_export (id, "projectId", state) VALUES ($1, $2, 'RUNNING')`, [exportId, projectId]);
   await owner.goto(`/app/${slug}/settings/import-export`);
-  const card = owner.locator("section").filter({ has: owner.getByRole("heading", { name: "Export", exact: true }) });
-  await expect(card.getByRole("status")).toHaveText("Building… we'll email you a link.");
+  const card = owner.locator("#export");
+  // Each state is heard as it changes (the page's status) and shown in the card's last row.
+  const status = owner.getByRole("status").filter({ hasText: /Building|Ready|Expired|Try again/ });
+  await expect(card.getByText("Building… we'll email you a link.")).toBeVisible();
+  await expect(status).toHaveText("Building… we'll email you a link.");
   await expect(card.getByRole("button", { name: "Export" })).toBeDisabled();
   await checkpoint(owner, "building");
 
-  // It fails while the page is open: the page reads it again on its own, and says why.
+  // It fails while the page is open: the page reads it again on its own (every 3 seconds while it builds), and says why.
   await query(`UPDATE project_export SET state = 'FAILED', error = 'Storage refused the file. Try again.' WHERE id = $1`, [exportId]);
-  // Read again every 3 seconds while it builds.
-  await expect(card.getByRole("status")).toHaveText("Storage refused the file. Try again.", { timeout: 10_000 });
+  await expect(card.getByText("Storage refused the file. Try again.")).toBeVisible({ timeout: 10_000 });
+  await expect(status).toHaveText("Storage refused the file. Try again.");
   await checkpoint(owner, "failed");
 
-  // Trying again builds a new one, which ends ready to download for 7 days.
+  // Trying again builds a new one, which ends ready to download for 7 days (a date in the viewer's time zone).
   await card.getByRole("button", { name: "Try again" }).click();
-  await expect(card.getByRole("status")).toHaveText(/^Ready until \d{1,2} [A-Z][a-z]{2}$/, { timeout: 10_000 });
+  await expect(card.getByText(/^Ready until \d{1,2} [A-Z][a-z]+$/)).toBeVisible({ timeout: 10_000 });
   await checkpoint(owner, "ready");
   const download = owner.waitForEvent("download");
   await card.getByRole("link", { name: "Download" }).click();
@@ -39,4 +42,11 @@ test("Settings → Import & export's Export: a build's state updates without a r
 
   await owner.setViewportSize({ width: 390, height: 844 });
   await checkpoint(owner, "ready on a phone");
+
+  // Past its 7 days it says so, with nothing to download.
+  await query(`UPDATE project_export SET "expiresAt" = now() - interval '1 day' WHERE "projectId" = $1 AND state = 'READY'`, [projectId]);
+  await owner.reload();
+  await expect(card.getByText(/^Expired on \d{1,2} [A-Z][a-z]+$/)).toBeVisible();
+  await expect(card.getByRole("link", { name: "Download" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Export" })).toBeEnabled();
 });
