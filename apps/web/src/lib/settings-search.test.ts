@@ -18,7 +18,10 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(search("spa")).toEqual([["Inbox", ["Spam"]]]);
   // Its settings, named under it; a setting with a card to go to goes there.
   expect(search("LOGO")).toEqual([["Portal & widget", ["Branding", "Logo", "Dark mode logo"]]]);
-  expect(searchSettings(settingsGroups("acme", true), "redirects")[0]!.pages[0]!.settings).toEqual([{ name: "Redirects", id: "redirects" }]);
+  expect(search("redirects")).toEqual([["Help center", ["Help center", "Redirects"]]]);
+  // The help center's home, article page and old addresses are cards of one page.
+  expect(searchSettings(settingsGroups("acme", true), "old addresses")[0]!.pages[0]!.settings).toEqual([{ name: "Old addresses", id: "redirects" }]);
+  expect(searchSettings(settingsGroups("acme", true), "copy as markdown")[0]!.pages[0]!.settings).toEqual([{ name: "Copy as Markdown", id: "article-page" }]);
   // Billing's usage, whatever its cards are called (a month's each once there's usage): the section they're in; and Tuti AI's this month.
   expect(searchSettings(settingsGroups("acme", true), "usage").flatMap((group) => group.pages.map((page) => [page.href, page.settings]))).toEqual([
     ["/app/acme/settings/billing", [{ name: "Usage", id: "usage" }]],
@@ -51,7 +54,7 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   // A setting some projects don't show is a word: its full name finds its page, with nothing under it.
   expect(search("Waits for your team when")).toEqual([[expect.any(String), ["Code changes"]]]);
   // A group's name finds its pages.
-  expect(search("help center")).toEqual([["Help center", ["Docs home"], ["Article page"]]]);
+  expect(search("help center")).toEqual([["Help center", ["Help center"]]]);
   // Not inside a word: "ai" isn't "email".
   expect(search("ai").flat(2)).not.toContain("Inbox and email");
   expect(search("zzqx")).toEqual([]);

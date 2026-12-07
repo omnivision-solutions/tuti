@@ -661,7 +661,7 @@ test("a help center in another language asks first: the new portal takes its lan
   await expect(owner.getByRole("region", { name: "Languages" }).getByRole("combobox", { name: "Default language" })).toContainText("Deutsch");
 });
 
-test("an import's old addresses go to their pages, and Settings → Address → Redirects counts them and removes them", async ({ browser }, testInfo) => {
+test("an import's old addresses go to their pages, and Settings → Help center → Old addresses counts them and removes them", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -680,11 +680,11 @@ test("an import's old addresses go to their pages, and Settings → Address → 
 
   await owner.goto(`${portalUrl(slug)}/de/articles/0200002-paying-by-card`);
   await expect(owner).toHaveURL(`${portalUrl(slug)}/help/paying-by-card`);
-  await owner.goto(`/app/${slug}/settings/address`);
+  await owner.goto(`/app/${slug}/settings/help-center`);
   const imported = owner.getByText(/^\d+ imported redirects/);
   await expect(imported).toBeVisible();
   await expect(owner.getByText("Your old help center's addresses, in each language.")).toBeVisible();
-  await expect(owner.getByRole("heading", { level: 2, name: /^Redirects 0 of/ })).toBeVisible();
+  await expect(owner.getByRole("heading", { level: 2, name: /^Old addresses 0 of/ })).toBeVisible();
   await expect(owner.getByText("None of your own yet.")).toBeVisible();
   await checkpoint(owner, "settings-imported-redirects");
   // Removing them asks first; then the old address is the portal's again.
