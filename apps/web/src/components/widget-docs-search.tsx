@@ -181,12 +181,12 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
           />
           {/* Without the page's script, the only way to search. */}
           {!enhanced && (
-            <Button type="submit" size="xs">
+            <Button type="submit" size="sm">
               {w("search")}
             </Button>
           )}
         </form>
-        <AskAIButton className="h-7 gap-1 rounded-md px-2 text-xs" />
+        <AskAIButton className="h-8 gap-1 rounded-md px-2 text-xs" />
       </div>
       {!live ? (
         <>
