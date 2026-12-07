@@ -1,11 +1,13 @@
-import { isValidElement, type ReactNode } from "react";
+import { prisma } from "@tuti/db";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { AssistantSettings, ChatVotesSettings } from "@/components/assistant-settings";
 import { actAs, createProject, signUp } from "@/test/helpers";
 
 import AnswersSettingsPage from "./page";
 
-/** Settings → Tuti AI → Answers' Knowledge on a server without AI answers (journeys run with them: answers-settings.spec.ts). */
+/** Settings → Tuti AI → Answers: what journeys can't reach (they run with AI answers: answers-settings.spec.ts). */
 
 let slug: string;
 afterEach(() => {
@@ -31,4 +33,23 @@ test("without AI on the server, Knowledge says it isn't set up rather than count
   expect(page).not.toContain("None published");
   // How it writes can still be set.
   expect(page).toContain("How it writes");
+});
+
+/** The page's element of `type`, wherever it is. */
+function find(node: ReactNode, type: unknown): ReactElement | undefined {
+  if (Array.isArray(node)) return node.map((child) => find(child, type)).find(Boolean);
+  if (!isValidElement<Record<string, unknown>>(node)) return undefined;
+  return node.type === type ? node : Object.values(node.props).map((prop) => find(prop as ReactNode, type)).find(Boolean);
+}
+
+test("votes from chat saved, its card is new with the value and How it writes isn't, so its unsaved edits stay", async () => {
+  const keys = async () => {
+    const page = await AnswersSettingsPage({ params: Promise.resolve({ project: slug }) } as never);
+    return { writing: find(page, AssistantSettings)!.key, votes: find(page, ChatVotesSettings)!.key };
+  };
+  const before = await keys();
+  await prisma.project.update({ where: { slug }, data: { chatVotes: false } });
+  const after = await keys();
+  expect(after.writing).toBe(before.writing);
+  expect(after.votes).not.toBe(before.votes);
 });

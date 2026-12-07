@@ -104,7 +104,8 @@ export default async function AnswersSettingsPage(props: PageProps<"/app/[projec
         )}
       </SettingsCard>
       <SettingsCard id="votes" title="Votes from chat">
-        <ChatVotesSettings projectSlug={slug} on={assistant.chatVotes} decisions={decisionsAvailable()} />
+        {/* A new form once saved (here or elsewhere), as How it writes'; each on its own fields, so saving one keeps the other's edits. */}
+        <ChatVotesSettings key={String(assistant.chatVotes)} projectSlug={slug} on={assistant.chatVotes} decisions={decisionsAvailable()} />
       </SettingsCard>
     </SettingsPane>
   );
