@@ -2236,7 +2236,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await source.first().click();
   await expect(widget.getByRole("heading", { name: "Inviting your team", level: 1 })).toBeVisible();
   await expect(assistant).toBeHidden();
-  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+  await widget.getByRole("link", { name: "All articles" }).click();
   await widget.getByRole("button", { name: "Ask AI", exact: true }).click();
   await expect(ai.getByText("Only owners and admins can send invites.")).toBeVisible();
 
@@ -3640,6 +3640,9 @@ test("the widget's Home: help first with suggested articles, a message to the te
   // A suggested article opens in the Help center; Home's search shows its results there.
   await suggested.getByRole("link", { name: "Billing" }).click();
   await expect(widget.getByRole("article", { name: "Billing" }).getByText("All about billing.")).toBeVisible();
+  // Reading it, no tab bar: its way back is to the Help center's articles.
+  await expect(tabs).toHaveCount(0);
+  await widget.getByRole("link", { name: "All articles" }).click();
   await expect(tabs.getByRole("link", { name: "Help center" })).toHaveAttribute("aria-current", "page");
   await tabs.getByRole("link", { name: "Home" }).click();
   await search.fill("webhooks");
