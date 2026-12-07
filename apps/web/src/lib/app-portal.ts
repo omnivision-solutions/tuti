@@ -1,6 +1,7 @@
 import { config } from "@tuti/shared";
 
 import { appUrl } from "./hosts";
+import { TUTI_HELP } from "./tuti-help";
 import { appPortalSlug } from "./project-slugs";
 
 /**
@@ -27,6 +28,15 @@ export function appPortalMount(): { slug: string; origin: string; path: string }
 /** The project whose widget the team app shows (ownPortal.widgetProject in the config file; components/app-widget.tsx), or null. */
 export function appWidgetProject(): string | null {
   return config().ownPortal.widgetProject.trim().toLowerCase() || null;
+}
+
+/**
+ * Whether links to Tuti's help center (TUTI_HELP) open in the team app's widget: only where that widget is the help
+ * center they go to (Tuti's cloud). A self-hosted server's widget is its own project, without Tuti's articles.
+ */
+export function helpInWidget(): boolean {
+  const mount = appPortalMount();
+  return !!mount && appWidgetProject() === mount.slug && `${mount.origin}${mount.path}/help` === TUTI_HELP;
 }
 
 /** Whether `user` may create Tuti's own portal's project: ownPortal.owner is their verified address. */

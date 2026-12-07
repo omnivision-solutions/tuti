@@ -18,6 +18,7 @@ import { UserColumnsMenu } from "@/components/user-columns-menu";
 import { initial, timeAgo } from "@/lib/format";
 import { formatProperty, propertyHeadings, storedPropertyFormats } from "@/lib/property-formats";
 import { USERS_SYNC_DOCS } from "@/lib/tuti-help";
+import { HelpLink } from "@/components/help-link";
 import { USER_SORTS } from "@/server/operations/users";
 import { serverCaller } from "@/server/trpc/server";
 import { cn } from "@/lib/utils";
@@ -68,10 +69,10 @@ export default async function UsersPage(props: PageProps<"/app/[project]/users">
             />
           }
           actions={
-            <a href={USERS_SYNC_DOCS} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <HelpLink page={USERS_SYNC_DOCS} className={buttonVariants({ variant: "outline", size: "sm" })}>
               Sync from your app
               <ArrowUpRightIcon />
-            </a>
+            </HelpLink>
           }
         />
         {/* Each view, page, sort, search and group opens at the list's top (Back returns to where it was). */}
@@ -170,9 +171,9 @@ export default async function UsersPage(props: PageProps<"/app/[project]/users">
             title="No users yet"
             description="Your app adds them when it signs people in with single sign-on, or sends them with the API (users.sync), with properties such as their plan."
             action={
-              <a href={USERS_SYNC_DOCS} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <HelpLink page={USERS_SYNC_DOCS} className={buttonVariants({ variant: "outline", size: "sm" })}>
                 Syncing users
-              </a>
+              </HelpLink>
             }
           />
         )
