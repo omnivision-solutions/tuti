@@ -18,8 +18,13 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   team: { words: ["members", "invites", "roles", "admins", "owners", "people", "leave"] },
   billing: { settings: [{ name: "Usage", id: "usage" }], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
   languages: { settings: ["Default language", "Other languages"], words: ["translating", "translations", "translate", "locale", "glossary", "terms"] },
-  properties: { words: ["attributes", "custom fields", "user data", "traits", "formats"] },
-  groups: { words: ["segments", "audiences", "user data", "readers"] },
+  "user-data": {
+    settings: [
+      { name: "Properties", id: "properties" },
+      { name: "Groups", id: "groups" },
+    ],
+    words: ["user properties", "attributes", "custom fields", "traits", "formats", "segments", "audiences", "readers"],
+  },
   branding: {
     settings: ["Theme", "Default theme", "Accent colour", "Logo", "Dark mode logo", "Favicon", "Fonts", "Header", { name: "Powered by tuti", id: "powered-by" }],
     words: ["logo", "colours", "colors", "favicon", "dark mode", "brand", "look", "style"],
@@ -103,8 +108,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
         page("Team", "team"),
         page("Billing", "billing"),
         page("Languages", "languages"),
-        page("User properties", "properties"),
-        page("Groups", "groups"),
+        page("User data", "user-data"),
       ],
     },
     {

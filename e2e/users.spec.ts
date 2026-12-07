@@ -344,9 +344,9 @@ test("who's asking: Feedback totals the property the team picks over each post's
   await api("/posts/1/vote", { voted: true, author: { id: "user-2" } });
   await api("/posts/2/vote", { voted: true, author: { id: "user-2" } });
 
-  // Settings → Project → User properties: the synced keys in words, mrr a number as its values are (an id isn't), and nothing the team set yet.
-  await owner.goto(`/app/${slug}/settings/properties`);
-  const properties = owner.getByRole("region", { name: "User properties" });
+  // Settings → Project → User data's properties: the synced keys in words, mrr a number as its values are (an id isn't), and nothing the team set yet.
+  await owner.goto(`/app/${slug}/settings/user-data`);
+  const properties = owner.locator("#properties");
   await expect(properties.getByRole("listitem")).toHaveText([/^Account IDaccount_idText/, /^CompanycompanyText/, /^MRRmrrNumber/, /^PlanplanText/]);
   // No Edit buttons, and no Save: a format saves as it's picked.
   await expect(properties.getByRole("button", { name: /^(Edit|Save)/ })).toHaveCount(0);
@@ -391,8 +391,8 @@ test("who's asking: Feedback totals the property the team picks over each post's
   await checkpoint(owner, "settings-feedback-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
 
-  // Under User properties, the team shows mrr as money (in dollars, as it's first offered); its name stays MRR.
-  await menu.getByRole("link", { name: "User properties" }).click();
+  // Under User data's properties, the team shows mrr as money (in dollars, as it's first offered); its name stays MRR.
+  await menu.getByRole("link", { name: "User data" }).click();
   const mrr = properties.getByRole("listitem").filter({ hasText: "MRR" });
   await expect(mrr.getByRole("combobox", { name: "Format of mrr" })).toContainText("Number");
   await expect(mrr.getByRole("combobox", { name: "Currency of mrr" })).toHaveCount(0);
@@ -499,11 +499,11 @@ test("who's asking: Feedback totals the property the team picks over each post's
   expect((await box(format)).y).toBeLessThan((await box(label)).y + (await box(label)).height);
   await owner.setViewportSize({ width: 390, height: 844 });
   await expect.poll(async () => (await box(format)).y - ((await box(label)).y + (await box(label)).height)).toBeGreaterThanOrEqual(0);
-  expect(await properties.locator('[data-slot="pane-body"]').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await owner.getByRole("region", { name: "User data" }).locator('[data-slot="pane-body"]').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await checkpoint(owner, "settings-user-properties-phone");
+  await checkpoint(owner, "settings-user-data-phone", { toasts: false });
   await owner.setViewportSize({ width: 1440, height: 900 });
-  await checkpoint(owner, "settings-user-properties");
+  await checkpoint(owner, "settings-user-data", { toasts: false });
   await owner.setViewportSize({ width: 1280, height: 720 });
 
   // Each post's voters' total, on the list and the post.

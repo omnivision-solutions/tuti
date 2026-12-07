@@ -181,7 +181,7 @@ test("a rule on a reader group files a proven user in it now: not one outside it
   const { projectId, admin, update, rules, mail, filed } = await setup();
   await prisma.readerGroup.create({ data: { projectId, key: "abusers", name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] } });
   const refused = (input: Parameters<typeof update>[0], message: string) => expect(update(input), message).rejects.toMatchObject({ status: 400, code: "invalid_input", message });
-  await refused({ addRules: [rule("in_group", "is", "nobody")] }, "There's no group “nobody”: add it in Settings → Groups first");
+  await refused({ addRules: [rule("in_group", "is", "nobody")] }, "There's no group “nobody”: add it in Settings → User data first");
   await refused({ addRules: [rule("in_group", "contains", "abusers")] }, "Pick “is” for a group");
   await refused({ addRules: [rule("in_group", "is", "abusers", "strangers")] }, "A group's users aren't strangers: pick Everyone");
   await update({ addRules: [rule("in_group", "is", "abusers")] });
@@ -393,7 +393,7 @@ test("adding a group rule while the group is being deleted waits for the delete 
   );
   await locked.promise;
   const adding = update({ addRules: [rule("in_group", "is", "abusers")] });
-  const refused = expect(adding).rejects.toMatchObject({ status: 400, message: "There's no group “abusers”: add it in Settings → Groups first" });
+  const refused = expect(adding).rejects.toMatchObject({ status: 400, message: "There's no group “abusers”: add it in Settings → User data first" });
   await vi.waitFor(
     async () => {
       const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`

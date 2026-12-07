@@ -6,7 +6,7 @@ import { allows, type Level, type Reader } from "./read-access";
 
 /**
  * Reader groups (Phase 10): the project's app says in the SSO token which groups someone is in
- * (`groups`, e.g. ["enterprise"]), the team names those groups in Settings → Groups (each matched
+ * (`groups`, e.g. ["enterprise"]), the team names those groups in Settings → User data (each matched
  * by its `claim`), and a docs tab, collection or article can be for signed-in readers or some groups
  * only (lib/read-access.ts). The team reads everything. Groups are named by their `key` (from the
  * name when made, never changed) in the API, on tabs, collections and articles, and in a reader's groups.

@@ -130,7 +130,7 @@ async function check(tx: Prisma.TransactionClient, projectId: string, workflow: 
   const groups = await tx.readerGroup.findMany({ where: { projectId, key: { in: keys } }, select: { key: true } });
   const missing = keys.find((key) => !groups.some((group) => group.key === key));
   if (missing !== undefined) {
-    throw new OperationError(400, "invalid_input", `There's no group “${missing}”: add it in Settings → Groups first`);
+    throw new OperationError(400, "invalid_input", `There's no group “${missing}”: add it in Settings → User data first`);
   }
   // Patterns cost the most to match, on every message: the project's workflows hold as many as its spam filter does.
   const patterns = (conditions: WorkflowCondition[]) => conditions.filter((condition) => condition.kind === "match" && condition.matcher === "pattern").length;

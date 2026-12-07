@@ -36,7 +36,7 @@ import type { GroupView } from "@/server/operations/groups";
 const usersCount = (n: number) => `${count(n)} ${n === 1 ? "user" : "users"}`;
 
 /**
- * Settings → Groups: the project's reader groups, each with how many users are in it now and its rule (who they are is
+ * Settings → User data: the project's reader groups, each with how many users are in it now and its rule (who they are is
  * in Edit); Edit and Delete under the row's ⋯. `properties`: the names its users have, suggested in the dialog.
  */
 export function ReaderGroups({ projectSlug, groups, properties }: { projectSlug: string; groups: GroupView[]; properties: string[] }) {

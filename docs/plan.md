@@ -1578,7 +1578,7 @@ Pages, each on the redesign with its line and its rows' words:
 - [ ] ST43. Delete project on Project › General, after ST9 and ST30: the typed name, the export offered first, Delete waiting until the owner has downloaded that export, from the dialog, or skips it
 - [ ] ST10. Team: what each role can do, beside the roles
 - [ ] ST11. Languages: the inbox's translation and team language, and every label translation (Navigation's, Widget's, Help center home's) in one list per language
-- [ ] ST12. User data: properties and groups on one page
+- [x] ST12. User data: properties and groups on one page. Done (2026-12-07): one page, `/settings/user-data`, its Properties and Groups cards (`#properties`, `#groups`); `/settings/properties` and `/settings/groups` redirect there for good, at their card
 - [ ] ST13. Branding: Search & sharing (was SEO) and Custom code join it; "Powered by tuti" switched here only, Billing listing its charge
 - [ ] ST14. Widget: one switch per tab, Messages the only switch for chat ("Messages in the widget" goes from the Inbox). It reads on only where both are on today (the inbox's switch and the tab), so no project's chat opens by itself. The announcement popup leaves for Changelog
 - [ ] ST15. Access & sign-in: who can see the portal, readers, and single sign-on as a way to sign in
