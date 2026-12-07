@@ -16,7 +16,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-test("websites the AI answers from are read again weekly with jobs inline: the hourly job runs on the server's timer", async () => {
+test("websites the AI answers from are read again weekly, and exports' files expire, with jobs inline: the hourly jobs run on the server's timer", async () => {
   vi.useFakeTimers();
   vi.stubEnv("NEXT_RUNTIME", "nodejs");
   vi.stubEnv("JOBS_DRIVER", "inline");
@@ -24,6 +24,8 @@ test("websites the AI answers from are read again weekly with jobs inline: the h
   await register();
 
   expect(handlers.knowledgeReadsDue).not.toHaveBeenCalled();
+  expect(handlers.expireExports).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(60 * 60_000);
   expect(handlers.knowledgeReadsDue).toHaveBeenCalledTimes(1);
+  expect(handlers.expireExports).toHaveBeenCalledTimes(1);
 });

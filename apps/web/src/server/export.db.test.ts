@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { exportKey, handlers } from "@tuti/jobs";
+import { handlers } from "@tuti/jobs";
 import { billingFile, type S3Fake, startS3Fake } from "@tuti/testkit";
 import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
@@ -10,7 +10,7 @@ import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 import { deleteProject } from "./operations/more";
-import { downloadExport, getExport, startExport } from "./operations/exports";
+import { downloadExport, exportsSettled, getExport, startExport } from "./operations/exports";
 
 // The real queue, but one that can refuse the next job (as Hatchet unreachable would).
 const queue = vi.hoisted(() => ({ refuseNext: false }));
@@ -50,6 +50,19 @@ async function teamProject() {
   return { owner, admin, project };
 }
 
+/** Starts an export and waits for its build (inline here, not waited for by the request). */
+async function exported(user: TestUser, projectId: string) {
+  const started = await call(startExport, as(user, projectId), {});
+  await exportsSettled();
+  return started;
+}
+
+/** The export's stored file's key. */
+const keyOf = async (id: string) => (await prisma.projectExport.findUniqueOrThrow({ where: { id }, select: { key: true } })).key!;
+
+/** This export's files in storage. */
+const filesOf = (projectId: string, id: string) => [...s3.objects.keys()].filter((key) => key.startsWith(`attachments/${projectId}/exports/${id}`));
+
 /** The stored zip's files, by name. */
 function unzipped(key: string): Record<string, string> {
   const files = unzipSync(new Uint8Array(s3.objects.get(key)!.body));
@@ -75,9 +88,16 @@ test("an export is built in the background, emailed to who asked as a link to th
   const conversation = await prisma.conversation.create({ data: { projectId, number: 1, subject: "Billing question", origin: "EMAIL", email: "e2e-asker@example.com", userId: reader.id } });
   await prisma.conversationMessage.create({ data: { projectId, conversationId: conversation.id, author: "USER", channel: "EMAIL", body: "How do I pay yearly?" } });
 
-  const started = await call(startExport, as(admin, projectId), {});
-  // Inline here (JOBS_DRIVER=inline): built before it answers.
-  expect(started).toMatchObject({ state: "ready", requestedBy: "Ada Admin", downloadedAt: null });
+  // Built after it answers, inline (JOBS_DRIVER=inline) too: it answers while the upload is held.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  s3.beforePut = () => held;
+  const started = await call(startExport, as(admin, projectId), {}).finally(() => {
+    release();
+    s3.beforePut = undefined;
+  });
+  expect(started).toMatchObject({ state: "running", requestedBy: "Ada Admin", downloadedAt: null });
+  await exportsSettled();
   expect((await call(getExport, as(owner, projectId), {})).export).toMatchObject({ id: started.id, state: "ready" });
 
   const email = await mailbox.latestTo(admin.email);
@@ -90,7 +110,7 @@ test("an export is built in the background, emailed to who asked as a link to th
   expect(mailbox.emails.length).toBe(sent);
   await prisma.teamMember.update({ where: { projectId_userId: { projectId, userId: admin.id } }, data: { role: "ADMIN" } });
 
-  const files = unzipped(exportKey(projectId, started.id));
+  const files = unzipped(await keyOf(started.id));
   expect(Object.keys(files).sort()).toEqual([
     "README.md",
     "changelog/1-dark-mode.md",
@@ -133,8 +153,8 @@ test("every vote is in the zip, however many one person cast (past a batch of ro
   await prisma.post.createMany({ data: numbers.map((number) => ({ projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number, title: `Post ${number}`, body: "" })) });
   const posts = await prisma.post.findMany({ where: { projectId: project.id }, select: { id: true } });
   await prisma.vote.createMany({ data: posts.map((post) => ({ projectId: project.id, postId: post.id, userId: voter.id })) });
-  const { id } = await call(startExport, as(owner, project.id), {});
-  const rows = unzipped(exportKey(project.id, id))["feedback/votes.csv"]!.trim().split("\r\n").slice(1);
+  const { id } = await exported(owner, project.id);
+  const rows = unzipped(await keyOf(id))["feedback/votes.csv"]!.trim().split("\r\n").slice(1);
   expect(rows.map((row) => Number(row.split(",")[0])).sort((a, b) => a - b)).toEqual(numbers);
 });
 
@@ -148,8 +168,8 @@ test("asking again while an export runs gives that export; one stuck past its ho
   // Storage refusing the upload (a bucket that isn't there): the new export fails, saying so, with nothing stored.
   vi.stubEnv("MEDIA_S3_BUCKET", "no-such-bucket");
   try {
-    const failed = await call(startExport, as(owner, project.id), {});
-    expect(failed).toMatchObject({ state: "failed", error: "The export couldn't be built. Try again." });
+    const failed = await exported(owner, project.id);
+    expect((await call(getExport, as(owner, project.id), {})).export).toMatchObject({ id: failed.id, state: "failed", error: "The export couldn't be built. Try again." });
     expect(failed.id).not.toBe(running.id);
     expect([...s3.objects.keys()].filter((key) => key.includes(project.id))).toEqual([]);
   } finally {
@@ -178,12 +198,12 @@ test("the emailed link downloads for an owner or admin while its 7 days last, re
   const { owner, admin, project } = await teamProject();
   const member = await signUp("Mo Member");
   await prisma.teamMember.create({ data: { projectId: project.id, userId: member.id, role: "MEMBER" } });
-  const { id } = await call(startExport, as(owner, project.id), {});
-  const key = exportKey(project.id, id);
+  const { id } = await exported(owner, project.id);
+  const key = await keyOf(id);
 
   for (const who of [owner, admin]) {
     const url = new URL(await open(who, project.slug, id));
-    expect(url.pathname).toContain(`/exports/${id}.zip`);
+    expect(url.pathname).toContain(`/exports/${id}-`);
     expect(url.searchParams.get("response-content-disposition")).toContain(`${project.slug}-export-`);
   }
   expect((await call(getExport, as(owner, project.id), {})).export?.downloadedAt).not.toBeNull();
@@ -200,14 +220,14 @@ test("the emailed link downloads for an owner or admin while its 7 days last, re
   expect(s3.objects.has(key)).toBe(false);
 });
 
-test("a try of the build overlapping one that finished first leaves that one's zip", async () => {
+test("a try of the build overlapping one that finished first leaves that one's zip and deletes its own", async () => {
   const { owner, project } = await teamProject();
   const running = await prisma.projectExport.create({ data: { projectId: project.id, requestedById: owner.id } });
-  const key = exportKey(project.id, running.id);
-  // The other try marks it ready while this one uploads (the same key).
+  // The other try marks it ready, with its own file, while this one uploads.
+  const theirs = `attachments/${project.id}/exports/${running.id}-other.zip`;
   s3.beforePut = async (put) => {
-    if (put === key) {
-      await prisma.projectExport.update({ where: { id: running.id }, data: { state: "READY", key, readyAt: new Date(), expiresAt: new Date(Date.now() + 86_400_000) } });
+    if (put.includes(`/exports/${running.id}-`)) {
+      await prisma.projectExport.update({ where: { id: running.id }, data: { state: "READY", key: theirs, readyAt: new Date(), expiresAt: new Date(Date.now() + 86_400_000) } });
     }
   };
   try {
@@ -215,14 +235,34 @@ test("a try of the build overlapping one that finished first leaves that one's z
   } finally {
     s3.beforePut = undefined;
   }
-  expect(s3.objects.has(key)).toBe(true);
+  expect(await keyOf(running.id)).toBe(theirs);
+  // Theirs was never written here (the fake holds only this try's): none left.
+  expect(filesOf(project.id, running.id)).toEqual([]);
+});
+
+test("a build whose export stops running while it uploads (failed as stuck) deletes its zip and emails no one", async () => {
+  const { owner, project } = await teamProject();
+  const running = await prisma.projectExport.create({ data: { projectId: project.id, requestedById: owner.id } });
+  const sent = mailbox.emails.length;
+  s3.beforePut = async (put) => {
+    if (put.includes(`/exports/${running.id}-`)) {
+      await prisma.projectExport.update({ where: { id: running.id }, data: { state: "FAILED", error: "The export stopped. Try again." } });
+    }
+  };
+  try {
+    expect(await handlers.buildExport({ exportId: running.id }, quiet)).toEqual({ cancelled: true });
+  } finally {
+    s3.beforePut = undefined;
+  }
+  expect(filesOf(project.id, running.id)).toEqual([]);
+  expect(mailbox.emails.length).toBe(sent);
 });
 
 test("deleting a project cancels its export still running, and the sweep leaves no export file", async () => {
   const { owner, project } = await teamProject();
-  const ready = await call(startExport, as(owner, project.id), {});
+  const ready = await exported(owner, project.id);
   const running = await prisma.projectExport.create({ data: { projectId: project.id, requestedById: owner.id } });
-  expect(s3.objects.has(exportKey(project.id, ready.id))).toBe(true);
+  expect(s3.objects.has(await keyOf(ready.id))).toBe(true);
 
   await call(deleteProject, as(owner, project.id), { name: project.name });
   // The running export's job, reaching the worker after the delete: nothing built or stored.
@@ -242,18 +282,35 @@ test("with plans, the export holds the conversations the inbox shows on the plan
   await conversation(2, "CLOSED", 40);
   await conversation(3, "OPEN", 100);
 
-  const started = await call(startExport, as(owner, project.id), {});
-  const conversations: { number: number }[] = JSON.parse(unzipped(exportKey(project.id, started.id))["conversations.json"]!);
+  const started = await exported(owner, project.id);
+  const conversations: { number: number }[] = JSON.parse(unzipped(await keyOf(started.id))["conversations.json"]!);
   expect(conversations.map((c) => c.number)).toEqual([1, 3]);
 });
 
 test("an export whose job the queue refuses reads as failed, and asking again starts a new one", async () => {
   const { owner, project } = await teamProject();
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
   queue.refuseNext = true;
-  await expect(call(startExport, as(owner, project.id), {})).rejects.toThrow("Hatchet is unreachable");
+  try {
+    await expect(call(startExport, as(owner, project.id), {})).rejects.toThrow("Hatchet is unreachable");
+  } finally {
+    vi.stubEnv("JOBS_DRIVER", "inline");
+  }
   const failed = (await call(getExport, as(owner, project.id), {})).export!;
   expect(failed).toMatchObject({ state: "failed", error: "The export couldn't start. Try again." });
-  const again = await call(startExport, as(owner, project.id), {});
-  expect(again).toMatchObject({ state: "ready" });
+  const again = await exported(owner, project.id);
   expect(again.id).not.toBe(failed.id);
+});
+
+test("a build that can't make its working folder ends failed, not running", async () => {
+  const { owner, project } = await teamProject();
+  const running = await prisma.projectExport.create({ data: { projectId: project.id, requestedById: owner.id } });
+  const tmp = process.env.TMPDIR ?? "";
+  vi.stubEnv("TMPDIR", "/no-such-folder");
+  try {
+    expect(await handlers.buildExport({ exportId: running.id }, quiet)).toEqual({ failed: true });
+  } finally {
+    vi.stubEnv("TMPDIR", tmp);
+  }
+  expect(await prisma.projectExport.findUniqueOrThrow({ where: { id: running.id }, select: { state: true } })).toEqual({ state: "FAILED" });
 });

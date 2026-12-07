@@ -1,5 +1,6 @@
 import { prisma, type Prisma } from "@tuti/db";
 import { enqueue, lockProject } from "@tuti/jobs";
+import { log } from "@tuti/shared";
 import { titleSlug } from "@tuti/shared/post-urls";
 import { mediaStorage } from "@tuti/shared/storage";
 import { z } from "zod";
@@ -74,6 +75,16 @@ const exportOutput = z
   })
   .meta({ id: "Export", description: "An export of the project" });
 
+/** Exports being built inline (JOBS_DRIVER=inline), not waited for by the request that started them. */
+const building = new Set<Promise<void>>();
+
+/** Resolves once every export building inline here has ended: for tests. */
+export async function exportsSettled(): Promise<void> {
+  while (building.size > 0) {
+    await Promise.all(building);
+  }
+}
+
 export const startExport = defineOperation({
   name: "exports.start",
   title: "Export the project",
@@ -105,15 +116,23 @@ export const startExport = defineOperation({
       return { row: await tx.projectExport.create({ data: { projectId, requestedById: userId }, select: exportSelect }), started: true };
     });
     if (started) {
-      try {
-        await enqueue("buildExport", { exportId: row.id });
-      } catch (error) {
-        await prisma.projectExport.update({ where: { id: row.id }, data: { state: "FAILED", error: "The export couldn't start. Try again." } });
+      const build = enqueue("buildExport", { exportId: row.id }).catch(async (error: unknown) => {
+        await prisma.projectExport.updateMany({ where: { id: row.id, state: "RUNNING" }, data: { state: "FAILED", error: "The export couldn't start. Try again." } });
         throw error;
+      });
+      if (process.env.JOBS_DRIVER === "inline") {
+        // Inline the job is the build itself: not waited for, or the request would last as long as the build.
+        const going = build.then(
+          () => undefined,
+          (error: unknown) => log.error("An export failed", { error, projectId }),
+        );
+        building.add(going);
+        void going.finally(() => building.delete(going));
+      } else {
+        await build;
       }
     }
-    // Inline (JOBS_DRIVER=inline) it's built already.
-    return exportView(await prisma.projectExport.findUniqueOrThrow({ where: { id: row.id }, select: exportSelect }));
+    return exportView(row);
   },
 });
 

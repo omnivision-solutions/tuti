@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,7 +22,8 @@ import { lastingMediaUrls } from "./lasting-media";
 export const EXPORT_DAYS = 7;
 
 /** Where an export's zip is stored: under the project's `attachments/<id>/`, which deleting the project sweeps (sweepDeletedProjects). */
-export const exportKey = (projectId: string, exportId: string) => `attachments/${projectId}/exports/${exportId}.zip`;
+/** A try's file (`name`: the export's id and the try's). */
+export const exportKey = (projectId: string, name: string) => `attachments/${projectId}/exports/${name}.zip`;
 
 /** The export's page in the app: opened signed in as an owner or admin, it downloads (apps/web, app/[project]/exports/[id]). */
 export const exportPath = (slug: string, exportId: string) => `/app/${slug}/exports/${exportId}`;
@@ -31,8 +33,8 @@ export const exportPath = (slug: string, exportId: string) => `/app/${slug}/expo
  * and JSON, never a secret, token, password hash, session or sealed credential (each file picks its columns). Stored,
  * then emailed to who asked as a link to the app that works for EXPORT_DAYS. The project deleted meanwhile cancels it
  * (its export's row goes with it): nothing is stored, or what was is deleted. A failure is kept on the export.
- * ponytail: a try Hatchet timed out isn't told (no ctx.cancelled), so it may finish beside its retry (the first to finish
- * wins, the other leaves its file); pass the cancellation in if exports often outlast an hour.
+ * A try Hatchet timed out isn't told (no ctx.cancelled), so it may finish beside its retry: each try stores its own file,
+ * the first marked ready wins, and the other deletes its own.
  */
 export async function buildExport({ exportId }: JobInput<"buildExport">, log: JobLogger): Promise<JobResult> {
   const running = () => prisma.projectExport.findFirst({ where: { id: exportId, state: "RUNNING" }, select: { projectId: true } });
@@ -42,10 +44,11 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
     return { skipped: "not running" };
   }
   const { projectId } = found;
-  const key = exportKey(projectId, exportId);
-  const dir = await mkdtemp(join(tmpdir(), "tuti-export-"));
+  const key = exportKey(projectId, `${exportId}-${randomUUID()}`);
+  let dir: string | undefined;
   let stored = false;
   try {
+    dir = await mkdtemp(join(tmpdir(), "tuti-export-"));
     if (!storage) {
       throw new Error("Exports need file storage (MEDIA_S3_*)");
     }
@@ -63,11 +66,8 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
       data: { state: "READY", key, size, readyAt: now, expiresAt: new Date(now.getTime() + EXPORT_DAYS * 24 * 60 * 60 * 1000) },
     });
     if (count === 0) {
-      // Deleted, or failed as stuck, while it was stored: its file goes now. Ready already, by another try of this job (a
-      // retry overlapping a run Hatchet timed out): that try's file, the same key, stays.
-      if ((await prisma.projectExport.findUnique({ where: { id: exportId }, select: { state: true } }))?.state !== "READY") {
-        await storage.delete(key);
-      }
+      // Deleted, failed as stuck, or ready by another try while it was stored: this try's file goes.
+      await storage.delete(key);
       return { cancelled: true };
     }
     // Its own job, so a mail server failing for now is tried again (the export is ready either way).
@@ -76,14 +76,16 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
     return { size };
   } catch (error) {
     log.warn(`export ${exportId} failed: ${(error as Error).message}`);
-    // Stored but never marked ready (by this try or another): no expiry would find it, so it goes now.
-    if (stored && (await prisma.projectExport.findUnique({ where: { id: exportId }, select: { state: true } }).catch(() => null))?.state !== "READY") {
+    // Stored but not the export's file: no expiry would find it, so it goes now.
+    if (stored && (await prisma.projectExport.findUnique({ where: { id: exportId }, select: { key: true } }).catch(() => null))?.key !== key) {
       await storage!.delete(key).catch((cause: unknown) => log.warn(`export ${exportId}'s file wasn't deleted: ${(cause as Error).message}`));
     }
     await prisma.projectExport.updateMany({ where: { id: exportId, state: "RUNNING" }, data: { state: "FAILED", error: "The export couldn't be built. Try again." } });
     return { failed: true };
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    if (dir) {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 }
 

@@ -46,6 +46,8 @@ export async function register() {
     setInterval(() => void handlers.linkChecksDue({}, log).catch((error) => log.error("Starting link checks failed", { error })), 60 * 60_000).unref();
     // Websites the AI answers from read again weekly, and reads a restart cut short failed (knowledge-reads-due): hourly.
     setInterval(() => void handlers.knowledgeReadsDue({}, log).catch((error) => log.error("Starting knowledge sources' reads failed", { error })), 60 * 60_000).unref();
+    // Exports' files deleted once their days are over (expire-exports): hourly.
+    setInterval(() => void handlers.expireExports({}, log).catch((error) => log.error("Expiring exports failed", { error })), 60 * 60_000).unref();
     const { fillSourceHashes } = await import("@tuti/jobs");
     setInterval(() => void fillSourceHashes(log).catch((error) => log.error("Storing articles' hashes failed", { error })), 60 * 60_000).unref();
   }
