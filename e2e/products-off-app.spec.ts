@@ -50,6 +50,21 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
     await expect(team.getByRole("heading", { name: "This page could not be found." }), path).toBeVisible();
   }
 
+  // Feedback and Changelog off instead: Inbox and Docs are back, and theirs go (Roadmap and Boards with Feedback).
+  await switchOff(["FEEDBACK", "CHANGELOG"]);
+  await team.goto(`/app/${slug}/settings/general`);
+  await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Docs", exact: true })).toBeVisible();
+  for (const name of ["Feedback", "Roadmap", "Changelog"]) {
+    await expect(sidebar.getByRole("link", { name, exact: true }), name).toHaveCount(0);
+  }
+  await sidebar.getByRole("button", { name: /^Search/ }).click();
+  await expect(menu.getByRole("option", { name: "New article" })).toBeVisible();
+  for (const name of [/^New post/, /^New changelog entry/, /^Feedback$/, /^Roadmap$/, /^Boards$/, /^Changelog$/, /^Tags$/]) {
+    await expect(menu.getByRole("option", { name }), String(name)).toHaveCount(0);
+  }
+  await team.keyboard.press("Escape");
+
   // Switched back on, it's back.
   await switchOff([]);
   await team.goto(`/app/${slug}/settings/support`);
