@@ -9,7 +9,7 @@ import { APP_URL, portalUrl } from "./env";
 import { setAnalysis } from "./autopilot";
 import { query } from "./db";
 import { connectGithub, mergedOnGithub, mergePullRequest, publishRelease } from "./github";
-import { afterIntersections, apiFor, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, trpcRequest } from "./helpers";
+import { afterIntersections, apiFor, callsTrpc, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { linkPullRequest, publishedOn } from "./changelog-dates";
 import { modelRequests, nextModelReply } from "./model";
@@ -513,8 +513,11 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   await version.getByRole("button", { name: "Accept" }).click();
   await expect(text).toContainText("Results in half the time.");
   await expect(text).not.toContainText("even on big boards");
+  // Saved before the reload: its answer, since Save draft's "Saved" toast can still be up beside this one's.
+  const saved = team.waitForResponse((response) => callsTrpc(response.request(), "changelog.update"));
   await team.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(team.getByText("Saved", { exact: true })).toBeVisible();
+  await saved;
+  await expect(team.getByText("Saved", { exact: true }).last()).toBeVisible();
   await team.reload();
   await expect(text).toContainText("Results in half the time.");
   await expect(text).toContainText("Search looks at post titles and comments.");
