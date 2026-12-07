@@ -111,7 +111,7 @@ export async function articlesViews(articleIds: string[]): Promise<Map<string, n
 }
 
 /**
- * Where an update is reviewed, under `/app/<project>/autopilot/`: its post's page, or its article's (a new article's by
+ * Where an update is reviewed, under `/app/<project>/code-changes/`: its post's page, or its article's (a new article's by
  * the update itself until its draft exists). Null for the changelog line, which isn't reviewed in Autopilot.
  */
 export const reviewPath = (action: { id: string; kind: CodeChangeActionKind; postId: string | null; articleId: string | null }): string | null =>

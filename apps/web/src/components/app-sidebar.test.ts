@@ -9,11 +9,11 @@ const open = (pathname: string, params: Record<string, string> = {}) => {
   return bar && (bar.open?.title ?? "More");
 };
 
-test("the phone tab bar has Home, Inbox, Feedback and Autopilot, with their counts", () => {
-  expect(phoneTabs(acme, "/app/acme", { project: "acme" })?.tabs.map((tab) => tab.title)).toEqual(["Home", "Inbox", "Feedback", "Autopilot"]);
+test("the phone tab bar has Home, Inbox, Feedback and Code changes, with their counts", () => {
+  expect(phoneTabs(acme, "/app/acme", { project: "acme" })?.tabs.map((tab) => tab.title)).toEqual(["Home", "Inbox", "Feedback", "Code changes"]);
   expect(phoneTabs(acme, "/app/acme", { project: "acme" })?.tabs[1]?.badge).toEqual({ count: 4, label: "open", urgent: true });
   // An off product's part goes, from the bar as from the sidebar (the same items).
-  expect(phoneTabs({ ...acme, productsOff: ["INBOX", "FEEDBACK"] }, "/app/acme", { project: "acme" })?.tabs.map((tab) => tab.title)).toEqual(["Home", "Autopilot"]);
+  expect(phoneTabs({ ...acme, productsOff: ["INBOX", "FEEDBACK"] }, "/app/acme", { project: "acme" })?.tabs.map((tab) => tab.title)).toEqual(["Home", "Code changes"]);
 });
 
 // The same items make the rail and the menu: the Inbox's tray, Feedback's lightbulb (as the widget's Feedback tab).
@@ -29,8 +29,8 @@ test("the phone tab bar is on a part's own page, its tab open; More's parts open
   expect(open("/app/acme/feedback")).toBe("Feedback");
   expect(open("/app/acme/feedback/roadmap")).toBe("Feedback");
   expect(open("/app/acme/feedback/boards")).toBe("Feedback");
-  expect(open("/app/acme/autopilot/activity")).toBe("Autopilot");
-  expect(open("/app/acme/autopilot")).toBe("Autopilot");
+  expect(open("/app/acme/code-changes/activity")).toBe("Code changes");
+  expect(open("/app/acme/code-changes")).toBe("Code changes");
   expect(open("/app/acme/changelog")).toBe("More");
   expect(open("/app/acme/settings")).toBe("More");
 });
@@ -38,7 +38,7 @@ test("the phone tab bar is on a part's own page, its tab open; More's parts open
 test("a page of one thing, a new one and a setting have the screen to themselves: no phone tab bar", () => {
   expect(open("/app/acme/p/12", { number: "12" })).toBeNull();
   expect(open("/app/acme/inbox/4", { number: "4" })).toBeNull();
-  expect(open("/app/acme/autopilot/c1", { id: "c1" })).toBeNull();
+  expect(open("/app/acme/code-changes/c1", { id: "c1" })).toBeNull();
   expect(open("/app/acme/docs/getting-started", { slug: "getting-started" })).toBeNull();
   expect(open("/app/acme/changelog/new")).toBeNull();
   expect(open("/app/acme/docs/new")).toBeNull();

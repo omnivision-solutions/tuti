@@ -1202,7 +1202,7 @@ test("without the repository, the agent works from the diff and the help center,
   const [agent] = agentRequests(36);
   expect(toolNames(agent!)).toEqual(["read_article", "search_articles"]);
   expect(agent!.user).toContain('"repository": "Not available (The repository couldn\'t be downloaded');
-  expect((await change(36)).why).toMatch(/^It adds a dark theme\. Autopilot couldn't read the repository \(The repository couldn't be downloaded: .*\), so it worked from the diff\.$/);
+  expect((await change(36)).why).toMatch(/^It adds a dark theme\. Tuti AI couldn't read the repository \(The repository couldn't be downloaded: .*\), so it worked from the diff\.$/);
   expect(closed.calls).toBe(1);
 });
 

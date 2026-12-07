@@ -14,7 +14,7 @@ const SECTIONS: [RegExp, string][] = [
   [/^(feedback|p\/)/, "Feedback"],
   [/^changelog/, "Changelog"],
   [/^docs/, "Docs"],
-  [/^autopilot/, "Autopilot"],
+  [/^code-changes/, "Code changes"],
   [/^users/, "Users"],
   [/^reporting/, "Reporting"],
   [/^settings/, "Settings"],
