@@ -62,8 +62,7 @@ export default async function GithubIntegrationPage(props: PageProps<"/app/[proj
       {!github && (
         <Alert variant="destructive">
           <AlertDescription>
-            GitHub isn&apos;t set up on this server any more (GITHUB_APP_* in .env.example), so nothing reaches this project from it. Set it up
-            again, or disconnect.
+            GitHub isn&apos;t set up on this server any more, so nothing reaches this project from it. Set it up again, or disconnect.
           </AlertDescription>
         </Alert>
       )}
