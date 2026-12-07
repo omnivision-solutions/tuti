@@ -7,7 +7,7 @@ three of your team's faces (whoever answered most in the last 30 days, then thos
 reply over the last 30 days' conversations, once at least five were answered) and a message box: what the visitor writes there
 opens Messages with it in a new message; then a search of your docs, with the three articles read most across your docs in the last 30 days that
 the visitor may read; then "Share feedback", which opens Feedback; then the latest update, its cover and title ("See all" opens
-What's new). Under them, for people your page signs in ([Tuti.identify](sso.md#in-the-widget)), "Hi <first name>" and the news of ideas
+What's new). For people your page signs in ([Tuti.identify](sso.md#in-the-widget)), the header says "Hi <first name>", and under the cards come the news of ideas
 they posted or voted on ("Dark mode is now Planned": moves to Planned, In progress or Completed
 in the last 30 days, three at most), then your quick links. The tabs, Home,
 Feedback, Help center (your docs) and Messages, are at the bottom of the panel, with

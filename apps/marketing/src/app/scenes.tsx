@@ -313,7 +313,7 @@ export function HeroFeedback() {
       <Portal page="Feedback" side={[["All posts", 34], ["In progress", 1], ["Planned", 4], ["Open", 29]]}>
         <div className="sc-boardhead">
           <b>Feature requests</b>
-          <span className="sc-btn">Share feedback</span>
+          <span className="sc-btn">Share an idea</span>
         </div>
         <Votes rows={6} />
       </Portal>
@@ -485,7 +485,7 @@ export function HeroRoadmap() {
     <Pic className="hero-sc sc-rmh" label="A roadmap: five requests planned, three in progress with Google Calendar sync on top, four completed, each with its votes">
       <div className="sc-boardhead">
         <b>Roadmap</b>
-        <span className="sc-btn">Share feedback</span>
+        <span className="sc-btn">Share an idea</span>
       </div>
       <div className="cols">
         {columns.map(([name, tone, cards]) => (
