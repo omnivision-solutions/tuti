@@ -22,6 +22,8 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   // Words a team might use: the page alone.
   expect(search("smtp")).toEqual([["Inbox", ["Inbox and email"]]]);
   expect(search("Webhöoks")).toEqual([["Connections", ["MCP & API", "Webhooks"]]]);
+  // A setting some projects don't show is a word: its full name finds its page, with nothing under it.
+  expect(search("Waits for your team when")).toEqual([[expect.any(String), ["Code changes"]]]);
   // A group's name finds its pages.
   expect(search("help center")).toEqual([["Help center", ["Docs home"], ["Article page"]]]);
   // Not inside a word: "ai" isn't "email".

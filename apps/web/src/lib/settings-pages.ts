@@ -57,7 +57,7 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   "ai-answers": { settings: ["Answer length", "Add votes from chat"], words: ["sources", "ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
   "code-changes": {
     settings: ["Advanced tuning"],
-    words: ["does by itself", "waits for your team", "emails", "autopilot", "pull requests", "github", "commits", "automation"],
+    words: ["does by itself", "waits for your team when", "emails", "autopilot", "pull requests", "github", "commits", "automation"],
   },
   screenshots: { words: ["your app", "app address", "residential proxy", "browser", "capture", "images", "login"] },
   integrations: { settings: ["GitHub", "Slack"], words: ["connect", "apps", "repositories"] },
