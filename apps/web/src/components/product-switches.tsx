@@ -10,7 +10,7 @@ import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { Switch } from "@/components/ui/switch";
 
 /** The products in the sidebar's order, by the names the team reads. */
-const PRODUCTS: [Product, string][] = [
+export const PRODUCTS: [Product, string][] = [
   ["INBOX", "Inbox"],
   ["FEEDBACK", "Feedback"],
   ["CHANGELOG", "Changelog"],
