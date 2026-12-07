@@ -53,27 +53,46 @@ test("Settings → General's Delete project: owners only, the name typed out, De
   await trigger.click();
   await expect(name).toHaveValue("Acme");
 
-  // Export: one already building (a teammate's, set up through the database) is the one it shows.
+  // Export: one already building (a teammate's, set up through the database) is the one it shows. The dialog's reads are
+  // held from the start (Export itself is a mutation, not held), and let through only when the step says, so none in
+  // flight sees a state the step isn't about.
+  const exports = async () =>
+    query(`SELECT id, state FROM project_export WHERE "projectId" = (SELECT id FROM project WHERE slug = $1) ORDER BY "createdAt" DESC`, [slug]);
+  let holding = true;
+  const held: Route[] = [];
+  await owner.route("**/api/trpc/exports.get**", (route) => void (holding ? held.push(route) : route.continue()));
+  const letReadsThrough = async () => {
+    holding = false;
+    await Promise.all(held.splice(0).map((route) => route.continue()));
+  };
   const older = randomUUID();
   await query(`INSERT INTO project_export (id, "projectId", state) SELECT $1, id, 'RUNNING' FROM project WHERE slug = $2`, [older, slug]);
-  // The dialog's reads of it are held from the start (Export itself is a mutation, not held), so none in flight sees the
-  // stop below: it sees only the end.
-  const held: Route[] = [];
-  await owner.route("**/api/trpc/exports.get**", (route) => void held.push(route));
   await dialog.getByRole("button", { name: "Export" }).click();
   await expect(dialog.getByRole("status")).toHaveText("Building…");
-  // It stops and the teammate starts another on Import & export: the dialog follows the newer one to Ready, and its
-  // download lets Delete through.
+
+  // It stops: the dialog says so, as an error, and offers to try again, which starts a new export.
   await query(`UPDATE project_export SET state = 'FAILED' WHERE id = $1`, [older]);
+  await letReadsThrough();
+  await expect(dialog.getByRole("status")).toHaveText("The export stopped. Try again.", { timeout: 10_000 });
+  await expect(dialog.getByRole("status")).toHaveClass(/text-destructive/);
+  holding = true;
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Building…");
+  await expect.poll(async () => (await exports()).length).toBe(2);
+  const [{ id: retried }] = await exports();
+  await expect.poll(async () => (await exports()).find((row) => row.id === retried)?.state, { timeout: 10_000 }).toBe("READY");
+
+  // Meanwhile the teammate exports again on Import & export: the dialog follows that newer one to Ready, and its download
+  // lets Delete through.
   const teammate = await owner.context().newPage();
   await teammate.goto(`/app/${slug}/settings/import-export`);
-  await teammate.locator("#export").getByRole("button", { name: "Try again" }).click();
-  await expect(teammate.locator("#export").getByText(/^Ready until/)).toBeVisible({ timeout: 10_000 });
+  await teammate.locator("#export").getByRole("button", { name: "Export" }).click();
+  await expect.poll(async () => (await exports()).filter((row) => row.state === "READY").length, { timeout: 10_000 }).toBe(2);
   await teammate.close();
-  await Promise.all(held.map((route) => route.continue()));
+  const [{ id: newer }] = await exports();
+  await letReadsThrough();
   await owner.unroute("**/api/trpc/exports.get**");
   await expect(dialog.getByRole("status")).toHaveText("Ready", { timeout: 10_000 });
-  const [{ id: newer }] = await query(`SELECT id FROM project_export WHERE state = 'READY' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
   await expect(dialog.getByRole("link", { name: "Download" })).toHaveAttribute("href", `/app/${slug}/exports/${newer}`);
   // Focus moves from Export to the Download in its place.
   await expect(dialog.getByRole("link", { name: "Download" })).toBeFocused();

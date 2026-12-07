@@ -61,21 +61,32 @@ function DeleteProjectDialog({ projectSlug, name }: { projectSlug: string; name:
   const downloadLink = useRef<HTMLAnchorElement>(null);
   const refocus = useRef(false);
 
-  // While it builds, read it again.
+  // While it builds, read it again 3 seconds after the last read answered: one read at a time, so an older answer never
+  // lands after a newer one, and none once it's stopped building (or the dialog's gone).
   useEffect(() => {
     if (!running) {
       return;
     }
-    const timer = setInterval(async () => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const read = async () => {
       const { export: latest } = await trpc.exports.get.query({ project: projectSlug }).catch(() => ({ export: null }));
+      if (stopped) {
+        return;
+      }
       // Set only by the read that brings it ready while Export has focus; cleared once Download has it.
       if (latest?.state === "ready" && exportButton.current && document.activeElement === exportButton.current) {
         refocus.current = true;
       }
       // The latest: this one, or a newer one a teammate started meanwhile, as good to download.
       setExported((current) => latest ?? current);
-    }, 3_000);
-    return () => clearInterval(timer);
+      timer = setTimeout(read, 3_000);
+    };
+    timer = setTimeout(read, 3_000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [running, trpc, projectSlug]);
   useEffect(() => {
     if (exported?.state === "ready" && refocus.current) {
@@ -121,7 +132,7 @@ function DeleteProjectDialog({ projectSlug, name }: { projectSlug: string; name:
       <AlertDialogContent closeDisabled={deleting} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">Delete {name}?</AlertDialogTitle>
-          <AlertDialogDescription>Its posts, articles, changelog, people and conversations go for good, and its plan ends.</AlertDialogDescription>
+          <AlertDialogDescription>Its posts, articles, changelog, people and conversations go for good.</AlertDialogDescription>
         </AlertDialogHeader>
         <div className="flex items-center gap-3 rounded-lg p-3 ring-1 ring-border">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
