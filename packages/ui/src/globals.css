@@ -376,6 +376,15 @@
   @apply font-sans text-[0.6875rem] leading-4 font-bold tracking-[0.1em] text-primary uppercase;
 }
 
+/* A SettingsCard's title: Settings' label inside its sheet (SETTINGS_SHEET: Settings, Portal settings, Account), a
+   plain 16px heading where a card is used elsewhere (a collection's settings, the first run's import). */
+@utility settings-card-title {
+  @apply text-base font-semibold;
+  .settings-sheet & {
+    @apply accent-label;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

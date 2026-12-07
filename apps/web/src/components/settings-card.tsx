@@ -35,7 +35,7 @@ export function SettingsCard({
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col">
             <div className="flex items-center gap-1.5">
-              <h2 className="accent-label">
+              <h2 className="settings-card-title">
                 {title}
                 {count !== undefined && <> <span className="text-muted-foreground">{count}</span></>}
               </h2>

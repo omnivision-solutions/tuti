@@ -22,7 +22,7 @@ export function useSettingsGroup(): string | undefined {
 }
 
 /** The redesign's sheet: a little rounder than other panes, lifted off the canvas by a soft shadow. */
-export const SETTINGS_SHEET = "rounded-3xl shadow-sheet";
+export const SETTINGS_SHEET = "settings-sheet rounded-3xl shadow-sheet";
 
 /**
  * A settings page (Settings', beside its section pane): a pane titled by the page under its menu group, with one line

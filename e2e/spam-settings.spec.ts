@@ -31,6 +31,8 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await expect(owner).toHaveTitle(/Spam · Settings · Acme/);
   const card = (title: string) => owner.locator("section:not([data-slot])").filter({ has: owner.getByRole("heading", { name: new RegExp(`^${title}`), level: 2 }) });
   const rules = card("Block rules");
+  // In Settings a card's title is its small capitals (docs/design.md → Settings label).
+  await expect(rules.getByRole("heading", { level: 2 })).toHaveCSS("font-size", "11px");
   /** Adds a rule: the field, matcher and who it applies to picked where given (Sender domain, "is", Everyone to start), then the value. */
   const add = async (value: string, field?: string, matcher?: string, appliesTo?: string) => {
     for (const [label, option] of [["Field", field], ["Matcher", matcher], ["Applies to", appliesTo]] as const) {
