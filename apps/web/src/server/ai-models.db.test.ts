@@ -291,11 +291,13 @@ test("one level: every group on one level is on it, any mix is Custom; setting i
   expect(await answeredWith(project.id)).toBe(OPUS);
   // A level sent for a group beside the one level wins for that group.
   expect(await call(updateAiModels, as(), { level: "affordable", levels: { answers: "best" } })).toMatchObject({ level: { level: "custom" }, levels: { answers: { level: "best" }, changelog: { level: "affordable" } } });
+  // And so does a model: the group is Custom with it, used.
+  expect(await call(updateAiModels, as(), { level: "balanced", answers: "acme/tiny" })).toMatchObject({ level: { level: "custom" }, answers: { model: "acme/tiny", used: "acme/tiny" }, levels: { answers: { level: "custom" }, changelog: { level: "balanced" } } });
 
   // The server's price cap holds: a level with a model over it isn't saved for any group.
   serverAi({ maxPrice: 5 });
   await expect(call(updateAiModels, as(), { level: "best" })).rejects.toMatchObject({ status: 400, code: "level_unavailable" });
-  expect((await saved() as Record<string, string>).changelog).toBe("affordable");
+  expect((await saved() as Record<string, string>).changelog).toBe("balanced");
 });
 
 test("a settings page's AI model: every level the server offers, with the upgrade prompt on those the plan lacks; the models in use by name; a saved level that isn't used is said; it saves a level or a pick", async () => {
