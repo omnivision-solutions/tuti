@@ -123,6 +123,7 @@ export function AutopilotPanes({
   nothingToDo,
   unread,
   options,
+  record,
   children,
 }: {
   projectSlug: string;
@@ -134,6 +135,8 @@ export function AutopilotPanes({
   unread: number;
   /** The list header's options (AutopilotOptions), where this server has Autopilot. */
   options?: ReactNode;
+  /** How it's doing, under Reviewed: owners' and admins' only. */
+  record?: ReactNode;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -330,6 +333,7 @@ export function AutopilotPanes({
               </TabsContent>
               <TabsContent value="reviewed">
                 {reviewed.length > 0 ? list(reviewed) : <EmptyState title="Nothing reviewed yet" description="Posts and articles show here once their updates are approved or dismissed." />}
+                {record}
               </TabsContent>
               <TabsContent value="activity">
                 {activity.length > 0 && list(activity)}

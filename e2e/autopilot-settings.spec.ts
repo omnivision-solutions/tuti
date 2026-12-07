@@ -217,12 +217,10 @@ test("Autopilot's limits read as sentences with their unit in the field and save
   await owner.goto(`/app/${slug}/settings/code-changes`);
   const pane = owner.getByRole("region", { name: "Code changes" });
 
-  // The cards: what it does by itself, when it waits, who gets its emails.
-  await expect(pane.getByRole("heading", { level: 2 })).toHaveText(["Does by itself", "Waits for your team when", "Emails", "How it's doing"]);
-  // How it's doing says what "kept as written" means behind its ⓘ.
-  await pane.locator("section", { has: owner.getByRole("heading", { name: "How it's doing" }) }).getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("Kept as written: not edited before approving, nor undone since. New articles, and drafts finished in the editor, aren't counted.")).toBeVisible();
-  await owner.keyboard.press("Escape");
+  // The page's line, then the cards: what it does by itself, when it waits, who gets its emails. How it's doing is on
+  // the Code changes screen (autopilot.spec.ts).
+  await expect(pane.getByText("What Tuti AI does with your merged pull requests, and what waits for your team.")).toBeVisible();
+  await expect(pane.getByRole("heading", { level: 2 })).toHaveText(["Does by itself", "Waits for your team when", "Emails"]);
   // Each limit is a sentence: its label, then the number with its unit in the field (read out with it).
   const limits = [
     ["It's less sure than", "%", "95"],
@@ -260,7 +258,7 @@ test("Autopilot's limits read as sentences with their unit in the field and save
   expect(await hold.evaluate((field: HTMLInputElement) => field.validity.rangeOverflow)).toBe(true);
   // The browser's refusal puts focus back in the field; the form was never sent.
   await expect(hold).toBeFocused();
-  await expect(owner.getByText("Autopilot's settings saved")).toHaveCount(0);
+  await expect(owner.getByText("Code changes' settings saved")).toHaveCount(0);
   // What only the server refuses is said under the rows, what was typed staying in them.
   await hold.fill("12");
   await owner.getByRole("spinbutton", { name: "A post has at least" }).fill("200000");
@@ -272,7 +270,7 @@ test("Autopilot's limits read as sentences with their unit in the field and save
   const reach = owner.getByRole("spinbutton", { name: "A post has at least" });
   await reach.fill("40");
   await reach.press("Enter");
-  await expect(owner.getByText("Autopilot's settings saved")).toBeVisible();
+  await expect(owner.getByText("Code changes' settings saved")).toBeVisible();
   await expect(save).toBeDisabled();
   await expect(reach).toBeFocused();
   expect((await query(`SELECT "autopilotHoldHours" AS hold, "autopilotMaxReach" AS reach, "autopilotMinSure" AS sure, "autopilotMaxViews" AS views FROM project WHERE slug = $1`, [slug]))[0]).toEqual({
@@ -294,9 +292,9 @@ test("Autopilot's limits read as sentences with their unit in the field and save
   await expect(owner.getByText("Emails saved")).toBeVisible();
   await expect(admins).toBeChecked();
   await expect(admins).toBeFocused();
-  const told = owner.getByRole("list", { name: "Others who get Autopilot's emails" });
+  const told = owner.getByRole("list", { name: "Others who get Code changes' emails" });
   await expect(told.getByRole("listitem")).toHaveCount(0);
-  const add = owner.getByRole("button", { name: "Add someone to Autopilot's emails" });
+  const add = owner.getByRole("button", { name: "Add someone to Code changes' emails" });
   await add.click();
   await expect(owner.getByRole("menuitem")).toHaveText(["Sam Rivera Admin", "Priya Shah Member"]);
   await owner.getByRole("menuitem", { name: /Priya Shah/ }).click();
@@ -339,11 +337,11 @@ test("Autopilot's limits read as sentences with their unit in the field and save
   // A save the server refuses (the owner stops being one) is said, and the chip comes back.
   await query(`UPDATE team_member SET role = 'ADMIN' WHERE "projectId" = (SELECT id FROM project WHERE slug = $1) AND role = 'OWNER'`, [slug]);
   await told.getByRole("button", { name: "Remove Priya Shah" }).click();
-  await expect(owner.getByText("Only project owners can change Autopilot's settings")).toBeVisible();
+  await expect(owner.getByText("Only project owners can change Code changes' settings")).toBeVisible();
   await expect(told.getByRole("listitem")).toHaveText(["Priya Shah"]);
   // An admin sees it all and changes none of it: no Save in the header, no Add, chips without their buttons.
   await owner.reload();
-  await expect(owner.getByText("Only owners change Autopilot's settings. Admins can change its AI model and Checks.")).toBeVisible();
+  await expect(owner.getByText("Only owners change these settings. Admins can change the AI model and Checks.")).toBeVisible();
   await expect(hold).toBeDisabled();
   await expect(hold).toHaveValue("12");
   await expect(owner.getByRole("button", { name: /^Save/ })).toHaveCount(0);

@@ -499,12 +499,12 @@ export function partState(update: {
       : `Dismissed${by}${update.dismissReason ? `: ${update.dismissReason}` : ""}`;
 }
 
-/** Settings → Code changes' How it's doing: how many of its last updates (`of`, up to 50 it can count) went out as written. */
+/** Code changes' How it's doing (under Reviewed): how many of its last updates (`of`, up to 50 it can count) went out as written. */
 export function autopilotRecordText({ kept, of, wentOut }: { kept: number; of: number; wentOut: boolean }): string {
   if (of === 0) {
     return wentOut
       ? "Nothing it can count yet: drafts finished in the editor, and updates approved before this was kept, aren't counted."
-      : "Nothing has gone out yet. Once updates are approved, this says how many were kept as Autopilot wrote them.";
+      : "Nothing has gone out yet. Once updates are approved, this says how many were kept as Tuti AI wrote them.";
   }
   if (of === 1) {
     return kept === 1

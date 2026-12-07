@@ -564,6 +564,8 @@ test("a merged pull request becomes a code change; the team completes the post i
   await owner.goto(`/app/${slug}/code-changes`);
   const phoneList = owner.getByRole("complementary", { name: "Changes" });
   await phoneList.getByRole("tab", { name: "Reviewed" }).click();
+  // Under Reviewed, how it's doing: how many of the updates it can count went out as it wrote them.
+  await expect(phoneList.getByRole("region", { name: "How it's doing" })).toContainText("The one update it can count was kept as written.");
   const heading = (await owner.getByRole("heading", { name: "Code changes", level: 1 }).boundingBox())!;
   expect((await phoneList.boundingBox())!.y - (heading.y + heading.height)).toBeLessThan(80);
   await expect(phoneList.getByRole("link", { name: title })).toBeInViewport();
@@ -1433,6 +1435,15 @@ test("on Account's notifications, a member picks when they hear of code changes,
   // Code changes' options link to it: there before any code change has come, and by keyboard.
   await member.goto(`/app/${slug}/code-changes`);
   await expect(member.getByText("No code changes yet")).toBeVisible();
+  // How it's doing, under Reviewed, is the owners' and admins' (as on Code changes' settings, where it was): not a member's.
+  const reviewedTab = (page: typeof member) => page.getByRole("complementary", { name: "Changes" }).getByRole("tab", { name: "Reviewed" });
+  await reviewedTab(member).click();
+  await expect(member.getByText("Nothing reviewed yet")).toBeVisible();
+  await expect(member.getByRole("region", { name: "How it's doing" })).toHaveCount(0);
+  await owner.goto(`/app/${slug}/code-changes`);
+  await reviewedTab(owner).click();
+  await expect(owner.getByRole("region", { name: "How it's doing" })).toContainText("Nothing has gone out yet.");
+  await checkpoint(owner, "code-changes-how-its-doing", { fullPage: false });
   const options = member.getByRole("button", { name: "Code changes options" });
   await options.focus();
   await member.keyboard.press("Enter");
@@ -1690,7 +1701,7 @@ test("pull requests' progress updates on one post are one update: its status cha
   const reach = owner.getByRole("spinbutton", { name: "A post has at least", exact: true });
   await reach.fill("2");
   await reach.press("Enter");
-  await expect(owner.getByText("Autopilot's settings saved")).toBeVisible();
+  await expect(owner.getByText("Code changes' settings saved")).toBeVisible();
   await owner.goBack();
 
   // A third pull request's part lands (its comment is the one now); the comment edited, then that part dismissed from
