@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { ArrowRightIcon, ChevronRightIcon, GripVerticalIcon, type LucideIcon, MessageSquarePlusIcon, MoreHorizontalIcon, PlusIcon, ReplyIcon, ShieldIcon, SparklesIcon, UserIcon } from "lucide-react";
+import { ArrowRightIcon, GripVerticalIcon, type LucideIcon, MessageSquarePlusIcon, MoreHorizontalIcon, PlusIcon, ReplyIcon, ShieldIcon, SparklesIcon, UserIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, Fragment, type ReactNode, useEffect, useRef, useState, useTransition } from "react";
@@ -54,25 +54,44 @@ function aiFirstLine(aiFirst: AiFirstSettings | null) {
 
 /**
  * Settings → Workflows (docs/plan.md, Inbox automation, W9): the path a user's message takes, top to bottom, as a rail
- * of stops: the built-in ones grey and fixed (their settings behind a chevron), each trigger's green with its workflows
- * under it and its Add, the team at the end. Each stop's ⓘ says what it does. `aiFirst`: AI answers first's settings
- * (W14, on Settings → AI replies), null where the server has no AI answers.
+ * of stops: the built-in ones grey and fixed, each trigger's green with its workflows under it and its Add, the team at
+ * the end. Each stop's ⓘ says what it does. The spam filter's settings (`spam`) are its stop's (ST17); Tuti AI's stop
+ * opens its settings (`aiFirst`: AI answers first's, W14), null where the server has no AI answers.
  */
-export function Workflows({ projectSlug, workflows, groupNames, aiFirst }: { projectSlug: string; workflows: WorkflowRow[]; groupNames: Record<string, string>; aiFirst: AiFirstSettings | null }) {
-  const settings = (page: string) => `/app/${projectSlug}/settings/${page}`;
+export function Workflows({
+  projectSlug,
+  workflows,
+  groupNames,
+  aiFirst,
+  spam,
+}: {
+  projectSlug: string;
+  workflows: WorkflowRow[];
+  groupNames: Record<string, string>;
+  aiFirst: AiFirstSettings | null;
+  spam: ReactNode;
+}) {
   return (
     <ol className="relative flex flex-col gap-3 pl-11 before:absolute before:inset-y-5 before:left-[15px] before:w-0.5 before:bg-border">
-      <Stop icon={ShieldIcon} name="Spam filter" info="Stops spam before your workflows run." action={<StopSettings href={settings("spam")} name="Spam filter" />} />
+      <Stop id="spam" icon={ShieldIcon} name="Spam filter" info="Stops spam before your workflows run.">
+        <div className="flex flex-col gap-8 pt-2">{spam}</div>
+      </Stop>
       {TRIGGER_KEYS.map((trigger) => (
         <Fragment key={trigger}>
           {/* After the message triggers, as the AI answers once they've run, and before the handover's. */}
           {trigger === "about_to_hand_over" && (
             <Stop
               icon={SparklesIcon}
-              name="AI answers first"
-              info="The AI replies first and hands your team what it can't answer."
+              name="Tuti AI answers first"
+              info="Tuti AI replies first and hands your team what it can't answer."
               status={aiFirstLine(aiFirst)}
-              action={aiFirst && <StopSettings href={settings("inbox-ai")} name="AI answers first" />}
+              action={
+                aiFirst && (
+                  <Link href={`/app/${projectSlug}/settings/inbox-ai`} aria-label="Open Tuti AI answers first settings" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    Open
+                  </Link>
+                )
+              }
             />
           )}
           <Group projectSlug={projectSlug} trigger={trigger} workflows={workflows.filter((workflow) => workflow.trigger === trigger)} groupNames={groupNames} />
@@ -88,6 +107,7 @@ export function Workflows({ projectSlug, workflows, groupNames, aiFirst }: { pro
  * the end), its name with an ⓘ, a short status beside it, its action at the right, and what it holds under it.
  */
 function Stop({
+  id,
   icon: Icon,
   name,
   info,
@@ -97,6 +117,7 @@ function Stop({
   end = false,
   children,
 }: {
+  id?: string;
   icon: LucideIcon;
   name: string;
   info: string;
@@ -107,7 +128,7 @@ function Stop({
   children?: ReactNode;
 }) {
   return (
-    <li className="relative flex flex-col gap-2">
+    <li id={id} className="relative flex flex-col gap-2">
       <span
         aria-hidden
         className={cn(
@@ -127,15 +148,6 @@ function Stop({
       </div>
       {children}
     </li>
-  );
-}
-
-/** A built-in stop's way to its settings page. */
-function StopSettings({ href, name }: { href: string; name: string }) {
-  return (
-    <Link href={href} aria-label={`${name} settings`} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
-      <ChevronRightIcon />
-    </Link>
   );
 }
 
