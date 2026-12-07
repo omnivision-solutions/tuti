@@ -231,10 +231,10 @@ export function PaperPaneHeader({
 /**
  * Whether what scrolls the header's page is scrolled off its top: its pane's body, Portal settings' column (or, narrower,
  * what holds it and its preview), or the window on phones; not a field or a preview scrolling inside it.
- * It shrinks only once the page is scrolled past the header's height, and nothing on the page moves as it does: where
- * the header sits above what scrolls, that gets as much more room at its top as the header gave up, out of sight above
- * (the browser keeps the page in place itself where the window scrolls: scroll anchoring); back at the top, the header
- * takes it back. Never by scrolling it, which would stop a smooth scroll on its way (Page Down, a wheel). A click on
+ * It shrinks only once the page is scrolled past the header's height, and nothing on the page moves as it does: as
+ * much more room as the header gave up goes at the top of what scrolls, out of sight above (where the window scrolls,
+ * at the top of the pane, above the header in the page); back at the top, the header takes it back. Not left to the
+ * browser's scroll anchoring, which Safari doesn't do. Never by scrolling it, which would stop a smooth scroll on its way (Page Down, a wheel). A click on
  * what was just scrolled to lands on it, and the page never lands back at the top, which would grow the header again.
  */
 const PAGE_SCROLLERS = "[data-slot=pane-body], [data-slot=portal-settings]";
@@ -243,15 +243,16 @@ const PAGE_SCROLLER_HOLDERS = ":scope > [data-slot=pane-body], :scope > [data-sl
 
 function useScrolled(header: { current: HTMLElement | null }) {
   const [scrolled, setScrolled] = useState(false);
-  // What scrolled the header into shrinking and the header's height then; once shrunk, the room it gave that box.
-  const shrinking = useRef<{ box: HTMLElement; padding: number; height: number; given?: ResizeObserver } | null>(null);
+  // What scrolled the header into shrinking (`box`), where its room goes (`room`, its padding then) and the header's
+  // height then; once shrunk, whether it's given (and what watches the box, but the window).
+  const shrinking = useRef<{ box: HTMLElement; room: HTMLElement; padding: number; height: number; given?: ResizeObserver | true } | null>(null);
   // The room taken back off its box, the header growing again: back at the top, or once the box no longer scrolls.
   const takeBack = useCallback(() => {
     const was = shrinking.current;
     shrinking.current = null;
     if (!was?.given) return;
-    was.given.disconnect();
-    was.box.style.paddingTop = was.box.style.overflowAnchor = "";
+    if (was.given !== true) was.given.disconnect();
+    was.room.style.paddingTop = was.box.style.overflowAnchor = "";
   }, []);
   useLayoutEffect(() => {
     const element = header.current!;
@@ -264,7 +265,8 @@ function useScrolled(header: { current: HTMLElement | null }) {
       if (box.scrollTop <= 0) {
         setScrolled(false);
       } else if (box.scrollTop > element.offsetHeight && !element.hasAttribute("data-compact")) {
-        if (box !== document.scrollingElement) shrinking.current = { box, padding: parseFloat(getComputedStyle(box).paddingTop), height: element.offsetHeight };
+        const room = box === document.scrollingElement ? (pane as HTMLElement | null) : box;
+        if (room) shrinking.current = { box, room, padding: parseFloat(getComputedStyle(room).paddingTop), height: element.offsetHeight };
         setScrolled(true);
       }
     };
@@ -278,17 +280,21 @@ function useScrolled(header: { current: HTMLElement | null }) {
   useLayoutEffect(() => {
     const was = shrinking.current;
     if (!was) return;
-    const { style } = was.box;
+    const { style } = was.room;
     if (scrolled && !was.given) {
-      // Its own scroll anchoring off: it would scroll the page down by the room, putting back the jump. More room than
+      // Its scroll anchoring off: it would scroll the page down by the room, putting back the jump. More room than
       // the header can give up before measuring it: near the bottom, the box having grown would otherwise pull the
       // scroll up as it's measured (and stop a smooth scroll); then just what it gave up.
-      style.overflowAnchor = "none";
+      was.box.style.overflowAnchor = "none";
       style.paddingTop = `${was.padding + was.height}px`;
       style.paddingTop = `${was.padding + was.height - header.current!.offsetHeight}px`;
+      const box = was.box;
+      if (box === document.scrollingElement) {
+        was.given = true;
+        return;
+      }
       // What scrolls can change with the app's width (Portal settings' column from 61rem, the sidebar opened or closed):
       // a box that no longer scrolls has no room to give.
-      const box = was.box;
       was.given = new ResizeObserver(() => {
         if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return;
         takeBack();

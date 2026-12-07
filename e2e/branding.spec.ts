@@ -280,6 +280,8 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
     window.scrollTo(0, top);
   }), y);
   await owner.evaluate(() => window.dispatchEvent(new WheelEvent("wheel")));
+  // As in Safari, which keeps no place in the page as things above it change (Chrome's scroll anchoring does).
+  await owner.addStyleTag({ content: "* { overflow-anchor: none }" });
   await scrollWindow(0);
   await expect(paneHeader).not.toHaveAttribute("data-compact");
   await paneHeader.evaluate((element) => {
@@ -288,8 +290,12 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   });
   await scrollWindow(10);
   expect(await owner.evaluate(() => window.scrollY)).toBe(10);
+  const customCode = owner.locator("#custom-code");
+  const cardTop = (await customCode.boundingBox())!.y;
   await scrollWindow(600);
   await expect(paneHeader).toHaveAttribute("data-compact", "true");
+  // The page stays where the scroll put it as the header shrinks.
+  expect(Math.abs((await customCode.boundingBox())!.y - (cardTop - 590))).toBeLessThanOrEqual(1);
   expect(await owner.evaluate(() => (window as unknown as { shrunk: number[] }).shrunk[0])).toBeGreaterThan(100);
   await owner.setViewportSize(viewport);
 
