@@ -74,6 +74,8 @@ test("a team enables SSO; their app signs people into the portal, once per token
   await owner.getByRole("button", { name: "Show full prompt" }).click();
   await expect(prompt).not.toContainText(secret);
   await expect(enabled).toBeChecked();
+  // On, the line asking to turn it on first goes.
+  await expect(owner.getByText("Turn on single sign-on first, for the secret key.")).toHaveCount(0);
   await expect(owner.getByText(`${portalUrl(slug)}/sso`).first()).toBeVisible();
   await checkpoint(owner, "team-sso-enabled");
 

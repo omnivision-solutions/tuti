@@ -52,13 +52,13 @@ test("the team makes the portal private: visitors get sign-in, crawlers stay out
   // Its readers are a card of their own, empty so far.
   await expect(owner.getByRole("heading", { name: "Readers 0", exact: true })).toBeVisible();
   await expect(owner.getByText("No readers yet.")).toBeVisible();
-  await checkpoint(owner, "settings-portal-private");
+  await checkpoint(owner, "settings-portal-private", { toasts: false });
   // On a phone the page's cards fit its width.
   await owner.setViewportSize({ width: 390, height: 844 });
   await expect(owner.getByRole("switch", { name: "Single sign-on" })).toBeVisible();
   expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await checkpoint(owner, "settings-access-sign-in-phone");
+  await checkpoint(owner, "settings-access-sign-in-phone", { toasts: false });
   await owner.setViewportSize({ width: 1280, height: 720 });
 
   // Customize's preview still shows the portal to the team, not its sign-in page.

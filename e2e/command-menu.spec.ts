@@ -72,6 +72,8 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await expect(menu.getByRole("option", { name: /^Dark mode/ })).toHaveAccessibleDescription("Posts");
   await expect(menu.getByRole("option", { name: /Turning on dark mode/ }).locator("svg")).toHaveClass(/lucide-book-open/);
   await expect(menu.getByRole("option", { name: /Turning on dark mode/ })).toHaveAccessibleDescription("Docs");
+  // A Settings page found by a setting on it (Branding's Dark mode logo) comes after what the search found.
+  await expect(menu.getByRole("option").last()).toHaveText("Branding");
   await checkpoint(team, "command-menu", { fullPage: false });
   // Arrow keys and Enter: the first is the post.
   await box.press("Enter");

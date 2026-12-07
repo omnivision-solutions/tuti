@@ -203,7 +203,7 @@ res.redirect(\`${ssoUrl}?token=\${token}&redirect=\${back}\`);`;
         )}
       </SettingsCard>
 
-      <SettingsCard title="Let your coding agent set it up" description="Turn on single sign-on first, for the secret key.">
+      <SettingsCard title="Let your coding agent set it up" description={on ? undefined : "Turn on single sign-on first, for the secret key."}>
         <SettingBlock>
           <Tabs value={tab} onValueChange={(value) => setTab(value as "prompt" | "code")} className="gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
