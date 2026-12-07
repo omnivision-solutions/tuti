@@ -970,8 +970,8 @@ widths, in light and dark (in development only).
 - **`ItemGroup`**: a list's group (posts by status): a tinted (`muted`) bar with its icon, title and count that folds
   what's under it.
 - **`SettingsCard`** (`title`, `count`, `info`, `action`) + **`SettingRow`** (`label`, `description`, `info`, `htmlFor`,
-  `inline`): settings as one card of rows (12px corners), the card's title an `accent-label` over it, a line across
-  the column between cards; each row's label 15px semibold, its line 13px muted, a faint fill on hover; the label on
+  `inline`): settings as one card of rows (12px corners), the card's title an `accent-label` over it, no line between
+  cards, just a 40px gap; each row's label 15px semibold, its line 13px muted, a faint fill on hover; the label on
   the left, the control on the right. In a card under 34rem wide
   the control goes under them at the card's width; `inline` keeps a short control (a switch, a button) on the right.
   **Settings rows**, the rules every settings page follows:
