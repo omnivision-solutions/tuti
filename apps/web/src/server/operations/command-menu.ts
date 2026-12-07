@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { MAX_QUERY } from "@/lib/command-menu-event";
 
+import { teamSubjects } from "./conversations";
 import { type Context, defineOperation, runOperation } from "./define";
 import { listUsers } from "./users";
 
@@ -51,7 +52,7 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
   const asNumber = /^#?\d{1,10}$/.test(query) ? Number(query.replace("#", "")) : null;
   const number = asNumber !== null && asNumber <= 2_147_483_647 ? asNumber : null;
   const postSelect = { number: true, title: true, voteCount: true };
-  const conversationSelect = { number: true, subject: true, status: true };
+  const conversationSelect = { id: true, number: true, subject: true, status: true };
   // Not those past the plan's history.
   const shown = visibleConversations(await historySince(projectId));
   // The post and conversation with the number typed come first, then those with it in their title.
@@ -64,10 +65,19 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
       take: EACH,
       select: postSelect,
     }),
+    // By its subject, or the one the team reads where Tuti translated it (teamSubjects): those with a translated message
+    // that has `q`, kept below where either subject has it. A few times EACH of them, so ones whose later message alone
+    // has it rarely leave fewer than EACH.
     !inbox ? [] : prisma.conversation.findMany({
-      where: { projectId, spam: false, subject: has, AND: [shown], ...(number !== null && { NOT: { number } }) },
+      where: {
+        projectId,
+        spam: false,
+        OR: [{ subject: has }, { messages: { some: { projectId, teamText: has } } }],
+        AND: [shown],
+        ...(number !== null && { NOT: { number } }),
+      },
       orderBy: { lastMessageAt: "desc" },
-      take: EACH,
+      take: EACH * 4,
       select: conversationSelect,
     }),
     !helpCenter ? [] : prisma.article.findMany({
@@ -85,7 +95,13 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
     runOperation(listUsers, context, { q: query, limit: EACH }),
   ]);
   const posts = [numberedPost, ...titled].filter((post) => post !== null).slice(0, EACH);
-  const conversations = [numberedConversation, ...subjects].filter((c) => c !== null).slice(0, EACH);
+  const teamSubject = await teamSubjects([numberedConversation, ...subjects].filter((c) => c !== null));
+  const withTitle = (c: (typeof subjects)[number]) => ({ ...c, title: teamSubject.get(c.id) ?? c.subject });
+  const lower = query.toLowerCase();
+  const conversations = [
+    ...(numberedConversation ? [withTitle(numberedConversation)] : []),
+    ...subjects.map(withTitle).filter((c) => [c.subject, c.title].some((s) => s.toLowerCase().includes(lower))),
+  ].slice(0, EACH);
   return {
     results: [
       ...posts.map((post) => ({
@@ -94,7 +110,7 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
         meta: `#${post.number} · ${post.voteCount} ${post.voteCount === 1 ? "vote" : "votes"}`,
         href: `${base}/p/${post.number}`,
       })),
-      ...conversations.map((c) => ({ kind: "conversation" as const, title: c.subject, meta: `#${c.number} · ${c.status.toLowerCase()}`, href: `${base}/inbox/${c.number}` })),
+      ...conversations.map((c) => ({ kind: "conversation" as const, title: c.title, meta: `#${c.number} · ${c.status.toLowerCase()}`, href: `${base}/inbox/${c.number}` })),
       ...articles.map((a) => ({ kind: "article" as const, title: a.title, meta: a.publishedAt ? "Published" : "Draft", href: `${base}/help-center/${a.slug}` })),
       // Where it is, so two of the same name (in different places) tell apart.
       ...collections.map((c) => ({

@@ -30,7 +30,7 @@ import { onlineUntil, presenceKey } from "../presence";
 import { spamChoices } from "../spam";
 import { activityOutput, conversationActivity } from "./conversation-activity";
 import { personPanel, personPanelOutput } from "./conversation-person";
-import { assignableTeam, conversationNumber, conversationPerson, MAX_SEARCH_LENGTH, teamMemberId, VIEW_NAMES } from "./conversations";
+import { assignableTeam, conversationNumber, conversationPerson, MAX_SEARCH_LENGTH, teamMemberId, teamSubjects, VIEW_NAMES } from "./conversations";
 import { defineOperation, OperationError } from "./define";
 import { projectSlug } from "./read";
 
@@ -238,13 +238,14 @@ export const getInboxConversation = defineOperation({
     // Out of credits: the AI's buttons show, disabled (the layout says why, from the same read). A GET gives no free
     // credits (aiPausedRead): a project not given them yet isn't paused, and its first AI action gives them.
     const paused = aiEnabled() && (await aiPausedRead(projectId));
-    const [signed, related, marking, byAi] = await Promise.all([
+    const [signed, related, marking, byAi, subjects] = await Promise.all([
       // Signed as the page renders: an image is shown, any other file is saved under its name.
       attachmentLinks(conversation.messages.flatMap((m) => m.attachments)),
       postsLikeConversation(projectId, conversation),
       // What marking it as spam, or not, would do beyond it: for owners and admins, whose the blocked list is.
       spamChoices(prisma, { ...conversation, projectId }, admin),
       postsByAi(conversation.id),
+      teamSubjects([conversation]),
     ]);
     const links = new Map(signed.map((a) => [a.id, a]));
 
@@ -347,7 +348,8 @@ export const getInboxConversation = defineOperation({
       past: null,
       conversation: {
         number: conversation.number,
-        subject: conversation.subject,
+        // In the team's language where Tuti translated the first message it was made from, as the Inbox's list says it.
+        subject: subjects.get(conversation.id) ?? conversation.subject,
         status: conversation.status,
         origin: conversation.origin,
         spam: conversation.spam,
