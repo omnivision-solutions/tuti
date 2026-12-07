@@ -317,3 +317,18 @@ test("a build that can't make its working folder ends failed, not running", asyn
   }
   expect(await prisma.projectExport.findUniqueOrThrow({ where: { id: running.id }, select: { state: true } })).toEqual({ state: "FAILED" });
 });
+
+test("a ready export whose email the queue refuses is emailed from the build", async () => {
+  const { owner, project } = await teamProject();
+  const running = await prisma.projectExport.create({ data: { projectId: project.id, requestedById: owner.id } });
+  const sent = mailbox.emails.length;
+  // No Hatchet to queue on: the email job can't be queued.
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
+  try {
+    expect(await handlers.buildExport({ exportId: running.id }, quiet)).toMatchObject({ size: expect.any(Number) });
+  } finally {
+    vi.stubEnv("JOBS_DRIVER", "inline");
+  }
+  expect(mailbox.emails.length).toBe(sent + 1);
+  expect((await mailbox.latestTo(owner.email)).subject).toBe(`Your export of ${project.name} is ready`);
+});

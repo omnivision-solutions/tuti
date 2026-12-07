@@ -70,8 +70,11 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
       await storage.delete(key);
       return { cancelled: true };
     }
-    // Its own job, so a mail server failing for now is tried again (the export is ready either way).
-    await enqueue("exportEmailed", { exportId }).catch((error: unknown) => log.warn(`export ${exportId}'s email failed: ${(error as Error).message}`));
+    // Its own job, so a mail server failing for now is tried again (the export is ready either way); the queue refusing
+    // it, sent from here, once.
+    await enqueue("exportEmailed", { exportId })
+      .catch(() => exportEmailed({ exportId }))
+      .catch((error: unknown) => log.warn(`export ${exportId}'s email failed: ${(error as Error).message}`));
     log.info(`export ${exportId} ready (${size} bytes)`);
     return { size };
   } catch (error) {
