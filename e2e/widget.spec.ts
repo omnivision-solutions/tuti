@@ -3719,6 +3719,51 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(ideas).toHaveCount(0);
 });
 
+test("an off product's tab goes from the widget, with Home's way into it, the others staying; with every product off, Home is left", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/support", { inbox: true }, "PATCH");
+  const article = await api("/articles", { title: "Billing", body: "All about billing." });
+  await api(`/articles/${article.slug}/publish`, {});
+  const entry = await api("/changelog", { title: "Dark mode is here", body: "Switch themes from your profile menu." });
+  await api(`/changelog/${entry.number}/publish`, {});
+
+  // A new visitor each time (the launcher's own read is cached for a minute), at Home.
+  let visitor: Page;
+  const widget = () => visitor.frameLocator('iframe[title="Feedback"]');
+  const tabs = () => widget().getByRole("navigation", { name: "Widget" });
+  const open = async () => {
+    visitor = await (await browser.newContext()).newPage();
+    await visitor.goto(sitePage("customer.localhost", slug));
+    await visitor.getByRole("button", { name: /^Feedback/ }).click();
+    await expect(widget().getByText("How can we help?")).toBeVisible();
+  };
+  await open();
+  await expect(tabs().getByRole("link")).toHaveText(["Home", "Feedback", "Help center", "Messages"]);
+
+  // Feedback and Help center switched off (Project.productsOff; Project › General's switches come later): their tabs and
+  // Home's search and "Share an idea" go; Messages and What's new stay.
+  const switchOff = (products: string[]) => query(`UPDATE project SET "productsOff" = $2::"Product"[] WHERE slug = $1`, [slug, products]);
+  await switchOff(["FEEDBACK", "HELP_CENTER"]);
+  await open();
+  await expect(tabs().getByRole("link")).toHaveText(["Home", "Messages"]);
+  await expect(widget().getByRole("link", { name: /What's new/ })).toBeVisible();
+  await expect(widget().getByRole("link", { name: /Send us a message/ })).toBeVisible();
+  await expect(widget().getByRole("searchbox", { name: "Search for help" })).toHaveCount(0);
+  await expect(widget().getByRole("link", { name: /Share an idea/ })).toHaveCount(0);
+  await checkpoint(visitor!, "widget-feedback-help-center-off");
+
+  // Every product off: Home alone, its greeting and heading.
+  await switchOff(["FEEDBACK", "HELP_CENTER", "INBOX", "CHANGELOG"]);
+  await open();
+  await expect(tabs().getByRole("link")).toHaveText(["Home"]);
+  await expect(widget().getByRole("link", { name: /What's new|Send us a message/ })).toHaveCount(0);
+  await checkpoint(visitor!, "widget-every-product-off");
+});
+
 test("someone who emailed the team sees that conversation in the widget's Messages once the customer's site signs them in, and answers it there", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
