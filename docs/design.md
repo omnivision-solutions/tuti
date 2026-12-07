@@ -736,7 +736,7 @@ the list picks none to approve at once.
   the project's fonts (else Inter). Each tab is one white panel (`card`) of rows: hairlines between rows (`divide-y`,
   `WIDGET_ROW`: a muted hover reaching a little past them), group labels 13px muted sentence case (`WIDGET_LABEL`), a
   row's icon on a neutral tile (`WIDGET_TILE`), no card around a list or a link; the accent only on the header, the
-  launcher, the tab's one primary (Post, New message), links and a vote cast. Vote boxes are the portal's (`VoteButton`'s
+  launcher, the tab's one primary (Post, Send us a message), links and a vote cast. Vote boxes are the portal's (`VoteButton`'s
   `compact` shape: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs and Trending/Mine
   the portal's pills. Home is
   the exception: a white header (the portal's logo, else a square of the name's first letter, and the name; Close) with
@@ -760,10 +760,11 @@ the list picks none to approve at once.
   A new announcement's popup (Settings → Changelog) is a card above the launcher, on its side, 300px wide (the screen less
   20px each side on a phone, never over the button): cover, title, two muted lines, Read more as a pill in the launcher's
   colours and a round Close on it, in the panel's light or dark; it fades up and never takes focus.
-  Messages has the team on top, centred above a line (their faces and when they usually reply,
-  as on Home, and New message across it), then "Your conversations" (a group label)
-  over their conversations, newest first, each a row with its latest line ("You:"
-  before theirs) and "Closed", "Replied" or "Waiting for a reply"; while it loads,
+  Messages is a chat list, newest first: each conversation a row with a round icon tile, its subject and when on one
+  line, its latest line ("You:" before theirs), then "Closed", "Replied" or "Waiting for a reply" (unread: bold, the
+  orange dot), and "Send us a message" docked at the panel's bottom, a pill across it; with none yet, centred, the
+  team's faces, "No messages yet", when they usually reply and that button. Someone writing their first message has the
+  team on top instead, centred above a line (their faces, and when they usually reply, as on Home). While it loads,
   a skeleton of that list, never "Loading…" (screen readers are told), and if it
   can't load, the error with Try again.
   A conversation in Messages opens at its newest message, its reply box at the

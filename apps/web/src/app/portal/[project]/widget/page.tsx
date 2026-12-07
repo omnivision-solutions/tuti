@@ -494,7 +494,8 @@ async function Feedback({
 
 /**
  * Their conversations with the team: signed in on the portal itself, or by the customer's page (Tuti.identify).
- * Above them, who they're writing to: the team's faces and when they usually reply, as on Home.
+ * Someone writing their first message sees who they're writing to (the team's faces and when they usually reply, as on
+ * Home); an empty list, the faces and that line.
  */
 async function Messages({
   projectName,
@@ -510,17 +511,18 @@ async function Messages({
   portalSignedIn: boolean;
 }) {
   const { t } = await pageTranslator("widget");
+  const replyLine = <TeamReplyLine replyMs={replyMs} backAt={backAt} />;
   const team = (
-    // Centred atop the tab (WidgetMessages' TeamCard), with what to do next (New message) under it.
+    // Centred atop someone's first message (WidgetMessages' TeamCard).
     <section aria-label={t("theTeam")} className="flex flex-col items-center gap-2 text-center">
       <TeamFaces faces={faces} />
       <span className="flex max-w-full flex-col">
         <span className="font-medium break-words">{t("teamOf", { name: projectName })}</span>
-        <TeamReplyLine replyMs={replyMs} backAt={backAt} />
+        {replyLine}
       </span>
     </section>
   );
-  return <WidgetMessages projectSlug={slug} portalSignedIn={portalSignedIn} team={team} aiFirst={aiFirst} />;
+  return <WidgetMessages projectSlug={slug} portalSignedIn={portalSignedIn} team={team} faces={<TeamFaces faces={faces} />} replyLine={replyLine} aiFirst={aiFirst} />;
 }
 
 /**
