@@ -173,7 +173,8 @@ function MenuButton() {
  * A Settings page's header, in the redesign's look (docs/design.md → Settings rows): the page's group over its title
  * (`eyebrow`, small capitals in the accent), the way back there instead on a page inside another (`back`), the title in
  * the serif, and under it one line on what the page decides (`description`); `actions` at the right (its one Save).
- * Once the page is scrolled it shrinks to one row, the title and its actions (`data-compact`), and grows back at the top.
+ * Once the page is scrolled it shrinks to one row (`data-compact`): the way back as an arrow, the title and its actions,
+ * the group and the line kept for screen readers; it grows back at the top.
  * `column`: where its row sits, the page's column (SettingsPane's, centred). On phones the menu's button comes first, as in `PaneHeader`.
  */
 export function PaperPaneHeader({
@@ -201,18 +202,25 @@ export function PaperPaneHeader({
       <div className={cn("px-3 @min-[48rem]/app:px-8", compact ? "py-2.5" : "pt-4 pb-3.5 @min-[48rem]/app:pt-5.5 @min-[48rem]/app:pb-5")}>
         <div className={cn("flex min-w-0 items-center gap-2 @min-[48rem]/app:gap-5", column)}>
           <MenuButton />
+          {compact && back && (
+            <Link href={back.href} className="-ml-1.5 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+              <ChevronLeftIcon aria-hidden className="size-4.5" />
+              <span className="sr-only">{back.label}</span>
+            </Link>
+          )}
           <div className="min-w-0 flex-1">
-            {!compact &&
-              (back ? (
+            {back ? (
+              !compact && (
                 <Link href={back.href} className="mb-1 flex w-fit max-w-full items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground">
                   <ChevronLeftIcon aria-hidden className="size-4 shrink-0" />
                   <span className="truncate">{back.label}</span>
                 </Link>
-              ) : (
-                eyebrow && <p className="mb-1 accent-label">{eyebrow}</p>
-              ))}
+              )
+            ) : (
+              eyebrow && <p className={cn("mb-1 accent-label", compact && "sr-only")}>{eyebrow}</p>
+            )}
             <h1 className={cn("font-serif font-normal tracking-[-0.025em]", compact ? "truncate text-xl leading-9" : cn("text-[1.75rem] leading-[1.18]", oneLine ? "truncate" : "[overflow-wrap:anywhere]", back && !oneLine && "@max-[48rem]/app:line-clamp-2"))}>{title}</h1>
-            {description && !compact && <p className="mt-1 text-[0.875rem] text-muted-foreground">{description}</p>}
+            {description && <p className={cn("mt-1 text-[0.875rem] text-muted-foreground", compact && "sr-only")}>{description}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
         </div>
@@ -222,10 +230,13 @@ export function PaperPaneHeader({
 }
 
 /**
- * Whether what scrolls the header's pane (its body, a column of it, or the window on phones) is scrolled off its top.
+ * Whether what scrolls the header's page is scrolled off its top: its pane's body, Portal settings' column (or, narrower,
+ * what holds it and its preview), or the window on phones; not a field or a preview scrolling inside it.
  * Only where it would still scroll with the header shrunk: one that only just overflows would lose its overflow as the
  * header shrinks, scroll back to the top and grow it again, over and over.
  */
+const PAGE_SCROLLERS = "[data-slot=pane-body], [data-slot=portal-settings]";
+
 function useScrolled(header: { current: HTMLElement | null }) {
   const [scrolled, setScrolled] = useState(false);
   useLayoutEffect(() => {
@@ -233,7 +244,9 @@ function useScrolled(header: { current: HTMLElement | null }) {
     const pane = element.closest("[data-slot=pane]");
     const onScroll = (event: Event) => {
       const box = event.target instanceof Document ? event.target.scrollingElement : event.target;
-      if (!(box instanceof HTMLElement) || (box !== document.scrollingElement && !pane?.contains(box))) return;
+      if (!(box instanceof HTMLElement)) return;
+      const page = box === document.scrollingElement || (pane?.contains(box) && (box.matches(PAGE_SCROLLERS) || box.querySelector(`:scope > ${PAGE_SCROLLERS}`)));
+      if (!page) return;
       setScrolled((was) => (box.scrollTop <= 0 ? false : was || box.scrollHeight - box.clientHeight > element.offsetHeight));
     };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
