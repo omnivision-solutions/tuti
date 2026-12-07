@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import { createContext, useContext, useId, useSyncExternalStore } from "react";
 
 import { usePortalPath } from "@/components/portal-base";
+import { usePortalNotFound } from "@/components/portal-menu";
 import { TutiMark, TutiWordmark } from "@tuti/ui/tuti-logo";
 import { type ColorScheme, DEFAULT_LOOK, type LookImage, type PortalLook, PREVIEW_FRAME, THEME_DEFAULT_KEY } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
@@ -196,7 +197,8 @@ export function PortalFooter({ docs = false }: { docs?: boolean }) {
   const lang = useLocale();
   const team = useTeamLanguage();
   // Docs pages have it under the page, beside the tree (DocsLayout): under the tree's column it would push the tree up as it scrolls into view.
-  const onDocs = path === "/help" || path.startsWith("/help/");
+  // The page not found at a /help address isn't drawn in DocsLayout, so it gets the usual one.
+  const onDocs = !usePortalNotFound() && (path === "/help" || path.startsWith("/help/"));
   if ((footerLinks.length === 0 && !poweredBy && !themeSwitch) || onDocs !== docs) {
     return null;
   }

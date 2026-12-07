@@ -67,4 +67,6 @@ test("an off product leaves the portal: no tab for it, its pages missing, back a
   expect((await visitor.goto("/help"))!.status()).toBe(404);
   await expect(visitor.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await expect(docsSearch).toHaveCount(0);
+  // Its footer (with "Powered by tuti"), as on any page not found.
+  await expect(visitor.getByRole("contentinfo")).toBeVisible();
 });
