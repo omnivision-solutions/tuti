@@ -944,15 +944,15 @@ test("by default the panel opens above the launcher; on a phone it's the whole s
 });
 
 test("the panel widens, animated, while its page shows one item, and narrows as it goes; a phone's stays the whole screen", async () => {
-  const page = loadWidget({ motion: "full" });
+  const page = loadWidget({ motion: "full", before: (page) => void inlineMount(page) });
   await settled();
   page.button!.click();
   const panel = () => page.frame!.contentWindow;
   expect(page.panel.style.width).toBe("min(400px, calc(100vw - 40px))");
   page.message(panel(), { type: "tuti:wide", wide: true });
   expect(page.panel.style).toMatchObject({ width: "min(800px, calc(100vw - 40px))", transition: "width 0.25s ease" });
-  // Only the floating panel's own page says so.
-  page.message({}, { type: "tuti:wide", wide: false });
+  // Only the floating panel's own page says so: an inline panel's article isn't the floating panel's.
+  page.message(page.inlineFrames[0]!.contentWindow, { type: "tuti:wide", wide: false });
   expect(page.panel.style.width).toBe("min(800px, calc(100vw - 40px))");
   page.message(panel(), { type: "tuti:wide", wide: false });
   expect(page.panel.style.width).toBe("min(400px, calc(100vw - 40px))");
