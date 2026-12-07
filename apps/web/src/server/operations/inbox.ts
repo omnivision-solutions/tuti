@@ -167,7 +167,7 @@ export const getInboxList = defineOperation({
   },
 });
 
-/** "Email me new conversations": the teammate's own choice, in the Inbox's options (for a key, its creator's). */
+/** "Email me new conversations": the teammate's own choice, on Account's notifications (for a key, its creator's). */
 export const setNewConversationEmails = defineOperation({
   name: "inbox.newConversationEmails",
   title: "Email me new conversations",

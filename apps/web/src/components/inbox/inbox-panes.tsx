@@ -5,8 +5,8 @@ import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 
 import { ConversationMore } from "@/components/inbox/more-actions";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { ConversationDetails } from "@/components/inbox/conversation-details";
-import { NewConversationEmailsButton } from "@/components/inbox/new-conversation-emails";
 import { ListKeys } from "@/components/inbox/list-keys";
 import { LoadMore } from "@/components/inbox/load-more";
 import { MessagesOffNotice } from "@/components/inbox/messages-off";
@@ -122,7 +122,7 @@ export async function InboxPanes({
 }) {
   const trpc = await serverCaller();
   // The team's only (inbox.list's access): anyone else gets a 404.
-  const { counts, total, hidden, conversations, admin, supportInbox, plan, emailNewConversations, stats } = await trpc.inbox.list({ project: slug, view, q, pages, overview: open === null });
+  const { counts, total, hidden, conversations, admin, supportInbox, plan, stats } = await trpc.inbox.list({ project: slug, view, q, pages, overview: open === null });
   const views = Object.keys(INBOX_VIEWS) as View[];
   // What its rows say apart from a view's: Needs reply and Closed on those that are, the message found.
   const shown = q ? "search" : view;
@@ -172,7 +172,8 @@ export async function InboxPanes({
                     {q ? `Search for “${q}” found ${total === 0 ? "no conversations" : total === 1 ? "1 conversation" : `${total} conversations`}` : ""}
                   </p>
                   <ConversationMore label="Inbox options">
-                    <NewConversationEmailsButton projectSlug={slug} on={emailNewConversations} />
+                    {/* Their own new conversations' emails and push are set on Account, with their other projects'. */}
+                    <DropdownMenuItem render={<Link href={`/app/account#new-conversations-${slug}`} />}>Notification settings</DropdownMenuItem>
                   </ConversationMore>
                 </>
               }
