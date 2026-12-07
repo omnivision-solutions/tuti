@@ -2201,13 +2201,13 @@ test("a docs-first team makes the docs the portal's home page", async ({ browser
   // While it saves (held here) the select is read-only and keeps the focus.
   const releaseSave = await holdActions(team);
   await home.click();
-  await team.getByRole("option", { name: "Documentation" }).click();
+  await team.getByRole("option", { name: "Help center" }).click();
   await expect(home).toHaveAttribute("data-readonly");
   await expect(home).toBeEnabled();
   await expect(home).toBeFocused();
   await releaseSave();
-  await expect(team.getByText("Your portal opens with documentation now")).toBeVisible();
-  await expect(home).toContainText("Documentation");
+  await expect(team.getByText("Your portal opens on Help center now")).toBeVisible();
+  await expect(home).toContainText("Help center");
   await expect(home).not.toHaveAttribute("data-readonly");
   await checkpoint(team, "settings-home-page");
   await visitor.goto("/");

@@ -52,7 +52,13 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
       "css", "javascript", "script", "html", "analytics", "tracking", "styles",
     ],
   },
-  navigation: { settings: ["Home page", "Links"], words: ["menu", "tabs", "header", "footer", "docs sidebar", "nav"] },
+  navigation: {
+    settings: [
+      { name: "Home page", id: "home-page" },
+      { name: "Links", id: "links" },
+    ],
+    words: ["menu", "tabs", "header", "footer", "sidebar", "docs sidebar", "nav"],
+  },
   widget: {
     settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Announcement popup", "Panel", "Greeting", "Heading", "Install"],
     words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble", "popup"],
