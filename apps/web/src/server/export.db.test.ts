@@ -116,6 +116,25 @@ test("every vote is in the zip, however many one person cast (past a batch of ro
   expect(rows.map((row) => Number(row.split(",")[0])).sort((a, b) => a - b)).toEqual(numbers);
 });
 
+test("asking again while an export runs gives that export; one stuck past its hours reads as failed and a new one starts; a build storage refuses ends failed, nothing stored", async () => {
+  const { owner, project } = await teamProject();
+  const running = await prisma.projectExport.create({ data: { projectId: project.id, requestedById: owner.id } });
+  expect(await call(startExport, as(owner, project.id), {})).toMatchObject({ id: running.id, state: "running" });
+  await prisma.projectExport.update({ where: { id: running.id }, data: { createdAt: new Date(Date.now() - 7 * 60 * 60 * 1000) } });
+  expect((await call(getExport, as(owner, project.id), {})).export).toMatchObject({ id: running.id, state: "failed" });
+
+  // Storage refusing the upload (a bucket that isn't there): the new export fails, saying so, with nothing stored.
+  vi.stubEnv("MEDIA_S3_BUCKET", "no-such-bucket");
+  try {
+    const failed = await call(startExport, as(owner, project.id), {});
+    expect(failed).toMatchObject({ state: "failed", error: "The export couldn't be built. Try again." });
+    expect(failed.id).not.toBe(running.id);
+    expect([...s3.objects.keys()].filter((key) => key.includes(project.id))).toEqual([]);
+  } finally {
+    vi.stubEnv("MEDIA_S3_BUCKET", s3.env.MEDIA_S3_BUCKET);
+  }
+});
+
 /** Opens an export's emailed link as the browser would, as `who` (actAs): where it lands, or "404". */
 async function open(who: TestUser | null, slug: string, id: string): Promise<string> {
   actAs(who);

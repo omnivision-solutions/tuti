@@ -14,8 +14,8 @@ import { person } from "./team";
  * and the API already reads everything a key may).
  */
 
-/** An export still running after this long went away with its job (an hour's limit, and its wait): it reads as failed. */
-export const EXPORT_STALE_HOURS = 3;
+/** An export still running after this long went away with its job (three tries of an hour, and their waits): it reads as failed. */
+export const EXPORT_STALE_HOURS = 6;
 
 const exportSelect = {
   id: true,

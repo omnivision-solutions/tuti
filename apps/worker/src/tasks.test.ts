@@ -64,8 +64,8 @@ test("a screenshot run may take forty minutes (two tries of the agent and keepin
   expect(taskOptions("screenshotRun")).toMatchObject({ name: "screenshot-run", retries: 0, executionTimeout: "40m", scheduleTimeout: "1h", concurrency: [{ expression: "'screenshot-run'", maxRuns: 3 }] });
 });
 
-test("an export may take an hour, two at once on the whole server, with no retries", () => {
-  expect(taskOptions("buildExport")).toMatchObject({ name: "build-export", retries: 0, executionTimeout: "1h", concurrency: [{ expression: "'build-export'", maxRuns: 2 }] });
+test("an export may take an hour, two at once on the whole server, tried again if its run is lost", () => {
+  expect(taskOptions("buildExport")).toMatchObject({ name: "build-export", retries: 2, executionTimeout: "1h", concurrency: [{ expression: "'build-export'", maxRuns: 2 }] });
 });
 
 test("the team's email and push about a message run a few at once each, so waiting for translations can't fill the worker's slots", () => {

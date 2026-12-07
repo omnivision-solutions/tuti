@@ -363,8 +363,9 @@ export const jobs = {
   buildExport: {
     name: "build-export",
     input: z.object({ exportId: z.string() }),
-    // A failure is kept on the export, to start again: no retries.
-    retries: 0,
+    // Its own failures are kept on the export (to start again), so a retry is only for a run that was lost: a worker
+    // stopped by a deploy mid-build, its export still running.
+    retries: 2,
   },
   /** Emails a ready export's link to whoever asked for it; a mail server failing for now is tried again. */
   exportEmailed: {
