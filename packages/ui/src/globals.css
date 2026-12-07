@@ -362,12 +362,8 @@
 }
 
 /* Settings' page column (SettingsPane): a little more room between its cards (and what holds them, a page's own form,
-   and the cards in it) than between notices or a line of text; no line, the cards' titles and edges part them. What
-   holds cards spaces them as the column does, so they're 40px apart wherever they are. */
+   and the cards in it) than between notices or a line of text; no line, the cards' titles and edges part them. */
 @utility settings-cards {
-  & > :has(> section) {
-    row-gap: 2rem;
-  }
   & > :is(section, :has(> section)) + :is(section, :has(> section)),
   & > :has(> section) > section + section {
     padding-top: 0.5rem;
