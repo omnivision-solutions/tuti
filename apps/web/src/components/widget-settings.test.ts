@@ -50,7 +50,6 @@ async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | n
           greeting: "",
           hidden: [],
           onPortal: false,
-          popup: false,
         }),
         ),
       ),
@@ -68,11 +67,10 @@ async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | n
   };
 }
 
-test("the form as widget.update gets it: a colour following the accent as null, switches off as false, Home's parts switched off hidden, blank link rows left out", async () => {
+test("the form as widget.update gets it: a colour following the accent as null, switches off as false, the announcement popup (Changelog's) left out, Home's parts switched off hidden, blank link rows left out", async () => {
   saves.mockResolvedValue({});
   const { save } = await page("help");
   await act(async () => document.querySelector<HTMLInputElement>("#widget-show-messages")!.click());
-  await act(async () => document.querySelector<HTMLInputElement>("#widget-popup")!.click());
   // Two rows added, one filled in: the blank one isn't sent (it would be refused for want of a label).
   const addLink = () => act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Add link"]')!.click());
   await addLink();
@@ -87,7 +85,6 @@ test("the form as widget.update gets it: a colour following the accent as null, 
     position: "bottom-right",
     links: [{ label: "Status", url: "https://status.example.com" }],
     onPortal: false,
-    popup: true,
     icon: "help",
     iconImage: null,
     title: "",
