@@ -5,6 +5,7 @@ import { ContentActionsSettings, DocsHomeSettings } from "@/components/docs-look
 import { TranslatedOnLanguages } from "@/components/language-labels";
 import { PortalSettingsPane } from "@/components/portal-settings-pane";
 import { ProductStatus } from "@/components/product-setup";
+import { settingsMoved } from "@/lib/settings-moved";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Help center · Settings" };
@@ -16,6 +17,10 @@ export const metadata: Metadata = { title: "Help center · Settings" };
  */
 export default async function HelpCenterSettingsPage(props: PageProps<"/app/[project]/settings/help-center">) {
   const { project: slug } = await props.params;
+  // Broken links' "Add redirect" while Old addresses were here (#1692): Address's card, its old address kept.
+  if ((await props.searchParams).redirect !== undefined) {
+    return settingsMoved(props, "address", "redirects");
+  }
   const trpc = await serverCaller();
   // Owners and admins only (settings.access): anyone else gets a 404.
   const [, brand, preview, article, languages] = await Promise.all([

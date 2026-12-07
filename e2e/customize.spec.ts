@@ -689,8 +689,10 @@ test("a broken link's \"Add redirect\" opens Old addresses with its old address 
   const article = await api("/articles", { title: "Billing", body: "Billing." });
   await api(`/articles/${article.slug}/publish`, {});
 
-  // The link's shape (redirectLink): the old address, and Address's Old addresses card.
-  await owner.goto(`/app/${slug}/settings/address?redirect=/help/old-article#redirects`);
+  // The link's shape (redirectLink): the old address, and Address's Old addresses card. One sent while they were Help
+  // center's opens them there too.
+  await owner.goto(`/app/${slug}/settings/help-center?redirect=/help/old-article#redirects`);
+  await owner.waitForURL(`**/app/${slug}/settings/address?redirect=%2Fhelp%2Fold-article#redirects`);
   await expect(owner.getByLabel("Old address")).toHaveValue("/help/old-article");
   await expect(owner.getByLabel("New address")).toBeFocused();
   await owner.keyboard.type(`/help/${article.slug}`);
