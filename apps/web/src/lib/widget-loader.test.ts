@@ -950,17 +950,20 @@ test("the panel widens, animated, while its page shows one item, and narrows as 
   const panel = () => page.frame!.contentWindow;
   expect(page.panel.style.width).toBe("min(400px, calc(100vw - 40px))");
   page.message(panel(), { type: "tuti:wide", wide: true });
-  expect(page.panel.style).toMatchObject({ width: "min(800px, calc(100vw - 40px))", transition: "width 0.25s ease" });
+  expect(page.panel.style).toMatchObject({ width: "min(560px, calc(100vw - 40px))", transition: "width 0.25s ease, height 0.25s ease" });
+  // As tall as the window allows, not 600px at most.
+  expect(page.panel.style.height).toBe("max(min(360px, calc(100dvh - 112px)), calc(100dvh - 112px - var(--portal-header-height, 0px)))");
   // Only the floating panel's own page says so: an inline panel's article isn't the floating panel's.
   page.message(page.inlineFrames[0]!.contentWindow, { type: "tuti:wide", wide: false });
-  expect(page.panel.style.width).toBe("min(800px, calc(100vw - 40px))");
+  expect(page.panel.style.width).toBe("min(560px, calc(100vw - 40px))");
   page.message(panel(), { type: "tuti:wide", wide: false });
   expect(page.panel.style.width).toBe("min(400px, calc(100vw - 40px))");
+  expect(page.panel.style.height).toMatch(/^min\(600px, /);
 
   const sidebar = loadWidget({ motion: "reduced", attributes: { "data-display": "sidebar" } });
   sidebar.Tuti.open();
   sidebar.message(sidebar.frame!.contentWindow, { type: "tuti:wide", wide: true });
-  expect(sidebar.panel.style).toMatchObject({ width: "min(800px, 100vw)", transition: "" });
+  expect(sidebar.panel.style).toMatchObject({ width: "min(560px, 100vw)", transition: "" });
 
   const phone = loadWidget({ narrow: true });
   await settled();

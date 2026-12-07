@@ -704,16 +704,22 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   function showBackdrop() {
     backdrop.style.display = narrow && narrow.matches && opened && !held ? "block" : "none";
   }
-  // Wider while it shows one item (an article, an API operation, a changelog entry: WIDGET_WIDE_MESSAGE), back as it goes.
+  // Bigger while it shows one item (an article, an API operation, a changelog entry: WIDGET_WIDE_MESSAGE), back as it
+  // goes: a little wider, and as tall as the window allows rather than 600px at most, so there's room to read without
+  // covering much more of the page (on a portal, its own search box beside it).
   var wide = false;
   function panelWidth(room) {
-    return "min(" + (wide ? "800px" : "400px") + ", " + room + ")";
+    return "min(" + (wide ? "560px" : "400px") + ", " + room + ")";
+  }
+  function panelHeight(screen) {
+    var room = "max(min(360px, calc(" + screen + " - 112px)), calc(" + screen + " - 112px - var(--portal-header-height, 0px)))";
+    return wide ? room : "min(600px, " + room + ")";
   }
   function widen(to) {
     if (to === wide) return;
     wide = to;
     // Growing or shrinking from the side it's pinned to, not jumping (unless the visitor asks for less motion).
-    panel.style.transition = moves() ? "width 0.25s ease" : "";
+    panel.style.transition = moves() ? "width 0.25s ease, height 0.25s ease" : "";
     if (sidebar) panel.style.width = panelWidth("100vw");
     else layoutPanel();
   }
@@ -749,13 +755,13 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     css(panel, {
       paddingTop: "0", paddingRight: "0", paddingBottom: "0", paddingLeft: "0",
       top: "auto", bottom: hideLauncher ? "20px" : "88px", right: onLeft ? "auto" : "20px", left: onLeft ? "20px" : "auto",
-      borderRadius: "14px", zIndex: "2147483000", width: panelWidth("calc(100vw - 40px)"), height: "min(600px, max(min(360px, calc(100vh - 112px)), calc(100vh - 112px - var(--portal-header-height, 0px))))",
+      borderRadius: "14px", zIndex: "2147483000", width: panelWidth("calc(100vw - 40px)"), height: panelHeight("100vh"),
       transformOrigin: onLeft ? "bottom left" : "bottom right"
     });
     // The screen's height without the browser's bars, where it's known (iOS counts them in 100vh). On a Tuti portal, less
     // its header (--portal-header-height, PortalTop), so the panel never covers the header's buttons (Account, Sign in);
     // on a short window (a phone on its side) never under 360px for that, so it stays usable, over the header then.
-    panel.style.height = "min(600px, max(min(360px, calc(100dvh - 112px)), calc(100dvh - 112px - var(--portal-header-height, 0px))))";
+    panel.style.height = panelHeight("100dvh");
   }
   // Opening, the panel grows out of the launcher's corner (a sidebar slides in from its edge); closing, the
   // reverse, then it's hidden. Not for visitors who ask for less motion (as they do now), nor where browsers
