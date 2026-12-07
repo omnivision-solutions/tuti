@@ -171,6 +171,24 @@ test("the emailed link downloads for an owner or admin while its 7 days last, re
   expect(s3.objects.has(key)).toBe(false);
 });
 
+test("a try of the build overlapping one that finished first leaves that one's zip", async () => {
+  const { owner, project } = await teamProject();
+  const running = await prisma.projectExport.create({ data: { projectId: project.id, requestedById: owner.id } });
+  const key = exportKey(project.id, running.id);
+  // The other try marks it ready while this one uploads (the same key).
+  s3.beforePut = async (put) => {
+    if (put === key) {
+      await prisma.projectExport.update({ where: { id: running.id }, data: { state: "READY", key, readyAt: new Date(), expiresAt: new Date(Date.now() + 86_400_000) } });
+    }
+  };
+  try {
+    expect(await handlers.buildExport({ exportId: running.id }, quiet)).toEqual({ cancelled: true });
+  } finally {
+    s3.beforePut = undefined;
+  }
+  expect(s3.objects.has(key)).toBe(true);
+});
+
 test("deleting a project cancels its export still running, and the sweep leaves no export file", async () => {
   const { owner, project } = await teamProject();
   const ready = await call(startExport, as(owner, project.id), {});
