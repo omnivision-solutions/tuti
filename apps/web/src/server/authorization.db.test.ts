@@ -2110,8 +2110,8 @@ const PORTAL_PROCEDURES = {
   "account.portal": {
     call: (caller: Caller) => caller.account.portal({}),
     nonReader: (shown: unknown) => {
-      expect(Object.keys(shown as object).sort()).toEqual(["boards", "changelog", "name", "posts", "preferences", "sso", "user", "votes", "whyNot"]);
-      expect(shown).toMatchObject({ posts: [], votes: [], boards: false });
+      expect(Object.keys(shown as object).sort()).toEqual(["boards", "changelog", "feedback", "name", "posts", "preferences", "sso", "user", "votes", "whyNot"]);
+      expect(shown).toMatchObject({ posts: [], votes: [], boards: false, feedback: false });
     },
   },
   // Its name, address, live languages and the look its sign-in page's search listing and link card show (the colours, fonts,

@@ -8,6 +8,8 @@ import { READER_COOKIE, READER_ID, readerCookieOptions } from "@/lib/reader-cook
 import { isUsableSlug, SLUG_PATTERN } from "@/lib/project-slugs";
 import { CHECK_PATH, portalAddress, requestTarget, siteCheckToken, siteMount } from "@/server/custom-domains";
 import { isArticleSlug, isHelpCenterSlug, isShownReference } from "@/server/docs-queries";
+import { productsOffAt } from "@/server/portal-products";
+import { portalPathProduct } from "@/lib/portal-products";
 import { atHelp, destinationKey, helpCenterPage, redirectKey, redirectLocation } from "@/lib/portal-redirects";
 import { PREVIEW_TOKEN_PARAM, PREVIEW_TTL_SECONDS } from "@/server/auth/preview-session";
 import { PREVIEW_READER_COOKIE, portalVisitor, previewTokenFor, teamPreview, WIDGET_READER_COOKIE } from "@/server/auth/portal-readers";
@@ -380,6 +382,10 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
     response.headers.set("cache-control", "private, no-store");
     return framedByApp(response);
   }
+  // An off product's pages and files (docs/plan.md ST37): missing, as an address with no page is (the portal's own page not
+  // found, from its [...missing] route). Its operations refuse too; this is the one way into its pages.
+  const product = portalPathProduct(pathname);
+  const off = !!product && (await productsOffAt(slug)).includes(product);
   const url = request.nextUrl.clone();
   // An article's page asked for as Markdown (an AI agent's Accept header): its .md, the same route. A tab's or
   // collection's page (the same kind of path) has no Markdown: the page.
@@ -390,12 +396,13 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   const entryPage = /^\/changelog\/\d+$/.test(pathname);
   const postPage = /^\/feedback\/[^/]+\/[^/]+$/.test(pathname) && !pathname.endsWith(".md");
   const markdown =
+    !off &&
     (docsPage || entryPage || postPage || operationPage) &&
     (request.method === "GET" || request.method === "HEAD") &&
     prefersMarkdown(request.headers.get("accept")) &&
     (entryPage || postPage || operationPage || (await isArticleSlug(slug, decodeURIComponent(pathname.slice("/help/".length)))));
   const path = markdown ? `${pathname}/md` : pathname.replace(/^\/(help\/[^/]+(?:\/[^/]+)?|changelog\/\d+|feedback\/[^/]+\/[^/]+)\.md$/, "/$1/md");
-  url.pathname = `/portal/${slug}${path === "/" ? "" : path}`;
+  url.pathname = off ? `/portal/${slug}/${OFF_PRODUCT_PAGE}` : `/portal/${slug}${path === "/" ? "" : path}`;
   // Always set, so a request can't say a path of its own.
   const forwarded = mount ? fromSite(request, mount) : new Headers(request.headers);
   if (!mount) {
@@ -438,6 +445,9 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   }
   return pathname === "/widget" ? response : framedByApp(response);
 }
+
+/** Where an off product's addresses go (ST37): a path no portal route has, so the [...missing] route answers it. */
+const OFF_PRODUCT_PAGE = "_off";
 
 /** The portal's site-wide files, as their addresses are (pages' Markdown and the link card are told apart by their routes). */
 const PORTAL_FILES = new Set(["/robots.txt", "/sitemap.xml", "/changelog/rss.xml", "/llms.txt", "/llms-full.txt"]);

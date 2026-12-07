@@ -231,9 +231,10 @@ export async function publishedEntries(
       body: true,
       content: true,
       cover: { select: { id: true, status: true, width: true, height: true } },
-      // Public posts only, whoever reads it (post-visibility.ts): an announcement is for everyone.
+      // Public posts only, whoever reads it (post-visibility.ts): an announcement is for everyone. None while Feedback is
+      // off (docs/plan.md ST37): their pages are missing then.
       posts: {
-        where: { post: { duplicateOfId: null, visibility: "PUBLIC", heldAt: null, board: { off: false } } },
+        where: { post: { duplicateOfId: null, visibility: "PUBLIC", heldAt: null, board: { off: false }, project: { NOT: { productsOff: { has: "FEEDBACK" } } } } },
         select: { post: { select: { number: true, title: true, voteCount: true, sample: true, board: { select: { slug: true } } } } },
       },
     },

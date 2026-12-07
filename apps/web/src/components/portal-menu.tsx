@@ -7,7 +7,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { createContext, type MouseEvent, type ReactNode, useContext, useEffect, useState } from "react";
 
 import { usePortalHref, usePortalPath } from "@/components/portal-base";
-import { feedbackHref, PORTAL_PARTS, useNewChangelog } from "@/components/portal-nav";
+import { feedbackHref, shownParts, useNewChangelog } from "@/components/portal-nav";
+import type { Product } from "@tuti/db";
 import { LanguageList } from "@/components/portal-language";
 import { PortalLogo, usePortalLook, useTeamLanguage } from "@/components/portal-look";
 import { Button } from "@/components/ui/button";
@@ -68,6 +69,7 @@ export function PortalMenu({
   boards,
   parts = false,
   newChangelog = false,
+  off = [],
   languages = [],
   language,
 }: {
@@ -79,6 +81,8 @@ export function PortalMenu({
   parts?: boolean;
   /** The changelog has an announcement this reader hasn't seen (the header's dot, in the menu on phones). */
   newChangelog?: boolean;
+  /** The products the project has switched off: no part of theirs. */
+  off?: Product[];
   /** The live languages to choose from on phones (the header's switcher, with more than one), and the one the page is in. */
   languages?: Language[];
   language?: Language;
@@ -153,10 +157,7 @@ export function PortalMenu({
           {/* On phones, where the header has no room for them: the parts first, big. */}
           {parts && (
             <nav lang={lang} aria-label={t("portal")} className="flex flex-col gap-0.5 border-b px-4 py-4 sm:hidden">
-              {PORTAL_PARTS.map(({ key, href }) => {
-                if (key === "feedback" && boards.length === 0) {
-                  return null;
-                }
+              {shownParts(boards, off).map(({ key, href }) => {
                 const active = !notFound && within(path, href);
                 return (
                   <Link
