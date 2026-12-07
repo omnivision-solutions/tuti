@@ -52,18 +52,11 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await team.keyboard.press("Escape");
 
   // Their pages by address, in the app and in Settings: the app's 404.
-  // Broken links too (its links are the help center's), so its "Add redirect" to Help center is never offered.
+  // Broken links too (its links are the help center's).
   for (const path of ["inbox", "help-center", "reporting/broken-links", "settings/support", "settings/email", "settings/help-center"]) {
     await team.goto(`/app/${slug}/${path}`);
     await expect(team.getByRole("heading", { name: "This page could not be found." }), path).toBeVisible();
   }
-  // Help center's Old addresses stay on Address (the portal still sends them on), and its old links open them there.
-  await team.goto(`/app/${slug}/settings/address?redirect=/help/old#redirects`);
-  await expect(team).toHaveURL(new RegExp(`/app/${slug}/settings/address\\?redirect=`));
-  await expect(team.getByRole("heading", { level: 2, name: /^Old addresses 0 of/ })).toBeVisible();
-  await expect(team.getByLabel("Old address", { exact: true })).toHaveValue("/help/old");
-  await team.goto(`/app/${slug}/customize/redirects`);
-  await team.waitForURL((url) => `${url.pathname}${url.hash}` === `/app/${slug}/settings/address#redirects`);
   // Languages stays, without the inbox's translation.
   await team.goto(`/app/${slug}/settings/languages`);
   await expect(team.getByRole("combobox", { name: "Default language" })).toBeVisible();
@@ -95,10 +88,6 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await expect(settings.getByRole("link", { name: "AI replies" })).toBeVisible();
   await team.goto(`/app/${slug}/settings/languages`);
   await expect(team.getByRole("switch", { name: "Translate conversations" })).toBeVisible();
-  // Old addresses are Help center's again, not Address's.
-  await team.goto(`/app/${slug}/settings/address`);
-  await expect(team.getByRole("heading", { level: 1, name: "Address" })).toBeVisible();
-  await expect(team.getByRole("heading", { name: /^Old addresses/ })).toHaveCount(0);
   await team.goto(`/app/${slug}/settings/languages/de`);
   await expect(team.getByRole("list", { name: "Labels" }).getByRole("listitem").filter({ hasText: "Help center home" })).toBeVisible();
 });
