@@ -260,13 +260,44 @@ test("nothing is held without the team's guidance, without a decision model (the
   expect(later).toEqual([]);
 });
 
-test("trying a message nothing else decides says the AI spam check would decide it, asking no model; without guidance, that nothing filed it", async () => {
+test("trying a message nothing else decides asks the AI check, as a held email's would be; failing, it says the email would get through; without guidance, nothing is asked", async () => {
   const { admin } = await setup();
-  const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@strangers.example", subject: "Hi", text: "Can I export to CSV?" });
+  const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@example.com", subject: "Hi", text: "Can I export to CSV?" });
+  model.decide({ spam: 0.98 });
+  expect(await attempt()).toEqual({ spam: true, aiCheck: true, reason: "model", why: "the AI check was 98% sure it's spam" });
+  expect(model.decisions[0]!.model).toBe("acme/decider");
+  model.decide({ spam: 0.12 });
+  expect(await attempt()).toEqual({ spam: false, aiCheck: true, reason: null, why: "the AI check was 12% sure it's spam" });
+  // Its answer isn't a probability: it failed.
+  model.decide({ spam: 2 });
+  expect(await attempt()).toEqual({ spam: false, aiCheck: true, reason: null, why: "the AI check didn't answer, so it would get through" });
   // No answer scripted: a model asked would fail the test.
-  expect(await attempt()).toEqual({ spam: false, aiCheck: true, reason: null, why: "the AI spam check would decide it" });
   await prisma.project.update({ where: { id: admin.projectId }, data: { spamGuidance: "" } });
   expect(await attempt()).toEqual({ spam: false, aiCheck: false, reason: null, why: "no check filed it" });
+});
+
+test("tries have their own small part of the day's AI checks, at least one: the Inbox's mail neither takes it nor loses any to it", { timeout: 30_000 }, async () => {
+  // A cap under 10: a tenth of it rounds down to none, so tries get one.
+  vi.stubEnv("TUTI_CONFIG", configFile({ spam: { decisions: { model: "acme/decider" }, requestsPerDay: 5 } }));
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-26T12:00:00Z") });
+  const { admin, mail, check, state } = await setup();
+  const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@example.com", subject: "Hi", text: "Can I export to CSV?" });
+  // An email checked first doesn't count against the tries.
+  const first = await mail();
+  model.decide({ spam: 0.98 });
+  await check(first);
+  model.decide({ spam: 0.1 });
+  expect((await attempt()).why).toBe("the AI check was 10% sure it's spam");
+  // The tries' one used: the next isn't asked (no answer scripted) and gives no verdict, and an email still is.
+  await expect(attempt()).rejects.toMatchObject({ status: 429, message: "Today's AI checks for trying messages are used up. Try again tomorrow." });
+  const second = await mail("e2e-other@example.com");
+  model.decide({ spam: 0.98 });
+  await check(second);
+  expect(await state(second)).toEqual(filedByModel);
+  expect(await prisma.aiUsage.groupBy({ by: ["feature"], where: { projectId: admin.projectId }, _count: true, orderBy: { feature: "asc" } })).toEqual([
+    { feature: "spam", _count: 2 },
+    { feature: "spam_tries", _count: 1 },
+  ]);
 });
 
 test("the job reads only holds left to settle: its index leaves out those a teammate marked as spam, and the job's query is the index's", async () => {

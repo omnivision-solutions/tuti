@@ -78,11 +78,12 @@ export type AiFeature = (typeof AI_FEATURES)[number];
 /**
  * What AI usage is recorded and charged for: the features, duplicate detection (its model is the server's, from the
  * config file), screenshots (an agent in Browser Use's cloud browser, charged what its session cost), images
- * (generateImage), the spam filter's model checks (recorded, never charged: the server's models, capped per project a day),
+ * (generateImage), the spam filter's model checks (recorded, never charged: the server's models, capped per project a day) and the team's tries of it (spam_tries, a
+ * small allowance of their own),
  * the help center editor's AI edits (with the changelog's model: one writing model for the team's editors) and imports
  * (a CSV file's mapping, by the decision model).
  */
-export const USAGE_FEATURES = [...AI_FEATURES, "duplicates", "screenshots", "images", "spam", "help_center", "imports", "website_pages"] as const;
+export const USAGE_FEATURES = [...AI_FEATURES, "duplicates", "screenshots", "images", "spam", "spam_tries", "help_center", "imports", "website_pages"] as const;
 export type UsageFeature = (typeof USAGE_FEATURES)[number];
 
 /**

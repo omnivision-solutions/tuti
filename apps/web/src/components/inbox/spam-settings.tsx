@@ -59,7 +59,7 @@ function useSpamUpdate(projectSlug: string, inOrder: InOrder) {
 }
 
 /** What Try a message says: the filter's verdict, or why it couldn't try. */
-type SpamTry = { error?: string; spam?: boolean; aiCheck?: boolean; why?: string };
+type SpamTry = { error?: string; spam?: boolean; why?: string };
 
 const SENDER = "kim@acme.example or acme.example";
 const aboutSender = (entry: string) => (entry.includes("@") ? null : "and its subdomains");
@@ -483,17 +483,17 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
   const [state, action, pending] = useActionState<SpamTry, FormData>(async (_prev, formData) => {
     const to = String(formData.get("to") ?? "").trim();
     try {
-      // In the screen's queue: tried against the rules once the changes made before it are saved.
-      const { spam, aiCheck, why } = await inOrder(() =>
-        trpc.spam.try.mutate({
-          project: projectSlug,
-          ...parseFrom(String(formData.get("from") ?? "")),
-          to: to ? [to] : [],
-          subject: String(formData.get("subject") ?? ""),
-          text: String(formData.get("text") ?? ""),
-        }),
-      );
-      return { spam, aiCheck, why };
+      // Tried against the rules once the changes made before it are saved; out of the queue itself, as the AI may take a
+      // while and a save made meanwhile needn't wait for it.
+      await inOrder(async () => {});
+      const { spam, why } = await trpc.spam.try.mutate({
+        project: projectSlug,
+        ...parseFrom(String(formData.get("from") ?? "")),
+        to: to ? [to] : [],
+        subject: String(formData.get("subject") ?? ""),
+        text: String(formData.get("text") ?? ""),
+      });
+      return { spam, why };
     } catch (error) {
       return { error: errorMessage(error) };
     }
@@ -506,7 +506,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
           <DialogContent keepMounted className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>Try a message</DialogTitle>
-              <DialogDescription>Nothing is sent or saved.</DialogDescription>
+              <DialogDescription>Nothing is saved; the AI may read it.</DialogDescription>
             </DialogHeader>
             <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex flex-col divide-y border-t">
               <SettingRow label="From" htmlFor="spam-try-from">
@@ -528,7 +528,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                 {/* The result and any error on the left; the dialog's one (primary) button at its right. */}
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <p role="status" className="text-sm wrap-anywhere">
-                    {!pending && state.why && (state.aiCheck ? "The AI spam check would decide this one." : state.spam ? `This would go to Spam: ${state.why}.` : `This would reach the Inbox: ${state.why}.`)}
+                    {!pending && state.why && (state.spam ? `This would go to Spam: ${state.why}.` : `This would reach the Inbox: ${state.why}.`)}
                   </p>
                   {!pending && state.error && <FieldError>{state.error}</FieldError>}
                 </div>
