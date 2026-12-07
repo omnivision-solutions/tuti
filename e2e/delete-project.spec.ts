@@ -56,12 +56,14 @@ test("Settings → General's Delete project: owners only, the name typed out, De
   // Export: one already building (a teammate's, set up through the database) is the one it shows.
   const older = randomUUID();
   await query(`INSERT INTO project_export (id, "projectId", state) SELECT $1, id, 'RUNNING' FROM project WHERE slug = $2`, [older, slug]);
-  await dialog.getByRole("button", { name: "Export" }).click();
-  await expect(dialog.getByRole("status")).toHaveText("Building…");
-  // It stops and the teammate starts another on Import & export (the dialog's reads held meanwhile, so it sees only the
-  // end): the dialog follows the newer one to Ready, and its download lets Delete through.
+  // The dialog's reads of it are held from the start (Export itself is a mutation, not held), so none in flight sees the
+  // stop below: it sees only the end.
   const held: Route[] = [];
   await owner.route("**/api/trpc/exports.get**", (route) => void held.push(route));
+  await dialog.getByRole("button", { name: "Export" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Building…");
+  // It stops and the teammate starts another on Import & export: the dialog follows the newer one to Ready, and its
+  // download lets Delete through.
   await query(`UPDATE project_export SET state = 'FAILED' WHERE id = $1`, [older]);
   const teammate = await owner.context().newPage();
   await teammate.goto(`/app/${slug}/settings/import-export`);
