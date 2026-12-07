@@ -340,7 +340,7 @@ function ImageRow({
 const MAX_LINKS = 5;
 
 /**
- * Settings → Portal & widget → Navigation (see branding.update): the links in the header, above the docs' tree and in the
+ * Settings → Portal & widget → Navigation (see branding.update): the links in the header, above the help center's tree and in the
  * footer, a row each in one card, saved with the pane's "Save changes".
  */
 export function NavigationSettings({
@@ -368,9 +368,9 @@ export function NavigationSettings({
   );
   return (
     <form {...form} className="flex flex-col gap-4">
-      <SettingsCard title="Links">
+      <SettingsCard id="links" title="Links">
         <LinksRow name="headerLink" label="Header" item="Header link" legend="Header links" links={headerLinks} />
-        <LinksRow name="sidebarLink" label="Docs sidebar" item="Sidebar link" legend="Docs sidebar links" links={sidebarLinks} />
+        <LinksRow name="sidebarLink" label="Help center sidebar" item="Sidebar link" legend="Help center sidebar links" links={sidebarLinks} />
         <LinksRow name="footerLink" label="Footer" item="Footer link" legend="Footer links" links={footerLinks} />
       </SettingsCard>
       {state.error && <FieldError>{state.error}</FieldError>}

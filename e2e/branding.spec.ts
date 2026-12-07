@@ -138,10 +138,13 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   const links = owner.locator("form");
   // One card of three rows: each says how many of its 5 links it has, with "Add" on its right.
   await expect(links.getByRole("heading", { name: "Links" })).toBeVisible();
+  // The cards the menu's search opens (lib/settings-pages.ts).
+  await expect(owner.locator("#links").getByRole("heading", { name: "Links" })).toBeVisible();
+  await expect(owner.locator("#home-page").getByRole("combobox", { name: "Home page" })).toBeVisible();
   const header = links.getByRole("group", { name: "Header links" });
   const addHeader = header.getByRole("button", { name: "Add header link" });
   await expect(header).toContainText("Header 0/5");
-  await expect(links.getByRole("group", { name: "Docs sidebar links" })).toContainText("Docs sidebar 0/5");
+  await expect(links.getByRole("group", { name: "Help center sidebar links" })).toContainText("Help center sidebar 0/5");
   await expect(links.getByRole("group", { name: "Footer links" })).toContainText("Footer 0/5");
   await expect(addHeader).toHaveText("Add");
   // A new link's label takes the focus.
