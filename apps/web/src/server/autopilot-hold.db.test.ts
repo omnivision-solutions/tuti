@@ -464,6 +464,9 @@ test("an update made before its product went off doesn't go out while it's off, 
   for (const { codeChangeId } of [completes, edit]) {
     await scheduleByItself(project.id, codeChangeId!);
   }
+  // A progress update the team applied before: Undo leaves it whole while Feedback is off (its comment, its post's status).
+  const applied = await update("MOVES_FORWARD");
+  await call(applyCodeChangeAction, team(), { id: applied.action.id });
   const ids = [completes.action.id, edit.action.id];
   expect((await prisma.codeChangeAction.findMany({ where: { id: { in: ids } } })).map((action) => action.status)).toEqual(["SCHEDULED", "SCHEDULED"]);
   await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK", "HELP_CENTER"] } });
@@ -472,6 +475,11 @@ test("an update made before its product went off doesn't go out while it's off, 
   expect(await runDueAutopilot()).toEqual({ applied: 0, waiting: 2 });
   expect(await statusOf(completes.action.id)).toMatchObject({ status: "PENDING", dueAt: null, waitReason: "Feedback is off in this project" });
   expect(await statusOf(edit.action.id)).toMatchObject({ status: "PENDING", dueAt: null, waitReason: "Help center is off in this project" });
+  await expect(call(undoCodeChangeAction, team(), { id: applied.action.id })).rejects.toMatchObject({ status: 403, code: "product_off" });
+  expect(await prisma.post.findUniqueOrThrow({ where: { id: applied.postId! }, select: { status: true, comments: { select: { body: true } } } })).toEqual({
+    status: "IN_PROGRESS",
+    comments: [{ body: "Weekly repeats are out." }],
+  });
   // Back on: still nothing goes out by itself.
   await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
   expect(await runDueAutopilot()).toEqual({ applied: 0, waiting: 0 });

@@ -175,7 +175,7 @@ async function emailedOnMoveTo<S extends EmailedMove>(projectId: string, postIds
 
 const APPLICABLE = new Set<CodeChangeActionKind>(["LINKS", "RESOLVES", "MOVES_FORWARD", "ARTICLE_EDIT", "NEW_ARTICLE", "CHANGELOG_LINE"]);
 
-/** The product each kind of action changes: none applies while it's off (Project.productsOff). */
+/** The product each kind of action changes: none is applied or undone while it's off (Project.productsOff). */
 const ACTION_PRODUCT: Record<CodeChangeActionKind, Product> = {
   LINKS: "FEEDBACK",
   RESOLVES: "FEEDBACK",
@@ -184,6 +184,14 @@ const ACTION_PRODUCT: Record<CodeChangeActionKind, Product> = {
   NEW_ARTICLE: "HELP_CENTER",
   CHANGELOG_LINE: "CHANGELOG",
 };
+
+/** 403 while the product an action changes is off, before anything changes (as its product's operations refuse then). */
+async function refuseOffProduct(projectId: string, kind: CodeChangeActionKind) {
+  const product = ACTION_PRODUCT[kind];
+  if ((await productsOff(projectId)).includes(product)) {
+    throw new OperationError(403, "product_off", `${PRODUCT_NAMES[product]} is off in this project`);
+  }
+}
 
 type DocsPayload = {
   problem?: "wrong" | "missing";
@@ -1792,10 +1800,7 @@ export const applyCodeChangeAction = defineOperation({
       throw new OperationError(409, "not_applicable", "This kind of action can't be applied yet");
     }
     // One made before its product went off: it waits (Autopilot's runner puts it back, saying why) and never goes out by itself.
-    const product = ACTION_PRODUCT[action.kind];
-    if ((await productsOff(projectId)).includes(product)) {
-      throw new OperationError(403, "product_off", `${PRODUCT_NAMES[product]} is off in this project`);
-    }
+    await refuseOffProduct(projectId, action.kind);
     if (action.kind === "ARTICLE_EDIT") {
       return approveArticle(context, action, input.revision, input.reviewedAs);
     }
@@ -2665,6 +2670,7 @@ export const undoCodeChangeAction = defineOperation({
     if (action.status !== "APPLIED") {
       throw new OperationError(409, "not_applied", "Only an approved update can be undone");
     }
+    await refuseOffProduct(projectId, action.kind);
     // An edit saved as a tagged revision: only its sections come out, of the published version and the unpublished changes.
     if (action.kind === "ARTICLE_EDIT" && action.revisions.length > 0 && action.article) {
       await takeOutEdit(context, action.article.id, action.id, "both", async (tx) =>
