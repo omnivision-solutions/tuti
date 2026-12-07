@@ -54,11 +54,11 @@ const PARTS: Record<WidgetPart, { label: string; description: string }> = {
 /**
  * The form as widget.update's input. Following the default colour (ColorField's `follows`): no colour of its own, so
  * the launcher keeps following the portal's accent. The icon only when it's sent (locked on this plan, it isn't);
- * Home's parts switched on are `show-<part>`, the rest turned off. Messages (both its halves, messagesOn) only once its
- * switch was flipped since the last save (`switched`), its tab otherwise left as `hidden` has it: a save changes neither
- * half by itself, whatever a teammate set meanwhile.
+ * Home's parts switched on are `show-<part>`, the rest turned off. Messages (both its halves, messagesOn) only where its
+ * switch differs from what this form last loaded or saved (`messagesWas`), its tab otherwise left as `hidden` has it: a
+ * save changes neither half by itself, whatever a teammate set meanwhile.
  */
-function widgetInput(formData: FormData, switched: boolean, hidden: WidgetPart[]) {
+function widgetInput(formData: FormData, messagesWas: boolean, hidden: WidgetPart[]) {
   const text = (field: FormDataEntryValue | null) => (typeof field === "string" ? field : "");
   return {
     label: text(formData.get("label")),
@@ -72,7 +72,7 @@ function widgetInput(formData: FormData, switched: boolean, hidden: WidgetPart[]
       greeting: text(formData.get("greeting")),
       hidden: WIDGET_PARTS.filter((part) => (part === "messages" ? hidden.includes(part) : formData.get(`show-${part}`) !== "on")),
     }),
-    ...(formData.has("greeting") && switched && { messages: formData.get("show-messages") === "on" }),
+    ...(formData.has("greeting") && (formData.get("show-messages") === "on") !== messagesWas && { messages: !messagesWas }),
   };
 }
 
@@ -145,24 +145,25 @@ export function WidgetSettings({
   };
   const [upgrading, setUpgrading] = useState(false);
   const iconChoices = useRef<HTMLDivElement>(null);
-  // Messages' switch flipped since the last save went out (widgetInput): taken by a save, given back if it fails.
-  const messagesSwitched = useRef(false);
+  // Messages as this form last loaded or saved it (widgetInput): not the prop, which a refresh brings a teammate's change to
+  // while the switch, as left, still shows this form's.
+  const messagesSaved = useRef(messages);
   const [uploading, setUploading] = useState(0);
   const preview = usePreview();
   const trpc = useTRPCClient();
   const { state, form } = useCustomizeForm({
     save: async (_prev, formData) => {
       setSent(pendingAfterSave<FormDataEntryValue | null>(formData.get("icon"), initialIcon));
-      const switched = messagesSwitched.current;
-      messagesSwitched.current = false;
-      const result: { error?: string } = await trpc.widget.update.mutate({ project: projectSlug, ...widgetInput(formData, switched, hidden) }).then(
+      const input = widgetInput(formData, messagesSaved.current, hidden);
+      const result: { error?: string } = await trpc.widget.update.mutate({ project: projectSlug, ...input }).then(
         () => ({}),
         (error: unknown) => ({ error: errorMessage(error) }),
       );
-      // Not saved: no refresh of its own is coming, so the next one (a teammate's) is followed; Messages still to send.
+      // Not saved: no refresh of its own is coming, so the next one (a teammate's) is followed.
       if (result.error) {
         setSent(null);
-        messagesSwitched.current ||= switched;
+      } else if (input.messages !== undefined) {
+        messagesSaved.current = input.messages;
       }
       return result;
     },
@@ -285,7 +286,6 @@ export function WidgetSettings({
               name={`show-${part}`}
               aria-describedby={`widget-show-${part}-description`}
               defaultChecked={part === "messages" ? messages : !hidden.includes(part)}
-              onChange={part === "messages" ? () => (messagesSwitched.current = true) : undefined}
             />
           </SettingRow>
         ))}

@@ -98,7 +98,7 @@ test("the form as widget.update gets it: a colour following the accent as null, 
   });
 });
 
-test("Messages is sent only once its switch was flipped since the last save: a save changes neither of its halves by itself", async () => {
+test("Messages is sent only where its switch differs from what the form last loaded or saved: a save changes neither of its halves by itself", async () => {
   saves.mockResolvedValue({});
   // Its inbox on, its tab hidden: Messages reads off, and a save keeps both as they are.
   const { save, refresh } = await page("chat", null, { messages: false, hidden: ["messages"] });
@@ -120,6 +120,17 @@ test("Messages is sent only once its switch was flipped since the last save: a s
   await save();
   expect(saves.mock.calls[3]![0]).not.toHaveProperty("messages");
   expect(saves.mock.calls[3]![0]).toMatchObject({ hidden: [] });
+});
+
+test("Messages flipped on and back off, then turned on by a teammate, isn't turned off by the next save", async () => {
+  saves.mockResolvedValue({});
+  const { save, refresh } = await page("chat", null, { messages: false, hidden: [] });
+  const messages = () => document.querySelector<HTMLInputElement>("#widget-show-messages")!;
+  await act(async () => messages().click());
+  await act(async () => messages().click());
+  await refresh("chat", { messages: true, hidden: [] });
+  await save();
+  expect(saves.mock.calls[0]![0]).not.toHaveProperty("messages");
 });
 
 test("a Messages flip whose save failed is sent with the next one", async () => {
