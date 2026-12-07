@@ -64,7 +64,6 @@ export default async function WidgetPage(props: PageProps<"/app/[project]/settin
           greeting={widget.greeting}
           hidden={widget.hidden}
           onPortal={widget.onPortal}
-          popup={widget.popup}
         />
         {/* With another language: the panel's words of the team's are translated there (docs/plan.md, ST11). */}
         {languages.languages.length > 0 && <TranslatedOnLanguages projectSlug={slug} />}

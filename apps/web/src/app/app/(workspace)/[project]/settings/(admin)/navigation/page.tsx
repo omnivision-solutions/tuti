@@ -9,7 +9,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Navigation · Settings" };
 
-/** Settings → Portal & widget → Navigation: what the portal's address opens, links in its header, footer and docs sidebar, its labels translated on Languages. */
+/** Settings → Portal & widget → Navigation: what the portal's address opens, links in its header, footer and help center sidebar, its labels translated on Languages. */
 export default async function NavigationPage(props: PageProps<"/app/[project]/settings/navigation">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
@@ -22,10 +22,10 @@ export default async function NavigationPage(props: PageProps<"/app/[project]/se
     trpc.languages.get({ project: slug }),
   ]);
   return (
-    <PortalSettingsPane page="navigation" preview={preview}>
+    <PortalSettingsPane page="navigation" preview={preview} description="What your portal opens on, and the links around its pages.">
       <div className="flex flex-col gap-4">
         {/* Saved as it's picked, apart from "Save changes". */}
-        <SettingsCard>
+        <SettingsCard id="home-page">
           <PortalHomeSelect projectSlug={slug} home={home} />
         </SettingsCard>
         <NavigationSettings

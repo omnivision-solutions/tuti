@@ -52,10 +52,16 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
       "css", "javascript", "script", "html", "analytics", "tracking", "styles",
     ],
   },
-  navigation: { settings: ["Home page", "Links"], words: ["menu", "tabs", "header", "footer", "docs sidebar", "nav"] },
+  navigation: {
+    settings: [
+      { name: "Home page", id: "home-page" },
+      { name: "Links", id: "links" },
+    ],
+    words: ["menu", "tabs", "header", "footer", "sidebar", "docs sidebar", "nav"],
+  },
   widget: {
-    settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Announcement popup", "Panel", "Greeting", "Heading", "Install"],
-    words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble", "popup"],
+    settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Panel", "Greeting", "Heading", "Install"],
+    words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble"],
   },
   address: {
     settings: ["Portal address", { name: "Redirects", id: "redirects" }],
@@ -83,7 +89,15 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["comments", "posts", "ideas", "voting", "votes", "moderation", "anonymous", "boards", "roadmap"],
   },
   tags: { words: ["labels", "categories"] },
-  changelog: { settings: ["Cover"], words: ["drafting with ai", "screenshots", "release notes", "updates", "announcements", "covers", "style"] },
+  changelog: {
+    settings: [
+      { name: "Cover", id: "cover" },
+      { name: "Announcements", id: "announcements" },
+      { name: "Announcement popup", id: "announcements" },
+    ],
+    // Drafting with AI's card only where the server has AI: words.
+    words: ["drafting with ai", "instructions", "style examples", "screenshots", "release notes", "updates", "covers", "style", "writing style", "popup", "what's new"],
+  },
   "docs-home": { settings: ["Title", "Subtitle", "Popular articles"], words: ["docs", "knowledge base", "articles", "home page"] },
   "content-actions": {
     settings: ["Page actions menu", "Copy as Markdown", "Open in ChatGPT", "Open in Claude", "Last updated date"],
@@ -95,9 +109,20 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     settings: ["Advanced tuning"],
     words: ["does by itself", "waits for your team when", "emails", "autopilot", "pull requests", "github", "commits", "automation"],
   },
-  screenshots: { words: ["your app", "app address", "residential proxy", "browser", "capture", "images", "login"] },
+  // Its settings only where the server can take screenshots: words, not settings.
+  screenshots: {
+    words: ["your app", "app address", "sign-in link", "magic link", "demo account", "window", "residential proxy", "about your app", "other domains", "test", "browser", "capture", "images", "login"],
+  },
   integrations: { settings: ["GitHub", "Slack"], words: ["connect", "apps", "repositories"] },
-  "mcp-api": { settings: ["API keys", "Webhooks"], words: ["keys", "webhooks", "token", "developers", "rest", "agents"] },
+  "mcp-api": {
+    settings: [
+      { name: "API keys", id: "api-keys" },
+      { name: "Connect an AI tool", id: "connect-ai" },
+      { name: "Server address", id: "connect-ai" },
+      { name: "Webhooks", id: "webhooks" },
+    ],
+    words: ["keys", "webhooks", "token", "developers", "rest", "agents", "claude", "codex", "cursor", "model context protocol"],
+  },
   "import-export": { words: ["from", "files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
 };
 
