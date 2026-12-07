@@ -35,7 +35,7 @@ export default async function FeaturePage({ params }: PageProps<"/features/[slug
   const { slug } = await params;
   const f = feature(slug);
   if (!f) notFound();
-  const { headline, sub, url, hero, sections, related } = CONTENT[slug];
+  const { headline, sub, url, hero, parts, related } = CONTENT[slug];
   return (
     <div data-full className="lp">
       <header className="hero">
@@ -59,21 +59,31 @@ export default async function FeaturePage({ params }: PageProps<"/features/[slug
           </div>
         </div>
       </header>
-      <section className="bento-s fp">
-        <div className="wrap">
-          {/* The cards' titles are h3s: a heading over them for screen readers, the pictures saying it on screen. */}
-          <h2 className="sr-only">What it does</h2>
-          <div className="bento">
-            {sections.map(({ title, line, picture, wide, dark }) => (
-              <div key={title} className={`cell${wide ? " wide" : ""}${dark ? " c-dark" : ""}`}>
-                <h3>{title}</h3>
-                <p>{line}</p>
-                {picture}
+      {parts.map(({ eyebrow, title: partTitle, sub: partSub, sections }, n) => (
+        <section key={n} className="bento-s fp">
+          <div className="wrap">
+            {/* The cards' titles are h3s: a heading over them, the part's own or (for screen readers) "What it does". */}
+            {partTitle ? (
+              <div className="center">
+                {eyebrow && <Eyebrow icon={eyebrow[1]}>{eyebrow[0]}</Eyebrow>}
+                <h2>{partTitle}</h2>
+                {partSub && <p className="sub">{partSub}</p>}
               </div>
-            ))}
+            ) : (
+              <h2 className="sr-only">What it does</h2>
+            )}
+            <div className="bento">
+              {sections.map(({ title, line, picture, wide, dark }) => (
+                <div key={title} className={`cell${wide ? " wide" : ""}${dark ? " c-dark" : ""}`}>
+                  <h3>{title}</h3>
+                  <p>{line}</p>
+                  {picture}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      ))}
       <section className="fp-rel">
         <div className="wrap center">
           <h2>Works with the rest of Tuti.</h2>

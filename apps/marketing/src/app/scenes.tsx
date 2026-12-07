@@ -205,7 +205,7 @@ function Portal({ page, side, children }: { page: string; side: [string, number]
   );
 }
 
-export function HeroAutopilot() {
+export function HeroCodeChanges() {
   return (
     <Pic className="hero-sc sc-ap" label={`Pull request #230 merged, and from it: the article “${ARTICLE}” rewritten, the feature request “${REQUEST}” completed with its 42 voters emailed, and release notes drafted`}>
       <Pr />
@@ -337,7 +337,7 @@ export function HeroChangelog() {
   );
 }
 
-// ---- Autopilot's steps ----
+// ---- Code changes' steps ----
 
 export function StepArticle() {
   return (
@@ -416,7 +416,7 @@ export const CellWidget = () => (
 );
 
 export const CellInbox = () => (
-  <Pic className="cell-sc" label="A conversation: the customer asks, AI answers from the help center, then a teammate takes over">
+  <Pic className="cell-sc" label="A conversation: the customer asks, Tuti AI answers from the help center, then a teammate takes over">
     <Thread />
   </Pic>
 );
@@ -621,7 +621,7 @@ export function HeroWidget() {
 
 export function CellReview() {
   return (
-    <Pic className="cell-sc" label={`Autopilot's update to “${ARTICLE}”, waiting with Approve and Dismiss`}>
+    <Pic className="cell-sc" label={`Tuti AI's update to “${ARTICLE}”, waiting with Approve and Dismiss`}>
       <div className="sc-card">
         <div className="h">
           <FileTextIcon {...i} /> {ARTICLE} <Pill tone="upd">Updated</Pill>

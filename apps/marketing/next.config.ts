@@ -12,6 +12,8 @@ const nextConfig = (phase: string): NextConfig => ({
     // /support (and /help, its old path) to the app, the rest here (docs/self-hosting.md, "Production routing"). In development the app is its own dev server.
     APP_LINKS: phase === PHASE_DEVELOPMENT_SERVER ? new URL(process.env.APP_URL || "http://localhost:3100").origin : "",
   },
+  // AI answers and Autopilot became one page, Tuti AI.
+  redirects: async () => ["ai-answers", "autopilot"].map((slug) => ({ source: `/features/${slug}`, destination: "/features/tuti-ai", permanent: true })),
 });
 
 export default nextConfig;

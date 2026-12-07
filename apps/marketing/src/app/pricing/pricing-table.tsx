@@ -30,8 +30,8 @@ export function PricingTable({ plans, yearlyNote }: { plans: Plan[]; yearlyNote:
   const shared = [
     ...(every((facts) => facts.team === null) ? ["unlimited team members"] : []),
     "help center",
-    ...(every((facts) => facts.aiAnswers) ? ["AI answers"] : []),
-    ...(every((facts) => facts.features.codeChanges) ? ["Autopilot"] : []),
+    ...(every((facts) => facts.aiAnswers) ? ["Tuti AI answers"] : []),
+    ...(every((facts) => facts.features.codeChanges) ? ["Code changes"] : []),
     "inbox",
     "feedback",
     "roadmap",
@@ -120,10 +120,10 @@ function Card({ plan, previous, interval, credits }: { plan: Plan; previous?: Pl
           )
         ) : (
           <>
-            {/* The whole product only where the plan has its AI too (Autopilot comes with AI answers). */}
+            {/* The whole product only where the plan has its AI too (Code changes comes with Tuti AI's answers). */}
             <p className="font-semibold">{facts.features.codeChanges ? "The whole product" : "Includes"}</p>
             <p className="text-muted-foreground">
-              {list(["Help center", "inbox", "feedback", ...(facts.features.codeChanges ? ["Autopilot"] : facts.aiAnswers ? ["AI answers"] : [])])}
+              {list(["Help center", "inbox", "feedback", ...(facts.features.codeChanges ? ["Tuti AI", "Code changes"] : facts.aiAnswers ? ["Tuti AI answers"] : [])])}
             </p>
           </>
         )}
@@ -139,9 +139,9 @@ const yesNo = (facts: PlanFacts): [string, boolean][] => [
   ["Your own domain", facts.features.customDomain],
   ["Subpath on your domain", facts.features.sitePath],
   ["Private help center", facts.features.privatePortal],
-  ["AI answers", facts.aiAnswers],
-  ["Autopilot", facts.features.codeChanges],
-  ["Fine-tune Autopilot", facts.features.aiTuning],
+  ["Tuti AI answers", facts.aiAnswers],
+  ["Code changes", facts.features.codeChanges],
+  ["Fine-tune Code changes", facts.features.aiTuning],
   ["Email from your domain", facts.features.emailDomain],
   ...facts.extras.map((extra): [string, boolean] => [extra, true]),
 ];
@@ -183,7 +183,7 @@ function Tip({ label, title, children }: { label: string; title: string; childre
  */
 function CreditsTip({ buy, credits, emails, label = "Credits a month" }: { buy: PlanFacts["creditsBuy"]; credits: number | null; emails: number | null; label?: string }) {
   const also = `screenshots of your app${credits !== null && emails !== null ? ", and emails past those your plan includes" : ""}`;
-  const rows: [string, number][] = buy ? [["AI answers", buy.answers], ...(buy.changes !== null ? [["Or checked changes", buy.changes] as [string, number]] : [])] : [];
+  const rows: [string, number][] = buy ? [["Answers", buy.answers], ...(buy.changes !== null ? [["Or checked changes", buy.changes] as [string, number]] : [])] : [];
   return (
     <Tip label={label} title={credits !== null && buy ? `${number(credits)} credits buy about` : "What credits buy"}>
       {rows.length > 0 ? (
@@ -199,7 +199,7 @@ function CreditsTip({ buy, credits, emails, label = "Credits a month" }: { buy: 
           <p className="mt-2.5 border-t pt-2.5 text-xs text-muted-foreground">Estimates. They vary by question and model. Credits also pay for summaries, duplicate detection, {also}.</p>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">Credits pay for AI answers, summaries, duplicate detection, Autopilot&apos;s checks of the changes you ship, {also}.</p>
+        <p className="text-sm text-muted-foreground">Credits pay for Tuti AI&apos;s answers and its checks of the code you ship, summaries, duplicate detection, {also}.</p>
       )}
     </Tip>
   );
@@ -242,15 +242,15 @@ function groups(plans: Plan[]): { title: string; icon: ReactNode; rows: Row[] }[
       ],
     },
     {
-      title: "AI",
+      title: "Tuti AI",
       icon: <SparklesIcon aria-hidden className={icon} />,
       rows: [
         ...(plans.some(({ facts }) => facts.credits !== null || facts.startCredits !== null)
           ? [row(<CreditsTip buy={credited?.facts.creditsBuy ?? null} credits={credited?.facts.credits ?? null} emails={credited?.facts.emails ?? null} />, (_, plan) => creditsCell(plan))]
           : []),
-        row("AI answers", (facts) => facts.aiAnswers),
-        row("Autopilot", (facts) => facts.features.codeChanges),
-        row("Fine-tune Autopilot", (facts) => facts.features.aiTuning),
+        row("Answers", (facts) => facts.aiAnswers),
+        row("Code changes", (facts) => facts.features.codeChanges),
+        row("Fine-tune Code changes", (facts) => facts.features.aiTuning),
       ],
     },
     {
