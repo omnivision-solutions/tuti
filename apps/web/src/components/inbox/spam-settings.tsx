@@ -506,7 +506,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
           <DialogContent keepMounted className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>Try a message</DialogTitle>
-              <DialogDescription>Nothing is sent or saved.</DialogDescription>
+              <DialogDescription>Nothing is saved; the AI may read it.</DialogDescription>
             </DialogHeader>
             <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex flex-col divide-y border-t">
               <SettingRow label="From" htmlFor="spam-try-from">

@@ -118,7 +118,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   const open = owner.getByRole("button", { name: "Try it" });
   await open.click();
   const attempt = owner.getByRole("dialog", { name: "Try a message" });
-  await expect(attempt).toContainText("Nothing is sent or saved.");
+  await expect(attempt).toContainText("Nothing is saved; the AI may read it.");
   await expect(attempt.getByLabel("From")).toBeFocused();
   // To starts as the project's support address.
   await expect(attempt.getByLabel("To")).toHaveValue(address);

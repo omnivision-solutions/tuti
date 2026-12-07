@@ -9,7 +9,7 @@ import { SPAM_RULE_FIELD_KEYS, SPAM_RULE_FIELDS, SPAM_RULE_MATCHER_KEYS, SPAM_RU
 
 import { userWithAddress } from "../inbound";
 import { addSpamRule, allowSender, blockableDomain, lockSpamRules, spamVerdict } from "../spam";
-import { judgeMessage, MAX_SPAM_GUIDANCE, spamModelsOn } from "../spam-models";
+import { judgeMessage, MAX_SPAM_GUIDANCE, OUTSIDE_INBOX_SHARE, spamModelsOn } from "../spam-models";
 import { emailAddress } from "./assistant";
 import { defineOperation, OperationError } from "./define";
 
@@ -244,7 +244,7 @@ export const trySpamFilter = defineOperation({
   name: "spam.try",
   title: "Try the spam filter",
   summary:
-    "Check a message against the spam filter as an email from this sender that passed DMARC: whether it would go to Spam, and why. Where no rule decides it, the AI spam check is asked, as it would be (a request of the day's spam checks, never charged). It changes nothing, and nothing is stored",
+    "Check a message against the spam filter as an email from this sender that passed DMARC: whether it would go to Spam, and why. Where no rule decides it, the decision model is asked, as it would be for the email: one of the day's spam checks (tries use at most half of them), never charged. Nothing else is changed or stored",
   method: "POST",
   path: "/spam/try",
   scope: "read",
@@ -272,12 +272,12 @@ export const trySpamFilter = defineOperation({
     const verdict = await spamVerdict(prisma, { projectId, address, userId, proven: true, email: { sender: address, dmarc: "pass" }, subject, text, name: name || null, sentTo: to });
     if (verdict.askModels) {
       // Asked as a held email's check would be; one that doesn't answer is let through, as the email would be.
-      const judgement = await judgeMessage(projectId, { sender: address, name: name || null, subject, text });
+      const judgement = await judgeMessage(projectId, { sender: address, name: name || null, subject, text }, OUTSIDE_INBOX_SHARE);
       return {
         spam: !!judgement?.spam,
         aiCheck: true,
         reason: judgement?.spam ? ("model" as const) : null,
-        why: judgement ? modelWhy(judgement.probability) : spamPassedWhy("model_unanswered"),
+        why: judgement ? modelWhy(judgement.probability) : "the AI check didn't answer, so it would get through",
       };
     }
     return {
