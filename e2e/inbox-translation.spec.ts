@@ -22,8 +22,8 @@ test("a German conversation: the customer's message read in English, the reply p
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
 
-  // Settings → Inbox and email: on by default, turned off and on again there; the team language is English.
-  await owner.goto(`/app/${slug}/settings/support`);
+  // Settings → Languages: on by default, turned off and on again there; the team language is English.
+  await owner.goto(`/app/${slug}/settings/languages`);
   const translate = owner.getByRole("switch", { name: "Translate conversations" });
   await expect(translate).toBeChecked();
   await expect(owner.getByRole("combobox", { name: "Team language" })).toContainText("English");
@@ -63,6 +63,20 @@ test("a German conversation: the customer's message read in English, the reply p
     await owner.reload();
     await expect(language).toContainText(name);
   }
+  // Picked with the keyboard: once it's saved and the page's refresh is in (the select read-only until then), focus is still on it.
+  await language.focus();
+  await owner.keyboard.press("Enter");
+  await owner.keyboard.type("Deutsch");
+  await owner.keyboard.press("Enter");
+  await expect(owner.getByText("Team language saved").last()).toBeVisible();
+  await expect(language).not.toHaveAttribute("aria-readonly");
+  await expect(language).toContainText("Deutsch");
+  await expect(language).toBeFocused();
+  // Back to English for the conversation.
+  const backToEnglish = owner.waitForResponse((response) => response.url().includes("support.update") && response.ok());
+  await language.click();
+  await owner.getByRole("option", { name: "English" }).click();
+  await backToEnglish;
   // The model's level was saved too: still Best after the reloads.
   await expect(best).toBeChecked();
 
