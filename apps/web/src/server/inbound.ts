@@ -30,6 +30,8 @@ export const RECEIVED_PER_HOUR = 500;
 /** Raw bodies not yet read or failed, per project and per server: past either, mail is refused. */
 const PENDING_BYTES_PER_PROJECT = 1024 ** 3;
 const PENDING_BYTES_PER_SERVER = 20 * 1024 ** 3;
+/** "Nobody reads this" answers to an Inbox that's off, per project a day: a domain has any number of proven senders. */
+export const INBOX_OFF_ANSWERS_PER_DAY = 20;
 
 /** The domain support addresses are on, or null when the server doesn't receive email. */
 export function supportDomain(): string | null {
@@ -305,19 +307,19 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
   }
   // Its Inbox is off (docs/plan.md, "Products on and off for real"): kept as ignored, never added to a conversation, and
   // answered as automated replies are (docs/support-email.md): only a proven sender (DMARC passed; automatic mail is
-  // ignored above), at most once a day each. Marked answered before it's sent, so two at once answer once.
+  // ignored above), at most once a day each, and INBOX_OFF_ANSWERS_PER_DAY in all. Marked answered before it's sent, so
+  // two at once answer once.
   if ((await productsOff(projectId)).includes("INBOX")) {
     if (auth.dmarc !== "pass") {
       return ignore("inbox_off");
     }
     const answer = await prisma.$transaction(async (tx) => {
       await lockProject(tx, projectId);
-      const answered = await tx.inboundEmail.findFirst({
-        where: { projectId, sender, reason: "inbox_off_answered", createdAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) } },
-        select: { id: true },
-      });
-      await finish(tx, { status: "IGNORED", reason: answered ? "inbox_off" : "inbox_off_answered" });
-      return !answered;
+      const today = { projectId, reason: "inbox_off_answered", createdAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) } };
+      const [mine, all] = await Promise.all([tx.inboundEmail.count({ where: { ...today, sender } }), tx.inboundEmail.count({ where: today })]);
+      const answer = mine === 0 && all < INBOX_OFF_ANSWERS_PER_DAY;
+      await finish(tx, { status: "IGNORED", reason: answer ? "inbox_off_answered" : "inbox_off" });
+      return answer;
     });
     // Ignored either way: a reply that fails is only logged (a retry would find it read).
     if (answer) {

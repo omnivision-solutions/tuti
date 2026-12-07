@@ -7,7 +7,7 @@ import { createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 
-import { mailSubdomain, supportAddress } from "./inbound";
+import { INBOX_OFF_ANSWERS_PER_DAY, mailSubdomain, supportAddress } from "./inbound";
 import { conversationPerson } from "./operations/conversations";
 import { updateSupportSettings } from "./operations/support";
 import { upsertProjectUser } from "./project-users";
@@ -405,6 +405,33 @@ test("mail to an Inbox that's off is kept as ignored, never a conversation; a pr
   await prisma.inboundEmail.updateMany({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 25 * 60 * 60_000) } });
   await post("e2e-off-kim@example.com");
   expect(to("e2e-off-kim@example.com")).toHaveLength(2);
+});
+
+test("with the Inbox off, nobody who marked the project's email as spam is told, nor anyone past the day's answers", async () => {
+  const { project, address } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  const post = (from: string) => postEmail(rawEmail({ from, to: address }), { recipient: address });
+  const to = (address: string) => mailbox.emails.filter((email) => email.to.includes(address));
+
+  await prisma.emailBlock.create({ data: { projectId: project.id, email: "e2e-off-blocked@example.com" } });
+  await post("e2e-off-blocked@example.com");
+  expect(to("e2e-off-blocked@example.com")).toEqual([]);
+
+  // The day's answers used up: the blocked sender's counts (it was answered, then not sent), and these.
+  await prisma.inboundEmail.createMany({
+    data: Array.from({ length: INBOX_OFF_ANSWERS_PER_DAY - 1 }, (_, i) => ({
+      projectId: project.id,
+      recipient: address,
+      sender: `e2e-off-${i}@example.com`,
+      dedupeKey: `off-${i}`,
+      size: 1,
+      status: "IGNORED" as const,
+      reason: "inbox_off_answered",
+    })),
+  });
+  await post("e2e-off-late@example.com");
+  expect(to("e2e-off-late@example.com")).toEqual([]);
+  expect((await inbound(project.id)).at(-1)).toMatchObject({ sender: "e2e-off-late@example.com", reason: "inbox_off" });
 });
 
 test("a reply to a conversation while the Inbox is off adds nothing to it", async () => {

@@ -58,7 +58,8 @@ first), with these limits, so two machines never answer each other and nobody ge
   and is never emailed.
 - **Mail to an Inbox that's off** is kept as ignored (reason `inbox_off`) and joins or starts no
   conversation. A sender whose mail passed DMARC and isn't automatic is told once a day that nobody reads
-  it (`inbox_off_answered`); anyone else gets nothing.
+  it (`inbox_off_answered`), up to 20 senders a project a day (`INBOX_OFF_ANSWERS_PER_DAY`), never one
+  that marked its email as spam; anyone else gets nothing.
 
 ## For servers
 
