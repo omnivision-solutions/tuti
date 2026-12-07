@@ -498,6 +498,12 @@ test("an update made before its product went off doesn't go out while it's off, 
   expect(await statusOf(part.action.id)).toMatchObject({ status: "PENDING", waitReason: "Another part of its update waits for you" });
   expect(await statusOf(edit.action.id)).toMatchObject({ status: "PENDING", waitReason: "Help center is off in this project" });
   expect(await statusOf(nextEdit.action.id)).toMatchObject({ status: "PENDING", waitReason: "Another edit to its article waits for you" });
+  // Nor once another reason held it a while (Autopilot off, then on again) and parts land each time.
+  await prisma.project.update({ where: { id: project.id }, data: { analyseCodeChanges: false } });
+  await scheduleByItself(project.id, (await partOf(completes.postId!, "MOVES_FORWARD")).codeChangeId!);
+  await prisma.project.update({ where: { id: project.id }, data: { analyseCodeChanges: true } });
+  await scheduleByItself(project.id, (await partOf(completes.postId!, "MOVES_FORWARD")).codeChangeId!);
+  expect(await statusOf(completes.action.id)).toMatchObject({ status: "PENDING", waitReason: "Feedback is off in this project" });
   expect(await runDueAutopilot()).toEqual({ applied: 0, waiting: 0 });
   expect((await prisma.post.findUniqueOrThrow({ where: { id: completes.postId! } })).status).toBe("OPEN");
   expect(await prisma.article.findUniqueOrThrow({ where: { id: edit.article.id }, select: { body: true } })).toEqual({ body: "Pick Light in Settings." });

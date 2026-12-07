@@ -320,11 +320,9 @@ export async function scheduleTogether(
   }
   // Each one's own why (`held` holds back those that would otherwise go). One held while its product was off keeps
   // waiting for the team, saying so, once it's back on: it never goes out by itself.
-  const reasons = await Promise.all(
-    updates.map(async (update) =>
-      stopped(update) ? update.waitReason! : ((await waitsBecause(update, project, tx)) ?? (update.status === "PENDING" && OFF_REASONS.has(update.waitReason ?? "") ? update.waitReason : null)),
-    ),
-  );
+  // Kept before any other reason, as a stop is: another one meanwhile (Autopilot off a while) mustn't wear it away.
+  const offHeld = (update: (typeof updates)[number]) => update.status === "PENDING" && OFF_REASONS.has(update.waitReason ?? "");
+  const reasons = await Promise.all(updates.map(async (update) => (stopped(update) || offHeld(update) ? update.waitReason! : await waitsBecause(update, project, tx))));
   if (held === null && reasons.every((reason) => reason === null)) {
     await tx.codeChangeAction.updateMany({
       where: { id: { in: updates.map((update) => update.id) } },
