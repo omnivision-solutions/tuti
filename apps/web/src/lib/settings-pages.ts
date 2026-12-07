@@ -177,6 +177,11 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
   if (!productsOff.includes("INBOX")) {
     languages.settings.push(...INBOX_LANGUAGES);
   }
+  // Help center's Old addresses stay on Address while it's off: the portal still sends them on.
+  const address = page("Address", "address");
+  if (productsOff.includes("HELP_CENTER")) {
+    address.settings.push({ name: "Old addresses", id: "redirects" }, { name: "Redirects", id: "redirects" });
+  }
   const groups: SettingsGroup[] = [
     {
       title: "Project",
@@ -194,7 +199,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
         portal("branding"),
         portal("navigation"),
         portal("widget"),
-        page("Address", "address"),
+        address,
         page("Access & sign-in", "access-sign-in"),
       ],
     },

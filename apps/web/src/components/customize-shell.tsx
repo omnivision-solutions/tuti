@@ -383,16 +383,17 @@ export function PortalPreview({
   // frame reopens with it at its page.
   const router = useRouter();
   const [path, setPath] = useState(firstPath);
-  const [opened, setOpened] = useState({ version, path: firstPath, token });
+  const [opened, setOpened] = useState({ version, path: firstPath, token, shown: 0 });
   if (opened.version !== version) {
-    setOpened({ version, path, token });
+    setOpened((current) => ({ ...current, version, path, token }));
   }
   const [wentTo, setWentTo] = useState(shown);
   if (shown !== wentTo) {
     setWentTo(shown);
     if (shown && shown.path !== path) {
       setPath(shown.path);
-      setOpened((current) => ({ ...current, path: shown.path }));
+      // A new frame: the frame may still be at that address, left by a link inside it.
+      setOpened((current) => ({ ...current, path: shown.path, shown: current.shown + 1 }));
     }
   }
   const tokenAt = useRef(0);
@@ -479,7 +480,7 @@ export function PortalPreview({
             <iframe
               ref={frame}
               // A new frame for each saved change, so it shows it.
-              key={version}
+              key={`${version}-${opened.shown}`}
               title="Portal preview"
               name={PREVIEW_FRAME}
               src={src}

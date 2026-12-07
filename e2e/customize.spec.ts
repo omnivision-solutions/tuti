@@ -133,6 +133,11 @@ test("the team sets what readers can do with an article and the help center's ho
   // The article in the preview again, then back on the home once focus is in the Home card.
   await menu.focus();
   await expect(preview.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
+  // Left for the home by a link in the preview, the article opens again once focus is back in its card.
+  await preview.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Documentation" }).click();
+  await expect(preview.getByRole("heading", { name: "How can we help?", level: 1 })).toBeVisible();
+  await menu.focus();
+  await expect(preview.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
   await owner.getByLabel("Title", { exact: true }).focus();
   await expect(preview.getByRole("heading", { name: "How can we help?", level: 1 })).toBeVisible();
   // A card of rows, a short line at most: the placeholders say what an empty field shows.

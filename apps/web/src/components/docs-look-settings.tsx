@@ -38,7 +38,7 @@ function ActionRow({ name, label, description, on }: { name: string; label: stri
   const id = `content-actions-${name}`;
   return (
     <SettingRow label={label} htmlFor={id} description={description} inline>
-      <Switch id={id} name={name} defaultChecked={on} />
+      <Switch id={id} name={name} defaultChecked={on} aria-describedby={description ? `${id}-description` : undefined} />
     </SettingRow>
   );
 }
@@ -90,7 +90,7 @@ export function DocsHomeSettings({ projectSlug, home }: { projectSlug: string; h
           <Textarea id="docs-subtitle" name="subtitle" defaultValue={home.subtitle} maxLength={DOCS_SUBTITLE_MAX} rows={3} placeholder={DOCS_HEADING.subtitle} />
         </SettingRow>
         <SettingRow label="Popular articles" htmlFor="docs-popular" description="Each tab's most-read articles." inline>
-          <Switch id="docs-popular" name="popular" defaultChecked={home.popular} />
+          <Switch id="docs-popular" name="popular" defaultChecked={home.popular} aria-describedby="docs-popular-description" />
         </SettingRow>
       </SettingsCard>
       {state.error && <FieldError>{state.error}</FieldError>}
