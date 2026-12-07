@@ -5,7 +5,7 @@ import { appPortalSlug } from "./project-slugs";
 
 /**
  * The first path segments the app already serves: Tuti's own portal can't be under one
- * (ownPortal.project "api" would take /api/docs, the API reference, and the API), so such a slug is
+ * (ownPortal.project "api" would take the API), so such a slug is
  * ignored. Paths of other sites on the domain (tuti.so's marketing pages) are the proxy's to keep apart.
  */
 const APP_PATHS = new Set(["app", "api", "portal", "_tuti", "_next"]);

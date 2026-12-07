@@ -6,6 +6,7 @@ import { PageNav } from "@/components/page-nav";
 import { buttonVariants } from "@/components/ui/button";
 import { askingTotal } from "@/lib/format";
 import { propertyHeadings, type PropertyFormats } from "@/lib/property-formats";
+import { USERS_SYNC_DOCS } from "@/lib/tuti-help";
 import { COMPANY_SORTS } from "@/server/operations/users";
 import { serverCaller } from "@/server/trpc/server";
 
@@ -37,7 +38,7 @@ export async function CompaniesTable({
         title="No companies yet"
         description="Your users' company property puts them here, from your app's sign-in token or the API (users.sync)."
         action={
-          <a href="/api/docs#users.sync" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <a href={USERS_SYNC_DOCS} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
             Syncing users
           </a>
         }

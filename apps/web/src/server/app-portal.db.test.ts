@@ -96,11 +96,11 @@ test("its slug may be a reserved one (support, as on tuti.so), and only its owne
   expect(await redirectTarget(createProject(null as never, form()))).toBe("/app/support/setup");
 });
 
-test("a slug that's one of the app's own paths is ignored (api would take /api/docs)", async () => {
+test("a slug that's one of the app's own paths is ignored (api would take the API)", async () => {
   vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "api" } }));
   const { appPortalMount } = await import("@/lib/app-portal");
   expect(appPortalMount()).toBeNull();
-  expect((await visit(app, "/api/docs")).headers.get("x-middleware-rewrite")).toBeNull();
+  expect((await visit(app, "/api/v1/posts")).headers.get("x-middleware-rewrite")).toBeNull();
 });
 
 test("an ordinary slug named as Tuti's own portal is only its owner's to create, too", async () => {

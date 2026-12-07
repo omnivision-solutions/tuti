@@ -333,6 +333,39 @@ test("Get set up follows the switches, not the picks: a product left out of them
   }
 });
 
+test("Inbox › General's setup steps (the widget seen with its Messages tab, the first email in where the server takes email, single sign-on), and the ways in are Contact us's", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  const read = async () => (await callerNow()).settings.inbox({ project: project.slug });
+  const setup = async () => (await read()).setup;
+  try {
+    // A server that takes no email: no email step.
+    vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "");
+    expect(await setup()).toEqual({ widget: false, email: null, sso: false });
+    vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email.example");
+    vi.stubEnv("INBOUND_SECRET", "test-inbound-secret");
+    expect(await setup()).toEqual({ widget: false, email: false, sso: false });
+    // An address made only to send from (a portal sign-in link's, projectSender): nobody was told it, so it's no way in.
+    const address = supportAddress(await mailSubdomain(project.id), "tuti.email.example");
+    expect((await read()).contact).toEqual({ messages: false, email: false });
+    // The widget seen on a site with Messages off (a new project's default): nobody can write from it, so not done.
+    await prisma.project.update({ where: { id: project.id }, data: { widgetSeenAt: new Date() } });
+    expect((await setup()).widget).toBe(false);
+    // Messages on: the widget, and the support address, as Contact us gives them.
+    await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+    expect((await read()).contact).toEqual({ messages: true, email: true });
+    expect((await postEmail(rawEmail({ from: "e2e-kim@example.com", to: address }), { recipient: address })).body).toEqual({ outcome: "added" });
+    await prisma.project.update({ where: { id: project.id }, data: { ssoSecret: "e2e-secret" } });
+    expect(await setup()).toEqual({ widget: true, email: true, sso: true });
+    // Messages hidden on Widget: no Messages tab, email still; the widget's step waits again.
+    await prisma.project.update({ where: { id: project.id }, data: { widgetHidden: ["messages"] } });
+    expect(await read()).toEqual({ setup: { widget: false, email: true, sso: true }, contact: { messages: false, email: true } });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 test("Home lists the newest of what waits across kinds, a kind's oldest when filtered, with how many of each; counts Autopilot's posts and articles to review, and offers no merge Feedback wouldn't list", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);

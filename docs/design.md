@@ -437,7 +437,7 @@ the list picks none to approve at once.
   the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
   User data), Portal & widget (Branding, Navigation, Widget, Address, Access & sign-in),
-  Inbox (Inbox and email, Workflows, Spam), Feedback (General, Boards & tags), Changelog (Changelog), Help center
+  Inbox (General, Workflows), Feedback (General, Boards & tags), Changelog (Changelog), Help center
   (Help center), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
@@ -998,8 +998,9 @@ widths, in light and dark (in development only).
     it, in one `SettingBlock`: two a row on phones, three wider, and one muted line under it at most. An upload that
     makes one of the choices (Changelog's Your background) is a tile of its own in the grid until it holds an image,
     then that choice, with Replace and × under its name.
-  - A list (people, groups, keys, webhooks; redirects' two fields are one line in their card, as is the one field of
-    Spam's Allowed list, and Spam's block rules' field and matcher selects and value, which wrap to two lines on a phone) has its count beside the
+  - A list (people, groups, keys, webhooks; redirects' two fields are one line in their card, as are
+    the block rules' field and matcher selects and value in Workflows' Spam filter step, which wrap to two lines on a phone;
+    the step's Allowed list takes no new entries, its rows only Remove under ⋯) has its count beside the
     card's title (`count`), its "Add"
     button at the title's right (`action`) opening a dialog, and each row's actions under one ⋯ menu. An empty list
     is one muted line in the card, not an `EmptyState`. A page that is one list has no card title, which would
@@ -1007,7 +1008,8 @@ widths, in light and dark (in development only).
     What can't be done says why when it's tried, not in a line that's always there (Team's "Leave project"
     for the only owner).
   - A page that shows an order things happen in (Workflows' path) is a rail of stops instead of cards: each stop a dot
-    on a line (grey for a built-in step, its settings behind a chevron; green with a ring where the team's own go,
+    on a line (grey for a built-in step, its settings under it (the spam filter's cards, their titles h3s) or "Open" to
+    their page (Tuti AI's); green with a ring where the team's own go,
     "Add" dashed at its right; filled for the end), its name as the heading with an ⓘ saying what it does, at most a
     few words of status beside it, and what it holds as rows in one card under it. An empty stop shows no line and no
     count: the rail going on says it, and screen readers hear "No workflows".

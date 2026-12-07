@@ -79,11 +79,22 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["readers", "private", "public", "visibility", "permissions", "login", "secret key", "sign-in page", "sso", "jwt", "authentication", "identify users"],
   },
   support: {
-    settings: ["Messages in the widget", "Office hours"],
-    words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "support"],
+    settings: [
+      { name: "Messages in the widget", id: "chat" },
+      { name: "Office hours", id: "office-hours" },
+    ],
+    // The Email card only where the server takes email: words.
+    words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "opening hours", "away", "support"],
   },
-  workflows: { words: ["rules", "automation", "assign", "routing", "triggers", "auto close"] },
-  spam: { settings: ["Block rules", "Try a message"], words: ["junk", "block", "filter", "blocklist", "allowed"] },
+  workflows: {
+    settings: [
+      { name: "Spam filter", id: "spam" },
+      { name: "Block rules", id: "spam" },
+      { name: "Try a message", id: "spam" },
+    ],
+    // The AI spam check only where the server has a model for it: words.
+    words: ["rules", "automation", "assign", "routing", "triggers", "auto close", "spam", "junk", "block", "blocklist", "allowed", "spam check", "answers first"],
+  },
   feedback: {
     settings: [
       { name: "Posting and voting", id: "posting-and-voting" },
@@ -130,9 +141,10 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   },
   "inbox-ai": { settings: ["AI answers first", "Name on emails", "Drafts"], words: ["ai", "bot", "chatbot", "auto reply", "model", "instructions", "agent"] },
   "ai-answers": { settings: ["Answer length", "Add votes from chat"], words: ["sources", "ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
+  // Its cards past the first only while it reads merged pull requests: words, not settings.
   "code-changes": {
-    settings: ["Advanced tuning"],
-    words: ["does by itself", "waits for your team when", "emails", "autopilot", "pull requests", "github", "commits", "automation"],
+    settings: ["Analyse merged pull requests", "AI model", "Advanced tuning"],
+    words: ["does by itself", "link posts", "write drafts", "complete posts", "waits for your team when", "hold", "emails", "checks", "autopilot", "pull requests", "github", "commits", "automation"],
   },
   // Its settings only where the server can take screenshots: words, not settings.
   screenshots: {
@@ -164,7 +176,7 @@ const INBOX_LANGUAGES: SearchSetting[] = [
  */
 export const PRODUCT_SETTINGS: Record<Product, string[]> = {
   // AI replies: the AI's answers and drafts in the inbox, its model and instructions for them.
-  INBOX: ["support", "workflows", "spam", "inbox-ai"],
+  INBOX: ["support", "workflows", "inbox-ai"],
   FEEDBACK: ["feedback", "boards-tags"],
   CHANGELOG: ["changelog"],
   HELP_CENTER: ["help-center"],
@@ -219,9 +231,8 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
     {
       title: "Inbox",
       pages: [
-        page("Inbox and email", "support"),
+        page("General", "support"),
         page("Workflows", "workflows"),
-        page("Spam", "spam"),
       ],
     },
     {

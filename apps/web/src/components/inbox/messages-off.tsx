@@ -4,7 +4,7 @@ import { MessageSquareIcon, ArrowRightIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 /**
- * Says the widget has no Messages tab (Settings → Inbox and email's switch), with a link to it for owners and admins.
+ * Says the widget has no Messages tab (Settings → Inbox › General's switch), with a link to it for owners and admins.
  * `compact`: the Inbox list's quiet line. A note, not an alert: it's there on every Inbox page, so screen readers shouldn't cut in with it each time.
  */
 export function MessagesOffNotice({ projectSlug, admin, compact = false }: { projectSlug: string; admin: boolean; compact?: boolean }) {

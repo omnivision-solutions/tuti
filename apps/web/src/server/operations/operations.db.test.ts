@@ -113,6 +113,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "autopilot.activity": (f) => ({ id: f.codeChangeId }),
   "autopilot.list": () => ({}),
   "autopilot.notices": () => ({}),
+  "autopilot.record": () => ({}),
   "autopilot.reviewPath": (f) => ({ change: f.codeChangeId, update: f.linkActionId }),
   "autopilot.target": (f) => ({ type: "feedback", id: f.postId }),
   "autopilot.update": () => ({ switches: { complete: true }, limits: { minSure: 90, maxReach: 30, maxViews: 400, holdHours: 12 } }),
@@ -470,6 +471,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "settings.github": () => ({}),
   "settings.groups": () => ({}),
   "settings.import": () => ({}),
+  "settings.inbox": () => ({}),
   "settings.integrations": () => ({}),
   "settings.languages": () => ({}),
   "settings.portal": () => ({}),
@@ -499,7 +501,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "sso.update": () => ({ signInUrl: "https://app.example.com/login" }),
   "subscriptions.set": () => ({ number: 1, subscribed: true }),
   "support.checkEmailDomain": () => ({}),
-  // Like widget.update: admins only in the app (Settings → Inbox and email).
+  // Like widget.update: admins only in the app (Settings → Inbox › General).
   "support.get": () => ({}),
   "support.removeEmailDomain": () => ({}),
   // With Amazon SES (the fake; see below): the fixture's project sends from matrix.example.com, so another project can't take it.

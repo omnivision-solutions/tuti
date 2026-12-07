@@ -8,9 +8,9 @@ import { AdvancedTuningLink, AutopilotChecksSwitch, AutopilotRecipientsForm, Aut
 import { CodeChangeSwitch } from "@/components/github-connection";
 import { PlanNotice } from "@/components/plan-notice";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { SettingBlock, SettingsCard, SettingsPane } from "@/components/settings-card";
+import { SettingsCard, SettingsPane } from "@/components/settings-card";
 import { checksSwitch } from "@/lib/ai-model-setting";
-import { autopilotRecordText, CHECKS_UNAVAILABLE } from "@/lib/autopilot-words";
+import { CHECKS_UNAVAILABLE } from "@/lib/autopilot-words";
 import { costLabel, costPerUse } from "@/lib/model-tiers";
 import { upgradePrompt } from "@/lib/upgrade-prompt";
 import { serverCaller } from "@/server/trpc/server";
@@ -20,8 +20,9 @@ export const metadata: Metadata = { title: "Code changes · Settings" };
 /**
  * Settings → Tuti AI → Code changes (was Autopilot): whether it reads merged pull requests (what's sent where is behind "See details"), which
  * owners change; its AI model (Decides, Checks, Writes), whether Checks run and the way to Advanced tuning, which owners
- * and admins change; then what it does by itself, what waits for the team, who gets its emails and how it's doing,
- * which owners change and admins see. Only where the server has AI.
+ * and admins change; then what it does by itself, what waits for the team and who gets its emails, which owners change
+ * and admins see. How it's doing is on the Code changes screen, under Reviewed (docs/plan.md, ST26). Only where the
+ * server has AI.
  */
 export default async function CodeChangesSettingsPage(props: PageProps<"/app/[project]/settings/code-changes">) {
   const { project: slug } = await props.params;
@@ -31,7 +32,7 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
   const trpc = await serverCaller();
   // Owners and admins only (settings.autopilot): anyone else gets a 404. Owners change it; admins see it.
   const [model, settings] = await Promise.all([trpc.aiModels.setting({ project: slug, group: "code_changes" }), trpc.settings.autopilot({ project: slug })]);
-  const { owner, members, record, github, tunable } = settings;
+  const { owner, members, github, tunable } = settings;
   const checks = checksSwitch(model);
   // The switch says what Checks does (docs/plan.md, E5) and prices a review.
   const price = checks ? costLabel(costPerUse("edit_review", model.listed.find((listed) => listed.id === checks.model)), model.creditsPerDollar) : null;
@@ -40,7 +41,7 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
   // the upgrade prompt, so a link under the card is the way to see them.
   const kept = settings.tuningKept;
   return (
-    <SettingsPane title="Code changes">
+    <SettingsPane title="Code changes" description="What Tuti AI does with your merged pull requests, and what waits for your team.">
       {!github && (
         <p className="text-sm text-muted-foreground">
           It reads the repositories you add in{" "}
@@ -50,7 +51,7 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
           .
         </p>
       )}
-      {!owner && <p className="text-sm text-muted-foreground">Only owners change Autopilot&apos;s settings. Admins can change its AI model and Checks.</p>}
+      {!owner && <p className="text-sm text-muted-foreground">Only owners change these settings. Admins can change the AI model and Checks.</p>}
       {!settings.codeChangesPlan && (
         <PlanNotice feature="codeChanges" projectSlug={slug} admin>
           Merged pull requests still go into the changelog&apos;s running draft.
@@ -66,7 +67,7 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
               <Popover>
                 <PopoverTrigger className="rounded-sm font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">See details</PopoverTrigger>
                 <PopoverContent className="w-96 p-3 text-sm">
-                  Sent to {aiProvider()}: each merged pull request&apos;s title, description, commits and diff, the repository files Autopilot reads at its merge
+                  Sent to {aiProvider()}: each merged pull request&apos;s title, description, commits and diff, the repository files Tuti AI reads at its merge
                   commit and your help center&apos;s articles and drafts (to find what to fix), and the files Verify reads when it checks an article. Lockfiles,
                   generated files and files that hold secrets (like .env and keys) are left out, and secret-looking strings are masked.
                 </PopoverContent>
@@ -89,7 +90,7 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
         )}
       </div>
       {settings.analyse && (
-        <SettingsCard title="Does by itself">
+        <SettingsCard id="by-itself" title="Does by itself">
           <CodeChangeSwitch projectSlug={slug} setting="autoLinks" on={settings.autoLinks} owner={owner} />
           <AutopilotSwitches
             projectSlug={slug}
@@ -99,7 +100,7 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
         </SettingsCard>
       )}
       {settings.analyse && (
-        <SettingsCard title="Waits for your team when">
+        <SettingsCard id="waits" title="Waits for your team when">
           <AutopilotSettingsForm
             projectSlug={slug}
             owner={owner}
@@ -108,7 +109,7 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
         </SettingsCard>
       )}
       {settings.analyse && (
-        <SettingsCard title="Emails">
+        <SettingsCard id="emails" title="Emails">
           <AutopilotRecipientsForm
             projectSlug={slug}
             owner={owner}
@@ -117,11 +118,6 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
           />
         </SettingsCard>
       )}
-      <SettingsCard title="How it's doing" info="Kept as written: not edited before approving, nor undone since. New articles, and drafts finished in the editor, aren't counted.">
-        <SettingBlock>
-          <p className="text-sm text-muted-foreground">{autopilotRecordText(record)}</p>
-        </SettingBlock>
-      </SettingsCard>
     </SettingsPane>
   );
 }
