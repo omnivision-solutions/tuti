@@ -1609,6 +1609,22 @@ Outside the app:
 - [x] ST35. Before or with ST6: Tuti's own portal at `tuti.so/support` (its project's slug and the config file's `ownPortal.project`), `tuti.so/help/…` redirecting; our help center's articles on Autopilot and AI answers renamed, their old addresses redirecting. Done (#1650)
 - Tests: each PR updates the journeys and tests that name what it renames or moves, and adds one where behaviour changes (products off, one AI level, Export, Delete project, the `/docs` redirects)
 
+## The widget, redesigned after UserJot's (asked 2026-12-07)
+
+Three models rated our widget against UserJot's, screen by screen and blind: UserJot's won 10 of 11 screens, most of all where ours leaves the panel (a feedback post opens in a new tab) or crams one item into a narrow panel. Decided (2026-12-07): direction C of three mocks (minimal rows, a white header, Home's options as stacked cards like UserJot's), with direction A's input boxes (8px corners, not pills; short placeholders: "Message…", "Search…", "Comment…") and A's latest-update card on Home (its cover edge to edge with a "Latest update" badge, the title and "See all" under it). One screen per PR, built from the mock.
+
+- [x] WR1. One item (an article, an API operation, an update) widens the floating panel to 560px and the window's height, animated, back on the list; API reference pages open in the panel. Done (#1707)
+- [x] WR2. The team app's help links open in Tuti's own widget on Tuti's cloud, a new tab elsewhere, said to screen readers. Done (#1714)
+- [x] WR3. No tab bar while one item is open (its Back link the way out); an update's cover capped at 192px in the panel. Done (#1715)
+- [ ] WR4. Back to where it was opened from: an article opened from Home (its suggested articles) or from an AI answer in Messages goes back there, not to the Help center's articles (a `from` in its address, as an article opened from a collection has)
+- [ ] WR5. On a phone (the panel full screen), a long item's Back link stays in view: pinned at the top of what scrolls, or in the panel's header while one item is open
+- [ ] WR6. Home: the greeting on a white header, then cards: Send us a message (the team's faces, when they usually reply, a message box in the card), Search for help, Share an idea, the latest update
+- [ ] WR7. Feedback: status filter pills (Top, Planned, In progress, Done), rows with the vote box on the left, a full-width "Share an idea"; a post opens in the panel (its vote, description, comments and a comment box), not a new tab
+- [ ] WR8. Messages: the conversations as a chat list, "Send us a message" at the bottom
+- [ ] WR9. Help: search with Ask AI, collections as cards with their article counts, then popular articles
+- [ ] WR10. Updates: a card per update (cover, date, title, two lines), as Updates' own tab
+- Tests: each screen's PR updates its widget journeys and checkpoints
+
 ## Later
 
 - [ ] The app host's hourly limit on emailed links (`SIGN_IN_LINKS_PER_PORTAL_PER_HOUR`, shared by password resets) is one count for the whole server: on a server with many teams it wants a limit of its own, or none beside the per-address and per-visitor ones
