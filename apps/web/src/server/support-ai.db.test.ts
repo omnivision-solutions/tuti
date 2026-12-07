@@ -174,6 +174,9 @@ test("drafts follow AI answers' instructions, then a project's drafts-only ones,
   // The summary: none of them.
   expect(summary!.system + summary!.user).not.toContain("whether that helped");
 
+  // A sentence ended early: its full stop kept, the words after it cut (punctuation is a word of its own).
+  expect((await call(updateSupportSettings, team, { draftInstructions: "End by asking." })).draftInstructions).toBe("End by asking.");
+
   // Emptied, and nothing comes back: drafts follow AI answers' instructions alone.
   expect((await call(updateSupportSettings, team, { draftInstructions: "" })).draftInstructions).toBe("");
   await expect(call(updateSupportSettings, team, { draftInstructions: "End by asking whether that helped." })).rejects.toMatchObject(refused);

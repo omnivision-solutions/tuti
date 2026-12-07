@@ -409,9 +409,11 @@ export const updateSupportSettings = defineOperation({
     // ponytail: read then write, so a save racing another can bring back at most text that was there.
     if (input.draftInstructions !== undefined) {
       const { supportDraftInstructions: saved } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportDraftInstructions: true } });
-      const savedWords = saved.split(/\s+/);
+      // Words and punctuation marks, each on its own, so a sentence can end early ("Be brief and kind." → "Be brief.").
+      const words = (text: string): string[] => text.match(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu) ?? [];
+      const savedWords = words(saved);
       let at = 0;
-      for (const word of input.draftInstructions.split(/\s+/).filter(Boolean)) {
+      for (const word of words(input.draftInstructions)) {
         const found = savedWords.indexOf(word, at);
         at = found === -1 ? -1 : found + 1;
         if (at === -1) break;
