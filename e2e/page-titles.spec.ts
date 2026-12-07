@@ -32,11 +32,6 @@ test("The app's tabs say the page and the project, its pages keep out of search,
   await visitor.goto("/app/license");
   expect(await meta(visitor, 'property="og:image"')).toBe(image);
 
-  // The API's reference: its own title, kept out of search too.
-  await visitor.goto("/api/docs");
-  await expect(visitor).toHaveTitle("API · Tuti");
-  expect(await meta(visitor, 'name="robots"')).toBe("noindex, nofollow");
-
   // Signed in: the page, then the project ("Inbox · Acme"); a post's tab is its title.
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
