@@ -37,6 +37,15 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   await expect(found).toHaveText("1 page");
   await search.press("Enter");
   await owner.waitForURL(`**/app/${slug}/settings/support`);
+  // Enter that confirms an input method's characters opens nothing: while composing, or Safari's just after (key 229).
+  await search.fill("spam");
+  for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+    await search.dispatchEvent("keydown", { key: "Enter", bubbles: true, ...ime });
+  }
+  await search.fill("webhooks");
+  await search.press("Enter");
+  await owner.waitForURL(`**/app/${slug}/settings/mcp-api`);
+  expect(opened.filter((path) => path.endsWith("/settings/spam"))).toEqual([]);
 
   // Nothing found says so; Escape brings the whole menu back.
   await search.fill("zzqx");
