@@ -25,7 +25,7 @@ const DESCRIPTIONS: Record<PortalAccess, string> = {
 const COVERS = "It covers the portal, its docs and changelog, and the widget.";
 const KEPT_OUT = "Everyone else gets the sign-in page; sign-up is off and search engines are kept out.";
 
-/** Settings → Access's row. `upgrade`: the plan has no private portal, so choosing Private opens the upgrade prompt and the portal stays as it is. */
+/** Settings → Access & sign-in's Access row. `upgrade`: the plan has no private portal, so choosing Private opens the upgrade prompt and the portal stays as it is. */
 export function PortalAccessSelect({ projectSlug, access, upgrade }: { projectSlug: string; access: PortalAccess; upgrade?: UpgradePrompt }) {
   const [pending, startTransition] = useTransition();
   const trpc = useTRPCClient();

@@ -106,9 +106,9 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
 
   // A settings page, and an action.
   await team.keyboard.press("ControlOrMeta+k");
-  await box.fill("single sign");
+  await box.fill("access & sign");
   await box.press("Enter");
-  await team.waitForURL(`**/app/${slug}/settings/sso`);
+  await team.waitForURL(`**/app/${slug}/settings/access-sign-in`);
   await team.keyboard.press("ControlOrMeta+k");
   await box.fill("roadmap");
   await menu.getByRole("option", { name: "Roadmap", exact: true }).click();

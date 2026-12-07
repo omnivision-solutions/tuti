@@ -1581,7 +1581,7 @@ Pages, each on the redesign with its line and its rows' words:
 - [ ] ST12. User data: properties and groups on one page
 - [ ] ST13. Branding: Search & sharing (was SEO) and Custom code join it; "Powered by tuti" switched here only, Billing listing its charge
 - [ ] ST14. Widget: one switch per tab, Messages the only switch for chat ("Messages in the widget" goes from the Inbox). It reads on only where both are on today (the inbox's switch and the tab), so no project's chat opens by itself. The announcement popup leaves for Changelog
-- [ ] ST15. Access & sign-in: who can see the portal, readers, and single sign-on as a way to sign in
+- [x] ST15. Access & sign-in: who can see the portal, readers, and single sign-on as a way to sign in. Done (2026-12-07): one page at `/settings/access-sign-in`, its cards Access (with Readers when private) and Sign-in (single sign-on, its setup and key); `/settings/access` and `/settings/sso` redirect for good to `#access` and `#sso`, the query kept
 - [ ] ST16. Inbox › General and Inbox › Email, a PR each (General first): the status, setup steps and office hours; email on its own page
 - [ ] ST17. Inbox › Workflows: Spam as the rail's first step (rules, the AI's check, Try a message) and Tuti AI's step opening its settings there; the Spam page goes. The Allowed list takes no new entries (as now); entries a project has still let their senders through and show in the Spam step, where they can only be removed
 - [ ] ST18. Feedback › General: status, posting and voting, moderation, a post's value

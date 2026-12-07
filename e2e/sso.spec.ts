@@ -24,7 +24,7 @@ test("a team enables SSO; their app signs people into the portal, once per token
 
   // A prompt for the team's coding agent, with Copy: the portal's addresses in it, no secret. The code is the other
   // tab; the address to send people back to has Copy too.
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   // How sign-in goes, and what the return address is for, are behind the rows' ⓘ.
   const row = (text: string) => owner.locator('[data-slot="setting-row"]', { hasText: text });
@@ -127,7 +127,7 @@ test("with SSO and the team's app's sign-in page, signing in on the portal is th
   // A long name (up to 60 characters), so the button a failed sign-in shows has to wrap on a phone.
   const name = "Acme Customer Feedback, Roadmap and Product Updates Center";
   await createProject(owner, name, slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
 
@@ -215,7 +215,7 @@ test("with SSO and the team's app's sign-in page, signing in on the portal is th
   // The first save's toast may still be up: look until it's saved.
   await expect(async () => expect(await sentTo("/sign-in")).toBe("https://app.acme.example/tuti?redirect=%2F")).toPass();
   // A private portal with readers the team added by email keeps its sign-in page, for them (with the button first).
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("combobox", { name: "Who can see your portal" }).click();
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();
@@ -226,7 +226,7 @@ test("with SSO and the team's app's sign-in page, signing in on the portal is th
   await readers.getByRole("button", { name: "Add readers" }).click();
   await expect(owner.getByText(/1 reader added/)).toBeVisible();
   expect(await sentTo("/sign-in")).toBeUndefined();
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   await owner.getByRole("alertdialog", { name: "Turn off single sign-on?" }).getByRole("button", { name: "Turn off" }).click();
   await expect(owner.getByRole("switch", { name: "Single sign-on" })).not.toBeChecked();
@@ -240,7 +240,7 @@ test("a private portal whose plan no longer has private portals keeps its sign-i
   // On Tuti's cloud, whose Free plan has no private portals.
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
   await createProject(owner, "Acme", slug, cloudPortalUrl);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   await owner.getByLabel("Your app's sign-in page").fill("https://app.acme.example/tuti");
   await owner.getByRole("button", { name: "Save" }).click();
@@ -265,7 +265,7 @@ test("a collection for one reader group: people the app signs in with that group
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
   const api = await apiFor(owner, slug);
@@ -382,7 +382,7 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
   const api = await apiFor(owner, slug);
@@ -596,7 +596,7 @@ test("a group from conditions: readers whose properties match read its collectio
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
   const api = await apiFor(owner, slug);

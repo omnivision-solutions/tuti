@@ -146,7 +146,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await owner.unroute("**/api/widget/latest*");
 
   // On, the app signs them in to the widget (Tuti.identify), as any app does.
-  await owner.goto(`/app/${APP_WIDGET_SLUG}/settings/sso`);
+  await owner.goto(`/app/${APP_WIDGET_SLUG}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   await expect(owner.getByRole("alert").filter({ hasText: "Copy your secret key now" })).toBeVisible();
   await owner.reload();

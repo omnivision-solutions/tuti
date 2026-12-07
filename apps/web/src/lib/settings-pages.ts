@@ -35,8 +35,17 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     settings: ["Portal address", { name: "Redirects", id: "redirects" }],
     words: ["tuti address", "your site", "path", "sub-folder", "domain", "custom domain", "dns", "cname", "subdomain", "url", "ssl"],
   },
-  access: { settings: ["Who can see your portal"], words: ["readers", "private", "public", "visibility", "permissions", "sign in", "login"] },
-  sso: { settings: ["Single sign-on"], words: ["return address", "secret key", "sign-in page", "sso", "jwt", "login", "sign in", "authentication", "identify users"] },
+  "access-sign-in": {
+    settings: [
+      { name: "Access", id: "access" },
+      { name: "Who can see your portal", id: "access" },
+      { name: "Sign-in", id: "sso" },
+      { name: "Single sign-on", id: "sso" },
+      "Let your coding agent set it up",
+      "Return address",
+    ],
+    words: ["readers", "private", "public", "visibility", "permissions", "login", "secret key", "sign-in page", "sso", "jwt", "authentication", "identify users"],
+  },
   support: {
     settings: ["Messages in the widget", "Translate conversations", "Team language", "Office hours"],
     words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "support"],
@@ -116,8 +125,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
         portal("navigation"),
         portal("widget"),
         page("Address", "address"),
-        page("Access", "access"),
-        page("Single sign-on", "sso"),
+        page("Access & sign-in", "access-sign-in"),
       ],
     },
     {

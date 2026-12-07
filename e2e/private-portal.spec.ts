@@ -22,11 +22,11 @@ test("the team makes the portal private: visitors get sign-in, crawlers stay out
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
 
-  // SSO on, then Access → Who can see your portal → Private.
-  await owner.goto(`/app/${slug}/settings/sso`);
+  // On Access & sign-in: single sign-on on, then Who can see your portal → Private.
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.reload();
   // One row: the label names the control, the line under it says what the chosen option does, and the rest is behind ⓘ.
   const access = owner.getByRole("combobox", { name: "Who can see your portal" });
   const row = owner.locator('[data-slot="setting-row"]', { has: access });
@@ -53,6 +53,13 @@ test("the team makes the portal private: visitors get sign-in, crawlers stay out
   await expect(owner.getByRole("heading", { name: "Readers 0", exact: true })).toBeVisible();
   await expect(owner.getByText("No readers yet.")).toBeVisible();
   await checkpoint(owner, "settings-portal-private");
+  // On a phone the page's cards fit its width.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await expect(owner.getByRole("switch", { name: "Single sign-on" })).toBeVisible();
+  expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkpoint(owner, "settings-access-sign-in-phone");
+  await owner.setViewportSize({ width: 1280, height: 720 });
 
   // Customize's preview still shows the portal to the team, not its sign-in page.
   await owner.goto(`/app/${slug}/settings/branding`);
@@ -106,12 +113,12 @@ test("the team lets someone outside it read the private portal by email: they're
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("combobox", { name: "Who can see your portal" }).click();
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();
 
-  // Added in Settings → Access → Readers: "Add readers", at the card's title, opens a dialog that closes once they're added.
+  // Added in Settings → Access & sign-in → Readers: "Add readers", at the card's title, opens a dialog that closes once they're added.
   const email = `e2e-${randomUUID()}@example.com`;
   const readers = owner.getByRole("list", { name: "Readers" });
   const add = owner.getByRole("dialog", { name: "Add readers" });

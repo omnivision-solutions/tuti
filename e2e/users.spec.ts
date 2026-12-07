@@ -642,7 +642,7 @@ test("Users → Subscribers lists the changelog's email subscribers, users or no
   await expect(rows).toContainText("e2e-ada@example.com");
 
   // A private portal emails nobody its changelog: the view says so.
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("combobox", { name: "Who can see your portal" }).click();
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();
