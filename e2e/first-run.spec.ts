@@ -157,14 +157,17 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await owner.goto(`/app/${slug}/settings/branding`);
   await expect(owner.getByRole("img", { name: "Logo preview" })).toBeVisible();
 
-  // Back in setup, the picks are the switches, and unticking them all can still be saved (every product on); Skip setup goes
+  // Back in setup, the picks are the switches, and unticking them all can still be saved: every product on. Skip setup goes
   // straight to Home.
   await owner.goto(`/app/${slug}/setup?step=use`);
   await expect(owner.getByRole("checkbox", { name: /^Changelog/ })).toBeChecked();
   await expect(owner.getByRole("checkbox", { name: /^Help center/ })).not.toBeChecked();
   await owner.getByRole("checkbox", { name: /^Feedback/ }).uncheck();
   await owner.getByRole("checkbox", { name: /^Changelog/ }).uncheck();
-  await expect(owner.getByRole("button", { name: "Continue" })).toBeEnabled();
+  const allOn = owner.waitForRequest("**/api/trpc/project.update*");
+  await owner.getByRole("button", { name: "Continue" }).click();
+  expect((await allOn).postData()).toContain('"products":{"INBOX":true,"FEEDBACK":true,"CHANGELOG":true,"HELP_CENTER":true}');
+  await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
   await owner.getByRole("link", { name: "Skip setup" }).click();
   await owner.waitForURL(`**/app/${slug}`);
 });
