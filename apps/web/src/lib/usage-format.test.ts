@@ -31,4 +31,6 @@ test("Tuti AI's use in a month: its credits without the emails paid with them, w
   expect(aiUse({ requests: 4, unpriced: 0, cost: 1.84, features: [{ feature: "answers" }] })).toBe("$1.84");
   expect(aiUse({ requests: 2, unpriced: 2, cost: 0, features: [{ feature: "answers" }] })).toBe("No price");
   expect(aiUse({ requests: 0, unpriced: 0, cost: 0.02, features: [{ feature: "website_pages" }] })).toBe("$0.02");
+  // Website pages' known cost shows even when the provider priced none of the requests.
+  expect(aiUse({ requests: 2, unpriced: 2, cost: 0.02, features: [{ feature: "answers" }, { feature: "website_pages" }] })).toBe("$0.02");
 });

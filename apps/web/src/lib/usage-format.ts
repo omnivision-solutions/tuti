@@ -39,7 +39,7 @@ type Month = { requests: number; unpriced: number; cost?: number; features: { fe
 
 /**
  * What Tuti AI used in `month` (Tuti AI › General): the credits it was charged, or with credits off what it cost (or "No
- * price" when the provider priced none of its requests); null with none. Emails paid with credits aren't Tuti AI's;
+ * price" when the provider priced none of its requests and nothing else cost anything); null with none. Emails paid with credits aren't Tuti AI's;
  * website pages read for its knowledge are (no requests of their own, so priced by their credits or cost alone).
  */
 export function aiUse(month: Month | undefined): string | null {
@@ -50,5 +50,6 @@ export function aiUse(month: Month | undefined): string | null {
   if (features.some((feature) => feature.credits !== undefined)) {
     return `${credits(features.reduce((total, feature) => total + (feature.credits ?? 0), 0))} credits`;
   }
-  return month.requests > 0 && month.unpriced === month.requests ? "No price" : money(month.cost ?? 0);
+  const cost = month.cost ?? 0;
+  return cost === 0 && month.requests > 0 && month.unpriced === month.requests ? "No price" : money(cost);
 }
