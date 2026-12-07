@@ -437,7 +437,7 @@ the list picks none to approve at once.
   the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
   User data), Portal & widget (Branding, Navigation, Widget, Address, Access & sign-in),
-  Inbox (General, Email (where the server receives email), Workflows), Feedback (General, Boards & tags), Changelog (Changelog), Help center
+  Inbox (General, Email, Workflows), Feedback (General, Boards & tags), Changelog (Changelog), Help center
   (Help center), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
