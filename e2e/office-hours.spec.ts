@@ -20,7 +20,7 @@ test("an owner sets office hours on Settings → Inbox › General, sees them af
   // Messages in the widget is off on a new project, and it has no support address yet: the status says nobody can write in.
   const status = owner.getByRole("region", { name: "Inbox status" });
   await expect(status).toContainText("Inbox is on");
-  await expect(status).toContainText("Nobody can write in yet: turn on Messages or get a support address.");
+  await expect(status).toContainText("Nobody can write in yet: turn on Messages or forward your support email.");
   const setUp = owner.locator("#set-up");
   await expect(setUp).toContainText("0 of 3 done");
   await expect(setUp.getByRole("link", { name: "Get snippet" })).toHaveAttribute("href", `/app/${slug}/settings/widget`);

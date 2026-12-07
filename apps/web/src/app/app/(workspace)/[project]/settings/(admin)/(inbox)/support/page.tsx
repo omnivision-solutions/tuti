@@ -7,6 +7,7 @@ import { GetSupportAddressButton, SupportInboxSwitch } from "@/components/inbox/
 import { ProductStatus, type SetupStep, SetupSteps } from "@/components/product-setup";
 import { SettingBlock, SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { timeAgo } from "@/lib/format";
+import { inboxStatus } from "@/lib/inbox-status";
 import { upgradePrompt } from "@/lib/upgrade-prompt";
 import { serverCaller } from "@/server/trpc/server";
 
@@ -21,7 +22,7 @@ export default async function SupportSettingsPage(props: PageProps<"/app/[projec
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
   // Owners and admins only (settings.inbox's access): anyone else gets a 404.
-  const [{ setup, messages }, settings, officeHours] = await Promise.all([
+  const [{ setup, contact }, settings, officeHours] = await Promise.all([
     trpc.settings.inbox({ project: slug }),
     trpc.support.get({ project: slug }),
     trpc.officeHours.get({ project: slug }),
@@ -38,16 +39,8 @@ export default async function SupportSettingsPage(props: PageProps<"/app/[projec
     ...(setup.email === null ? [] : [{ title: "Forward your support email", description: "Emails land in the Inbox.", action: "Set up", href: "#email", done: setup.email }]),
     { title: "Set up SSO", description: "Messages say who they're from.", action: "Set up", href: at("access-sign-in#sso"), done: setup.sso },
   ];
-  // How people can write in now: the widget's Messages tab (Messages in the widget, off on a new project, and not hidden
-  // on Widget), and the support address once it has one.
-  const email = !!settings.email?.address;
-  const status = messages
-    ? `People write to your team from the widget${email ? " and by email" : ""}.`
-    : email
-      ? "People write to your team by email."
-      : settings.inbox
-        ? "Nobody can write in yet: Messages is hidden in the widget."
-        : `Nobody can write in yet: turn on Messages${settings.email ? " or get a support address" : ""}.`;
+  // How people can write in now, as the portal's "Contact us" says it.
+  const status = inboxStatus({ ...contact, messagesOn: settings.inbox, serverEmail: settings.email !== null });
   return (
     <SettingsPane title="General" description="How people reach your team, and when it's in.">
       <ProductStatus product="Inbox">{status}</ProductStatus>

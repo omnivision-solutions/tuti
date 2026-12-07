@@ -12,6 +12,7 @@ import { mxHosts } from "../custom-domains";
 import { oneClickDns } from "../domain-connect";
 import { mailSubdomain, supportAddress, supportDomain, supportEmailReceived } from "../inbound";
 import { defineOperation, OperationError } from "./define";
+import { supportContact } from "./docs-escalate";
 import { requirePlan } from "./plan";
 import { person } from "./team";
 
@@ -339,27 +340,33 @@ export const removeEmailDomain = defineOperation({
 
 /**
  * Internal: Settings → Inbox › General's setup steps done, as Home's say: the widget seen on a site, the support email
- * working (its first email in; null where the server takes no email), single sign-on set up; and whether the widget has
- * its Messages tab (Messages in the widget on, and not hidden on Widget), as "Ask a person" reads it.
+ * working (its first email in; null where the server takes no email), single sign-on set up; and how people can write
+ * in now, as the portal's "Contact us" says it (supportContact): the widget's Messages tab, and email (the support
+ * address once Messages is on or an email to it has come in, not one made for sending alone; the team's own once one
+ * came through it).
  */
 export const getInboxSettings = defineOperation({
   name: "settings.inbox",
   title: "Get Inbox › General",
-  summary: "Settings → Inbox › General: its setup steps done (the widget, the support email, single sign-on), and whether the widget has its Messages tab.",
+  summary: "Settings → Inbox › General: its setup steps done (the widget, the support email, single sign-on), and how people can write in now.",
   method: "GET",
   internal: true,
   scope: "read",
   access: "admin",
   input: z.object({}),
-  output: z.object({ setup: z.object({ widget: z.boolean(), email: z.boolean().nullable(), sso: z.boolean() }), messages: z.boolean() }),
+  output: z.object({
+    setup: z.object({ widget: z.boolean(), email: z.boolean().nullable(), sso: z.boolean() }),
+    contact: z.object({ messages: z.boolean(), email: z.boolean() }),
+  }),
   run: async ({ projectId }) => {
     const [project, email] = await Promise.all([
-      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { widgetSeenAt: true, ssoSecret: true, supportInbox: true, widgetHidden: true } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, widgetSeenAt: true, ssoSecret: true } }),
       supportDomain() === null ? null : supportEmailReceived(projectId),
     ]);
+    const contact = await supportContact(project.slug);
     return {
       setup: { widget: project.widgetSeenAt !== null, email, sso: project.ssoSecret !== null },
-      messages: project.supportInbox && !project.widgetHidden.includes("messages"),
+      contact: { messages: contact?.messages ?? false, email: !!contact?.email },
     };
   },
 });
