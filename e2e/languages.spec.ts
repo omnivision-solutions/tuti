@@ -1282,16 +1282,18 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   // Feedback: suggesting an idea, and the ideas (the post's title the team's words).
   await tabs.getByRole("link", { name: "Feedback" }).click();
   await expect(visitor).toHaveURL(/\/de\/widget\?tab=feedback$/);
-  await expect(visitor.getByRole("heading", { name: "Schlag eine Idee vor" })).toBeVisible();
-  await expect(visitor.getByRole("heading", { name: "Beliebt" })).toBeVisible();
-  // The board's words for posting, the team hasn't set its own: the page's language's.
-  await expect(visitor.getByPlaceholder("Kurzer, aussagekräftiger Titel")).toBeVisible();
+  await expect(visitor.getByRole("group", { name: "Anzeigen" }).getByRole("button")).toHaveText(["Im Trend", "Top", "Neu"]);
   await expect(visitor.getByRole("region", { name: "Ideen" }).getByRole("link", { name: "Offline mode" })).toHaveAttribute("lang", "en");
   await checkpoint(visitor, "widget-feedback-in-german-phone", { fullPage: false });
-  // Signed in on the portal: Trending or theirs.
+  // The board's words for posting, the team hasn't set its own: the page's language's.
+  await visitor.getByRole("button", { name: "Neuer Beitrag" }).click();
+  await expect(visitor.getByRole("heading", { name: "Neuer Beitrag" })).toBeVisible();
+  await expect(visitor.getByPlaceholder("Kurzer, aussagekräftiger Titel")).toBeVisible();
+  await expect(visitor.getByRole("button", { name: "Abbrechen" })).toBeVisible();
+  // Signed in on the portal: the orders, or theirs.
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
   await reader.goto("/de/widget?tab=feedback");
-  await expect(reader.getByRole("group", { name: "Anzeigen" }).getByRole("button")).toHaveText(["Beliebt", "Meine"]);
+  await expect(reader.getByRole("group", { name: "Anzeigen" }).getByRole("button")).toHaveText(["Im Trend", "Top", "Neu", "Meine"]);
 
   // Updates: the update, its title the team's words, the tab's name in German.
   await visitor.goto("/de/widget?tab=whats-new");

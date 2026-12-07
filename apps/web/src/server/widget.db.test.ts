@@ -16,6 +16,7 @@ import { widgetCreatePost } from "@/test/posting";
 import { WIDGET_READER_COOKIE } from "./auth/portal-readers";
 import { currentReader } from "./portal-access";
 import {
+  widgetBoards,
   widgetIdeaNews,
   widgetIdeas,
   widgetReact,
@@ -165,6 +166,48 @@ test("the widget lists the project's trending ideas, not shipped ones nor other 
   expect(titles(await widgetIdeas(project.slug, token, true))).toEqual(["Shipped", "New hit", "Crash on save"]);
   actAs(fan);
   expect(titles(await widgetIdeas(project.slug, null, true))).toEqual(["Shipped", "New hit", "Crash on save"]);
+});
+
+test("the widget lists one board's ideas or every board's, in Trending, Top or New order; Mine on one board; a board they can't see has none", async () => {
+  const fan = await signUp("Fan");
+  const bugs = await prisma.board.create({ data: { projectId: project.id, slug: "bugs", name: "Bugs", postButton: "Report a bug", titlePlaceholder: "What broke?" } });
+  const team = await prisma.board.create({ data: { projectId: project.id, slug: "roadmap-notes", name: "Notes", postVisibility: "TEAM" } });
+  await post("Old favourite", { daysAgo: 30, voteCount: 5 });
+  await post("New hit", { daysAgo: 2, voteCount: 1 });
+  const crash = await post("Crash on save", { daysAgo: 3, voteCount: 2, board: bugs.id });
+  await post("Typo", { daysAgo: 1, voteCount: 0, board: bugs.id });
+  await post("Fixed crash", { daysAgo: 1, voteCount: 7, board: bugs.id, status: "COMPLETED" });
+  await post("For the team", { voteCount: 9, board: team.id });
+  await prisma.post.updateMany({ where: { title: "For the team" }, data: { visibility: "TEAM" } });
+  await prisma.vote.create({ data: { postId: crash.id, userId: fan.id, projectId: project.id } });
+  const titles = async (...args: Parameters<typeof widgetIdeas>) => (await widgetIdeas(...args)).map((idea) => idea.title);
+
+  // Every board's by default (Trending: this week's votes first); one board's, its open ideas alone, in each order.
+  expect(await titles(project.slug, null)).toEqual(["Crash on save", "Old favourite", "New hit", "Typo"]);
+  expect(await titles(project.slug, null, false, { board: "bugs" })).toEqual(["Crash on save", "Typo"]);
+  expect(await titles(project.slug, null, false, { board: "bugs", sort: "top" })).toEqual(["Crash on save", "Typo"]);
+  expect(await titles(project.slug, null, false, { board: "bugs", sort: "new" })).toEqual(["Typo", "Crash on save"]);
+  expect(await titles(project.slug, null, false, { sort: "top" })).toEqual(["Old favourite", "Crash on save", "New hit", "Typo"]);
+  expect(await titles(project.slug, null, false, { sort: "new" })).toEqual(["Typo", "New hit", "Crash on save", "Old favourite"]);
+  // Mine on one board: what they voted for there, done or not.
+  const token = widgetToken(project.id, fan.id);
+  expect(await titles(project.slug, token, true, { board: "bugs" })).toEqual(["Crash on save"]);
+  expect(await titles(project.slug, token, true, { board: "feature-requests" })).toEqual([]);
+  // A Team only board, one turned off, or none by that name: nothing, even for the team's own member in the widget.
+  expect(await titles(project.slug, widgetToken(project.id, owner.id), false, { board: "roadmap-notes" })).toEqual([]);
+  expect(await titles(project.slug, null, false, { board: "nope" })).toEqual([]);
+  await prisma.board.update({ where: { id: bugs.id }, data: { off: true } });
+  expect(await titles(project.slug, null, false, { board: "bugs" })).toEqual([]);
+  await prisma.board.update({ where: { id: bugs.id }, data: { off: false } });
+
+  // The panel's boards: those they see, each with its open ideas' count and its own words (null: the defaults).
+  expect(await widgetBoards(project.slug, null)).toEqual([
+    { slug: "feature-requests", name: "Feature requests", lang: expect.anything(), count: 2, postButton: null, titlePlaceholder: null, detailsPlaceholder: null },
+    { slug: "bugs", name: "Bugs", lang: expect.anything(), count: 2, postButton: "Report a bug", titlePlaceholder: "What broke?", detailsPlaceholder: null },
+  ]);
+  // Feedback off: none.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
+  expect(await widgetBoards(project.slug, null)).toEqual([]);
 });
 
 test("a private portal's widget lists ideas only to those who may read it", async () => {

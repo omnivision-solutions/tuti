@@ -76,10 +76,10 @@ const PLACEHOLDERS: Record<SpamRuleField, string> = {
 };
 
 /**
- * Settings → Workflows' Spam filter step (docs/plan.md, Inbox automation, W2 and W2b; ST17): the spam filter's block
- * rules, its allowed list (shown only while it has entries, which can only be removed), the AI spam check's guidance,
- * and Try a message (a dialog). Its cards' titles are h3s, under the step's. The rules and the list save as they're
- * changed (see spam.update); the guidance with the page's "Save changes".
+ * Settings → Workflows → Spam filter (docs/plan.md, Inbox automation, W2 and W2b; ST17): the spam filter's block rules,
+ * its allowed list (shown only while it has entries, which can only be removed), the AI spam check's guidance, and Try a
+ * message (a dialog). The rules and the list save as they're changed (see spam.update); the guidance with the page's
+ * "Save changes".
  */
 export function SpamSettings({
   projectSlug,
@@ -150,7 +150,7 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
   /** A rule's value as it reads: a group's name for its key, or the key marked deleted. */
   const shownValue = (rule: SpamRuleRow) => (isGroupRule(rule) ? (Object.hasOwn(groups, rule.value) ? groups[rule.value] : `“${rule.value}” (deleted)`) : rule.value);
   return (
-    <SettingsCard heading="h3" title="Block rules" count={rules.length}>
+    <SettingsCard title="Block rules" count={rules.length}>
       <SettingBlock className="gap-2">
         {/* One line from a card 34rem wide; on a phone the value takes a line of its own. */}
         <form ref={form} {...keepingFields(action)} className="flex flex-wrap items-center gap-2">
@@ -285,7 +285,7 @@ function useFocusAfterRemoval(length: number, id: string) {
 function AllowedList({ entries, remove }: { entries: string[]; remove: (entry: string) => Promise<FormState> }) {
   useFocusAfterRemoval(entries.length, "spam-allowed");
   return (
-    <SettingsCard heading="h3" title="Allowed" count={entries.length} description="Rules on their domain don't apply to them.">
+    <SettingsCard title="Allowed" count={entries.length} description="Rules on their domain don't apply to them.">
       {entries.length === 0 ? (
         <SettingBlock>
           <p id="spam-allowed" tabIndex={-1} className="text-sm text-muted-foreground outline-none">
@@ -366,7 +366,6 @@ function Guidance({ projectSlug, guidance, max, inOrder }: { projectSlug: string
   });
   return (
     <SettingsCard
-      heading="h3"
       title={
         <>
           AI spam check <Badge variant={guidance.trim() ? "soft" : "secondary"}>{guidance.trim() ? "On" : "Off"}</Badge>

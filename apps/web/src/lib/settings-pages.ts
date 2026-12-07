@@ -3,8 +3,11 @@ import { aiEnabled, codeChangesEnabled } from "@tuti/shared";
 
 import { portalPage } from "@/lib/portal-pages";
 
-/** A setting on a page, for the menu's search: its name, and its card's id where the page has one to go to. */
-export type SearchSetting = { name: string; id?: string };
+/**
+ * A setting on a page, for the menu's search: its name, and its card's id where the page has one to go to, or the page
+ * under it that holds it (`href`: its path under /settings in SEARCH, its address once listed).
+ */
+export type SearchSetting = { name: string; id?: string; href?: string };
 export type SettingsPage = { title: string; href: string; settings: SearchSetting[]; words: string[] };
 export type SettingsGroup = { title: string; pages: SettingsPage[] };
 
@@ -101,9 +104,9 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   },
   workflows: {
     settings: [
-      { name: "Spam filter", id: "spam" },
-      { name: "Block rules", id: "spam" },
-      { name: "Try a message", id: "spam" },
+      { name: "Spam filter", href: "workflows/spam" },
+      { name: "Block rules", href: "workflows/spam" },
+      { name: "Try a message", href: "workflows/spam" },
     ],
     // The AI spam check only where the server has a model for it: words.
     words: ["rules", "automation", "assign", "routing", "triggers", "auto close", "spam", "junk", "block", "blocklist", "allowed", "spam check", "answers first"],
@@ -233,7 +236,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
   const page = (title: string, path: string): SettingsPage => ({
     title,
     href: at(path),
-    settings: (SEARCH[path]?.settings ?? []).map((setting) => (typeof setting === "string" ? { name: setting } : setting)),
+    settings: (SEARCH[path]?.settings ?? []).map((setting) => (typeof setting === "string" ? { name: setting } : setting.href ? { ...setting, href: at(setting.href) } : setting)),
     words: SEARCH[path]?.words ?? [],
   });
   // A page with a preview beside it (PORTAL_PAGES): its title is its own there.
