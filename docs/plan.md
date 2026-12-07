@@ -1600,7 +1600,7 @@ Pages, each on the redesign with its line and its rows' words:
 - [x] ST31. Import & export: Import, and Export with its last export's status. Done (2026-12-07): the page on the redesign with its line under the title; Import's cards as they were; Export's card says what the zip holds beside Export (Try again once one failed), and its last export below: building, ready with Download and until when (in the viewer's time zone), expired, or failed with its error, heard by screen readers as it changes and read again every 3 seconds while it builds (journey `e2e/export.spec.ts`)
 - [ ] ST32. Account › Notifications: each person's emails and push in one list (new conversations per project, Code changes), the Inbox's and Code changes' ⋯ menus linking there
 - [ ] ST33. Billing: words and look only
-- [x] ST36. Navigation: words and look only. Done (2026-12-07): the page's line ("What your portal opens on, and the links around its pages."; `PortalSettingsPane` takes a `description`), Home page's "Documentation" and the Docs sidebar row say Help center, and search opens the Home page and Links cards (`#home-page`, `#links`)
+- [x] ST36. Navigation: words and look only. Done (2026-12-07): the page's line ("What your portal opens on, and the links around its pages."), Home page's "Documentation" and the Docs sidebar row say Help center, and search opens the Home page and Links cards (`#home-page`, `#links`)
 
 Outside the app:
 
