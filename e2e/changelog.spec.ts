@@ -513,8 +513,10 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   await version.getByRole("button", { name: "Accept" }).click();
   await expect(text).toContainText("Results in half the time.");
   await expect(text).not.toContainText("even on big boards");
+  // This save's own "Saved": Save draft's can still be up, so the toasts already shown are marked first.
+  await team.locator("[data-sonner-toast]").evaluateAll((shown) => shown.forEach((toast) => toast.setAttribute("data-seen", "")));
   await team.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(team.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(team.locator("[data-sonner-toast]:not([data-seen])", { hasText: "Saved" })).toBeVisible();
   await team.reload();
   await expect(text).toContainText("Results in half the time.");
   await expect(text).toContainText("Search looks at post titles and comments.");
