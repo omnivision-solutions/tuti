@@ -226,7 +226,7 @@ test("on Tuti's cloud a licence key doesn't hide the badge: only the add-on on a
   expect((await projectLicense(project.id)).licensedUntil).toBeNull();
   await expect(call(updateBranding, team(), { poweredBy: false })).rejects.toMatchObject({
     status: 400,
-    message: 'Hiding "Powered by tuti" needs its add-on on this project\'s paid plan, in Billing',
+    message: 'Hiding "Powered by tuti" needs its add-on on this project\'s paid plan, switched in Settings → Branding',
   });
 });
 

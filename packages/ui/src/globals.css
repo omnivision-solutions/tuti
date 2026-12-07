@@ -432,18 +432,19 @@
       overscroll-behavior-y: none;
     }
   }
-  /* A Portal settings page (PortalSettingsPane), where the page scrolls, scrolls under its pane's header (its group and
-     title: 84px, 96px once the pane is 48rem wide; and the menu row on phones). */
+  /* A Portal settings page (PortalSettingsPane), where the page scrolls, scrolls under its pane's header (its group, title
+     and line, and the menu row on phones): where that header ends once stuck, measured (--portal-settings-header); until
+     then, where it ends without a line. */
   @media (width < 64rem) {
     html:has([data-slot="portal-settings"]) {
-      scroll-padding-top: calc(6rem + var(--app-top));
+      scroll-padding-top: var(--portal-settings-header, calc(6rem + var(--app-top)));
     }
   }
   /* A page's actions pinned to the bottom on phones (PageActions), or the tab bar (AppTabBar): what's focused near the
      bottom scrolls above them. */
   @media (width < 48rem) {
     html:has([data-slot="portal-settings"]) {
-      scroll-padding-top: calc(8.25rem + var(--app-top));
+      scroll-padding-top: var(--portal-settings-header, calc(8.25rem + var(--app-top)));
     }
     html:has([data-pinned-actions]),
     html:has([data-tab-bar]) {

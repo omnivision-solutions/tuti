@@ -14,7 +14,7 @@ export type SettingsGroup = { title: string; pages: SettingsPage[] };
  * Every page in the menu has an entry (settings-pages.test.ts).
  */
 const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: string[] }> = {
-  general: { settings: ["Project name", "Portal address"], words: ["name", "rename"] },
+  general: { settings: ["Products", "Project name", "Portal address"], words: ["name", "rename", "switch off", "turn off", "disable", "enable"] },
   team: { settings: [{ name: "Roles", id: "roles" }], words: ["members", "invites", "admins", "owners", "people", "leave", "permissions"] },
   billing: { settings: [{ name: "Usage", id: "usage" }], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
   languages: {
@@ -30,11 +30,28 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["user properties", "attributes", "custom fields", "traits", "formats", "segments", "audiences", "readers"],
   },
   branding: {
-    settings: ["Theme", "Default theme", "Accent colour", "Logo", "Dark mode logo", "Favicon", "Fonts", "Header", { name: "Powered by tuti", id: "powered-by" }],
-    words: ["logo", "colours", "colors", "favicon", "dark mode", "brand", "look", "style"],
+    settings: [
+      "Theme",
+      "Default theme",
+      "Accent colour",
+      "Logo",
+      "Dark mode logo",
+      "Favicon",
+      "Fonts",
+      "Header",
+      { name: "Powered by tuti", id: "powered-by" },
+      { name: "Search & sharing", id: "search-sharing" },
+      { name: "Page title", id: "search-sharing" },
+      { name: "Meta description", id: "search-sharing" },
+      { name: "Share image", id: "search-sharing" },
+      { name: "Custom code", id: "custom-code" },
+    ],
+    words: [
+      "logo", "colours", "colors", "favicon", "dark mode", "brand", "look", "style", "badge",
+      "seo", "search engines", "google", "meta", "social", "sharing", "og image",
+      "css", "javascript", "script", "html", "analytics", "tracking", "styles",
+    ],
   },
-  seo: { settings: ["Page title", "Share image"], words: ["search engines", "google", "meta", "social", "sharing", "og image"] },
-  "custom-code": { words: ["css", "javascript", "script", "html", "analytics", "tracking", "styles"] },
   navigation: { settings: ["Home page", "Links"], words: ["menu", "tabs", "header", "footer", "docs sidebar", "nav"] },
   widget: {
     settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Announcement popup", "Panel", "Greeting", "Heading", "Install"],
@@ -138,8 +155,6 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
       title: "Portal & widget",
       pages: [
         portal("branding"),
-        portal("seo"),
-        portal("custom-code"),
         portal("navigation"),
         portal("widget"),
         page("Address", "address"),
