@@ -370,7 +370,7 @@ test("who's asking: Feedback totals the property the team picks over each post's
   await expect(owner.getByRole("option")).toHaveText(["None", "MRRSuggested", "Account ID"]);
   // Said as two words.
   await expect(owner.getByRole("option", { name: "MRR Suggested", exact: true })).toBeVisible();
-  await checkpoint(owner, "settings-feedback-value-suggested");
+  await checkpoint(owner, "settings-feedback-value-suggested", { fullPage: false });
   // Picked with the keyboard, focus stays on the box once it's saved.
   await owner.keyboard.press("ArrowDown");
   await owner.keyboard.press("Enter");
@@ -573,7 +573,8 @@ test("on a phone, A post's value's suggestion of a long-named property stays ins
   const tag = (await option.getByText("Suggested").boundingBox())!;
   const list = (await owner.getByRole("listbox").boundingBox())!;
   expect(tag.x + tag.width).toBeLessThanOrEqual(list.x + list.width);
-  await checkpoint(owner, "settings-feedback-value-long-name-phone");
+  // The window alone: a full-page shot scrolls the page, which closes the open list.
+  await checkpoint(owner, "settings-feedback-value-long-name-phone", { fullPage: false });
   // Saved through tRPC (project.update), not a server action.
   const saved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/project.update"));
   await option.click();

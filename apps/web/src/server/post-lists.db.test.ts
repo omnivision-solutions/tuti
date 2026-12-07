@@ -1,7 +1,8 @@
 import { prisma } from "@tuti/db";
+import { billingFile } from "@tuti/testkit";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { PostShipped, PostsLike, PostVoters, VOTERS_NAMED } from "@/components/post-sidebar";
 
@@ -292,6 +293,32 @@ test("Who's asking: each post's voters' total of the number property the team pi
   expect(await titles([{ property: "plan", op: "is", value: "enterprise" }, { property: "plan", op: "is", value: "free" }], "any")).toEqual(["Exports", "SSO"]);
   expect((await teamPosts(project.id, parsePostFilters({ sort: "trending" }, TEAM_SORTS), { group: { match: "all", conditions: [{ property: "plan", op: "is", value: "free" }] } })).posts.map((p) => p.title)).toEqual(["Exports"]);
   expect((await teamPostCounts(project.id, { group: { match: "all", conditions: [{ property: "plan", op: "is", value: "free" }] } })).all).toBe(1);
+});
+
+test("Feedback › General's Connect GitHub step: only where the server has GitHub and Code changes and the plan has Code changes; done once connected", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  const github = async () => (await (await callerNow()).settings.asking({ project: project.slug })).setup.github;
+  try {
+    vi.stubEnv("GITHUB_APP_ID", "");
+    expect(await github()).toBeNull();
+    // A server with AI (Code changes) and a GitHub App.
+    vi.stubEnv("OPENAI_API_KEY", "sk-or-placeholder");
+    vi.stubEnv("OPENAI_BASE_URL", "");
+    for (const name of ["GITHUB_APP_SLUG", "GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_WEBHOOK_SECRET", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY"]) {
+      vi.stubEnv(name, "test");
+    }
+    expect(await github()).toBe(false);
+    // On a server selling plans, a plan without Code changes: connecting GitHub would update no post.
+    vi.stubEnv("BILLING_CONFIG", billingFile((_, plans) => (plans.free.features = [])));
+    expect(await github()).toBeNull();
+    vi.stubEnv("BILLING_CONFIG", "");
+    await prisma.githubInstallation.create({ data: { projectId: project.id, installationId: 700, accountLogin: "acme", createdById: owner.id } });
+    expect(await github()).toBe(true);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 test("a post's voters: their company and number from the project's app, the biggest first, then the latest; the team as itself", async () => {

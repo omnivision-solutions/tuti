@@ -141,7 +141,7 @@ export async function numberPropertyNames(projectId: string): Promise<string[]> 
  * none), the users' number properties to pick from, how the team shows each property, and how many boards the project has
  * (every one, a board turned off too: the page's way to Feedback → Boards says so); feedback.settings' fields, with
  * whether the portal is private (guests can't be turned on there); and the page's setup steps done, as Home's say: the
- * widget seen on a site, single sign-on set up, GitHub connected (null where the server has no GitHub App or no Code changes).
+ * widget seen on a site, single sign-on set up, GitHub connected (null where the server has no GitHub App, or the server or plan no Code changes).
  */
 export const getAskingSettings = defineOperation({
   name: "settings.asking",
@@ -172,6 +172,7 @@ export const getAskingSettings = defineOperation({
           moderation: true,
           moderateComments: true,
           portalAccess: true,
+          plan: true,
           widgetSeenAt: true,
           ssoSecret: true,
           githubInstallation: { select: { projectId: true } },
@@ -189,7 +190,7 @@ export const getAskingSettings = defineOperation({
       moderation: moderationName(project.moderation),
       holdComments: project.moderateComments,
       privatePortal: project.portalAccess === "PRIVATE",
-      setup: { widget: project.widgetSeenAt !== null, sso: project.ssoSecret !== null, github: githubConfig() === null || !codeChangesEnabled() ? null : project.githubInstallation !== null },
+      setup: { widget: project.widgetSeenAt !== null, sso: project.ssoSecret !== null, github: githubConfig() === null || !codeChangesEnabled() || !planIncludes(project.plan, "codeChanges") ? null : project.githubInstallation !== null },
     };
   },
 });
