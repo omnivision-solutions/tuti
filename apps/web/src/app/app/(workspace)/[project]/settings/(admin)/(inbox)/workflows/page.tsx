@@ -37,7 +37,8 @@ export default async function WorkflowsPage(props: PageProps<"/app/[project]/set
             settings={spam}
             maxValue={MAX_SPAM_RULE_VALUE}
             maxGuidance={MAX_SPAM_GUIDANCE}
-            supportAddress={support.email?.address ?? ""}
+            // The team's own address once email forwarded from it has come (it's addressed to it, so rules on who it was sent to see that).
+            supportAddress={(support.email?.ownDomain?.receivedAt && support.email.ownDomain.address) || support.email?.address || ""}
             groups={groupNames}
           />
         }

@@ -61,7 +61,7 @@ test("in the first run the team brings its help center across by its address: it
   await checkpoint(owner, "setup-help-center-imported");
 
   // The articles wait as drafts, in collections named as the site's links name them.
-  await owner.getByRole("link", { name: "See docs" }).click();
+  await owner.getByRole("link", { name: "See help center" }).click();
   await owner.waitForURL(`**/app/${slug}/help-center`);
   await expect(owner.getByText("Billing & plans").first()).toBeVisible();
   const queue = owner.getByRole("region", { name: "Waiting to publish" });
