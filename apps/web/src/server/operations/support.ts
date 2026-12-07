@@ -10,12 +10,12 @@ import { mailProvider } from "@/lib/mail-providers";
 
 import { mxHosts } from "../custom-domains";
 import { oneClickDns } from "../domain-connect";
-import { mailSubdomain, supportAddress, supportDomain } from "../inbound";
+import { mailSubdomain, supportAddress, supportDomain, supportEmailReceived } from "../inbound";
 import { defineOperation, OperationError } from "./define";
 import { requirePlan } from "./plan";
 import { person } from "./team";
 
-/** The support inbox's settings (Settings → Inbox and email, and Settings → Inbox → AI replies; docs/plan.md, Support inbox). */
+/** The support inbox's settings (Settings → Inbox › General, and Settings → Inbox → AI replies; docs/plan.md, Support inbox). */
 
 export const MAX_DRAFT_INSTRUCTIONS = 2000;
 
@@ -223,7 +223,7 @@ export const checkEmailDomainOperation = defineOperation({
 });
 
 /**
- * Internal: Settings → Inbox and email's "Send a test email": one to whoever asks, from the team's verified address, under
+ * Internal: Settings → Inbox › General's "Send a test email": one to whoever asks, from the team's verified address, under
  * the project's tenant, as replies go. People only: it goes to their own address.
  */
 export const testEmailDomain = defineOperation({
@@ -271,14 +271,14 @@ export const testEmailDomain = defineOperation({
 });
 
 /**
- * Internal: Settings → Inbox and email's one-click DNS: while the team's own address waits for its DKIM records, its DNS
+ * Internal: Settings → Inbox › General's one-click DNS: while the team's own address waits for its DKIM records, its DNS
  * provider's link that adds them (Domain Connect), coming back to the page; null where there's none. Read on its own,
  * so the page doesn't wait for its lookups.
  */
 export const getEmailDomainConnect = defineOperation({
   name: "settings.emailDomainConnect",
   title: "Get the email domain's one-click DNS link",
-  summary: "Settings → Inbox and email: the own address's DNS provider's link that adds its DKIM records in one click, while it waits for them; null where there's none.",
+  summary: "Settings → Inbox › General: the own address's DNS provider's link that adds its DKIM records in one click, while it waits for them; null where there's none.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -299,13 +299,13 @@ export const getEmailDomainConnect = defineOperation({
 });
 
 /**
- * Internal: Settings → Inbox and email's forwarding guide: who receives the own address's email (its domain's MX), until
+ * Internal: Settings → Inbox › General's forwarding guide: who receives the own address's email (its domain's MX), until
  * an email forwarded from it has come; null then, or without an address. Read on its own, as above.
  */
 export const getEmailReceiver = defineOperation({
   name: "settings.emailReceiver",
   title: "Get who receives the own address's email",
-  summary: "Settings → Inbox and email: the mail provider of the own address's domain, for how to forward it, until it's forwarded.",
+  summary: "Settings → Inbox › General: the mail provider of the own address's domain, for how to forward it, until it's forwarded.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -334,6 +334,29 @@ export const removeEmailDomain = defineOperation({
   run: async ({ projectId }) => {
     await dropEmailDomain(projectId);
     return supportSettings(projectId);
+  },
+});
+
+/**
+ * Internal: Settings → Inbox › General's setup steps done, as Home's say: the widget seen on a site, the support email
+ * working (its first email in; null where the server takes no email), single sign-on set up.
+ */
+export const getInboxSettings = defineOperation({
+  name: "settings.inbox",
+  title: "Get Inbox › General",
+  summary: "Settings → Inbox › General: its setup steps done (the widget, the support email, single sign-on).",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ setup: z.object({ widget: z.boolean(), email: z.boolean().nullable(), sso: z.boolean() }) }),
+  run: async ({ projectId }) => {
+    const [project, email] = await Promise.all([
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { widgetSeenAt: true, ssoSecret: true } }),
+      supportDomain() === null ? null : supportEmailReceived(projectId),
+    ]);
+    return { setup: { widget: project.widgetSeenAt !== null, email, sso: project.ssoSecret !== null } };
   },
 });
 

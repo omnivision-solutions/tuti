@@ -48,7 +48,7 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await expect(menu.getByRole("option", { name: "New article" })).toHaveCount(0);
   await expect(menu.getByRole("option", { name: "Inbox", exact: true })).toHaveCount(0);
   await expect(menu.getByRole("option", { name: "Docs", exact: true })).toHaveCount(0);
-  await expect(menu.getByRole("option", { name: "Inbox and email" })).toHaveCount(0);
+  await expect(menu.getByRole("option", { name: "Inbox › General" })).toHaveCount(0);
   await team.keyboard.press("Escape");
 
   // Their pages by address, in the app and in Settings: the app's 404.

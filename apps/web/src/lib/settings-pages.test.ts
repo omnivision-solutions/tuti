@@ -16,7 +16,7 @@ test("Settings' menu: Project, each product, Tuti AI and Connections, pages to m
   expect(menu(true)).toEqual([
     ["Project", "General", "Team", "Billing", "Languages", "User data"],
     ["Portal & widget", "Branding", "Navigation", "Widget", "Address", "Access & sign-in"],
-    ["Inbox", "Inbox and email", "Workflows", "Spam"],
+    ["Inbox", "General", "Workflows", "Spam"],
     ["Feedback", "General", "Tags"],
     ["Changelog", "Changelog"],
     ["Help center", "Docs home", "Article page"],

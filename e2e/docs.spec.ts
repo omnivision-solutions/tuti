@@ -2125,7 +2125,7 @@ test("with Messages on, a visitor the AI couldn't help asks a person on the port
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
 
-  // "Ask a person" starts a conversation in the inbox, so it's on with Messages in the widget (Settings → Inbox and email).
+  // "Ask a person" starts a conversation in the inbox, so it's on with Messages in the widget (Settings → Inbox › General).
   await team.goto(`/app/${slug}/settings/ask-a-person`);
   await team.waitForURL(`**/app/${slug}/settings/support`);
   // Said behind the row's ⓘ.

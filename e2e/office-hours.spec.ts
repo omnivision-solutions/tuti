@@ -7,13 +7,27 @@ import { apiFor, createProject, signUp } from "./helpers";
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: "America/New_York" });
 
-test("an owner sets office hours on Settings → Inbox and email, sees them after a reload, and turns them off", async ({ browser }, testInfo) => {
+test("an owner sets office hours on Settings → Inbox › General, sees them after a reload, and turns them off", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   await owner.goto(`/app/${slug}/settings/support`);
+
+  // It opens on the Inbox's status and its setup steps, each not done yet a way to where it's done.
+  await expect(owner.getByRole("heading", { name: "General", level: 1 })).toBeVisible();
+  await expect(owner.getByRole("region", { name: "Inbox status" })).toContainText("Inbox is on");
+  const setUp = owner.locator("#set-up");
+  await expect(setUp).toContainText("0 of 3 done");
+  await expect(setUp.getByRole("link", { name: "Get snippet" })).toHaveAttribute("href", `/app/${slug}/settings/widget`);
+  const step = (title: string) => setUp.locator('[data-slot="setting-row"]').filter({ hasText: title }).getByRole("link");
+  await expect(step("Set up SSO")).toHaveAttribute("href", `/app/${slug}/settings/access-sign-in#sso`);
+  // The support email's step goes to its card, below on this page.
+  await step("Forward your support email").click();
+  await expect(owner).toHaveURL(/#email$/);
+  await expect(owner.locator("#email")).toBeInViewport();
+  await checkpoint(owner, "inbox-general");
 
   // Off by default: always open, nothing to save.
   const officeHours = owner.getByRole("switch", { name: "Office hours" });
@@ -89,6 +103,10 @@ test("an owner sets office hours on Settings → Inbox and email, sees them afte
   await checkpoint(owner, "office-hours-on-phone-dark");
   await owner.emulateMedia({ colorScheme: "light" });
   await checkpoint(owner, "office-hours-on-phone-light");
+  // The status and setup steps fit a phone too.
+  await paneBody.evaluate((body) => body.scrollTo(0, 0));
+  await expect(owner.getByRole("region", { name: "Inbox status" })).toBeInViewport();
+  await checkpoint(owner, "inbox-general-phone");
   await owner.setViewportSize({ width: 1440, height: 900 });
 
   await save.click();

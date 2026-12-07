@@ -167,7 +167,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
   const projectId = project.id;
   // A Stripe customer (it had a plan once), for Manage plan; its email paused, for the operator's resume link.
   await prisma.project.update({ where: { id: projectId }, data: { stripeCustomerId: `cus_matrix_${projectId}`, emailPausedAt: new Date(), emailPausedReason: "2.0% of emails bounced" } });
-  // Replies from its own domain, verified (Settings → Inbox and email), which SES (the fake) has for it.
+  // Replies from its own domain, verified (Settings → Inbox › General), which SES (the fake) has for it.
   const emailDomain = `${project.slug}.example.com`;
   await prisma.emailDomain.create({ data: { projectId, domain: emailDomain, address: `support@${emailDomain}`, dkimTokens: [], verifiedAt: new Date() } });
   ses.identities.set(emailDomain, { tags: { "tuti-project": projectId }, tokens: [], configurationSet: "tuti-test", verified: true });
@@ -1660,6 +1660,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "settings.github": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.github({ project: slug }) },
   "settings.groups": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.groups({ project: slug }) },
   "settings.import": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.import({ project: slug }) },
+  "settings.inbox": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.inbox({ project: slug }) },
   "settings.integrations": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.integrations({ project: slug }) },
   "settings.languages": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.languages({ project: slug }) },
   "settings.portal": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.portal({ project: slug }) },

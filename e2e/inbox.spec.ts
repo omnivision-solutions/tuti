@@ -2032,13 +2032,10 @@ test("with an address for the project, an email to it lands in the inbox without
   await createProject(owner, "Acme", slug);
 
   await owner.goto(`/app/${slug}/settings/support`);
-  // A row a setting, a line each: what takes longer to say is behind its ⓘ.
+  // A row a setting, a line each.
   const row = (label: string) => owner.locator('[data-slot="setting-row"]').filter({ hasText: label });
   await expect(row("Messages in the widget")).toContainText("Users write to your team from the widget.");
   await expect(owner.getByRole("switch", { name: "Messages in the widget" })).toHaveAccessibleDescription("Users write to your team from the widget.");
-  await row("Messages in the widget").getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("“Ask a person” after an AI answer starts a conversation here too, so it's off while this is.", { exact: false })).toBeVisible();
-  await owner.keyboard.press("Escape");
   await expect(row("Support address")).toContainText("Your project gets one of its own, for good.");
   await owner.getByRole("button", { name: "Get a support address" }).click();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
@@ -2281,8 +2278,8 @@ test("on a server selling plans, a new project's email is capped in its first we
   await sesBounce(CLOUD_URL, projectId);
   await owner.reload();
   // Shown short; the full reason is its tooltip and what screen readers hear.
-  await expect(owner.getByTitle("Not emailed while your project's email is paused (Settings → Inbox and email)").locator("[aria-hidden]")).toHaveText("Not emailed yet");
-  await expect(owner.getByTitle("Not emailed while your project's email is paused (Settings → Inbox and email)").locator(".sr-only")).toHaveText("Not emailed while your project's email is paused (Settings → Inbox and email)");
+  await expect(owner.getByTitle("Not emailed while your project's email is paused (Settings → Inbox › General)").locator("[aria-hidden]")).toHaveText("Not emailed yet");
+  await expect(owner.getByTitle("Not emailed while your project's email is paused (Settings → Inbox › General)").locator(".sr-only")).toHaveText("Not emailed while your project's email is paused (Settings → Inbox › General)");
   await expect(waits).toHaveText("Your project's email is paused: replies are emailed once it's on again. Settings");
   // The composer makes no promise that replies are emailed while they wait.
   await expect(owner.getByText(/^Replies are emailed to/)).toHaveCount(0);

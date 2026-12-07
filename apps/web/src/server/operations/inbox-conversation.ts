@@ -269,7 +269,7 @@ export const getInboxConversation = defineOperation({
     const wait = waitsForPause
       ? {
           status: "Not emailed yet",
-          why: "Not emailed while your project's email is paused (Settings → Inbox and email)",
+          why: "Not emailed while your project's email is paused (Settings → Inbox › General)",
           warning: "Your project's email is paused: replies are emailed once it's on again.",
           ...(admin && { link: { label: "Settings", href: `/app/${slug}/settings/support` } }),
         }

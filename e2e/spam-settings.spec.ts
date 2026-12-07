@@ -22,7 +22,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
 
-  // Settings → Spam, under Inbox and email in the menu.
+  // Settings → Spam, under Inbox › General in the menu.
   await owner.locator(`a[href="/app/${slug}/settings/spam"]`).click();
   await owner.waitForURL(`**/app/${slug}/settings/spam`);
   await expect(owner.getByRole("heading", { name: "Spam", level: 1 })).toBeVisible();

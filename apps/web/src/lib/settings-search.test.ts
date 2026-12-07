@@ -29,7 +29,7 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(search("seo")).toEqual([["Portal & widget", ["Branding"]]]);
   expect(search("css")).toEqual([["Portal & widget", ["Branding"]]]);
   // Words a team might use: the page alone.
-  expect(search("smtp")).toEqual([["Inbox", ["Inbox and email"]]]);
+  expect(search("smtp")).toEqual([["Inbox", ["General"]]]);
   // Links are Navigation's (the portal's header, Docs sidebar and footer links), not Branding's.
   expect(search("footer")).toEqual([["Portal & widget", ["Navigation"]]]);
   expect(search("Webhöoks")).toEqual([["Connections", ["MCP & API", "Webhooks"]]]);
@@ -38,13 +38,17 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(feedback("hold for approval")).toEqual([{ name: "Hold for approval", id: "moderation" }]);
   expect(feedback("a post's value")).toEqual([{ name: "A post's value", id: "value" }]);
   expect(feedback("guests can post")).toEqual([{ name: "Guests can post and vote", id: "posting-and-voting" }]);
+  // Inbox › General's too.
+  const inbox = (query: string) => searchSettings(settingsGroups("acme", true), query).flatMap((group) => group.pages).find((page) => page.href.endsWith("/settings/support"))?.settings;
+  expect(inbox("office hours")).toEqual([{ name: "Office hours", id: "office-hours" }]);
+  expect(inbox("messages in the widget")).toEqual([{ name: "Messages in the widget", id: "chat" }]);
   expect(search("cursor")).toEqual([["Connections", ["MCP & API"]]]);
   // A setting some projects don't show is a word: its full name finds its page, with nothing under it.
   expect(search("Waits for your team when")).toEqual([[expect.any(String), ["Code changes"]]]);
   // A group's name finds its pages.
   expect(search("help center")).toEqual([["Help center", ["Docs home"], ["Article page"]]]);
   // Not inside a word: "ai" isn't "email".
-  expect(search("ai").flat(2)).not.toContain("Inbox and email");
+  expect(search("ai").map(([group]) => group)).not.toContain("Inbox");
   expect(search("zzqx")).toEqual([]);
   expect(search("  ")).toEqual([]);
 });
