@@ -137,7 +137,8 @@ export const getPortalAccount = defineOperation({
       sso: !!sso,
       // Whether there are boards to browse ("Browse ideas"), not which: only to someone who may read the portal.
       boards: readable && boards !== null,
-      feedback: !off.includes("FEEDBACK"),
+      // Whether Feedback is on: only to someone who may read the portal, as boards.
+      feedback: readable && !off.includes("FEEDBACK"),
     };
   },
 });

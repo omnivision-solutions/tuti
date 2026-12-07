@@ -5,10 +5,12 @@ import { expect, test, vi } from "vitest";
 
 import { getPortalChangelogEntry } from "@/server/operations/changelog-portal";
 import { getPortalDocsSearch } from "@/server/operations/docs-portal";
+import { getPortalAccount } from "@/server/operations/portal-account";
+import { getPortalFrame } from "@/server/operations/portal-frame";
 import { getPortalPost } from "@/server/operations/portal-post";
 import { getPortalRoadmap } from "@/server/operations/portal-roadmap";
 import { call } from "@/test/call";
-import { actAs, createProject, onPortalHost, signUp } from "@/test/helpers";
+import { actAs, createProject, onPortal, onPortalHost, signUp } from "@/test/helpers";
 
 import AccountPage from "./account/page";
 import { GET as postMarkdown } from "./feedback/[board]/[post]/md/route";
@@ -75,4 +77,20 @@ test("while one product is off, the others' pages link nothing of it: a shipped 
   expect(withoutFeedback).not.toContain("Your posts");
   expect(withoutFeedback).not.toContain("Your votes");
   expect((await search()).feedbackPath).toBeNull();
+});
+
+test("a private portal tells someone who may not read it nothing of which products are on or off", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", productsOff: ["CHANGELOG"] } });
+  const outsider = await signUp("Outsider");
+  const as = (user: typeof owner) => ({ actor: { kind: "user" as const, userId: user.id }, projectId: project.id });
+  await onPortal(outsider, project);
+  actAs(outsider);
+  expect((await call(getPortalFrame, as(outsider), {})).productsOff).toEqual([]);
+  expect((await call(getPortalAccount, as(outsider), {})).feedback).toBe(false);
+  // Its team, who may read it (signed in to the app): as it is.
+  actAs(owner);
+  expect((await call(getPortalFrame, as(owner), {})).productsOff).toEqual(["CHANGELOG"]);
+  expect((await call(getPortalAccount, as(owner), {})).feedback).toBe(true);
 });

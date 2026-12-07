@@ -154,7 +154,8 @@ export const getPortalFrame = defineOperation({
       readable,
       boards,
       newChangelog,
-      productsOff: off,
+      // Which products are off tells what the portal has: only to someone who may read it.
+      productsOff: readable ? off : [],
       // Who's signed in here (portal sessions are per host); their own id is the widget's key for them.
       you: session ? { id: session.user.id, name: session.user.name, image: session.user.image ?? null } : null,
       widgetOnPortal: project.widgetOnPortal,
