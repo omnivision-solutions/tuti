@@ -68,6 +68,10 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await team.goto(`/app/${slug}/settings/languages`);
   await expect(team.getByRole("combobox", { name: "Default language" })).toBeVisible();
   await expect(team.getByRole("switch", { name: "Translate conversations" })).toHaveCount(0);
+  // Tuti AI › Answers stays, without Where it answers (the widget's and email's, the inbox's).
+  await team.goto(`/app/${slug}/settings/answers`);
+  await expect(team.locator("#writing")).toBeVisible();
+  await expect(team.locator("#where")).toHaveCount(0);
   // A language's labels, without the help center home's.
   await team.goto(`/app/${slug}/settings/languages/de`);
   await expect(team.getByRole("region", { name: "Deutsch" }).getByText("No labels of your own yet")).toBeVisible();

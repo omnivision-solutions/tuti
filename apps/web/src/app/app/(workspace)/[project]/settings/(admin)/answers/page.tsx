@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { UPLOAD_FILE_TYPES } from "@tuti/content";
 import { KNOWLEDGE_FILE_TYPES, MAX_KNOWLEDGE_FILE_BYTES, MAX_KNOWLEDGE_SOURCES } from "@tuti/jobs";
-import { aiEnabled, answersEnabled, decisionsAvailable, embeddingsEnabled } from "@tuti/shared";
+import { aiEnabled, answersEnabled, decisionsAvailable } from "@tuti/shared";
 import Link from "next/link";
 
 import { AssistantSettings, ChatVotesSettings } from "@/components/assistant-settings";
@@ -14,6 +14,8 @@ import { projectShell } from "@/lib/product-sections";
 import { MAX_AI_NAME } from "@/server/operations/ai-first";
 import { MAX_ASSISTANT_INSTRUCTIONS, MAX_OFF_LIMITS_TOPIC, MAX_OFF_LIMITS_TOPICS } from "@/server/operations/assistant";
 import { serverCaller } from "@/server/trpc/server";
+
+const SELF_HOSTING_DOCS = "https://github.com/omnivision-solutions/tuti/blob/main/docs/self-hosting.md#self-hosting";
 
 /** The files a source can be: ones it reads that can be uploaded. */
 const FILE_TYPES = KNOWLEDGE_FILE_TYPES.filter((type) => type in UPLOAD_FILE_TYPES);
@@ -70,23 +72,36 @@ export default async function AnswersSettingsPage(props: PageProps<"/app/[projec
         )}
       </SettingsCard>
       <SettingsCard id="knowledge" title="Knowledge" description="What Tuti AI answers from.">
-        {/* The help center's, while it's on (docs-search leaves them out while it's off). */}
-        <SettingRow label="Articles" description={helpCenter ? published(knowledge.articles, "article", "articles") : "Off with Help center"} inline>
-          {helpCenter && (
-            <Link href={`/app/${slug}/docs`} aria-label="Open articles" className={buttonVariants({ variant: "outline", size: "sm" })}>
-              Open
-            </Link>
-          )}
-        </SettingRow>
-        <SettingRow label="API reference" description={helpCenter ? published(knowledge.apiReferences, "reference", "references") : "Off with Help center"} inline>
-          {helpCenter && (
-            <Link href={`/app/${slug}/docs/references`} aria-label="Open API reference" className={buttonVariants({ variant: "outline", size: "sm" })}>
-              Open
-            </Link>
-          )}
-        </SettingRow>
-        {/* Read into embeddings: a server without them can't read any. */}
-        {embeddingsEnabled() && <KnowledgeSources projectSlug={slug} sources={knowledge.sources} max={MAX_KNOWLEDGE_SOURCES} maxBytes={MAX_KNOWLEDGE_FILE_BYTES} types={FILE_TYPES} />}
+        {/* Answers need AI and embeddings on the server: without them nothing answers from any of it. */}
+        {answersEnabled() ? (
+          <>
+            {/* The help center's, while it's on (docs-search leaves them out while it's off). */}
+            <SettingRow label="Articles" description={helpCenter ? published(knowledge.articles, "article", "articles") : "Off with Help center"} inline>
+              {helpCenter && (
+                <Link href={`/app/${slug}/docs`} aria-label="Open articles" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  Open
+                </Link>
+              )}
+            </SettingRow>
+            <SettingRow label="API reference" description={helpCenter ? published(knowledge.apiReferences, "reference", "references") : "Off with Help center"} inline>
+              {helpCenter && (
+                <Link href={`/app/${slug}/docs/references`} aria-label="Open API reference" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  Open
+                </Link>
+              )}
+            </SettingRow>
+            <KnowledgeSources projectSlug={slug} sources={knowledge.sources} max={MAX_KNOWLEDGE_SOURCES} maxBytes={MAX_KNOWLEDGE_FILE_BYTES} types={FILE_TYPES} />
+          </>
+        ) : (
+          <SettingBlock className="text-sm text-muted-foreground">
+            <p>
+              Not set up on this server.{" "}
+              <a href={SELF_HOSTING_DOCS} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                Self-hosting guide
+              </a>
+            </p>
+          </SettingBlock>
+        )}
       </SettingsCard>
       <SettingsCard id="votes" title="Votes from chat">
         <ChatVotesSettings projectSlug={slug} on={assistant.chatVotes} decisions={decisionsAvailable()} />
