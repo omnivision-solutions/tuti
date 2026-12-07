@@ -2466,7 +2466,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   // Specific groups shows the groups to tick under it (none here yet), another choice takes them away.
   await whoCanRead.click();
   await team.getByRole("option", { name: "Specific groups" }).click();
-  await expect(access.getByRole("link", { name: "Create one" })).toHaveAttribute("href", `/app/${slug}/settings/groups`);
+  await expect(access.getByRole("link", { name: "Create one" })).toHaveAttribute("href", `/app/${slug}/settings/user-data#groups`);
   await expect(team.getByText("1 unsaved change")).toBeVisible();
   await whoCanRead.click();
   await team.getByRole("option", { name: "Signed-in readers" }).click();

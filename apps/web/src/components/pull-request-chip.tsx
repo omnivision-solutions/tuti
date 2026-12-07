@@ -142,7 +142,7 @@ export function PullRequestChip({ projectSlug, pr, byline = false, part }: { pro
               <ExternalLinkIcon className="size-3" />
             </a>
             {pr.id && (
-              <Link href={`/app/${projectSlug}/autopilot/activity/${pr.id}`} className="hover:underline">
+              <Link href={`/app/${projectSlug}/code-changes/activity/${pr.id}`} className="hover:underline">
                 Activity
               </Link>
             )}

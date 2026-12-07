@@ -471,7 +471,7 @@ test("a waiting Verify fix is on Home's list of what needs the team, opening its
   await call(verifyArticle, team(), { slug: article.slug });
   const home = await homeOverview(project.id, project.slug);
   expect(home.kinds.find((kind) => kind.key === "review")?.total).toBe(1);
-  expect(home.attention).toEqual([expect.objectContaining({ title: "Your team", action: "Review", href: `/app/${project.slug}/autopilot/articles/${article.id}` })]);
+  expect(home.attention).toEqual([expect.objectContaining({ title: "Your team", action: "Review", href: `/app/${project.slug}/code-changes/articles/${article.id}` })]);
 });
 
 test("starting Verify while one runs returns it, even out of credits", async () => {

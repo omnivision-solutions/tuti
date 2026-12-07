@@ -5,12 +5,12 @@ import Link from "next/link";
 
 import { InviteDialog, RevokeInvitationButton, UnsentInvitations } from "@/components/invitations";
 import { ItemList, ItemRow } from "@/components/item-list";
-import { SettingsCard, SettingsPane } from "@/components/settings-card";
+import { SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { MemberActions, MemberRoleSelect } from "@/components/team-actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { formatDay } from "@/lib/format";
-import { canAssignRole, canManageTeamMember, isAdminRole, ROLE_LABELS } from "@/lib/roles";
+import { canAssignRole, canManageTeamMember, isAdminRole, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/roles";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Team · Settings" };
@@ -19,7 +19,7 @@ const ROLES: TeamRole[] = ["OWNER", "ADMIN", "MEMBER"];
 
 /**
  * Settings → Team: the team (every member sees it, and can leave from their own row's menu), then, for owners
- * and admins, each role as a dropdown, Invite people and the invites still pending.
+ * and admins, each role as a dropdown, Invite people and the invites still pending; then what each role can do.
  */
 export default async function TeamPage(props: PageProps<"/app/[project]/settings/team">) {
   const { project: slug } = await props.params;
@@ -36,7 +36,7 @@ export default async function TeamPage(props: PageProps<"/app/[project]/settings
   const plan = project.plan as Parameters<typeof teamLimit>[0];
 
   return (
-    <SettingsPane title="Team">
+    <SettingsPane title="Team" description="Who's on the team, and what each role can do.">
       <SettingsCard
         title="Team"
         count={members.length}
@@ -143,6 +143,12 @@ export default async function TeamPage(props: PageProps<"/app/[project]/settings
           }))}
         />
       )}
+
+      <SettingsCard id="roles" title="Roles">
+        {ROLES.map((r) => (
+          <SettingRow key={r} label={ROLE_LABELS[r]} description={ROLE_DESCRIPTIONS[r]} />
+        ))}
+      </SettingsCard>
     </SettingsPane>
   );
 }

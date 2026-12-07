@@ -46,7 +46,7 @@ test("with no groups, Conditions starts on the subject, and a group condition sa
 
   box = await editor([{ kind: "in_group", group: "" }], {});
   await submit(box);
-  expect(box.textContent).toContain("Add a group in Settings → Groups first");
+  expect(box.textContent).toContain("Add a group in Settings → User data first");
   expect(update).not.toHaveBeenCalled();
   document.body.replaceChildren();
 

@@ -9,7 +9,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Access · Settings" };
 
-/** Settings → Access: who can read the portal (the groups single sign-on puts readers in are in Users → Groups). */
+/** Settings → Access: who can read the portal (the groups single sign-on puts readers in are on User data). */
 export default async function AccessSettingsPage(props: PageProps<"/app/[project]/settings/access">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();

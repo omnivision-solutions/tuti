@@ -572,7 +572,7 @@ export function PartChip({
       ...also.map((other) => (
         <p key={`also ${other.path}`} className="border-t pt-2 text-xs text-muted-foreground">
           Also from PR #{other.number}:{" "}
-          <Link href={`/app/${projectSlug}/autopilot/${other.path}`} className="text-foreground underline underline-offset-4">
+          <Link href={`/app/${projectSlug}/code-changes/${other.path}`} className="text-foreground underline underline-offset-4">
             {other.title}
           </Link>
           {other.stale && " (out of date)"}

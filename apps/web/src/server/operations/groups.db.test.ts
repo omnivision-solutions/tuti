@@ -16,7 +16,7 @@ import { createCollection, updateCollection } from "./docs";
 import { createGroup, deleteGroup, listGroups, previewGroup, propertiesInUse, propertyNames, updateGroup } from "./groups";
 import { updateProject, updatePropertyFormats } from "./more";
 
-/** Reader groups (groups.*, Settings → Groups); what their readers see is in reader-groups.db.test.ts. */
+/** Reader groups (groups.*, Settings → User data); what their readers see is in reader-groups.db.test.ts. */
 
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
@@ -190,7 +190,7 @@ test("in the app: owners and admins only", async () => {
   await expect(outsider.groups.create({ project: project.slug, name: "Enterprise", conditions })).rejects.toMatchObject({ code: "NOT_FOUND" });
   expect(await list()).toEqual([]);
 
-  // As Settings → Groups' dialog saves them.
+  // As Settings → User data' dialog saves them.
   const admin = await callerAs(await addMember(project.id, "ADMIN"));
   const save = (input: { group?: string; name: string; conditions: z.input<typeof groupConditionsSchema>; description?: string; match?: "all" | "any" }) =>
     input.group ? admin.groups.update({ project: project.slug, ...input, group: input.group }) : admin.groups.create({ project: project.slug, ...input });

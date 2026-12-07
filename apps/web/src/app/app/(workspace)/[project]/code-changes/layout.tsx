@@ -26,7 +26,7 @@ const SECTIONS = { feedback: "Feedback", help_center: "Help center" } as const;
  * page is beside it. Approving or dismissing refreshes the route, so a post or article moves to Reviewed by itself.
  * Posts and articles are a tree: Feedback → board → post, Help center → collection → article.
  */
-export default async function AutopilotLayout({ children, params }: LayoutProps<"/app/[project]/autopilot">) {
+export default async function AutopilotLayout({ children, params }: LayoutProps<"/app/[project]/code-changes">) {
   const { project: slug } = await params;
   const caller = await serverCaller();
   // Their own emails choice, in the list's options: where this server has Autopilot (whatever the project's plan: it's one choice for all their projects).
@@ -50,7 +50,7 @@ export default async function AutopilotLayout({ children, params }: LayoutProps<
     row: (
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex items-baseline gap-2">
-          <ChangeLink href={`/app/${slug}/autopilot/${target.path}`} title={target.title} className="truncate text-sm after:absolute after:inset-0">
+          <ChangeLink href={`/app/${slug}/code-changes/${target.path}`} title={target.title} className="truncate text-sm after:absolute after:inset-0">
             {target.title}
           </ChangeLink>
           {target.sample && <SampleBadge />}
@@ -83,7 +83,7 @@ export default async function AutopilotLayout({ children, params }: LayoutProps<
   });
   const row = (change: CodeChangeView) => {
     const { badge, reason, action } = changeRow(change);
-    const href = `/app/${slug}/autopilot/activity/${change.id}`;
+    const href = `/app/${slug}/code-changes/activity/${change.id}`;
     const mine = waiting[change.id];
     return {
       id: `activity/${change.id}`,

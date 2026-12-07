@@ -152,8 +152,10 @@ describe("the records are real: the owner sees each page that opens one", () => 
     // Those that only redirect send the owner on to the record's own page.
     expect([
       "shown",
-      `redirect /app/${project.slug}/autopilot/activity/${records.change.id}`,
+      `redirect /app/${project.slug}/code-changes/activity/${records.change.id}`,
       `redirect /app/${project.slug}/docs/${records.article.slug}?history`,
+      // Autopilot's old addresses (no record: the path is the new one's).
+      `redirect /app/${project.slug}/code-changes`,
     ]).toContain(shown);
   });
 });
@@ -182,17 +184,17 @@ test("Settings' layout (settings.access) shows its page to owners and admins, an
   await expect(layout()).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_REDIRECT;/) });
 });
 
-test("an Autopilot page opened by a mangled, over-long id is not found, not the error page", async () => {
+test("a Code changes page opened by a mangled, over-long id is not found, not the error page", async () => {
   actAs(owner);
   const long = "x".repeat(400);
-  for (const file of ["[project]/autopilot/activity/[id]/page.tsx", "[project]/autopilot/feedback/[id]/page.tsx"]) {
+  for (const file of ["[project]/code-changes/activity/[id]/page.tsx", "[project]/code-changes/feedback/[id]/page.tsx"]) {
     const { default: page } = (await import(`./${file}`)) as { default: Page };
     const thrown = await render(file, (input) => page({ ...(input as object), params: Promise.resolve({ project: project.slug, id: long }) })).then(
       () => null,
       (error: { digest?: string }) => error.digest,
     );
-    // The activity page: not found; a post's review with nothing on it: back to Autopilot's list, saying so.
-    expect(thrown).toMatch(/^NEXT_(HTTP_ERROR_FALLBACK;404|REDIRECT;replace;\/app\/[^/]+\/autopilot\?gone=post)/);
+    // The activity page: not found; a post's review with nothing on it: back to Code changes' list, saying so.
+    expect(thrown).toMatch(/^NEXT_(HTTP_ERROR_FALLBACK;404|REDIRECT;replace;\/app\/[^/]+\/code-changes\?gone=post)/);
   }
 });
 

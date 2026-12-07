@@ -145,7 +145,7 @@ test("Reporting keeps room for its report with the sidebar open at tablet width,
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
 });
 
-for (const section of ["Autopilot"]) {
+for (const section of ["Code changes"]) {
   test(`${section} keeps room for its content with the sidebar open at tablet width`, async ({ browser }, testInfo) => {
     const checkpoint = checkpoints(testInfo);
     const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -154,16 +154,16 @@ for (const section of ["Autopilot"]) {
     await team.setViewportSize({ width: 768, height: 900 });
     const sidebar = team.locator('[data-slot="sidebar"][data-state]');
     await sidebar.locator('[data-slot="sidebar-trigger"]').click();
-    await team.goto(`/app/${slug}/${section.toLowerCase()}`);
+    await team.goto(`/app/${slug}/${section.toLowerCase().replace(" ", "-")}`);
     const panes = team.locator('[data-slot="pane-layout"]');
-    // The page's column (Autopilot's: the pane beside its list).
+    // The page's column (Code changes': the pane beside its list).
     const content = panes.locator(":scope > :last-child");
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
     await expect(panes).toHaveCSS("flex-direction", "column");
     await expect.poll(async () => (await content.boundingBox())!.width).toBeGreaterThanOrEqual(480);
     expect(await team.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
-    await checkpoint(team, `${section.toLowerCase()}-opened-sidebar-tablet`, { fullPage: false });
-    if (section === "Autopilot") {
+    await checkpoint(team, `${section.toLowerCase().replace(" ", "-")}-opened-sidebar-tablet`, { fullPage: false });
+    if (section === "Code changes") {
       await team.setViewportSize({ width: 1024, height: 900 });
       await team.reload();
       await expect(panes).toHaveCSS("flex-direction", "column");
@@ -394,6 +394,10 @@ test("on phones the tab bar goes between the main parts and opens the rest under
   // After the page in reading and focus order, as it's at the bottom of the screen.
   expect(await bar.evaluate((nav) => !!(document.querySelector("main")!.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
   await expect(bar.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  // Code changes' tab says "Changes", on one line: its name would wrap there.
+  const changes = bar.getByRole("link", { name: "Code changes" }).locator("[data-short]");
+  await expect(changes).toHaveText("Changes");
+  expect(await changes.evaluate((label) => label.getBoundingClientRect().height / parseFloat(getComputedStyle(label).lineHeight))).toBeLessThan(1.5);
   await checkpoint(team, "home-tab-bar", { fullPage: false });
   await bar.getByRole("link", { name: "Feedback" }).click();
   await team.waitForURL(`**/app/${slug}/feedback`);
