@@ -61,12 +61,18 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   const padding = await settingsColumn.evaluate((column) => getComputedStyle(column).paddingTop);
   await settingsColumn.evaluate((column) => column.scrollTo(0, 200));
   await expect(brandingHeader).toHaveAttribute("data-compact", "true");
-  // A shorter window (a keyboard opening) changes nothing: the column still scrolls.
+  // A shorter window (a keyboard opening) changes nothing: the column still scrolls. The window's width each time the
+  // header grows back: only once it's narrowed.
+  await brandingHeader.evaluate((element) => {
+    const grown: number[] = ((window as unknown as { grown: number[] }).grown = []);
+    new MutationObserver(() => !element.hasAttribute("data-compact") && grown.push(window.innerWidth)).observe(element, { attributes: true, attributeFilter: ["data-compact"] });
+  });
+  const columnHeight = await settingsColumn.evaluate((column) => column.clientHeight);
   await owner.setViewportSize({ width: wide.width, height: wide.height - 100 });
-  await expect.poll(() => settingsColumn.evaluate((column) => column.clientHeight)).toBeLessThan(wide.height - 100);
-  await expect(brandingHeader).toHaveAttribute("data-compact", "true");
+  await expect.poll(() => settingsColumn.evaluate((column) => column.clientHeight)).toBeLessThan(columnHeight);
   await owner.setViewportSize({ width: 900, height: 700 });
   await expect(brandingHeader).not.toHaveAttribute("data-compact");
+  expect(await owner.evaluate(() => (window as unknown as { grown: number[] }).grown)).toEqual([900]);
   expect(await settingsColumn.evaluate((column) => getComputedStyle(column).paddingTop)).toBe(padding);
   const holder = settingsColumn.locator("..");
   await expect.poll(() => holder.evaluate((box) => getComputedStyle(box).overflowY)).toBe("auto");
