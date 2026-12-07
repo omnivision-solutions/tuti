@@ -9,6 +9,7 @@ import { GET as markdown } from "@/app/portal/[project]/(site)/help/[slug]/md/ro
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import WidgetPage from "@/app/portal/[project]/widget/page";
+import { WidgetDocs } from "@/components/widget-docs";
 import { type Listing, LISTINGS } from "@/lib/article-listing";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { call } from "@/test/call";
@@ -222,12 +223,15 @@ describe("the API and the widget", () => {
   });
 
   test("the widget has a Docs tab once an article is listed, or when it's asked for one (an unlisted one, say)", async () => {
-    const tabs = async (searchParams: object = {}) => {
+    // What the panel shows: the tab bar's links, and whether it opens the Help center (its view, not Home).
+    const panel = async (searchParams: object = {}) => {
       const hrefs: string[] = [];
+      let docs = false;
       const walk = (node: ReactNode): void => {
         if (Array.isArray(node)) {
           node.forEach(walk);
         } else if (isValidElement<{ href?: unknown; children?: ReactNode }>(node)) {
+          docs ||= node.type === WidgetDocs;
           if (typeof node.props.href === "string") {
             hrefs.push(node.props.href);
           }
@@ -235,12 +239,13 @@ describe("the API and the widget", () => {
         }
       };
       walk((await WidgetPage({ ...params(), searchParams: Promise.resolve(searchParams) } as never)) as ReactNode);
-      return hrefs.includes("/widget?tab=docs");
+      return { tab: hrefs.includes("/widget?tab=docs"), docs };
     };
-    expect(await tabs()).toBe(true);
+    expect((await panel()).tab).toBe(true);
     await call(updateArticle, as(owner), { slug: slugOf("everywhere"), listing: "unlisted" });
-    expect(await tabs()).toBe(false);
-    expect(await tabs({ tab: "docs", article: slugOf("unlisted") })).toBe(true);
+    expect((await panel()).tab).toBe(false);
+    // An unlisted article asked for opens in the Help center (the tab bar hides while one is read).
+    expect(await panel({ tab: "docs", article: slugOf("unlisted") })).toEqual({ tab: false, docs: true });
   });
 
   test("listing is checked: one of the four, set on create and update, and the editor's settings save it", async () => {

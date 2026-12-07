@@ -147,7 +147,8 @@ export function ChangelogEntryView({
             doc={entry.cover}
             mediaUrls={mediaUrls}
             eager={eager}
-            className={cn("rich-text", onPage && "[&_img]:rounded-xl [&_img]:border-0 [&_img]:shadow-card [&_img]:ring-1 [&_img]:ring-card-edge")}
+            // The widget's panel caps it, so the entry's title and text show under it rather than a screen below.
+            className={cn("rich-text", onPage ? "[&_img]:rounded-xl [&_img]:border-0 [&_img]:shadow-card [&_img]:ring-1 [&_img]:ring-card-edge" : "[&_img]:max-h-48 [&_img]:w-full [&_img]:object-cover")}
           />
         )}
         {excerpt ? (
