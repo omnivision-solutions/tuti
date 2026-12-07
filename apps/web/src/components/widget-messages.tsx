@@ -111,8 +111,9 @@ export function useVisitor(projectSlug: string): Visitor | null {
  */
 export function WidgetMessages({ projectSlug, portalSignedIn, team, aiFirst = false }: { projectSlug: string; portalSignedIn: boolean; team: ReactNode; aiFirst?: boolean }) {
   const t = useTranslations("widget");
-  // What they wrote in Home's message box, in a new message as Messages opens.
-  const [draft] = useState(() => homeDraft);
+  // What they wrote in Home's message box, in the one new message Messages opens with (gone once it's sent or left).
+  const [draft, setDraft] = useState(() => homeDraft);
+  const draftUsed = () => setDraft("");
   useEffect(() => {
     homeDraft = "";
   }, []);
@@ -200,8 +201,12 @@ export function WidgetMessages({ projectSlug, portalSignedIn, team, aiFirst = fa
         team={team}
         aiFirst={aiFirst}
         draft={draft}
-        onStarted={setStarted}
+        onStarted={(number) => {
+          draftUsed();
+          setStarted(number);
+        }}
         onSignedIn={(number) => {
+          draftUsed();
           setStarted(number);
           setSignedInSince(true);
         }}
@@ -217,6 +222,7 @@ export function WidgetMessages({ projectSlug, portalSignedIn, team, aiFirst = fa
         visitorEmail={known ? null : visitor!.email}
         opened={known && !signedInSince ? null : started}
         draft={draft}
+        onDraftUsed={draftUsed}
         onNewVisitor={setStarted}
         onStatus={setListStatus}
       />
@@ -242,6 +248,7 @@ function Messages({
   visitorEmail,
   opened,
   draft,
+  onDraftUsed,
   onNewVisitor,
   onStatus,
 }: {
@@ -252,6 +259,8 @@ function Messages({
   opened: number | null;
   /** Written on Home: a new message with it opens first. */
   draft: string;
+  /** Its new message sent or left: the next one starts empty. */
+  onDraftUsed: () => void;
   /** Their token had expired, so starting a conversation made them a new visitor: open it once they are. */
   onNewVisitor: (number: number) => void;
   onStatus: (text: string) => void;
@@ -266,9 +275,18 @@ function Messages({
         auth={auth}
         visitorEmail={visitorEmail}
         draft={draft}
-        onBack={() => setView({ kind: "list" })}
-        onStarted={(number) => setView({ kind: "conversation", number })}
-        onNewVisitor={onNewVisitor}
+        onBack={() => {
+          onDraftUsed();
+          setView({ kind: "list" });
+        }}
+        onStarted={(number) => {
+          onDraftUsed();
+          setView({ kind: "conversation", number });
+        }}
+        onNewVisitor={(number) => {
+          onDraftUsed();
+          onNewVisitor(number);
+        }}
       />
     );
   }

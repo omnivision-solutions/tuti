@@ -3655,6 +3655,7 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
   await expect(widget.getByRole("textbox", { name: "Message" })).toHaveValue("Can I export to CSV?");
   await expect(widget.getByRole("textbox", { name: "Your email" })).toBeFocused();
+  await checkpoint(visitor, "widget-messages-from-home");
   await tabs.getByRole("link", { name: "Home" }).click();
   // And "Send us a message" opens Messages.
   await message.click();
@@ -3726,6 +3727,18 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(trending).toContainText("Planned");
   await expect(trending.locator("[data-status-dot]")).toBeVisible();
   await checkpoint(sam, "widget-feedback-status", { toasts: false });
+  await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
+  await expect(news).toBeVisible();
+  // Sam writes in Home's message box: a new message opens with it, ready to send; the next new message starts empty.
+  await samWidget.getByRole("textbox", { name: "Message" }).fill("Is there an API?");
+  await samWidget.getByRole("button", { name: "Send" }).click();
+  await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("Is there an API?");
+  await expect(samWidget.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await samWidget.getByRole("button", { name: "Send" }).click();
+  await expect(samWidget.getByRole("list", { name: "Messages" }).getByRole("listitem")).toHaveCount(1);
+  await samWidget.getByRole("button", { name: "Messages" }).click();
+  await samWidget.getByRole("button", { name: "New message" }).click();
+  await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("");
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(news).toBeVisible();
 
