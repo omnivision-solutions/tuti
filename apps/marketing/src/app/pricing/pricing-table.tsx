@@ -30,7 +30,7 @@ export function PricingTable({ plans, yearlyNote }: { plans: Plan[]; yearlyNote:
   const shared = [
     ...(every((facts) => facts.team === null) ? ["unlimited team members"] : []),
     "help center",
-    ...(every((facts) => facts.aiAnswers) ? ["Tuti AI"] : []),
+    ...(every((facts) => facts.aiAnswers) ? ["Tuti AI answers"] : []),
     ...(every((facts) => facts.features.codeChanges) ? ["Code changes"] : []),
     "inbox",
     "feedback",
