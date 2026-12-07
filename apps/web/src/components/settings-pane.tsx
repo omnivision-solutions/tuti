@@ -62,7 +62,8 @@ export function SettingsSearchField() {
           if (event.key === "Escape" && query) {
             event.stopPropagation();
             setQuery("");
-          } else if (event.key === "Enter" && !event.nativeEvent.isComposing && query.trim()) {
+          // Not the Enter that confirms an input method's characters (Safari sends it after composing ends, as key 229).
+          } else if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229 && query.trim()) {
             event.currentTarget.closest("[data-slot=section-pane], [data-slot=sheet-content]")?.querySelector<HTMLAnchorElement>("nav a")?.click();
           }
         }}
