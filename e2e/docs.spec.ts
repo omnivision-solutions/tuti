@@ -2130,7 +2130,7 @@ test("with Messages on, a visitor the AI couldn't help asks a person on the port
   await team.waitForURL(`**/app/${slug}/settings/support`);
   // Said behind the row's ⓘ.
   await team.getByRole("button", { name: "More about this setting" }).first().click();
-  await expect(team.getByText("“Ask a person” after an AI answer starts a conversation here too", { exact: false })).toBeVisible();
+  await expect(team.getByText("“Ask a person” after an AI answer is off while this is.")).toBeVisible();
   await team.keyboard.press("Escape");
   await team.getByRole("switch", { name: "Messages in the widget" }).click();
   await expect(team.getByText("Messages on")).toBeVisible();
