@@ -10,8 +10,8 @@ import { call } from "@/test/call";
 import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
-import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
-import { generateMetadata as slugMetadata } from "@/app/portal/[project]/(site)/docs/[slug]/page";
+import { GET as markdown } from "@/app/portal/[project]/(site)/help/[slug]/md/route";
+import { generateMetadata as slugMetadata } from "@/app/portal/[project]/(site)/help/[slug]/page";
 
 import { articleNamed, docsPage } from "./docs-queries";
 import { createRedirect } from "./operations/redirects";
@@ -174,11 +174,11 @@ test("an offline or removed language's article address goes to its default-langu
   await version(articleId, "fr", "facturation");
 
   for (const [path, to] of [
-    ["/de/docs/abrechnung", "/docs/billing"],
-    ["/de/docs/zahlungen", "/docs/billing"],
-    ["/de/docs/abrechnung.md", "/docs/billing.md"],
+    ["/de/help/abrechnung", "/help/billing"],
+    ["/de/help/zahlungen", "/help/billing"],
+    ["/de/help/abrechnung.md", "/help/billing.md"],
     // Not an article's slug in German: the path without the prefix, as before.
-    ["/de/docs/billing", "/docs/billing"],
+    ["/de/help/billing", "/help/billing"],
     ["/de/roadmap", "/roadmap"],
   ]) {
     const response = await visit(path);
@@ -188,7 +188,7 @@ test("an offline or removed language's article address goes to its default-langu
   // Removing French keeps its slugs as old slugs in French.
   await call(updateLanguages, as(), { languages: [{ code: "de" }] });
   expect(await prisma.articleOldSlug.findMany({ where: { projectId: project.id, language: "fr" }, select: { slug: true, articleId: true } })).toEqual([{ slug: "facturation", articleId }]);
-  expect(new URL((await visit("/fr/docs/facturation")).headers.get("location")!).pathname).toBe("/docs/billing");
+  expect(new URL((await visit("/fr/help/facturation")).headers.get("location")!).pathname).toBe("/help/billing");
 });
 
 /** A page's request at `language`'s address, as proxy.ts sends it on. */
@@ -210,15 +210,15 @@ test("a live language's address finds an article by its slug there; any other of
   at("de");
   expect(await docsPage(project.slug, "abrechnung")).toMatchObject({ kind: "article", article: { title: "Billing (de)" } });
   // Its default-language slug and its old German one go to its German one (the switcher keeps the path).
-  expect(await docsPage(project.slug, "billing")).toEqual({ kind: "redirect", path: "/docs/abrechnung" });
-  expect(await docsPage(project.slug, "zahlungen")).toEqual({ kind: "redirect", path: "/docs/abrechnung" });
+  expect(await docsPage(project.slug, "billing")).toEqual({ kind: "redirect", path: "/help/abrechnung" });
+  expect(await docsPage(project.slug, "zahlungen")).toEqual({ kind: "redirect", path: "/help/abrechnung" });
   expect(await docsPage(project.slug, "konto")).toMatchObject({ kind: "article", article: { title: "Invoices (de)" } });
   at("fr");
   expect(await docsPage(project.slug, "konto")).toMatchObject({ kind: "article", article: { title: "Billing (fr)" } });
   // In the default language, another language's slug goes to the default-language one: German first, in Settings' order.
   at(null);
-  expect(await docsPage(project.slug, "abrechnung")).toEqual({ kind: "redirect", path: "/docs/billing" });
-  expect(await docsPage(project.slug, "konto")).toEqual({ kind: "redirect", path: "/docs/invoices" });
+  expect(await docsPage(project.slug, "abrechnung")).toEqual({ kind: "redirect", path: "/help/billing" });
+  expect(await docsPage(project.slug, "konto")).toEqual({ kind: "redirect", path: "/help/invoices" });
   expect(await docsPage(project.slug, "billing")).toMatchObject({ kind: "article", article: { title: "Billing" } });
 });
 
@@ -234,7 +234,7 @@ test("no address of an article anyone may not read leads to it: a private portal
   await version(hidden, "fr", "interne");
 
   // German offline: the AI-only article's German slug isn't sent on by its name.
-  expect(new URL((await visit("/de/docs/intern")).headers.get("location")!).pathname).toBe("/docs/intern");
+  expect(new URL((await visit("/de/help/intern")).headers.get("location")!).pathname).toBe("/help/intern");
   // French live: its French slug, and in the default language, isn't a page or a redirect.
   at("fr");
   expect(await docsPage(project.slug, "interne")).toBeNull();
@@ -242,7 +242,7 @@ test("no address of an article anyone may not read leads to it: a private portal
   expect(await docsPage(project.slug, "interne")).toBeNull();
   // A private portal names nothing before its reader is known.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
-  expect(new URL((await visit("/de/docs/abrechnung")).headers.get("location")!).pathname).toBe("/docs/abrechnung");
+  expect(new URL((await visit("/de/help/abrechnung")).headers.get("location")!).pathname).toBe("/help/abrechnung");
 });
 
 test("an old default-language address keeps its article, though another language's slug is the same", async () => {
@@ -254,7 +254,7 @@ test("an old default-language address keeps its article, though another language
   await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }] });
   await version(other, "de", "tuti-pro");
   at(null);
-  expect(await docsPage(project.slug, "tuti-pro")).toEqual({ kind: "redirect", path: "/docs/billing" });
+  expect(await docsPage(project.slug, "tuti-pro")).toEqual({ kind: "redirect", path: "/help/billing" });
   at("de");
   expect(await docsPage(project.slug, "tuti-pro")).toMatchObject({ kind: "article", article: { title: "Invoices (de)" } });
 });
@@ -263,11 +263,11 @@ test("a team's redirect into an offline language's article address that comes ba
   const articleId = await billing();
   await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] });
   await version(articleId, "de", "abrechnung");
-  // /docs/billing → /de/docs/abrechnung, which (German offline) is /docs/billing again: the page shows.
-  await call(createRedirect, as(), { from: "/docs/billing", to: "/de/docs/abrechnung" });
-  const response = await visit("/docs/billing");
+  // /help/billing → /de/help/abrechnung, which (German offline) is /help/billing again: the page shows.
+  await call(createRedirect, as(), { from: "/help/billing", to: "/de/help/abrechnung" });
+  const response = await visit("/help/billing");
   expect(response.headers.get("location")).toBeNull();
-  expect(response.headers.get("x-middleware-rewrite")).toMatch(/\/docs\/billing$/);
+  expect(response.headers.get("x-middleware-rewrite")).toMatch(/\/help\/billing$/);
 });
 
 test("at a language's slug of a version not published yet, the page's canonical address and its Markdown are the default language's", async () => {
@@ -279,15 +279,15 @@ test("at a language's slug of a version not published yet, the page's canonical 
   at("de");
   const params = Promise.resolve({ project: project.slug, slug: "abrechnung" });
   const metadata = await slugMetadata({ params, searchParams: Promise.resolve({}) } as never);
-  expect(new URL(String(metadata.alternates?.canonical)).pathname).toBe("/docs/billing");
+  expect(new URL(String(metadata.alternates?.canonical)).pathname).toBe("/help/billing");
 
   const md = await markdown(new Request("http://portal.test/"), { params } as never);
   expect(md.status).toBe(200);
-  expect(md.headers.get("link")).toMatch(/\/docs\/billing>; rel="canonical"$/);
+  expect(md.headers.get("link")).toMatch(/\/help\/billing>; rel="canonical"$/);
   expect(await md.text()).toContain("Pay by card.");
   // Another of its slugs goes to its own, as its page does.
   const moved = await markdown(new Request("http://portal.test/"), { params: Promise.resolve({ project: project.slug, slug: "billing" }) } as never);
-  expect([moved.status, moved.headers.get("location")]).toEqual([308, "/de/docs/abrechnung.md"]);
+  expect([moved.status, moved.headers.get("location")]).toEqual([308, "/de/help/abrechnung.md"]);
 });
 
 test("the switcher goes to the same article at its own slug in the chosen language, though two languages share a slug", async () => {
@@ -302,18 +302,18 @@ test("the switcher goes to the same article at its own slug in the chosen langua
   await version(other, "fr", "konto");
 
   const switched = async (from: string, path: string, to: string) => (await chooseLanguage(project.slug, to, { from, path })).path;
-  expect(await switched("en", "/docs/billing", "fr")).toBe("/docs/facturation");
-  expect(await switched("fr", "/docs/facturation", "en")).toBe("/docs/billing");
-  expect(await switched("de", "/docs/konto", "fr")).toBe("/docs/facturation");
+  expect(await switched("en", "/help/billing", "fr")).toBe("/help/facturation");
+  expect(await switched("fr", "/help/facturation", "en")).toBe("/help/billing");
+  expect(await switched("de", "/help/konto", "fr")).toBe("/help/facturation");
   // No version in German yet: its default-language slug, which the German address finds too.
-  expect(await switched("fr", "/docs/konto", "de")).toBe("/docs/invoices");
+  expect(await switched("fr", "/help/konto", "de")).toBe("/help/invoices");
   // Any other page is the same one there: no path back, none of the one asked about, a malformed one neither.
   expect(await switched("en", "/roadmap", "de")).toBeUndefined();
   expect(await switched("en", "//evil.example/docs/billing", "de")).toBeUndefined();
-  expect(await chooseLanguage(project.slug, "fr", { from: "en", path: "/docs/%E0" })).toEqual({});
+  expect(await chooseLanguage(project.slug, "fr", { from: "en", path: "/help/%E0" })).toEqual({});
   // A private portal's articles are named to nobody who may not read it (here, someone signed out).
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
-  expect(await switched("en", "/docs/billing", "fr")).toBeUndefined();
+  expect(await switched("en", "/help/billing", "fr")).toBeUndefined();
 });
 
 test("a locked article shows its lock at its language slug too, and an AI tool asking there for Markdown gets it", async () => {
@@ -322,14 +322,14 @@ test("a locked article shows its lock at its language slug too, and an AI tool a
   await version(articleId, "de", "abrechnung");
   await prisma.articleOldSlug.create({ data: { projectId: project.id, language: "de", slug: "zahlungen", articleId } });
   // The proxy hands a Markdown request for an article's page, by a language's slug current or old, to its Markdown route.
-  for (const path of ["/de/docs/abrechnung", "/de/docs/zahlungen"]) {
-    expect((await visit(path, { accept: "text/markdown" })).headers.get("x-middleware-rewrite")).toMatch(/\/docs\/(abrechnung|zahlungen)\/md$/);
+  for (const path of ["/de/help/abrechnung", "/de/help/zahlungen"]) {
+    expect((await visit(path, { accept: "text/markdown" })).headers.get("x-middleware-rewrite")).toMatch(/\/help\/(abrechnung|zahlungen)\/md$/);
   }
   // For signed-in readers only, shown with a lock to the rest.
   await prisma.article.update({ where: { id: articleId }, data: { access: "SIGNED_IN", noAccess: "LOCK" } });
   at("de");
   expect(await docsPage(project.slug, "abrechnung")).toMatchObject({ kind: "locked", article: { title: "Billing (de)" } });
-  expect(await docsPage(project.slug, "zahlungen")).toEqual({ kind: "redirect", path: "/docs/abrechnung" });
+  expect(await docsPage(project.slug, "zahlungen")).toEqual({ kind: "redirect", path: "/help/abrechnung" });
 });
 
 test("a refusal says whether the slug is reserved (400) or taken (409), whatever the article that has it is called", async () => {
@@ -369,7 +369,7 @@ test("versions translated before they had slugs are served at the default-langua
   // (Every project's: this file's other tests leave some too.)
   expect(await handlers.retryArticleTranslations({}, { info: () => {}, warn: () => {} })).toMatchObject({ named: expect.any(Number) });
   expect(await prisma.articleTranslation.findFirstOrThrow({ where: { articleId } })).toMatchObject({ slug: "abrechnung" });
-  expect(await docsPage(project.slug, "billing")).toEqual({ kind: "redirect", path: "/docs/abrechnung" });
+  expect(await docsPage(project.slug, "billing")).toEqual({ kind: "redirect", path: "/help/abrechnung" });
 });
 
 test("restored, a version whose slug or old slug a collection took meanwhile gives it up: the collection keeps its address", async () => {
@@ -402,11 +402,11 @@ test("an offline language's address finds an article by its default-language slu
   // Billing's German slug renamed: "abrechnung" is its old one. Invoices then takes it as its default-language slug.
   await call(setArticleLanguageSlug, as(), { slug: "billing", language: "de", newSlug: "rechnungen" });
   await call(updateArticle, as(), { slug: "invoices", newSlug: "abrechnung" });
-  expect(new URL((await visit("/de/docs/abrechnung")).headers.get("location")!).pathname).toBe("/docs/abrechnung");
-  expect(new URL((await visit("/de/docs/rechnungen")).headers.get("location")!).pathname).toBe("/docs/billing");
+  expect(new URL((await visit("/de/help/abrechnung")).headers.get("location")!).pathname).toBe("/help/abrechnung");
+  expect(new URL((await visit("/de/help/rechnungen")).headers.get("location")!).pathname).toBe("/help/billing");
   // Invoices for signed-in readers only, shown with a lock: still the one the address names, never Billing.
   await prisma.article.updateMany({ where: { projectId: project.id, slug: "abrechnung" }, data: { access: "SIGNED_IN", noAccess: "LOCK" } });
-  expect(new URL((await visit("/de/docs/abrechnung")).headers.get("location")!).pathname).toBe("/docs/abrechnung");
+  expect(new URL((await visit("/de/help/abrechnung")).headers.get("location")!).pathname).toBe("/help/abrechnung");
 });
 
 test("an article this reader can't see never hides one they can behind it, by a current or an old slug", async () => {
@@ -426,8 +426,8 @@ test("an article this reader can't see never hides one they can behind it, by a 
     ],
   });
   at(null);
-  expect(await docsPage(project.slug, "konto")).toEqual({ kind: "redirect", path: "/docs/invoices" });
-  expect(await docsPage(project.slug, "alt")).toEqual({ kind: "redirect", path: "/docs/invoices" });
+  expect(await docsPage(project.slug, "konto")).toEqual({ kind: "redirect", path: "/help/invoices" });
+  expect(await docsPage(project.slug, "alt")).toEqual({ kind: "redirect", path: "/help/invoices" });
 });
 
 test("unnamed versions are named those waiting longest first, and one that fails goes to the back", async () => {
@@ -474,7 +474,7 @@ test("articles sharing a slug that this reader can't see are ruled out together,
   at(null);
   const findFirst = vi.spyOn(prisma.article, "findFirst");
   try {
-    expect(await docsPage(project.slug, "konto")).toEqual({ kind: "redirect", path: "/docs/billing" });
+    expect(await docsPage(project.slug, "konto")).toEqual({ kind: "redirect", path: "/help/billing" });
     // The page's own check of the one it found (articleAt), not one per article sharing the slug.
     expect(findFirst.mock.calls.length).toBeLessThanOrEqual(2);
   } finally {

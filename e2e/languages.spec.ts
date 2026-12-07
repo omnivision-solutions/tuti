@@ -396,16 +396,16 @@ test("Docs in German: the docs tabs' lock and the sidebar's links, named in Germ
 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1280, height: 800 });
-  await reader.goto(`/de/docs/${article.slug}`);
+  await reader.goto(`/de/help/${article.slug}`);
   await expect(reader.locator("html")).toHaveAttribute("lang", "de");
   await expect(reader.getByRole("link", { name: /^Enterprise\s*Gesperrt$/ })).toBeVisible();
   const links = reader.getByRole("list", { name: "Links" }).first();
   await expect(links).toHaveAttribute("lang", "de");
   await expect(links.getByRole("link", { name: "Status page" })).toHaveAttribute("lang", "en");
   // German's word is English's too: in French the list's name shows it's translated.
-  await reader.goto(`/fr/docs/${article.slug}`);
+  await reader.goto(`/fr/help/${article.slug}`);
   await expect(reader.getByRole("list", { name: "Liens" }).first()).toHaveAttribute("lang", "fr");
-  await reader.goto(`/de/docs/${article.slug}`);
+  await reader.goto(`/de/help/${article.slug}`);
 
   // On a phone the tree and the links are in the header's menu, a size up (data-sidebar-links).
   await reader.setViewportSize({ width: 390, height: 844 });
@@ -632,7 +632,7 @@ test("the docs in German: the home, search (box, dialog and page), a collection,
 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1280, height: 800 });
-  await reader.goto("/de/docs");
+  await reader.goto("/de/help");
   await expect(reader.locator("html")).toHaveAttribute("lang", "de");
   // Its title (what a search result or a tab shows) in German too.
   await expect(reader).toHaveTitle(/^Dokumentation/);
@@ -662,57 +662,57 @@ test("the docs in German: the home, search (box, dialog and page), a collection,
   await expect(results.getByRole("option", { name: /Inviting your team/ }).locator("[lang=en]").first()).toHaveText("Inviting your team");
   await reader.keyboard.press("Escape");
   // The results' page.
-  await reader.goto("/de/docs?q=zebra");
+  await reader.goto("/de/help?q=zebra");
   await expect(reader.getByRole("heading", { level: 1, name: "Ergebnisse für „zebra“" })).toBeVisible();
   await expect(reader).toHaveTitle(/^Ergebnisse für „zebra“ · Dokumentation/);
   await expect(reader.getByText("Keine Artikel zu „zebra“", { exact: true })).toBeVisible();
   await expect(reader.getByRole("link", { name: "Alle Artikel" })).toBeVisible();
 
   // A collection: its articles' list.
-  await reader.goto("/de/docs/basics");
+  await reader.goto("/de/help/basics");
   await expect(reader.getByRole("main").getByRole("list", { name: "Artikel" }).getByRole("link")).toHaveCount(2);
   await expect(reader).toHaveTitle(/^Basics · Dokumentation/);
   // Its breadcrumb for search engines: German words, German addresses.
   const breadcrumb = JSON.parse((await reader.locator('script[type="application/ld+json"]').textContent())!) as { itemListElement: { name: string; item: string }[] };
   expect(breadcrumb.itemListElement.map(({ name, item }) => [name, new URL(item).pathname])).toEqual([
-    ["Dokumentation", "/de/docs"],
-    ["Basics", "/de/docs/basics"],
+    ["Dokumentation", "/de/help"],
+    ["Basics", "/de/help/basics"],
   ]);
   // The tree beside it, named in German.
   await expect(reader.getByRole("navigation", { name: "Dokumentation", exact: true }).getByRole("link", { name: /Getting started/ })).toBeVisible();
 
   // A locked tab: signing in to read it.
-  await reader.goto("/de/docs/enterprise");
+  await reader.goto("/de/help/enterprise");
   await expect(reader.getByText("Melde dich an, um das zu lesen.")).toBeVisible();
   await expect(reader.getByRole("main").getByRole("link", { name: "Anmelden" })).toBeVisible();
 
   // Signed in but not in the tab's group: no access, said so.
   const member = await signUp(browser, portalUrl(slug), "Mia Member");
-  await member.goto("/de/docs/partner-guides");
+  await member.goto("/de/help/partner-guides");
   await expect(member.getByText("Du hast keinen Zugriff darauf.")).toBeVisible();
 
   // Without JavaScript (where the header's menu can't open), a collection's tree opens from a summary: in German.
-  await reader.goto("/de/docs/basics");
+  await reader.goto("/de/help/basics");
   expect(await reader.content()).toContain(">Dokumentation durchstöbern</summary>");
   // And on an article's page.
-  await reader.goto(`/de/docs/${loose.slug}`);
+  await reader.goto(`/de/help/${loose.slug}`);
   expect(await reader.content()).toContain(">Dokumentation durchstöbern</summary>");
 
   // On a phone.
   await reader.setViewportSize({ width: 390, height: 844 });
-  await reader.goto("/de/docs");
+  await reader.goto("/de/help");
   await expect(reader.getByRole("heading", { level: 1, name: "Wie können wir helfen?" })).toBeVisible();
   await checkpoint(reader, "docs-home-in-german-phone", { fullPage: false });
 
   // The team's own heading (Customize → Docs home) is the team's words: in the project's language.
   await api("/branding", { docsHome: { title: "Acme Help", subtitle: "Answers for Acme customers." } }, "PATCH");
-  await reader.goto("/de/docs");
+  await reader.goto("/de/help");
   await expect(reader.getByRole("heading", { level: 1, name: "Acme Help" })).toHaveAttribute("lang", "en");
   await expect(reader.getByText("Answers for Acme customers.")).toHaveAttribute("lang", "en");
 
   // The home's box in French, whose "Demander à l’IA" is wider than "Ask AI": the button leaves the box's words and its
   // shortcut uncovered, on desktop and on a phone.
-  await reader.goto("/fr/docs");
+  await reader.goto("/fr/help");
   const hero = reader.locator("[data-docs-hero] [role=search]");
   const askAI = hero.getByRole("button", { name: "Demander à l’IA", exact: true });
   for (const width of [1280, 390]) {
@@ -735,21 +735,21 @@ test("the docs in German: the home, search (box, dialog and page), a collection,
   // Nothing published yet: the docs' home says so.
   const visitor = await newPerson(browser, portalUrl(plain));
   await visitor.setViewportSize({ width: 1280, height: 800 });
-  await visitor.goto("/de/docs");
+  await visitor.goto("/de/help");
   await expect(visitor.getByText("Hier ist noch nichts", { exact: true })).toBeVisible();
   await expect(visitor.getByText("Artikel erscheinen hier, sobald sie veröffentlicht sind.")).toBeVisible();
   await plainApi("/collections", { name: "Basics" });
   const intro = await plainApi("/articles", { title: "Intro", body: "Hello.", collection: "basics" });
   await plainApi(`/articles/${intro.slug}/publish`, {});
-  await visitor.goto("/de/docs/basics");
+  await visitor.goto("/de/help/basics");
   await expect(visitor.getByRole("main").getByRole("link", { name: "Alle Sammlungen" })).toBeVisible();
   // An article in no collection: its breadcrumb's way up is the docs' home too.
   const uncollected = await plainApi("/articles", { title: "Loose", body: "In no collection." });
   await plainApi(`/articles/${uncollected.slug}/publish`, {});
-  await visitor.goto(`/de/docs/${uncollected.slug}`);
+  await visitor.goto(`/de/help/${uncollected.slug}`);
   await expect(visitor.getByRole("navigation", { name: "Navigationspfad" }).getByRole("link", { name: "Alle Sammlungen" })).toBeVisible();
   // In a collection: the collection alone.
-  await visitor.goto(`/de/docs/${intro.slug}`);
+  await visitor.goto(`/de/help/${intro.slug}`);
   await expect(visitor.getByRole("navigation", { name: "Navigationspfad" }).getByRole("link")).toHaveText(["Basics"]);
 });
 
@@ -938,7 +938,7 @@ paths:
     const reader = await newPerson(browser, portalUrl(slug));
     await reader.setViewportSize({ width: 1440, height: 900 });
     // The overview: the page's words in German, the spec's and the team's names in the team's language.
-    await reader.goto("/de/docs/reference");
+    await reader.goto("/de/help/reference");
     const main = reader.getByRole("main");
     await expect(main.locator("article")).toContainText("API-Referenz");
     await expect(main.getByText("Version 2 · OpenAPI")).toBeVisible();
@@ -953,7 +953,7 @@ paths:
     expect(await reader.content()).toMatch(/<noscript>(?:(?!<\/noscript>)[\s\S])*>Dokumentation durchstöbern<\/summary>/);
 
     // An operation's page.
-    await reader.goto("/de/docs/reference/get-a-post");
+    await reader.goto("/de/help/reference/get-a-post");
     await expect(main.getByRole("heading", { level: 1, name: "Get a post" })).toHaveAttribute("lang", "en");
     const signing = main.getByRole("region", { name: "Autorisierungen" }).getByRole("listitem");
     await expect(signing).toContainText("Authorization");
@@ -985,14 +985,14 @@ paths:
     await checkpoint(reader, "api-reference-try-it-in-german", { fullPage: false });
 
     // A bigger answer: its size in German numbers ("4,2 KB", not "4.2 KB"), on screen.
-    await reader.goto("/de/docs/reference/get-a-file");
+    await reader.goto("/de/help/reference/get-a-file");
     await main.getByRole("button", { name: "Ausprobieren" }).click();
     await panel.getByRole("button", { name: "Senden", exact: true }).click();
     await expect(panel.getByRole("region", { name: "Antwort" }).getByText("4,2 KB", { exact: true })).toBeVisible();
 
     // On a phone.
     await reader.setViewportSize({ width: 390, height: 844 });
-    await reader.goto("/de/docs/reference/get-a-post");
+    await reader.goto("/de/help/reference/get-a-post");
     await expect(main.getByRole("heading", { level: 1, name: "Get a post" })).toBeVisible();
     await checkpoint(reader, "api-reference-in-german-phone", { fullPage: false });
   } finally {
@@ -1030,7 +1030,7 @@ test("the docs in German: tabs' and collections' names translated on the home, a
 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1280, height: 800 });
-  await reader.goto("/de/docs");
+  await reader.goto("/de/help");
   const collections = reader.getByRole("list", { name: "Sammlungen" });
   await expect(collections.getByRole("heading", { name: "Rechnungen" }).locator("[lang=de]")).toHaveText("Rechnungen");
   await expect(collections.getByText("Bezahlen und Belege.")).toHaveAttribute("lang", "de");
@@ -1040,7 +1040,7 @@ test("the docs in German: tabs' and collections' names translated on the home, a
   await expect(tabs.getByRole("link", { name: "Plans" }).locator("[lang=en]")).toHaveText("Plans");
   await checkpoint(reader, "docs-home-names-in-german", { fullPage: false });
   // A collection's page: its heading and description, the one in it, and its link up to its tab.
-  await reader.goto("/de/docs/invoicing");
+  await reader.goto("/de/help/invoicing");
   await expect(reader.getByRole("heading", { level: 1 }).locator("[lang=de]")).toHaveText("Rechnungen");
   await expect(reader.getByRole("main").getByText("Bezahlen und Belege.")).toHaveAttribute("lang", "de");
   await expect(reader.getByRole("main").getByRole("heading", { name: "Belege" }).locator("[lang=de]")).toHaveText("Belege");
@@ -1048,21 +1048,21 @@ test("the docs in German: tabs' and collections' names translated on the home, a
   await expect(reader.getByRole("main").getByRole("link", { name: "Handbücher", exact: true })).toHaveAttribute("lang", "de");
   await checkpoint(reader, "docs-collection-names-in-german", { fullPage: false });
   // The one in it: its link up to Rechnungen.
-  await reader.goto("/de/docs/receipts");
+  await reader.goto("/de/help/receipts");
   // (Not the tree's link to it, which has its name as its title.)
   await expect(reader.getByRole("main").getByRole("link", { name: "Rechnungen", exact: true }).and(reader.locator("a:not([title])"))).toHaveAttribute("lang", "de");
   // An article in Invoicing: the breadcrumb's link to it, and the sidebar's tree.
-  await reader.goto("/de/docs/paying-an-invoice");
+  await reader.goto("/de/help/paying-an-invoice");
   await expect(reader.getByRole("navigation", { name: "Navigationspfad" }).getByRole("link", { name: "Rechnungen" })).toHaveAttribute("lang", "de");
   await expect(reader.getByRole("navigation", { name: "Dokumentation" }).locator("[lang=de]", { hasText: "Rechnungen" })).toBeVisible();
   // That unlisted one: its collection not listed, its breadcrumb's link up is to its tab, Handbücher.
-  await reader.goto(`/de/docs/${unlisted.slug}`);
+  await reader.goto(`/de/help/${unlisted.slug}`);
   await expect(reader.getByRole("navigation", { name: "Navigationspfad" }).getByRole("link", { name: "Handbücher" })).toHaveAttribute("lang", "de");
   // The tab not translated, locked for this reader: its page's heading in the team's English.
   await reader.goto("/de/docs/plans");
   await expect(reader.getByRole("heading", { level: 1 }).locator("[lang=en]")).toHaveText("Plans");
   // At the default language's address, the team's names.
-  await reader.goto("/docs");
+  await reader.goto("/help");
   await expect(reader.getByRole("list", { name: "Collections" }).getByRole("heading", { name: "Invoicing" })).toBeVisible();
 });
 
@@ -1088,7 +1088,7 @@ test("AI answers in German: an answer with its sources and rating, one it can't 
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
   await reader.setViewportSize({ width: 1280, height: 800 });
   // An answer: its sources (the article's title the team's words) and its rating.
-  await reader.goto(`/de/docs?${new URLSearchParams({ q: answered })}`);
+  await reader.goto(`/de/help?${new URLSearchParams({ q: answered })}`);
   const answer = reader.getByRole("region", { name: "KI-Antwort" });
   await expect(answer).toContainText("Erhalte eine kurze Antwort aus der Dokumentation, geschrieben von KI.");
   await nextModelReply(JSON.stringify({ answer: "Über die Team-Seite.", sources: ["s1"] }), answered);
@@ -1104,7 +1104,7 @@ test("AI answers in German: an answer with its sources and rating, one it can't 
 
   // One it can't give: Post this as feedback, and Ask a person, sent.
   const unanswered = "Gibt es einen Dunkelmodus?";
-  await reader.goto(`/de/docs?${new URLSearchParams({ q: unanswered })}`);
+  await reader.goto(`/de/help?${new URLSearchParams({ q: unanswered })}`);
   await answer.getByRole("button", { name: "KI fragen" }).click();
   await expect(answer.getByText("Das weiß ich nicht")).toBeVisible();
   await expect(answer).toContainText("Dazu steht noch nichts in der Dokumentation. Poste es als Feedback, damit das Team es sieht.");
@@ -1120,14 +1120,14 @@ test("AI answers in German: an answer with its sources and rating, one it can't 
   await expect(answer.getByRole("link", { name: "Nachrichten öffnen" })).toBeVisible();
 
   // Under an article: Contact us beside Was this page helpful?; on the docs' home, Can't find it?
-  await reader.goto(`/de/docs/${article.slug}`);
+  await reader.goto(`/de/help/${article.slug}`);
   await expect(reader.getByRole("region", { name: "War diese Seite hilfreich?" }).getByRole("link", { name: "Kontakt" })).toBeVisible();
-  await reader.goto("/de/docs");
+  await reader.goto("/de/help");
   await expect(reader.getByRole("region", { name: "Nicht gefunden?" })).toContainText("Schreib dem Team, wir helfen dir.");
 
   // On a phone.
   await reader.setViewportSize({ width: 390, height: 844 });
-  await reader.goto(`/de/docs?${new URLSearchParams({ q: unanswered })}`);
+  await reader.goto(`/de/help?${new URLSearchParams({ q: unanswered })}`);
   await expect(reader.getByRole("region", { name: "KI-Antwort" })).toBeVisible();
   await checkpoint(reader, "ai-answer-in-german-phone", { fullPage: false });
 });
@@ -1145,7 +1145,7 @@ test("The widget's assistant marks its sources' titles in the project's default 
   await api(`/articles/${article.slug}/publish`, {});
 
   const visitor = await signUp(browser, portalUrl(slug), "Vera Visitor");
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   await visitor.getByRole("main").getByRole("button", { name: "Demander à l’IA", exact: true }).click();
   // The widget's own words are the project's default language's too now (French); the titles are the team's French.
   const assistant = visitor.frameLocator('iframe[title="Feedback"]').getByRole("dialog", { name: "Assistant" });
@@ -1178,19 +1178,19 @@ test("searching the docs in German finds the articles translated there by their 
 
   const reader = await newPerson(browser, portalUrl(slug));
   // The search dialog as the reader types: the German title, marked German.
-  await reader.goto("/de/docs");
+  await reader.goto("/de/help");
   await reader.getByRole("main").getByRole("button", { name: /^(Dokumentation durchsuchen|Suchen oder KI fragen)$/ }).click();
   await reader.getByRole("dialog").getByRole("combobox").fill("Karte");
   await expect(reader.getByRole("dialog").getByRole("option", { name: /Abrechnung/ }).locator("[lang=de]").first()).toHaveText("Abrechnung");
   await reader.keyboard.press("Escape");
   // The results' page.
-  await reader.goto("/de/docs?q=Karte");
+  await reader.goto("/de/help?q=Karte");
   const result = reader.getByRole("list", { name: "Suchergebnisse" }).getByRole("link", { name: "Abrechnung" });
-  await expect(result).toHaveAttribute("href", "/de/docs/abrechnung");
+  await expect(result).toHaveAttribute("href", "/de/help/abrechnung");
   await expect(result.locator("[lang=de]")).toHaveText("Abrechnung");
   await checkpoint(reader, "docs-search-in-german", { fullPage: false });
   // An article not translated: found by its English, marked as the team's.
-  await reader.goto("/de/docs?q=install");
+  await reader.goto("/de/help?q=install");
   await expect(reader.getByRole("list", { name: "Suchergebnisse" }).getByRole("link", { name: "Setup" }).locator("[lang=en]")).toHaveText("Setup");
 });
 
@@ -1457,7 +1457,7 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await expect(visitor.getByRole("navigation", { name: "In diesem Artikel" })).toHaveAttribute("lang", "de");
   // Not in German yet: said in German.
   await expect(visitor.getByText("Diese Seite gibt es noch nicht auf Deutsch: Sie wird in ihrer Originalsprache angezeigt.")).toBeVisible();
-  await expect(visitor.getByRole("link", { name: "In neuem Tab öffnen" })).toHaveAttribute("href", /^\/de\/docs\//);
+  await expect(visitor.getByRole("link", { name: "In neuem Tab öffnen" })).toHaveAttribute("href", /^\/de\/help\//);
   await checkpoint(visitor, "widget-help-center-in-german-phone", { fullPage: false });
   // A search with nothing found, and an article that isn't there.
   await visitor.goto(`/de/widget?tab=docs&q=zebra`);
@@ -1500,7 +1500,7 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await expect(visitor.getByRole("button", { name: "Dateien anhängen" })).toBeVisible();
 });
 
-test("an article's own words in German at /de/docs: its actions, reading time, sections, code's Copy, Was this helpful and the way on, around the team's English", async ({ browser }, testInfo) => {
+test("an article's own words in German at /de/help: its actions, reading time, sections, code's Copy, Was this helpful and the way on, around the team's English", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
@@ -1530,7 +1530,7 @@ test("an article's own words in German at /de/docs: its actions, reading time, s
 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1440, height: 900 });
-  await reader.goto(`/de/docs/${first.slug}`);
+  await reader.goto(`/de/help/${first.slug}`);
   const main = reader.getByRole("main");
   // The team's English, said so; around it the page's own words in German.
   await expect(main.getByRole("heading", { level: 1, name: "Setup" })).toHaveAttribute("lang", "en");
@@ -1572,7 +1572,7 @@ test("an article's own words in German at /de/docs: its actions, reading time, s
   await expect(main.getByRole("navigation", { name: "Zurück und weiter" }).getByRole("link", { name: /Zurück/ })).toContainText("Setup");
   // On a phone: the actions under the title, the sections a menu.
   await reader.setViewportSize({ width: 390, height: 800 });
-  await reader.goto(`/de/docs/${first.slug}`);
+  await reader.goto(`/de/help/${first.slug}`);
   await expect(main.locator("summary").getByText("Auf dieser Seite")).toBeVisible();
   await checkpoint(reader, "article-own-words-in-german-phone", { fullPage: false });
 });

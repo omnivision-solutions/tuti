@@ -67,7 +67,7 @@ async function ReferenceTree({ page, references, current }: { page: Reference; r
       {(byGroup.get(key) ?? []).map((operation) => (
           <li key={operation.slug}>
             <Link
-              href={at(`/docs/${reference.slug}/${operation.slug}`)}
+              href={at(`/help/${reference.slug}/${operation.slug}`)}
               title={operation.title}
               aria-current={operation.slug === current ? "page" : undefined}
               className={cn(rest, "group/operation flex items-start gap-2.5 aria-[current=page]:font-medium aria-[current=page]:text-primary")}
@@ -99,7 +99,7 @@ async function ReferenceTree({ page, references, current }: { page: Reference; r
   const overview = (
     <Link
       key="overview"
-      href={at(`/docs/${reference.slug}`)}
+      href={at(`/help/${reference.slug}`)}
       aria-current={current === null ? "page" : undefined}
       className={cn(rest, "aria-[current=page]:font-medium aria-[current=page]:text-primary")}
     >
@@ -135,7 +135,7 @@ async function ReferenceTree({ page, references, current }: { page: Reference; r
     other.slug === reference.slug ? (
       <Fragment key={other.slug}>{own}</Fragment>
     ) : (
-      <Link key={other.slug} href={at(`/docs/${other.slug}`)} title={other.name} lang={team} className={cn(rest, "font-medium break-words text-foreground")}>
+      <Link key={other.slug} href={at(`/help/${other.slug}`)} title={other.name} lang={team} className={cn(rest, "font-medium break-words text-foreground")}>
         {other.name}
       </Link>
     ),
@@ -531,12 +531,12 @@ function tabTree(docs: PortalDocs, page: Reference) {
 }
 
 /**
- * An operation's page (/docs/<reference>/<operation>): the tab's tree with the reference's operations,
+ * An operation's page (/help/<reference>/<operation>): the tab's tree with the reference's operations,
  * what the operation is and takes and answers, and beside it (under it below desktop width) its
  * examples. GraphQL's: its arguments and the type it returns, and beside them the query, its variables and an answer.
  */
 export async function ApiOperationPage({ docs, site, page, operation }: { docs: PortalDocs; site: { address: string }; page: Reference; operation: ApiOperation }) {
-  // Its Markdown at the page's own address (/de/docs/…/<operation>.md, in the words it shows), as an article's is.
+  // Its Markdown at the page's own address (/de/help/…/<operation>.md, in the words it shows), as an article's is.
   const { prefix } = await portalLanguage();
   const { t } = await pageTranslator("apiReference");
   const tree = tabTree(docs, page);
@@ -551,7 +551,7 @@ export async function ApiOperationPage({ docs, site, page, operation }: { docs: 
   const actions = (
     <ArticleActions
       markdown={operationMarkdown(page.doc, operation, { base: page.reference.baseUrl ?? undefined })}
-      markdownUrl={`${site.address}${prefix}/docs/${page.reference.slug}/${operation.slug}.md`}
+      markdownUrl={`${site.address}${prefix}/help/${page.reference.slug}/${operation.slug}.md`}
     />
   );
   return (
@@ -698,7 +698,7 @@ function Box({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * A reference's own page (/docs/<reference>, or a tab's address when it holds the reference alone): its name, version
+ * A reference's own page (/help/<reference>, or a tab's address when it holds the reference alone): its name, version
  * and description, where requests go, how they're signed, and a card per group in the team's order with a few of its
  * operations. Only what's on the help center: the groups and operations `onHelpCenter` gives, and the ways of signing
  * they use.
@@ -789,7 +789,7 @@ export async function ApiReferenceOverview({ docs, page }: { docs: PortalDocs; p
                   <ul className="mt-2 flex flex-col gap-1">
                     {inGroup.slice(0, CARD_OPERATIONS).map((operation) => (
                       <li key={operation.slug}>
-                        <Link href={at(`/docs/${reference.slug}/${operation.slug}`)} className="flex min-w-0 items-baseline gap-2 text-[0.9375rem] hover:underline">
+                        <Link href={at(`/help/${reference.slug}/${operation.slug}`)} className="flex min-w-0 items-baseline gap-2 text-[0.9375rem] hover:underline">
                           {openapi && <Method kind={operation.kind} />}
                           <span className={cn("min-w-0 break-words", operation.deprecated && "line-through")}>
                             <span lang={langOf(spec, operation.title)}>{operation.title}</span>

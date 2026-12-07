@@ -6,18 +6,18 @@ import { portalDocsOperation } from "@/lib/portal-docs-reads";
 import { shellPageMetadata } from "@/lib/portal-shell-metadata";
 
 /** "<operation> · <reference>"; one for some readers only, or locked for this one, isn't for search engines. */
-export async function generateMetadata(props: PageProps<"/portal/[project]/docs/[slug]/[operation]">): Promise<Metadata> {
+export async function generateMetadata(props: PageProps<"/portal/[project]/help/[slug]/[operation]">): Promise<Metadata> {
   const { project, slug, operation } = await props.params;
   const found = await portalDocsOperation(project, slug, operation);
   if (!found) {
     return {};
   }
   const { reference, title } = found;
-  return shellPageMetadata({ title: `${title} · ${reference.reference.name}`, path: `/docs/${slug}/${operation}`, noindex: reference.kind === "locked" || reference.restricted });
+  return shellPageMetadata({ title: `${title} · ${reference.reference.name}`, path: `/help/${slug}/${operation}`, noindex: reference.kind === "locked" || reference.restricted });
 }
 
-/** /docs/<reference>/<operation>: an API reference's operation. A hidden one, an unpublished reference or an unknown slug is a 404. */
-export default async function DocsOperationPage(props: PageProps<"/portal/[project]/docs/[slug]/[operation]">) {
+/** /help/<reference>/<operation>: an API reference's operation. A hidden one, an unpublished reference or an unknown slug is a 404. */
+export default async function DocsOperationPage(props: PageProps<"/portal/[project]/help/[slug]/[operation]">) {
   const { project, slug, operation: name } = await props.params;
   const found = await portalDocsOperation(project, slug, name);
   if (!found) {

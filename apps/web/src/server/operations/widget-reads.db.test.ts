@@ -226,7 +226,7 @@ test("each read returns what its output says in every shape it has (checked fail
     title: "Invoices",
     content: {
       type: "doc",
-      content: [{ type: "paragraph", content: [{ type: "text", text: "Getting started", marks: [{ type: "link", attrs: { href: `${portalUrl(project.slug)}/docs/getting-started` } }] }] }],
+      content: [{ type: "paragraph", content: [{ type: "text", text: "Getting started", marks: [{ type: "link", attrs: { href: `${portalUrl(project.slug)}/help/getting-started` } }] }] }],
     },
     collection: "billing",
   });

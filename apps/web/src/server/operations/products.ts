@@ -141,8 +141,7 @@ export function productsOf(name: string): Product[] {
   return BY_NAME[name as OperationName] ?? (group ? [group] : []);
 }
 
-/** How each product reads to the team. */
-export const PRODUCT_NAMES: Record<Product, string> = { FEEDBACK: "Feedback", INBOX: "Inbox", HELP_CENTER: "Help center", CHANGELOG: "Changelog" };
+export { PRODUCT_NAMES } from "@tuti/jobs";
 
 /** Reads under way, by project: checks at once (MCP checks every tool) share one. */
 const reading = new Map<string, Promise<Product[]>>();

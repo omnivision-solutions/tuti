@@ -155,7 +155,7 @@ export async function checkLinks({ projectId, claimedAt }: JobInput<"checkLinks"
   return result;
 }
 
-type Link = { articleId: string; url: string } & ({ kind: "INTERNAL"; slug: string } | { kind: "EXTERNAL"; page: string });
+type Link = { articleId: string; url: string } & ({ kind: "INTERNAL"; slug: string; paths: string[] } | { kind: "EXTERNAL"; page: string });
 
 async function check(projectId: string): Promise<JobResult> {
   const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
@@ -174,7 +174,11 @@ async function check(projectId: string): Promise<JobResult> {
       // Looked up without its query (?utm_source=…) and #heading, which the portal's page ignores; reported as written.
       const docs = parsed && portalDocsLink(`${parsed.origin}${parsed.pathname}`, addresses);
       if (docs) {
-        links.push({ articleId: article.id, url, kind: "INTERNAL", slug: docs.slug });
+        // The addresses whose rules the portal follows for it: its /help one, and first its /docs one for a link written
+        // there (/docs goes on to /help after its own rules; a /help link never goes back through /docs).
+        const help = redirectKey(`/help/${docs.slug}`);
+        const paths = parsed.pathname.endsWith(`/docs/${docs.slug}`) ? [redirectKey(`/docs/${docs.slug}`), help] : [help];
+        links.push({ articleId: article.id, url, kind: "INTERNAL", slug: docs.slug, paths });
       } else if (parsed && (parsed.protocol === "https:" || parsed.protocol === "http:") && !onPortal(parsed)) {
         // The page without its #heading: a page's headings aren't checked, and it's asked for once.
         parsed.hash = "";
@@ -184,7 +188,8 @@ async function check(projectId: string): Promise<JobResult> {
     }
   }
 
-  const found = await docsPages(projectId, [...new Set(links.flatMap((link) => (link.kind === "INTERNAL" ? [link.slug] : [])))]);
+  const internal = links.flatMap((link) => (link.kind === "INTERNAL" ? [link] : []));
+  const found = await docsPages(projectId, [...new Set(internal.map((link) => link.slug))], [...new Set(internal.flatMap((link) => link.paths))]);
   // Each run goes on from where the last stopped (its cap or its time), so every page gets its turn.
   const pages = [...new Set(links.flatMap((link) => (link.kind === "EXTERNAL" ? [link.page] : [])))].sort();
   const { offset } = await prisma.linkCheck.findUniqueOrThrow({ where: { projectId }, select: { offset: true } });
@@ -208,7 +213,7 @@ async function check(projectId: string): Promise<JobResult> {
       kept.add(key);
       continue;
     }
-    const status = link.kind === "INTERNAL" ? (found.has(link.slug) ? 200 : 404) : answers.get(link.page);
+    const status = link.kind === "INTERNAL" ? (found.has(link.slug) || link.paths.some((path) => found.has(path)) ? 200 : 404) : answers.get(link.page);
     if (!(status === null || status === 404 || status === 410)) {
       continue;
     }
@@ -250,19 +255,19 @@ async function check(projectId: string): Promise<JobResult> {
 }
 
 /**
- * Which of `slugs` are a docs page on the portal (/docs/<slug>) for someone: a served article's slug, current, old or in
+ * Which of `slugs` are a docs page on the portal (/help/<slug>) for someone: a served article's slug, current, old or in
  * another language; a collection's or a tab's with something to read, or a published API reference's showing operations;
- * a redirect to one of those; or an address one of the portal's redirects (Settings → Redirects, or an import's) sends on,
- * wherever it goes.
+ * a redirect to one of those; and which of `paths` (links' own addresses) one of the portal's redirects (Settings →
+ * Redirects, or an import's) sends on, wherever it goes.
  */
-async function docsPages(projectId: string, slugs: string[]): Promise<Set<string>> {
+async function docsPages(projectId: string, slugs: string[], paths: string[]): Promise<Set<string>> {
   if (slugs.length === 0) {
     return new Set();
   }
   const where = { projectId, slug: { in: slugs } };
-  const paths = new Map(slugs.map((slug) => [redirectKey(`/docs/${slug}`), slug]));
-  const rules = { projectId, from: { in: [...paths.keys()] } };
-  const redirected = (rows: { from: string }[]) => rows.map((row) => ({ slug: paths.get(row.from) }));
+  // A rule from a link's own address (`paths`, as the proxy looks one up): found under that address.
+  const rules = { projectId, from: { in: paths } };
+  const redirected = (rows: { from: string }[]) => rows.map((row) => ({ slug: row.from }));
   const lists = await Promise.all([
     prisma.portalRedirect.findMany({ where: rules, select: { from: true } }).then(redirected),
     prisma.importedRedirect.findMany({ where: rules, select: { from: true } }).then(redirected),

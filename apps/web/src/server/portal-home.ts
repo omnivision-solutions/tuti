@@ -14,7 +14,7 @@ export async function portalHomePath(slug: string): Promise<string | null> {
   if (!project) {
     return null;
   }
-  const picked = `/${project.portalHome.toLowerCase()}`;
+  const picked = project.portalHome === "DOCS" ? "/help" : `/${project.portalHome.toLowerCase()}`;
   if (project.portalHome !== "FEEDBACK" && portalPathOn(picked, project.productsOff)) {
     return picked;
   }
@@ -25,7 +25,7 @@ export async function portalHomePath(slug: string): Promise<string | null> {
   if (boards.length > 0) {
     return boards.length > 1 ? "/feedback" : boardPath(boards[0]!);
   }
-  return ["/changelog", "/docs", "/roadmap"].find((path) => portalPathOn(path, project.productsOff)) ?? null;
+  return ["/changelog", "/help", "/roadmap"].find((path) => portalPathOn(path, project.productsOff)) ?? null;
 }
 
 /** The portal's first board ("Post this as feedback" from the docs opens it); a Team only board isn't on the portal, nor any while Feedback is off. */

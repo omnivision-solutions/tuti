@@ -26,7 +26,7 @@ test("the first board, then the roadmap, the changelog or the docs once picked",
   expect(await call(getPortal, as(), {})).toEqual({ access: "public", home: "feedback" });
   expect(await home()).toBe("/feedback/feature-requests");
   for (const [pick, path] of [
-    ["docs", "/docs"],
+    ["docs", "/help"],
     ["roadmap", "/roadmap"],
     ["changelog", "/changelog"],
     ["feedback", "/feedback/feature-requests"],
@@ -41,7 +41,7 @@ test("an off product's part is never the home (ST37): the next one that's on, in
   await off("FEEDBACK");
   expect(await home()).toBe("/changelog");
   await off("FEEDBACK", "CHANGELOG");
-  expect(await home()).toBe("/docs");
+  expect(await home()).toBe("/help");
   // The roadmap picked, with Feedback off: the next part that's on.
   await call(updatePortal, as(), { home: "roadmap" });
   await off("FEEDBACK");

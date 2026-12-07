@@ -2,11 +2,11 @@ import { type NoAccess, prisma, type ReadAccess } from "@tuti/db";
 import type { ApiDoc } from "@tuti/shared/api-reference";
 import { beforeEach, describe, expect, test } from "vitest";
 
-import DocsOperationPage, { generateMetadata } from "@/app/portal/[project]/(site)/docs/[slug]/[operation]/page";
-import DocsPageTabs from "@/app/portal/[project]/(site)/@docsTabs/docs/[slug]/page";
-import DocsSlugPage, { generateMetadata as slugMetadata } from "@/app/portal/[project]/(site)/docs/[slug]/page";
-import DocsHome, { generateMetadata as homeMetadata } from "@/app/portal/[project]/(site)/docs/page";
-import { GET as operationMd } from "@/app/portal/[project]/(site)/docs/[slug]/[operation]/md/route";
+import DocsOperationPage, { generateMetadata } from "@/app/portal/[project]/(site)/help/[slug]/[operation]/page";
+import DocsPageTabs from "@/app/portal/[project]/(site)/@docsTabs/help/[slug]/page";
+import DocsSlugPage, { generateMetadata as slugMetadata } from "@/app/portal/[project]/(site)/help/[slug]/page";
+import DocsHome, { generateMetadata as homeMetadata } from "@/app/portal/[project]/(site)/help/page";
+import { GET as operationMd } from "@/app/portal/[project]/(site)/help/[slug]/[operation]/md/route";
 import { GET as llmsFull } from "@/app/portal/[project]/(site)/llms-full.txt/route";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/route";
@@ -149,7 +149,7 @@ const params = (operation: string, slug = "reference") => ({ params: Promise.res
 const pageText = async (operation: string, slug?: string) =>
   asText([await rendered(await DocsOperationPage(params(operation, slug))), await generateMetadata(params(operation, slug))]);
 
-/** All /docs/<slug> sends this reader (a reference's page, a tab's, an article's), its tabs' row and its metadata, as one string. */
+/** All /help/<slug> sends this reader (a reference's page, a tab's, an article's), its tabs' row and its metadata, as one string. */
 async function slugText(slug: string) {
   const props = { params: Promise.resolve({ project: project.slug, slug }) } as never;
   return asText([await rendered(await DocsSlugPage(props)), await rendered(await DocsPageTabs(props)), await slugMetadata(props)]);
@@ -207,7 +207,7 @@ describe("an operation's page", () => {
     expect(text).toContain("https://api.example.com/v1/posts/1");
     expect(await generateMetadata(params("get-a-post"))).toMatchObject({
       title: "Get a post · Reference",
-      alternates: { canonical: expect.stringMatching(/\/docs\/reference\/get-a-post$/) },
+      alternates: { canonical: expect.stringMatching(/\/help\/reference\/get-a-post$/) },
     });
     expect((await generateMetadata(params("get-a-post"))).robots).toBeUndefined();
     expect(await card("get-a-post")).toBe(200);
@@ -236,7 +236,7 @@ describe("an operation's page", () => {
     expect(JSON.stringify(await markdownDoc("Write to help@acme.example for more."))).toContain('"href":"mailto:help@acme.example"');
     expect(JSON.stringify(await markdownDoc("First line  \nsecond line"))).toContain('"type":"hardBreak"');
     // A placeholder written as a tag is shown as it's written; HTML's own tags still work.
-    expect(await firstLine("The end of its address, /docs/<slug>, on <date>.")).toBe("The end of its address, /docs/<slug>, on <date>.");
+    expect(await firstLine("The end of its address, /help/<slug>, on <date>.")).toBe("The end of its address, /help/<slug>, on <date>.");
     expect(JSON.stringify(await markdownDoc("A <b>bold</b> <post id>"))).toContain('{"type":"text","marks":[{"type":"bold"}],"text":"bold"},{"type":"text","text":" <post id>"}');
   });
 
@@ -421,12 +421,12 @@ describe("the tree", () => {
     const heading = '"role":"group","aria-label":"Posts"';
     const folders = await pageText("get-a-post");
     // Each style starts the reference's part with its own page.
-    expect(folders).toContain('"href":"/docs/reference","className"');
+    expect(folders).toContain('"href":"/help/reference","className"');
     expect(folders).toContain('"children":"Overview"');
     expect(folders).toContain(folder);
     expect(folders).not.toContain(heading);
     // The tab's other published reference by name, at its own address; no draft, and none of another tab's.
-    expect(folders).toContain('"href":"/docs/webhooks","title":"Webhooks"');
+    expect(folders).toContain('"href":"/help/webhooks","title":"Webhooks"');
     expect(folders).not.toContain("Draft API");
     expect(folders).not.toContain("Elsewhere");
     await call(updateApiReference, as(), { slug: "reference", treeStyle: "headings" });
@@ -434,7 +434,7 @@ describe("the tree", () => {
     expect(headings).toContain('"children":"Overview"');
     expect(headings).toContain(heading);
     expect(headings).not.toContain(folder);
-    expect(headings).toContain('"href":"/docs/reference/purge"');
+    expect(headings).toContain('"href":"/help/reference/purge"');
     await call(updateApiReference, as(), { slug: "reference", treeStyle: "entry" });
     const entry = await pageText("get-a-post");
     expect(entry).toContain('"children":"Overview"');
@@ -544,12 +544,12 @@ describe("in a tab for some readers only", () => {
   });
 });
 
-/** The status of /docs/<slug>'s link card. */
+/** The status of /help/<slug>'s link card. */
 const referenceCard = async (slug = "reference") =>
   (await shareImage(new Request("http://x"), { params: Promise.resolve({ project: project.slug, path: ["docs", slug] }) })).status;
 
 describe("a reference's page", () => {
-  /** Whether /docs/<slug> is "not found" for this reader. */
+  /** Whether /help/<slug> is "not found" for this reader. */
   const slugMissing = async (slug: string) =>
     ((await DocsSlugPage({ params: Promise.resolve({ project: project.slug, slug }) } as never).then(
       () => null,
@@ -571,8 +571,8 @@ describe("a reference's page", () => {
       "Endpoints",
       '"children":"Posts"',
       '"children":"Admin"',
-      '"href":"/docs/reference/get-a-post"',
-      '"href":"/docs/reference/purge"',
+      '"href":"/help/reference/get-a-post"',
+      '"href":"/help/reference/purge"',
       // Its tab's row, with this tab active.
       '"name":"API","active":true',
     ]) {
@@ -582,7 +582,7 @@ describe("a reference's page", () => {
     expect(text).not.toContain(SECRET);
     expect(await slugMetadata({ params: Promise.resolve({ project: project.slug, slug: "reference" }) } as never)).toMatchObject({
       title: "Reference",
-      alternates: { canonical: expect.stringMatching(/\/docs\/reference$/) },
+      alternates: { canonical: expect.stringMatching(/\/help\/reference$/) },
     });
     expect(await referenceCard()).toBe(200);
     // On the team's base address, and no longer a placeholder.
@@ -616,7 +616,7 @@ paths:
 `,
     });
     const text = await slugText("regions");
-    for (const shown of ["https://{region}.acme.test/v1", "Production", '"children":"{region}"', '"children":"us"', '\\"eu\\"', "Where your data lives", "X-Key", "From your settings", '"regional"', "Places you run.", '"+ 2 more"', '"/docs/regions/three"']) {
+    for (const shown of ["https://{region}.acme.test/v1", "Production", '"children":"{region}"', '"children":"us"', '\\"eu\\"', "Where your data lives", "X-Key", "From your settings", '"regional"', "Places you run.", '"+ 2 more"', '"/help/regions/three"']) {
       expect(text).toContain(shown);
     }
     // A card's description is its first line; the rest is on the group's pages.
@@ -731,11 +731,11 @@ describe("a tab holding a reference", () => {
     ]);
     const tab = await slugText("api");
     expect(tab).toContain("Where requests go");
-    expect(tab).toContain('"href":"/docs/reference/get-a-post"');
+    expect(tab).toContain('"href":"/help/reference/get-a-post"');
     expect(tab).toContain('"name":"API","active":true');
     expect(await slugMetadata({ params: Promise.resolve({ project: project.slug, slug: "api" }) } as never)).toMatchObject({
       title: "Reference",
-      alternates: { canonical: expect.stringMatching(/\/docs\/api$/) },
+      alternates: { canonical: expect.stringMatching(/\/help\/api$/) },
     });
     expect(await referenceCard("api")).toBe(200);
     // With something else in it, its overview.
@@ -743,8 +743,8 @@ describe("a tab holding a reference", () => {
     const two = await slugText("api");
     expect(two).not.toContain("Where requests go");
     // A card for each: the tab's overview is the way to them.
-    expect(two).toContain('"href":"/docs/reference"');
-    expect(two).toContain('"href":"/docs/webhooks"');
+    expect(two).toContain('"href":"/help/reference"');
+    expect(two).toContain('"href":"/help/webhooks"');
     expect(two).toContain('"aria-label":"API references"');
     expect(two).not.toContain("Nothing here yet");
     // A tab of references for some readers only: not in the row for those it isn't for, locked when it says so.
@@ -754,7 +754,7 @@ describe("a tab holding a reference", () => {
     expect((await docsContents(project.slug)).tabs).toMatchObject([{ slug: "guides" }, { slug: "api", locked: true, references: [] }]);
   });
 
-  test("the first tab holding one reference alone: /docs shows it, not the next tab; with two, its overview with a card each", async () => {
+  test("the first tab holding one reference alone: /help shows it, not the next tab; with two, its overview with a card each", async () => {
     const guides = await prisma.docsTab.findFirstOrThrow({ where: { projectId: project.id, slug: "guides" } });
     await prisma.article.deleteMany({ where: { projectId: project.id } });
     await prisma.collection.deleteMany({ where: { projectId: project.id } });
@@ -769,18 +769,18 @@ describe("a tab holding a reference", () => {
     await call(createApiReference, as(), { name: "Webhooks", spec: SPEC, tab: "guides" });
     const two = asText(await rendered(await DocsHome(props)));
     expect(two).not.toContain("Where requests go");
-    expect(two).toContain('"href":"/docs/reference"');
-    expect(two).toContain('"href":"/docs/webhooks"');
+    expect(two).toContain('"href":"/help/reference"');
+    expect(two).toContain('"href":"/help/webhooks"');
   });
 
   test("llms.txt without tabs lists the references under a heading of their own", async () => {
     await prisma.docsTab.deleteMany({ where: { projectId: project.id } });
     const portal = `http://${project.slug}.localhost:3100`;
     const text = await (await llms(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
-    expect(text).toContain(`## API references\n\n- [Reference](${portal}/docs/reference)\n  - [Get a post](${portal}/docs/reference/get-a-post.md)`);
+    expect(text).toContain(`## API references\n\n- [Reference](${portal}/help/reference)\n  - [Get a post](${portal}/help/reference/get-a-post.md)`);
   });
 
-  test("the docs without tabs holding one reference alone: /docs shows it", async () => {
+  test("the docs without tabs holding one reference alone: /help shows it", async () => {
     await prisma.docsTab.deleteMany({ where: { projectId: project.id } });
     await prisma.article.deleteMany({ where: { projectId: project.id } });
     await prisma.collection.deleteMany({ where: { projectId: project.id } });
@@ -808,11 +808,11 @@ describe("a tab holding a reference", () => {
     await call(createApiReference, as(), { name: "Webhooks", spec: SPEC, tab: "guides" });
     expect((await docsContents(project.slug)).tabs[0]!.references.map((r) => r.slug)).toEqual(["reference", "webhooks"]);
     // Both on the reference in no tab's own page and on an operation's.
-    expect(await slugText("reference")).toContain('"href":"/docs/webhooks","title":"Webhooks"');
-    expect(await pageText("get-a-post")).toContain('"href":"/docs/webhooks","title":"Webhooks"');
+    expect(await slugText("reference")).toContain('"href":"/help/webhooks","title":"Webhooks"');
+    expect(await pageText("get-a-post")).toContain('"href":"/help/webhooks","title":"Webhooks"');
     // And the other way round.
-    expect(await slugText("webhooks")).toContain('"href":"/docs/reference","title":"Reference"');
-    expect(await pageText("get-a-post", "webhooks")).toContain('"href":"/docs/reference","title":"Reference"');
+    expect(await slugText("webhooks")).toContain('"href":"/help/reference","title":"Reference"');
+    expect(await pageText("get-a-post", "webhooks")).toContain('"href":"/help/reference","title":"Reference"');
   });
 
   test("llms.txt lists each tab's references under its heading, and the sitemap their pages; neither a tab for some readers only", async () => {
@@ -829,27 +829,27 @@ paths:
     const route = { params: Promise.resolve({ project: project.slug }) };
     const portal = `http://${project.slug}.localhost:3100`;
     const text = await (await llms(new Request("http://x"), route)).text();
-    expect(text).toContain(`## [API](${portal}/docs/api)\n\n- [Reference](${portal}/docs/reference)\n`);
-    expect(text).toContain(`- [Regions](${portal}/docs/regions): Everything regional.\n  - [One](${portal}/docs/regions/one.md): GET /a\n`);
+    expect(text).toContain(`## [API](${portal}/help/api)\n\n- [Reference](${portal}/help/reference)\n`);
+    expect(text).toContain(`- [Regions](${portal}/help/regions): Everything regional.\n  - [One](${portal}/help/regions/one.md): GET /a\n`);
     expect(text).not.toContain("More about them");
     const xml = await (await sitemap(new Request("http://x"), route)).text();
-    for (const path of ["/docs/api", "/docs/reference", "/docs/regions"]) {
+    for (const path of ["/help/api", "/help/reference", "/help/regions"]) {
       expect(xml).toContain(`<loc>${portal}${path}</loc>`);
     }
-    // A tab, and /docs for the first's, date from their references' last change too.
+    // A tab, and /help for the first's, date from their references' last change too.
     const later = new Date("2030-01-01T00:00:00.000Z");
     await prisma.apiReference.update({ where: { projectId_slug: { projectId: project.id, slug: "regions" } }, data: { updatedAt: later } });
     await call(createApiReference, as(), { name: "Webhooks", spec: SPEC, tab: "guides" });
     await prisma.apiReference.update({ where: { projectId_slug: { projectId: project.id, slug: "webhooks" } }, data: { updatedAt: later } });
     const dated = await (await sitemap(new Request("http://x"), route)).text();
-    for (const path of ["/docs", "/docs/api", "/docs/regions", "/docs/webhooks"]) {
+    for (const path of ["/help", "/help/api", "/help/regions", "/help/webhooks"]) {
       expect(dated).toContain(`<loc>${portal}${path}</loc><lastmod>${later.toISOString()}</lastmod>`);
     }
-    expect(dated).not.toContain(`<loc>${portal}/docs/reference</loc><lastmod>${later.toISOString()}</lastmod>`);
+    expect(dated).not.toContain(`<loc>${portal}/help/reference</loc><lastmod>${later.toISOString()}</lastmod>`);
     await setTab("SIGNED_IN");
-    expect(await (await llms(new Request("http://x"), route)).text()).not.toContain("/docs/reference");
+    expect(await (await llms(new Request("http://x"), route)).text()).not.toContain("/help/reference");
     const hidden = await (await sitemap(new Request("http://x"), route)).text();
-    for (const path of ["/docs/api", "/docs/reference", "/docs/regions"]) {
+    for (const path of ["/help/api", "/help/reference", "/help/regions"]) {
       expect(hidden).not.toContain(`<loc>${portal}${path}</loc>`);
     }
   });
@@ -873,9 +873,9 @@ paths:
   test("an article's tree lists its tab's references, each a link to its page", async () => {
     await call(createApiReference, as(), { name: "Webhooks", spec: SPEC, tab: "guides" });
     const article = await slugText("getting-started");
-    expect(article).toContain('"href":"/docs/webhooks"');
+    expect(article).toContain('"href":"/help/webhooks"');
     // Another tab's isn't in it.
-    expect(article).not.toContain('"href":"/docs/reference"');
+    expect(article).not.toContain('"href":"/help/reference"');
     // An article's row has the tab of references in it.
     expect(article).toContain('"name":"API"');
   });
@@ -891,13 +891,13 @@ describe("reach (A14)", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
     expect(response.headers.get("cache-control")).toBe("private, max-age=300");
-    expect(response.headers.get("link")).toBe(`<${portal()}/docs/reference/get-a-post>; rel="canonical"`);
+    expect(response.headers.get("link")).toBe(`<${portal()}/help/reference/get-a-post>; rel="canonical"`);
     const text = await response.text();
     for (const shown of ["# Get a post\n", "`GET /posts/{number}`", "## Path parameters", "| `number` | integer · at least 1 | Yes |", "## Responses", "### 404", "curl '", `Dark ${SECRET} mode`]) {
       expect(text).toContain(shown);
     }
     // The page's Copy page has the same Markdown, and its menu the .md.
-    expect(await pageText("get-a-post")).toContain(`"markdownUrl":"${portal()}/docs/reference/get-a-post.md"`);
+    expect(await pageText("get-a-post")).toContain(`"markdownUrl":"${portal()}/help/reference/get-a-post.md"`);
     expect((await markdown("no-such-operation")).status).toBe(404);
     await call(updateApiReference, as(), { slug: "reference", hide: ["POST /posts"] });
     expect((await markdown("create-a-post")).status).toBe(404);
@@ -935,15 +935,15 @@ describe("reach (A14)", () => {
     const changed = new Date("2030-02-01T00:00:00.000Z");
     await prisma.apiReference.update({ where: { projectId_slug: { projectId: project.id, slug: "reference" } }, data: { changedAt: changed } });
     const text = await (await llms(new Request("http://x"), route())).text();
-    expect(text).toContain(`- [Reference](${portal()}/docs/reference)\n  - [Get a post](${portal()}/docs/reference/get-a-post.md): GET /posts/{number}. Reads a ${SECRET} post.\n`);
-    expect(text).toContain(`  - [Purge](${portal()}/docs/reference/purge.md): DELETE /admin/purge\n`);
+    expect(text).toContain(`- [Reference](${portal()}/help/reference)\n  - [Get a post](${portal()}/help/reference/get-a-post.md): GET /posts/{number}. Reads a ${SECRET} post.\n`);
+    expect(text).toContain(`  - [Purge](${portal()}/help/reference/purge.md): DELETE /admin/purge\n`);
     expect(text).not.toContain("create-a-post");
     const full = await (await llmsFull(new Request("http://x"), route())).text();
-    expect(full).toContain(`# Get a post\nSource: ${portal()}/docs/reference/get-a-post\n`);
+    expect(full).toContain(`# Get a post\nSource: ${portal()}/help/reference/get-a-post\n`);
     expect(full).not.toContain("# Create a post");
     const xml = await (await sitemap(new Request("http://x"), route())).text();
-    expect(xml).toContain(`<loc>${portal()}/docs/reference/get-a-post</loc><lastmod>${changed.toISOString()}</lastmod>`);
-    expect(xml).not.toContain("/docs/reference/create-a-post");
+    expect(xml).toContain(`<loc>${portal()}/help/reference/get-a-post</loc><lastmod>${changed.toISOString()}</lastmod>`);
+    expect(xml).not.toContain("/help/reference/create-a-post");
     // A tab for some readers only: none of it.
     await setTab("SIGNED_IN");
     expect(await (await llms(new Request("http://x"), route())).text()).not.toContain("get-a-post");

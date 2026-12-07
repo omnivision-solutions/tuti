@@ -178,12 +178,12 @@ Any element with `data-tuti-article` opens the panel at that article when clicke
 including elements added to the page later (single-page apps):
 
 ```html
-<a href="https://acme.tuti.so/docs/exporting-your-data" data-tuti-article="a_7k2m9x4p">How do exports work?</a>
+<a href="https://acme.tuti.so/help/exporting-your-data" data-tuti-article="a_7k2m9x4p">How do exports work?</a>
 ```
 
 The value is the article's ID: copy it, or the whole snippet, from the article's
 Settings (Embed). An ID never changes, so the link keeps working when the article is
-renamed or gets a new address. Its URL name (the end of its `/docs/…` address) works
+renamed or gets a new address. Its URL name (the end of its `/help/…` address) works
 too, as do the ones it had before, but a later article could take an old one. With an `href`,
 the link still works where the script isn't loaded; with the script, it opens the
 panel instead of leaving the page.

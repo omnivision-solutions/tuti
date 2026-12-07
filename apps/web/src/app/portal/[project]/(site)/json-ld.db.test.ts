@@ -8,8 +8,8 @@ import { call } from "@/test/call";
 import { actAs, createProject, onPortalHost, signUp } from "@/test/helpers";
 
 import ChangelogEntryPage from "./changelog/[number]/page";
-import DocsSlugPage from "./docs/[slug]/page";
-import DocsPage from "./docs/page";
+import DocsSlugPage from "./help/[slug]/page";
+import DocsPage from "./help/page";
 
 /** Articles', collections' and changelog entries' schema.org data (JSON-LD) for search and answer engines. */
 
@@ -51,7 +51,7 @@ function jsonLdIn(node: ReactNode): string | null {
   return jsonLdIn(node.props.children);
 }
 
-/** /docs/<slug>'s JSON-LD (its article rendered). */
+/** /help/<slug>'s JSON-LD (its article rendered). */
 async function docsJsonLd(slug: string) {
   const page = (await DocsSlugPage({ params: Promise.resolve({ project: project.slug, slug }) } as never)) as ReactElement<Parameters<typeof DocsArticle>[0]>;
   return jsonLdIn(await DocsArticle(page.props));
@@ -66,8 +66,8 @@ test("a published article's page has a TechArticle with its canonical address an
       "@type": "TechArticle",
       headline: "Paying by card",
       description: "How it works, step by step.",
-      url: `${portal}/docs/${article.slug}`,
-      mainEntityOfPage: `${portal}/docs/${article.slug}`,
+      url: `${portal}/help/${article.slug}`,
+      mainEntityOfPage: `${portal}/help/${article.slug}`,
       datePublished: article.publishedAt!.toISOString(),
       dateModified: article.publishedAt!.toISOString(),
       publisher: { "@type": "Organization", name: project.name, url: portal },
@@ -76,9 +76,9 @@ test("a published article's page has a TechArticle with its canonical address an
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       itemListElement: [
-        { "@type": "ListItem", position: 1, name: "Documentation", item: `${portal}/docs` },
-        { "@type": "ListItem", position: 2, name: "Billing", item: `${portal}/docs/billing` },
-        { "@type": "ListItem", position: 3, name: "Paying by card", item: `${portal}/docs/${article.slug}` },
+        { "@type": "ListItem", position: 1, name: "Documentation", item: `${portal}/help` },
+        { "@type": "ListItem", position: 2, name: "Billing", item: `${portal}/help/billing` },
+        { "@type": "ListItem", position: 3, name: "Paying by card", item: `${portal}/help/${article.slug}` },
       ],
     },
   ]);
@@ -107,15 +107,15 @@ test("a tab showing an article in its place gives the tab's address", async () =
   const tab = (await DocsSlugPage({ params: Promise.resolve({ project: project.slug, slug: "api" }) } as never)) as ReactElement<Parameters<typeof DocsTabPage>[0]>;
   const article = (await DocsTabPage(tab.props)) as ReactElement<Parameters<typeof DocsArticle>[0]>;
   const [data, breadcrumb] = JSON.parse((jsonLdIn(await DocsArticle(article.props)))!);
-  expect(data.url).toBe(`${portal}/docs/api`);
+  expect(data.url).toBe(`${portal}/help/api`);
   expect(breadcrumb.itemListElement.map((crumb: { name: string; item: string }) => `${crumb.name} ${crumb.item}`)).toEqual([
-    `Documentation ${portal}/docs`,
-    `Endpoints ${portal}/docs/endpoints`,
-    `Authentication ${portal}/docs/api`,
+    `Documentation ${portal}/help`,
+    `Endpoints ${portal}/help/endpoints`,
+    `Authentication ${portal}/help/api`,
   ]);
 });
 
-test("at /docs, the first tab's article has no step for /docs, and no trail with its page alone", async () => {
+test("at /help, the first tab's article has no step for /help, and no trail with its page alone", async () => {
   await call(createTab, as, { name: "Guides" });
   await call(createTab, as, { name: "API" });
   const billing = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, title: "Paying by card" } });
@@ -127,19 +127,19 @@ test("at /docs, the first tab's article has no step for /docs, and no trail with
     return JSON.parse(jsonLdIn(await DocsArticle(((await DocsTabPage(tab.props)) as ReactElement<Parameters<typeof DocsArticle>[0]>).props))!);
   };
   const [data, breadcrumb] = await docsJsonLd();
-  expect(data.url).toBe(`${portal}/docs`);
+  expect(data.url).toBe(`${portal}/help`);
   expect(breadcrumb.itemListElement.map((crumb: { name: string; item: string }) => `${crumb.name} ${crumb.item}`)).toEqual([
-    `Billing ${portal}/docs/billing`,
-    `Paying by card ${portal}/docs`,
+    `Billing ${portal}/help/billing`,
+    `Paying by card ${portal}/help`,
   ]);
 
-  // A first tab for signed-in readers only: /docs shows the next one's article, still at /docs.
+  // A first tab for signed-in readers only: /help shows the next one's article, still at /help.
   await call(updateTab, as, { slug: "guides", access: "signed_in" });
   await call(createCollection, as, { name: "Endpoints", tab: "api" });
   const { slug } = await call(createArticle, as, { title: "Authentication", body: "Use a key.", collection: "endpoints" });
   await call(publishArticle, as, { slug });
   await call(updateTab, as, { slug: "api", landing: "page", landingPage: slug });
-  expect((await docsJsonLd())[0]).toMatchObject({ headline: "Authentication", url: `${portal}/docs` });
+  expect((await docsJsonLd())[0]).toMatchObject({ headline: "Authentication", url: `${portal}/help` });
   await call(updateTab, as, { slug: "guides", access: "inherit" });
 
   // In no collection: the page alone, so no trail.
@@ -205,7 +205,7 @@ test("a changelog entry's page has a BlogPosting with its canonical address and 
   expect(await jsonLd("7")).toBeNull();
 });
 
-/** /docs/<slug>'s JSON-LD where it's a collection's page (rendered), parsed; null without one. */
+/** /help/<slug>'s JSON-LD where it's a collection's page (rendered), parsed; null without one. */
 async function collectionJsonLd(slug: string) {
   const page = (await DocsSlugPage({ params: Promise.resolve({ project: project.slug, slug }) } as never)) as ReactElement<Parameters<typeof DocsCollectionPage>[0]>;
   const json = jsonLdIn(await DocsCollectionPage(page.props));
@@ -220,10 +220,10 @@ const steps = (data: { itemListElement: { name: string; item: string }[] } | nul
 
 test("a collection's page has its breadcrumb: Documentation, the collection it's in, then itself", async () => {
   expect(await collectionJsonLd("billing")).toMatchObject({ "@context": "https://schema.org", "@type": "BreadcrumbList" });
-  expect(steps(await collectionJsonLd("billing"))).toEqual([`Documentation ${portal}/docs`, `Billing ${portal}/docs/billing`]);
+  expect(steps(await collectionJsonLd("billing"))).toEqual([`Documentation ${portal}/help`, `Billing ${portal}/help/billing`]);
   await call(createCollection, as, { name: "Refunds", parent: "billing" });
   await articleIn("refunds");
-  expect(steps(await collectionJsonLd("refunds"))).toEqual([`Documentation ${portal}/docs`, `Billing ${portal}/docs/billing`, `Refunds ${portal}/docs/refunds`]);
+  expect(steps(await collectionJsonLd("refunds"))).toEqual([`Documentation ${portal}/help`, `Billing ${portal}/help/billing`, `Refunds ${portal}/help/refunds`]);
   // A private portal isn't for search engines: none (its reader signed in, to see the page at all).
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
   actAs(owner);
@@ -240,7 +240,7 @@ test("a tab showing a collection in its place gives the tab's address; one locke
   await call(updateTab, as, { slug: "api", landing: "page", landingPage: "endpoints" });
   const tab = (await DocsSlugPage({ params: Promise.resolve({ project: project.slug, slug: "api" }) } as never)) as ReactElement<Parameters<typeof DocsTabPage>[0]>;
   const collection = (await DocsTabPage(tab.props)) as ReactElement<Parameters<typeof DocsCollectionPage>[0]>;
-  expect(steps(JSON.parse(jsonLdIn(await DocsCollectionPage(collection.props))!))).toEqual([`Documentation ${portal}/docs`, `Endpoints ${portal}/docs/api`]);
+  expect(steps(JSON.parse(jsonLdIn(await DocsCollectionPage(collection.props))!))).toEqual([`Documentation ${portal}/help`, `Endpoints ${portal}/help/api`]);
   // For signed-in readers only, shown locked to the rest: this (signed-out) reader sees its page locked.
   await prisma.collection.updateMany({ where: { projectId: project.id, slug: "billing" }, data: { access: "SIGNED_IN", noAccess: "LOCK" } });
   expect(await collectionJsonLd("billing")).toBeNull();

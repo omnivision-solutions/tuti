@@ -42,12 +42,12 @@ test("an off product leaves the portal: no tab for it, its pages missing, back a
   expect((await visitor.goto("/changelog"))!.status()).toBe(200);
   await expect(tabs.getByRole("link", { name: "Changelog" })).toBeVisible();
 
-  // Help center off: the page not found at /docs has no header search (nor Ask AI with it), as /docs has while it's on.
+  // Help center off: the page not found at /help has no header search (nor Ask AI with it), as /help has while it's on.
   const docsSearch = visitor.locator("header [role=search]");
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   await expect(docsSearch).toHaveCount(1);
   await switchOff(slug, "HELP_CENTER");
-  expect((await visitor.goto("/docs"))!.status()).toBe(404);
+  expect((await visitor.goto("/help"))!.status()).toBe(404);
   await expect(visitor.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await expect(docsSearch).toHaveCount(0);
 });

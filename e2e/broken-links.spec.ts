@@ -15,7 +15,7 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
-  const missing = `${portalUrl(slug)}/docs/refund-policy`;
+  const missing = `${portalUrl(slug)}/help/refund-policy`;
   const { slug: guide } = await api("/articles", {
     title: "Billing guide",
     content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "The refund policy", marks: [{ type: "link", attrs: { href: missing } }] }] }] },
@@ -90,8 +90,8 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
 
   await row.getByRole("link", { name: "Add redirect for" }).click();
   // Settings → Address's Redirects, its old address filled in (the portal's path) and focus on the new one.
-  await owner.waitForURL(`**/app/${slug}/settings/address?redirect=%2Fdocs%2Frefund-policy#redirects`);
-  await expect(owner.getByLabel("Old address")).toHaveValue("/docs/refund-policy");
+  await owner.waitForURL(`**/app/${slug}/settings/address?redirect=%2Fhelp%2Frefund-policy#redirects`);
+  await expect(owner.getByLabel("Old address")).toHaveValue("/help/refund-policy");
   await expect(owner.getByLabel("New address")).toBeFocused();
   await owner.goBack();
   await row.getByRole("link", { name: "Edit article “Billing guide”" }).click();

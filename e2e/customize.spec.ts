@@ -102,7 +102,7 @@ test("the team sets what readers can do with an article and the docs' home, seei
 
   // Readers get the same.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs/inviting-your-team");
+  await visitor.goto("/help/inviting-your-team");
   await expect(visitor.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
   await expect(visitor.getByRole("button", { name: "Page actions" })).toBeVisible();
   await expect(visitor.getByRole("button", { name: "Copy page" })).toHaveCount(0);
@@ -120,7 +120,7 @@ test("the team sets what readers can do with an article and the docs' home, seei
   // Settings → Docs home: the heading at its top, and Popular articles (three read, but saved off: shown once switched on, before saving).
   for (const article of ["inviting-your-team", "billing", "exporting"]) {
     const counted = visitor.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
-    await visitor.goto(`/docs/${article}`);
+    await visitor.goto(`/help/${article}`);
     await counted;
   }
   await api("/branding", { docsHome: { popular: false } }, "PATCH");
@@ -167,7 +167,7 @@ test("the team sets what readers can do with an article and the docs' home, seei
   expect(toggle.x + toggle.width).toBeLessThanOrEqual(card.x + card.width);
   await checkpoint(owner, "customize-docs-home-phone");
   await owner.setViewportSize(viewport);
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   await expect(visitor.getByRole("heading", { name: "Acme help", level: 1 })).toBeVisible();
 });
 
@@ -304,7 +304,7 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   await expect(owner.getByRole("heading", { level: 2, name: "Redirects 1 of" })).toBeVisible();
   // The portal's own addresses stay its own.
   await owner.getByLabel("Old address").fill("/sign-in");
-  await owner.getByLabel("New address").fill("/docs");
+  await owner.getByLabel("New address").fill("/help");
   await owner.getByRole("button", { name: "Add redirect" }).click();
   await expect(owner.getByText("/sign-in is one of the portal's own addresses")).toBeVisible();
   await checkpoint(owner, "customize-redirects");
@@ -361,6 +361,14 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   await expect(async () => {
     expect((await visitor.request.get("/hc/en-us/articles/123-billing", { maxRedirects: 0 })).status()).toBe(404);
   }).toPass({ timeout: 20_000 });
+
+  // An old help center's address the help center has now (its home, /help): kept, and marked, since the page shows there.
+  await oldAddress.fill("/help");
+  await newAddress.fill("/feedback");
+  await owner.getByRole("button", { name: "Add redirect" }).click();
+  await expect(list.getByRole("listitem")).toHaveText([/^\/help.*\/feedback.*Hidden by a help center page$/]);
+  await checkpoint(owner, "customize-redirect-hidden", { fullPage: false });
+  expect((await visitor.request.get("/help", { maxRedirects: 0 })).status()).toBe(200);
 
   // The sidebar starts collapsed and keeps the user's choice through Branding, Docs, Settings and resizing.
   await owner.goto(`/app/${slug}/settings/branding`);
@@ -632,20 +640,20 @@ test("a broken link's \"Add redirect\" opens Redirects with its old address fill
   await api(`/articles/${article.slug}/publish`, {});
 
   // The link's shape (redirectLink): the old address, and the Redirects card.
-  await owner.goto(`/app/${slug}/settings/address?redirect=/docs/old-article#redirects`);
-  await expect(owner.getByLabel("Old address")).toHaveValue("/docs/old-article");
+  await owner.goto(`/app/${slug}/settings/address?redirect=/help/old-article#redirects`);
+  await expect(owner.getByLabel("Old address")).toHaveValue("/help/old-article");
   await expect(owner.getByLabel("New address")).toBeFocused();
-  await owner.keyboard.type(`/docs/${article.slug}`);
+  await owner.keyboard.type(`/help/${article.slug}`);
   await checkpoint(owner, "redirect-prefilled");
   await owner.keyboard.press("Enter");
   await expect(owner.getByText("Redirect added")).toBeVisible();
-  await expect(owner.getByRole("list", { name: "Redirects" })).toContainText("/docs/old-article");
+  await expect(owner.getByRole("list", { name: "Redirects" })).toContainText("/help/old-article");
   // Saved, the form is empty again: what the link filled in doesn't come back.
   await expect(owner.getByLabel("Old address")).toHaveValue("");
   // On a phone too.
   await owner.setViewportSize({ width: 390, height: 844 });
-  await owner.goto(`/app/${slug}/settings/address?redirect=/docs/another-one#redirects`);
-  await expect(owner.getByLabel("Old address")).toHaveValue("/docs/another-one");
+  await owner.goto(`/app/${slug}/settings/address?redirect=/help/another-one#redirects`);
+  await expect(owner.getByLabel("Old address")).toHaveValue("/help/another-one");
   await expect(owner.getByLabel("New address")).toBeFocused();
   await expect(owner.getByLabel("New address")).toBeInViewport();
   await checkpoint(owner, "redirect-prefilled-phone");

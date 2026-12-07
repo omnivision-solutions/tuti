@@ -155,7 +155,7 @@ describe("adding and reading", () => {
   });
 });
 
-describe("one name per /docs/<slug>", () => {
+describe("one name per /help/<slug>", () => {
   test("a reference never takes a tab's, a collection's, an article's or another reference's", async () => {
     await call(createTab, as(), { name: "Guides" });
     await call(createCollection, as(), { name: "Billing" });

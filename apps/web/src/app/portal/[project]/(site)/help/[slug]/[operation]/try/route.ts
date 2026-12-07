@@ -7,7 +7,7 @@ import { createCaller, unlessRefused } from "@/server/trpc/server";
  * (server/api-try.ts). What this reader may try is the router's (apiReferences.tryTarget, as a reader: a private
  * portal's stays private); the route sends it, with its own limits and checks.
  */
-export async function POST(request: Request, { params }: RouteContext<"/portal/[project]/docs/[slug]/[operation]/try">) {
+export async function POST(request: Request, { params }: RouteContext<"/portal/[project]/help/[slug]/[operation]/try">) {
   const { project, slug, operation } = await params;
   return sendTry(request, project, async () => {
     let context;

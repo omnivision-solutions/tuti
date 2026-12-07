@@ -6,6 +6,7 @@ import { type Reader, SIGNED_OUT } from "@/lib/read-access";
 import { visibleArticleSql, visibleReferenceSql } from "@/lib/reader-groups";
 
 import { docsContents, everyCollection } from "./docs-queries";
+import { productsOff } from "./operations/products";
 import { currentReader, readerOf } from "./portal-access";
 import { canReadPortal } from "@/server/auth/portal-readers";
 import { portalLanguage } from "@/lib/portal-request";
@@ -13,7 +14,7 @@ import { currentVersionSql, searchTranslatedDocs } from "./translated-search";
 
 /**
  * `locked`: an article this reader may not read, found by its title alone (no snippet). An API reference's operation has
- * its `method` (GET, or GraphQL's query) and a slug that's its path under /docs: "<reference>/<operation>".
+ * its `method` (GET, or GraphQL's query) and a slug that's its path under /help: "<reference>/<operation>".
  */
 export type DocsSearchResult = {
   slug: string;
@@ -337,7 +338,7 @@ const operationResult = (row: OperationRow): DocsSearchResult => ({
 
 /**
  * A section AI answers may use: an article's, or an API reference's operation (`operation`: its Markdown's start, `articleId`
- * the operation's entry, `slug` its path under /docs, and its method and path after its title, for the sources).
+ * the operation's entry, `slug` its path under /help, and its method and path after its title, for the sources).
  */
 export type AnswerSection = {
   articleId: string;
@@ -379,6 +380,10 @@ export async function answerSections(
   } catch (error) {
     log.warn("Embedding a docs question failed", { projectId, error });
     return null;
+  }
+  // While the help center is off (Project.productsOff), its articles and API references aren't Tuti AI's knowledge: only the team's websites and files are.
+  if ((await productsOff(projectId)).includes("HELP_CENTER")) {
+    return knowledgeSections(projectId, vector, limit);
   }
   // ponytail: scans all of the project's chunks, like meaningMatches.
   // In the reader's language: an article whose current translation there has sections close enough answers from them (never

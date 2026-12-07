@@ -97,7 +97,7 @@ test("an article's version's read: the way back is the article's own (its collec
   expect((await read()).url).toBeNull();
   // Published: at its language's address, which is lowercase (as the help center matches it).
   await caller.articles.saveVersion({ project: project.slug, slug: "billing", language: "pt-BR", content, version, publish: true, take: [] });
-  expect((await read()).url).toMatch(/\/pt-br\/docs\/billing$/);
+  expect((await read()).url).toMatch(/\/pt-br\/help\/billing$/);
   // Served nowhere public (hidden, or a source for AI answers only): none.
   for (const listing of ["HIDDEN", "AI_ONLY"] as const) {
     await prisma.article.update({ where: { projectId_slug: { projectId: project.id, slug: "billing" } }, data: { listing } });

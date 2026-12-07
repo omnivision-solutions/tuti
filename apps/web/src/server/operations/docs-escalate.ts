@@ -220,8 +220,8 @@ async function escalationContext(projectId: string, askerId: string, question: E
     summarize(projectId, { question: question.question, askedBefore: earlier, answer: question.answer, notHelpful, note }),
   ]);
   const sources = [
-    ...articles.map((article) => (article.listing === "AI_ONLY" ? article.title : `${article.title} (${portal}/docs/${article.slug})`)),
-    ...operations.map((operation) => `${operation.title} (${operation.kind} ${operation.path}) (${portal}/docs/${operation.reference.slug}/${operation.slug})`),
+    ...articles.map((article) => (article.listing === "AI_ONLY" ? article.title : `${article.title} (${portal}/help/${article.slug})`)),
+    ...operations.map((operation) => `${operation.title} (${operation.kind} ${operation.path}) (${portal}/help/${operation.reference.slug}/${operation.slug})`),
   ];
   return { earlier, notHelpful, sources, summary };
 }

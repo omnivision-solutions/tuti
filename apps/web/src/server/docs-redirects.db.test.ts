@@ -3,8 +3,8 @@ import { handlers } from "@tuti/jobs";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 
-import ArticlePage from "@/app/portal/[project]/(site)/docs/[slug]/page";
-import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
+import ArticlePage from "@/app/portal/[project]/(site)/help/[slug]/page";
+import { GET as markdown } from "@/app/portal/[project]/(site)/help/[slug]/md/route";
 import { WidgetDocs } from "@/components/widget-docs";
 import { call } from "@/test/call";
 import { actAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
@@ -135,7 +135,7 @@ describe("deleting a page drops its redirects", () => {
   });
 });
 
-/** What a reader gets at /docs/<slug>, its .md and the widget's article view: the page, a redirect or a 404. */
+/** What a reader gets at /help/<slug>, its .md and the widget's article view: the page, a redirect or a 404. */
 async function read(slug: string) {
   const params = { params: Promise.resolve({ project: project.slug, slug }) } as never;
   const page = await ArticlePage(params).then(
@@ -161,7 +161,7 @@ async function read(slug: string) {
   return { page, md, widget: shown.find((text) => ["Gamma", "Article not found"].includes(text)) };
 }
 
-const moved = { page: "308 /docs/gamma", md: "308 /docs/gamma.md", widget: "Gamma" };
+const moved = { page: "308 /help/gamma", md: "308 /help/gamma.md", widget: "Gamma" };
 const missing = { page: "404", md: "404", widget: "Article not found" };
 
 describe("readers follow an article's old slugs", () => {
@@ -221,7 +221,7 @@ describe("readers follow an article's old slugs", () => {
     await call(updateArticle, as(), { slug: "gamma", collection: "basics", publish: true });
     await call(updateTab, as(), { slug: "api", name: "Handbook" });
     await call(updateCollection, as(), { slug: "basics", name: "Essentials" });
-    expect(await read("api")).toEqual({ ...missing, page: "308 /docs/handbook" });
-    expect(await read("basics")).toEqual({ ...missing, page: "308 /docs/essentials" });
+    expect(await read("api")).toEqual({ ...missing, page: "308 /help/handbook" });
+    expect(await read("basics")).toEqual({ ...missing, page: "308 /help/essentials" });
   });
 });

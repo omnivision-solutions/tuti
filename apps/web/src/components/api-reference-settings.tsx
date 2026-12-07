@@ -346,7 +346,7 @@ export function ApiReferenceSettings({
                   <div className="flex min-w-0 items-center gap-1.5">
                     {/* A narrow pane keeps the part that's the docs' own. */}
                     <span className="min-w-0 truncate text-sm text-muted-foreground">
-                      <span className="@max-[36rem]/docs-page:hidden">{host}</span>/docs/
+                      <span className="@max-[36rem]/docs-page:hidden">{host}</span>/help/
                     </span>
                     <Input
                       id="reference-slug"

@@ -5,7 +5,7 @@ import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
+import { GET as markdown } from "@/app/portal/[project]/(site)/help/[slug]/md/route";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { docsContents, publishedArticle } from "@/server/docs-queries";
@@ -189,7 +189,7 @@ describe("deleting", () => {
       md: (await markdown(request, { params: Promise.resolve({ project: project.slug, slug: "refunds" }) })).status,
       docsContents: JSON.stringify(await docsContents(project.slug)).includes("refunds"),
       llms: (await (await llms(request, { params })).text()).includes("refunds"),
-      sitemap: (await (await sitemap(request, { params })).text()).includes("/docs/refunds"),
+      sitemap: (await (await sitemap(request, { params })).text()).includes("/help/refunds"),
       search: (await searchDocs(project.id, "refunds", 10, SIGNED_OUT)).map((r) => r.slug),
       insights: (await docsInsights(project.id)).articles.map((a) => a.slug),
       published: (await call(listArticles, as(owner), {})).articles.map((a) => a.slug),
