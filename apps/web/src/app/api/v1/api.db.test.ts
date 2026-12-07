@@ -509,6 +509,8 @@ describe("project, team, votes and duplicates", () => {
       // Nothing picked after "Create project" (project.update's `uses`).
       uses: [],
       portalUrl: `http://${project.slug}.localhost:3100`,
+      // Every product on until it's switched off.
+      products: { INBOX: true, FEEDBACK: true, CHANGELOG: true, HELP_CENTER: true },
     });
     expect((await api("/team")).body).toEqual({ team: [{ name: "Olive Owner", role: "owner" }] });
   });

@@ -33,6 +33,12 @@ function ProductSwitch({ projectSlug, product, label, on }: { projectSlug: strin
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [checked, setChecked] = useState(on);
+  // Switched elsewhere meanwhile (another tab, the API), it follows once a refresh brings the change.
+  const [was, setWas] = useState(on);
+  if (on !== was) {
+    setWas(on);
+    setChecked(on);
+  }
   const id = `product-${product.toLowerCase().replace("_", "-")}`;
   return (
     <SettingRow label={label} description={checked ? "On" : "Off: hidden everywhere"} htmlFor={id} inline>

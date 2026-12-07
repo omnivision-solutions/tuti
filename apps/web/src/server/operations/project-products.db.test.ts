@@ -25,8 +25,16 @@ test("`products` switches a product off and back on, leaving the others as they 
   expect(await off()).toEqual(["CHANGELOG"]);
   expect((await call(getProject, team, {})).products.CHANGELOG).toBe(false);
 
+  // A key sent as undefined (the app's superjson keeps it) changes nothing.
+  await call(updateProject, team, { products: { INBOX: undefined } });
+  expect(await off()).toEqual(["CHANGELOG"]);
+
   // On again.
   await call(updateProject, team, { products: { CHANGELOG: true } });
   expect(await off()).toEqual([]);
   expect((await call(getProject, team, {})).products).toEqual({ INBOX: true, FEEDBACK: true, CHANGELOG: true, HELP_CENTER: true });
+
+  // Two teammates switching different products at once: both changes stay.
+  await Promise.all((["INBOX", "FEEDBACK", "CHANGELOG", "HELP_CENTER"] as const).map((product) => call(updateProject, team, { products: { [product]: false } })));
+  expect(await off()).toEqual(["CHANGELOG", "FEEDBACK", "HELP_CENTER", "INBOX"]);
 });

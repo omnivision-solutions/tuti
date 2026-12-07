@@ -181,10 +181,11 @@ export const updateProject = defineOperation({
       }
       // The switches change where the row is (not written over a list read earlier), so two at once both stay. The only
       // write that changes one: `uses` (released clients send it stale) never does.
+      // A key sent as undefined (superjson keeps it) is left as it is, as one left out is.
       const switches = Object.entries(input.products ?? {});
-      if (switches.length) {
-        const off = switches.filter(([, on]) => !on).map(([product]) => product);
-        const on = switches.filter(([, on]) => on).map(([product]) => product);
+      const off = switches.filter(([, on]) => on === false).map(([product]) => product);
+      const on = switches.filter(([, on]) => on === true).map(([product]) => product);
+      if (off.length || on.length) {
         await db.$executeRaw`UPDATE "project" SET "productsOff" = ARRAY(SELECT DISTINCT p FROM unnest("productsOff" || ${off}::"Product"[]) p WHERE p <> ALL(${on}::"Product"[])) WHERE "id" = ${projectId}`;
       }
       return db.project.update({

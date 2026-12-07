@@ -26,7 +26,7 @@ vi.mock("@/server/operations/more", async (importOriginal) => {
     input,
     output,
     internal: true,
-    run: async () => ({ slug: "internal", name: "Internal", uses: [], portalUrl: "http://internal.localhost:3100" }),
+    run: async () => ({ slug: "internal", name: "Internal", uses: [], portalUrl: "http://internal.localhost:3100", products: { INBOX: true, FEEDBACK: true, CHANGELOG: true, HELP_CENTER: true } }),
   });
   return { ...actual, getProject };
 });
