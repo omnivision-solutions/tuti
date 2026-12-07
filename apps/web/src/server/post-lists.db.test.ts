@@ -303,12 +303,15 @@ test("Feedback › General's Connect GitHub step: only where the server has GitH
   try {
     vi.stubEnv("GITHUB_APP_ID", "");
     expect(await github()).toBeNull();
-    // A server with AI (Code changes) and a GitHub App.
-    vi.stubEnv("OPENAI_API_KEY", "sk-or-placeholder");
-    vi.stubEnv("OPENAI_BASE_URL", "");
+    // A GitHub App but no AI, so no Code changes: nothing would update a post.
+    vi.stubEnv("OPENAI_API_KEY", "");
     for (const name of ["GITHUB_APP_SLUG", "GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_WEBHOOK_SECRET", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY"]) {
       vi.stubEnv(name, "test");
     }
+    expect(await github()).toBeNull();
+    // With AI (Code changes) too.
+    vi.stubEnv("OPENAI_API_KEY", "sk-or-placeholder");
+    vi.stubEnv("OPENAI_BASE_URL", "");
     expect(await github()).toBe(false);
     // On a server selling plans, a plan without Code changes: connecting GitHub would update no post.
     vi.stubEnv("BILLING_CONFIG", billingFile((_, plans) => (plans.free.features = [])));
