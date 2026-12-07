@@ -229,8 +229,9 @@ export function PaperPaneHeader({
               )
             )}
             <h1
-              className="truncate font-serif font-normal tracking-[-0.025em]"
-              style={{ fontSize: "calc(1.75rem - 0.5rem * var(--p))", lineHeight: "calc(2.065rem + 0.185rem * var(--p))", paddingLeft: back ? "calc(1.75rem * var(--p))" : undefined }}
+              // Over the way back as it moves down beside it: a click on the title is the title's; beside the arrow once shrunk.
+              className="relative truncate font-serif font-normal tracking-[-0.025em]"
+              style={{ fontSize: "calc(1.75rem - 0.5rem * var(--p))", lineHeight: "calc(2.065rem + 0.185rem * var(--p))", marginLeft: back ? "calc(1.75rem * var(--p))" : undefined }}
             >
               {title}
             </h1>
@@ -318,7 +319,8 @@ function useShrinkOnScroll(header: { current: HTMLElement | null }) {
       takeBack();
       if (box === document.scrollingElement || /auto|scroll/.test(getComputedStyle(box).overflowY)) follow(box);
     });
-    if (pane) resized.observe(pane);
+    // Its border box: on phones the pane's padding and its header trade height on every step, which changes nothing there.
+    if (pane) resized.observe(pane, { box: "border-box" });
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
     return () => {
       document.removeEventListener("scroll", onScroll, { capture: true });

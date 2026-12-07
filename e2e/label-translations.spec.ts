@@ -236,12 +236,21 @@ test("Languages: a language opens its labels, the help center home's title and s
   // Past halfway but not shrunk yet, the way back is already only its arrow: a click on the title beside it isn't one on
   // the faded label.
   const tall = (await header.boundingBox())!.height;
+  // A third of the way, the faded way back moving down to the title: a click on the title's first letters is the title's.
+  const heading = header.getByRole("heading", { level: 1 });
+  await body.evaluate((box, y) => box.scrollTo(0, y), Math.round((tall - 57) * 0.35));
+  await expect.poll(async () => (await header.boundingBox())!.height).toBeLessThan(tall - 8);
+  const word = (await heading.boundingBox())!;
+  expect(await heading.evaluate((element, { x, y }) => element.contains(document.elementFromPoint(x, y)), { x: word.x + 4, y: word.y + 4 })).toBe(true);
   await body.evaluate((box, y) => box.scrollTo(0, y), Math.round((tall - 57) * 0.75));
   await expect.poll(async () => (await header.boundingBox())!.height).toBeLessThan(tall - 20);
   await expect(header).not.toHaveAttribute("data-compact");
   expect((await back.boundingBox())!.width).toBeLessThanOrEqual(40);
   await body.evaluate((box) => box.scrollTo(0, 400));
   await expect(header).toHaveAttribute("data-compact", "true");
+  // Shrunk, the arrow beside the title is the way back.
+  const arrow = (await back.boundingBox())!;
+  expect(await back.evaluate((link, { x, y }) => link.contains(document.elementFromPoint(x, y)), { x: arrow.x + arrow.width / 2, y: arrow.y + arrow.height / 2 })).toBe(true);
   await expect(back).toBeFocused();
   await expect(back).toBeInViewport();
   await expect(header).toContainText("Your labels in Deutsch.");

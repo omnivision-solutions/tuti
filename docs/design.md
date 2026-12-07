@@ -1069,7 +1069,9 @@ widths, in light and dark (in development only).
   (`ItemRow wideActions`), never the other way round.
 - Long user content (titles, emails, URLs) wraps (`break-words` / `break-all`;
   `wrap-anywhere` where it sits in a grid that sizes to it, such as a dialog's
-  title, which `break-words` doesn't shrink).
+  title, which `break-words` doesn't shrink). One exception: a Settings page's
+  header keeps its title to one line, cut short, since it shrinks as the page
+  scrolls (a workflow's full name is in its Name field).
 - Filters wrap onto more lines; they don't scroll sideways. A pane header's views (`FilterPills`) are one row that scrolls.
 
 ## Interaction
