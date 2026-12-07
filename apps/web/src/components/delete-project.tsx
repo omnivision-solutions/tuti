@@ -90,8 +90,10 @@ function DeleteProjectDialog({ projectSlug, name }: { projectSlug: string; name:
         return;
       }
       toast.success(`${name} deleted`);
-      // /app opens another of the owner's projects, or the first run's when there's none.
+      // /app opens another of the owner's projects, or the first run's when there's none; its layout's list of projects
+      // (the sidebar's switcher) is read again, as after leaving a project.
       router.replace("/app");
+      router.refresh();
     });
 
   const status =

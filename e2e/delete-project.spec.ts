@@ -66,11 +66,14 @@ test("Settings → General's Delete project: owners only, the name typed out, De
   await name.fill("Acme Inc");
   await expect(remove).toBeDisabled();
   await name.fill("Acme");
+  await owner.setViewportSize({ width: 1280, height: 720 });
   await remove.click();
 
   // Deleted: the owner, with no other project, lands on the first run's, and the project is gone.
   await expect(owner.getByText("Acme deleted")).toBeVisible();
   await expect(owner.getByText("Create your first project")).toBeVisible();
+  // The sidebar's project switcher no longer offers it.
+  await expect(owner.locator('[data-sidebar="header"]').getByRole("button", { name: /Acme/ })).toHaveCount(0);
   await expect.poll(() => query(`SELECT id FROM project WHERE slug = $1`, [slug])).toEqual([]);
   await checkpoint(owner, "deleted");
 });
