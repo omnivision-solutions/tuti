@@ -26,7 +26,7 @@ test("an email the AI answers first: answered from the docs and kept from the te
   await similar(question, `Exporting\n\n${body}`, 0.8);
   const article = await api("/articles", { title: "Exporting", body });
   await api(`/articles/${article.slug}/publish`, {});
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   // "AI answers first" for email (Settings → AI replies, its own journey).

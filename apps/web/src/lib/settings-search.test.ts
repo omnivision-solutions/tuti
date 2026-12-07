@@ -32,7 +32,9 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(search("seo")).toEqual([["Portal & widget", ["Branding"]]]);
   expect(search("css")).toEqual([["Portal & widget", ["Branding"]]]);
   // Words a team might use: the page alone.
-  expect(search("smtp")).toEqual([["Inbox", ["General"]]]);
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email.example");
+  expect(search("smtp")).toEqual([["Inbox", ["Email"]]]);
+  expect(searchSettings(settingsGroups("acme", true), "support address")[0]!.pages[0]!.settings).toEqual([{ name: "Support address", id: "address" }]);
   // Spam is Workflows' first step: its settings go to it.
   expect(search("spam")).toEqual([["Inbox", ["Workflows", "Spam filter"]]]);
   expect(searchSettings(settingsGroups("acme", true), "try a message")[0]!.pages[0]!.settings).toEqual([{ name: "Try a message", id: "spam" }]);

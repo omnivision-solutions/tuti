@@ -77,7 +77,7 @@ export async function tellPaused(projectId: string) {
     where: { projectId, role: { in: ["OWNER", "ADMIN"] }, user: { emailVerified: true } },
     select: { user: { select: { email: true } } },
   });
-  const settingsUrl = `${app}/app/${told.slug}/settings/support`;
+  const settingsUrl = `${app}/app/${told.slug}/settings/email`;
   // Their answers go to the operator.
   const sent = await Promise.allSettled(
     team.map(({ user }) => sendEmail({ to: user.email, replyTo: operator, ...emailPausedTeamEmail({ projectName: told.name, reason: told.reason, url: settingsUrl }) })),
