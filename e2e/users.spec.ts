@@ -357,7 +357,7 @@ test("who's asking: Feedback totals the property the team picks over each post's
   const boards = card.getByRole("link", { name: /^Boards/ });
   await expect(boards).toHaveText("Boards1 board");
   await boards.click();
-  await owner.waitForURL(`**/app/${slug}/feedback/boards`);
+  await owner.waitForURL(`**/app/${slug}/settings/boards-tags#boards`);
   await expect(owner.getByRole("list", { name: "Boards" }).getByRole("listitem")).toHaveCount(1);
   // The page's old address (Who's asking) opens it at its card.
   await owner.goto(`/app/${slug}/settings/asking`);

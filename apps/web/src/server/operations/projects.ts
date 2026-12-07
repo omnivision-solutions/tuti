@@ -103,7 +103,7 @@ export const getSampleContent = defineOperation({
   run: async ({ projectId }) => ({ present: await hasSampleContent(projectId) }),
 });
 
-/** Internal: sample content to try things with, for the project's picks (server/sample-content.ts): its first run, and Home. */
+/** Internal: sample content to try things with, for the products that are on (server/sample-content.ts): its first run, and Home. */
 export const addSampleContent = defineOperation({
   name: "sampleContent.add",
   title: "Add sample content",

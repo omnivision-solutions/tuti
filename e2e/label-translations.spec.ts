@@ -147,7 +147,7 @@ test("a board's settings show its name in each language, after its details: Germ
   await api("/languages", { languages: [{ code: "de" }, { code: "fr", newPages: "manual" }] }, "PATCH");
 
   await owner.setViewportSize({ width: 1280, height: 800 });
-  await owner.goto(`/app/${slug}/feedback/boards`);
+  await owner.goto(`/app/${slug}/settings/boards-tags`);
   const edit = owner.getByRole("dialog", { name: "Edit board" });
   const card = edit.getByRole("list", { name: "Translations" });
   const row = (code: string) => card.getByRole("listitem").filter({ has: owner.getByText(code, { exact: true }) });

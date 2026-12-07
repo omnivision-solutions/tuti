@@ -44,6 +44,10 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   const inbox = (query: string) => searchSettings(settingsGroups("acme", true), query).flatMap((group) => group.pages).find((page) => page.href.endsWith("/settings/support"))?.settings;
   expect(inbox("office hours")).toEqual([{ name: "Office hours", id: "office-hours" }]);
   expect(inbox("messages in the widget")).toEqual([{ name: "Messages in the widget", id: "chat" }]);
+  // Boards are managed beside tags: each finds its card.
+  expect(search("new board")).toEqual([["Feedback", ["Boards & tags", "New board"]]]);
+  expect(search("tags")).toEqual([["Feedback", ["Boards & tags", "Tags"]]]);
+  expect(searchSettings(settingsGroups("acme", true), "new board")[0]!.pages[0]!.settings).toEqual([{ name: "New board", id: "boards" }]);
   expect(search("cursor")).toEqual([["Connections", ["MCP & API"]]]);
   // A setting some projects don't show is a word: its full name finds its page, with nothing under it.
   expect(search("Waits for your team when")).toEqual([[expect.any(String), ["Code changes"]]]);

@@ -6,7 +6,6 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { SettingsCard } from "@/components/settings-card";
-import { SettingsPane } from "@/components/settings-pane";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import {
   AlertDialog,
@@ -31,7 +30,7 @@ const ROW = "flex items-center gap-3 px-4 py-3 @min-[34rem]/settings:px-5";
 const ADD_ID = "add-tag";
 const actionsId = (tag: Tag) => `tag-${tag.id}-actions`;
 
-/** Settings → Tags (docs/plan.md, Tags on feedback posts, TG2): the project's tags with their posts, "Add tag", and each one's Rename (in its row) and Delete. */
+/** Boards & tags' Tags card (docs/plan.md, Tags on feedback posts, TG2): the project's tags with their posts, "Add tag", and each one's Rename (in its row) and Delete. */
 export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: Tag[] }) {
   const trpc = useTRPCClient();
   const router = useRouter();
@@ -77,26 +76,28 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
     }, () => setAdding(false));
 
   return (
-    <SettingsPane
-      title="Tags"
-      actions={
-        <Button
-          id={ADD_ID}
-          variant="outline"
-          size="sm"
-          // Off while a save runs: opening it closes a rename, which a refusal would leave without its text.
-          disabled={pending}
-          focusableWhenDisabled
-          onClick={() => {
-            setRenaming(null);
-            setAdding(true);
-          }}
-        >
-          <PlusIcon aria-hidden /> Add tag
-        </Button>
-      }
-    >
-      <SettingsCard>
+    <>
+      <SettingsCard
+        id="tags"
+        title="Tags"
+        count={tags.length}
+        action={
+          <Button
+            id={ADD_ID}
+            variant="outline"
+            size="sm"
+            // Off while a save runs: opening it closes a rename, which a refusal would leave without its text.
+            disabled={pending}
+            focusableWhenDisabled
+            onClick={() => {
+              setRenaming(null);
+              setAdding(true);
+            }}
+          >
+            <PlusIcon aria-hidden /> Add tag
+          </Button>
+        }
+      >
         {tags.length === 0 ? (
           <p className="px-4 py-3.5 text-sm text-muted-foreground @min-[34rem]/settings:px-5">No tags yet</p>
         ) : (
@@ -175,7 +176,7 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </SettingsPane>
+    </>
   );
 }
 

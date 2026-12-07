@@ -339,8 +339,8 @@ export const removeEmailDomain = defineOperation({
 });
 
 /**
- * Internal: Settings → Inbox › General's setup steps done, as Home's say: the widget seen on a site, the support email
- * working (its first email in; null where the server takes no email), single sign-on set up; and how people can write
+ * Internal: Settings → Inbox › General's setup steps done: the widget seen on a site with its Messages tab (so people
+ * can write from it), the support email working (its first email in; null where the server takes no email), single sign-on set up; and how people can write
  * in now, as the portal's "Contact us" says it (supportContact): the widget's Messages tab, and email (the support
  * address once Messages is on or an email to it has come in, not one made for sending alone; the team's own once one
  * came through it).
@@ -365,7 +365,7 @@ export const getInboxSettings = defineOperation({
     ]);
     const contact = await supportContact(project.slug);
     return {
-      setup: { widget: project.widgetSeenAt !== null, email, sso: project.ssoSecret !== null },
+      setup: { widget: project.widgetSeenAt !== null && !!contact?.messages, email, sso: project.ssoSecret !== null },
       contact: { messages: contact?.messages ?? false, email: !!contact?.email },
     };
   },

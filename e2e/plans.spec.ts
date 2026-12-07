@@ -273,7 +273,7 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await checkpoint(owner, "team-free-plan-full");
 
   // Two feedback boards on Free: at the limit, "New board" makes way for the way to upgrade.
-  await owner.goto(`/app/${slug}/feedback/boards`);
+  await owner.goto(`/app/${slug}/settings/boards-tags`);
   await owner.getByRole("button", { name: "New board" }).click();
   const newBoard = owner.getByRole("dialog", { name: "New board" });
   await newBoard.getByLabel("Name").fill("Bug reports");

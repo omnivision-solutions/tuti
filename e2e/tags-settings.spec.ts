@@ -5,7 +5,7 @@ import { APP_URL } from "./env";
 import { expect, test } from "./fixtures";
 import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
 
-test("an owner adds a tag in Settings → Tags, renames it and deletes it; a name there already in another case is that tag", async ({ browser }, testInfo) => {
+test("an owner adds a tag in Settings → Boards & tags, renames it and deletes it; a name there already in another case is that tag", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -16,11 +16,13 @@ test("an owner adds a tag in Settings → Tags, renames it and deletes it; a nam
   const billing = await api("/tags", { name: "Billing" });
   await api(`/posts/${number}/tags`, { add: [billing.id] });
 
-  // Settings → Tags, beside Feedback in the menu.
+  // Settings → Feedback › Boards & tags, beside General in the menu; Tags' old address opens it at its card.
   await owner.goto(`/app/${slug}/settings/feedback`);
-  await owner.locator(`a[href="/app/${slug}/settings/tags"]`).first().click();
-  await owner.waitForURL(`**/app/${slug}/settings/tags`);
-  await expect(owner.getByRole("heading", { name: "Tags", level: 1 })).toBeVisible();
+  await owner.locator(`a[href="/app/${slug}/settings/boards-tags"]`).first().click();
+  await owner.waitForURL(`**/app/${slug}/settings/boards-tags`);
+  await expect(owner.getByRole("heading", { name: "Boards & tags", level: 1 })).toBeVisible();
+  await owner.goto(`/app/${slug}/settings/tags`);
+  await owner.waitForURL(`**/app/${slug}/settings/boards-tags#tags`);
   const tags = owner.getByRole("list", { name: "Tags" });
   await expect(tags.getByRole("listitem")).toHaveText(["Billing1 post"]);
 

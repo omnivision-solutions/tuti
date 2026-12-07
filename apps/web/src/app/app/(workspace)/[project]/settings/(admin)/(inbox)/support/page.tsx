@@ -34,7 +34,13 @@ export default async function SupportSettingsPage(props: PageProps<"/app/[projec
   const receiver = own?.address && !own.receivedAt ? trpc.settings.emailReceiver({ project: slug }).then((found) => found.receiver ?? ("other" as const), () => "other" as const) : null;
   const at = (path: string) => `/app/${slug}/settings/${path}`;
   const steps: SetupStep[] = [
-    { title: "Add the widget", description: "People write from inside your app.", action: "Get snippet", href: at("widget"), done: setup.widget },
+    // Done once it's seen on a site with its Messages tab. Without the tab: Messages off turns on here (Chat), hidden shows on Widget.
+    {
+      title: "Add the widget",
+      description: "People write from inside your app.",
+      ...(contact.messages || settings.inbox ? { action: contact.messages ? "Get snippet" : "Show Messages", href: at("widget") } : { action: "Turn on Messages", href: "#chat" }),
+      done: setup.widget,
+    },
     // Where the server takes email.
     ...(setup.email === null ? [] : [{ title: "Forward your support email", description: "Emails land in the Inbox.", action: "Set up", href: "#email", done: setup.email }]),
     { title: "Set up SSO", description: "Messages say who they're from.", action: "Set up", href: at("access-sign-in#sso"), done: setup.sso },

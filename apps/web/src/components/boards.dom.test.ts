@@ -26,7 +26,7 @@ beforeEach(() => {
   busyAtRefresh.length = 0;
 });
 
-/** Feedback → Boards → Edit: its Save, after the board's Translations (outside its form). */
+/** Settings → Boards & tags → Edit: its Save, after the board's Translations (outside its form). */
 
 const roots: Root[] = [];
 afterEach(async () => {

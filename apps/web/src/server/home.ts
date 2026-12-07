@@ -17,8 +17,8 @@ import { hasOwnContent } from "@/server/sample-content";
 const USE_PRODUCTS: Record<ProjectUse, Product> = { feedback: "FEEDBACK", docs: "HELP_CENTER", changelog: "CHANGELOG", support: "INBOX" };
 
 /**
- * Whether Home shows what's for any of `any`: one that isn't switched off (docs/plan.md, ST42: the switches, not the
- * first run's picks, which only steer sample content until ST41).
+ * Whether Home shows what's for any of `any`: one that isn't switched off (docs/plan.md, ST42; the first run's picks
+ * set the switches since ST41).
  */
 export const homeUses = (off: Product[], any: readonly ProjectUse[]) => any.some((use) => !off.includes(USE_PRODUCTS[use]));
 
