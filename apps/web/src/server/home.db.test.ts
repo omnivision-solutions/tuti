@@ -161,7 +161,7 @@ test("Get set up's ten steps in two stages; importing, branding and asking the A
       ["brand", "see", "Add your logo", "Your portal, widget and emails look like yours.", "Add logo"],
       ["article", "see", "Publish an article", "The start of your help center.", "Write"],
       ["ask", "see", "Ask the AI", "It answers from your articles.", "Ask a question"],
-      ["github", "see", "Connect GitHub", "Autopilot follows what you ship.", "Connect"],
+      ["github", "see", "Connect GitHub", "Tuti AI follows what you ship.", "Connect"],
       ["changelog", "see", "Publish an update", "Show users what shipped.", "New entry"],
       ["widget", "live", "Add the widget", `Help, feedback and news inside ${project.name}.`, "Get snippet"],
       ["support", "live", "Set up the inbox", "Widget messages and support email, together.", "Set up"],

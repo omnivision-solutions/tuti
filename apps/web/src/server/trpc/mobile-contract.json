@@ -386,7 +386,7 @@
             "escalation",
             "api"
           ],
-          "description": "Where it started: the widget, an email, an AI answer passed to a person (escalation), or the API",
+          "description": "Where it started: the widget, an email, a Tuti AI answer passed to a person (escalation), or the API",
           "examples": [
             "widget"
           ]
@@ -1138,7 +1138,7 @@
                 "escalation",
                 "api"
               ],
-              "description": "Where it started: the widget, an email, an AI answer passed to a person (escalation), or the API",
+              "description": "Where it started: the widget, an email, a Tuti AI answer passed to a person (escalation), or the API",
               "examples": [
                 "widget"
               ]
@@ -2561,7 +2561,7 @@
             "escalation",
             "api"
           ],
-          "description": "Where it started: the widget, an email, an AI answer passed to a person (escalation), or the API",
+          "description": "Where it started: the widget, an email, a Tuti AI answer passed to a person (escalation), or the API",
           "examples": [
             "widget"
           ]

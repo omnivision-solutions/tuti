@@ -325,7 +325,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await expect(owner.getByRole("link", { name: "Connect GitHub" })).toBeVisible();
   await checkpoint(owner, "settings-integrations");
   // Not connected, the row names Autopilot only while the project has it on.
-  await expect(owner.getByText("Pull requests for the changelog and Autopilot", { exact: true })).toBeVisible();
+  await expect(owner.getByText("Pull requests for the changelog and Code changes", { exact: true })).toBeVisible();
   await setAnalysis(mobile, false);
   await owner.reload();
   await expect(owner.getByText("Pull requests for the changelog", { exact: true })).toBeVisible();

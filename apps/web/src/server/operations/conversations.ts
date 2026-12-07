@@ -75,7 +75,7 @@ const conversationFields = {
     .meta({ examples: ["open"] }),
   origin: z
     .enum(["widget", "email", "escalation", "api"])
-    .describe("Where it started: the widget, an email, an AI answer passed to a person (escalation), or the API")
+    .describe("Where it started: the widget, an email, a Tuti AI answer passed to a person (escalation), or the API")
     .meta({ examples: ["widget"] }),
   user: conversationUserOutput,
   assignee: z

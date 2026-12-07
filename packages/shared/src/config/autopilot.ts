@@ -74,7 +74,7 @@ export const CODE_CHANGES_SETTINGS = {
       maybe: probability(0.65, "Linking a post: below this the pull request isn't linked to it at all (links are only applied by themselves, see `autopilot.decisions.autoLink`)"),
       likely: probability(0.85, "Linking a post: an applied link is labelled likely from this probability"),
     },
-    autoLink: probability(0.95, 'A link Autopilot applies by itself from this probability (with "Link posts" on); at least `autopilot.decisions.links.maybe`'),
+    autoLink: probability(0.95, 'A link Tuti AI applies by itself from this probability (with "Link posts" on); at least `autopilot.decisions.links.maybe`'),
   },
   propose: {
     // Chosen for the docs agent on the evaluation set.
@@ -107,7 +107,7 @@ export const CODE_CHANGES_SETTINGS = {
   write: {
     model: model(
       "anthropic/claude-sonnet-5.5",
-      "The model that writes each edit and new article, with the same tools, and Autopilot's other text (the summary, reasons, the changelog line) and Verify's. A project's own pick for Autopilot wins, then `ai.features.codeChanges`, then `ai.model`, then this",
+      "The model that writes each edit and new article, with the same tools, and Code changes' other text (the summary, reasons, the changelog line) and Verify's. A project's own pick for Code changes wins, then `ai.features.codeChanges`, then `ai.model`, then this",
     ),
     rounds: integer(10, 1, 50, "Its rounds of tool calls at most, for each edit or new article"),
     maxTokens: integer(6_000, 500, 64_000, "The most it writes in one reply, in tokens"),
@@ -135,7 +135,7 @@ export const CODE_CHANGES_SETTINGS = {
     downloadMs: integer(120_000, 5_000, 900_000, "How long downloading the repository may take, in milliseconds"),
   },
   verify: {
-    after: probability(0.7, "How sure the decision model must be that edits piling up on an article call for Verify, before Autopilot starts one"),
+    after: probability(0.7, "How sure the decision model must be that edits piling up on an article call for Verify, before Tuti AI starts one"),
   },
 };
 

@@ -419,7 +419,7 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
   await owner.getByRole("button", { name: "More actions" }).click();
   await owner.getByRole("menuitem", { name: "Unpublish" }).click();
   const unpublishing = owner.getByRole("alertdialog", { name: "Unpublish “Pricing”?" });
-  await expect(unpublishing).toContainText("Until you publish it again, readers can't open it and AI answers don't use it.");
+  await expect(unpublishing).toContainText("Until you publish it again, readers can't open it and Tuti AI doesn't answer from it.");
   await checkpoint(owner, "team-docs-article-unpublish", { fullPage: false });
   await unpublishing.getByRole("button", { name: "Unpublish" }).click();
   await expect(owner.getByText("Unpublished", { exact: true })).toBeVisible();

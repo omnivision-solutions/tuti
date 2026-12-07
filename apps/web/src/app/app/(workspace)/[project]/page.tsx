@@ -181,7 +181,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
                 ))}
             </div>
           ) : overview.started ? (
-            <EmptyState title="You're all caught up" description="Conversations to answer, Autopilot's updates, new posts, posts and comments to approve, possible duplicates and failed searches show up here." />
+            <EmptyState title="You're all caught up" description="Conversations to answer, Tuti AI's updates, new posts, posts and comments to approve, possible duplicates and failed searches show up here." />
           ) : (
             <EmptyState
               title="Nothing here yet"
@@ -235,7 +235,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
           description={
             included
               ? "Merged pull requests not analysed yet: the project ran out of credits. Resume them once it has more."
-              : "Merged pull requests not analysed yet: this project's plan doesn't include Autopilot. They wait for it."
+              : "Merged pull requests not analysed yet: this project's plan doesn't include Code changes. They wait for it."
           }
           action={included && <ResumeAllButton projectSlug={slug} />}
         >
@@ -260,7 +260,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
             </ItemList>
             {pausedCount > 10 && (
               <p className="mt-2 text-sm text-muted-foreground">
-                And {pausedCount - 10} more in Autopilot{included && "; Resume all resumes them too"}.
+                And {pausedCount - 10} more in Code changes{included && "; Resume all resumes them too"}.
               </p>
             )}
         </HomeSection>
