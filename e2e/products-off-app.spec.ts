@@ -49,6 +49,10 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
     await team.goto(`/app/${slug}/${path}`);
     await expect(team.getByRole("heading", { name: "This page could not be found." }), path).toBeVisible();
   }
+  // Languages stays, without the inbox's translation.
+  await team.goto(`/app/${slug}/settings/languages`);
+  await expect(team.getByRole("combobox", { name: "Default language" })).toBeVisible();
+  await expect(team.getByRole("switch", { name: "Translate conversations" })).toHaveCount(0);
 
   // Feedback and Changelog off instead: Inbox and Docs are back, and theirs go (Roadmap and Boards with Feedback).
   await switchOff(["FEEDBACK", "CHANGELOG"]);
@@ -71,4 +75,6 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toBeVisible();
   await expect(settings.getByRole("group", { name: "Inbox" })).toBeVisible();
   await expect(settings.getByRole("link", { name: "AI replies" })).toBeVisible();
+  await team.goto(`/app/${slug}/settings/languages`);
+  await expect(team.getByRole("switch", { name: "Translate conversations" })).toBeVisible();
 });

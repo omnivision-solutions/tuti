@@ -315,6 +315,11 @@ test("a language's labels on Languages: the navigation's links, German kept up t
   await long.getByRole("button", { name: "Save" }).scrollIntoViewIfNeeded();
   await expect(long.getByRole("button", { name: "Save" })).toBeInViewport();
   await long.getByRole("button", { name: "Cancel" }).click();
+
+  // Navigation's own page has no translations of its own: it points to Languages.
+  await owner.goto(`/app/${slug}/settings/navigation`);
+  await owner.getByText("Translations are on").getByRole("link", { name: "Languages" }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/languages`);
 });
 
 test("a language's labels on Languages: the widget panel's words, German kept up to date, French the team's; the panel at its address shows them", async ({ browser }, testInfo) => {

@@ -19,8 +19,8 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   billing: { settings: [{ name: "Usage", id: "usage" }], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
   languages: {
     settings: ["Default language", "Other languages"],
-    // The Inbox card only while the project has an inbox; each language's labels on its own page.
-    words: ["translating", "translations", "translate", "locale", "glossary", "terms", "translate conversations", "team language", "translation model", "labels"],
+    // Each language's labels on its own page. The Inbox card's settings while the project has an inbox: INBOX_LANGUAGES.
+    words: ["translating", "translations", "translate", "locale", "glossary", "terms", "labels"],
   },
   properties: { words: ["attributes", "custom fields", "user data", "traits", "formats"] },
   groups: { words: ["segments", "audiences", "user data", "readers"] },
@@ -70,6 +70,12 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   "import-export": { words: ["from", "files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
 };
 
+/** Languages' Inbox card (docs/plan.md, ST11), shown while the project has an inbox. */
+const INBOX_LANGUAGES: SearchSetting[] = [
+  { name: "Translate conversations", id: "inbox" },
+  { name: "Team language", id: "inbox" },
+];
+
 /**
  * The Settings pages that are a product's, by their path: they go from the menu (and its search) while the project has it
  * off, and their addresses answer as not found (each product's route group in settings/(admin)) (docs/plan.md, ST39).
@@ -99,6 +105,10 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
   });
   // A page with a preview beside it (PORTAL_PAGES): its title is its own there.
   const portal = (path: string) => page(portalPage(path).title, path);
+  const languages = page("Languages", "languages");
+  if (!productsOff.includes("INBOX")) {
+    languages.settings.push(...INBOX_LANGUAGES);
+  }
   const groups: SettingsGroup[] = [
     {
       title: "Project",
@@ -106,7 +116,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
         page("General", "general"),
         page("Team", "team"),
         page("Billing", "billing"),
-        page("Languages", "languages"),
+        languages,
         page("User properties", "properties"),
         page("Groups", "groups"),
       ],
