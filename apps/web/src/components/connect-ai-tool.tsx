@@ -10,13 +10,14 @@ const KEY = "YOUR_API_KEY";
 
 /**
  * How each AI tool connects to the MCP server at `url` with a project API key in its Authorization header (the server
- * takes no OAuth, so tools that only connect that way, as claude.ai's and ChatGPT's own connectors, aren't listed):
- * where it goes, and what to paste there.
+ * takes no OAuth, so tools that only connect that way, as claude.ai's and ChatGPT's own connectors, aren't listed; Codex is
+ * ChatGPT's): where it goes, and what to paste there.
  */
-export function aiToolSetups(url: string) {
+function aiToolSetups(url: string) {
   return [
-    { tool: "Claude", where: "Run in a terminal, for Claude Code:", copy: "command", text: `claude mcp add --transport http tuti ${url} \\\n  --header "Authorization: Bearer ${KEY}"` },
-    { tool: "ChatGPT", where: "Add to ~/.codex/config.toml, for Codex:", copy: "config", text: `[mcp_servers.tuti]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${KEY}" }` },
+    // One line: a backslash-continued command breaks in Windows terminals.
+    { tool: "Claude Code", where: "Run in a terminal:", copy: "command", text: `claude mcp add --transport http tuti ${url} --header "Authorization: Bearer ${KEY}"` },
+    { tool: "Codex", where: "Add to ~/.codex/config.toml:", copy: "config", text: `[mcp_servers.tuti]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${KEY}" }` },
     {
       tool: "Cursor",
       where: "Add to ~/.cursor/mcp.json:",
@@ -54,7 +55,7 @@ export function ConnectAiTool({ url }: { url: string }) {
           {setups.map(({ tool, where, text }) => (
             <TabsContent key={tool} value={tool} className="gap-2">
               <p className="text-sm text-muted-foreground">{where}</p>
-              <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs">{text}</pre>
+              <pre className="rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere">{text}</pre>
             </TabsContent>
           ))}
           <p className="text-xs text-muted-foreground">Put an API key from above in place of {KEY}.</p>

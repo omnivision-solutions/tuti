@@ -83,7 +83,7 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
       { name: "Server address", id: "connect-ai" },
       { name: "Webhooks", id: "webhooks" },
     ],
-    words: ["keys", "webhooks", "token", "developers", "rest", "agents", "claude", "chatgpt", "codex", "cursor", "model context protocol"],
+    words: ["keys", "webhooks", "token", "developers", "rest", "agents", "claude", "codex", "cursor", "model context protocol"],
   },
   "import-export": { words: ["from", "files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
 };
