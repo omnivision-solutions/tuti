@@ -144,7 +144,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await checkpoint(owner, "spam-settings", { fullPage: false });
   await owner.setViewportSize({ width: 1440, height: 900 });
   // With the guidance written, a stranger's message no rule decides is the AI check's to judge: it's asked.
-  const stranger = `e2e-kim@${slug}.example`;
+  const stranger = `e2e-kim-${slug}@example.com`;
   await nextDecision({ spam: 0.12 }, stranger);
   await attempt.getByLabel("From").fill(stranger);
   await attempt.getByLabel("Message").fill("Can I export to CSV?");
