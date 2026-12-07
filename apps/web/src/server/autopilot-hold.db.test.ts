@@ -880,6 +880,16 @@ test("dismissing the edit that held an article's others back: they go out by the
   expect(await statusOf(sure.action.id)).toMatchObject({ status: "SCHEDULED", waitReason: null });
 });
 
+test("dismissing the edit that held an article's others back while the help center is off: they still wait, saying so", async () => {
+  const sure = await articleEdit();
+  await scheduleByItself(project.id, sure.codeChangeId!);
+  const unsure = await articleEdit(0.5, sure.article);
+  await scheduleByItself(project.id, unsure.codeChangeId!);
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["HELP_CENTER"] } });
+  await call(dismissCodeChangeAction, team(), { id: unsure.action.id });
+  expect(await statusOf(sure.action.id)).toMatchObject({ status: "PENDING", waitReason: "Help center is off in this project" });
+});
+
 test("a post's part whose apply failed keeps saying why when an unsure part lands beside it", async () => {
   const failed = await update("MOVES_FORWARD");
   await prisma.codeChangeAction.update({ where: { id: failed.action.id }, data: { status: "PENDING", waitReason: "Couldn't post its comment" } });

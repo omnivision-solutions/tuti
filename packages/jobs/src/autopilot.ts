@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-import { type CodeChangeActionKind, Prisma, prisma } from "@tuti/db";
+import { type CodeChangeActionKind, Prisma, prisma, type Product } from "@tuti/db";
 import { articleLimit, ARTICLES_FULL_WAIT, codeChangesEnabled, log, planIncludes } from "@tuti/shared";
 
 import { docOf, hasTeammateEdit, scheduleArticle } from "./article-layers";
@@ -25,9 +25,29 @@ export const autopilotSettingsSelect = {
   autopilotMaxReach: true,
   autopilotMaxViews: true,
   autopilotHoldHours: true,
+  productsOff: true,
 } satisfies Prisma.ProjectSelect;
 
 export type AutopilotSettings = Prisma.ProjectGetPayload<{ select: typeof autopilotSettingsSelect }>;
+
+/** How each product reads to the team. */
+export const PRODUCT_NAMES: Record<Product, string> = { FEEDBACK: "Feedback", INBOX: "Inbox", HELP_CENTER: "Help center", CHANGELOG: "Changelog" };
+
+/** The product each kind of update changes: none goes out, is applied or undone while it's off (Project.productsOff). */
+const UPDATED_PRODUCT: Record<CodeChangeActionKind, Product> = {
+  LINKS: "FEEDBACK",
+  RESOLVES: "FEEDBACK",
+  MOVES_FORWARD: "FEEDBACK",
+  ARTICLE_EDIT: "HELP_CENTER",
+  NEW_ARTICLE: "HELP_CENTER",
+  CHANGELOG_LINE: "CHANGELOG",
+};
+
+/** Why an update of `kind` waits while its product is among `off`, as that product's operations refuse then; null while it's on. */
+export function productOffReason(kind: CodeChangeActionKind, off: Product[]): string | null {
+  const product = UPDATED_PRODUCT[kind];
+  return off.includes(product) ? `${PRODUCT_NAMES[product]} is off in this project` : null;
+}
 
 /** Drafts only the team sees go out at once; the rest wait for the hold. */
 const AT_ONCE = new Set<CodeChangeActionKind>(["NEW_ARTICLE"]);
@@ -120,6 +140,11 @@ export async function waitsBecause(action: Candidate, project: AutopilotSettings
   // A Verify fix never goes out by itself (docs/plan.md, V5).
   if (action.codeChangeId === null) {
     return VERIFY_WAITS;
+  }
+  // Its product is off: made before it went off, it never goes out by itself while it is.
+  const off = productOffReason(action.kind, project.productsOff);
+  if (off) {
+    return off;
   }
   // A changelog line the previous release scheduled: it goes into the draft whatever the switches (it's reviewed there,
   // and can't wait here: the review leaves it out), only not where its entry is published (readers would see it).
