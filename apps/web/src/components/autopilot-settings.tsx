@@ -341,7 +341,7 @@ export function AutopilotRecipientsForm({
   const rest = members.filter((member) => !picked.told.includes(member.userId));
   return (
     <>
-      <SettingRow label="Owners" info="Owners always hear when something customers see goes out by itself. Everyone picks how often they get these emails in Autopilot's options." inline>
+      <SettingRow label="Owners" info="Owners always hear when something customers see goes out by itself. Everyone picks how often they get these emails in Code changes' options." inline>
         <span className="text-sm text-muted-foreground">Always</span>
       </SettingRow>
       <SettingRow label="Admins" htmlFor="autopilot-tell-admins" inline>
@@ -411,7 +411,7 @@ const EMAILS = [
 ] as const;
 
 /**
- * "Autopilot emails", in Autopilot's options (AutopilotOptions): as each change is analysed, a daily digest, or off. Saved as it's
+ * "Code changes emails", in Code changes' options (AutopilotOptions): as each change is analysed, a daily digest, or off. Saved as it's
  * picked; one picked while another is on its way is saved after it (the options stay focusable).
  */
 export function AutopilotEmailsChoice({ choice, timeZone }: { choice: "AS_THEY_HAPPEN" | "DIGEST" | "OFF"; timeZone: string | null }) {
@@ -481,7 +481,7 @@ export function AutopilotEmailsChoice({ choice, timeZone }: { choice: "AS_THEY_H
   const digest = picked === "DIGEST" && zone;
   return (
     <SettingRow
-      label={<span id="autopilot-emails">Autopilot emails</span>}
+      label={<span id="autopilot-emails">Code changes emails</span>}
       description={
         <span id="autopilot-emails-description">
           {digest ? `Daily at 8 am (${zone}).${here && here !== zone ? ` Pick it again to use ${here}.` : ""}` : "About merged pull requests in your projects."}

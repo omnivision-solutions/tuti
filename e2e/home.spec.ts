@@ -113,8 +113,8 @@ test("Home: what waits on the team as one list, the most recent across kinds, ol
   for (const count of [/^\d+ open$/, /to triage$/, /to review$/]) await expect(counts.filter({ hasText: count })).toBeVisible();
   // Autopilot's rows are To review's: a post or article each (here the two drafts, from one pull request), counted
   // as the tile above and the sidebar count them, each opening its review.
-  await expect(owner.locator('[data-sidebar="menu-button"][href$="/autopilot"]')).toHaveAccessibleDescription("2 to review");
-  await expect(waiting(owner).getByRole("link", { name: "Pick a theme" })).toHaveAttribute("href", new RegExp(`^/app/${slug}/autopilot/articles/`));
+  await expect(owner.locator('[data-sidebar="menu-button"][href$="/code-changes"]')).toHaveAccessibleDescription("2 to review");
+  await expect(waiting(owner).getByRole("link", { name: "Pick a theme" })).toHaveAttribute("href", new RegExp(`^/app/${slug}/code-changes/articles/`));
   const change = waiting(owner).filter({ hasText: "Use the dark theme" });
   await expect(change).toContainText(/(just now|ago) · 1 update goes out (today|tomorrow) at/);
   // Under way with posts of its own: Get set up for what's left, but no sample content offered.
@@ -164,11 +164,11 @@ test("Home: what waits on the team as one list, the most recent across kinds, ol
   await owner.setViewportSize({ width: 1280, height: 720 });
 
   // To review lists the sample post's update, labelled Sample, but counts as Home and the sidebar do: 2.
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   const list = owner.getByRole("complementary", { name: "Changes" });
   await expect(list.getByRole("tab", { name: "To review 2" })).toBeVisible();
   await expect(list.getByRole("listitem").filter({ has: owner.getByRole("link", { name: "Try exporting to PDF" }) }).last().getByText("Sample", { exact: true })).toBeVisible();
-  await expect(owner.locator('[data-sidebar="menu-button"][href$="/autopilot"]')).toHaveAccessibleDescription("2 to review");
+  await expect(owner.locator('[data-sidebar="menu-button"][href$="/code-changes"]')).toHaveAccessibleDescription("2 to review");
   await owner.goto(`/app/${slug}`);
 
   // Stop, pressed with the keyboard, keeps focus while it runs (its request held here until that's checked), then it's done.

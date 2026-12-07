@@ -173,7 +173,7 @@ function activeItem(nav: NavItem[][], pathname: string) {
 }
 
 /** The phone tab bar's parts, the rest under More (the sidebar's menu). */
-const TABS = ["Home", "Inbox", "Feedback", "Autopilot"];
+const TABS = ["Home", "Inbox", "Feedback", "Code changes"];
 
 /**
  * The phone tab bar on this page, on a part's lists only (Feedback's posts, its boards, the Roadmap): a page of one
@@ -359,7 +359,7 @@ function projectNav(project: ProjectSummary): NavItem[][] {
       { title: "Roadmap", href: `${base}/feedback/roadmap`, icon: MapIcon, product: "FEEDBACK" },
       { title: "Changelog", href: `${base}/changelog`, icon: MegaphoneIcon, section: true, product: "CHANGELOG" },
       { title: "Docs", href: `${base}/docs`, icon: BookOpenIcon, section: true, product: "HELP_CENTER" },
-      { title: "Autopilot", href: `${base}/autopilot`, icon: GitPullRequestIcon, section: true, badge: waits(project.changesWaiting, "to review") },
+      { title: "Code changes", href: `${base}/code-changes`, icon: GitPullRequestIcon, section: true, badge: waits(project.changesWaiting, "to review") },
     ],
     [
       { title: "Users", href: `${base}/users`, icon: ContactRoundIcon },

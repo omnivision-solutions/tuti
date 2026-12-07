@@ -15,10 +15,10 @@ import { createCaller } from "@/server/trpc/server";
  * teammate), or a token out of date, gets Approve's update's review, to approve there, or the activity
  * page. Mail scanners open links without a session: they only reach the sign-in page.
  */
-export async function GET(request: Request, context: RouteContext<"/app/[project]/autopilot/[id]/act">) {
+export async function GET(request: Request, context: RouteContext<"/app/[project]/code-changes/[id]/act">) {
   const { project: slug, id } = await context.params;
   const url = new URL(request.url);
-  const page = (query: string) => redirect(`/app/${slug}/autopilot/activity/${encodeURIComponent(id)}${query}`);
+  const page = (query: string) => redirect(`/app/${slug}/code-changes/activity/${encodeURIComponent(id)}${query}`);
   const button = readAutopilotButton(url.searchParams.get("token") ?? "");
   if (!button || button.codeChangeId !== id) {
     page("");
@@ -51,7 +51,7 @@ export async function GET(request: Request, context: RouteContext<"/app/[project
   const approving = actionId ? (named?.[0] ?? null) : null;
   const review = (query: string) => {
     const path = approving && reviewPath({ ...approving, kind: approving.kind as CodeChangeActionKind });
-    redirect(path ? `/app/${slug}/autopilot/${path}${query}` : `/app/${slug}/autopilot/activity/${encodeURIComponent(id)}${query}`);
+    redirect(path ? `/app/${slug}/code-changes/${path}${query}` : `/app/${slug}/code-changes/activity/${encodeURIComponent(id)}${query}`);
   };
   if (signedIn.who.kind !== "session" || signedIn.who.userId !== userId || expired) {
     // Approve's update, on its review; Publish now's or Stop's, on the activity page, each a link to its review.

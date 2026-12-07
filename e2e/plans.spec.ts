@@ -305,15 +305,15 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await checkpoint(owner, "docs-free-plan-full");
 
   // Autopilot is on every plan: no notice, and GitHub is a click away.
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await expect(owner.getByText("Connect GitHub and add your repositories: each pull request merged there shows up here.")).toBeVisible();
   await expect(owner.getByRole("link", { name: "Connect GitHub" })).toHaveAttribute("href", `/app/${slug}/settings/integrations`);
   await expect(owner.getByText("Autopilot needs the Pro plan.")).toHaveCount(0);
   await checkpoint(owner, "autopilot-free-plan");
   // On a phone, with nothing in its list: the page's heading first, then why there's nothing (no empty list too).
   await owner.setViewportSize({ width: 390, height: 844 });
-  const heading = (await owner.getByRole("heading", { name: "Autopilot", level: 1 }).boundingBox())!;
-  expect((await owner.getByText("Nothing from Autopilot yet").boundingBox())!.y).toBeGreaterThan(heading.y);
+  const heading = (await owner.getByRole("heading", { name: "Code changes", level: 1 }).boundingBox())!;
+  expect((await owner.getByText("No code changes yet").boundingBox())!.y).toBeGreaterThan(heading.y);
   await expect(owner.getByText("Nothing to review")).toBeHidden();
   await checkpoint(owner, "autopilot-empty-phone", { fullPage: false });
   await owner.setViewportSize({ width: 1280, height: 720 });

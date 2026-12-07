@@ -407,7 +407,7 @@ test("a post's sidebar shows them: each voter, how many more, what shipped it an
   expect(html.split("<details")[0]!.match(/<li/g)!.length).toBe(VOTERS_NAMED);
   expect(text).toContain(`|${VOTERS_SHOWN + 2 - VOTERS_NAMED} more|`);
   expect(text).toContain("|and 2 more|");
-  expect(html).toContain(`href="/app/${project.slug}/autopilot/activity/${change.id}"`);
+  expect(html).toContain(`href="/app/${project.slug}/code-changes/activity/${change.id}"`);
   expect(text).toContain("|acme/app#9|");
   expect(html).toContain(`href="/app/${project.slug}/changelog/4"`);
   expect(text).toMatch(/March\|+Draft\|/);

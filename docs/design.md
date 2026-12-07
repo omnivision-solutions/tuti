@@ -328,23 +328,23 @@ the list picks none to approve at once.
   the whole text (a draft's Draft with AI in its dialog), and in the selection bar on selected text (`AskAi`:
   presets, the person's last instructions and their own in a dialog; the AI's version under the struck-through
   text, with Accept, Try again and Discard; Accept is an edit like any other, undone with undo).
-  Autopilot's column is what it updates, under To review (updates waiting for the
+  Code changes' column is what Tuti AI updates, under To review (updates waiting for the
   team or going out by themselves) and Reviewed, each in two sections, Feedback (posts
   on every board) then Help center (articles, and new articles' drafts), the ones that
   reach the most people first; and Activity, every merged pull request (those with
   nothing to do folded away at the end under the group label "Nothing to do · N" with
   the app's chevron, To review pointing to those not read yet).
-  Its list is a pane titled Autopilot (the page's heading while nothing is open beside it, a level-2 heading once
+  Its list is a pane titled Code changes (the page's heading while nothing is open beside it, a level-2 heading once
   something is), To review, Reviewed and Activity as pills in a row of their own under the title (the pane is too
   narrow for them beside it); they are tabs, not links (the rows' pages don't say which one they're in).
   With at least 61rem of sidebar inset, the list pane sits beside the open page's pane (20rem wide, 24rem from 77rem
   of inset); with nothing open, that pane says what a row of the tab opens, or with nothing in the tab, what
-  Autopilot is, never an empty panel. With less room, the list or the picked page fills the width, each a pane the
+  Code changes is, never an empty panel. With less room, the list or the picked page fills the width, each a pane the
   window's height from the shell's tablet width up, the list scrolling inside it under its header; the page's
   notices (sent here from a review with nothing left, the plan's) sit above the list, or with nothing to list,
   under its header. Opening the first review follows this same layout.
-  The post or article picked opens beside it (`/autopilot/feedback/<id>`,
-  `/autopilot/articles/<id>`): its pull requests' chips, then what happens to it;
+  The post or article picked opens beside it (`/code-changes/feedback/<id>`,
+  `/code-changes/articles/<id>`): its pull requests' chips, then what happens to it;
   once nothing of it waits, the next one to review opens by itself. One going out by itself says when in its bar,
   with Dismiss, Stop and Publish now; one a teammate stopped says who and when it would have gone out. A post's review is what
   happens to the post and nothing else: its status change ("Open → In progress · emails up to N people" while it
@@ -406,9 +406,9 @@ the list picks none to approve at once.
   description and its collection beside Draft. Collection settings keep one Save with the title.
   Docs' home has Verify all on one line, "Check articles against your code": a dialog saying what it will cost first (credits, or how many AI
   runs), then, started or opened again while it runs, how far it's got ("Checked 3 of 12
-  articles", a bar) and at the end what it found, with Review in Autopilot. Its fix is a part of
+  articles", a bar) and at the end what it found, with Review in Code changes. Its fix is a part of
   the article's review like a pull request's, named Verify. A pull request's
-  activity page (`/autopilot/activity/<id>`) has its chip, what changed for users,
+  activity page (`/code-changes/activity/<id>`) has its chip, what changed for users,
   "Why" folded away (the app's chevron), and what it touched as a tree (Help
   center → collection → article, then Feedback), each opening its review, then
   "Changelog: <release>". On phones

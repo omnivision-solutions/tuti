@@ -323,7 +323,7 @@ function emailChange(
   drafts: ActionRow[],
   versions: OneClick,
 ): AutopilotEmailChange {
-  const autopilot = `${appOrigin()}/app/${projectSlug}/autopilot`;
+  const autopilot = `${appOrigin()}/app/${projectSlug}/code-changes`;
   // The pull request's activity page: what it touched, each a link to its review.
   const page = `${autopilot}/activity/${codeChange.id}`;
   // One click for this person, signed in (see the act page); anyone else only gets the page.
@@ -535,7 +535,7 @@ export async function sendAutopilotEmails(now = new Date()): Promise<number> {
       try {
         await sendEmail({
           to: mine[0]!.user.email,
-          ...autopilotEmail({ projectName: project.name, changes, totals, more: five.more(), autopilotUrl: `${appOrigin()}/app/${project.slug}/autopilot`, emailsUrl: `${appOrigin()}/app/${project.slug}/autopilot?emails` }),
+          ...autopilotEmail({ projectName: project.name, changes, totals, more: five.more(), autopilotUrl: `${appOrigin()}/app/${project.slug}/code-changes`, emailsUrl: `${appOrigin()}/app/${project.slug}/code-changes?emails` }),
         });
       } catch (error) {
         // Not sent: tried again once its claim lapses (CLAIM_MINUTES on); the others still go. The mail server
@@ -745,8 +745,8 @@ export async function sendAutopilotDigests(now = new Date()): Promise<number> {
               totals: { goesOut: 0, wentOut: 0, needsYou, first: "", pullRequests: waiting.length },
               more: five.more(),
               digest: true,
-              autopilotUrl: `${appOrigin()}/app/${project.slug}/autopilot`,
-              emailsUrl: `${appOrigin()}/app/${project.slug}/autopilot?emails`,
+              autopilotUrl: `${appOrigin()}/app/${project.slug}/code-changes`,
+              emailsUrl: `${appOrigin()}/app/${project.slug}/code-changes?emails`,
             }),
           });
         } catch (error) {

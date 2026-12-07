@@ -15,7 +15,7 @@ import { afterButton, reviewItem, targetBadge } from "@/lib/autopilot-words";
 import type { CodeChangeDetail } from "@/server/operations/code-changes";
 import { serverCaller } from "@/server/trpc/server";
 
-export const metadata: Metadata = { title: "Autopilot" };
+export const metadata: Metadata = { title: "Code changes" };
 
 type Update = CodeChangeDetail["actions"][number];
 
@@ -44,7 +44,7 @@ function where(updates: Update[]) {
  * updates (folded away), and the posts and articles it touched as a tree (Help center → collection → article, then
  * Feedback), each opening its review. One being read, paused, failed or with nothing to do says so, with its button.
  */
-export default async function CodeChangeActivityPage(props: PageProps<"/app/[project]/autopilot/activity/[id]">) {
+export default async function CodeChangeActivityPage(props: PageProps<"/app/[project]/code-changes/activity/[id]">) {
   const [{ project: slug, id }, searchParams] = await Promise.all([props.params, props.searchParams]);
   // On a plan without Autopilot it's kept, but can't be analysed again (codeChanges.analyse refuses). A retry waiting
   // (`retryAt`), maybe for credits (`retryWaits`).
@@ -82,7 +82,7 @@ export default async function CodeChangeActivityPage(props: PageProps<"/app/[pro
   const collections = [...new Set(articles.map((target) => target.collection))];
   const item = (target: (typeof targets)[number]) => (
     <li key={target.path}>
-      <Link href={`/app/${slug}/autopilot/${target.path}`} className="-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
+      <Link href={`/app/${slug}/code-changes/${target.path}`} className="-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
         {/* Where it is goes under the title, which keeps the row's width (narrow beside the sidebar and the list too). */}
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="break-words">{target.title}</span>
@@ -95,7 +95,7 @@ export default async function CodeChangeActivityPage(props: PageProps<"/app/[pro
 
   return (
     <>
-      <PaneHeader back={{ href: `/app/${slug}/autopilot/activity`, label: "Activity" }} title={change.title} />
+      <PaneHeader back={{ href: `/app/${slug}/code-changes/activity`, label: "Activity" }} title={change.title} />
       <PaneBody>
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-4 @min-[48rem]/app:px-8 @min-[48rem]/app:py-7">
           {/* The title large, over the page: the pane header's heading says it to screen readers. */}
@@ -125,7 +125,7 @@ export default async function CodeChangeActivityPage(props: PageProps<"/app/[pro
           )}
           {change.state === "analysing" && (
             <Alert>
-              <AlertDescription>Autopilot is reading this pull request. What it changes shows here when it&apos;s done.</AlertDescription>
+              <AlertDescription>Tuti AI is reading this pull request. What it changes shows here when it&apos;s done.</AlertDescription>
             </Alert>
           )}
           {!included && (
@@ -149,11 +149,11 @@ export default async function CodeChangeActivityPage(props: PageProps<"/app/[pro
                   {/* The provider didn't answer: tried again by itself, "today at 3:10 pm" in the reader's time; out of credits, once there are some. */}
                   {retryAt &&
                     (retryWaits ? (
-                      " Autopilot tries again once the project has credits."
+                      " Tuti AI tries again once the project has credits."
                     ) : (
                       <>
                         {" "}
-                        <GoesOut at={retryAt} prefix="Autopilot tries again" />.
+                        <GoesOut at={retryAt} prefix="Tuti AI tries again" />.
                       </>
                     ))}
                 </span>

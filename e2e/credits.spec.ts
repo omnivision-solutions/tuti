@@ -114,7 +114,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   const running = owner.getByRole("region", { name: "Drafts" }).getByRole("listitem").filter({ hasText: "Collecting pull requests" });
   await expect(running.getByRole("link", { name: "Write it" })).toBeVisible();
   await expect(owner.getByRole("link", { name: "Draft with AI" })).toHaveCount(0);
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   // Every project page says so.
   await expect(owner.getByRole("alert").filter({ hasText: "This project is out of credits" })).toBeVisible();
   // It's under Activity, which To review points to.
@@ -149,7 +149,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   // Home reads it again by itself: nothing is paused now.
   await expect(owner.getByText("Merged pull requests not analysed yet")).toHaveCount(0);
   await expect(owner.getByRole("button", { name: "Resume all" })).toHaveCount(0);
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await owner.getByRole("tab", { name: "Activity" }).click();
   await expect(owner.getByText("Nothing to do · 1", { exact: true })).toBeVisible();
 });

@@ -237,7 +237,7 @@ type ChangeRow = Prisma.CodeChangeGetPayload<{ select: typeof changeSelect }>;
  * Reasons saved on paused rows that read differently now: paused for the plan while Autopilot was Pro and up (before
  * and after Code changes was renamed Autopilot); since 2026-11-01 every plan has it, and the team can resume them.
  */
-const PAID_ONLY = "Autopilot was on paid plans only then.";
+const PAID_ONLY = "Code changes was on paid plans only then.";
 const RENAMED_REASONS: Record<string, string> = { "Code changes need the Pro plan.": PAID_ONLY, "Autopilot needs the Pro plan.": PAID_ONLY };
 
 const changeView = (change: ChangeRow) => ({
@@ -3127,7 +3127,7 @@ async function announceWaiting(codeChangeId: string) {
   }
   const { projectId, project, ...pullRequest } = change;
   await emitEvent(projectId, "code_change.ready", {
-    codeChange: { ...pullRequest, waiting: count, page: `${appUrl().origin}/app/${project.slug}/autopilot/activity/${change.id}` },
+    codeChange: { ...pullRequest, waiting: count, page: `${appUrl().origin}/app/${project.slug}/code-changes/activity/${change.id}` },
   });
 }
 
