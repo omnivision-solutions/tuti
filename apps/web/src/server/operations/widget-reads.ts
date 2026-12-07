@@ -180,7 +180,8 @@ export const getWidgetFrame = defineOperation({
       // Messages' AI first where the AI can answer a new conversation now (aiAvailable): only on Messages, the one tab that uses it.
       tab === "messages" && messages && project.widgetAiFirst ? aiAvailable(projectId) : false,
       panelOf(context),
-      off.includes("feedback")
+      // The boards only where they show: Feedback.
+      tab !== "feedback" || off.includes("feedback")
         ? []
         : widgetViewer(context.actor, projectId).then((viewer) =>
             boardsWithCounts(projectId, viewer, { language: context.pageLanguage ?? project.language, defaultLanguage: project.language }),

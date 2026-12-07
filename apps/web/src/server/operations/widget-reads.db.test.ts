@@ -248,6 +248,16 @@ test("the panel's frame works out the team's faces and reply time only where the
   }
 });
 
+test("the panel's frame counts the boards only on Feedback, the one tab that lists them", async () => {
+  const { project } = await widget();
+  const reader = await caller();
+  const boards = async (tab?: string) => (await reader.widget.frame({ project: project.slug, tab })).boards;
+  expect((await boards("feedback")).length).toBeGreaterThan(0);
+  for (const tab of [undefined, "home", "messages", "whats-new", "docs"]) {
+    expect(await boards(tab), String(tab)).toEqual([]);
+  }
+});
+
 test("outside office hours the panel's frame says when the team is back, where it says the reply time; in them, and without hours, nothing", async () => {
   // Thursday 2026-12-03, noon UTC.
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-03T12:00:00Z") });
