@@ -1598,7 +1598,7 @@ Pages, each on the redesign with its line and its rows' words:
 - [ ] ST29. MCP & API: keys, connecting Claude, ChatGPT and Cursor, and webhooks
 - [ ] ST30. Export (server): the zip, built in the background, emailed as a 7-day link to the app; downloading needs the requester signed in as an owner or admin of the project at that moment (the router's middleware, with rows in the authorization matrix, a removed member's among them); it leaves out secrets, tokens, password hashes, sessions and sealed credentials, with a test that the zip holds none of the SSO secret, webhook secrets or unsubscribe tokens. After ST9: deleting a project deletes its export files and cancels an export still running, with a test that no export file is left
 - [ ] ST31. Import & export: Import, and Export with its last export's status
-- [ ] ST32. Account › Notifications: each person's emails and push in one list (new conversations per project, Code changes), the Inbox's and Code changes' ⋯ menus linking there
+- [x] ST32. Account › Notifications: each person's emails and push in one list (new conversations per project, Code changes), the Inbox's and Code changes' ⋯ menus linking there. Done (2026-12-07): a section of Account (the page was short): New conversations, a switch per project (email and push share it), Code changes' emails, and Phone notifications' Show message text. The Inbox's and Autopilot's ⋯ menus' "Notification settings" open it at the project's row or Code changes; the dialog and the menu's toggle went, and the emails' `?emails` link redirects there
 - [ ] ST33. Billing: words and look only
 - [ ] ST36. Navigation: words and look only
 

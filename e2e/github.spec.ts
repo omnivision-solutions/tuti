@@ -191,10 +191,10 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await owner.unrouteAll({ behavior: "ignoreErrors" });
   await owner.reload();
   await expect(complete).not.toBeChecked();
-  // Each person picks when they hear, in Autopilot's options: a daily digest, in the morning where their browser says they are.
+  // Each person picks when they hear, on Account (its emails' link lands there): a daily digest, in the morning where their browser says they are.
   await owner.goto(`/app/${web}/autopilot?emails`);
   // An option is its label (the radio itself is out of sight).
-  await owner.getByRole("radiogroup", { name: "Autopilot emails" }).locator("label").filter({ hasText: "Daily digest" }).click();
+  await owner.getByRole("radiogroup", { name: "Emails" }).locator("label").filter({ hasText: "Daily digest" }).click();
   await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
   await owner.goto(`/app/${web}/autopilot?emails`);
   await expect(owner.getByRole("radio", { name: "Daily digest" })).toBeChecked();
@@ -205,7 +205,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await moved.goto(`/app/${web}/autopilot?emails`);
   // It says which time zone it's saved in, and that picking it again moves it.
   await expect(moved.getByText(/Pick it again to use Pacific\/Chatham\.$/)).toBeVisible();
-  await moved.getByRole("radiogroup", { name: "Autopilot emails" }).locator("label").filter({ hasText: "Daily digest" }).click();
+  await moved.getByRole("radiogroup", { name: "Emails" }).locator("label").filter({ hasText: "Daily digest" }).click();
   await expect(moved.getByText("Saved", { exact: true })).toBeVisible();
   await expect(moved.getByText(/Daily at 8 am \(Pacific\/Chatham\)/)).toBeVisible();
   await expect(moved.getByText(/Pick it again/)).toHaveCount(0);

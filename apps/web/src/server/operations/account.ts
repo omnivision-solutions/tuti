@@ -49,18 +49,27 @@ export const getAccount = defineOperation({
 export const listAccountProjects = defineOperation({
   name: "account.projects",
   title: "List your projects",
-  summary: "The projects the signed-in person is on, with their role and open conversations in each (an app's project switcher).",
+  summary: "The projects the signed-in person is on, with their role, open conversations and whether they hear of new ones in each (an app's project switcher, Account's notifications).",
   method: "GET",
   internal: true,
   scope: "read",
   access: "account",
   input: z.object({}),
   output: z.object({
-    projects: z.array(z.object({ slug: z.string(), name: z.string(), role: z.enum(["OWNER", "ADMIN", "MEMBER"]), openConversations: z.number().int() })),
+    projects: z.array(
+      z.object({
+        slug: z.string(),
+        name: z.string(),
+        role: z.enum(["OWNER", "ADMIN", "MEMBER"]),
+        openConversations: z.number().int(),
+        // "Email me new conversations" (inbox.newConversationEmails): by email and push, while nobody's assigned.
+        emailNewConversations: z.boolean(),
+      }),
+    ),
   }),
   run: async ({ actor }) => {
     const projects = await listMyProjects(actor.kind === "user" ? actor.userId : "");
-    return { projects: projects.map(({ slug, name, role, openConversations }) => ({ slug, name, role, openConversations })) };
+    return { projects: projects.map(({ slug, name, role, openConversations, emailNewConversations }) => ({ slug, name, role, openConversations, emailNewConversations })) };
   },
 });
 
@@ -181,7 +190,19 @@ export const getAccountShell = defineOperation({
     ]);
     return {
       user: { ...user, licenses: licenses > 0 },
-      projects: await Promise.all(projects.map(async (project) => ({ ...project, portalUrl: await portalAddress(project.slug) }))),
+      projects: await Promise.all(
+        projects.map(async ({ slug, name, role, logo, logoDark, openConversations, toTriage, changesWaiting }) => ({
+          slug,
+          name,
+          role,
+          logo,
+          logoDark,
+          openConversations,
+          toTriage,
+          changesWaiting,
+          portalUrl: await portalAddress(slug),
+        })),
+      ),
     };
   },
 });

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { aiProvider, codeChangesEnabled, codeChangesFix, decisionsMissing } from "@tuti/shared";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { SentHereNotice } from "@/components/autopilot-list";
 import { EmptyState } from "@/components/empty-state";
@@ -16,6 +17,10 @@ export const metadata: Metadata = { title: "Autopilot" };
  */
 export default async function CodeChangesPage(props: PageProps<"/app/[project]/autopilot">) {
   const [{ project: slug }, searchParams] = await Promise.all([props.params, props.searchParams]);
+  // Its emails' "Choose when you hear from it" (`?emails`): the choice is on Account, with their other notifications.
+  if (searchParams.emails !== undefined) {
+    redirect("/app/account#code-changes");
+  }
   // Sent here from a post's or article's review with nothing from Autopilot left on it.
   const gone = searchParams.gone === "post" || searchParams.gone === "article" ? searchParams.gone : null;
   const { any: first, on, included, role } = await (await serverCaller()).autopilot.notices({ project: slug });

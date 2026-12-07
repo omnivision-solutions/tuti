@@ -460,11 +460,19 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await expect(rows).toContainText("Can't export to CSV");
   await expectMoreView(owner, "Snoozed 0");
 
-  // Nobody's waiting now but the one about to be marked as spam; and the owner turns the emails off.
+  // Nobody's waiting now but the one about to be marked as spam; and the owner turns the emails off: the Inbox's options
+  // open Account's notifications at this project's row.
   await expect(owner).toHaveTitle(/^\(1\) /);
   await owner.getByRole("button", { name: "Inbox options" }).click();
-  await owner.getByRole("menuitem", { name: "Stop emailing me new conversations" }).click();
-  await expect(owner.getByText("You won't be emailed new conversations")).toBeVisible();
+  await owner.getByRole("menuitem", { name: "Notification settings" }).click();
+  await expect(owner).toHaveURL(`${APP_URL}/app/account#new-conversations-${slug}`);
+  const newConversations = owner.getByRole("switch", { name: "Acme", exact: true });
+  await expect(newConversations).toBeInViewport();
+  await expect(newConversations).toBeChecked();
+  await newConversations.click();
+  await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
+  await owner.reload();
+  await expect(newConversations).not.toBeChecked();
 
   // The other one is spam: marked from More actions, it leaves the inbox for Spam.
   await owner.goto(`/app/${slug}/inbox/2`);

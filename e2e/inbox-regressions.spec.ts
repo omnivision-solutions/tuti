@@ -225,7 +225,7 @@ for (const label of ["More actions", "Inbox options"]) {
     const { owner, url } = await inbox(browser);
     await owner.goto(url);
     const trigger = owner.getByRole("button", { name: label, exact: true });
-    const action = owner.getByText(label === "More actions" ? "Link a post…" : "Stop emailing me new conversations", { exact: true });
+    const action = owner.getByText(label === "More actions" ? "Link a post…" : "Notification settings", { exact: true });
     await trigger.click();
     await expect(action).toBeVisible();
     await checkpoints(testInfo)(owner, "actions-menu");
