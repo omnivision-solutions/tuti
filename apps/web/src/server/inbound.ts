@@ -1,17 +1,19 @@
 import { createHash } from "node:crypto";
 
 import { type Prisma, prisma } from "@tuti/db";
-import { lockProject } from "@tuti/jobs";
+import { emailConfigured, inboxOffEmail, sendEmail } from "@tuti/email";
+import { claimProjectEmail, emailBrand, lockProject, releaseProjectEmail, sesTenantHeaders } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { REPLY_PREFIXES, stripQuotes } from "@tuti/shared/email-quotes";
 import { simpleParser } from "mailparser";
 
-import { noiseReason } from "@/lib/email-noise";
+import { LOOP_HEADER, noiseReason } from "@/lib/email-noise";
 
 import { addMessage, conversationPerson, MAX_MESSAGE_LENGTH, startConversation } from "./operations/conversations";
 import { storeAttachments } from "./attachments";
 import { emailText, PARSER_OPTIONS } from "./email-text";
 import { inboxPath } from "./inbox-path";
+import { productsOff } from "./operations/products";
 import { senderCounts, spamVerdict } from "./spam";
 
 /**
@@ -28,6 +30,8 @@ export const RECEIVED_PER_HOUR = 500;
 /** Raw bodies not yet read or failed, per project and per server: past either, mail is refused. */
 const PENDING_BYTES_PER_PROJECT = 1024 ** 3;
 const PENDING_BYTES_PER_SERVER = 20 * 1024 ** 3;
+/** "Nobody reads this" answers to an Inbox that's off, per project a day: a domain has any number of proven senders. */
+export const INBOX_OFF_ANSWERS_PER_DAY = 20;
 
 /** The domain support addresses are on, or null when the server doesn't receive email. */
 export function supportDomain(): string | null {
@@ -171,7 +175,7 @@ export async function receiveEmail(recipient: string, auth: Authentication, raw:
   }
   let outcome: string;
   try {
-    outcome = await readEmail(row.id, projectId, to.token, auth, raw, mail, sender);
+    outcome = await readEmail(row.id, projectId, to, auth, raw, mail, sender);
   } catch (error) {
     if (error instanceof AlreadyRead) {
       return { status: 200, outcome: "already read" };
@@ -276,7 +280,7 @@ function replyToOf(mail: Mail, sender: string) {
 class AlreadyRead extends Error {}
 
 /** Reads a stored email into the inbox; returns what happened ("added", or why it was ignored). */
-async function readEmail(id: string, projectId: string, token: string | null, auth: Authentication, raw: Buffer, mail: Mail, sender: string): Promise<string> {
+async function readEmail(id: string, projectId: string, { subdomain, token }: { subdomain: string; token: string | null }, auth: Authentication, raw: Buffer, mail: Mail, sender: string): Promise<string> {
   const headers = headersOf(mail.headerLines);
   // Only from received or failed, in the transaction that adds its message: a second reader at the
   // same time (two redeliveries of a failed one) finds it read, and its own message rolls back.
@@ -306,6 +310,53 @@ async function readEmail(id: string, projectId: string, token: string | null, au
   const plain = await emailText(raw, mail);
   const { text, stripped } = stripQuotes(plain, subject);
   const body = (text || "(No text)").slice(0, MAX_MESSAGE_LENGTH);
+  // What a conversation it started would be about (its subject).
+  const topic = subject.replace(REPLY_PREFIXES, "").trim().slice(0, 200);
+  // Its Inbox is off (docs/plan.md, "Products on and off for real"): kept as ignored, never added to a conversation, and
+  // answered as automated replies are (docs/support-email.md): only a proven sender (DMARC passed; automatic mail is
+  // ignored above), never what the spam filter would file, at most once a day each, and INBOX_OFF_ANSWERS_PER_DAY in all.
+  // Marked answered before it's sent, so two at once answer once.
+  if ((await productsOff(projectId)).includes("INBOX")) {
+    if (auth.dmarc !== "pass") {
+      return ignore("inbox_off");
+    }
+    const userId = await userWithAddress(projectId, sender);
+    const answer = await prisma.$transaction(async (tx) => {
+      await lockProject(tx, projectId);
+      const dayAgo = new Date(Date.now() - 24 * 60 * 60_000);
+      const today = { projectId, reason: "inbox_off_answered", createdAt: { gt: dayAgo } };
+      // Counted by when each email came: one retried a day after it came isn't answered, so no answer escapes the counts.
+      const [mine, all, received] = await Promise.all([
+        tx.inboundEmail.count({ where: { ...today, sender } }),
+        tx.inboundEmail.count({ where: today }),
+        tx.inboundEmail.findUniqueOrThrow({ where: { id }, select: { createdAt: true } }),
+      ]);
+      const answer =
+        received.createdAt > dayAgo &&
+        mine === 0 &&
+        all < INBOX_OFF_ANSWERS_PER_DAY &&
+        !(
+          await spamVerdict(tx, {
+            projectId,
+            address: sender,
+            userId,
+            proven: true,
+            email: { sender, dmarc: auth.dmarc },
+            subject: topic || null,
+            text: body,
+            name: mail.from?.value[0]?.name || null,
+            sentTo: mailboxesOf(mail.to, mail.cc),
+          })
+        ).spam;
+      await finish(tx, { status: "IGNORED", reason: answer ? "inbox_off_answered" : "inbox_off" });
+      return answer;
+    });
+    // Ignored either way: a reply that fails is only logged (a retry would find it read).
+    if (answer) {
+      await answerInboxOff(projectId, subdomain, sender, mail).catch((error: unknown) => log.warn("Answering an email to an Inbox that's off failed", { projectId, inboundEmailId: id, error }));
+    }
+    return "inbox_off";
+  }
   // What came with it (not the images its HTML shows inline: logos, signatures), kept before its
   // message is written, and removed again if it isn't.
   const files = (mail.attachments ?? []).filter((a) => !a.related).map((a) => ({ filename: a.filename ?? "", contentType: a.contentType, content: a.content }));
@@ -415,7 +466,7 @@ async function readEmail(id: string, projectId: string, token: string | null, au
       userId,
       email: userId ? null : sender,
       name: userId ? null : fromName(mail),
-      subject: subject.replace(REPLY_PREFIXES, "").trim().slice(0, 200) || undefined,
+      subject: topic || undefined,
       body,
       origin: "EMAIL",
       channel: "EMAIL",
@@ -449,5 +500,37 @@ async function readEmail(id: string, projectId: string, token: string | null, au
     // What the spam filter filed stops here; the rest runs its workflows, and the team is told.
     await inboxPath(projectId, { started: started.conversation, message: started.message });
     return "added";
+  }
+}
+
+/**
+ * Tells `to` the project's Inbox is off (readEmail decides who hears), from its support address, marked automatic so
+ * auto-responders don't answer it. Counted in the project's email limits; not to an address that marked its email as spam.
+ */
+async function answerInboxOff(projectId: string, subdomain: string, to: string, mail: Mail) {
+  if (!emailConfigured() || (await prisma.emailBlock.findUnique({ where: { projectId_email: { projectId, email: to } } }))) {
+    return;
+  }
+  const claim = await claimProjectEmail(projectId);
+  if (!claim) {
+    return;
+  }
+  const domain = supportDomain()!;
+  try {
+    const [tenant, brand] = await Promise.all([sesTenantHeaders(projectId, domain), emailBrand(projectId)]);
+    await sendEmail({
+      to,
+      from: `"${brand.projectName.replace(/["\\\r\n]/g, "")}" <${supportAddress(subdomain, domain)}>`,
+      headers: {
+        [LOOP_HEADER]: subdomain,
+        "Auto-Submitted": "auto-replied",
+        ...tenant,
+        ...(mail.messageId && { "In-Reply-To": mail.messageId, References: mail.messageId }),
+      },
+      ...inboxOffEmail({ ...brand, subject: mail.subject ?? "" }),
+    });
+  } catch (error) {
+    await releaseProjectEmail(projectId, claim);
+    throw error;
   }
 }

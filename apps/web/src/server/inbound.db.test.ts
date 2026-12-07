@@ -1,13 +1,14 @@
+import { billingFile } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 
-import { mailSubdomain, supportAddress } from "./inbound";
+import { INBOX_OFF_ANSWERS_PER_DAY, mailSubdomain, supportAddress } from "./inbound";
 import { conversationPerson } from "./operations/conversations";
 import { updateSupportSettings } from "./operations/support";
 import { upsertProjectUser } from "./project-users";
@@ -378,6 +379,135 @@ test("auto-replies, bounces, our own mail and loops are kept as ignored, with th
     ["IGNORED", "loop", null],
     ["IGNORED", "from_own_address", null],
   ]);
+});
+
+test("mail to an Inbox that's off is kept as ignored, never a conversation; a proven sender is told once a day, an unproven one never", async () => {
+  const { project, address, subdomain } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  const post = (from: string, auth?: string, messageId?: string) => postEmail(rawEmail({ from, to: address, subject: "Refund", messageId }), { recipient: address, auth });
+  const to = (address: string) => mailbox.emails.filter((email) => email.to.includes(address));
+
+  expect(await post("e2e-off-kim@example.com", undefined, "<refund-1@mail.example.com>")).toEqual({ status: 200, body: { outcome: "inbox_off" } });
+  expect(await post("e2e-off-kim@example.com")).toEqual({ status: 200, body: { outcome: "inbox_off" } });
+  expect(await post("e2e-off-lee@example.com", "spf=none dkim=none dmarc=none")).toEqual({ status: 200, body: { outcome: "inbox_off" } });
+  expect(await conversations(project.id)).toEqual([]);
+  expect((await inbound(project.id)).map((row) => [row.sender, row.status, row.reason, row.raw])).toEqual([
+    ["e2e-off-kim@example.com", "IGNORED", "inbox_off_answered", null],
+    ["e2e-off-kim@example.com", "IGNORED", "inbox_off", null],
+    ["e2e-off-lee@example.com", "IGNORED", "inbox_off", null],
+  ]);
+  const [reply, ...more] = to("e2e-off-kim@example.com");
+  expect(more).toEqual([]);
+  // From the support address, marked as Tuti's own (so no Tuti inbox answers it back) and threaded to their email.
+  expect(reply).toMatchObject({
+    subject: "Re: Refund",
+    headers: { "auto-submitted": "auto-replied", "x-tuti-loop": subdomain, "in-reply-to": "<refund-1@mail.example.com>" },
+  });
+  expect(reply!.from).toContain(`<${address}>`);
+  expect(reply!.text).toMatch(/Your email\s+NOBODY READS THIS ADDRESS RIGHT NOW/);
+  expect(reply!.text).toContain("doesn't read email sent here at the moment");
+  expect(to("e2e-off-lee@example.com")).toEqual([]);
+
+  // An email retried a day after it came (its first try failed) isn't answered: it would escape the day's counts.
+  const late = rawEmail({ from: "e2e-off-retried@example.com", to: address, subject: "Refund" });
+  await postEmail(late, { recipient: address });
+  expect(to("e2e-off-retried@example.com")).toHaveLength(1);
+  await prisma.inboundEmail.updateMany({
+    where: { projectId: project.id, sender: "e2e-off-retried@example.com" },
+    data: { status: "FAILED", reason: "processing_failed", createdAt: new Date(Date.now() - 25 * 60 * 60_000) },
+  });
+  await postEmail(late, { recipient: address });
+  expect(to("e2e-off-retried@example.com")).toHaveLength(1);
+
+  // A day after the last answer, they're told again.
+  await prisma.inboundEmail.updateMany({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 25 * 60 * 60_000) } });
+  await post("e2e-off-kim@example.com");
+  expect(to("e2e-off-kim@example.com")).toHaveLength(2);
+});
+
+test("with the Inbox off, nobody the team blocked or who marked its email as spam is told, nor anyone past the day's answers", async () => {
+  const { project, address } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  const post = (from: string) => postEmail(rawEmail({ from, to: address }), { recipient: address });
+  const to = (address: string) => mailbox.emails.filter((email) => email.to.includes(address));
+
+  await prisma.emailBlock.create({ data: { projectId: project.id, email: "e2e-off-blocked@example.com" } });
+  await post("e2e-off-blocked@example.com");
+  expect(to("e2e-off-blocked@example.com")).toEqual([]);
+  await prisma.spamRule.create({ data: { projectId: project.id, field: "sender_address", matcher: "is", value: "e2e-off-spammer@example.com" } });
+  await post("e2e-off-spammer@example.com");
+  expect(to("e2e-off-spammer@example.com")).toEqual([]);
+  expect((await inbound(project.id)).at(-1)).toMatchObject({ reason: "inbox_off" });
+  // A rule on what it says reads it as a conversation would: an HTML-only email's words, its subject without "Re:".
+  await prisma.spamRule.createMany({
+    data: [
+      { projectId: project.id, field: "body", matcher: "contains", value: "casino" },
+      { projectId: project.id, field: "subject", matcher: "is", value: "Free money" },
+    ],
+  });
+  const html = [
+    "From: e2e-off-casino@example.com",
+    `To: ${address}`,
+    "Subject: Hi",
+    `Message-ID: <${crypto.randomUUID()}@mail.example.com>`,
+    "MIME-Version: 1.0",
+    "Content-Type: text/html; charset=utf-8",
+    "",
+    "<p>Play at our <b>casino</b></p>",
+  ].join("\r\n");
+  await postEmail(html, { recipient: address });
+  await postEmail(rawEmail({ from: "e2e-off-money@example.com", to: address, subject: "RE: Free money" }), { recipient: address });
+  expect([...to("e2e-off-casino@example.com"), ...to("e2e-off-money@example.com")]).toEqual([]);
+
+  // The day's answers used up: the blocked sender's counts (it was answered, then not sent), and these.
+  await prisma.inboundEmail.createMany({
+    data: Array.from({ length: INBOX_OFF_ANSWERS_PER_DAY - 1 }, (_, i) => ({
+      projectId: project.id,
+      recipient: address,
+      sender: `e2e-off-${i}@example.com`,
+      dedupeKey: `off-${i}`,
+      size: 1,
+      status: "IGNORED" as const,
+      reason: "inbox_off_answered",
+    })),
+  });
+  await post("e2e-off-late@example.com");
+  expect(to("e2e-off-late@example.com")).toEqual([]);
+  expect((await inbound(project.id)).at(-1)).toMatchObject({ sender: "e2e-off-late@example.com", reason: "inbox_off" });
+});
+
+test("with plans on, the Inbox-off answer counts in the project's emails: none while its email is paused, and one that fails gives its count back", async () => {
+  onTestFinished(() => void vi.unstubAllEnvs());
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  const { project, address } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"], emailPausedAt: new Date() } });
+  const post = (from: string) => postEmail(rawEmail({ from, to: address, subject: "Refund" }), { recipient: address });
+  const to = (address: string) => mailbox.emails.filter((email) => email.to.includes(address));
+  const sent = async () => (await prisma.projectEmailMonth.findMany({ where: { projectId: project.id } })).map((month) => month.emails);
+
+  await post("e2e-off-paused@example.com");
+  expect(to("e2e-off-paused@example.com")).toEqual([]);
+
+  await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: null } });
+  mailbox.refuseNext("e2e-off-refused@example.com");
+  await post("e2e-off-refused@example.com");
+  expect(to("e2e-off-refused@example.com")).toEqual([]);
+  expect(await sent()).toEqual([0]);
+  await post("e2e-off-taken@example.com");
+  expect(to("e2e-off-taken@example.com")).toHaveLength(1);
+  expect(await sent()).toEqual([1]);
+});
+
+test("a reply to a conversation while the Inbox is off adds nothing to it", async () => {
+  const { project, address, subdomain } = await setup();
+  await postEmail(rawEmail({ from: "e2e-kim@example.com", to: address, subject: "Refund" }), { recipient: address });
+  const { replyToken } = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+
+  const replyAddress = supportAddress(subdomain, DOMAIN, replyToken);
+  const reply = rawEmail({ from: "e2e-kim@example.com", to: replyAddress, subject: "Re: Refund", body: "Any news?" });
+  expect(await postEmail(reply, { recipient: replyAddress })).toEqual({ status: 200, body: { outcome: "inbox_off" } });
+  expect((await conversations(project.id)).map((c) => c.messages.map((m) => m.body))).toEqual([["Hello"]]);
 });
 
 test("without a Message-ID, a redelivery is still known by its bytes; another sender reusing a Message-ID is still taken", async () => {
