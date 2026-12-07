@@ -14,7 +14,7 @@ export type SettingsGroup = { title: string; pages: SettingsPage[] };
  * Every page in the menu has an entry (settings-pages.test.ts).
  */
 const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: string[] }> = {
-  general: { settings: ["Project name", "Portal address"], words: ["name", "rename"] },
+  general: { settings: ["Products", "Project name", "Portal address"], words: ["name", "rename", "switch off", "turn off", "disable", "enable"] },
   team: { settings: [{ name: "Roles", id: "roles" }], words: ["members", "invites", "admins", "owners", "people", "leave", "permissions"] },
   billing: { settings: [{ name: "Usage", id: "usage" }], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
   languages: {
@@ -30,15 +30,38 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["user properties", "attributes", "custom fields", "traits", "formats", "segments", "audiences", "readers"],
   },
   branding: {
-    settings: ["Theme", "Default theme", "Accent colour", "Logo", "Dark mode logo", "Favicon", "Fonts", "Header", { name: "Powered by tuti", id: "powered-by" }],
-    words: ["logo", "colours", "colors", "favicon", "dark mode", "brand", "look", "style"],
+    settings: [
+      "Theme",
+      "Default theme",
+      "Accent colour",
+      "Logo",
+      "Dark mode logo",
+      "Favicon",
+      "Fonts",
+      "Header",
+      { name: "Powered by tuti", id: "powered-by" },
+      { name: "Search & sharing", id: "search-sharing" },
+      { name: "Page title", id: "search-sharing" },
+      { name: "Meta description", id: "search-sharing" },
+      { name: "Share image", id: "search-sharing" },
+      { name: "Custom code", id: "custom-code" },
+    ],
+    words: [
+      "logo", "colours", "colors", "favicon", "dark mode", "brand", "look", "style", "badge",
+      "seo", "search engines", "google", "meta", "social", "sharing", "og image",
+      "css", "javascript", "script", "html", "analytics", "tracking", "styles",
+    ],
   },
-  seo: { settings: ["Page title", "Share image"], words: ["search engines", "google", "meta", "social", "sharing", "og image"] },
-  "custom-code": { words: ["css", "javascript", "script", "html", "analytics", "tracking", "styles"] },
-  navigation: { settings: ["Home page", "Links"], words: ["menu", "tabs", "header", "footer", "docs sidebar", "nav"] },
+  navigation: {
+    settings: [
+      { name: "Home page", id: "home-page" },
+      { name: "Links", id: "links" },
+    ],
+    words: ["menu", "tabs", "header", "footer", "sidebar", "docs sidebar", "nav"],
+  },
   widget: {
-    settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Announcement popup", "Panel", "Greeting", "Heading", "Install"],
-    words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble", "popup"],
+    settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Panel", "Greeting", "Heading", "Install"],
+    words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble"],
   },
   address: {
     settings: ["Portal address", { name: "Redirects", id: "redirects" }],
@@ -72,7 +95,15 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["comments", "posts", "ideas", "voting", "votes", "approval", "anonymous", "guests", "boards", "roadmap", "value", "who's asking", "mrr"],
   },
   tags: { words: ["labels", "categories"] },
-  changelog: { settings: ["Cover"], words: ["drafting with ai", "screenshots", "release notes", "updates", "announcements", "covers", "style"] },
+  changelog: {
+    settings: [
+      { name: "Cover", id: "cover" },
+      { name: "Announcements", id: "announcements" },
+      { name: "Announcement popup", id: "announcements" },
+    ],
+    // Drafting with AI's card only where the server has AI: words.
+    words: ["drafting with ai", "instructions", "style examples", "screenshots", "release notes", "updates", "covers", "style", "writing style", "popup", "what's new"],
+  },
   "docs-home": { settings: ["Title", "Subtitle", "Popular articles"], words: ["docs", "knowledge base", "articles", "home page"] },
   "content-actions": {
     settings: ["Page actions menu", "Copy as Markdown", "Open in ChatGPT", "Open in Claude", "Last updated date"],
@@ -84,7 +115,10 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     settings: ["Advanced tuning"],
     words: ["does by itself", "waits for your team when", "emails", "autopilot", "pull requests", "github", "commits", "automation"],
   },
-  screenshots: { words: ["your app", "app address", "residential proxy", "browser", "capture", "images", "login"] },
+  // Its settings only where the server can take screenshots: words, not settings.
+  screenshots: {
+    words: ["your app", "app address", "sign-in link", "magic link", "demo account", "window", "residential proxy", "about your app", "other domains", "test", "browser", "capture", "images", "login"],
+  },
   integrations: { settings: ["GitHub", "Slack"], words: ["connect", "apps", "repositories"] },
   "mcp-api": { settings: ["API keys", "Webhooks"], words: ["keys", "webhooks", "token", "developers", "rest", "agents"] },
   "import-export": { words: ["from", "files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
@@ -144,8 +178,6 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
       title: "Portal & widget",
       pages: [
         portal("branding"),
-        portal("seo"),
-        portal("custom-code"),
         portal("navigation"),
         portal("widget"),
         page("Address", "address"),

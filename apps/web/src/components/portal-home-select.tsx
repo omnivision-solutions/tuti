@@ -13,7 +13,7 @@ const HOMES: Record<PortalHomePage, string> = {
   feedback: "Feedback",
   roadmap: "Roadmap",
   changelog: "Changelog",
-  docs: "Documentation",
+  docs: "Help center",
 };
 
 /** Settings → Portal & widget → Navigation → Home page (see portal.update's `home`): what the portal's address opens, saved as it's picked. */
@@ -45,7 +45,7 @@ export function PortalHomeSelect({ projectSlug, home }: { projectSlug: string; h
               return;
             }
             setSaved(value as PortalHomePage);
-            toast.success(`Your portal opens with ${HOMES[value as PortalHomePage].toLowerCase()} now`);
+            toast.success(`Your portal opens on ${HOMES[value as PortalHomePage]} now`);
             preview.reload();
           })
         }

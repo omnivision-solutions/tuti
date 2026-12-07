@@ -138,10 +138,13 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   const links = owner.locator("form");
   // One card of three rows: each says how many of its 5 links it has, with "Add" on its right.
   await expect(links.getByRole("heading", { name: "Links" })).toBeVisible();
+  // The cards the menu's search opens (lib/settings-pages.ts).
+  await expect(owner.locator("#links").getByRole("heading", { name: "Links" })).toBeVisible();
+  await expect(owner.locator("#home-page").getByRole("combobox", { name: "Home page" })).toBeVisible();
   const header = links.getByRole("group", { name: "Header links" });
   const addHeader = header.getByRole("button", { name: "Add header link" });
   await expect(header).toContainText("Header 0/5");
-  await expect(links.getByRole("group", { name: "Docs sidebar links" })).toContainText("Docs sidebar 0/5");
+  await expect(links.getByRole("group", { name: "Help center sidebar links" })).toContainText("Help center sidebar 0/5");
   await expect(links.getByRole("group", { name: "Footer links" })).toContainText("Footer 0/5");
   await expect(addHeader).toHaveText("Add");
   // A new link's label takes the focus.
@@ -224,6 +227,17 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await checkpoint(owner, "settings-navigation-phone", { fullPage: false });
   await owner.setViewportSize(viewport);
 
+  // On a phone the page scrolls under its header, whose line wraps there: a card's address (Custom code's old one) opens
+  // the card clear of it.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.goto(`/app/${slug}/settings/custom-code`);
+  await owner.waitForURL(`**/app/${slug}/settings/branding#custom-code`);
+  const paneHeader = owner.getByRole("region", { name: "Branding" }).locator('[data-slot="pane-header"]');
+  const gap = async () => (await owner.locator("#custom-code").boundingBox())!.y - (await paneHeader.boundingBox().then((box) => box!.y + box!.height));
+  await expect.poll(async () => { const below = await gap(); return below >= 0 && below < 48; }).toBe(true);
+  await checkpoint(owner, "branding-settings-phone", { fullPage: false });
+  await owner.setViewportSize(viewport);
+
   // "Powered by tuti" (in Branding now; its old address lands there): hiding the badge needs a licence for the
   // project; switching it off asks about one instead.
   await owner.goto(`/app/${slug}/customize/powered-by`);
@@ -231,11 +245,8 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   const badge = owner.locator("#powered-by");
   await expect(badge).toBeInViewport();
   const poweredBy = badge.getByRole("switch", { name: '"Powered by tuti"' });
-  // What hiding takes is behind the row's ⓘ.
-  await badge.getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("The badge at the foot of your portal. Hiding it needs a licence for this project.")).toBeVisible();
-  await owner.keyboard.press("Escape");
-  await expect(poweredBy).toHaveAccessibleDescription("Hiding it needs a licence for this project.");
+  // What hiding takes is its line.
+  await expect(poweredBy).toHaveAccessibleDescription("Hiding it needs a licence.");
   await poweredBy.click();
   const dialog = owner.getByRole("dialog", { name: 'Keep "Powered by tuti"?' });
   await expect(dialog).toBeVisible();

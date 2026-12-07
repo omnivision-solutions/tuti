@@ -130,9 +130,9 @@ test("the team puts the portal under a path of its own site: its site forwards i
   expect(await visitor.evaluate(() => localStorage.getItem("theme"))).toBe("dark");
   await visitor.evaluate(() => localStorage.removeItem("theme"));
 
-  // The team's own HTML (Customize → Custom code) runs on their site, and not when the same path is
+  // The team's own HTML (Branding → Custom code) runs on their site, and not when the same path is
   // opened on the portal's Tuti host (which answers it too: the site forwards there).
-  await owner.goto(`/app/${slug}/settings/custom-code`);
+  await owner.goto(`/app/${slug}/settings/branding#custom-code`);
   await owner.getByLabel("Custom HTML").fill('<p id="team-html">From the team</p><script>document.body.dataset.teamScript = "ran"</script>');
   await owner.getByRole("button", { name: "Save changes" }).click();
   await expect(owner.getByText("Custom code saved")).toBeVisible();

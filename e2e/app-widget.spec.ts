@@ -118,7 +118,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await sidebar.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(appLauncher).toBeVisible();
 
-  // With the popup on (Settings → Widget), an announcement published since the last visit shows by the launcher: under
+  // With the popup on (Settings → Changelog), an announcement published since the last visit shows by the launcher: under
   // the app's dialogs, above the launcher where it's raised over a phone's tab bar, and not in the Inbox. Every cloud
   // journey shows this project's widget, so its settings and changelog stay as they are: this page alone is told of one.
   await owner.route("**/api/widget/latest*", async (route) => {

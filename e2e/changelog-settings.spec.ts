@@ -371,8 +371,9 @@ test("an admin picks the cover drawn first from the designs drawn with the porta
   const cover = team.getByRole("group", { name: "Cover picked first" });
   const design = (name: string) => cover.getByRole("radio", { name, exact: true });
 
-  // Two titled cards.
-  await expect(team.getByRole("region", { name: "Changelog" }).getByRole("heading", { level: 2 })).toHaveText(["Drafting with AI", "Cover"]);
+  // The Changelog's status, then its titled cards: the announcement popup is here, not on Widget.
+  await expect(team.getByRole("region", { name: "Changelog status" })).toContainText("Changelog is on");
+  await expect(team.getByRole("region", { name: "Changelog" }).getByRole("heading", { level: 2 })).toHaveText(["Drafting with AI", "Cover", "Announcements"]);
   // Automatic until the team picks; each design a picture drawn for this project; Your background is an upload till there's one.
   await expect(cover.locator("label")).toHaveText(["Automatic", "Title", "Screenshot", "Sections", "Pattern"]);
   await expect(design("Automatic")).toBeChecked();

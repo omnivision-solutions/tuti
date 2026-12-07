@@ -436,14 +436,14 @@ the list picks none to approve at once.
   inset); it opens on General. A search field tops its menu ("Search settings", the drawer's too): typing cuts the menu to
   the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
-  User data), Portal & widget (Branding, SEO, Custom code, Navigation, Widget, Address, Access & sign-in),
+  User data), Portal & widget (Branding, Navigation, Widget, Address, Access & sign-in),
   Inbox (Inbox and email, Workflows, Spam), Feedback (General, Tags), Changelog (Changelog), Help center
   (Docs home, Article page), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
   pane titled by the page under its menu group, with one line under the title on what the page decides, then its `SettingsCard`s (a form that isn't a row in a
-  `SettingBlock`); the pages about how the portal looks (`PORTAL_PAGES`: Branding, Navigation, Widget, SEO, Custom
-  code, and Docs' Docs home and Article page) are `PortalSettingsPane`s instead, their settings beside a preview
+  `SettingBlock`); the pages about how the portal looks (`PORTAL_PAGES`: Branding, with Search & sharing and Custom
+  code as its cards, Navigation, Widget, and Docs' Docs home and Article page) are `PortalSettingsPane`s instead, their settings beside a preview
   (Portal settings, below). Reporting is a
   `SectionPane` (Help center, AI support, Inbox, each page with its icon; a drawer on phones), its links keeping the
   range. Each report is a pane (`ReportPane`): its title in the `PaneHeader`, the date range picker at its right
@@ -476,8 +476,8 @@ the list picks none to approve at once.
   nothing louder than the form's own primary. Their header (the account pages' layout, under `/app/auth`)
   is Tuti's logo alone, no Sign in or Start free: the form is the way in. On phones no keyboard hints (`Ctrl K`).
 - **Portal settings** (Settings' pages with a preview: `/app/<project>/settings/<page>`, `lib/portal-pages.ts`; Customize's
-  old addresses send people on to them). `PortalSettingsPane`: one pane, the page's title alone in its
-  header with "Save changes"; its settings in a column (cards inside) and beside it, from 61rem of the shell up, the
+  old addresses send people on to them). `PortalSettingsPane`: one pane, the page's title and the line
+  under it (as `SettingsPane`'s) in its header with "Save changes"; its settings in a column (cards inside) and beside it, from 61rem of the shell up, the
   portal it changes in a browser frame at desktop or phone width, light or dark (or the page's own preview: the
   widget, a search result), each scrolling on its own; with less room the preview comes after the settings. Settings
   that change how the portal looks go here. A page's forms use `useCustomizeForm`: "Save changes" saves every one with
@@ -753,7 +753,7 @@ the list picks none to approve at once.
   from its first paint, and the button unless it has its own colour (Settings → Widget).
   On screens up to 640px wide the floating panel takes the whole screen, over the
   launcher, kept clear of the phone's status bar and home indicator, and slides up.
-  A new announcement's popup (Settings → Widget) is a card above the launcher, on its side, 300px wide (the screen less
+  A new announcement's popup (Settings → Changelog) is a card above the launcher, on its side, 300px wide (the screen less
   20px each side on a phone, never over the button): cover, title, two muted lines, Read more as a pill in the launcher's
   colours and a round Close on it, in the panel's light or dark; it fades up and never takes focus.
   Messages has the team on top, centred above a line (their faces and when they usually reply,

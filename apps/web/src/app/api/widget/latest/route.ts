@@ -28,7 +28,7 @@ const PUBLISH_MARGIN_MS = 10_000;
  * a signed-in visitor has seen on other devices comes from /api/widget/seen. A private
  * portal says nothing about its changelog here (no latest), since anyone may ask, only that
  * it's private (`private`): /api/widget/seen tells someone the page signs in who may read it.
- * With the popup on (Settings → Widget), the latest announcement itself too (`announcement`: its number, title,
+ * With the popup on (Settings → Changelog), the latest announcement itself too (`announcement`: its number, title,
  * a short excerpt and cover), for the card the script shows by the launcher.
  */
 export async function GET(request: Request) {

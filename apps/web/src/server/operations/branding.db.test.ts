@@ -331,7 +331,7 @@ test('where plans are sold, hiding "Powered by tuti" takes the add-on, and the e
   vi.stubEnv("BILLING_CONFIG", billingFile());
   await expect(update({ poweredBy: false })).rejects.toMatchObject({
     status: 400,
-    message: 'Hiding "Powered by tuti" needs its add-on on this project\'s paid plan, in Billing',
+    message: 'Hiding "Powered by tuti" needs its add-on on this project\'s paid plan, switched in Settings → Branding',
   });
   await prisma.project.update({ where: { id: project.id }, data: { badgeAddOn: true } });
   await update({ poweredBy: false });
