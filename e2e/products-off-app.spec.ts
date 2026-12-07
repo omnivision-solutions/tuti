@@ -91,7 +91,7 @@ test("General's Products switch the changelog off, its sidebar section and Setti
   await expect(sidebar.getByRole("link", { name: "Changelog", exact: true })).toHaveCount(0);
   await expect(settings.getByRole("group", { name: "Changelog" })).toHaveCount(0);
   await expect(changelog).not.toBeChecked();
-  await expect(changelog).toHaveAccessibleDescription("Off: hidden everywhere");
+  await expect(changelog).toHaveAccessibleDescription("Off: hidden from your portal, widget and sidebar");
   // The others stay on.
   await expect(team.getByRole("switch", { name: "Feedback" })).toBeChecked();
   await checkpoint(team, "general-changelog-off");

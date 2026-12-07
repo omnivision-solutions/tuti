@@ -41,7 +41,7 @@ function ProductSwitch({ projectSlug, product, label, on }: { projectSlug: strin
   }
   const id = `product-${product.toLowerCase().replace("_", "-")}`;
   return (
-    <SettingRow label={label} description={checked ? "On" : "Off: hidden everywhere"} htmlFor={id} inline>
+    <SettingRow label={label} description={checked ? "On" : "Off: hidden from your portal, widget and sidebar"} htmlFor={id} inline>
       <Switch
         id={id}
         aria-describedby={`${id}-description`}

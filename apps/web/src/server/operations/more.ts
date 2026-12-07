@@ -140,7 +140,7 @@ export const updateProject = defineOperation({
     products: productSwitches
       .partial()
       .optional()
-      .describe("Switch products on (true) or off (false); those left out stay as they are. An off product is off everywhere: its portal pages, its widget tab, its operations, Tuti AI's use of it, and its place in the app")
+      .describe("Switch products on (true) or off (false); those left out stay as they are. An off product is off everywhere: its portal pages, its widget tab, its operations, Tuti AI's use of it, and its sidebar section and Settings group")
       .meta({ examples: [{ CHANGELOG: false }] }),
     skipSetupStep: z
       .enum(SETUP_STEP_KEYS)
