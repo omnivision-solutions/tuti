@@ -582,7 +582,7 @@ export function ArticleActions({
           </AlertDialogTitle>
           <AlertDialogDescription>
             {unpublishing ? (
-              "Until you publish it again, readers can't open it and Tuti AI doesn't use it."
+              "Until you publish it again, readers can't open it and Tuti AI doesn't answer from it."
             ) : (
               <>
                 {readers}
