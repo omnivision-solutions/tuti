@@ -43,6 +43,7 @@ import {
   getAutopilotActivity,
   getAutopilotList,
   getAutopilotNotices,
+  getAutopilotRecord,
   getAutopilotReviewPath,
   getAutopilotTarget,
 } from "./autopilot-pages";
@@ -983,6 +984,7 @@ export const all = [
   updateAutopilotSettings,
   getAutopilotList,
   getAutopilotNotices,
+  getAutopilotRecord,
   getAutopilotReviewPath,
   getAutopilotActivity,
   getAutopilotTarget,

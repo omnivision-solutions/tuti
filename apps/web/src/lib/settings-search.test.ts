@@ -54,6 +54,9 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(search("cursor")).toEqual([["Connections", ["MCP & API"]]]);
   // A setting some projects don't show is a word: its full name finds its page, with nothing under it.
   expect(search("Waits for your team when")).toEqual([[expect.any(String), ["Code changes"]]]);
+  expect(search("link posts")).toEqual([["Tuti AI", ["Code changes"]]]);
+  // Code changes' first card, on every server with it: its settings.
+  expect(search("analyse merged")).toEqual([["Tuti AI", ["Code changes", "Analyse merged pull requests"]]]);
   // A group's name finds its pages.
   expect(search("help center")).toEqual([["Help center", ["Help center"]]]);
   // Not inside a word: "ai" isn't "email".

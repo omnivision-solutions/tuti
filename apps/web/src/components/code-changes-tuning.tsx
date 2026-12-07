@@ -53,7 +53,7 @@ const ROWS: Record<Key, { info: string; unit?: string; field?: string }> = {
   "write.rounds": { info: "More is closer to the product, costs more." },
   "decide.reasoning": { info: "Better on hard changes, slower." },
   "context.diffChars": {
-    info: "Characters of the diff read at once. Autopilot looks up the rest for the docs, but what the changelog and posts hear about is decided from this much only (20,000 characters at most).",
+    info: "Characters of the diff read at once. Tuti AI looks up the rest for the docs, but what the changelog and posts hear about is decided from this much only (20,000 characters at most).",
     unit: "chars",
     field: "w-36 pr-14",
   },

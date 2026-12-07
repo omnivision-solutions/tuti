@@ -134,9 +134,10 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   },
   "inbox-ai": { settings: ["AI answers first", "Name on emails", "Drafts"], words: ["ai", "bot", "chatbot", "auto reply", "model", "instructions", "agent"] },
   "ai-answers": { settings: ["Answer length", "Add votes from chat"], words: ["sources", "ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
+  // Its cards past the first only while it reads merged pull requests: words, not settings.
   "code-changes": {
-    settings: ["Advanced tuning"],
-    words: ["does by itself", "waits for your team when", "emails", "autopilot", "pull requests", "github", "commits", "automation"],
+    settings: ["Analyse merged pull requests", "AI model", "Advanced tuning"],
+    words: ["does by itself", "link posts", "write drafts", "complete posts", "waits for your team when", "hold", "emails", "checks", "autopilot", "pull requests", "github", "commits", "automation"],
   },
   // Its settings only where the server can take screenshots: words, not settings.
   screenshots: {

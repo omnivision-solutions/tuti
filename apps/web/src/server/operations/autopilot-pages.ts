@@ -6,7 +6,7 @@ import { z } from "zod";
 import { displayDoc } from "../content";
 import { collectionOptions } from "../docs-queries";
 import { mediaUrls } from "../media-urls";
-import { autopilotTargets, codeChangeDetail, codeChangeList, editedRange, type TargetReview, targetReview, waitingUpdates } from "./code-changes";
+import { autopilotRecord, autopilotTargets, codeChangeDetail, codeChangeList, editedRange, type TargetReview, targetReview, waitingUpdates } from "./code-changes";
 import { actingUserId, type Context, defineOperation } from "./define";
 
 /**
@@ -85,6 +85,20 @@ export const getAutopilotNotices = defineOperation({
     ]);
     return { any: !!first, on: connection ? shown.analyseCodeChanges : null, included: shown.included, role: shown.role };
   },
+});
+
+/** Internal: How it's doing, under the Code changes screen's Reviewed tab (owners and admins). */
+export const getAutopilotRecord = defineOperation({
+  name: "autopilot.record",
+  title: "Read how Autopilot is doing",
+  summary: "How many of its last updates (up to 50 it can count) went out as written, and whether any went out.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ kept: z.number(), of: z.number(), wentOut: z.boolean() }),
+  run: ({ projectId }) => autopilotRecord(projectId),
 });
 
 export const getAutopilotReviewPath = defineOperation({
