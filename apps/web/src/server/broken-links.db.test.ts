@@ -138,6 +138,11 @@ test("a moved article's old address still works, and a redirect added for a miss
   await call(createRedirect, as(), { from: "/help/refunds", to: "/help/plans" });
   await check();
   expect(await listed()).toEqual([]);
+  // A /help rule fixes a link written at /docs too: /docs/<slug> goes on to /help/<slug>.
+  await article("older", [portal("/docs/terms")]);
+  await call(createRedirect, as(), { from: "/help/terms", to: "/help/plans" });
+  await check();
+  expect(await listed()).toEqual([]);
 });
 
 test("one check at a time per project, unless the one holding it is an hour old", async () => {
