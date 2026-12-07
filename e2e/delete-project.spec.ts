@@ -27,9 +27,11 @@ test("Settings → General's Delete project: owners only, the name typed out, De
   await checkpoint(owner, "owner's General");
   const trigger = owner.locator("#delete").getByRole("button", { name: "Delete" });
   await trigger.click();
-  const dialog = owner.getByRole("alertdialog", { name: "Delete Acme?" });
+  const dialog = owner.getByRole("alertdialog");
+  await expect(dialog).toHaveAccessibleName("Delete Acme?");
   const remove = dialog.getByRole("button", { name: "Delete project" });
-  const name = dialog.getByLabel("Type Acme to confirm");
+  const name = dialog.getByRole("textbox");
+  await expect(name).toHaveAccessibleName("Type Acme to confirm");
 
   // The name alone isn't enough: the export comes first, or skipping it.
   await name.fill("Acme");
@@ -52,6 +54,8 @@ test("Settings → General's Delete project: owners only, the name typed out, De
   // The export builds, is ready to download, and its download lets Delete through.
   await dialog.getByRole("button", { name: "Export" }).click();
   await expect(dialog.getByRole("status")).toHaveText("Ready", { timeout: 10_000 });
+  // Focus moves from Export to the Download in its place.
+  await expect(dialog.getByRole("link", { name: "Download" })).toBeFocused();
   await expect(remove).toBeDisabled();
   await checkpoint(owner, "ready");
   await owner.setViewportSize({ width: 390, height: 844 });
@@ -62,15 +66,20 @@ test("Settings → General's Delete project: owners only, the name typed out, De
   await expect(dialog.getByRole("status")).toHaveText("Downloaded");
   await expect(skip).toHaveCount(0);
 
-  // A name that isn't the project's keeps it off.
-  await name.fill("Acme Inc");
+  // Renamed by a teammate meanwhile: the old name is refused, and the new one comes in to type; until it's typed,
+  // Delete is off again.
+  await query(`UPDATE project SET name = 'Acme Co' WHERE slug = $1`, [slug]);
+  await remove.click();
+  await expect(dialog.getByText("Type the project's name as it is")).toBeVisible();
+  await expect(name).toHaveAccessibleName("Type Acme Co to confirm");
   await expect(remove).toBeDisabled();
-  await name.fill("Acme");
+  await name.fill("Acme Co");
+  await expect(dialog.getByText("Type the project's name as it is")).toHaveCount(0);
   await owner.setViewportSize({ width: 1280, height: 720 });
   await remove.click();
 
   // Deleted: the owner, with no other project, lands on the first run's, and the project is gone.
-  await expect(owner.getByText("Acme deleted")).toBeVisible();
+  await expect(owner.getByText("Acme Co deleted")).toBeVisible();
   await expect(owner.getByText("Create your first project")).toBeVisible();
   // The sidebar's project switcher no longer offers it.
   await expect(owner.locator('[data-sidebar="header"]').getByRole("button", { name: /Acme/ })).toHaveCount(0);

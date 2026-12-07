@@ -3,7 +3,7 @@
 import type { inferRouterOutputs } from "@trpc/server";
 import { CheckIcon, LoaderCircleIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { SettingRow, SettingsCard } from "@/components/settings-card";
@@ -56,6 +56,10 @@ function DeleteProjectDialog({ projectSlug, name }: { projectSlug: string; name:
   const [exporting, startExporting] = useTransition();
   const [deleting, startDeleting] = useTransition();
   const running = exported?.state === "running";
+  // Download takes Export's place once it's ready: focus moves with it if it was on Export.
+  const exportButton = useRef<HTMLButtonElement>(null);
+  const downloadLink = useRef<HTMLAnchorElement>(null);
+  const refocus = useRef(false);
 
   // While it builds, read it again.
   useEffect(() => {
@@ -64,11 +68,18 @@ function DeleteProjectDialog({ projectSlug, name }: { projectSlug: string; name:
     }
     const timer = setInterval(async () => {
       const { export: latest } = await trpc.exports.get.query({ project: projectSlug }).catch(() => ({ export: null }));
-      // Only this one: another export started meanwhile isn't the one offered here.
-      setExported((current) => (latest && latest.id === current?.id ? latest : current));
+      refocus.current = document.activeElement === exportButton.current;
+      // The latest: this one, or a newer one a teammate started meanwhile, as good to download.
+      setExported((current) => latest ?? current);
     }, 3_000);
     return () => clearInterval(timer);
   }, [running, trpc, projectSlug]);
+  useEffect(() => {
+    if (exported?.state === "ready" && refocus.current) {
+      refocus.current = false;
+      downloadLink.current?.focus();
+    }
+  }, [exported?.state]);
 
   const exportNow = () =>
     startExporting(async () => {
@@ -87,6 +98,8 @@ function DeleteProjectDialog({ projectSlug, name }: { projectSlug: string; name:
         await trpc.project.delete.mutate({ project: projectSlug, name: typed });
       } catch (caught) {
         setError(errorMessage(caught));
+        // Renamed meanwhile, say: the name to type comes in again.
+        router.refresh();
         return;
       }
       toast.success(`${name} deleted`);
@@ -104,7 +117,7 @@ function DeleteProjectDialog({ projectSlug, name }: { projectSlug: string; name:
       <AlertDialogTrigger render={<Button variant="destructive" />}>Delete</AlertDialogTrigger>
       <AlertDialogContent closeDisabled={deleting} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete {name}?</AlertDialogTitle>
+          <AlertDialogTitle className="wrap-anywhere">Delete {name}?</AlertDialogTitle>
           <AlertDialogDescription>Its posts, articles, changelog, people and conversations go for good, and its plan ends.</AlertDialogDescription>
         </AlertDialogHeader>
         <div className="flex items-center gap-3 rounded-lg p-3 ring-1 ring-border">
@@ -119,6 +132,7 @@ function DeleteProjectDialog({ projectSlug, name }: { projectSlug: string; name:
           {exported?.state === "ready" ? (
             // A plain link: the route records the download and redirects to the file.
             <a
+              ref={downloadLink}
               href={`/app/${projectSlug}/exports/${exported.id}`}
               onClick={() => setDownloaded(true)}
               className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -126,7 +140,7 @@ function DeleteProjectDialog({ projectSlug, name }: { projectSlug: string; name:
               Download
             </a>
           ) : (
-            <Button variant="outline" size="sm" disabled={running || exporting || deleting} focusableWhenDisabled onClick={exportNow}>
+            <Button ref={exportButton} variant="outline" size="sm" disabled={running || exporting || deleting} focusableWhenDisabled onClick={exportNow}>
               {exported?.state === "failed" || exportError ? "Try again" : "Export"}
             </Button>
           )}
@@ -146,14 +160,17 @@ function DeleteProjectDialog({ projectSlug, name }: { projectSlug: string; name:
         <Field data-invalid={error ? true : undefined}>
           <FieldLabel htmlFor="delete-project-name">
             {/* One run of text: the label lays out its children apart. */}
-            <span>
-              Type <span className="font-semibold">{name}</span> to confirm
+            <span className="min-w-0">
+              Type <span className="font-semibold wrap-anywhere">{name}</span> to confirm
             </span>
           </FieldLabel>
           <Input
             id="delete-project-name"
             value={typed}
-            onChange={(event) => setTyped(event.target.value)}
+            onChange={(event) => {
+              setTyped(event.target.value);
+              setError(null);
+            }}
             autoComplete="off"
             disabled={deleting}
             aria-invalid={error ? true : undefined}
