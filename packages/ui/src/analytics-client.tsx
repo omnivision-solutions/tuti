@@ -116,6 +116,7 @@ export const APP_ROUTES = [
   "[project]/settings/support",
   "[project]/settings/tags",
   "[project]/settings/team",
+  "[project]/settings/tuti-ai",
   "[project]/settings/usage",
   "[project]/settings/user-data",
   "[project]/settings/widget",

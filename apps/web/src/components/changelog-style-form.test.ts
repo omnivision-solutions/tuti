@@ -29,10 +29,10 @@ function fields(html: string): [string, string][] {
   return found;
 }
 
-const render = (model: unknown) => renderToStaticMarkup(createElement(ChangelogStyleForm, { projectSlug: "acme", model: model as never, ...style, published }));
+const render = (drafting: boolean) => renderToStaticMarkup(createElement(ChangelogStyleForm, { projectSlug: "acme", drafting, ...style, published }));
 
 test("without AI, the form is the cover's fields only, and what's saved lists those only", () => {
-  const html = render(null);
+  const html = render(false);
   expect(html).not.toContain("Drafting with AI");
   expect(fields(html)).toEqual(changelogStyleSaved({ drafting: false, ...style }));
   expect(fields(html).map(([name]) => name)).toEqual(["coverDesign", "coverBackground", "coverBackgroundUrl"]);
@@ -44,7 +44,7 @@ test.each([
   { sample: false, says: true },
 ])("with none picked and only a published entry with sample $sample, the examples say AI follows the latest: $says", ({ sample, says }) => {
   const html = renderToStaticMarkup(
-    createElement(ChangelogStyleForm, { projectSlug: "acme", model: createElement("p", null, "AI model"), ...style, examples: [], published: [{ number: 1, title: "Welcome", sample }] }),
+    createElement(ChangelogStyleForm, { projectSlug: "acme", drafting: true, ...style, examples: [], published: [{ number: 1, title: "Welcome", sample }] }),
   );
   expect(html).toContain("0/3");
   expect(html).toContain("Entries that read the way you like.");
@@ -54,7 +54,7 @@ test.each([
 
 // Taken as the team's choice once hydrated: never a state the browser put back after Back or a reload.
 test("the screenshots switch and the cover's radios don't take a state the browser restores", () => {
-  const html = render(createElement("p", null, "AI model"));
+  const html = render(true);
   const tags = [...html.matchAll(/<input\b[^>]*\sname="(?:screenshotMarkers|coverDesign)"[^>]*>/g)].map(([tag]) => tag);
   expect(tags.length).toBeGreaterThan(5);
   for (const tag of tags) {
