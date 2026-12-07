@@ -1,9 +1,9 @@
 import { redirectFrom, redirectKey } from "@/lib/portal-redirects";
 
-/** Settings → Address → Redirects with a new redirect's old address filled in: Broken links' "Add redirect". */
-export const redirectLink = (project: string, oldPath: string) => `/app/${project}/settings/address?redirect=${encodeURIComponent(oldPath)}#redirects`;
+/** Settings → Help center's Old addresses with a new redirect's old address filled in: Broken links' "Add redirect". */
+export const redirectLink = (project: string, oldPath: string) => `/app/${project}/settings/help-center?redirect=${encodeURIComponent(oldPath)}#redirects`;
 
-/** The Domain page's `?redirect=`: a path on the portal a redirect can take (as it's saved), else null. */
+/** Help center's `?redirect=`: a path on the portal a redirect can take (as it's saved), else null. */
 export function redirectPrefill(param: string | string[] | undefined): string | null {
   if (typeof param !== "string" || !param.startsWith("/") || param.length > 2000) {
     return null;

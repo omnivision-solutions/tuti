@@ -438,13 +438,13 @@ the list picks none to approve at once.
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
   User data), Portal & widget (Branding, Navigation, Widget, Address, Access & sign-in),
   Inbox (General, Workflows, Spam), Feedback (General, Boards & tags), Changelog (Changelog), Help center
-  (Docs home, Article page), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
+  (Help center), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
   pane titled by the page under its menu group, with one line under the title on what the page decides, then its `SettingsCard`s (a form that isn't a row in a
   `SettingBlock`); the pages about how the portal looks (`PORTAL_PAGES`: Branding, with Search & sharing and Custom
-  code as its cards, Navigation, Widget, and Docs' Docs home and Article page) are `PortalSettingsPane`s instead, their settings beside a preview
-  (Portal settings, below). Reporting is a
+  code as its cards, Navigation, Widget, and Help center, with Home, Article page and Old addresses as its cards) are `PortalSettingsPane`s instead, their settings beside a preview
+  (Portal settings, below; a card about another of the portal's pages opens it there on focus or a press in it, `PreviewShows`). Reporting is a
   `SectionPane` (Help center, AI support, Inbox, each page with its icon; a drawer on phones), its links keeping the
   range. Each report is a pane (`ReportPane`): its title in the `PaneHeader`, the date range picker at its right
   (`?range=`; on phones in a row under the title; each range's dates in its menu, none beside it); never a sentence
