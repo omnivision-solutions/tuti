@@ -979,9 +979,10 @@ widths, in light and dark (in development only).
     agent.", with "It will:" and two or three short steps only where the page doesn't already say them (Sub-folder),
     Copy prompt, and the full text only behind "Show full prompt". It's the first tab; doing it by hand (code, rules)
     is the other.
-  - Under the page's title, one line on what the page decides (`SettingsPane`'s and `PortalSettingsPane`'s
-    `description`): in a menu this size it's what tells pages apart. Each page gets its line as it's redone
-    (docs/plan.md, Settings, renamed and regrouped). A rule someone may need goes behind an ⓘ on its card or row, or in the help center.
+  - Under the page's title, one line on what the page decides (`SettingsPane`'s `description`): in a menu this size
+    it's what tells pages apart. Each page gets its line as it's redone (docs/plan.md, Settings, renamed and
+    regrouped). A page with a preview (`PortalSettingsPane`) keeps its title to one line, as its scroll padding allows
+    for. A rule someone may need goes behind an ⓘ on its card or row, or in the help center.
   - One Save: "Save changes" in the pane's header, there once the page has a form (`useCustomizeForm`), enabled once
     something differs. A switch that acts alone saves at once.
   - A choice of two to five short options is a `Segmented` (`components/ui/segmented.tsx`); more, or long ones, a

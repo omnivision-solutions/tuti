@@ -18,12 +18,9 @@ import { portalPage } from "@/lib/portal-pages";
  */
 export function PortalSettingsPane({
   page,
-  description,
   preview,
   children,
 }: {
-  /** One line under the title on what the page decides. */
-  description?: ReactNode;
   /** The page's slug (lib/portal-pages.ts). */
   page: string;
   /** The portal page to show (`portalPreview`): `origin`, its Tuti address; `path`, the page; `address`, where readers find it, for the address bar. Or something of its own to show. */
@@ -40,7 +37,7 @@ export function PortalSettingsPane({
         <PaperPaneHeader
           title={title}
           eyebrow={group}
-          description={description}
+          oneLine
           actions={
             hasForms && (
               <Button type="button" disabled={!dirty || pending} focusableWhenDisabled onClick={save}>

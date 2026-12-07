@@ -181,8 +181,11 @@ export function PaperPaneHeader({
   back,
   description,
   actions,
+  oneLine = false,
 }: {
   title: ReactNode;
+  /** The title cut to one line: where the page's scroll padding allows for one line (Portal settings). */
+  oneLine?: boolean;
   eyebrow?: ReactNode;
   back?: { href: string; label: ReactNode };
   description?: ReactNode;
@@ -201,7 +204,7 @@ export function PaperPaneHeader({
           ) : (
             eyebrow && <p className="mb-1 accent-label">{eyebrow}</p>
           )}
-          <h1 className="font-serif text-[1.75rem] leading-[1.18] font-normal tracking-[-0.025em] [overflow-wrap:anywhere]">{title}</h1>
+          <h1 className={cn("font-serif text-[1.75rem] leading-[1.18] font-normal tracking-[-0.025em]", oneLine ? "truncate" : "[overflow-wrap:anywhere]")}>{title}</h1>
           {description && <p className="mt-1 text-[0.875rem] text-muted-foreground">{description}</p>}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
@@ -359,7 +362,7 @@ export function SectionLink({
         "flex min-w-0 items-center gap-2.5 px-2.5 font-medium transition-colors [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
         paper
           ? // The open one is the page's own white, lifted off the canvas.
-            "rounded-[0.625rem] py-[0.4375rem] text-[0.875rem] leading-[1.5] text-muted-foreground hover:bg-foreground/[0.045] hover:text-foreground [&[aria-current]]:bg-card [&[aria-current]]:font-semibold [&[aria-current]]:text-foreground [&[aria-current]]:shadow-[0_1px_3px_rgb(8_8_8/0.05)] [&[aria-current]>svg]:text-primary"
+            "rounded-[0.625rem] py-[0.4375rem] text-[0.875rem] leading-[1.5] text-muted-foreground hover:bg-foreground/[0.045] hover:text-foreground [&[aria-current]]:bg-card [&[aria-current]]:font-semibold [&[aria-current]]:text-foreground [&[aria-current]]:shadow-lift [&[aria-current]>svg]:text-primary"
           : "h-8.5 rounded-lg text-sm hover:bg-muted [&[aria-current]]:bg-accent [&[aria-current]>svg]:text-foreground",
       )}
     >

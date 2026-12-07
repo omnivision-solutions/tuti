@@ -51,6 +51,8 @@
   --font-mono: var(--font-geist-mono), var(--font-symbols);
   --font-heading: var(--font-heading), var(--font-symbols);
   --font-serif: var(--font-serif), var(--font-symbols);
+  --shadow-sheet: var(--sheet-shadow);
+  --shadow-lift: var(--lift-shadow);
   --color-soft: var(--soft);
   --color-divider: var(--divider);
   --color-card-edge: var(--card-edge);
@@ -210,6 +212,9 @@
   --sidebar-accent-foreground: oklch(0.216 0.006 56);
   --sidebar-border: oklch(0.885 0.015 84.6);
   --sidebar-ring: oklch(0.529 0.125 155);
+  /* Settings' redesign: its page's sheet off the canvas (`shadow-sheet`), and its menu's open link (`shadow-lift`). */
+  --sheet-shadow: 0 20px 50px oklch(0.1 0 0 / 5%), 0 2px 8px oklch(0.1 0 0 / 3%);
+  --lift-shadow: 0 1px 3px oklch(0.1 0 0 / 5%);
 }
 
 .dark {
@@ -270,6 +275,8 @@
   --sidebar-accent-foreground: oklch(0.966 0.006 153.8);
   --sidebar-border: oklch(0.375 0.02 163.3);
   --sidebar-ring: oklch(0.759 0.168 154.6);
+  --sheet-shadow: 0 20px 50px oklch(0 0 0 / 25%), 0 2px 8px oklch(0 0 0 / 15%);
+  --lift-shadow: 0 1px 3px oklch(0 0 0 / 30%);
 }
 
 /*
