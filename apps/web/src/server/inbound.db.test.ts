@@ -382,12 +382,12 @@ test("auto-replies, bounces, our own mail and loops are kept as ignored, with th
 });
 
 test("mail to an Inbox that's off is kept as ignored, never a conversation; a proven sender is told once a day, an unproven one never", async () => {
-  const { project, address } = await setup();
+  const { project, address, subdomain } = await setup();
   await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
-  const post = (from: string, auth?: string) => postEmail(rawEmail({ from, to: address, subject: "Refund" }), { recipient: address, auth });
+  const post = (from: string, auth?: string, messageId?: string) => postEmail(rawEmail({ from, to: address, subject: "Refund", messageId }), { recipient: address, auth });
   const to = (address: string) => mailbox.emails.filter((email) => email.to.includes(address));
 
-  expect(await post("e2e-off-kim@example.com")).toEqual({ status: 200, body: { outcome: "inbox_off" } });
+  expect(await post("e2e-off-kim@example.com", undefined, "<refund-1@mail.example.com>")).toEqual({ status: 200, body: { outcome: "inbox_off" } });
   expect(await post("e2e-off-kim@example.com")).toEqual({ status: 200, body: { outcome: "inbox_off" } });
   expect(await post("e2e-off-lee@example.com", "spf=none dkim=none dmarc=none")).toEqual({ status: 200, body: { outcome: "inbox_off" } });
   expect(await conversations(project.id)).toEqual([]);
@@ -398,7 +398,12 @@ test("mail to an Inbox that's off is kept as ignored, never a conversation; a pr
   ]);
   const [reply, ...more] = to("e2e-off-kim@example.com");
   expect(more).toEqual([]);
-  expect(reply).toMatchObject({ subject: "Re: Refund", headers: { "auto-submitted": "auto-replied" } });
+  // From the support address, marked as Tuti's own (so no Tuti inbox answers it back) and threaded to their email.
+  expect(reply).toMatchObject({
+    subject: "Re: Refund",
+    headers: { "auto-submitted": "auto-replied", "x-tuti-loop": subdomain, "in-reply-to": "<refund-1@mail.example.com>" },
+  });
+  expect(reply!.from).toContain(`<${address}>`);
   expect(reply!.text).toMatch(/Your email\s+NOBODY READS THIS ADDRESS RIGHT NOW/);
   expect(reply!.text).toContain("doesn't read email sent here at the moment");
   expect(to("e2e-off-lee@example.com")).toEqual([]);
