@@ -304,6 +304,10 @@ test("Home greets whoever's signed in on the portal by the first name they gave,
   await moved(darkMode.id, "OPEN", "PLANNED");
   actAs(sam);
   expect(await portalReaderHome(project.id)).toEqual({ name: "Sam", news: [expect.objectContaining({ title: "Dark mode", status: "PLANNED" })] });
+  // Feedback switched off (operations/products.ts): no news of their ideas, whose pages refuse then.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
+  expect(await portalReaderHome(project.id)).toEqual({ name: "Sam", news: [] });
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
 
   // A name made up from their address (as a sign-in link's account has), or "Anonymous" (an SSO token with neither), isn't one.
   const linked = await signUp("e2e-linked", "e2e-linked@example.com");

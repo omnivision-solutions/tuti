@@ -21,6 +21,7 @@ import { PORTAL_BOARDS } from "../post-visibility";
 import { getSession } from "../session";
 import { backAt, portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "../widget-home";
 import { type Context, defineOperation } from "./define";
+import { productsOff } from "./products";
 import { askAPerson } from "./docs-escalate";
 import { MAX_DOCS_SLUG } from "./docs-portal";
 import { widgetSettings } from "./widget";
@@ -199,11 +200,14 @@ export const getWidgetHome = defineOperation({
   }),
   run: async (context, { docs }) => {
     const { projectId } = context;
-    const [{ slug, language }, reader, session] = await Promise.all([panelOf(context), currentReader(projectId), getSession()]);
+    const [{ slug, language }, reader, session, off] = await Promise.all([panelOf(context), currentReader(projectId), getSession(), productsOff(projectId)]);
+    // Home spans the products: an off one's part is empty (Project.productsOff), as its own reads refuse then.
     const [latest, suggested, seen, portalReader] = await Promise.all([
       // None yet: null (the read says every part, filled or not).
-      publishedEntries(slug, reader, { take: 1, language }).then(([entry]) => (entry ? { title: entry.title, publishedAt: entry.publishedAt, lang: entry.lang ?? null } : null)),
-      docs ? suggestedArticles(slug).then((articles) => articles.map(({ slug, title, lang }) => ({ slug, title, ...(lang && { lang }) }))) : [],
+      off.includes("CHANGELOG")
+        ? null
+        : publishedEntries(slug, reader, { take: 1, language }).then(([entry]) => (entry ? { title: entry.title, publishedAt: entry.publishedAt, lang: entry.lang ?? null } : null)),
+      docs && !off.includes("HELP_CENTER") ? suggestedArticles(slug).then((articles) => articles.map(({ slug, title, lang }) => ({ slug, title, ...(lang && { lang }) }))) : [],
       // The portal's signed-in reader's, on its own site (see widget.whatsNew).
       whatsNewSeen(projectId, session?.user.id ?? null, reader),
       portalReaderHome(projectId),

@@ -15,7 +15,7 @@ import { request } from "@/test/next-headers";
 
 import { escalateDocs } from "@/test/ask-ai";
 import { createApiReference, updateApiReference } from "./operations/api-references";
-import { askAPerson, escalateDocs as escalateOperation } from "./operations/docs-escalate";
+import { askAPerson, escalateDocs as escalateOperation, supportContact } from "./operations/docs-escalate";
 import { getDocsInsights } from "./operations/docs-insights";
 
 /** Makes announcing a new conversation fail (webhooks, the team's email), once it's started. */
@@ -112,6 +112,16 @@ describe("off", () => {
     expect(await escalateDocs(project.slug, question.id, newAddress(), "", "widget", {})).toEqual({ error: "This team doesn't take questions here" });
     expect(await conversations()).toEqual([]);
     expect(await escalated(question.id)).toBeNull();
+  });
+
+  test("while the Inbox is off: no Ask a person and no Contact us, where either would only be refused or held", async () => {
+    await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+    expect(await askAPerson(project.slug)).toEqual({ email: "" });
+    expect((await supportContact(project.slug))?.messages).toBe(true);
+
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+    expect(await askAPerson(project.slug)).toBeNull();
+    expect(await supportContact(project.slug)).toBeNull();
   });
 });
 

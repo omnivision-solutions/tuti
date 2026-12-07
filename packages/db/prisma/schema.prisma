@@ -179,6 +179,14 @@ model Verification {
 // Every domain table carries projectId so a single deployment can host many
 // projects (and so self-hosters with one project pay nothing extra).
 
+/// What a project uses (Project.productsOff): Help center is the docs.
+enum Product {
+  FEEDBACK
+  INBOX
+  HELP_CENTER
+  CHANGELOG
+}
+
 enum TeamRole {
   OWNER
   ADMIN
@@ -229,6 +237,9 @@ model Project {
   /// Home's "Get set up" steps the team skipped (lib/project-uses.ts SETUP_STEP_KEYS; project.update's `skipSetupStep`
   /// adds one): each stays in the list, and counts as done. Projects from before it have the steps new with it skipped.
   setupSkipped                   String[]     @default([])
+  /// The products switched off (docs/plan.md, "Products on and off for real"): each is on until it's switched off, so a
+  /// project from before has every one on. An off product's operations refuse (operations/products.ts).
+  productsOff                    Product[]    @default([])
   /// Last post number handed out; posts are numbered #1, #2, … per project.
   postCount                      Int          @default(0)
   /// Last changelog entry number handed out, like postCount.

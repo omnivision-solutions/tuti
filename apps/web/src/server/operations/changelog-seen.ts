@@ -22,10 +22,16 @@ const FRESH_DAYS = 30;
 /** Announced entries published since then may be new to someone. */
 export const freshSince = (now = new Date()) => new Date(now.getTime() - FRESH_DAYS * 24 * 60 * 60 * 1000);
 
-/** The project's latest announced entry from the last FRESH_DAYS that `reader` may read (the higher number of two published together), if there is one. */
+/** Projects whose changelog is on (Project.productsOff): an off one announces nothing (the widget's launcher, its dot). */
+export const changelogOn = { NOT: { productsOff: { has: "CHANGELOG" } } } satisfies Prisma.ProjectWhereInput;
+
+/**
+ * The project's latest announced entry from the last FRESH_DAYS that `reader` may read (the higher number of two
+ * published together), if there is one: none while its changelog is off.
+ */
 export function latestAnnouncement(project: Prisma.ProjectWhereInput, reader: Reader) {
   return prisma.changelogEntry.findFirst({
-    where: { project, announced: true, ...visibleEntry(reader), publishedAt: { not: null, gte: freshSince() } },
+    where: { project: { AND: [project, changelogOn] }, announced: true, ...visibleEntry(reader), publishedAt: { not: null, gte: freshSince() } },
     orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
     select: { id: true, number: true, publishedAt: true },
   });
@@ -100,10 +106,11 @@ export const getWidgetSeen = defineOperation({
   output: z.object({ seen: z.string().nullable(), messages: z.number().int(), latest: z.string().nullable() }),
   run: async ({ actor, projectId }) => {
     const userId = actingUserId(actor);
-    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true } });
+    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true, productsOff: true } });
     const [seen, messages, latest] = await Promise.all([
       changelogSeenAt(projectId, userId),
-      project.supportInbox ? unseenRepliesOf(projectId, userId) : 0,
+      // None while the inbox is off (Project.productsOff), as the widget's Messages refuses then.
+      project.supportInbox && !project.productsOff.includes("INBOX") ? unseenRepliesOf(projectId, userId) : 0,
       canReadPortal({ id: projectId }, userId).then(async (may) => (may ? latestAnnouncedAt({ id: projectId }, await readerOf(projectId, userId, undefined, true)) : null)),
     ]);
     return { seen: seen?.toISOString() ?? null, messages, latest: latest?.toISOString() ?? null };

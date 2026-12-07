@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { type Product, prisma } from "@tuti/db";
 
 import { PAGE_SIZE } from "@/server/operations/changelog-portal";
 import { STATUS_LABELS } from "@/components/post-status-badge";
@@ -44,8 +44,18 @@ export async function cardImage(slug: string, { card, cacheControl }: { card: Sh
 
 type Site = NonNullable<Awaited<ReturnType<typeof portalSite>>>;
 
+/** Each page's product: an off one's pages have no card (operations/products.ts). */
+const PRODUCT_OF_PAGE: Record<string, Product> = { docs: "HELP_CENTER", feedback: "FEEDBACK", roadmap: "FEEDBACK", changelog: "CHANGELOG" };
+
 async function cardFor(slug: string, site: Site, path: string[]): Promise<ShareCard | null> {
   const [part, ...rest] = path;
+  const product = part === undefined ? undefined : PRODUCT_OF_PAGE[part];
+  if (product) {
+    const { productsOff } = await prisma.project.findUniqueOrThrow({ where: { id: site.project.id }, select: { productsOff: true } });
+    if (productsOff.includes(product)) {
+      return null;
+    }
+  }
   switch (part) {
     case undefined:
       // The portal itself: its search listing's description under its title, else its title.

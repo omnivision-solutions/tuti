@@ -39,7 +39,11 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
     return { results: [] };
   }
   const { projectId } = context;
-  const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
+  const { slug, productsOff } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, productsOff: true } });
+  // An off product's content isn't found (operations/products.ts): its pages would only refuse.
+  const feedback = !productsOff.includes("FEEDBACK");
+  const inbox = !productsOff.includes("INBOX");
+  const helpCenter = !productsOff.includes("HELP_CENTER");
   const base = `/app/${slug}`;
   // `contains` is a LIKE: its wildcards (and the escape) typed as themselves.
   const has = { contains: query.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const };
@@ -52,27 +56,27 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
   const shown = visibleConversations(await historySince(projectId));
   // The post and conversation with the number typed come first, then those with it in their title.
   const [numberedPost, numberedConversation, titled, subjects, articles, collections, { users }] = await Promise.all([
-    number === null ? null : prisma.post.findFirst({ where: { projectId, number, duplicateOfId: null }, select: postSelect }),
-    number === null ? null : prisma.conversation.findFirst({ where: { projectId, number, spam: false, AND: [shown] }, select: conversationSelect }),
-    prisma.post.findMany({
+    number === null || !feedback ? null : prisma.post.findFirst({ where: { projectId, number, duplicateOfId: null }, select: postSelect }),
+    number === null || !inbox ? null : prisma.conversation.findFirst({ where: { projectId, number, spam: false, AND: [shown] }, select: conversationSelect }),
+    !feedback ? [] : prisma.post.findMany({
       where: { projectId, duplicateOfId: null, title: has, ...(number !== null && { NOT: { number } }) },
       orderBy: [{ voteCount: "desc" }, { createdAt: "desc" }],
       take: EACH,
       select: postSelect,
     }),
-    prisma.conversation.findMany({
+    !inbox ? [] : prisma.conversation.findMany({
       where: { projectId, spam: false, subject: has, AND: [shown], ...(number !== null && { NOT: { number } }) },
       orderBy: { lastMessageAt: "desc" },
       take: EACH,
       select: conversationSelect,
     }),
-    prisma.article.findMany({
+    !helpCenter ? [] : prisma.article.findMany({
       where: { projectId, deletedAt: null, title: has },
       orderBy: { updatedAt: "desc" },
       take: EACH,
       select: { slug: true, title: true, publishedAt: true },
     }),
-    prisma.collection.findMany({
+    !helpCenter ? [] : prisma.collection.findMany({
       where: { projectId, name: has },
       orderBy: [{ name: "asc" }, { slug: "asc" }],
       take: EACH,
