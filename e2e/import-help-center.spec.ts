@@ -62,7 +62,7 @@ test("in the first run the team brings its help center across by its address: it
 
   // The articles wait as drafts, in collections named as the site's links name them.
   await owner.getByRole("link", { name: "See docs" }).click();
-  await owner.waitForURL(`**/app/${slug}/docs`);
+  await owner.waitForURL(`**/app/${slug}/help-center`);
   await expect(owner.getByText("Billing & plans").first()).toBeVisible();
   const queue = owner.getByRole("region", { name: "Waiting to publish" });
   await queue.getByRole("button", { name: /^Show \d+ more$/ }).click();

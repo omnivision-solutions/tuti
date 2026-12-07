@@ -560,7 +560,7 @@ export function ApiReferenceSettings({
                 {changed.length} unsaved {changed.length === 1 ? "change" : "changes"}
               </span>
             )}
-            <Link href={`/app/${projectSlug}/docs/references/${reference.slug}`} className="p-[6px_8px] text-[13px] text-muted-foreground">
+            <Link href={`/app/${projectSlug}/help-center/references/${reference.slug}`} className="p-[6px_8px] text-[13px] text-muted-foreground">
               Cancel
             </Link>
             <Button type="submit" form="api-reference-settings" disabled={saving} focusableWhenDisabled>

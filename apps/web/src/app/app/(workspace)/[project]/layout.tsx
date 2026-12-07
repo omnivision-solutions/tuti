@@ -41,7 +41,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
   const base = `/app/${project}`;
   // What ⌘K offers besides what it searches, in this order: the actions, this person's pages and settings; none of an off product's.
   const offered: CommandItem[] = [
-    { title: "New article", group: "Actions", section: "docs", href: `${base}/docs/new` },
+    { title: "New article", group: "Actions", section: "docs", href: `${base}/help-center/new` },
     { title: "New changelog entry", group: "Actions", section: "changelog", href: `${base}/changelog/new` },
     // Posts are written on the portal, where users write theirs.
     { title: "New post", group: "Actions", section: "feedback", href: `${portalUrl}/feedback`, external: true },
@@ -53,7 +53,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
         ["Roadmap", "/feedback/roadmap", "roadmap"],
         ["Boards", "/feedback/boards", "boards"],
         ["Changelog", "/changelog", "changelog"],
-        ["Docs", "/docs", "docs"],
+        ["Help center", "/help-center", "docs"],
         ["Code changes", "/code-changes", "autopilot"],
         ["Users", "/users", "users"],
         ["Reporting", "/reporting", "reporting"],

@@ -43,11 +43,11 @@ const saved = (slug: string) => ({ slug, title: "Billing", revision: "r2", merge
 test("saved at a new address (a new draft, a renamed one, a slug set in Settings), its page opens, then refreshes: the docs' tree has the new name", async () => {
   create.mockResolvedValueOnce({ slug: "billing" });
   expect(await saves.save(null, form({ title: "Billing", content: JSON.stringify({ type: "doc", content: [] }) }))).toEqual({});
-  expect(navigated).toEqual(["/app/acme/docs/billing", "refresh"]);
+  expect(navigated).toEqual(["/app/acme/help-center/billing", "refresh"]);
   navigated.length = 0;
   update.mockResolvedValueOnce(saved("payments"));
   expect(await saves.saveSettings("billing", form({ customSlug: "on", newSlug: "payments" }))).toEqual({ moved: true });
-  expect(navigated).toEqual(["/app/acme/docs/payments", "refresh"]);
+  expect(navigated).toEqual(["/app/acme/help-center/payments", "refresh"]);
 });
 
 test("saved where it is, the page refreshes; refused, it neither moves nor refreshes", async () => {
@@ -66,5 +66,5 @@ test("merged onto Autopilot's edits, it's saved even if reading that version bac
   version.mockRejectedValueOnce(new TypeError("Failed to fetch"));
   expect(await saves.save("billing", form({ title: "Paying", revision: "r1" }))).toEqual({ saved: { revision: "r2", merged: true, newVersion: true, title: "Billing" } });
   expect(version).toHaveBeenCalledWith({ project: "acme", slug: "paying", revision: "r2", since: "r1" });
-  expect(navigated).toEqual(["/app/acme/docs/paying", "refresh"]);
+  expect(navigated).toEqual(["/app/acme/help-center/paying", "refresh"]);
 });

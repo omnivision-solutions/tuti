@@ -155,7 +155,7 @@ test("the team writes a published article's German from its editor's language pi
 
   // One language: no row, the toolbar sits on the text.
   await team.setViewportSize({ width: 1280, height: 800 });
-  await team.goto(`${APP_URL}/app/${slug}/docs/${article}`);
+  await team.goto(`${APP_URL}/app/${slug}/help-center/${article}`);
   await expect(team.getByRole("textbox", { name: "Title" })).toHaveValue("Getting paid");
   await expect(team.getByRole("group", { name: "Language" })).toHaveCount(0);
   await checkpoint(team, "team-article-one-language");
@@ -193,7 +193,7 @@ test("the team writes a published article's German from its editor's language pi
   // More actions: back to English, and not on the help center yet.
   const more = team.getByRole("button", { name: "More actions" });
   await more.click();
-  await expect(team.getByRole("menuitem", { name: "Edit in English" })).toHaveAttribute("href", `/app/${slug}/docs/${article}`);
+  await expect(team.getByRole("menuitem", { name: "Edit in English" })).toHaveAttribute("href", `/app/${slug}/help-center/${article}`);
   await expect(team.getByRole("menuitem", { name: "View on help center" })).toHaveCount(0);
   await team.keyboard.press("Escape");
 
@@ -294,7 +294,7 @@ test("English changes a section of the team's German: the language row says so, 
   await api(`/articles/${article}`, { content: textOf("Payouts go out every Monday.", ["Fees", "Fees are free for a year."]), publish: true }, "PATCH");
 
   await team.setViewportSize({ width: 1280, height: 800 });
-  await team.goto(`${APP_URL}/app/${slug}/docs/${article}?language=de`);
+  await team.goto(`${APP_URL}/app/${slug}/help-center/${article}?language=de`);
   const row = team.getByRole("group", { name: "Language" });
   await expect(row).toContainText("Edited by hand·Keep up to date·English changed in 1 section");
   // What changed in English, under More actions: Fees' English then and now.

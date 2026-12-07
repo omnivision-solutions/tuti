@@ -376,7 +376,7 @@ export function ArticleReview({
           )}
           {/* Its waiting changes in the editor (saved there, they're the team's too), leading back here. */}
           {article && !isNew && (
-            <Link href={`/app/${projectSlug}/docs/${article.slug}?from=autopilot`} className={cn(buttonVariants({ variant: "ghost" }), "w-full sm:mr-auto sm:w-auto")}>
+            <Link href={`/app/${projectSlug}/help-center/${article.slug}?from=autopilot`} className={cn(buttonVariants({ variant: "ghost" }), "w-full sm:mr-auto sm:w-auto")}>
               {onDraft ? "Edit the draft" : "Edit before publishing"}
             </Link>
           )}

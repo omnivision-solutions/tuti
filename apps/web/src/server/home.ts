@@ -245,7 +245,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     },
     {
       key: "docs",
-      title: "Missing from docs",
+      title: "Missing from the help center",
       total: failedQueries[0].count,
       href: `${base}/reporting/searches`,
       // It lists only the most searched.
@@ -258,7 +258,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
         title: `“${s.query}”`,
         detail: `${s.count} ${s.count === 1 ? "search" : "searches"}`,
         action: "Write",
-        href: `${base}/docs/new?title=${encodeURIComponent(s.query)}`,
+        href: `${base}/help-center/new?title=${encodeURIComponent(s.query)}`,
       })),
     },
   ];
@@ -302,7 +302,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     import: { stage: "see", title: "Import your data", description: stopped ? "What came across so far is kept." : "Your posts, articles and users come with you.", action: stopped ? "Try again" : "Import", done: imported, inProgress: importing, failed: stopped, href: `${base}/settings/import-export`, shown: true },
     // One of its own: a logo (either theme's) or an accent colour.
     brand: { stage: "see", title: "Add your logo", description: "Your portal, widget and emails look like yours.", action: "Add logo", done: setup.brandLogoId !== null || setup.brandLogoDarkId !== null || setup.brandColor !== null, href: `${base}/settings/branding`, shown: true },
-    article: { stage: "see", title: "Publish an article", description: "The start of your help center.", action: "Write", done: setup._count.articles > 0, href: `${base}/docs/new`, shown: uses("docs") },
+    article: { stage: "see", title: "Publish an article", description: "The start of your help center.", action: "Write", done: setup._count.articles > 0, href: `${base}/help-center/new`, shown: uses("docs") },
     // Only where the server's AI can answer; asked on the portal's help center, where Ask AI is (so not while it's off). Done once it has
     // answered one (kept on the project: the questions go with old history).
     ask: { stage: "see", title: "Ask the AI", description: "It answers from your articles.", action: "Ask a question", done: setup.aiAnsweredAt !== null, href: `${portal}/help`, shown: answersEnabled() && on("HELP_CENTER") },

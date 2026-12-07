@@ -9,8 +9,8 @@ import { ArticleLanguageRow, DefaultLanguageLine } from "./article-language-row"
 
 afterEach(() => document.body.replaceChildren());
 
-const language = (code: string, name: string, state: VersionState) => ({ code, name, state, href: `/app/acme/docs/billing?language=${code}` });
-const english = { code: "en", name: "English", state: "default" as const, href: "/app/acme/docs/billing" };
+const language = (code: string, name: string, state: VersionState) => ({ code, name, state, href: `/app/acme/help-center/billing?language=${code}` });
+const english = { code: "en", name: "English", state: "default" as const, href: "/app/acme/help-center/billing" };
 
 async function line(...others: ReturnType<typeof language>[]) {
   const box = document.createElement("div");

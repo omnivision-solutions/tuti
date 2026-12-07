@@ -173,7 +173,7 @@ test("app anchors clear each visible toolbar once, and Reporting adds no invisib
   await api("/articles", { title: "Old instructions", body: "An earlier guide." });
   await api("/articles/old-instructions", undefined, "DELETE");
   await owner.setViewportSize({ width: 1440, height: 900 });
-  await owner.goto(`/app/${slug}/docs#recently-deleted`);
+  await owner.goto(`/app/${slug}/help-center#recently-deleted`);
   await expect(owner.locator("#recently-deleted")).toBeVisible();
   await expect(owner.locator("#recently-deleted")).toBeInViewport();
   await owner.goto(`/app/${slug}/settings/billing`);
@@ -201,7 +201,7 @@ test("a long docs collection and its settings scroll inside their page surface",
   await Promise.all(Array.from({ length: 25 }, (_, i) => api("/articles", { title: `Guide ${i + 1}`, body: "Instructions for your team.", collection: "getting-started" })));
   await owner.setViewportSize({ width: 1440, height: 900 });
   for (const suffix of ["", "/settings"]) {
-    await owner.goto(`/app/${slug}/docs/collections/getting-started${suffix}`);
+    await owner.goto(`/app/${slug}/help-center/collections/getting-started${suffix}`);
     const pane = owner.locator(".docs-page-content");
     await expect(owner.getByRole("heading", { name: "Getting started", level: 1, exact: true })).toBeVisible();
     // A stylesheet survives hydration; the settings form needs extra room to exercise scrolling.

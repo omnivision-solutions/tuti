@@ -13,7 +13,7 @@ async function listHeaderOverflow(page: Page) {
 }
 
 for (const pane of [
-  { name: "docs tree", label: "Resize docs tree", selector: ".docs-tree-pane", path: "docs/collections/getting-started", min: 240, max: 440, default: 274 },
+  { name: "docs tree", label: "Resize docs tree", selector: ".docs-tree-pane", path: "help-center/collections/getting-started", min: 240, max: 440, default: 274 },
   { name: "conversation list", label: "Resize conversation list", selector: ".inbox-list-body", path: "inbox/1", min: 352, max: 520, default: 352 },
 ]) {
   test(`${pane.name} resizes with the mouse and keyboard and restores before hydration`, async ({ browser }, testInfo) => {
@@ -232,7 +232,7 @@ for (const pane of [
     // A fresh document entering from `/` restores the preference before a pane can render.
     await team.goto("/");
     await team.waitForURL(/\/app(?:\/|$)/);
-    await team.getByRole("link", { name: pane.name === "docs tree" ? "Docs" : "Inbox", exact: true }).first().click();
+    await team.getByRole("link", { name: pane.name === "docs tree" ? "Help center" : "Inbox", exact: true }).first().click();
     await expect(column).toBeVisible();
     expect(await width()).toBe(saved);
     await handle.dblclick();

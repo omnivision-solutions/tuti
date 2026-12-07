@@ -807,7 +807,7 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await expect(owner.getByRole("list", { name: "Pull requests" })).toBeFocused();
   await chip.click();
   await expect(part).toContainText("Undone by Olive Owner");
-  await owner.goto(`/app/${slug}/docs`);
+  await owner.goto(`/app/${slug}/help-center`);
   await expect(owner.getByRole("link", { name: draft })).toHaveCount(0);
 
   // The last one, approved and published on its page into another collection than the new one it says: last in Billing,
@@ -1221,7 +1221,7 @@ test("a draft holding a pull request's edit, deleted and restored from Recently 
 
   // Deleted, then restored from Recently deleted: its newest version, which has the edit in it, so nothing is taken out.
   await api(`/articles/${draftSlug}`, undefined, "DELETE");
-  await owner.goto(`/app/${slug}/docs#recently-deleted`);
+  await owner.goto(`/app/${slug}/help-center#recently-deleted`);
   const recentlyDeleted = owner.getByRole("region", { name: "Recently deleted" });
   await recentlyDeleted.getByRole("button", { name: `Restore “${draft}”` }).click();
   await expect(owner.locator("[data-sonner-toast]").getByText(`Restored “${draft}” as a draft`)).toBeVisible();
@@ -1257,7 +1257,7 @@ test("a draft holding a pull request's edit, published from Docs: the dialog say
   };
   await edits(first, `Add a dark theme ${id}`, "Pick Light or **Dark** in Settings.\n\nThemes apply at once.");
 
-  await owner.goto(`/app/${slug}/docs/${draftSlug}`);
+  await owner.goto(`/app/${slug}/help-center/${draftSlug}`);
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
   const confirm = owner.getByRole("alertdialog", { name: `Publish “${draft}”?` });
   await expect(confirm).toContainText("It includes 1 edit Tuti AI suggested; it goes live too.");
@@ -1332,7 +1332,7 @@ test("an editor open as Autopilot's edit lands: saving the same paragraph is ref
   const installationId = await connectGithub(owner, slug);
 
   // The teammate opens the editor and rewrites the paragraph…
-  await owner.goto(`/app/${slug}/docs/${articleSlug}`);
+  await owner.goto(`/app/${slug}/help-center/${articleSlug}`);
   const editor = owner.getByRole("textbox", { name: "Article" });
   await expect(editor).toContainText("Pick Light in Settings.");
   await editor.click();
@@ -1399,7 +1399,7 @@ test("restoring an earlier version while a pull request's edit waits: it says fi
   await mergePullRequest(installationId, { number, title: pr });
 
   // The version before the edit, from the article's history.
-  await owner.goto(`/app/${slug}/docs/${articleSlug}?history`);
+  await owner.goto(`/app/${slug}/help-center/${articleSlug}?history`);
   const history = owner.getByRole("complementary", { name: "Article tools" });
   const versions = history.getByRole("link", { name: /^Saved / });
   await expect(versions).toHaveCount(2);

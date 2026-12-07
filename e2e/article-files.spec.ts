@@ -15,7 +15,7 @@ test("the team attaches a file to an article from the / menu, publishes it, and 
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
 
-  await team.goto(`/app/${slug}/docs/new`);
+  await team.goto(`/app/${slug}/help-center/new`);
   await team.getByLabel("Title").fill("Price list");
   const editor = team.getByRole("textbox", { name: "Article" });
   await editor.click();
@@ -87,7 +87,7 @@ test("the team attaches a file to an article from the / menu, publishes it, and 
   await expect(attached.filter({ hasText: "terms.txt" })).toHaveCount(1);
 
   await team.getByRole("button", { name: "Save draft" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/price-list`);
+  await team.waitForURL(`**/app/${slug}/help-center/price-list`);
   await team.getByRole("button", { name: "Publish" }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish" }).click();
   await expect(team.getByText("Published", { exact: true }).first()).toBeVisible();

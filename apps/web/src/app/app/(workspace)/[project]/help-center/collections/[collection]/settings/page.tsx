@@ -10,13 +10,13 @@ import { serverCaller } from "@/server/trpc/server";
 export const metadata: Metadata = { title: "Collection settings · Docs" };
 
 /** A collection's settings, on one page: its name, icon, description and place, then who can read it, with one Save. */
-export default async function CollectionSettingsPage(props: PageProps<"/app/[project]/docs/collections/[collection]/settings">) {
+export default async function CollectionSettingsPage(props: PageProps<"/app/[project]/help-center/collections/[collection]/settings">) {
   const { project: slug, collection: collectionSlug } = await props.params;
   // The team's (others get a 404, someone signed out the sign-in page).
   const { moved, collection } = await (await serverCaller()).docs.collectionSettings({ project: slug, slug: collectionSlug });
   if (!collection) {
     // Renamed (here too, after saving its name): its settings now. Deleted: the docs.
-    redirect(moved?.to ? `/app/${slug}/docs/collections/${moved.to}/settings` : `/app/${slug}/docs`);
+    redirect(moved?.to ? `/app/${slug}/help-center/collections/${moved.to}/settings` : `/app/${slug}/help-center`);
   }
   return (
     <>
@@ -43,7 +43,7 @@ export default async function CollectionSettingsPage(props: PageProps<"/app/[pro
           path={`/help/${collection.slug}`}
           tab={collection.tab}
           tabName={collection.tabName}
-          backHref={`/app/${slug}/docs/collections/${collection.slug}`}
+          backHref={`/app/${slug}/help-center/collections/${collection.slug}`}
           level={collection.level}
         />
         {collection.translations.length > 0 && (

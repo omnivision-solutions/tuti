@@ -46,7 +46,7 @@ export default async function ReportingOverviewPage(props: PageProps<"/app/[proj
                 <ItemRow
                   key={article.slug}
                   title={
-                    <Link href={`/app/${slug}/docs/${article.slug}`} className="hover:underline">
+                    <Link href={`/app/${slug}/help-center/${article.slug}`} className="hover:underline">
                       {article.title}
                     </Link>
                   }

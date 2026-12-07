@@ -23,7 +23,7 @@ import { VerifyAll } from "@/components/verify-all";
 import { timeAgo } from "@/lib/format";
 import { serverCaller } from "@/server/trpc/server";
 
-export const metadata: Metadata = { title: "Docs" };
+export const metadata: Metadata = { title: "Help center" };
 
 /**
  * The team's docs at a glance (the tree beside it, as on every Docs page): each tab, its collections (each a card with its articles, then the
@@ -31,7 +31,7 @@ export const metadata: Metadata = { title: "Docs" };
  * unpublished changes first); then articles deleted lately (which can be restored).
  */
 export default async function TeamDocsPage(
-  props: PageProps<"/app/[project]/docs">,
+  props: PageProps<"/app/[project]/help-center">,
 ) {
   const { project: slug } = await props.params;
   const docs = await (await serverCaller()).docs.home({ project: slug });
@@ -102,7 +102,7 @@ export default async function TeamDocsPage(
             {docs.mostRead.map((article) => (
               <li key={article.slug}>
                 <div>
-                  <Link href={`/app/${slug}/docs/${article.slug}`}>
+                  <Link href={`/app/${slug}/help-center/${article.slug}`}>
                     {article.title}
                   </Link>
                   <small>{article.collection}</small>

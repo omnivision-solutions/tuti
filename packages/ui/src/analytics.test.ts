@@ -108,7 +108,7 @@ describe("analytics", () => {
 
   it("sends the app's addresses as routes, without customers' projects, people or content", () => {
     expect(safeAddress("https://tuti.so/app/acme/users/e2e-jane%40example.com")).toBe("https://tuti.so/app/[project]/users/[user]");
-    expect(safeAddress("/app/acme/docs/getting-started/history")).toBe("/app/[project]/docs/[slug]/history");
+    expect(safeAddress("/app/acme/help-center/getting-started/history")).toBe("/app/[project]/help-center/[slug]/history");
     expect(safeAddress("/app/acme/settings/autopilot/tuning")).toBe("/app/[project]/settings/autopilot/tuning");
     expect(safeAddress("/app/account")).toBe("/app/account");
     expect(safeAddress("/app/new")).toBe("/app/new");
@@ -137,12 +137,12 @@ describe("analytics", () => {
 
   it("hides a project or id that happens to be a page's name", () => {
     expect(routeOf("/app/support/users/billing")).toBe("/app/[project]/users/[user]");
-    expect(routeOf("/app/settings/docs/history")).toBe("/app/[project]/docs/[slug]");
+    expect(routeOf("/app/settings/help-center/history")).toBe("/app/[project]/help-center/[slug]");
     expect(routeOf("/app/inbox")).toBe("/app/[project]");
     // As Next.js picks: the route fixed where the two first differ (tabs), not the one listed first.
-    expect(routeOf("/app/acme/docs/tabs/history")).toBe("/app/[project]/docs/tabs/[tab]");
-    expect(routeOf("/app/acme/docs/references/public-api")).toBe("/app/[project]/docs/references/[reference]");
-    expect(routeOf("/app/acme/docs/references/public-api/settings")).toBe("/app/[project]/docs/references/[reference]/settings");
+    expect(routeOf("/app/acme/help-center/tabs/history")).toBe("/app/[project]/help-center/tabs/[tab]");
+    expect(routeOf("/app/acme/help-center/references/public-api")).toBe("/app/[project]/help-center/references/[reference]");
+    expect(routeOf("/app/acme/help-center/references/public-api/settings")).toBe("/app/[project]/help-center/references/[reference]/settings");
   });
 
   it("knows every page of the app", () => {

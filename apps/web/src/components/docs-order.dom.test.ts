@@ -24,7 +24,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }),
   useSearchParams: () => new URLSearchParams(),
-  usePathname: () => "/app/acme/docs/inviting-your-team",
+  usePathname: () => "/app/acme/help-center/inviting-your-team",
 }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 

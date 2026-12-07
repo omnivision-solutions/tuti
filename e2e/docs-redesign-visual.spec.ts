@@ -141,7 +141,7 @@ test("Docs surfaces in laptop light, laptop dark and phone layouts", async ({ br
     }),
     "Plans and seats",
   );
-  await team.goto(`/app/${slug}/docs/plans-and-seats?verify`);
+  await team.goto(`/app/${slug}/help-center/plans-and-seats?verify`);
   await team.locator(".docs-tools-scroll").getByRole("button", { name: "Verify", exact: true }).click();
   await expect(team.getByText("Verified: 1 out of date, its fix waits for you")).toBeVisible();
   // A teammate keeps editing the checked wording while the suggested fix waits for review.
@@ -195,7 +195,7 @@ test("Docs surfaces in laptop light, laptop dark and phone layouts", async ({ br
       ["06-editor-verify", "/plans-and-seats?verify"],
       ["07-new-article", "/new"],
     ]) {
-      await team.goto(`/app/${slug}/docs${path}`);
+      await team.goto(`/app/${slug}/help-center${path}`);
       await expect(team.locator(".docs-workspace")).toBeVisible();
       if (path.includes("google") || path.includes("plans")) {
         await expect(team.locator(".docs-title-field textarea")).toBeVisible();
@@ -229,9 +229,9 @@ test("Docs surfaces in laptop light, laptop dark and phone layouts", async ({ br
       await checkpoint(team, `${name}-${width === 1440 ? "laptop" : "phone"}-${theme}`, { fullPage: false });
     }
     if (width === 390) {
-      await team.goto(`/app/${slug}/docs`);
+      await team.goto(`/app/${slug}/help-center`);
       await team.getByRole("button", { name: "Browse docs" }).click();
-      await expect(team.getByRole("dialog", { name: "Docs navigation" })).toBeVisible();
+      await expect(team.getByRole("dialog", { name: "Help center navigation" })).toBeVisible();
       await checkpoint(team, `tree-sheet-phone-${theme}`, { fullPage: false });
       await team.keyboard.press("Escape");
     }

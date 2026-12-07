@@ -11,18 +11,18 @@ import { LabelTranslations } from "@/components/label-translations";
 import { Card, CardContent } from "@/components/ui/card";
 import { serverCaller } from "@/server/trpc/server";
 
-export const metadata: Metadata = { title: "Docs" };
+export const metadata: Metadata = { title: "Help center" };
 
 /** A tab's page in the app: what's in it (Content), who can read it (Access), and its name and landing page (Settings). */
-export default async function TabPage(props: PageProps<"/app/[project]/docs/tabs/[tab]">) {
+export default async function TabPage(props: PageProps<"/app/[project]/help-center/tabs/[tab]">) {
   const [{ project: slug, tab: tabSlug }, { view }] = await Promise.all([props.params, props.searchParams]);
   const { moved, tab: page } = await (await serverCaller()).docs.tab({ project: slug, slug: tabSlug, settings: view === "settings" });
   if (!page) {
     // Renamed (here too, after saving its Settings): its page now. Deleted: the docs.
-    redirect(moved?.to ? `/app/${slug}/docs/tabs/${moved.to}` : `/app/${slug}/docs`);
+    redirect(moved?.to ? `/app/${slug}/help-center/tabs/${moved.to}` : `/app/${slug}/help-center`);
   }
   const { tab, first, contents } = page;
-  const base = `/app/${slug}/docs/tabs/${tab.slug}`;
+  const base = `/app/${slug}/help-center/tabs/${tab.slug}`;
   const shown = view === "settings" || view === "access" ? view : "content";
 
   return (

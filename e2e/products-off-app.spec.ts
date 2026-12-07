@@ -30,7 +30,7 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await expect(sidebar.getByRole("link", { name: "Feedback", exact: true })).toBeVisible();
   await expect(sidebar.getByRole("link", { name: "Changelog", exact: true })).toBeVisible();
   await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toHaveCount(0);
-  await expect(sidebar.getByRole("link", { name: "Docs", exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole("link", { name: "Help center", exact: true })).toHaveCount(0);
   // Settings: the other products' groups, not theirs, nor Inbox's AI replies under Tuti AI.
   const settings = team.getByRole("navigation", { name: "Settings" });
   await expect(settings.getByRole("group", { name: "Feedback" })).toBeVisible();
@@ -47,13 +47,13 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await expect(menu.getByRole("option", { name: "New changelog entry" })).toBeVisible();
   await expect(menu.getByRole("option", { name: "New article" })).toHaveCount(0);
   await expect(menu.getByRole("option", { name: "Inbox", exact: true })).toHaveCount(0);
-  await expect(menu.getByRole("option", { name: "Docs", exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("option", { name: "Help center", exact: true })).toHaveCount(0);
   await expect(menu.getByRole("option", { name: "Inbox and email" })).toHaveCount(0);
   await team.keyboard.press("Escape");
 
   // Their pages by address, in the app and in Settings: the app's 404.
   // Broken links too (its links are the help center's), so its "Add redirect" to Help center is never offered.
-  for (const path of ["inbox", "docs", "reporting/broken-links", "settings/support", "settings/help-center"]) {
+  for (const path of ["inbox", "help-center", "reporting/broken-links", "settings/support", "settings/help-center"]) {
     await team.goto(`/app/${slug}/${path}`);
     await expect(team.getByRole("heading", { name: "This page could not be found." }), path).toBeVisible();
   }
@@ -76,7 +76,7 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await switchOff(["FEEDBACK", "CHANGELOG"]);
   await team.goto(`/app/${slug}/settings/general`);
   await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toBeVisible();
-  await expect(sidebar.getByRole("link", { name: "Docs", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Help center", exact: true })).toBeVisible();
   for (const name of ["Feedback", "Roadmap", "Changelog"]) {
     await expect(sidebar.getByRole("link", { name, exact: true }), name).toHaveCount(0);
   }

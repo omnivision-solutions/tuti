@@ -5,7 +5,7 @@ import { type GithubFake, startGithubFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { POST as webhook } from "@/app/api/github/webhook/route";
-import TeamDocsLayout from "@/app/app/(workspace)/[project]/docs/layout";
+import TeamDocsLayout from "@/app/app/(workspace)/[project]/help-center/layout";
 import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 

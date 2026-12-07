@@ -80,7 +80,7 @@ export default async function ReportingArticlesPage(props: PageProps<"/app/[proj
                 {articles.map((article) => (
                   <tr key={article.slug}>
                     <td className="py-2">
-                      <Link href={`/app/${slug}/docs/${article.slug}`} className="font-medium hover:underline">
+                      <Link href={`/app/${slug}/help-center/${article.slug}`} className="font-medium hover:underline">
                         {article.title}
                       </Link>
                       {!article.published && (

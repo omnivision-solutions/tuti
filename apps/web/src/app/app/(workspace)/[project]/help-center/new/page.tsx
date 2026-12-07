@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "New article · Docs" };
 
 /** A new article; `?title=` starts it with that title (a gap's "Write an article"), `?collection=` in that collection (a "+" in the tree). */
 export default async function NewArticlePage(
-  props: PageProps<"/app/[project]/docs/new">,
+  props: PageProps<"/app/[project]/help-center/new">,
 ) {
   const [{ project: slug }, { title, collection }] = await Promise.all([
     props.params,
@@ -54,7 +54,7 @@ export default async function NewArticlePage(
         <DocsPageHeader
           title="New article"
           titleInForm
-          back={{ href: `/app/${slug}/docs`, label: "Docs" }}
+          back={{ href: `/app/${slug}/help-center`, label: "Help center" }}
           actions={
             <>
               <ArticleSettings />

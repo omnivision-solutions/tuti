@@ -65,8 +65,8 @@ function LanguagePicker({ languages, current, manage }: { languages: Language[];
       <CheckIcon aria-hidden className={language.code === shown.code ? "text-primary" : "invisible"} />
     </DropdownMenuItem>
   );
-  // The project's address: the editor's is /app/<project>/docs/<article>.
-  const settings = `${languages[0]!.href.split("/docs/")[0]}/settings/languages`;
+  // The project's address: the editor's is /app/<project>/help-center/<article>.
+  const settings = `${languages[0]!.href.split("/help-center/")[0]}/settings/languages`;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger

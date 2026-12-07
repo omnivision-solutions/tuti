@@ -56,7 +56,7 @@ export default async function ReportingBrokenLinksPage(props: PageProps<"/app/[p
                       actions={
                         <>
                           <Link
-                            href={`/app/${slug}/docs/${link.article.slug}`}
+                            href={`/app/${slug}/help-center/${link.article.slug}`}
                             aria-label={`Edit article “${link.article.title}”`}
                             className={buttonVariants({ variant: "ghost", size: "sm" })}
                           >

@@ -54,7 +54,7 @@ const SAVE_FAILED = { error: "Couldn't save that. Try again." };
 
 /** The row of tabs under the page's header: Endpoints (with how many) and Settings. */
 export function ApiReferenceTabs({ projectSlug, slug, endpoints }: { projectSlug: string; slug: string; endpoints: number }) {
-  const base = `/app/${projectSlug}/docs/references/${slug}`;
+  const base = `/app/${projectSlug}/help-center/references/${slug}`;
   return (
     <FilterPills
       label="API reference"

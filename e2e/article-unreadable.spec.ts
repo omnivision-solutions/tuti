@@ -15,7 +15,7 @@ test("an article with something this editor doesn't know opens read-only, shows 
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
 
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
   await team.getByRole("button", { name: "Add content" }).click();
   await team.getByRole("menuitem", { name: "New article" }).click();
   await team.getByLabel("Title").fill("Getting started");
@@ -23,7 +23,7 @@ test("an article with something this editor doesn't know opens read-only, shows 
   await editor.click();
   await team.keyboard.type("Welcome.");
   await team.getByRole("button", { name: "Save draft" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/getting-started`);
+  await team.waitForURL(`**/app/${slug}/help-center/getting-started`);
 
   const welcome = { type: "paragraph", content: [{ type: "text", text: "Welcome." }] };
   // As a newer release saves during a deploy: a block this one doesn't have, then an attribute it doesn't have.

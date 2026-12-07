@@ -286,7 +286,7 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
 
   // Fifty published docs articles on Free: a draft saves, but publishing it is refused, saying the way out.
   await seedArticles(slug, 50);
-  await owner.goto(`/app/${slug}/docs/one-too-many`);
+  await owner.goto(`/app/${slug}/help-center/one-too-many`);
   await owner.getByRole("button", { name: "Publish" }).click();
   await owner.getByRole("alertdialog").getByRole("button", { name: "Publish" }).click();
   await expect(owner.getByText("Your plan publishes up to 50 articles. Unpublish some, or upgrade to Pro.")).toBeVisible();

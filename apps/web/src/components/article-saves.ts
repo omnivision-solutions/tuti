@@ -53,7 +53,7 @@ export function useArticleSaves(projectSlug: string) {
       save(
         () => client.articles.delete.mutate({ project, slug }),
         () => {
-          router.push(`/app/${project}/docs`);
+          router.push(`/app/${project}/help-center`);
           router.refresh();
         },
       ),

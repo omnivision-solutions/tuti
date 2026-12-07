@@ -71,7 +71,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
         <HomeSection
           tinted
           title="Sample content"
-          description="Here to try things with, labelled Sample in your lists and on the portal's boards, docs and changelog. Home's numbers leave it out."
+          description="Here to try things with, labelled Sample in your lists and on the portal's boards, help center and changelog. Home's numbers leave it out."
           action={<RemoveSampleContent projectSlug={slug} />}
         />
       )}

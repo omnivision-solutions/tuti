@@ -13,7 +13,7 @@ test("the team adds a collapsible block to an article; readers open it on the po
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
 
-  await team.getByRole("link", { name: "Docs", exact: true }).click();
+  await team.getByRole("link", { name: "Help center", exact: true }).click();
   await team.getByRole("button", { name: "Add content" }).click();
   await team.getByRole("menuitem", { name: "New article" }).click();
   await team.getByLabel("Title").fill("Exporting your data");
@@ -66,7 +66,7 @@ test("the team adds a collapsible block to an article; readers open it on the po
   await expect(editor.locator("xpath=./p").filter({ hasText: "Still stuck? Write to us." })).toBeVisible();
   await checkpoint(team, "team-article-collapsible");
   await team.getByRole("button", { name: "Save draft" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/exporting-your-data`);
+  await team.waitForURL(`**/app/${slug}/help-center/exporting-your-data`);
   await team.getByRole("button", { name: "Publish" }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish" }).click();
   await expect(team.getByText("Published", { exact: true }).first()).toBeVisible();

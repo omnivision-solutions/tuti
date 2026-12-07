@@ -33,7 +33,7 @@ test("An API reference's Endpoints: switches for the help center, a new version'
   const saved = async () => (await api("/api-references/api-reference", undefined, "GET")) as unknown as { counts: { onHelpCenter: number; new: number } };
   await team.setViewportSize({ width: 1280, height: 900 });
 
-  await team.goto(`/app/${slug}/docs/references/api-reference`);
+  await team.goto(`/app/${slug}/help-center/references/api-reference`);
   await expect(team.getByRole("heading", { name: "API reference", level: 1 })).toBeVisible();
   // Exactly: only a draft's count goes on to "when published".
   await expect(team.getByText("3 of 3 on the help center", { exact: true })).toBeVisible();
@@ -144,7 +144,7 @@ test("An API reference's Endpoints: switches for the help center, a new version'
   await expect(team.getByText("API reference unpublished")).toBeVisible();
   // On its page, and on its row in the tree.
   await expect(team.locator('[data-slot="badge"]').getByText("Draft", { exact: true })).toBeVisible();
-  await expect(team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "API reference Draft" })).toBeVisible();
+  await expect(team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "API reference Draft" })).toBeVisible();
   // Nothing of a draft is on the help center: the count says what will be.
   await expect(team.getByText("1 of 4 on the help center when published")).toBeVisible();
   await expect(team.getByRole("link", { name: "View on help center" })).toBeHidden();
@@ -154,7 +154,7 @@ test("An API reference's Endpoints: switches for the help center, a new version'
   await expect(team.getByRole("menuitem", { name: "Publish" })).toBeVisible();
   await team.getByRole("menuitem", { name: "Delete" }).click();
   await team.getByRole("alertdialog", { name: "Delete API reference?" }).getByRole("button", { name: "Delete" }).click();
-  await team.waitForURL(`**/app/${slug}/docs`);
+  await team.waitForURL(`**/app/${slug}/help-center`);
 });
 
 test("An API reference's Endpoints: a group that's only a second tag has its switch, and a long list is searched", async ({ browser }) => {
@@ -170,7 +170,7 @@ test("An API reference's Endpoints: a group that's only a second tag has its swi
   const text = (more: Record<string, unknown> = {}) => JSON.stringify({ openapi: "3.1.0", info: { title: "Acme API", version: "1" }, paths: { ...paths, ...more } });
   await api("/api-references", { name: "API reference", spec: text() });
   await team.setViewportSize({ width: 1280, height: 900 });
-  await team.goto(`/app/${slug}/docs/references/api-reference`);
+  await team.goto(`/app/${slug}/help-center/references/api-reference`);
   await expect(team.getByText("21 of 21 on the help center")).toBeVisible();
 
   // Off, on, off in a hurry, the first save still on its way (held here): the last click is what's saved.

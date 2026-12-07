@@ -9,20 +9,20 @@ import { EmptyState } from "@/components/empty-state";
 import { Card } from "@/components/ui/card";
 import { serverCaller } from "@/server/trpc/server";
 
-export const metadata: Metadata = { title: "Docs" };
+export const metadata: Metadata = { title: "Help center" };
 
 /** A collection's page in the app: what's in it (its articles as the docs' home lists them, then the collections in it); its Settings are its other tab. */
-export default async function CollectionPage(props: PageProps<"/app/[project]/docs/collections/[collection]">) {
+export default async function CollectionPage(props: PageProps<"/app/[project]/help-center/collections/[collection]">) {
   const { project: slug, collection: collectionSlug } = await props.params;
   const { moved, collection } = await (await serverCaller()).docs.collection({ project: slug, slug: collectionSlug });
   if (!collection) {
     // Renamed: its page now. Deleted: the docs.
-    redirect(moved?.to ? `/app/${slug}/docs/collections/${moved.to}` : `/app/${slug}/docs`);
+    redirect(moved?.to ? `/app/${slug}/help-center/collections/${moved.to}` : `/app/${slug}/help-center`);
   }
   const { articles, inside, lastEdited } = collection;
   // Its views and helpful answers, as Reporting counts them: sample articles left out.
   const counted = articles.filter((a) => !a.sample);
-  const base = `/app/${slug}/docs`;
+  const base = `/app/${slug}/help-center`;
 
   return (
     <>

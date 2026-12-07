@@ -15,14 +15,14 @@ export const metadata: Metadata = { title: "API reference · Docs" };
  * An API reference's page in the app: Endpoints, its groups and operations with a switch each for the help center.
  * Its Settings are its other tab (settings/page.tsx).
  */
-export default async function ApiReferencePage(props: PageProps<"/app/[project]/docs/references/[reference]">) {
+export default async function ApiReferencePage(props: PageProps<"/app/[project]/help-center/references/[reference]">) {
   const { project: slug, reference: referenceSlug } = await props.params;
   const { reference, portal } = await loadReference(slug, referenceSlug);
 
   return (
     <>
       <DocsPageHeader
-        back={{ href: `/app/${slug}/docs`, label: "Docs" }}
+        back={{ href: `/app/${slug}/help-center`, label: "Help center" }}
         title={reference.name}
         icon={<BracesIcon />}
         // Published, with something on the help center: a reference with every operation off has no page there.

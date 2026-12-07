@@ -40,9 +40,9 @@ test("⌘K finds the project's posts, conversations, articles and collections by
   expect(results!.map((r) => [r.kind, r.href])).toEqual([
     ["post", `${base}/p/7`],
     ["conversation", `${base}/inbox/3`], // not the spam one
-    ["article", `${base}/docs/dark-mode`],
-    ["collection", `${base}/docs/collections/dark-mode-faq`],
-    ["collection", `${base}/docs/collections/dark-themes`],
+    ["article", `${base}/help-center/dark-mode`],
+    ["collection", `${base}/help-center/collections/dark-mode-faq`],
+    ["collection", `${base}/help-center/collections/dark-themes`],
     ["user", `${base}/users?q=u-1`], // by their id in the project's product; not the other project's u-2
   ]);
   expect(results!.filter((r) => r.kind === "collection").map((r) => r.meta)).toEqual(["Collection in Dark themes", "Collection"]);

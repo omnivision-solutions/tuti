@@ -110,7 +110,7 @@ test("in a help center article too: Ask AI on a selected line, written like the 
   await createProject(team, "Acme", slug);
   const marker = randomUUID().slice(0, 8);
 
-  await team.goto(`/app/${slug}/docs/new`);
+  await team.goto(`/app/${slug}/help-center/new`);
   await team.getByLabel("Title").fill("Exporting reports");
   const text = team.getByRole("textbox", { name: "Article" });
   await text.click();
@@ -121,7 +121,7 @@ test("in a help center article too: Ask AI on a selected line, written like the 
   await text.getByText("Then you must press").selectText();
   await expect(team.getByRole("toolbar", { name: "Text selection" }).getByRole("button", { name: "Ask AI" })).toBeVisible();
   await team.getByRole("button", { name: "Save draft" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/exporting-reports`);
+  await team.waitForURL(`**/app/${slug}/help-center/exporting-reports`);
 
   await text.getByText("Then you must press").selectText();
   await nextModelReply(JSON.stringify({ notes: "Then press **Export** at the top." }), marker);

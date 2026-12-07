@@ -194,7 +194,7 @@ export function phoneTabs(project: ProjectSummary, pathname: string, params: Rec
     ["number", "id", "slug", "user"].some((key) => key in params) ||
     route === "/changelog/new" ||
     // Docs has its own phone navigation, and its workspace is the window's height, scrolling inside (DocsWorkspace).
-    /^\/docs(\/|$)/.test(route) ||
+    /^\/help-center(\/|$)/.test(route) ||
     /^\/settings\/./.test(route);
   if (onePage) {
     return null;
@@ -368,7 +368,7 @@ function projectNav(project: ProjectSummary): NavItem[][] {
       { title: "Feedback", href: `${base}/feedback`, icon: LightbulbIcon, section: true, also: `${base}/p`, badge: waits(project.toTriage, "to triage"), product: "FEEDBACK" },
       { title: "Roadmap", href: `${base}/feedback/roadmap`, icon: MapIcon, product: "FEEDBACK" },
       { title: "Changelog", href: `${base}/changelog`, icon: MegaphoneIcon, section: true, product: "CHANGELOG" },
-      { title: "Docs", href: `${base}/docs`, icon: BookOpenIcon, section: true, product: "HELP_CENTER" },
+      { title: "Help center", href: `${base}/help-center`, icon: BookOpenIcon, section: true, product: "HELP_CENTER" },
       { title: "Code changes", short: "Changes", href: `${base}/code-changes`, icon: GitPullRequestIcon, section: true, badge: waits(project.changesWaiting, "to review") },
     ],
     [

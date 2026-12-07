@@ -31,9 +31,9 @@ test("An API reference read from a URL: added from its address, Sync now brings 
   const api = await apiFor(team, slug);
   await api("/tabs", { name: "Developers" });
   await team.setViewportSize({ width: 1280, height: 900 });
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
 
-  await team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("button", { name: "Add to your docs" }).click();
+  await team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("button", { name: "Add to your docs" }).click();
   await team.getByRole("menuitem", { name: "API reference" }).click();
   const dialog = team.getByRole("dialog", { name: "Add API reference" });
   await expect(dialog.getByRole("radio", { name: /From a URL/ })).toBeChecked();
@@ -129,7 +129,7 @@ test("An API reference read from a URL: added from its address, Sync now brings 
   await checkpoint(team, "the dialog's URL panel, fetched", { fullPage: false });
   await add.click();
 
-  await expect(team).toHaveURL(new RegExp(`/app/${slug}/docs/references/acme-api$`));
+  await expect(team).toHaveURL(new RegExp(`/app/${slug}/help-center/references/acme-api$`));
   await expect(team.getByRole("heading", { name: "Acme API", level: 1 })).toBeVisible();
   await expect(team.getByText("2 of 2 on the help center", { exact: true })).toBeVisible();
   // A URL's button reads it again; there's nothing to upload.
@@ -165,7 +165,7 @@ test("An API reference read from a URL: added from its address, Sync now brings 
   // Settings' Source: where it's read from and how its syncs went, and the address changed there. Its tab from the
   // keyboard: the syncs' toasts are stacked over the tabs, and spread out under a pointer coming to it, taking its click.
   await team.getByRole("navigation", { name: "API reference" }).getByRole("link", { name: "Settings" }).press("Enter");
-  await team.waitForURL(`**/docs/references/acme-api/settings`);
+  await team.waitForURL(`**/help-center/references/acme-api/settings`);
   const source = team.getByRole("region", { name: "Source" });
   await expect(source).toContainText("A URL");
   await expect(source).toContainText("Last tried");

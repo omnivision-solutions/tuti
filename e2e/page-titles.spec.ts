@@ -51,14 +51,14 @@ test("The app's tabs say the page and the project, its pages keep out of search,
   await expect(owner).toHaveTitle("Inbox · Acme $$");
   await owner.goto(`/app/${slug}/p/1`);
   await expect(owner).toHaveTitle("Dark mode · Acme $$");
-  await owner.goto(`/app/${slug}/docs`);
-  await expect(owner).toHaveTitle("Docs · Acme $$");
+  await owner.goto(`/app/${slug}/help-center`);
+  await expect(owner).toHaveTitle("Help center · Acme $$");
   // A conversation's subject, an article's title, a changelog entry's.
   await api("/conversations", { email: "e2e-asker@example.com", subject: "Charged $$ twice", body: "Two charges on my card this month." });
   await owner.goto(`/app/${slug}/inbox/1`);
   await tabSays(owner, "Charged $$ twice · Acme $$");
   await api("/articles", { title: "Inviting your team", body: "Owners send invites from the Team page." });
-  await owner.goto(`/app/${slug}/docs/inviting-your-team`);
+  await owner.goto(`/app/${slug}/help-center/inviting-your-team`);
   await tabSays(owner, "Inviting your team · Acme $$");
   // After the count of open conversations, a post's own "(2)" stays.
   await api("/posts", { board: "feature-requests", title: "(2) Export fails on Safari" });

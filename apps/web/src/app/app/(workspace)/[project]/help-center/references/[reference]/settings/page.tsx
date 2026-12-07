@@ -12,7 +12,7 @@ import { loadReference, loadRepositories } from "../load";
 export const metadata: Metadata = { title: "API reference settings · Docs" };
 
 /** An API reference's Settings (docs/plan.md, A9): its name and address, where it's read from, what couldn't be read, and how it shows on the help center. */
-export default async function ApiReferenceSettingsPage(props: PageProps<"/app/[project]/docs/references/[reference]/settings">) {
+export default async function ApiReferenceSettingsPage(props: PageProps<"/app/[project]/help-center/references/[reference]/settings">) {
   const { project: slug, reference: referenceSlug } = await props.params;
   const { reference, portal } = await loadReference(slug, referenceSlug);
   const repositories = reference.source === "github" ? await loadRepositories(slug) : [];
@@ -24,7 +24,7 @@ export default async function ApiReferenceSettingsPage(props: PageProps<"/app/[p
   return (
     <>
       <DocsPageHeader
-        back={{ href: `/app/${slug}/docs`, label: "Docs" }}
+        back={{ href: `/app/${slug}/help-center`, label: "Help center" }}
         title={reference.name}
         icon={<BracesIcon />}
         // Its form's Save, Cancel and unsaved changes (ApiReferenceSettings).

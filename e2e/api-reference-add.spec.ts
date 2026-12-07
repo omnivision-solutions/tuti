@@ -77,8 +77,8 @@ test("the team adds an API reference from a spec file: its name from the spec, a
   await api("/tabs", { name: "Scratch" });
   await team.setViewportSize({ width: 1280, height: 900 });
   // On the second tab's page: the tree shows that tab.
-  await team.goto(`/app/${slug}/docs/tabs/developers`);
-  const tree = team.getByRole("navigation", { name: "Docs", exact: true });
+  await team.goto(`/app/${slug}/help-center/tabs/developers`);
+  const tree = team.getByRole("navigation", { name: "Help center", exact: true });
   const content = team.getByRole("region", { name: "Content" });
   await expect(content.getByText("Nothing in this tab yet")).toBeVisible();
 
@@ -204,7 +204,7 @@ test("the team adds an API reference from a spec file: its name from the spec, a
   await add.click();
   // Added: on to its page, with its row in the tree as the page shown.
   await expect(team.getByText("API reference added")).toBeVisible();
-  await team.waitForURL(`**/app/${slug}/docs/references/public-api`);
+  await team.waitForURL(`**/app/${slug}/help-center/references/public-api`);
   await expect(team.getByRole("heading", { name: "Public API", level: 1 })).toBeVisible();
   await expect(tree.getByRole("link", { name: "Public API" })).toHaveAttribute("aria-current", "page");
 
@@ -214,24 +214,24 @@ test("the team adds an API reference from a spec file: its name from the spec, a
   expect(added.spec === LARGE_SPEC).toBe(true);
 
   // Its row in its tab's tree, after the collections: its name, how many operations are on the help center, and its page.
-  await team.goto(`/app/${slug}/docs/tabs/developers`);
+  await team.goto(`/app/${slug}/help-center/tabs/developers`);
   const row = tree.getByRole("list", { name: "API references" }).getByRole("listitem");
   await expect(row).toHaveText("Public API2");
   // It has no buttons to make room for: its count stays as it's pointed at.
   await row.hover();
   await expect(row.getByText("2", { exact: true })).toBeVisible();
-  await expect(row.getByRole("link", { name: "Public API" })).toHaveAttribute("href", `/app/${slug}/docs/references/public-api`);
+  await expect(row.getByRole("link", { name: "Public API" })).toHaveAttribute("href", `/app/${slug}/help-center/references/public-api`);
   // And on the tab's page, after its collections: its name, how many endpoints, and its page.
   const listed = content.getByRole("list", { name: "API references" }).getByRole("listitem");
   await expect(listed).toHaveText("Public API2 endpoints");
-  await expect(listed.getByRole("link", { name: "Public API" })).toHaveAttribute("href", `/app/${slug}/docs/references/public-api`);
+  await expect(listed.getByRole("link", { name: "Public API" })).toHaveAttribute("href", `/app/${slug}/help-center/references/public-api`);
   await expect(content.getByText("Nothing in this tab yet")).toHaveCount(0);
   await checkpoint(team, "api-reference-in-the-tree", { fullPage: false });
   // The tab's page opens it.
   await listed.getByRole("link", { name: "Public API" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/references/public-api`);
+  await team.waitForURL(`**/app/${slug}/help-center/references/public-api`);
   await expect(team.getByRole("heading", { name: "Public API", level: 1 })).toBeVisible();
-  await team.goto(`/app/${slug}/docs/tabs/developers`);
+  await team.goto(`/app/${slug}/help-center/tabs/developers`);
   // Unpublished, it's a draft there.
   await api("/api-references/public-api", { published: false }, "PATCH");
   await team.reload();
@@ -239,7 +239,7 @@ test("the team adds an API reference from a spec file: its name from the spec, a
   await expect(listed).toHaveText("Public API2 endpointsDraft");
 
   // Not in the first tab's.
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
   await expect(tree.getByRole("button", { name: "Add to your docs" })).toBeVisible();
   await expect(tree.getByRole("link", { name: "Public API" })).toHaveCount(0);
 });
@@ -251,8 +251,8 @@ for (const where of ["on Tab", "typing in Name"] as const) {
     await createProject(team, "Acme", slug);
     const api = await apiFor(team, slug);
     await api("/tabs", { name: "Guides" });
-    await team.goto(`/app/${slug}/docs`);
-    await team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("button", { name: "Add to your docs" }).click();
+    await team.goto(`/app/${slug}/help-center`);
+    await team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("button", { name: "Add to your docs" }).click();
     await team.getByRole("menuitem", { name: "API reference" }).click();
     const dialog = team.getByRole("dialog", { name: "Add API reference" });
     await dialog.getByText("Upload a file", { exact: true }).click();
@@ -291,7 +291,7 @@ for (const where of ["on Tab", "typing in Name"] as const) {
     // Without a tab to name, it's added.
     await dialog.getByRole("button", { name: "Add reference" }).click();
     await expect(team.getByText("API reference added")).toBeVisible();
-    await team.waitForURL(`**/app/${slug}/docs/references/acme-api`);
+    await team.waitForURL(`**/app/${slug}/help-center/references/acme-api`);
     await expect(team.getByRole("heading", { name: "Acme API", level: 1 })).toBeVisible();
   });
 }

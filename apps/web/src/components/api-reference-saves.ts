@@ -90,7 +90,7 @@ export function useApiReferenceSaves(projectSlug: string) {
           // them in turn), so the docs' tree, which the navigation keeps, has its new name and link, and the old address is
           // never asked for again (it would send the page to Docs). Both before the save answers, inside its action.
           if (saved.slug !== slug) {
-            router.push(`/app/${project}/docs/references/${saved.slug}/settings`);
+            router.push(`/app/${project}/help-center/references/${saved.slug}/settings`);
           }
           router.refresh();
           return {};

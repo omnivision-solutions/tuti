@@ -65,13 +65,13 @@ test("Home: what waits on the team as one list (oldest first, filtered by kind) 
   expect(home.kinds).toEqual([
     { key: "replies", title: "Needs reply", total: 2, href: `${base}/inbox` },
     { key: "triage", title: "To triage", total: 2, href: `${base}/feedback` },
-    { key: "docs", title: "Missing from docs", total: 1, href: `${base}/reporting/searches`, link: "Open Searches" },
+    { key: "docs", title: "Missing from the help center", total: 1, href: `${base}/reporting/searches`, link: "Open Searches" },
   ]);
   // One list across kinds, oldest first, each with its action; a search says how often it was searched instead of its age.
   expect(home.attention.map((item) => [item.kind, item.title, item.detail, item.action, item.href])).toEqual([
     ["replies", "Can't log in", undefined, "Reply", `${base}/inbox/1`],
     ["triage", "Dark mode", undefined, "Triage", `${base}/p/${old.number}`],
-    ["docs", "“refund”", "2 searches", "Write", `${base}/docs/new?title=refund`],
+    ["docs", "“refund”", "2 searches", "Write", `${base}/help-center/new?title=refund`],
     ["replies", "Reopened", undefined, "Reply", `${base}/inbox/3`],
     ["triage", "Exports", undefined, "Triage", `${base}/p/${fresh.number}`],
   ]);

@@ -373,7 +373,7 @@ export function ArticleForm({
         {article && screenshots && (
           <ScreenshotLines
             projectSlug={projectSlug}
-            poll={`/app/${projectSlug}/docs/${article.slug}/screenshots`}
+            poll={`/app/${projectSlug}/help-center/${article.slug}/screenshots`}
             take={(shows) => saves.takeScreenshots(article.slug, shows)}
             screenshots={screenshots}
             canTake={canTakeScreenshots}
@@ -807,7 +807,7 @@ export function RestoreVersionButton({
                 } else {
                   inTransition(() => {
                     setOpen(false);
-                    router.push(`/app/${projectSlug}/docs/${result.slug}`);
+                    router.push(`/app/${projectSlug}/help-center/${result.slug}`);
                   });
                   toast.success("Version restored");
                 }

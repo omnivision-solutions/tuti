@@ -98,7 +98,7 @@ export function useArticleEditorSaves(projectSlug: string) {
   /** After a save: at `saved`, not where it was (`slug`), its page opens; the page refreshed either way. */
   const after = (slug: string | null, saved: string) => {
     if (saved !== slug) {
-      router.push(`/app/${project}/docs/${saved}`);
+      router.push(`/app/${project}/help-center/${saved}`);
     }
     router.refresh();
   };

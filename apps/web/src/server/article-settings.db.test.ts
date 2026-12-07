@@ -169,14 +169,14 @@ describe("the editor's Settings dialog", () => {
   /** The address it opens (moved), or its result. */
   const save = async (slug: string, fields: Record<string, string>) => {
     const { at, ...result } = await saveSettingsFromEditor(project.slug, slug, form(fields));
-    return at ? `/app/${project.slug}/docs/${at}` : result;
+    return at ? `/app/${project.slug}/help-center/${at}` : result;
   };
 
   test("saves its fields only, keywords by commas or lines, and opens the new address", async () => {
     actAs(owner);
     await call(createArticle, as(), { title: "Billing", body: "Pay by card." });
     const fields = { customSlug: "on", newSlug: " payments ", description: "How we charge.", keywords: "invoice,\nVAT , ,receipts", noindex: "on" };
-    expect(await save("billing", fields)).toBe(`/app/${project.slug}/docs/payments`);
+    expect(await save("billing", fields)).toBe(`/app/${project.slug}/help-center/payments`);
     expect(await call(getArticle, as(), { slug: "payments" })).toMatchObject({
       title: "Billing",
       body: "Pay by card.",
@@ -186,7 +186,7 @@ describe("the editor's Settings dialog", () => {
       noindex: true,
     });
     // Unticked: back to the title's; a clash is said, not changed.
-    expect(await save("payments", {})).toBe(`/app/${project.slug}/docs/billing`);
+    expect(await save("payments", {})).toBe(`/app/${project.slug}/help-center/billing`);
     expect(await call(getArticle, as(), { slug: "billing" })).toMatchObject({ customSlug: false, description: "", keywords: [], noindex: false });
     await call(createArticle, as(), { title: "Refunds" });
     expect(await save("refunds", { customSlug: "on", newSlug: "billing" })).toEqual({ error: "That address is taken by the article “Billing”" });
