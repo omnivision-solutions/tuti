@@ -57,7 +57,7 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   await expect(visitor.getByRole("main").getByText("Audit logs")).toBeVisible();
   await expect(shippedIn(visitor)).toHaveCount(0);
   await visitor.goto("/widget");
-  await expect(visitor.getByRole("link", { name: /^Latest update/ })).toContainText("Dark mode");
+  await expect(visitor.getByRole("region", { name: "Latest update" })).toContainText("Dark mode");
   await expect(visitor.getByText("Audit log export")).toHaveCount(0);
   await visitor.goto("/widget?tab=whats-new");
   await expect(visitor.getByRole("heading", { level: 2 })).toHaveText(["Dark mode"]);
@@ -88,7 +88,7 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   await ada.goto("/feedback/feature-requests/audit-logs-1");
   await expect(shippedIn(ada)).toBeVisible();
   await ada.goto("/widget");
-  await expect(ada.getByRole("link", { name: /^Latest update/ })).toContainText("Audit log export");
+  await expect(ada.getByRole("region", { name: "Latest update" })).toContainText("Audit log export");
   await ada.goto("/widget?tab=whats-new");
   await expect(ada.getByRole("heading", { level: 2 })).toHaveText(["Audit log export", "Dark mode"]);
 

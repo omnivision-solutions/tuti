@@ -48,7 +48,7 @@ const PARTS: Record<WidgetPart, { label: string; description: string }> = {
   docs: { label: "Help center", description: "Search your articles." },
   messages: { label: "Messages", description: "People write to your team." },
   feedback: { label: "Feedback", description: "Post and vote on ideas." },
-  whatsNew: { label: "What's new", description: "Your latest announcements." },
+  whatsNew: { label: "Updates", description: "Your latest announcements." },
 };
 
 /**
