@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { createProject, png, signUp } from "./helpers";
+import { callsTrpc, createProject, png, signUp } from "./helpers";
 
 test("after Create project, the team starts fresh, picks what it will use (all four to begin with: an unticked one is switched off), and makes the portal its own with a logo and colour; Finish opens Home, whose Get set up has the products that are on", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -167,13 +167,21 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await owner.goto(`/app/${slug}/setup?step=use`);
   await expect(owner.getByRole("checkbox", { name: /^Changelog/ })).toBeChecked();
   await expect(owner.getByRole("checkbox", { name: /^Help center/ })).not.toBeChecked();
-  // Samples that fail once the switches are saved: Changelog unticked is off. The retry sends the whole pick again, so
-  // Changelog ticked again is switched back on whatever the page's switches say.
+  // Samples that fail once the switches are saved: Changelog unticked is off, so ticked again, Continue switches it back on.
+  // Inbox, switched on in another tab meanwhile, is sent neither time, so it stays on.
+  const elsewhere = await owner.context().newPage();
+  await elsewhere.goto(`/app/${slug}/settings/general`);
+  const inboxOn = elsewhere.waitForResponse((response) => callsTrpc(response.request(), "project.update"));
+  await elsewhere.getByRole("switch", { name: "Inbox" }).click();
+  expect((await inboxOn).ok()).toBe(true);
+  await elsewhere.close();
   await owner.route("**/api/trpc/sampleContent.add*", (route) => route.abort(), { times: 1 });
   await owner.getByRole("checkbox", { name: /^Changelog/ }).uncheck();
   await owner.getByRole("checkbox", { name: /^Add sample content/ }).check();
+  const first = owner.waitForRequest("**/api/trpc/project.update*");
   const failed = owner.waitForEvent("requestfailed", (request) => request.url().includes("sampleContent.add"));
   await next.click();
+  expect((await first).postData()).toContain('"products":{"CHANGELOG":false}');
   await failed;
   await expect(next).toHaveText("Continue");
   expect(owner.url()).toContain("setup?step=use");
@@ -181,15 +189,17 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await owner.getByRole("checkbox", { name: /^Add sample content/ }).uncheck();
   const retried = owner.waitForRequest("**/api/trpc/project.update*");
   await next.click();
-  expect((await retried).postData()).toContain('"products":{"INBOX":false,"FEEDBACK":true,"CHANGELOG":true,"HELP_CENTER":false}');
+  expect((await retried).postData()).toContain('"products":{"CHANGELOG":true}');
   await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
   await owner.goto(`/app/${slug}/setup?step=use`);
   await expect(owner.getByRole("checkbox", { name: /^Changelog/ })).toBeChecked();
+  await expect(owner.getByRole("checkbox", { name: /^Inbox/ })).toBeChecked();
+  await owner.getByRole("checkbox", { name: /^Inbox/ }).uncheck();
   await owner.getByRole("checkbox", { name: /^Feedback/ }).uncheck();
   await owner.getByRole("checkbox", { name: /^Changelog/ }).uncheck();
   const allOn = owner.waitForRequest("**/api/trpc/project.update*");
   await owner.getByRole("button", { name: "Continue" }).click();
-  expect((await allOn).postData()).toContain('"products":{"INBOX":true,"HELP_CENTER":true}');
+  expect((await allOn).postData()).toContain('"products":{"HELP_CENTER":true}');
   await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
   await owner.getByRole("link", { name: "Skip setup" }).click();
   await owner.waitForURL(`**/app/${slug}`);

@@ -42,9 +42,10 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
   };
   // Boxes ticked before the page came alive count too.
   useEffect(recount, []);
-  // After a failed step the switches may have saved or not (the samples failed, or the answer was lost), so a retry
-  // sends the whole pick again rather than what differs from the page's switches.
-  const failed = useRef(false);
+  // Sent: the products whose tick differs from the switches as the page loaded, and those this step has sent before (a
+  // retry after a failed step, saved or not, sends them again). A switch changed elsewhere meanwhile stays as it is.
+  const loaded = useRef(products);
+  const sent = useRef(new Set<Product>());
   return (
     <form
       ref={formRef}
@@ -56,12 +57,14 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
         const ticked = form.getAll("products");
         startTransition(async () => {
           try {
-            // The picks as the switches (nothing ticked: all on), sending only those the team changed here, so a switch
-            // changed elsewhere since the page loaded stays as it is; then the samples for those on, if asked for.
-            const picked = PRODUCTS.map(([product]) => [product, ticked.length === 0 || ticked.includes(product)] as const);
+            // The picks as the switches (nothing ticked: every one on); then the samples for those on, if asked for.
+            const picked = PRODUCTS.map(([product]) => [product, ticked.length === 0 || ticked.includes(product)] as const).filter(
+              ([product, on]) => on !== loaded.current[product] || sent.current.has(product),
+            );
+            for (const [product] of picked) sent.current.add(product);
             await trpc.project.update.mutate({
               project: projectSlug,
-              products: Object.fromEntries(failed.current ? picked : picked.filter(([product, on]) => on !== products[product])),
+              products: Object.fromEntries(picked),
               // For the previous release's sample content during a deploy; goes with the `uses` column (docs/plan.md).
               uses: ticked.map((product) => USES[product as Product]),
             });
@@ -70,7 +73,6 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
             }
           } catch (error) {
             toast.error(errorMessage(error));
-            failed.current = true;
             router.refresh();
             return;
           }
