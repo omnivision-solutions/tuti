@@ -114,6 +114,24 @@ describe("changelog entries", () => {
     });
   });
 
+  test("with Feedback off, an entry links no more posts, and publishing leaves its posts as they are and emails nobody", async () => {
+    const [dark, csv] = [await post("Dark mode"), await post("Export to CSV")];
+    await call(createChangelogEntry, as(owner), { title: "Themes", body: "Dark.", posts: [dark.number] });
+    await prisma.user.update({ where: { id: visitor.id }, data: { emailVerified: true } });
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
+
+    const off = { status: 403, code: "product_off", message: "Feedback is off in this project" };
+    await expect(call(updateChangelogEntry, as(owner), { number: 1, posts: [dark.number, csv.number] })).rejects.toMatchObject(off);
+    await expect(call(createChangelogEntry, as(owner), { title: "CSV", body: "Export.", posts: [csv.number] })).rejects.toMatchObject(off);
+    // The editor sends the posts it links already with every save: those are fine, as is dropping one.
+    await call(updateChangelogEntry, as(owner), { number: 1, title: "Dark themes", posts: [dark.number] });
+
+    await call(publishChangelogEntry, as(owner), { number: 1 });
+    const after = await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: dark.number } } });
+    expect(after).toMatchObject({ status: "OPEN", shippedEmailsDueAt: null });
+    expect(mailbox.emails.filter((e) => e.subject.startsWith("Done: "))).toEqual([]);
+  });
+
   test("publishing completes its posts once and tells webhooks; unpublishing and deleting take it down", async () => {
     const [open, done] = [await post("Dark mode"), await post("Night theme")];
     await prisma.post.update({ where: { projectId_number: { projectId: project.id, number: done.number } }, data: { status: "COMPLETED" } });
