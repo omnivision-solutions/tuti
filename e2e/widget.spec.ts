@@ -542,6 +542,15 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await rita.getByRole("button", { name: "New post" }).click();
   await expect(rita.getByRole("menuitem")).toHaveCount(2);
   await checkpoint(rita, "widget-feedback-new-post-menu-phone");
+  await rita.keyboard.press("Escape");
+  // Short enough that the list scrolls: tabbing to the last idea scrolls it clear of the bar at the bottom, not under it.
+  await rita.setViewportSize({ width: 390, height: 520 });
+  const bar = rita.getByRole("button", { name: "New post" });
+  await ideas.getByRole("listitem").nth(2).getByRole("button").focus();
+  await rita.keyboard.press("Tab");
+  await expect(titles.last()).toBeFocused();
+  const [focused, button] = [(await titles.last().boundingBox())!, (await bar.boundingBox())!];
+  expect(focused.y + focused.height).toBeLessThanOrEqual(button.y - 8);
 });
 
 test("a customer's site signs its users in to the widget with SSO, and they post from it", async ({ browser }, testInfo) => {

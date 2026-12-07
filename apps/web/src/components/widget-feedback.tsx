@@ -367,16 +367,20 @@ export function WidgetFeedback({
     opened.current = true;
     setPosting(slug);
   };
-  // Back to the list: a title from the address was used (or set aside), so a reload doesn't open the form with it again.
-  const close = () => {
-    opened.current = true;
-    setPosting(null);
+  // A title from the address was used (posted, or set aside): out of it, so a reload doesn't start a post with it again.
+  const titleUsed = () => {
     setStartTitle(undefined);
     const url = new URL(window.location.href);
     if (url.searchParams.has("title")) {
       url.searchParams.delete("title");
       window.history.replaceState(null, "", url);
     }
+  };
+  // Back to the list.
+  const close = () => {
+    opened.current = true;
+    setPosting(null);
+    titleUsed();
   };
 
   // Again for whoever the page signs in (their votes), for another board or order, and after posting; replies to older asks are ignored.
@@ -474,7 +478,7 @@ export function WidgetFeedback({
             // The list again, with the post on it (the form emptied for the next one).
             onPosted={() => {
               setPosted((n) => n + 1);
-              setStartTitle(undefined);
+              titleUsed();
             }}
             similarVote={(post) => voteFor({ ...post, board: { slug: post.boardSlug } })}
             widgetToken={token}
@@ -542,7 +546,9 @@ export function WidgetFeedback({
             ))}
           </div>
         ) : list.ideas.length > 0 ? (
-          <ul className="flex flex-col divide-y">
+          // A focused title or vote box scrolls clear of the bar at the bottom: its 60px, the 16px it sticks above the
+          // panel's edge (the scroll area's padding), and the focus ring.
+          <ul className="flex flex-col divide-y [&_:is(a,button)]:scroll-mb-22">
             {list.ideas.map((idea) => {
               const on = nameOf.get(idea.board.slug);
               return (
