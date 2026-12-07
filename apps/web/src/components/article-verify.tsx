@@ -186,7 +186,7 @@ export function ArticleVerify({
 function VerificationFix({ fix, projectSlug, articleId, summary }: { summary?: string | null; fix: NonNullable<VerificationView["fix"]>; projectSlug: string; articleId: string }) {
   return <div className="mt-2 flex w-full items-center justify-between gap-2 text-xs">
     <span className="flex min-w-0 flex-col gap-1"><span>{fixStatus(fix)}</span>{summary && <span className="text-muted-foreground">{summary}</span>}</span>
-    {fix.status === "waiting" && <Link href={`/app/${projectSlug}/autopilot/articles/${articleId}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 px-2 text-xs")}>Review</Link>}
+    {fix.status === "waiting" && <Link href={`/app/${projectSlug}/code-changes/articles/${articleId}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 px-2 text-xs")}>Review</Link>}
   </div>;
 }
 

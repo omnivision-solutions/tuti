@@ -42,7 +42,7 @@ export default async function TeamDocsPage(
     <>
       <DocsPageHeader
         title="Overview"
-        helpCenter={`${portal}/docs`}
+        helpCenter={`${portal}/help`}
         actions={<AddContentMenu parent={null} tab={firstTab?.slug} article={null} />}
       />
       <section aria-label="At a glance" className={cn(

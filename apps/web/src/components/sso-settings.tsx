@@ -49,7 +49,7 @@ export function agentPrompt(portal: string) {
 }
 
 /**
- * Settings → Single sign-on: the switch (turning it off asks first) with how sign-in goes behind its ⓘ, the secret
+ * Settings → Access & sign-in's single sign-on: its card (Sign-in) with the switch (turning it off asks first) with how sign-in goes behind its ⓘ, the secret
  * (shown once, when it's made), a prompt for the team's coding agent (or the code), the app's own sign-in page (saved
  * by the page's "Save changes") and the address to send people back to, then replacing the secret.
  */
@@ -143,7 +143,7 @@ res.redirect(\`${ssoUrl}?token=\${token}&redirect=\${back}\`);`;
 
   return (
     <>
-      <SettingsCard>
+      <SettingsCard id="sso" title="Sign-in">
         <SettingRow
           label="Single sign-on"
           description="People sign in to your portal with their account in your app."
@@ -203,7 +203,7 @@ res.redirect(\`${ssoUrl}?token=\${token}&redirect=\${back}\`);`;
         )}
       </SettingsCard>
 
-      <SettingsCard title="Let your coding agent set it up" description="Turn on single sign-on first, for the secret key.">
+      <SettingsCard title="Let your coding agent set it up" description={on ? undefined : "Turn on single sign-on first, for the secret key."}>
         <SettingBlock>
           <Tabs value={tab} onValueChange={(value) => setTab(value as "prompt" | "code")} className="gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

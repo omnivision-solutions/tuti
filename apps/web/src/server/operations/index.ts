@@ -260,6 +260,11 @@ import {
   verifyDomain,
 } from "./domain";
 import { updateEmailPreferences } from "./email-preferences";
+import {
+  downloadExport,
+  getExport,
+  startExport,
+} from "./exports";
 import { getFeedbackList } from "./feedback-list";
 import {
   disconnectGithub,
@@ -369,6 +374,7 @@ import {
   updatePost,
 } from "./manage";
 import {
+  deleteProject,
   dismissDuplicate,
   getPortalAccess,
   getProject,
@@ -647,6 +653,10 @@ export const all = [
   getSettingsAccess,
   getPortalAccess,
   updateProject,
+  deleteProject,
+  startExport,
+  getExport,
+  downloadExport,
   updatePropertyFormats,
   listTeam,
   getProjectShell,

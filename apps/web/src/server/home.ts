@@ -1,9 +1,9 @@
-import { Prisma, prisma } from "@tuti/db";
+import { Prisma, prisma, type Product } from "@tuti/db";
 import { answersEnabled } from "@tuti/shared";
 
 import { firstLine, heldCommentName } from "@/lib/format";
 import { githubConfig } from "@/lib/github";
-import { SETUP_STEP_KEYS } from "@/lib/project-uses";
+import { type ProjectUse, SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { progressWarning, treeOrder } from "@/lib/autopilot-words";
 import { autopilotTargets, emailedOnCompletion, emailedOnMove } from "@/server/operations/code-changes";
 import { awake } from "@/server/operations/conversations";
@@ -12,6 +12,18 @@ import type { HomeKind } from "@/server/operations/home";
 import { failedSearchesSql, insightsSince } from "@/server/operations/docs-insights";
 import { supportDomain } from "@/server/inbound";
 import { hasOwnContent } from "@/server/sample-content";
+
+/** The product each of Home's parts is for. */
+const USE_PRODUCTS: Record<ProjectUse, Product> = { feedback: "FEEDBACK", docs: "HELP_CENTER", changelog: "CHANGELOG", support: "INBOX" };
+
+/**
+ * Whether Home shows what's for any of `any`: one that isn't switched off (docs/plan.md, ST42: the switches, not the
+ * first run's picks, which only steer sample content until ST41).
+ */
+export const homeUses = (off: Product[], any: readonly ProjectUse[]) => any.some((use) => !off.includes(USE_PRODUCTS[use]));
+
+/** Each kind of "Waiting on you"'s product (To review's rows: their own, a post's or an article's). */
+const KIND_PRODUCTS: Record<Exclude<HomeKind, "review">, Product> = { replies: "INBOX", held: "FEEDBACK", triage: "FEEDBACK", duplicates: "FEEDBACK", docs: "HELP_CENTER" };
 
 /** What needs the team (by kind, oldest first), what's left to set up and the trending feedback. */
 export type HomeOverview = Awaited<ReturnType<typeof homeOverview>>;
@@ -67,7 +79,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
   // Held for approval (Feedback's Awaiting approval lists the posts); a comment on a post still held waits for its post.
   const heldPost = { projectId, sample: false, duplicateOfId: null, heldAt: { not: null } };
   const heldComment = { projectId, heldAt: { not: null }, post: { sample: false, heldAt: null } };
-  const [replies, replyCount, triage, triageCount, duplicates, duplicateCount, targets, failedSearches, failedQueries, setup, trendingVotes, started, [firstEmail], portal, heldPosts, heldPostCount, heldComments, heldCommentCount] =
+  const [replies, replyCount, triage, triageCount, duplicates, duplicateCount, targetsByProduct, failedSearches, failedQueries, setup, trendingVotes, started, [firstEmail], portal, heldPosts, heldPostCount, heldComments, heldCommentCount] =
     await Promise.all([
     // Set back to Open by hand, one has no `waitingSince`: its last message says how long. Both kinds' oldest, merged below.
     Promise.all([
@@ -84,9 +96,8 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
       select: { id: true, createdAt: true, post: { select: { number: true, title: true } }, original: { select: { title: true } } },
     }),
     prisma.duplicateSuggestion.count({ where: duplicate }),
-    // Autopilot's To review (posts and articles, the sidebar's count too), sample content left out.
-    // In To review's order first, then without sample content: a sample row leading its board keeps the board's place.
-    autopilotTargets(projectId).then(({ feedback, helpCenter }) => treeOrder([...feedback, ...helpCenter]).filter((target) => !target.sample)),
+    // Autopilot's To review (posts and articles, the sidebar's count too), ordered below.
+    autopilotTargets(projectId),
     // The queries that found nothing in the last 30 days and weren't dismissed since: the most searched first, as Reporting →
     // Searches lists them (the page its link opens); for All, the newest.
     prisma.$queryRaw<{ query: string; count: number; firstDay: Date }[]>`SELECT * FROM (${failedSearchesSql(projectId, month)}) s ORDER BY ${show ? Prisma.sql`count DESC` : Prisma.sql`"firstDay" DESC, count DESC`}, query LIMIT ${ATTENTION}`,
@@ -98,7 +109,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
         widgetSeenAt: true,
         ssoSecret: true,
         supportInbox: true,
-        uses: true,
+        productsOff: true,
         setupSkipped: true,
         brandLogoId: true,
         brandLogoDarkId: true,
@@ -131,6 +142,11 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     prisma.comment.findMany({ where: heldComment, orderBy: { heldAt: order }, take: ATTENTION, select: { id: true, body: true, heldAt: true, post: { select: { number: true, title: true } } } }),
     prisma.comment.count({ where: heldComment }),
   ]);
+
+  // A product switched off: nothing of it waits on Home, and nothing links into it.
+  const on = (product: Product) => !setup.productsOff.includes(product);
+  // Autopilot's To review in its order, an off product's and sample content left out: a sample row leading its board keeps the board's place.
+  const targets = treeOrder([...(on("FEEDBACK") ? targetsByProduct.feedback : []), ...(on("HELP_CENTER") ? targetsByProduct.helpCenter : [])]).filter((target) => !target.sample);
 
   // Publish now on what completes a post emails people: Home asks first, saying how many.
   const shown = (show ? targets : [...targets].sort((a, b) => b.since.localeCompare(a.since))).slice(0, ATTENTION);
@@ -168,7 +184,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
       key: "review",
       title: "To review",
       total: targets.length,
-      href: `${base}/autopilot`,
+      href: `${base}/code-changes`,
       items: shown.map((target): AttentionItem => {
         // A post's path is `feedback/<its id>`.
         const completes = completing.has(target.path.slice("feedback/".length));
@@ -179,7 +195,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
           at: new Date(target.since),
           title: target.title,
           action: "Review",
-          href: `${base}/autopilot/${target.path}`,
+          href: `${base}/code-changes/${target.path}`,
           ...(target.nextDueAt && {
             scheduled: completes
               ? { ids: target.scheduled, dueAt: target.nextDueAt, emails: emails.get(target.path.slice("feedback/".length)) ?? 0, posts: 1 }
@@ -247,7 +263,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     },
   ];
   // A kind with rows stays even if its count (a query of its own, not a snapshot with them) came back 0: the page looks each row's kind up.
-  const kinds = everyKind.filter((kind) => kind.total > 0 || kind.items.length > 0);
+  const kinds = everyKind.filter((kind) => (kind.total > 0 || kind.items.length > 0) && (kind.key === "review" || on(KIND_PRODUCTS[kind.key])));
   // One kind: its rows as its list has them. All: the newest across kinds, oldest first.
   const attention = show
     ? (kinds.find((kind) => kind.key === show)?.items ?? [])
@@ -261,14 +277,13 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     where: { id: { in: trendingVotes.map((v) => v.postId) }, duplicateOfId: null },
     select: { id: true, number: true, title: true, voteCount: true },
   });
-  const trending = trendingVotes.flatMap((v) => {
+  const trending = (on("FEEDBACK") ? trendingVotes : []).flatMap((v) => {
     const post = trendingPosts.find((p) => p.id === v.postId);
     return post ? [{ ...post, thisWeek: v._count.postId }] : [];
   });
 
-  // What the team said it will use after "Create project" picks the steps; nothing picked (projects from before, or skipped), every step.
-  const picked = new Set(setup.uses);
-  const uses = (...any: string[]) => picked.size === 0 || any.some((use) => picked.has(use));
+  // A product's steps show while it's on.
+  const uses = (...any: ProjectUse[]) => homeUses(setup.productsOff, any);
   // Support is set up once its first email is in (any, a test or a forwarding confirmation too), or once the inbox is on where
   // the server takes no email.
   const supportSet = setup.supportInbox && (firstEmail.found || supportDomain() === null);
@@ -284,20 +299,20 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     (typeof SETUP_STEP_KEYS)[number],
     { stage: "see" | "live"; title: string; description: string; action: string; done: boolean; waiting?: string; inProgress?: boolean; failed?: boolean; href: string; shown: boolean }
   > = {
-    import: { stage: "see", title: "Import your data", description: stopped ? "What came across so far is kept." : "Your posts, articles and users come with you.", action: stopped ? "Try again" : "Import", done: imported, inProgress: importing, failed: stopped, href: `${base}/settings/import`, shown: true },
+    import: { stage: "see", title: "Import your data", description: stopped ? "What came across so far is kept." : "Your posts, articles and users come with you.", action: stopped ? "Try again" : "Import", done: imported, inProgress: importing, failed: stopped, href: `${base}/settings/import-export`, shown: true },
     // One of its own: a logo (either theme's) or an accent colour.
     brand: { stage: "see", title: "Add your logo", description: "Your portal, widget and emails look like yours.", action: "Add logo", done: setup.brandLogoId !== null || setup.brandLogoDarkId !== null || setup.brandColor !== null, href: `${base}/settings/branding`, shown: true },
     article: { stage: "see", title: "Publish an article", description: "The start of your help center.", action: "Write", done: setup._count.articles > 0, href: `${base}/docs/new`, shown: uses("docs") },
-    // Only where the server's AI can answer; asked on the portal's help center, where Ask AI is. Done once it has
+    // Only where the server's AI can answer; asked on the portal's help center, where Ask AI is (so not while it's off). Done once it has
     // answered one (kept on the project: the questions go with old history).
-    ask: { stage: "see", title: "Ask the AI", description: "It answers from your articles.", action: "Ask a question", done: setup.aiAnsweredAt !== null, href: `${portal}/docs`, shown: answersEnabled() && uses("docs", "support") },
+    ask: { stage: "see", title: "Ask the AI", description: "It answers from your articles.", action: "Ask a question", done: setup.aiAnsweredAt !== null, href: `${portal}/help`, shown: answersEnabled() && on("HELP_CENTER") },
     // Only where the server can connect it; Autopilot updates feedback, docs and the changelog from merges.
     github: { stage: "see", title: "Connect GitHub", description: "Autopilot follows what you ship.", action: "Connect", done: setup.githubInstallation !== null, href: `${base}/settings/integrations`, shown: githubConfig() !== null && uses("feedback", "docs", "changelog") },
     changelog: { stage: "see", title: "Publish an update", description: "Show users what shipped.", action: "New entry", done: setup._count.changelogEntries > 0, href: `${base}/changelog/new`, shown: uses("changelog") },
     widget: { stage: "live", title: "Add the widget", description: `Help, feedback and news inside ${setup.name}.`, action: "Get snippet", done: setup.widgetSeenAt !== null, href: `${base}/settings/widget`, shown: true },
     support: { stage: "live", title: "Set up the inbox", description: "Widget messages and support email, together.", action: "Set up", done: supportSet, waiting: setup.supportInbox && !supportSet ? "Waiting for your first email" : undefined, href: `${base}/settings/support`, shown: uses("support") },
     // Who's posting and who's writing in, signed in from the team's own app.
-    sso: { stage: "live", title: "Set up SSO", description: "Posts and messages say who they're from.", action: "Set up", done: setup.ssoSecret !== null, href: `${base}/settings/sso`, shown: uses("feedback", "support") },
+    sso: { stage: "live", title: "Set up SSO", description: "Posts and messages say who they're from.", action: "Set up", done: setup.ssoSecret !== null, href: `${base}/settings/access-sign-in#sso`, shown: uses("feedback", "support") },
     team: { stage: "live", title: "Invite your team", description: "Share triage and replies.", action: "Invite", done: setup._count.team > 1 || setup._count.invitations > 0, href: `${base}/settings/team`, shown: true },
   };
   // In that order, done or not: the next step is the first neither done nor skipped (nor in progress). A skipped one stays in the list.

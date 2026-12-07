@@ -1,7 +1,7 @@
 import { ASSET_PATH } from "./portal-base";
 
 /**
- * Settings → Domain → Sub-folder: what a coding agent needs to put the portal under the team's site at `url` (e.g.
+ * Settings → Address → Sub-folder: what a coding agent needs to put the portal under the team's site at `url` (e.g.
  * https://acme.com/help): the two paths to forward to the portal's Tuti address (`tuti`, e.g. https://acme.tuti.so),
  * paths and all, as docs/site-path.md explains them, the way each common platform does it, and how to test it.
  */

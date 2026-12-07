@@ -84,7 +84,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   const catchUp = owner.getByRole("region", { name: "Waiting on you" });
   await expect(catchUp.getByRole("listitem")).toHaveText([new RegExp(title), new RegExp(article)]);
   await expect(catchUp).not.toContainText("goes out");
-  await expect(catchUp.getByRole("listitem").filter({ hasText: title }).getByRole("link", { name: "Review" })).toHaveAttribute("href", new RegExp(`/autopilot/feedback/`));
+  await expect(catchUp.getByRole("listitem").filter({ hasText: title }).getByRole("link", { name: "Review" })).toHaveAttribute("href", new RegExp(`/code-changes/feedback/`));
   await checkpoint(owner, "home-catch-up");
   const list = owner.getByRole("complementary", { name: "Changes" });
   // From laptop width up, To review opens its first beside the list (Feedback's post), never an empty page. A tab
@@ -93,7 +93,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   const held = new Promise<void>((resolve) => (release = resolve));
   let opens = () => {};
   const openingFirst = new Promise<void>((resolve) => (opens = resolve));
-  await owner.route("**/autopilot/feedback/**", async (route) => {
+  await owner.route("**/code-changes/feedback/**", async (route) => {
     // (A prefetch goes; the opening's own request is held.)
     if (route.request().headers()["next-router-prefetch"]) {
       await route.continue();
@@ -103,46 +103,46 @@ test("a merged pull request becomes a code change; the team completes the post i
     await held;
     await route.continue();
   });
-  await owner.getByRole("link", { name: "Autopilot", exact: true }).click();
+  await owner.getByRole("link", { name: "Code changes", exact: true }).click();
   await openingFirst;
   await list.getByRole("tab", { name: "Activity" }).click();
   release();
-  await owner.waitForURL(`**/app/${slug}/autopilot/activity/*`);
+  await owner.waitForURL(`**/app/${slug}/code-changes/activity/*`);
   await expect(owner.getByRole("heading", { name: pr, level: 1 })).toBeVisible();
   await expect(list.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true");
-  await owner.unroute("**/autopilot/feedback/**");
+  await owner.unroute("**/code-changes/feedback/**");
   // Once: back to the list from inside Autopilot, it stays there, saying what a row opens. Opening by itself again
   // would ask for the post's page as the list shows (not a prefetch): none is asked for.
   await list.getByRole("tab", { name: /^To review/ }).click();
   await expect(owner.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   const reopened: string[] = [];
   const reopening = (request: Request) => {
-    if (request.url().includes("/autopilot/feedback/") && request.headers()["rsc"] && !request.headers()["next-router-prefetch"]) {
+    if (request.url().includes("/code-changes/feedback/") && request.headers()["rsc"] && !request.headers()["next-router-prefetch"]) {
       reopened.push(request.url());
     }
   };
   owner.on("request", reopening);
-  await owner.getByRole("link", { name: "Autopilot", exact: true }).first().click();
+  await owner.getByRole("link", { name: "Code changes", exact: true }).first().click();
   await expect(owner.getByText("Pick a post or an article to review")).toBeVisible();
   // (Two frames: the list's effects have run, and with them any opening.)
   await owner.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   owner.off("request", reopening);
   expect(reopened).toEqual([]);
-  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/autopilot$`));
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/code-changes$`));
   // Sent here with a notice (a review with nothing left on it), it stays to say so.
-  await owner.goto(`/app/${slug}/autopilot?gone=post`);
-  await expect(owner.getByRole("status").filter({ hasText: "Nothing from Autopilot is on that post any more." })).toBeFocused();
+  await owner.goto(`/app/${slug}/code-changes?gone=post`);
+  await expect(owner.getByRole("status").filter({ hasText: "Nothing from Tuti AI is on that post any more." })).toBeFocused();
   await expect(owner.getByText("Pick a post or an article to review")).toBeVisible();
   // (Once the page has settled: an opening by itself would have fetched the post's review by now.)
   await owner.waitForLoadState("networkidle");
-  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/autopilot\\?gone=post$`));
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/code-changes\\?gone=post$`));
   // An opening by itself that another page beat (the article picked before the post's page came) is over too: the
   // post reached from a pull request's page shows the post's tab. A tab with nothing in it opens nothing.
   let letGo = () => {};
   const heldAgain = new Promise<void>((resolve) => (letGo = resolve));
   let asked = () => {};
   const opening = new Promise<void>((resolve) => (asked = resolve));
-  await owner.route("**/autopilot/feedback/**", async (route) => {
+  await owner.route("**/code-changes/feedback/**", async (route) => {
     // (A prefetch goes; the opening's own request is held.)
     if (route.request().headers()["next-router-prefetch"]) {
       await route.continue();
@@ -153,15 +153,15 @@ test("a merged pull request becomes a code change; the team completes the post i
     // (Its page was dropped for the article's: let go after the route is gone, it may be handled already.)
     await route.continue().catch(() => {});
   });
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   // The opening under way (its page asked for, and held), the article is picked.
   await opening;
   await list.getByRole("link", { name: article }).click();
   await expect(owner.getByRole("heading", { name: article, level: 1 })).toBeVisible();
   letGo();
-  await owner.unroute("**/autopilot/feedback/**");
+  await owner.unroute("**/code-changes/feedback/**");
   await list.getByRole("tab", { name: "Reviewed" }).click();
-  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/autopilot$`));
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/code-changes$`));
   await expect(list.getByText("Nothing reviewed yet")).toBeVisible();
   await expect(owner.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
   await list.getByRole("tab", { name: "Activity" }).click();
@@ -193,7 +193,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   // On a tablet the list is a pane of its own, the window's height: a long list scrolls inside it, under its header
   // (its title and views stay), never the page.
   await owner.setViewportSize({ width: 1000, height: 800 });
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await expect(list.getByRole("link", { name: title, exact: true })).toBeVisible();
   // Give this small fixture the scrolling room a longer list has.
   const scrolled = await list.getByRole("tabpanel").evaluate((panel) => {
@@ -207,7 +207,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   });
   expect(scrolled).toBe(500);
   expect(await owner.evaluate(() => window.scrollY)).toBe(0);
-  await expect(owner.getByRole("heading", { name: "Autopilot", level: 1, exact: true })).toBeInViewport();
+  await expect(owner.getByRole("heading", { name: "Code changes", level: 1, exact: true })).toBeInViewport();
   await expect(list.getByRole("tab", { name: "Reviewed" })).toBeInViewport();
   await checkpoint(owner, "autopilot-tablet-list", { fullPage: false });
   await owner.locator("[data-scroll-room]").evaluate((element) => element.remove());
@@ -221,7 +221,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(owner.getByRole("region", { name: "What they asked" })).toContainText("The dashboard is too bright at night.");
   const also = owner.locator("li", { hasText: `Also from PR #${number}:` });
   await expect(also).toContainText(`Also from PR #${number}: ${article}.`);
-  await expect(also.getByRole("link", { name: article })).toHaveAttribute("href", new RegExp(`/autopilot/articles/`));
+  await expect(also.getByRole("link", { name: article })).toHaveAttribute("href", new RegExp(`/code-changes/articles/`));
   await checkpoint(owner, "autopilot-post-context");
 
   // The article's review, beside the list (which marks it): its pull requests' chips (each one's part in its popover),
@@ -353,7 +353,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   const activityHeld = new Promise<void>((resolve) => (letActivityGo = resolve));
   let activityAsked = (_request: Request) => {};
   const activityAsking = new Promise<Request>((resolve) => (activityAsked = resolve));
-  await owner.route("**/autopilot/activity/**", async (route) => {
+  await owner.route("**/code-changes/activity/**", async (route) => {
     if (route.request().headers()["next-router-prefetch"]) {
       await route.continue();
       return;
@@ -374,15 +374,15 @@ test("a merged pull request becomes a code change; the team completes the post i
   ]);
   letActivityGo();
   await activityDone;
-  await owner.unroute("**/autopilot/activity/**");
-  const wentToActivity = await owner.waitForURL(/\/autopilot\/activity\//, { timeout: 3_000 }).then(
+  await owner.unroute("**/code-changes/activity/**");
+  const wentToActivity = await owner.waitForURL(/\/code-changes\/activity\//, { timeout: 3_000 }).then(
     () => true,
     () => false,
   );
   expect(wentToActivity).toBe(false);
   await expect(list.getByRole("link", { name: title })).toHaveAttribute("aria-current", "page");
   await expect(list.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "false");
-  await expect(owner).toHaveURL(/\/autopilot\/feedback\//);
+  await expect(owner).toHaveURL(/\/code-changes\/feedback\//);
   await expect(owner.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await expect(list.getByRole("tab", { name: "To review 1" })).toHaveAttribute("aria-selected", "true");
   await expect(typed).toHaveValue("Typed before looking at Reviewed.");
@@ -393,7 +393,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(happens).toContainText("Open → Completed");
   // Why it waits, in plain words: its only follower is the team's, so completing it emails nobody, and it's the setting
   // that holds it (with people to email: "Completing emails everyone on the post").
-  await expect(happens).toContainText("Waits for you: Autopilot's settings ask first for completing posts.");
+  await expect(happens).toContainText("Waits for you: Code changes' settings ask first for completing posts.");
   await expect(owner.getByText("It adds the dark theme the post asks for.")).toHaveCount(0);
   await expect(owner.getByRole("checkbox")).toHaveCount(0);
   const chip = owner.getByRole("list", { name: "Pull requests" }).getByRole("button", { name: `PR #${number}: ${pr}` });
@@ -456,13 +456,13 @@ test("a merged pull request becomes a code change; the team completes the post i
   // An empty tab opens nothing; Reviewed opens its first row (Feedback's post).
   await list.getByRole("tab", { name: "To review 0" }).click();
   await expect(list.getByText("Nothing to review")).toBeVisible();
-  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/autopilot$`));
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/code-changes$`));
   await list.getByRole("tab", { name: "Reviewed" }).click();
   await expect(owner.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await expect(list.getByRole("link", { name: title })).toHaveAttribute("aria-current", "page");
   await checkpoint(owner, "autopilot-reviewed");
   const portalArticle = await owner.context().newPage();
-  await portalArticle.goto(`${portalUrl(slug)}/docs/${articleSlug}`);
+  await portalArticle.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(portalArticle.getByText("Pick Light, Dark or System in Settings.")).toBeVisible();
   await portalArticle.close();
 
@@ -471,7 +471,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(owner.getByRole("combobox", { name: "Status" })).toContainText("Completed");
   await expect(owner.getByText("Dark is here: pick Dark in Settings.")).toBeVisible();
   await expect(owner.getByRole("link", { name: `acme/app#${number} · ${pr}` })).toBeVisible();
-  await owner.getByRole("link", { name: "From Autopilot" }).click();
+  await owner.getByRole("link", { name: "From Tuti AI" }).click();
   // Its activity: the pull request, what changed and (folded away) why, then what it touched, each opening its review.
   await expect(owner.getByRole("heading", { name: pr, level: 1 })).toBeVisible();
   await expect(list.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true");
@@ -488,7 +488,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await checkpoint(owner, "autopilot-activity");
   // A change's old addresses (in emails and webhooks already sent, and bookmarks) land on its activity.
   const activityPage = new URL(owner.url()).pathname;
-  for (const old of [activityPage.replace("/activity/", "/"), activityPage.replace("/autopilot/activity/", "/code-changes/")]) {
+  for (const old of [activityPage.replace("/activity/", "/"), activityPage.replace("/code-changes/activity/", "/code-changes/")]) {
     await owner.goto(old);
     await owner.waitForURL(`**${activityPage}`);
   }
@@ -504,7 +504,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await mergePullRequest(installationId, { number: number + 1, title: chore });
   // Its old address (Code changes) lands on Autopilot.
   await owner.goto(`/app/${slug}/code-changes`);
-  await owner.waitForURL(`**/app/${slug}/autopilot`);
+  await owner.waitForURL(`**/app/${slug}/code-changes`);
   await list.getByRole("tab", { name: "Activity" }).click();
   // Beside the list, Activity's first row.
   await expect(owner.getByRole("heading", { name: pr, level: 1 })).toBeVisible();
@@ -523,7 +523,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(owner.getByText("Nothing to do · 1", { exact: true })).toHaveCount(0);
   await expect(list.getByRole("tab", { name: "To review 0" })).toBeVisible();
   // Nothing to review, nothing open: the pane beside the list says what Autopilot is, never an empty panel.
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await expect(list.getByText("Nothing to review")).toBeVisible();
   await expect(owner.getByText("Updates from merged pull requests. Some wait for you; some go out by themselves.")).toBeVisible();
   await checkpoint(owner, "autopilot-nothing-open");
@@ -545,7 +545,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await checkpoint(owner, "changelog-autopilot-lines", { fullPage: false });
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
   const asTheyAre = owner.getByRole("alertdialog", { name: "Publish “Next release”?" });
-  await expect(asTheyAre).toContainText("Its text is still Autopilot's lines, one per pull request.");
+  await expect(asTheyAre).toContainText("Its text is still Tuti AI's lines, one per pull request.");
   await asTheyAre.getByRole("button", { name: "Cancel" }).click();
   // Edited by hand, it's written: Publish is the main action, and Draft with AI is in the header's Ask AI.
   await owner.getByRole("textbox", { name: "What changed" }).getByText("Dark theme", { exact: true }).click();
@@ -561,17 +561,17 @@ test("a merged pull request becomes a code change; the team completes the post i
 
   // On a phone: the list first, right under the page's title; a page opens in its place, with the way back.
   await owner.setViewportSize({ width: 390, height: 844 });
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   const phoneList = owner.getByRole("complementary", { name: "Changes" });
   await phoneList.getByRole("tab", { name: "Reviewed" }).click();
-  const heading = (await owner.getByRole("heading", { name: "Autopilot", level: 1 }).boundingBox())!;
+  const heading = (await owner.getByRole("heading", { name: "Code changes", level: 1 }).boundingBox())!;
   expect((await phoneList.boundingBox())!.y - (heading.y + heading.height)).toBeLessThan(80);
   await expect(phoneList.getByRole("link", { name: title })).toBeInViewport();
   await checkpoint(owner, "autopilot-list-phone", { fullPage: false });
   await phoneList.getByRole("link", { name: article }).click();
   // Its pane header's heading is for screen readers on phones; its way back and its title, large, are on the screen.
   await expect(owner.getByRole("heading", { name: article, level: 1 })).toBeAttached();
-  await expect(owner.locator('[data-slot="pane-header"]').getByRole("link", { name: "Autopilot", exact: true })).toBeInViewport();
+  await expect(owner.locator('[data-slot="pane-header"]').getByRole("link", { name: "Code changes", exact: true })).toBeInViewport();
   await expect(owner.locator("p[aria-hidden]", { hasText: article })).toBeInViewport();
   await expect(phoneList).toBeHidden();
   // The window scrolls under the app's bar (48px): focus and anchors land below it, and once the review's title has
@@ -594,7 +594,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await owner.goto(activityPage);
   await expect(owner.getByRole("heading", { name: pr, level: 1 })).toBeVisible();
   await checkpoint(owner, "autopilot-activity-phone");
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await phoneList.getByRole("tab", { name: "Reviewed" }).click();
   await phoneList.getByRole("link", { name: title }).click();
   await expect(owner.getByRole("heading", { name: title, level: 1 })).toBeVisible();
@@ -602,11 +602,11 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(owner.getByRole("dialog").filter({ hasText: pr })).toBeVisible();
   await checkpoint(owner, "autopilot-post-phone", { fullPage: false });
   await owner.keyboard.press("Escape");
-  await owner.getByRole("link", { name: "Autopilot", exact: true }).click();
+  await owner.getByRole("link", { name: "Code changes", exact: true }).click();
   await expect(phoneList.getByRole("tab", { name: "To review 0" })).toBeInViewport();
 });
 
-test("an analysis the AI provider didn't answer says when Autopilot tries again, and after the last try that it gave up", async ({ browser }, testInfo) => {
+test("an analysis the AI provider didn't answer says when Tuti AI tries again, and after the last try that it gave up", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const id = randomUUID().slice(0, 8);
   const number = randomInt(1_000, 1_000_000);
@@ -620,9 +620,9 @@ test("an analysis the AI provider didn't answer says when Autopilot tries again,
   await mergePullRequest(installationId, { number, title: pr });
   // Its analysis failed, the provider not answering: tried again in an hour.
   const codeChange = await setPullRequestState(slug, number, "FAILED", "The AI provider didn't answer.", 60);
-  await owner.goto(`/app/${slug}/autopilot/activity/${codeChange}`);
+  await owner.goto(`/app/${slug}/code-changes/activity/${codeChange}`);
   // When, in the reader's own time (an hour from now may be tomorrow).
-  await expect(owner.getByText(/^The analysis stopped\. The AI provider didn't answer\. Autopilot tries again (today|tomorrow) at \d{1,2}:\d{2}\s?[ap]m\.$/)).toBeVisible();
+  await expect(owner.getByText(/^The analysis stopped\. The AI provider didn't answer\. Tuti AI tries again (today|tomorrow) at \d{1,2}:\d{2}\s?[ap]m\.$/)).toBeVisible();
   await expect(owner.getByRole("button", { name: "Analyse again" })).toBeVisible();
   await checkpoint(owner, "autopilot-retry-later");
 
@@ -635,12 +635,12 @@ test("an analysis the AI provider didn't answer says when Autopilot tries again,
   // Out of credits, it waits for some (whenever it was due).
   await spendCredits(slug);
   await owner.reload();
-  await expect(owner.getByText("The analysis stopped. The AI provider didn't answer. Autopilot tries again once the project has credits.", { exact: true })).toBeVisible();
+  await expect(owner.getByText("The analysis stopped. The AI provider didn't answer. Tuti AI tries again once the project has credits.", { exact: true })).toBeVisible();
 
-  await setPullRequestState(slug, number, "FAILED", "The AI provider didn't answer. Autopilot tried again 3 times, then gave up.");
+  await setPullRequestState(slug, number, "FAILED", "The AI provider didn't answer. Tuti AI tried again 3 times, then gave up.");
   await owner.reload();
-  await expect(owner.getByText("The analysis stopped. The AI provider didn't answer. Autopilot tried again 3 times, then gave up.", { exact: true })).toBeVisible();
-  await expect(owner.getByText("Autopilot tries again", { exact: false })).toHaveCount(0);
+  await expect(owner.getByText("The analysis stopped. The AI provider didn't answer. Tuti AI tried again 3 times, then gave up.", { exact: true })).toBeVisible();
+  await expect(owner.getByText("Tuti AI tries again", { exact: false })).toHaveCount(0);
   await checkpoint(owner, "autopilot-gave-up");
 });
 
@@ -695,7 +695,7 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await nextModelReply(JSON.stringify({ why: "", changelog: "Feedback webhooks", proposals: {} }), last);
   await mergePullRequest(installationId, { number: number + 2, title: last });
 
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   const help = owner.getByRole("complementary", { name: "Changes" }).getByRole("region", { name: "Help center" });
   await expect(help.getByRole("listitem")).toHaveCount(3);
   // Where the analysis puts them: the first in Billing after Invoices, the next in a new collection; the last says nothing.
@@ -739,22 +739,22 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
 
   // On a phone: the list first, right under the page's title; a page opens in its place, with the way back.
   await owner.setViewportSize({ width: 390, height: 844 });
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   const phoneList = owner.getByRole("complementary", { name: "Changes" });
-  const title = (await owner.getByRole("heading", { name: "Autopilot", level: 1 }).boundingBox())!;
+  const title = (await owner.getByRole("heading", { name: "Code changes", level: 1 }).boundingBox())!;
   expect((await phoneList.boundingBox())!.y - (title.y + title.height)).toBeLessThan(80);
   await expect(phoneList.getByRole("link", { name: draft })).toBeInViewport();
   await checkpoint(owner, "autopilot-list-phone", { fullPage: false });
   await phoneList.getByRole("link", { name: draft }).click();
   // Its pane header's heading is for screen readers on phones; its way back and its title, large, are on the screen.
   await expect(owner.getByRole("heading", { name: draft, level: 1 })).toBeAttached();
-  await expect(owner.locator('[data-slot="pane-header"]').getByRole("link", { name: "Autopilot", exact: true })).toBeInViewport();
+  await expect(owner.locator('[data-slot="pane-header"]').getByRole("link", { name: "Code changes", exact: true })).toBeInViewport();
   await expect(owner.locator("p[aria-hidden]", { hasText: draft })).toBeInViewport();
   await expect(phoneList).toBeHidden();
   // Approve stays at the bottom of the screen.
   await expect(owner.getByRole("button", { name: "Approve and publish" })).toBeInViewport();
   await checkpoint(owner, "autopilot-phone", { fullPage: false });
-  await owner.getByRole("link", { name: "Autopilot", exact: true }).click();
+  await owner.getByRole("link", { name: "Code changes", exact: true }).click();
   await expect(phoneList.getByRole("link", { name: draft })).toBeInViewport();
 
   // Approved: nothing of it waits now, so the next one to review opens, and focus goes to its row in the list.
@@ -783,7 +783,7 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await expect(owner.locator("[data-sonner-toast]").getByText("Dismissed", { exact: true })).toBeVisible();
   // On a phone its title is for screen readers (its pane header shows the way back): focus is on that way back, right
   // before it, on the screen.
-  const back = owner.locator('[data-slot="pane-header"]').filter({ has: owner.getByRole("heading", { name: nextDraft, level: 1 }) }).getByRole("link", { name: "Autopilot", exact: true });
+  const back = owner.locator('[data-slot="pane-header"]').filter({ has: owner.getByRole("heading", { name: nextDraft, level: 1 }) }).getByRole("link", { name: "Code changes", exact: true });
   await expect(back).toBeFocused();
   await expect(back).toBeInViewport();
   await owner.setViewportSize({ width: 1280, height: 720 });
@@ -812,7 +812,7 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
 
   // The last one, approved and published on its page into another collection than the new one it says: last in Billing,
   // and nothing's left to review.
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await changesList.getByRole("link", { name: nextDraft }).click();
   await expect(owner.getByRole("combobox", { name: "Collection" })).toHaveText(/^In a new collection, Imports/);
   await owner.getByRole("combobox", { name: "Collection" }).click();
@@ -841,7 +841,7 @@ test("a new article's draft going out by itself says where it goes, with no pick
   await api("/articles", { title: "Invoices", body: "Invoices.", collection: "billing" });
   const id = await scheduledDraft(slug, "Export your data");
   await placeDraft(slug, "Export your data", { collection: "Billing", after: "Invoices" });
-  await owner.goto(`/app/${slug}/autopilot/articles/${id}`);
+  await owner.goto(`/app/${slug}/code-changes/articles/${id}`);
   await expect(owner.getByRole("heading", { name: "Export your data", level: 1 })).toBeVisible();
   await expect(owner.getByText("A new article, in Billing, after “Invoices”")).toBeVisible();
   await expect(owner.getByRole("combobox", { name: "Collection" })).toHaveCount(0);
@@ -860,8 +860,8 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   const { slug: articleSlug } = await api("/articles", { title: article, body: "Pick Light in Settings." });
   await api(`/articles/${articleSlug}/publish`, {});
   const installationId = await connectGithub(owner, slug);
-  // Article edits go out by themselves for a new project (Settings → Autopilot).
-  await owner.goto(`/app/${slug}/settings/autopilot`);
+  // Article edits go out by themselves for a new project (Settings → Code changes).
+  await owner.goto(`/app/${slug}/settings/code-changes`);
   await expect(owner.getByRole("switch", { name: "Publish article edits" })).toBeChecked();
 
   const pr = `Add a dark theme ${id}`;
@@ -876,7 +876,7 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   // Its owner is emailed: what goes out by itself and when; Review opens the pull request's activity page.
   await runAutopilot(slug, { emailNow: true });
   const email = await latestEmailTo(owner.email, { subject: new RegExp(`· ${pr}$`) });
-  expect(email.from).toContain("Tuti Autopilot");
+  expect(email.from).toContain("Tuti AI");
   expect(email.subject).toBe(`1 goes out in 24 hours · ${pr}`);
   expect(email.text).toMatch(new RegExp(`Out of date ${article}\\s+in 24 hours · \\d+% sure`));
   // The edit as lines: what it takes out, what it puts in.
@@ -885,7 +885,7 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   // (The changelog line isn't in it: it's written into the running draft by itself, and reviewed there.)
   expect(email.text).not.toContain("Changelog line");
   // Publish now and Stop under what goes out; Review in Tuti opens the pull request's activity page.
-  const review = email.text.split(/\s+/).find((word) => word.startsWith(`${APP_URL}/app/${slug}/autopilot/activity/`));
+  const review = email.text.split(/\s+/).find((word) => word.startsWith(`${APP_URL}/app/${slug}/code-changes/activity/`));
   const acts = email.text.split(/\s+/).filter((word) => word.includes("/act?token="));
   expect(acts).toHaveLength(2);
   await owner.goto(review!);
@@ -941,9 +941,9 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   await runAutopilot(slug, { dueNow: true });
   await owner.reload();
   await chip.click();
-  await expect(part).toContainText("Published by Autopilot");
+  await expect(part).toContainText("Published by Tuti AI");
   const portalArticle = await owner.context().newPage();
-  await portalArticle.goto(`${portalUrl(slug)}/docs/${articleSlug}`);
+  await portalArticle.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(portalArticle.getByText("Pick Light, Dark or System in Settings.")).toBeVisible();
   await portalArticle.close();
 });
@@ -1001,7 +1001,7 @@ test("updates going out by themselves: Dismiss beside Stop on an article's and a
 
   // The article's: when it goes out, with Dismiss beside Stop and Publish now. Stopped, its bar says who stopped it and
   // when it would have gone out, beside Approve; its row says who.
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await list.getByRole("link", { name: article }).click();
   await expect(owner.getByRole("heading", { name: article, level: 1 })).toBeVisible();
   await expect(owner.getByRole("button", { name: "Publish now" })).toBeVisible();
@@ -1118,7 +1118,7 @@ test("an article approved on its page, with the keyboard, when nothing else wait
   await nextModelReply(JSON.stringify({ why: "", changelog: "Dark theme", proposals: {} }), pr);
   await mergePullRequest(installationId, { number, title: pr });
 
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await owner.getByRole("complementary", { name: "Changes" }).getByRole("link", { name: article }).click();
   await expect(owner.getByRole("heading", { name: article, level: 1 })).toBeVisible();
   await owner.getByRole("button", { name: "Approve and publish" }).focus();
@@ -1184,7 +1184,7 @@ test("a pull request's edit to a draft: the review shows what it changes in the 
   await nextModelReply(JSON.stringify({ why: "", changelog: "Dark theme", proposals: {} }), pr);
   await mergePullRequest(installationId, { number, title: pr });
 
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await owner.getByRole("complementary", { name: "Changes" }).getByRole("link", { name: draft }).click();
   await expect(owner.getByRole("heading", { name: draft, level: 1 })).toBeVisible();
   // What the edit changes in the draft, not all of the draft as new.
@@ -1260,7 +1260,7 @@ test("a draft holding a pull request's edit, published from Docs: the dialog say
   await owner.goto(`/app/${slug}/docs/${draftSlug}`);
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
   const confirm = owner.getByRole("alertdialog", { name: `Publish “${draft}”?` });
-  await expect(confirm).toContainText("It includes 1 edit Autopilot suggested; it goes live too.");
+  await expect(confirm).toContainText("It includes 1 edit Tuti AI suggested; it goes live too.");
   await checkpoint(owner, "docs-publish-draft-with-autopilot-edit");
   // Another pull request's edit lands while the page is open: publishing what it loaded is refused, and the page reloads
   // to show the draft as it is now.
@@ -1284,7 +1284,7 @@ test("a draft holding a pull request's edit, published from Docs: the dialog say
   await owner.getByRole("button", { name: /^(Save|Saved|Saving…)$/ }).filter({ visible: true }).click();
   await expect(owner.getByText("Saved", { exact: true }).first()).toBeVisible();
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(confirm).toContainText("It includes 2 edits Autopilot suggested; they go live too.");
+  await expect(confirm).toContainText("It includes 2 edits Tuti AI suggested; they go live too.");
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(confirm).toBeHidden();
   // Then an earlier version restored, on the same page: the one the second edit left, before the save. It keeps the
@@ -1308,7 +1308,7 @@ test("a draft holding a pull request's edit, published from Docs: the dialog say
   // None of the team's own changes (the save, the restore, the move) refuse Publish: only an edit of Autopilot's the
   // page didn't show does. It says what the page has now: the one edit still waiting, which goes live with it.
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(confirm).toContainText("It includes 1 edit Autopilot suggested; it goes live too.");
+  await expect(confirm).toContainText("It includes 1 edit Tuti AI suggested; it goes live too.");
   await confirm.getByRole("button", { name: "Publish" }).click();
   await expect(owner.locator("[data-sonner-toast]").getByText("Published", { exact: true })).toBeVisible();
   const published = (await api(`/articles/${draftSlug}`, undefined, "GET")) as unknown as { status: string; body: string };
@@ -1358,9 +1358,9 @@ test("an editor open as Autopilot's edit lands: saving the same paragraph is ref
   await expect(owner.getByText("It was saved since you opened it. Your text is kept")).toBeVisible();
   // …then saves: refused, their text still there, the newest shown beside it.
   await owner.getByRole("button", { name: /^(Save|Saved|Saving…)$/ }).filter({ visible: true }).click();
-  await expect(owner.getByText("Autopilot changed the same part of the article since you opened it. Your text is kept")).toBeVisible();
+  await expect(owner.getByText("Tuti AI changed the same part of the article since you opened it. Your text is kept")).toBeVisible();
   await expect(editor).toContainText("Pick a theme from the menu in the corner.");
-  const newest = owner.getByRole("region", { name: "The newest version, with Autopilot's edit" });
+  const newest = owner.getByRole("region", { name: "The newest version, with Tuti AI's edit" });
   await expect(newest).toContainText("Pick Light, Dark or System in Settings.");
   // Its text scrolls in a box the keyboard reaches.
   const box = newest.getByRole("region", { name: "Its text" });
@@ -1415,29 +1415,29 @@ test("restoring an earlier version while a pull request's edit waits: it says fi
   await expect(owner.getByRole("textbox", { name: "Article" })).toContainText("Pick Light in Settings.");
 
   // Autopilot's review says it was dismissed, and why.
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await owner.getByRole("complementary", { name: "Changes" }).getByRole("tab", { name: "Reviewed" }).click();
   await owner.getByRole("complementary", { name: "Changes" }).getByRole("link", { name: article }).click();
   await owner.getByRole("list", { name: "Pull requests" }).getByRole("button", { name: new RegExp(`^PR #${number}:`) }).click();
   await expect(owner.getByRole("dialog").filter({ hasText: "Open on GitHub" })).toContainText("Dismissed by Olive Owner: Taken out by restoring an earlier version");
 });
 
-test("on Account's notifications, a member picks when they hear of code changes, reached from Autopilot's options and its emails; a choice that isn't saved goes back", async ({ browser }, testInfo) => {
+test("on Account's notifications, a member picks when they hear of code changes, reached from Code changes' options and its emails; a choice that isn't saved goes back", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  // A member: Settings → Autopilot isn't theirs to open, and they can be sent these emails.
+  // A member: Settings → Code changes isn't theirs to open, and they can be sent these emails.
   const member = await signUp(browser, APP_URL, "Max Member");
   await joinTeam(slug, member.email, "MEMBER");
-  // Autopilot's options link to it: there before anything has come from Autopilot, and by keyboard.
-  await member.goto(`/app/${slug}/autopilot`);
-  await expect(member.getByText("Nothing from Autopilot yet")).toBeVisible();
-  const options = member.getByRole("button", { name: "Autopilot options" });
+  // Code changes' options link to it: there before any code change has come, and by keyboard.
+  await member.goto(`/app/${slug}/code-changes`);
+  await expect(member.getByText("No code changes yet")).toBeVisible();
+  const options = member.getByRole("button", { name: "Code changes options" });
   await options.focus();
   await member.keyboard.press("Enter");
   await expect(member.getByRole("menuitem", { name: "Notification settings" })).toBeVisible();
-  await checkpoint(member, "autopilot-options", { fullPage: false });
+  await checkpoint(member, "code-changes-options", { fullPage: false });
   await member.keyboard.press("Enter");
   await expect(member).toHaveURL(`${APP_URL}/app/account#code-changes`);
   const emails = member.getByRole("radiogroup", { name: "Emails" });
@@ -1488,8 +1488,8 @@ test("on Account's notifications, a member picks when they hear of code changes,
   release();
   await expect(saving).not.toHaveAttribute("aria-busy", "true");
   await member.unroute("**/api/trpc/**", holdEmailsSave);
-  // The emails' "Choose when you hear from it" (Autopilot's address, `?emails`) lands here too.
-  await member.goto(`/app/${slug}/autopilot?emails`);
+  // The emails' "Choose when you hear from it" (`?emails`) lands here too.
+  await member.goto(`/app/${slug}/code-changes?emails`);
   await expect(member).toHaveURL(`${APP_URL}/app/account#code-changes`);
   await expect(digest).toBeChecked();
   await expect(member.getByText(/^Daily at 8 am \(/)).toBeVisible();
@@ -1504,10 +1504,10 @@ test("on Account's notifications, a member picks when they hear of code changes,
   const label = (await member.locator("#autopilot-emails").boundingBox())!;
   expect((await emails.boundingBox())!.y).toBeGreaterThanOrEqual(label.y + label.height);
   await checkpoint(member, "account-notifications-phone");
-  await member.goto(`/app/${slug}/autopilot`);
+  await member.goto(`/app/${slug}/code-changes`);
   await options.click();
   await expect(member.getByRole("menuitem", { name: "Notification settings" })).toBeVisible();
-  await checkpoint(member, "autopilot-options-phone", { fullPage: false });
+  await checkpoint(member, "code-changes-options-phone", { fullPage: false });
   // Followed on a phone, the choice is focused and clear of the sticky bars above it.
   await member.getByRole("menuitem", { name: "Notification settings" }).click();
   await expect(member).toHaveURL(`${APP_URL}/app/account#code-changes`);
@@ -1571,16 +1571,17 @@ test("the email's Approve, clicked signed out: sign in, and it's done; the post 
   await runAutopilot(slug, { emailNow: true });
   const email = await latestEmailTo(owner.email, { subject: new RegExp(`· ${pr}$`) });
   expect(email.subject).toBe(`2 need you · ${pr}`);
-  const approves = email.text.split(/\s+/).filter((word) => word.startsWith(`${APP_URL}/app/${slug}/autopilot/`) && word.includes("/act?token="));
+  const approves = email.text.split(/\s+/).filter((word) => word.startsWith(`${APP_URL}/app/${slug}/code-changes/`) && word.includes("/act?token="));
   expect(approves).toHaveLength(2);
   const inbox = await (await browser.newContext()).newPage();
   await inbox.setContent(email.html);
   await expect(inbox.getByRole("link", { name: "Approve" })).toHaveCount(2);
   await checkpoint(inbox, "autopilot-email");
 
-  // Clicked on another device, signed out: sign in first, then it's done.
+  // Clicked on another device, signed out: sign in first, then it's done. (At Autopilot's old address, as in an email
+  // sent before the rename: it keeps the button's token through the sign-in.)
   const elsewhere = await (await browser.newContext()).newPage();
-  await elsewhere.goto(approves[0]!);
+  await elsewhere.goto(approves[0]!.replace("/code-changes/", "/autopilot/"));
   await elsewhere.waitForURL("**/sign-in?next=*");
   await elsewhere.getByLabel("Email").fill(owner.email);
   await elsewhere.getByLabel("Password").fill("correct horse battery staple");
@@ -1598,7 +1599,7 @@ test("the email's Approve, clicked signed out: sign in, and it's done; the post 
   await elsewhere.goto(`/app/${slug}/p/1`);
   await expect(elsewhere.getByRole("combobox", { name: "Status" })).toContainText("In progress");
   await expect(elsewhere.getByText("Dark mode is on its way: the theme is in Settings now.")).toBeVisible();
-  await elsewhere.goto(`${portalUrl(slug)}/docs/${articleSlug}`);
+  await elsewhere.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(elsewhere.getByText("Pick Light, Dark or System in Settings.")).toBeVisible();
 });
 
@@ -1637,7 +1638,7 @@ test("pull requests' progress updates on one post are one update: its status cha
 
   // The post's review: both pull requests' chips, and what happens to the post: its status change and one comment, the
   // newest pull request's (written to replace the one before). No list of updates to pick from.
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   const list = owner.getByRole("complementary", { name: "Changes" });
   await expect(list.getByRole("tab", { name: "To review 1" })).toBeVisible();
   await list.getByRole("link", { name: title }).click();
@@ -1664,7 +1665,7 @@ test("pull requests' progress updates on one post are one update: its status cha
 
   // Its post reaches the team's setting (its author and Ada: 2): the next part waits for its followers, and the card
   // says how many on its status line.
-  await owner.goto(`/app/${slug}/settings/autopilot`);
+  await owner.goto(`/app/${slug}/settings/code-changes`);
   const reach = owner.getByRole("spinbutton", { name: "A post has at least", exact: true });
   await reach.fill("2");
   await reach.press("Enter");
@@ -1764,7 +1765,7 @@ test("pull requests' progress updates on one post are one update: its status cha
   for (const part of more) {
     await land(part);
   }
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await list.getByRole("link", { name: title }).click();
   await expect(happens.getByRole("textbox", { name: "Progress update on #1" })).toHaveValue(more[1]!.comment);
   // The bar's (a toast's close button is named Dismiss too).

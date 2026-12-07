@@ -33,7 +33,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
 
   // A visitor's question: no AI answer, the closest article instead.
   const visitor = await signUp(browser, portalUrl(slug), "Vera Visitor");
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   await visitor.getByRole("button", { name: "Search or ask AI" }).click();
   const box = visitor.getByRole("dialog").getByRole("combobox", { name: "Search or ask AI" });
   await box.fill(question);
@@ -54,7 +54,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   await owner.goto(`/app/${slug}/changelog/${entry.number}`);
   const strip = owner.getByRole("alert").filter({ hasText: "This project is out of credits" });
   await expect(strip).toContainText(
-    "AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Autopilot, Verify and AI images are paused",
+    "Tuti AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Code changes, Verify and AI images are paused",
   );
   // One strip across the top of the window, the sidebar and page under it, with Billing a click away.
   await expect(strip.getByRole("link", { name: "Add credits" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
@@ -114,7 +114,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   const running = owner.getByRole("region", { name: "Drafts" }).getByRole("listitem").filter({ hasText: "Collecting pull requests" });
   await expect(running.getByRole("link", { name: "Write it" })).toBeVisible();
   await expect(owner.getByRole("link", { name: "Draft with AI" })).toHaveCount(0);
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   // Every project page says so.
   await expect(owner.getByRole("alert").filter({ hasText: "This project is out of credits" })).toBeVisible();
   // It's under Activity, which To review points to.
@@ -129,7 +129,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   // Home says so, and lists what's paused.
   await owner.goto(`/app/${slug}`);
   await expect(owner.getByRole("alert").filter({ hasText: "This project is out of credits" })).toContainText(
-    "AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Autopilot, Verify and AI images are paused",
+    "Tuti AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Code changes, Verify and AI images are paused",
   );
   await expect(owner.getByRole("listitem").filter({ hasText: pr })).toContainText("Paused");
   await checkpoint(owner, "home-paused");
@@ -149,7 +149,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   // Home reads it again by itself: nothing is paused now.
   await expect(owner.getByText("Merged pull requests not analysed yet")).toHaveCount(0);
   await expect(owner.getByRole("button", { name: "Resume all" })).toHaveCount(0);
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await owner.getByRole("tab", { name: "Activity" }).click();
   await expect(owner.getByText("Nothing to do · 1", { exact: true })).toBeVisible();
 });

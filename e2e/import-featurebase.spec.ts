@@ -121,8 +121,8 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
   await expect(owner.getByRole("status").filter({ hasText: "Featurebase" })).toHaveText("Imported from Featurebase. 2 invitations, 3 contacts, 1 profile picture brought across.");
   await checkpoint(owner, "home-imported");
 
-  // The team's invitations, not sent yet, in Team & roles: one is sent, and waits there as any invite does.
-  await owner.getByRole("link", { name: "Send them in Team & roles" }).click();
+  // The team's invitations, not sent yet, in Team: one is sent, and waits there as any invite does.
+  await owner.getByRole("link", { name: "Send them in Team" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/team`);
   const unsent = owner.getByRole("list", { name: "Invitations not sent yet" });
   await expect(unsent.getByRole("listitem")).toHaveCount(2);
@@ -175,15 +175,15 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
   await checkpoint(owner, "users-imported");
 });
 
-test("after setup, Settings → Import brings what's in Featurebase across any time; importing again brings nothing twice", async ({ browser }, testInfo) => {
+test("after setup, Settings → Import & export brings what's in Featurebase across any time; importing again brings nothing twice", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
 
   await owner.goto(`/app/${slug}/settings/general`);
-  await owner.getByRole("link", { name: "Import", exact: true }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/import`);
+  await owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Import & export", exact: true }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/import-export`);
   // Only the tools to import from: starting fresh is the first run's.
   await expect(owner.getByRole("radio", { name: /^Featurebase/ })).toBeChecked();
   await expect(owner.getByRole("radio", { name: /^Starting fresh/ })).toHaveCount(0);
@@ -213,7 +213,7 @@ test("after setup, Settings → Import brings what's in Featurebase across any t
   await expect(owner.locator('[data-slot="brings"]')).toHaveCount(0);
   await expect(owner.getByText(/They join as members/)).toHaveCount(0);
   await teamRow.getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("Your Featurebase team, as invitations you review and send. They join as members; owners can change roles in Team & roles.")).toBeVisible();
+  await expect(owner.getByText("Your Featurebase team, as invitations you review and send. They join as members; owners can change roles in Team.")).toBeVisible();
   await owner.keyboard.press("Escape");
   await expect(owner.getByText(/They join as members/)).toHaveCount(0);
   // Select all ticks every part; the ones not wanted come off again.
@@ -307,7 +307,7 @@ test("an import Featurebase's rate limit holds up says it's waiting and goes on 
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
 
-  await owner.goto(`/app/${slug}/settings/import`);
+  await owner.goto(`/app/${slug}/settings/import-export`);
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
   // A key whose lists Featurebase answers "too many requests, try again in ten minutes" (the start's checks pass).
   await owner.getByRole("textbox", { name: "API key" }).fill(FAKE_FEATUREBASE_LIMITED_KEY);
@@ -400,7 +400,7 @@ test("Feedback comes across with Contacts: the posts with their dates, votes and
   await checkpoint(owner, "app-post-imported-admin");
 });
 
-test("on a plan with a board limit, the setup step and Settings → Import say nothing about Featurebase's boards past it while Feedback is picked", async ({ browser }, testInfo) => {
+test("on a plan with a board limit, the setup step and Settings → Import & export say nothing about Featurebase's boards past it while Feedback is picked", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
@@ -412,7 +412,7 @@ test("on a plan with a board limit, the setup step and Settings → Import say n
   await expect(owner.getByText(/come across turned off/)).toHaveCount(0);
   await checkpoint(owner, "setup-featurebase-board-limit");
 
-  await owner.goto(`/app/${slug}/settings/import`);
+  await owner.goto(`/app/${slug}/settings/import-export`);
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
   await owner.getByRole("checkbox", { name: /^Feedback/ }).check();
   await expect(owner.getByText(/come across turned off/)).toHaveCount(0);
@@ -444,7 +444,7 @@ test("the help center comes across from Featurebase: the portal's docs have its 
 
   // On the portal: the collections at the top, with what's in them.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   const cards = visitor.getByRole("list", { name: "Collections" });
   await expect(cards.getByRole("link", { name: /^Getting started/ })).toContainText("Your first steps.");
   await expect(cards.getByRole("link", { name: /^Getting started/ }).locator("svg.lucide-lightbulb")).toBeVisible();
@@ -452,7 +452,7 @@ test("the help center comes across from Featurebase: the portal's docs have its 
   await checkpoint(visitor, "portal-docs-imported");
 
   // An article with its formatting, image and document; its draft and the one only some could see aren't there.
-  await visitor.goto("/docs/welcome-to-acme");
+  await visitor.goto("/help/welcome-to-acme");
   const welcome = visitor.getByRole("article", { name: "Welcome to Acme" });
   await expect(welcome.getByRole("heading", { name: "Start here", level: 2 })).toBeVisible();
   await expect(welcome.locator("strong", { hasText: "every invoice" })).toBeVisible();
@@ -465,9 +465,9 @@ test("the help center comes across from Featurebase: the portal's docs have its 
 
   // Its link to another imported article goes to that one's page here, in the same tab (a link to the portal's own article).
   const link = welcome.getByRole("paragraph").getByRole("link", { name: "Paying by card" });
-  await expect(link).toHaveAttribute("href", "/docs/paying-by-card");
+  await expect(link).toHaveAttribute("href", "/help/paying-by-card");
   await link.click();
-  await visitor.waitForURL(`${portalUrl(slug)}/docs/paying-by-card`);
+  await visitor.waitForURL(`${portalUrl(slug)}/help/paying-by-card`);
   await expect(visitor.getByRole("article", { name: "Paying by card" })).toContainText("Cards are charged on the 1st.");
   await checkpoint(visitor, "portal-imported-linked-article");
 });
@@ -661,13 +661,13 @@ test("a help center in another language asks first: the new portal takes its lan
   await expect(owner.getByRole("region", { name: "Languages" }).getByRole("combobox", { name: "Default language" })).toContainText("Deutsch");
 });
 
-test("an import's old addresses go to their pages, and Settings → Domain → Redirects counts them and removes them", async ({ browser }, testInfo) => {
+test("an import's old addresses go to their pages, and Settings → Address → Redirects counts them and removes them", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   // Featurebase's help center (in German, so the new portal takes German first), its articles with their addresses.
-  await owner.goto(`/app/${slug}/settings/import`);
+  await owner.goto(`/app/${slug}/settings/import-export`);
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
   for (const part of ["Team", "Contacts", "Profile pictures"]) {
     await owner.getByRole("checkbox", { name: part, exact: true }).uncheck();
@@ -679,8 +679,8 @@ test("an import's old addresses go to their pages, and Settings → Domain → R
   await expect(owner.getByRole("status").filter({ hasText: "Featurebase" })).toContainText("Imported from Featurebase.", { timeout: 30_000 });
 
   await owner.goto(`${portalUrl(slug)}/de/articles/0200002-paying-by-card`);
-  await expect(owner).toHaveURL(`${portalUrl(slug)}/docs/paying-by-card`);
-  await owner.goto(`/app/${slug}/settings/domain`);
+  await expect(owner).toHaveURL(`${portalUrl(slug)}/help/paying-by-card`);
+  await owner.goto(`/app/${slug}/settings/address`);
   const imported = owner.getByText(/^\d+ imported redirects/);
   await expect(imported).toBeVisible();
   await expect(owner.getByText("Your old help center's addresses, in each language.")).toBeVisible();
@@ -698,5 +698,5 @@ test("an import's old addresses go to their pages, and Settings → Domain → R
   await expect(imported).toHaveCount(0);
   await expect(owner.getByText("No redirects yet. Send your old help center's addresses to the new ones, so links and search results keep working.")).toBeVisible();
   await owner.goto(`${portalUrl(slug)}/de/articles/0200002-paying-by-card`);
-  await expect(owner).not.toHaveURL(`${portalUrl(slug)}/docs/paying-by-card`);
+  await expect(owner).not.toHaveURL(`${portalUrl(slug)}/help/paying-by-card`);
 });

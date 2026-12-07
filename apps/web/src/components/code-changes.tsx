@@ -83,7 +83,7 @@ export function ResumeAllButton({ projectSlug }: { projectSlug: string }) {
             return;
           }
           if (result.failed) {
-            toast.warning(`Resumed; ${result.failed === 1 ? "1 analysis" : `${result.failed} analyses`} stopped. See Autopilot.`);
+            toast.warning(`Resumed; ${result.failed === 1 ? "1 analysis" : `${result.failed} analyses`} stopped. See Code changes.`);
           } else {
             toast.success("Resumed");
           }

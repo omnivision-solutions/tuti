@@ -108,6 +108,15 @@ test("paid for a project whose license was unassigned meanwhile: cancelled for a
   expect(await stored()).toMatchObject({ plan: null, badgeAddOn: false });
 });
 
+test("paid for a project deleted meanwhile: cancelled for a refund", async () => {
+  await badge(true);
+  const session = stripe.sessions.at(-1)!;
+  await prisma.project.delete({ where: { id: project.id } });
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  await deliver(...stripe.pay(session.id));
+  expect(stripe.subscriptions.get(session.subscription!)!.status).toBe("canceled");
+});
+
 test("a second Checkout paid (two tabs, or opened again before the first's webhook): cancelled for a refund, and the first stays the project's", async () => {
   await badge(true);
   await badge(true);

@@ -425,7 +425,7 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   await expect(team.getByRole("region", { name: "Drafts" })).toHaveCount(0);
   await expect(team.getByRole("button", { name: "Writing style" })).toHaveCount(0);
 
-  // The changelog's AI settings (Settings → Feedback and changelog → Changelog): instructions, and the published entry as an example.
+  // The changelog's AI settings (Settings → Changelog): instructions, and the published entry as an example.
   const tone = `Friendly, short sentences, no jargon (${slug}).`;
   await team.goto(`/app/${slug}/settings`);
   await team.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Changelog" }).click();
@@ -917,7 +917,7 @@ test("the next release waits to be written; its entry gets a featured image read
 
   // Merged pull requests gather in the running draft (Autopilot off: nothing to analyse here).
   const installationId = await connectGithub(team, slug);
-  await team.goto(`/app/${slug}/settings/autopilot`);
+  await team.goto(`/app/${slug}/settings/code-changes`);
   await team.getByRole("switch", { name: "Analyse merged pull requests" }).click();
   await expect(team.getByText("Autopilot off")).toBeVisible();
   await team.goto(`/app/${slug}/changelog`);
@@ -2067,7 +2067,7 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   // Asked first: what the team wrote in its line goes with it. Cancel leaves it all as it was.
   const takingOut = team.getByRole("alertdialog", { name: `Take out ${repo}#12?` });
   await section.getByRole("button", { name: `Take out ${repo}#12` }).click();
-  await expect(takingOut).toHaveAccessibleDescription("Its line leaves the text, with any changes you made to it. Add changes… puts it back with Autopilot's line or its title.");
+  await expect(takingOut).toHaveAccessibleDescription("Its line leaves the text, with any changes you made to it. Add changes… puts it back with Tuti AI's line or its title.");
   await takingOut.getByRole("button", { name: "Cancel" }).click();
   await expect(takingOut).toBeHidden();
   await expect(chip(12, "Export to CSV")).toBeVisible();
@@ -2148,7 +2148,7 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   );
   await team.reload();
   await chip(11, "Add a dark theme").click();
-  await expect(team.getByRole("dialog").getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", `/app/${slug}/autopilot/activity/${readId}`);
+  await expect(team.getByRole("dialog").getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", `/app/${slug}/code-changes/activity/${readId}`);
   // The chip says "PR #11": the byline names its repository (a project can have several), not the number again.
   await expect(team.getByText(/^ada · merged /)).toHaveText(new RegExp(`^ada · merged [^·]+ · ${repo}$`));
 });

@@ -113,7 +113,7 @@ test("Verify checks an article against the repository: its history, and its fix 
 
   // Its fix on the article's review: a Verify chip, its part in its popover, approved like a pull request's edit.
   await run.getByRole("link", { name: "Review", exact: true }).click();
-  await owner.waitForURL(`**/app/${slug}/autopilot/articles/**`);
+  await owner.waitForURL(`**/app/${slug}/code-changes/articles/**`);
   await owner.getByRole("list", { name: "Pull requests" }).getByRole("button", { name: /^Verify: checked c0ffee1/ }).click();
   const part = owner.getByRole("dialog").filter({ hasText: "Its history" });
   await expect(part).toContainText("Plans have 10 seats now, not 5.");
@@ -133,7 +133,7 @@ test("Verify checks an article against the repository: its history, and its fix 
   await expect(owner.locator("[data-sonner-toast]").getByText("Published", { exact: true })).toBeVisible();
 
   const portal = await owner.context().newPage();
-  await portal.goto(`${portalUrl(slug)}/docs/${articleSlug}`);
+  await portal.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(portal.getByText("Each plan has 10 seats.")).toBeVisible();
 });
 
@@ -254,8 +254,8 @@ test("Verify all says what it will cost first, then shows its progress, opened a
   await checkpoint(owner, "verify-all-done", { fullPage: false });
   // The open one catches up as it checks again.
   await expect(other.getByRole("dialog", { name: "Verified all articles" })).toBeVisible();
-  await done.getByRole("link", { name: "Review in Autopilot" }).click();
+  await done.getByRole("link", { name: "Review in Code changes" }).click();
   // The first to review opens beside the list: its fix.
-  await owner.waitForURL(`**/app/${slug}/autopilot/articles/*`);
+  await owner.waitForURL(`**/app/${slug}/code-changes/articles/*`);
   await expect(owner.getByRole("heading", { name: seats, level: 1 })).toBeVisible();
 });

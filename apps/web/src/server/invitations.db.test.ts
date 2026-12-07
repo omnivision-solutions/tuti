@@ -231,7 +231,7 @@ describe("invites someone sent go when they can't give that role any more", () =
 
   test("checked again when it's accepted, whatever revoked it or not", async () => {
     const { sender, accept } = await sendAs("ADMIN");
-    // Demoted some other way than Team & roles: the invite is still pending, but can't be used.
+    // Demoted some other way than Team: the invite is still pending, but can't be used.
     await prisma.teamMember.update({ where: { id: sender.memberId }, data: { role: "MEMBER" } });
     expect(await accept()).toEqual(gone);
   });

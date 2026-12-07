@@ -171,7 +171,7 @@ test("Reviewed says what became of each post or article, in the past tense, who 
   expect(outcomes).toEqual({
     "Week numbers": { outcome: "completed", line: "Approved by Olive", at: at.toISOString() },
     "Shared team calendars": { outcome: "dismissed", line: "Dismissed by Olive", at: at.toISOString() },
-    "Download invoices": { outcome: "published", line: "Published by Autopilot", at: at.toISOString() },
+    "Download invoices": { outcome: "published", line: "Published by Tuti AI", at: at.toISOString() },
   });
   // One Autopilot couldn't tell went out (going out by itself): said, to check.
   const unsure = await article("Time zones");
@@ -274,7 +274,7 @@ test("a changelog line or a link waiting (left by the previous release) isn't co
   await update(one.id, "MOVES_FORWARD", { postId: waiting.id }, "PENDING", { payload: { comment: "Dark is on its way." } });
   expect(await counts()).toEqual({ updates: 1, home: 1, sidebar: 1 });
   const home = await homeOverview(project.id, project.slug, "review");
-  expect(home.attention[0]).toMatchObject({ href: `/app/${project.slug}/autopilot/feedback/${waiting.id}` });
+  expect(home.attention[0]).toMatchObject({ href: `/app/${project.slug}/code-changes/feedback/${waiting.id}` });
 });
 
 test("one count of what waits: the sidebar, Home's number, Home's rows and To review count posts and articles to review, whatever pull requests or Verify runs are behind them", async () => {
@@ -304,9 +304,9 @@ test("one count of what waits: the sidebar, Home's number, Home's rows and To re
   expect([group.total, sidebar.changesWaiting, listed.length]).toEqual([3, 3, 3]);
   // Home's rows are To review's, in its order, each opening its review; the post going out partly by itself says so.
   expect(group.items.map((item) => [item.title, item.href])).toEqual([
-    ["Recurring events", `/app/${project.slug}/autopilot/feedback/${recurring.id}`],
-    ["Dark mode", `/app/${project.slug}/autopilot/feedback/${dark.id}`],
-    ["Change the theme", `/app/${project.slug}/autopilot/articles/${read.id}`],
+    ["Recurring events", `/app/${project.slug}/code-changes/feedback/${recurring.id}`],
+    ["Dark mode", `/app/${project.slug}/code-changes/feedback/${dark.id}`],
+    ["Change the theme", `/app/${project.slug}/code-changes/articles/${read.id}`],
   ]);
   expect(group.items[0]!.scheduled).toMatchObject({ ids: [expect.any(String)], emails: 0, posts: 0 });
   expect(group.items[1]!.scheduled).toBeUndefined();

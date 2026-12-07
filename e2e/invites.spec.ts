@@ -33,6 +33,11 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await owner.goto(`/app/${slug}/team`);
   await owner.getByRole("button", { name: "Invite people" }).click();
   const inviting = owner.getByRole("dialog", { name: "Invite people" });
+  // What the picked role may do, under its picker, and read with it.
+  await expect(inviting.getByText("Day-to-day work, without changing settings or setting up boards")).toBeVisible();
+  await expect(inviting.getByRole("combobox", { name: "Role for the new team member" })).toHaveAccessibleDescription(
+    "Day-to-day work, without changing settings or setting up boards",
+  );
   await owner.getByRole("textbox", { name: "Email of the person to invite" }).fill(inviteeEmail);
   // Through tRPC (invitations.create), not a server action.
   const created = trpcRequest(owner, "invitations.create");
@@ -68,12 +73,14 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await invitee.waitForURL(`**/app/${slug}`);
   await checkpoint(invitee, "invitee-joined");
 
-  // Team is in Settings now, as Team & roles; its old address still lands there.
+  // Team is in Settings now; its old address still lands there.
   await owner.goto(`/app/${slug}/team`);
   await owner.waitForURL(`**/app/${slug}/settings/team`);
-  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Team & roles" })).toHaveAttribute("aria-current", "page");
+  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Team", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(owner.getByText(inviteeEmail)).toBeVisible();
   await expect(owner.getByText(`${inviteeEmail} · Member`)).toHaveCount(0);
+  // What each role can do, under the team.
+  await expect(owner.getByRole("main").getByText("Everything a member can, plus most settings and setting up boards")).toBeVisible();
   // A role is a dropdown on the member's row, saved as it's picked; the owner's own is a badge. Removing is in the ⋯ menu.
   const row = owner.getByRole("main").getByRole("listitem").filter({ hasText: inviteeEmail });
   const role = row.getByRole("combobox", { name: "Role of Ivy Invitee" });
@@ -118,7 +125,7 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await owner.getByRole("alertdialog").getByRole("button", { name: "OK" }).click();
   await expect(owner.getByRole("alertdialog")).toHaveCount(0);
 
-  // The new admin sees all of Settings; made a member again, only Team & roles (Access is the owners' and admins').
+  // The new admin sees all of Settings; made a member again, only Team (Access is the owners' and admins').
   // By keyboard this time: focus stays on the dropdown once the role is saved.
   await role.focus();
   await owner.keyboard.press("Enter");
@@ -132,12 +139,14 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await expect(role).toBeFocused();
   await invitee.goto(`/app/${slug}/settings`);
   await invitee.waitForURL(`**/app/${slug}/settings/team`);
-  await expect(invitee.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveText(["Team & roles"]);
-  const access = await invitee.goto(`/app/${slug}/settings/access`);
+  await expect(invitee.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveText(["Team"]);
+  const access = await invitee.goto(`/app/${slug}/settings/access-sign-in`);
   expect(access?.status()).toBe(404);
   await expect(invitee.getByRole("button", { name: "Actions for Ivy Invitee" })).toHaveCount(0); // not on a 404
-  // A member sees the team, with roles as badges and nobody to invite; their own row's menu has Leave project, which asks first.
+  // A member sees the team, with roles as badges and nobody to invite, and what each role can do; their own row's menu has
+  // Leave project, which asks first.
   await invitee.goto(`/app/${slug}/settings/team`);
+  await expect(invitee.getByRole("main").getByText("Day-to-day work, without changing settings or setting up boards")).toBeVisible();
   await expect(invitee.getByRole("combobox")).toHaveCount(0);
   await expect(invitee.getByRole("button", { name: "Invite people" })).toHaveCount(0);
   await expect(invitee.getByRole("button", { name: /^Actions for / })).toHaveCount(1);

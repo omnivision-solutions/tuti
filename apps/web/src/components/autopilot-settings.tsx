@@ -39,7 +39,7 @@ const SWITCHES = [
 
 const CHECKS_DOES = "Reviews every article edit and double-checks new articles. Off, edits written from then on wait for your team.";
 
-/** A refused Autopilot save's message: a refusal says it's the owners' (as Settings → Autopilot always has); otherwise the server's, or `otherwise`. */
+/** A refused Autopilot save's message: a refusal says it's the owners' (as Settings → Code changes always has); otherwise the server's, or `otherwise`. */
 export function autopilotError(error: unknown, otherwise?: string) {
   return error instanceof TRPCClientError && (error.data as { httpStatus?: number } | undefined)?.httpStatus === 403
     ? "Only project owners can change Autopilot's settings"
@@ -47,7 +47,7 @@ export function autopilotError(error: unknown, otherwise?: string) {
 }
 
 /**
- * Settings → Autopilot → Checks (owners and admins, like the AI model above it): off saves "off" as the role's model,
+ * Settings → Code changes → Checks (owners and admins, like the AI model above it): off saves "off" as the role's model,
  * on clears it, so the level's model (or Custom's) checks again. What's shown is what the page read once it's saved,
  * the same the AI model setting shows, so the two can't disagree. It says what it does (docs/plan.md, E5) and what off
  * means, with a review's price when known (`price`).
@@ -113,7 +113,7 @@ export function AutopilotChecksSwitch({ projectSlug, on, price }: { projectSlug:
 }
 
 /**
- * Settings → Autopilot's way to Advanced tuning, a row of its card. `upgrade`: the plan doesn't include tuning, so the
+ * Settings → Code changes' way to Advanced tuning, a row of its card. `upgrade`: the plan doesn't include tuning, so the
  * row looks the same, says which plan it needs to a screen reader, and opens the upgrade prompt instead of the page.
  */
 export function AdvancedTuningLink({ href, upgrade }: { href: string; upgrade: UpgradePrompt | null }) {
@@ -147,7 +147,7 @@ export function AdvancedTuningLink({ href, upgrade }: { href: string; upgrade: U
   );
 }
 
-/** Settings → Autopilot: what goes out by itself, each switch saved as it's flipped (owners; `owner` false: shown, not changed). */
+/** Settings → Code changes: what goes out by itself, each switch saved as it's flipped (owners; `owner` false: shown, not changed). */
 export function AutopilotSwitches({ projectSlug, settings, owner }: { projectSlug: string; settings: AutopilotSwitchValues; owner: boolean }) {
   const [, startTransition] = useTransition();
   const trpc = useTRPCClient();
@@ -250,7 +250,7 @@ function LimitRows({ settings, disabled, readOnly = false, error }: { settings: 
 }
 
 /**
- * Settings → Autopilot's limits (owners; `owner` false: shown, not changed, and no form for "Save changes" to wait
+ * Settings → Code changes' limits (owners; `owner` false: shown, not changed, and no form for "Save changes" to wait
  * on): what always waits for someone, and how long the rest waits first. Saved by the page's "Save changes".
  */
 export function AutopilotSettingsForm({ projectSlug, settings, owner }: { projectSlug: string; settings: AutopilotSettingsValues; owner: boolean }) {
@@ -293,7 +293,7 @@ function LimitsForm({ projectSlug, settings }: { projectSlug: string; settings: 
 }
 
 /**
- * Settings → Autopilot → Emails (owners change it, saved as each changes): owners always; admins too, by their switch;
+ * Settings → Code changes → Emails (owners change it, saved as each changes): owners always; admins too, by their switch;
  * and the team members picked, as chips, with "Add" listing the rest.
  */
 export function AutopilotRecipientsForm({
@@ -341,7 +341,7 @@ export function AutopilotRecipientsForm({
   const rest = members.filter((member) => !picked.told.includes(member.userId));
   return (
     <>
-      <SettingRow label="Owners" info="Owners always hear when something customers see goes out by itself. Everyone picks how often they get these emails in Autopilot's options." inline>
+      <SettingRow label="Owners" info="Owners always hear when something customers see goes out by itself. Everyone picks how often they get these emails in Code changes' options." inline>
         <span className="text-sm text-muted-foreground">Always</span>
       </SettingRow>
       <SettingRow label="Admins" htmlFor="autopilot-tell-admins" inline>

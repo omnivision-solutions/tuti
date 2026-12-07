@@ -12,7 +12,7 @@ import type { ImportView } from "@/server/operations/imports";
 export const IMPORT_PARTS = {
   team: {
     label: "Team",
-    description: "Your {source} team, as invitations you review and send. They join as members; owners can change roles in Team & roles.",
+    description: "Your {source} team, as invitations you review and send. They join as members; owners can change roles in Team.",
     brings: "Your team, as invitations to send",
     needs: [],
     media: false,
@@ -102,7 +102,7 @@ export type ImportPartInfo = {
 export type ImportPart = keyof typeof IMPORT_PARTS;
 
 /**
- * The tools an import brings from, as "Where are you coming from?" and Settings → Import list them, each with the parts
+ * The tools an import brings from, as "Where are you coming from?" and Settings → Import & export list them, each with the parts
  * it has (in IMPORT_PARTS' order) and what the team gives it: an API key (`keysUrl`: where it's made) or a site's
  * address, by the import row's `source` (lowercase; typecheck fails till each has one). Its reading is @tuti/jobs
  * import-sources; adding one is an entry here and its file there.
@@ -271,7 +271,7 @@ export type ImportSourceInfo = {
 export type ImportSourceKey = keyof typeof IMPORT_SOURCES;
 
 /**
- * Settings → Import's CSV files: each kind's label, what it holds (its ⓘ), and what each field it maps a column to is
+ * Settings → Import & export's CSV files: each kind's label, what it holds (its ⓘ), and what each field it maps a column to is
  * called (@tuti/jobs CSV_FIELDS; typecheck fails till each has one).
  */
 export const CSV_FILES = {
@@ -285,7 +285,7 @@ export const CSV_FILES = {
 } as const satisfies { [K in CsvKind]: { label: string; info: string; fields: Record<keyof (typeof CSV_FIELDS)[K], string> } };
 
 /**
- * The tools a screen offers: Settings → Import all of them, but CSV files only with media storage (they're uploaded);
+ * The tools a screen offers: Settings → Import & export all of them, but CSV files only with media storage (they're uploaded);
  * the first run (`firstRun`) only those with a key or an address.
  */
 export const offeredSources = (firstRun: boolean, mediaStorage: boolean) =>
@@ -297,10 +297,10 @@ export function oneTool(sources: string[]) {
   return names.size === 1 ? [...names][0]! : null;
 }
 
-/** What a part brings from a source, as the setup step and Settings → Import offer it. */
+/** What a part brings from a source, as the setup step and Settings → Import & export offer it. */
 export const partDescription = (source: ImportSourceInfo, part: ImportPart): string => (source.partDescriptions?.[part] ?? IMPORT_PARTS[part].description).replace("{source}", source.name);
 
-/** What a part brings from a source in a few words, as Settings → Import's checklist says it beside the part. */
+/** What a part brings from a source in a few words, as Settings → Import & export's checklist says it beside the part. */
 export const partBrings = (source: ImportSourceInfo, part: ImportPart): string => source.partBrings?.[part] ?? IMPORT_PARTS[part].brings;
 
 /**

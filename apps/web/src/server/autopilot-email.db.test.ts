@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { setAutopilotEmails } from "@/test/account";
 import { updateAutopilotSettings } from "@/server/operations/autopilot";
-import { GET as act } from "@/app/app/(workspace)/[project]/autopilot/[id]/act/route";
+import { GET as act } from "@/app/app/(workspace)/[project]/code-changes/[id]/act/route";
 import { dismissCodeChangeAction } from "@/server/operations/code-changes";
 import { createPost } from "@/server/operations/create";
 import { createArticle, createCollection, discardChanges, publishArticle, updateArticle } from "@/server/operations/docs";
@@ -90,7 +90,7 @@ const newPost = async () => {
   return (await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: post.number } })).id;
 };
 
-const to = (user: TestUser) => mailbox.emails.filter((email) => email.to.includes(user.email) && email.from.startsWith('"Tuti Autopilot"'));
+const to = (user: TestUser) => mailbox.emails.filter((email) => email.to.includes(user.email) && email.from.startsWith('"Tuti AI"'));
 const later = () => new Date(Date.now() + 11 * MINUTE);
 
 test("who's told: owners, admins when the project says so, and the members it picks, each as they chose; owners always hear what goes out by itself", async () => {
@@ -134,17 +134,17 @@ test("the email: what goes out by itself and when, what needs you (Edit on its p
   expect(await sendAutopilotEmails()).toBe(0);
   expect(await sendAutopilotEmails(later())).toBe(1);
   const [email] = to(owner);
-  expect(email!.from).toBe('"Tuti Autopilot" <test@example.com>');
+  expect(email!.from).toBe('"Tuti AI" <test@example.com>');
   expect(email!.subject).toBe("1 needs you, 1 goes out in 24 hours · Add a dark theme");
   // Needs you first, each update with how sure and its kind, a comment it posts as an added line.
   expect(email!.text).toMatch(/✋ Needs your approval\s+Completes the post Dark mode \d+\s+90% sure[\s\S]*⏳ Auto-updating\s+Progress update Dark mode \d+\s+in 24 hours · 97% sure/);
   expect(email!.html).toMatch(/Needs you: Dark mode \d+ \(completes the post\)\. Goes out in 24 hours: Dark mode \d+ \(progress update\)\./);
   expect(email!.text).toContain("+ Out soon");
-  expect(email!.html).toContain(`/app/${project.slug}/autopilot/activity/${one.id}"`);
+  expect(email!.html).toContain(`/app/${project.slug}/code-changes/activity/${one.id}"`);
   const waiting = await prisma.codeChangeAction.findFirstOrThrow({ where: { codeChangeId: one.id, kind: "RESOLVES" }, select: { id: true, postId: true } });
-  expect(email!.html).toContain(`/app/${project.slug}/autopilot/feedback/${waiting.postId}"`);
+  expect(email!.html).toContain(`/app/${project.slug}/code-changes/feedback/${waiting.postId}"`);
   // "Choose when you hear from it": the project's Autopilot, its emails choice open.
-  expect(email!.html).toContain(`/app/${project.slug}/autopilot?emails"`);
+  expect(email!.html).toContain(`/app/${project.slug}/code-changes?emails"`);
   // Once.
   expect(await sendAutopilotEmails(later())).toBe(0);
   expect(await prisma.autopilotNotice.count({ where: { codeChangeId: one.id, sentAt: { not: null } } })).toBe(1);
@@ -918,7 +918,7 @@ test("an update a teammate stopped is in the email with Edit only, not a one-cli
   // The request it closes (not stopped) keeps its Approve.
   expect(buttons.filter((button) => button.startsWith("approve:"))).toHaveLength(1);
   // Edit: its post's review.
-  expect(to(owner)[0]!.html).toContain(`/autopilot/feedback/${progress.postId}"`);
+  expect(to(owner)[0]!.html).toContain(`/code-changes/feedback/${progress.postId}"`);
 });
 
 test("an email claimed just before the runner took an update, but read once it had, doesn't count as having told it", async () => {
@@ -963,7 +963,7 @@ test("the daily digest: in their morning (their browser's time zone), once a day
   const [digest] = to(owner);
   expect(digest!.subject).toBe("1 still needs you · Add a dark theme");
   expect(digest!.text).toMatch(/1 Still needs your approval[\s\S]*Completes the post Dark mode \d+\s+90% sure/);
-  expect(digest!.html).toContain(`/app/${project.slug}/autopilot?emails"`);
+  expect(digest!.html).toContain(`/app/${project.slug}/code-changes?emails"`);
   // A day the sweep ran late (11:00 in Berlin): still that day's, once.
   expect(await sendAutopilotDigests(new Date("2026-11-03T10:00:00Z"))).toBe(1);
   expect(await sendAutopilotDigests(new Date("2026-11-03T10:01:00Z"))).toBe(0);

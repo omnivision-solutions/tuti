@@ -57,11 +57,14 @@ export const escalateFields = z.object({
 });
 
 /** Whether "Ask a person" is on: the inbox is on, and the team didn't turn Messages off in the widget (Customize → Widget), where the reply shows. */
-const toInbox = (project: { supportInbox: boolean; widgetHidden: string[] } | null) => !!project?.supportInbox && !project.widgetHidden.includes("messages");
+/** Off with the Inbox too (ST7): an off Inbox refuses "Ask a person" and holds email to it. */
+const inboxOn = (project: { productsOff: string[] } | null) => !!project && !project.productsOff.includes("INBOX");
+const toInbox = (project: { supportInbox: boolean; widgetHidden: string[]; productsOff: string[] } | null) =>
+  inboxOn(project) && !!project?.supportInbox && !project.widgetHidden.includes("messages");
 
 /** For the portal and the widget: null when "Ask a person" is off, else the address to start with (the signed-in person's). */
 export async function askAPerson(projectSlug: string): Promise<{ email: string } | null> {
-  const project = await prisma.project.findUnique({ where: { slug: projectSlug }, select: { id: true, supportInbox: true, widgetHidden: true } });
+  const project = await prisma.project.findUnique({ where: { slug: projectSlug }, select: { id: true, supportInbox: true, widgetHidden: true, productsOff: true } });
   if (!project || !toInbox(project)) {
     return null;
   }
@@ -87,6 +90,7 @@ export async function supportContact(projectSlug: string): Promise<{ messages: b
     select: {
       supportInbox: true,
       widgetHidden: true,
+      productsOff: true,
       mailSubdomain: { select: { subdomain: true } },
       emailDomain: { select: { address: true, receivedAt: true } },
       // An email that became a conversation, not one refused or ignored (spam, a bounce).
@@ -94,11 +98,11 @@ export async function supportContact(projectSlug: string): Promise<{ messages: b
     },
   });
   const domain = supportDomain();
-  const answersEmail = !!project && (project.supportInbox || project.inboundEmails.length > 0);
+  const answersEmail = inboxOn(project) && !!project && (project.supportInbox || project.inboundEmails.length > 0);
   const email = !domain
     ? null
     : project?.emailDomain?.receivedAt
-      ? project.emailDomain.address
+      ? inboxOn(project) ? project.emailDomain.address : null
       : answersEmail && project.mailSubdomain
         ? inboxAddress(project.mailSubdomain.subdomain, domain)
         : null;
@@ -145,7 +149,7 @@ export async function escalateQuestion(
 ) {
   const settings = await prisma.project.findUniqueOrThrow({
     where: { id: projectId },
-    select: { slug: true, supportInbox: true, widgetHidden: true, mailSubdomain: { select: { subdomain: true } } },
+    select: { slug: true, supportInbox: true, widgetHidden: true, productsOff: true, mailSubdomain: { select: { subdomain: true } } },
   });
   if (!toInbox(settings)) {
     throw new OperationError(403, "escalation_off", "This team doesn't take questions here");
@@ -216,8 +220,8 @@ async function escalationContext(projectId: string, askerId: string, question: E
     summarize(projectId, { question: question.question, askedBefore: earlier, answer: question.answer, notHelpful, note }),
   ]);
   const sources = [
-    ...articles.map((article) => (article.listing === "AI_ONLY" ? article.title : `${article.title} (${portal}/docs/${article.slug})`)),
-    ...operations.map((operation) => `${operation.title} (${operation.kind} ${operation.path}) (${portal}/docs/${operation.reference.slug}/${operation.slug})`),
+    ...articles.map((article) => (article.listing === "AI_ONLY" ? article.title : `${article.title} (${portal}/help/${article.slug})`)),
+    ...operations.map((operation) => `${operation.title} (${operation.kind} ${operation.path}) (${portal}/help/${operation.reference.slug}/${operation.slug})`),
   ];
   return { earlier, notHelpful, sources, summary };
 }

@@ -15,16 +15,16 @@ import { request as nextRequest } from "@/test/next-headers";
 import { GET as feed } from "./changelog/rss.xml/route";
 import { GET as entryMarkdown } from "./changelog/[number]/md/route";
 import { generateMetadata as entryMetadata } from "./changelog/[number]/page";
-import { GET as markdown } from "./docs/[slug]/md/route";
+import { GET as markdown } from "./help/[slug]/md/route";
 import { GET as postMarkdown } from "./feedback/[board]/[post]/md/route";
 import { generateMetadata as postMetadata } from "./feedback/[board]/[post]/page";
 import { GET as llmsFull } from "./llms-full.txt/route";
-import { generateMetadata } from "./docs/[slug]/page";
+import { generateMetadata } from "./help/[slug]/page";
 import { GET as llms } from "./llms.txt/route";
 import { GET as robots } from "./robots.txt/route";
 import { GET as sitemap } from "./sitemap.xml/route";
 
-/** Serving the portal to search engines and AI tools: /docs/<slug>.md, /changelog/<number>.md, <a post's path>.md, /llms.txt, /llms-full.txt, /sitemap.xml and /robots.txt. */
+/** Serving the portal to search engines and AI tools: /help/<slug>.md, /changelog/<number>.md, <a post's path>.md, /llms.txt, /llms-full.txt, /sitemap.xml and /robots.txt. */
 
 const request = new Request("http://x");
 const doc = (...content: object[]) => ({ type: "doc", content });
@@ -60,7 +60,7 @@ test("a published article is served as Markdown at its .md URL; drafts, missing 
   const response = await get(project.slug, "inviting-your-team");
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
-  expect(response.headers.get("link")).toBe(`<http://${project.slug}.localhost:3100/docs/inviting-your-team>; rel="canonical"`);
+  expect(response.headers.get("link")).toBe(`<http://${project.slug}.localhost:3100/help/inviting-your-team>; rel="canonical"`);
   expect(await response.text()).toBe("# Inviting \\*your\\* team\n\n## Who can invite\n\nOwners and **admins**.\n");
   // Articles from before rich text are their plain text.
   expect(await (await get(project.slug, "billing")).text()).toBe("# Billing\n\nPlans and invoices.\n");
@@ -77,8 +77,8 @@ test("an article's page links its Markdown for AI tools; a collection's or tab's
   const alternates = async (slug: string) =>
     (await generateMetadata({ params: Promise.resolve({ project: project.slug, slug }) } as never)).alternates;
   expect(await alternates("billing")).toEqual({
-    canonical: `http://${project.slug}.localhost:3100/docs/billing`,
-    types: { "text/markdown": `http://${project.slug}.localhost:3100/docs/billing.md` },
+    canonical: `http://${project.slug}.localhost:3100/help/billing`,
+    types: { "text/markdown": `http://${project.slug}.localhost:3100/help/billing.md` },
   });
   expect((await alternates("getting-started"))?.types).toBeUndefined();
   expect((await alternates("guides"))?.types).toBeUndefined();
@@ -269,11 +269,11 @@ test("llms.txt describes the portal and links each collection's page, each publi
       `# Project ${project.slug}`,
       `> Docs, changelog and feedback for Project ${project.slug}.`,
       `Every docs article's full text: [llms-full.txt](${portal}/llms-full.txt)`,
-      `## [Getting started](${portal}/docs/getting-started)`,
+      `## [Getting started](${portal}/help/getting-started)`,
       "The basics.",
-      `- [Inviting \\*your\\* team](${portal}/docs/inviting-your-team.md)`,
+      `- [Inviting \\*your\\* team](${portal}/help/inviting-your-team.md)`,
       "## More articles",
-      `- [Billing](${portal}/docs/billing.md)`,
+      `- [Billing](${portal}/help/billing.md)`,
       "## Changelog",
       `- [Changelog](${portal}/changelog): What's new, improved and fixed in Project ${project.slug}`,
       "## Feedback",
@@ -281,6 +281,22 @@ test("llms.txt describes the portal and links each collection's page, each publi
     ].join("\n\n") + "\n",
   );
   expect((await llms(request, { params: Promise.resolve({ project: "no-such-project" }) })).status).toBe(404);
+
+  // Only the products that are on (docs/plan.md ST37): an off one's pages are missing.
+  const withOff = async (...productsOff: ("FEEDBACK" | "CHANGELOG" | "HELP_CENTER")[]) => {
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff } });
+    return (await llms(request, { params: Promise.resolve({ project: project.slug }) })).text();
+  };
+  const noDocs = await withOff("HELP_CENTER");
+  expect(noDocs).toContain(`> Changelog and feedback for Project ${project.slug}.`);
+  expect(noDocs).not.toContain("/help");
+  expect(noDocs).not.toContain("llms-full.txt");
+  expect(noDocs).toContain("## Changelog");
+  expect(noDocs).toContain("## Feedback");
+  const docsOnly = await withOff("CHANGELOG", "FEEDBACK");
+  expect(docsOnly).toContain(`> Docs for Project ${project.slug}.`);
+  expect(docsOnly).toContain(`${portal}/help/billing.md`);
+  expect(docsOnly).not.toMatch(/changelog|feedback|roadmap/i);
 });
 
 test("llms-full.txt has the full text of every article llms.txt links, each with where it's from", async () => {
@@ -305,9 +321,9 @@ test("llms-full.txt has the full text of every article llms.txt links, each with
   expect(await response.text()).toBe(
     [
       `# Project ${project.slug}\n`,
-      `# Inviting \\*your\\* team\nSource: ${portal}/docs/inviting-your-team\n\n## Who can invite\n\nOwners and **admins**.\n`,
-      `# Roles\nSource: ${portal}/docs/roles\n\nOwners and admins.\n`,
-      `# Billing\nSource: ${portal}/docs/billing\n\nPlans and invoices.\n`,
+      `# Inviting \\*your\\* team\nSource: ${portal}/help/inviting-your-team\n\n## Who can invite\n\nOwners and **admins**.\n`,
+      `# Roles\nSource: ${portal}/help/roles\n\nOwners and admins.\n`,
+      `# Billing\nSource: ${portal}/help/billing\n\nPlans and invoices.\n`,
     ].join("\n"),
   );
   expect((await llmsFull(request, { params: Promise.resolve({ project: "no-such-project" }) })).status).toBe(404);
@@ -341,8 +357,8 @@ test("the sitemap lists the portal's public pages with when they changed, and no
 
   const response = await sitemap(request, { params: Promise.resolve({ project: project.slug }) });
   expect(response.headers.get("content-type")).toBe("application/xml; charset=utf-8");
-  const xml = await response.text();
-  const urls = Object.fromEntries([...xml.matchAll(/<url><loc>(.*?)<\/loc>(?:<lastmod>(.*?)<\/lastmod>)?<\/url>/g)].map((m) => [m[1], m[2]]));
+  const urlsIn = (xml: string) => Object.fromEntries([...xml.matchAll(/<url><loc>(.*?)<\/loc>(?:<lastmod>(.*?)<\/lastmod>)?<\/url>/g)].map((m) => [m[1], m[2]]));
+  const urls = urlsIn(await response.text());
   expect(urls).toEqual({
     [portal]: "2026-04-01T10:00:00.000Z",
     [`${portal}/feedback/feature-requests`]: "2026-04-01T10:00:00.000Z",
@@ -350,15 +366,26 @@ test("the sitemap lists the portal's public pages with when they changed, and no
     [`${portal}/roadmap`]: "2026-04-01T10:00:00.000Z",
     [`${portal}/changelog`]: "2026-05-01T10:00:00.000Z",
     [`${portal}/changelog/1`]: "2026-05-01T10:00:00.000Z",
-    [`${portal}/docs`]: expect.any(String),
+    [`${portal}/help`]: expect.any(String),
     // Collections' pages: Roles' article bubbles up to Getting started.
-    [`${portal}/docs/getting-started`]: "2026-03-05T10:00:00.000Z",
-    [`${portal}/docs/roles`]: "2026-03-05T10:00:00.000Z",
-    [`${portal}/docs/admins`]: "2026-03-05T10:00:00.000Z",
-    [`${portal}/docs/billing`]: expect.any(String),
-    [`${portal}/docs/inviting-your-team`]: "2026-03-02T10:00:00.000Z",
+    [`${portal}/help/getting-started`]: "2026-03-05T10:00:00.000Z",
+    [`${portal}/help/roles`]: "2026-03-05T10:00:00.000Z",
+    [`${portal}/help/admins`]: "2026-03-05T10:00:00.000Z",
+    [`${portal}/help/billing`]: expect.any(String),
+    [`${portal}/help/inviting-your-team`]: "2026-03-02T10:00:00.000Z",
   });
   expect((await sitemap(request, { params: Promise.resolve({ project: "no-such-project" }) })).status).toBe(404);
+
+  // An off product's pages (docs/plan.md ST37): left out, every other page still listed.
+  for (const [product, pages] of [
+    ["FEEDBACK", /^\/(feedback|roadmap)/],
+    ["CHANGELOG", /^\/changelog/],
+    ["HELP_CENTER", /^\/help/],
+  ] as const) {
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: [product] } });
+    const listed = urlsIn(await (await sitemap(request, { params: Promise.resolve({ project: project.slug }) })).text());
+    expect(Object.keys(listed), product).toEqual(Object.keys(urls).filter((url) => !pages.test(url.slice(portal.length))));
+  }
 });
 
 test("the sitemap never lists more than 50,000 URLs: past that, the oldest posts are left out, never the docs", async () => {
@@ -372,7 +399,7 @@ test("the sitemap never lists more than 50,000 URLs: past that, the oldest posts
   const xml = await (await sitemap(request, { params: Promise.resolve({ project: project.slug }) })).text();
   const urls = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
   expect(urls).toHaveLength(50_000);
-  expect(urls).toContain(`${portal}/docs/inviting-your-team`);
+  expect(urls).toContain(`${portal}/help/inviting-your-team`);
   expect(urls).toContain(`${portal}/feedback/feature-requests/post-50000`);
   expect(urls).not.toContain(`${portal}/feedback/feature-requests/post-1`);
   // 50,000 rows inserted and a 50,000-URL sitemap built: 3–5 s on a busy runner, at the 5 s default.
@@ -407,7 +434,7 @@ test("a private portal's files are its readers': someone else gets no sitemap or
   }
   const asReader = await as(reader);
   const [map, readersFeed] = [await sitemap(asReader, params), await feed(asReader, params)];
-  expect(await map.text()).toContain("/docs/billing");
+  expect(await map.text()).toContain("/help/billing");
   expect(readersFeed.status).toBe(200);
   // The files for AI tools too: refused to someone else, served to its reader, for them only.
   const board = project.boards[0]!;
@@ -477,7 +504,7 @@ test("in a language that isn't live, the portal's files are the team's preview o
     // With the default language's header, without it, or saying the asked language is the default: none of them counts.
     for (const headers of [{ "x-tuti-language-default": "en" }, {}, { "x-tuti-language-default": "de" }] as Record<string, string>[]) {
       nextRequest.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de", ...headers };
-      for (const read of [() => signedOut.portalFiles.llmsFull({ project: project.slug }), () => signedOut.portalFiles.article({ project: project.slug, slug: "billing" }), () => signedOut.portalFiles.llms({ project: project.slug }), () => signedOut.portalFiles.card({ project: project.slug, path: ["docs", "billing"] })]) {
+      for (const read of [() => signedOut.portalFiles.llmsFull({ project: project.slug }), () => signedOut.portalFiles.article({ project: project.slug, slug: "billing" }), () => signedOut.portalFiles.llms({ project: project.slug }), () => signedOut.portalFiles.card({ project: project.slug, path: ["help", "billing"] })]) {
         await expect(read()).rejects.toMatchObject({ code: "NOT_FOUND" });
       }
     }
@@ -486,7 +513,7 @@ test("in a language that isn't live, the portal's files are the team's preview o
     nextRequest.cookie = `${PREVIEW_READER_COOKIE}=${previewToken(project.id, owner)}`;
     expect((await signedOut.portalFiles.llmsFull({ project: project.slug })).body).toContain("Billing");
     // Its card too, for the team alone: never kept in a shared cache.
-    const card = await signedOut.portalFiles.card({ project: project.slug, path: ["docs", "billing"] });
+    const card = await signedOut.portalFiles.card({ project: project.slug, path: ["help", "billing"] });
     expect([card.card.title, card.cacheControl]).toEqual(["Billing", "private, no-store"]);
   } finally {
     nextRequest.headers = {};

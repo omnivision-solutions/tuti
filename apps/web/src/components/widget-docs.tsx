@@ -243,7 +243,7 @@ async function WidgetArticle({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BackLink href={back}>{from && article.collection?.slug === from ? <span lang={team}>{article.collection.name}</span> : backLabel}</BackLink>
         <Link
-          href={await portalHref(`/docs/${slug}`)}
+          href={await portalHref(`/help/${slug}`)}
           target="_blank"
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4"
         >

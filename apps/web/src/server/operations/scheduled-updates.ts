@@ -24,7 +24,8 @@ export const publishScheduledNow = defineOperation({
   output: z.object({}),
   run: async (context: Context, { ids }) => {
     // So is an article edit that can't go now (past the plan's published articles, held by another edit to its article
-    // waiting, or its article unpublished since): it waits saying why, and is told after the rest went.
+    // waiting, or its article unpublished since), or any update whose product is off: it waits saying why, and is told
+    // after the rest went.
     let done = 0;
     const waiting: OperationError[] = [];
     for (const id of ids) {
@@ -32,7 +33,7 @@ export const publishScheduledNow = defineOperation({
         await runOperation(publishCodeChangeActionNow, context, { id });
         done++;
       } catch (error) {
-        if (ids.length > 1 && error instanceof OperationError && (error.code === "article_limit" || error.code === "held" || error.code === "draft")) {
+        if (ids.length > 1 && error instanceof OperationError && ["article_limit", "held", "draft", "product_off"].includes(error.code)) {
           waiting.push(error);
         } else if (!(error instanceof OperationError && error.code === "not_scheduled" && ids.length > 1)) {
           throw error;
@@ -40,7 +41,8 @@ export const publishScheduledNow = defineOperation({
       }
     }
     if (waiting.length > 0) {
-      const edits = waiting.length === 1 ? "An article edit waits" : `${waiting.length} article edits wait`;
+      const what = waiting.some((error) => error.code === "product_off") ? ["An update", "updates"] : ["An article edit", "article edits"];
+      const edits = waiting.length === 1 ? `${what[0]} waits` : `${waiting.length} ${what[1]} wait`;
       // Only what this click published: others skipped may have gone out by themselves meanwhile, or been stopped.
       const went = done > 0 ? `; ${done} other ${done === 1 ? "update" : "updates"} went out now` : "";
       // The plan's limit first, when one hit it: it's the way out for the others held behind it too.

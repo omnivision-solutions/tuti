@@ -28,7 +28,7 @@ export function InvitationsToSend({ projectSlug, count }: { projectSlug: string;
       <p className="mt-1 text-sm">
         {count === 1 ? "1 invitation" : `${count} invitations`} ready to send.{" "}
         <Link href={`/app/${projectSlug}/settings/team`} className="underline underline-offset-4">
-          Send them in Team & roles
+          Send them in Team
         </Link>
       </p>
     )
@@ -174,7 +174,7 @@ const OFFERED = offeredSources(true, false);
  * The first run's "Where are you coming from?": starting fresh, or a tool to import from (IMPORT_SOURCES) as tiles of a
  * logo and a name, the picked one's API key (or its site's address) right under them, and everything it has to bring
  * unless "Choose what to import" says otherwise (imports.start). Started, only the import's progress shows while it runs (the picker comes back once it ends), and Continue goes on with setup meanwhile.
- * Without `next` it's Settings → Import: only the tools to import from, any time, laid out as settings rows (a grid of
+ * Without `next` it's Settings → Import & export: only the tools to import from, any time, laid out as settings rows (a grid of
  * the tools' logos, the key's row, a checklist of the parts); what it asks, starts and shows is the setup step's.
  */
 export function SetupImport({
@@ -607,7 +607,7 @@ export function SetupImport({
             {submitLabel ?? "Import"}
           </Button>
         )}
-        {/* Starting fresh goes on with Home's import step skipped (Settings → Import is still there). */}
+        {/* Starting fresh goes on with Home's import step skipped (Settings → Import & export is still there). */}
         {!source && !running && (
           <Button type="button" disabled={pending || skipping} focusableWhenDisabled onClick={skipImport}>
             Continue

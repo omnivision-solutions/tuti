@@ -188,7 +188,7 @@ test("no Verify while the project doesn't analyse merged pull requests, nor with
   await expect(call(verifyArticle, team(), { slug: article.slug })).rejects.toMatchObject({
     status: 409,
     code: "analysis_off",
-    message: "Verify reads your repository like Autopilot: an owner turns on Analyse merged pull requests in Settings → Autopilot",
+    message: "Verify reads your repository like Autopilot: an owner turns on Analyse merged pull requests in Settings → Code changes",
   });
   await prisma.project.update({ where: { id: project.id }, data: { analyseCodeChanges: true } });
   // No AI on this server: it says so, not to turn on a setting the server doesn't have.
@@ -471,7 +471,7 @@ test("a waiting Verify fix is on Home's list of what needs the team, opening its
   await call(verifyArticle, team(), { slug: article.slug });
   const home = await homeOverview(project.id, project.slug);
   expect(home.kinds.find((kind) => kind.key === "review")?.total).toBe(1);
-  expect(home.attention).toEqual([expect.objectContaining({ title: "Your team", action: "Review", href: `/app/${project.slug}/autopilot/articles/${article.id}` })]);
+  expect(home.attention).toEqual([expect.objectContaining({ title: "Your team", action: "Review", href: `/app/${project.slug}/code-changes/articles/${article.id}` })]);
 });
 
 test("starting Verify while one runs returns it, even out of credits", async () => {

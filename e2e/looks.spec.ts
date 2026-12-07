@@ -105,7 +105,7 @@ test("on a phone, the header stays at the top and its buttons on its first line 
   );
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.setViewportSize({ width: 390, height: 844 });
-  await visitor.goto(`/docs/${article.slug}`);
+  await visitor.goto(`/help/${article.slug}`);
   const banner = visitor.getByRole("banner");
   const name = banner.getByRole("link", { name: /^Acme Customer Success/ }).first();
   const menuButton = banner.getByRole("button", { name: "Menu" });
@@ -136,11 +136,11 @@ test("on a phone, the header stays at the top and its buttons on its first line 
   // Without JavaScript the menu can't open: the team's links are in a row under the header instead.
   const noScript = await (browser as Browser).newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 }, baseURL: portalUrl(slug) });
   const plain = await noScript.newPage();
-  await plain.goto(`/docs/${article.slug}`);
+  await plain.goto(`/help/${article.slug}`);
   await expect(plain.getByRole("navigation", { name: "Links" }).getByRole("link", { name: "Pricing" })).toBeVisible();
   // And a link to a heading still lands below the header, which can't measure itself without it,
   // however many lines those links take: they're under it and scroll away, not part of it.
-  await plain.goto(`/docs/${article.slug}#last-step`);
+  await plain.goto(`/help/${article.slug}#last-step`);
   const heading = plain.getByRole("heading", { name: "Last step" });
   await expect.poll(() => plain.evaluate(() => window.scrollY)).toBeGreaterThan(500);
   const [headerBox, headingBox] = [(await plain.locator("[data-portal-top]").boundingBox())!, (await heading.boundingBox())!];
@@ -151,7 +151,7 @@ test("on a phone, the header stays at the top and its buttons on its first line 
   await api("/portal", { access: "private" }, "PATCH");
   const outsider = await newPerson(browser, portalUrl(slug));
   await outsider.setViewportSize({ width: 390, height: 844 });
-  await outsider.goto(`/docs/${article.slug}`);
+  await outsider.goto(`/help/${article.slug}`);
   await expect(outsider).toHaveURL(/\/sign-in/);
   await outsider.getByRole("banner").getByRole("button", { name: "Menu" }).click();
   const outsiderMenu = outsider.getByRole("dialog", { name: "Menu" });
@@ -179,7 +179,7 @@ test("a link to a heading lands below the header, even when the team's CSS makes
   await api("/branding", { customCss: ".portal-header { padding-bottom: 12rem; }" }, "PATCH");
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.setViewportSize({ width: 390, height: 844 });
-  await visitor.goto(`/docs/${article.slug}#last-step`);
+  await visitor.goto(`/help/${article.slug}#last-step`);
   const top = visitor.locator("[data-portal-top]");
   const heading = visitor.getByRole("heading", { name: "Last step" });
   await expect.poll(async () => (await top.boundingBox())!.height).toBeGreaterThan(200);
@@ -192,7 +192,7 @@ test("a link to a heading lands below the header, even when the team's CSS makes
   await visitor.goto("/roadmap");
   const errors: string[] = [];
   visitor.on("pageerror", (error) => errors.push(error.message));
-  await visitor.goto(`/docs/${article.slug}#%`);
+  await visitor.goto(`/help/${article.slug}#%`);
   await expect(heading).toBeAttached();
   await expect.poll(() => visitor.evaluate(() => document.documentElement.style.getPropertyValue("--portal-header-height"))).toMatch(/^\d+(\.\d+)?px$/);
   // And it keeps measuring it: a wider screen, a shorter header.

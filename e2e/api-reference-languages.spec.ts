@@ -53,7 +53,7 @@ test("a reader reads an API reference's operation in German at its German addres
 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1280, height: 900 });
-  await reader.goto("/de/docs/api-reference/list-posts");
+  await reader.goto("/de/help/api-reference/list-posts");
   const title = reader.getByRole("heading", { name: "Beiträge auflisten", level: 1 });
   await expect(title).toBeVisible();
   await expect(title).toHaveAttribute("lang", "de");
@@ -65,19 +65,19 @@ test("a reader reads an API reference's operation in German at its German addres
   await checkpoint(reader, "operation-in-german");
 
   // The reference's own page: its description and the group's card.
-  await reader.goto("/de/docs/api-reference");
+  await reader.goto("/de/help/api-reference");
   await expect(reader.getByText("Verwalte die Beiträge, die Leute teilen.")).toBeVisible();
   await expect(reader.getByRole("heading", { name: "Beiträge", level: 3 })).toHaveAttribute("lang", "de");
 
   // On a phone too.
   await reader.setViewportSize({ width: 390, height: 844 });
-  await reader.goto("/de/docs/api-reference/list-posts");
+  await reader.goto("/de/help/api-reference/list-posts");
   await expect(reader.getByRole("heading", { name: "Beiträge auflisten", level: 1 })).toBeVisible();
   await checkpoint(reader, "operation-in-german-phone");
 
   // The default language's address: the spec as written.
   await reader.setViewportSize({ width: 1280, height: 900 });
-  await reader.goto("/docs/api-reference/list-posts");
+  await reader.goto("/help/api-reference/list-posts");
   await expect(reader.getByRole("heading", { name: "List posts", level: 1 })).toHaveAttribute("lang", "en");
   await expect(reader.getByText("Newest first.")).toBeVisible();
 });

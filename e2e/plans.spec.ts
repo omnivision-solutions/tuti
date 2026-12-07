@@ -106,7 +106,7 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   await expect(pro.getByText("Everything in Free, plus")).toBeVisible();
   await expect(pro.getByRole("listitem")).toContainText(["Your own domain"]);
   const business = plans.getByRole("listitem").filter({ has: owner.getByRole("heading", { name: "Business", exact: true }) });
-  await expect(business.getByRole("listitem")).toContainText(["Subpath on your domain", "Private help center", "Fine-tune Autopilot", "Priority support"]);
+  await expect(business.getByRole("listitem")).toContainText(["Subpath on your domain", "Private help center", "Fine-tune Code changes", "Priority support"]);
   // Every feature is on Tuti's pricing page, linked only on Tuti's own cloud (tuti.so); this server opens each plan's lines here.
   await expect(owner.getByRole("link", { name: /Compare all features/ })).toHaveCount(0);
   expect(await primaries(plans)).toEqual(["Upgrade to Pro"]);
@@ -305,15 +305,15 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await checkpoint(owner, "docs-free-plan-full");
 
   // Autopilot is on every plan: no notice, and GitHub is a click away.
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   await expect(owner.getByText("Connect GitHub and add your repositories: each pull request merged there shows up here.")).toBeVisible();
   await expect(owner.getByRole("link", { name: "Connect GitHub" })).toHaveAttribute("href", `/app/${slug}/settings/integrations`);
-  await expect(owner.getByText("Autopilot needs the Pro plan.")).toHaveCount(0);
+  await expect(owner.getByText("Code changes from GitHub need the Pro plan.")).toHaveCount(0);
   await checkpoint(owner, "autopilot-free-plan");
   // On a phone, with nothing in its list: the page's heading first, then why there's nothing (no empty list too).
   await owner.setViewportSize({ width: 390, height: 844 });
-  const heading = (await owner.getByRole("heading", { name: "Autopilot", level: 1 }).boundingBox())!;
-  expect((await owner.getByText("Nothing from Autopilot yet").boundingBox())!.y).toBeGreaterThan(heading.y);
+  const heading = (await owner.getByRole("heading", { name: "Code changes", level: 1 }).boundingBox())!;
+  expect((await owner.getByText("No code changes yet").boundingBox())!.y).toBeGreaterThan(heading.y);
   await expect(owner.getByText("Nothing to review")).toBeHidden();
   await checkpoint(owner, "autopilot-empty-phone", { fullPage: false });
   await owner.setViewportSize({ width: 1280, height: 720 });
@@ -348,7 +348,7 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await expect(owner.getByLabel("Your company's address")).toHaveCount(0);
 
   // A private portal and reader groups are on Business: Private looks like any other option and says what it needs.
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await expect(owner.getByText("A private portal and reader groups need the Business plan.")).toBeHidden();
   const access = owner.getByRole("combobox", { name: "Who can see your portal" });
   await access.click();
@@ -367,7 +367,7 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await makePrivate.click();
   await upgrade.getByRole("link", { name: "See plans" }).click();
   await expect(owner).toHaveURL(`${CLOUD_URL}/app/${slug}/settings/billing`);
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await expect(access).toContainText("Public");
   // A portal made private while its plan had that (as before a downgrade) says what happens to it now, and can go public.
   const database = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
@@ -386,9 +386,11 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await owner.getByRole("option", { name: "Public" }).click();
   await expect(owner.getByText("Portal is now public")).toBeVisible();
   await expect(owner.getByRole("alert").filter({ hasText: "A private portal and reader groups need the Business plan." })).toHaveCount(0);
-  // Groups, in Users, says so too.
+  // User data says so too, above its groups; Groups' old address opens it there.
   await owner.goto(`/app/${slug}/settings/groups`);
-  await expect(owner.getByRole("alert").filter({ hasText: "A private portal and reader groups need the Business plan." })).toHaveText(
+  await owner.waitForURL(`**/app/${slug}/settings/user-data#groups`);
+  // Where #groups starts, so no way in scrolls past it.
+  await expect(owner.locator("#groups").getByRole("alert").filter({ hasText: "A private portal and reader groups need the Business plan." })).toHaveText(
     "A private portal and reader groups need the Business plan. Without it, content for groups is your team's only. Your groups are kept. See Billing",
   );
 });
@@ -638,6 +640,6 @@ test("out of credits on the free plan, the banner leaves emails out of what's pa
   await spendCredits(slug);
   await owner.goto(`/app/${slug}/settings/billing`);
   const banner = owner.getByRole("alert").filter({ hasText: "This project is out of credits" });
-  await expect(banner).toContainText("AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Autopilot, Verify and AI images are paused until it has more.");
+  await expect(banner).toContainText("Tuti AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Code changes, Verify and AI images are paused until it has more.");
   await expect(banner).not.toContainText("emails");
 });

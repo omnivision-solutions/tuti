@@ -89,6 +89,9 @@ test("the widget learns how its launcher looks (name, colour with readable text,
   // With Messages turned off, the inbox is still on for the page; the script keeps the launcher's dot for the other parts.
   await prisma.project.update({ where: { id: project.id }, data: { widgetHidden: ["messages"] } });
   expect(await ask()).toMatchObject({ inbox: true, hidden: ["messages"] });
+  // The inbox switched off (operations/products.ts): the script asks about no messages.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  expect(await ask()).toMatchObject({ inbox: false });
 });
 
 test("read from one of the team's sites, the widget counts as added (Home's Get set up); from the app, or its portal, it doesn't", async () => {
@@ -200,6 +203,13 @@ test("with the popup on, the widget learns the latest announcement itself: its n
     await prisma.project.update({ where: { id: project.id }, data: { widgetPopup: true } });
     const { announcement } = (await ask()) as { announcement: { number: number; title: string; excerpt: string; image: string | null } };
     expect(announcement).toEqual({ number: 2, title: "Dark mode", excerpt: "Dark mode is here.", image: lastingImage(cover)!.url });
+
+    // The changelog switched off (operations/products.ts): nothing about it, card or when, as What's new refuses.
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["CHANGELOG"] } });
+    const changelogOff = await ask();
+    expect(changelogOff.latest).toBeNull();
+    expect(changelogOff.announcement).toBeUndefined();
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
 
     // A private portal: nothing about its changelog, popup or not.
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });

@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-import { type CodeChangeActionKind, Prisma, prisma } from "@tuti/db";
+import { type CodeChangeActionKind, Prisma, prisma, type Product } from "@tuti/db";
 import { articleLimit, ARTICLES_FULL_WAIT, codeChangesEnabled, log, planIncludes } from "@tuti/shared";
 
 import { docOf, hasTeammateEdit, scheduleArticle } from "./article-layers";
@@ -25,9 +25,34 @@ export const autopilotSettingsSelect = {
   autopilotMaxReach: true,
   autopilotMaxViews: true,
   autopilotHoldHours: true,
+  productsOff: true,
 } satisfies Prisma.ProjectSelect;
 
 export type AutopilotSettings = Prisma.ProjectGetPayload<{ select: typeof autopilotSettingsSelect }>;
+
+/** How each product reads to the team. */
+export const PRODUCT_NAMES: Record<Product, string> = { FEEDBACK: "Feedback", INBOX: "Inbox", HELP_CENTER: "Help center", CHANGELOG: "Changelog" };
+
+/** The product each kind of update changes: none goes out, is applied or undone while it's off (Project.productsOff). */
+const UPDATED_PRODUCT: Record<CodeChangeActionKind, Product> = {
+  LINKS: "FEEDBACK",
+  RESOLVES: "FEEDBACK",
+  MOVES_FORWARD: "FEEDBACK",
+  ARTICLE_EDIT: "HELP_CENTER",
+  NEW_ARTICLE: "HELP_CENTER",
+  CHANGELOG_LINE: "CHANGELOG",
+};
+
+/** Why an update of `kind` waits while its product is among `off`, as that product's operations refuse then; null while it's on. */
+export function productOffReason(kind: CodeChangeActionKind, off: Product[]): string | null {
+  const product = UPDATED_PRODUCT[kind];
+  return off.includes(product) ? offReason(product) : null;
+}
+
+const offReason = (product: Product) => `${PRODUCT_NAMES[product]} is off in this project`;
+
+/** The reasons an update was held for while its product was off: it keeps waiting for the team once it's back on. */
+const OFF_REASONS = new Set((Object.keys(PRODUCT_NAMES) as Product[]).map(offReason));
 
 /** Drafts only the team sees go out at once; the rest wait for the hold. */
 const AT_ONCE = new Set<CodeChangeActionKind>(["NEW_ARTICLE"]);
@@ -86,7 +111,7 @@ export async function articlesViews(articleIds: string[]): Promise<Map<string, n
 }
 
 /**
- * Where an update is reviewed, under `/app/<project>/autopilot/`: its post's page, or its article's (a new article's by
+ * Where an update is reviewed, under `/app/<project>/code-changes/`: its post's page, or its article's (a new article's by
  * the update itself until its draft exists). Null for the changelog line, which isn't reviewed in Autopilot.
  */
 export const reviewPath = (action: { id: string; kind: CodeChangeActionKind; postId: string | null; articleId: string | null }): string | null =>
@@ -120,6 +145,11 @@ export async function waitsBecause(action: Candidate, project: AutopilotSettings
   // A Verify fix never goes out by itself (docs/plan.md, V5).
   if (action.codeChangeId === null) {
     return VERIFY_WAITS;
+  }
+  // Its product is off: made before it went off, it never goes out by itself while it is.
+  const off = productOffReason(action.kind, project.productsOff);
+  if (off) {
+    return off;
   }
   // A changelog line the previous release scheduled: it goes into the draft whatever the switches (it's reviewed there,
   // and can't wait here: the review leaves it out), only not where its entry is published (readers would see it).
@@ -288,8 +318,11 @@ export async function scheduleTogether(
   if (leaveClaimed && updates.some((update) => update.status === "PENDING" && update.decidedById !== null && !stopped(update))) {
     return 0;
   }
-  // Each one's own why (`held` holds back those that would otherwise go).
-  const reasons = await Promise.all(updates.map((update) => (stopped(update) ? update.waitReason! : waitsBecause(update, project, tx))));
+  // Each one's own why (`held` holds back those that would otherwise go). One held while its product was off keeps
+  // waiting for the team, saying so, once it's back on: it never goes out by itself.
+  // Kept before any other reason, as a stop is: another one meanwhile (Autopilot off a while) mustn't wear it away.
+  const offHeld = (update: (typeof updates)[number]) => update.status === "PENDING" && OFF_REASONS.has(update.waitReason ?? "");
+  const reasons = await Promise.all(updates.map(async (update) => (stopped(update) || offHeld(update) ? update.waitReason! : await waitsBecause(update, project, tx))));
   if (held === null && reasons.every((reason) => reason === null)) {
     await tx.codeChangeAction.updateMany({
       where: { id: { in: updates.map((update) => update.id) } },

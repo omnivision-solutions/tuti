@@ -44,7 +44,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await expect(connectedTo("acme-e2e")).toBeVisible();
   // No intro, and no line on Autopilot: Integrations says what GitHub is for.
   await expect(owner.getByText("gather in the changelog's Next release draft", { exact: false })).toHaveCount(0);
-  await expect(owner.getByRole("link", { name: "Settings → Autopilot" })).toHaveCount(0);
+  await expect(owner.getByRole("link", { name: "Settings → Code changes" })).toHaveCount(0);
 
   // The first project added both repositories; it lets the iOS app go.
   const ours = owner.getByRole("list", { name: "This project's repositories" });
@@ -84,8 +84,8 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await checkpoint(owner, "settings-github-connected-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
 
-  // Autopilot is on, and its owner can turn it off (and on again), in Settings → Autopilot.
-  await owner.goto(`/app/${web}/settings/autopilot`);
+  // Autopilot is on, and its owner can turn it off (and on again), in Settings → Code changes.
+  await owner.goto(`/app/${web}/settings/code-changes`);
   await expect(owner.getByText("Nothing has gone out yet.", { exact: false })).toBeVisible();
   await checkpoint(owner, "settings-autopilot");
   const analysis = owner.getByRole("switch", { name: "Analyse merged pull requests" });
@@ -102,10 +102,10 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await owner.goto(`/app/${web}/settings/integrations`);
   await expect(owner.getByRole("link", { name: "GitHub · acme-e2e Pull requests for the changelog Connected", exact: true })).toBeVisible();
   // Off, Autopilot's page says so, and takes its owner to the switch.
-  await owner.goto(`/app/${web}/autopilot`);
-  await expect(owner.getByText("Autopilot is off for this project. Turn it on in its settings.")).toBeVisible();
-  await owner.getByRole("link", { name: "Autopilot settings" }).click();
-  await owner.waitForURL("**/settings/autopilot");
+  await owner.goto(`/app/${web}/code-changes`);
+  await expect(owner.getByText("Code changes is off for this project. Turn it on in its settings.")).toBeVisible();
+  await owner.getByRole("link", { name: "Code changes settings" }).click();
+  await owner.waitForURL("**/settings/code-changes");
   await analysis.click();
   await expect(owner.getByText("Autopilot on")).toBeVisible();
   // It doesn't promise that nothing changes until the team approves: some updates go out by themselves.
@@ -192,17 +192,19 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await owner.reload();
   await expect(complete).not.toBeChecked();
   // Each person picks when they hear, on Account (its emails' link lands there): a daily digest, in the morning where their browser says they are.
+  // An email sent before the rename links to the old `/autopilot` address (`?emails`): through Code changes' it lands there too.
   await owner.goto(`/app/${web}/autopilot?emails`);
+  await expect(owner).toHaveURL(`${APP_URL}/app/account#code-changes`);
   // An option is its label (the radio itself is out of sight).
   await owner.getByRole("radiogroup", { name: "Emails" }).locator("label").filter({ hasText: "Daily digest" }).click();
   await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
-  await owner.goto(`/app/${web}/autopilot?emails`);
+  await owner.goto(`/app/${web}/code-changes?emails`);
   await expect(owner.getByRole("radio", { name: "Daily digest" })).toBeChecked();
   // Moved since: picking the digest again saves where their browser says they are now.
   const moved = await (
     await browser.newContext({ baseURL: APP_URL, storageState: await owner.context().storageState(), timezoneId: "Pacific/Chatham" })
   ).newPage();
-  await moved.goto(`/app/${web}/autopilot?emails`);
+  await moved.goto(`/app/${web}/code-changes?emails`);
   // It says which time zone it's saved in, and that picking it again moves it.
   await expect(moved.getByText(/Pick it again to use Pacific\/Chatham\.$/)).toBeVisible();
   await moved.getByRole("radiogroup", { name: "Emails" }).locator("label").filter({ hasText: "Daily digest" }).click();
@@ -210,7 +212,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await expect(moved.getByText(/Daily at 8 am \(Pacific\/Chatham\)/)).toBeVisible();
   await expect(moved.getByText(/Pick it again/)).toHaveCount(0);
   // The first tab, opened again, shows the zone saved elsewhere, and offers its own.
-  await owner.goto(`/app/${web}/autopilot?emails`);
+  await owner.goto(`/app/${web}/code-changes?emails`);
   await expect(owner.getByText(/Daily at 8 am \(Pacific\/Chatham\)/)).toBeVisible();
   await expect(owner.getByText(/Pick it again to use /)).toBeVisible();
   const { rows: zone } = await db.query<{ autopilotTimeZone: string }>(`SELECT "autopilotTimeZone" FROM "user" WHERE email = $1`, [owner.email]);

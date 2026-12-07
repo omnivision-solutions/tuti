@@ -6,7 +6,7 @@ import { type ModelFake, type OpenAIFake, startModelFake } from "@tuti/testkit";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
+import { GET as markdown } from "@/app/portal/[project]/(site)/help/[slug]/md/route";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
@@ -296,9 +296,9 @@ test("search engines and AI tools get only what's for everyone, and restricted .
   const map = await (await sitemap(new Request("http://x"), params() as never)).text();
   const text = await (await llms(new Request("http://x"), params() as never)).text();
   for (const listing of [map, text]) {
-    expect(listing).toContain("/docs/getting-started");
-    expect(listing).toContain("/docs/basics");
-    for (const hidden of ["/docs/endpoints", "/docs/reference", "/docs/api", "/docs/contact"]) {
+    expect(listing).toContain("/help/getting-started");
+    expect(listing).toContain("/help/basics");
+    for (const hidden of ["/help/endpoints", "/help/reference", "/help/api", "/help/contact"]) {
       expect(listing).not.toContain(hidden);
     }
   }
@@ -350,8 +350,8 @@ test("an old slug redirects only readers the page is for", async () => {
   expect(await docsPage(project.slug, "old-endpoints")).toBeNull();
   expect(await movedArticle(project.slug, "old-endpoints")).toBeNull();
   actAs(await signUp("Stranger"));
-  expect(await docsPage(project.slug, "reference")).toEqual({ kind: "redirect", path: "/docs/api-reference" });
-  expect(await docsPage(project.slug, "old-endpoints")).toEqual({ kind: "redirect", path: "/docs/endpoints" });
+  expect(await docsPage(project.slug, "reference")).toEqual({ kind: "redirect", path: "/help/api-reference" });
+  expect(await docsPage(project.slug, "old-endpoints")).toEqual({ kind: "redirect", path: "/help/endpoints" });
 });
 
 test("AI answers recheck their sources: one restricted while the model writes isn't shown", async () => {
@@ -414,7 +414,7 @@ describe("the operations: access on tabs.*, collections.* and articles.*", () =>
   test("unknown groups, or groups with another access, are refused and change nothing", async () => {
     await expect(call(updateTab, as(), { slug: "api", access: "groups", groups: ["nobody"] })).rejects.toMatchObject({
       status: 400,
-      message: "There's no group “nobody”: add it in Settings → Groups first",
+      message: "There's no group “nobody”: add it in Settings → User data first",
     });
     await expect(call(updateArticle, as(), { slug: "endpoints", access: "signed_in", groups: ["beta"] })).rejects.toMatchObject({
       status: 400,

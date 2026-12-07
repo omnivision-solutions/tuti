@@ -15,7 +15,7 @@ import { defineOperation, OperationError } from "./define";
 import { requirePlan } from "./plan";
 
 /**
- * Reader groups (Settings → Groups): who's in one is worked out when they read: the project's users
+ * Reader groups (Settings → User data): who's in one is worked out when they read: the project's users
  * whose properties (@tuti/shared/user-properties) match all of the group's conditions, or any one (its `match`) (@tuti/shared/group-conditions). Docs tabs, collections and articles can be for some groups only
  * (tabs.*, collections.*, articles.*, see lib/read-access.ts), named by the group's `key`.
  */
@@ -136,7 +136,7 @@ export async function numberPropertyNames(projectId: string): Promise<string[]> 
 }
 
 /**
- * Settings → Feedback and changelog → Feedback's "Value of a post", page-shaped (internal): the property Feedback totals over each post's voters (null:
+ * Settings → Feedback → Feedback's "Value of a post", page-shaped (internal): the property Feedback totals over each post's voters (null:
  * none), the users' number properties to pick from, how the team shows each property, and how many boards the project has
  * (every one, a board turned off too: the page's way to Feedback → Boards says so); and feedback.settings' fields, with
  * whether the portal is private (guests can't be turned on there).
@@ -188,13 +188,13 @@ export const getAskingSettings = defineOperation({
 });
 
 /**
- * Internal: Settings → User properties: the properties listed (the users' first 200 names, those with a format set before
+ * Internal: Settings → User data: the properties listed (the users' first 200 names, those with a format set before
  * and Who's asking's, past the first 200 too), which hold numbers, and their formats.
  */
 export const getPropertiesSettings = defineOperation({
   name: "settings.properties",
   title: "Get the user properties",
-  summary: "Settings → User properties: the users' properties, those holding numbers, and each one's name and format.",
+  summary: "Settings → User data: the users' properties, those holding numbers, and each one's name and format.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -238,13 +238,13 @@ const notFound = (key: string) => new OperationError(404, "not_found", `There's 
 const PREVIEW_USERS = 50;
 
 /**
- * Settings → Groups, page-shaped (internal): the names of the properties the project's users have, for the dialog,
+ * Settings → User data, page-shaped (internal): the names of the properties the project's users have, for the dialog,
  * and whether the plan includes groups' content (private portals).
  */
 export const getGroupsSettings = defineOperation({
   name: "settings.groups",
   title: "Get the groups settings",
-  summary: "Settings → Groups: the users' property names, and whether the plan includes content for groups.",
+  summary: "Settings → User data: the users' property names, and whether the plan includes content for groups.",
   method: "GET",
   internal: true,
   scope: "read",

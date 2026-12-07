@@ -247,7 +247,7 @@ test("an article saved before revisions existed: the editor's save (no version) 
   // (The editor opened with no version: its revision field is empty.)
   form.set("revision", "");
   const refused = await saveFromEditor(project.slug, created.slug, form);
-  expect(refused.error).toBe("Autopilot changed the article since you opened it. Your text is kept: compare it with the newest version, then save again.");
+  expect(refused.error).toBe("Tuti AI changed the article since you opened it. Your text is kept: compare it with the newest version, then save again.");
   expect(refused.newest?.revision).toBe(await newest(created.id));
   form.set("seen", refused.newest!.revision!);
   expect((await saveFromEditor(project.slug, created.slug, form)).error).toBeUndefined();

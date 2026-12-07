@@ -3,8 +3,8 @@ import { portalPostUrl } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 
 import { openSlackToken, type SlackConfig, slackApi, slackConfig, slackEscape, SLACK_TRANSIENT, verifySlackRequest } from "@/lib/slack";
-import { createPostAlong, MAX_POST_TITLE } from "@/server/operations/create";
-import { OperationError } from "@/server/operations/define";
+import { createPost, createPostAlong, MAX_POST_TITLE } from "@/server/operations/create";
+import { authorize, OperationError } from "@/server/operations/define";
 import { projectPortal } from "@/server/operations/read";
 import { upsertProjectUser } from "@/server/project-users";
 
@@ -271,6 +271,16 @@ async function openForm(slack: SlackConfig, install: Install, payload: Payload) 
     await replyPrivately(slack, payload, member === UNANSWERED ? UNANSWERED : REFUSED);
     return new Response(null, { status: 200 });
   }
+  // Feedback switched off (operations/products.ts): said before the form, not after it's filled in; nor a link to an off post.
+  try {
+    await authorize(createPost, { actor: { kind: "user", userId: member }, projectId: install.projectId });
+  } catch (error) {
+    if (error instanceof OperationError) {
+      await replyPrivately(slack, payload, error.message);
+      return new Response(null, { status: 200 });
+    }
+    throw error;
+  }
   if (made) {
     await replyPrivately(slack, payload, `Already on Tuti: ${made}`);
     return new Response(null, { status: 200 });
@@ -348,6 +358,15 @@ async function post(slack: SlackConfig, install: Install, payload: Payload, orig
   // Before the author is made: nobody is made for a post that can't be.
   if (!(await prisma.board.findFirst({ where: { projectId, slug: board }, select: { id: true } }))) {
     return fieldErrors({ board: "Board not found" });
+  }
+  // Nor for one the teammate may not make (Feedback switched off, say): createPostAlong's own check, made first.
+  try {
+    await authorize(createPost, { actor: { kind: "user", userId }, projectId });
+  } catch (error) {
+    if (error instanceof OperationError) {
+      return fieldErrors({ details: error.message });
+    }
+    throw error;
   }
   const writesAs = await authorOf(install, origin.author, author, userId);
   let url: string;

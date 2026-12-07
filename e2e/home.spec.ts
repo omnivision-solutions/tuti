@@ -4,6 +4,7 @@ import { expect, type Page, test } from "./fixtures";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
+import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
 import { apiFor, createProject, holdActions, signUp } from "./helpers";
 import { rawEmail, receive } from "./inbound";
@@ -113,13 +114,13 @@ test("Home: what waits on the team as one list, the most recent across kinds, ol
   for (const count of [/^\d+ open$/, /to triage$/, /to review$/]) await expect(counts.filter({ hasText: count })).toBeVisible();
   // Autopilot's rows are To review's: a post or article each (here the two drafts, from one pull request), counted
   // as the tile above and the sidebar count them, each opening its review.
-  await expect(owner.locator('[data-sidebar="menu-button"][href$="/autopilot"]')).toHaveAccessibleDescription("2 to review");
-  await expect(waiting(owner).getByRole("link", { name: "Pick a theme" })).toHaveAttribute("href", new RegExp(`^/app/${slug}/autopilot/articles/`));
+  await expect(owner.locator('[data-sidebar="menu-button"][href$="/code-changes"]')).toHaveAccessibleDescription("2 to review");
+  await expect(waiting(owner).getByRole("link", { name: "Pick a theme" })).toHaveAttribute("href", new RegExp(`^/app/${slug}/code-changes/articles/`));
   const change = waiting(owner).filter({ hasText: "Use the dark theme" });
   await expect(change).toContainText(/(just now|ago) · 1 update goes out (today|tomorrow) at/);
   // Under way with posts of its own: Get set up for what's left, but no sample content offered.
   const step = owner.getByRole("region", { name: "Get set up" }).getByRole("link", { name: "Import", exact: true });
-  await expect(step).toHaveAttribute("href", `/app/${slug}/settings/import`);
+  await expect(step).toHaveAttribute("href", `/app/${slug}/settings/import-export`);
   // With no Add sample content on the page, the step's button is the filled primary.
   await expect(step).toHaveClass(/\bbg-primary\b/);
   // Get set up comes first on Home, above the numbers.
@@ -164,11 +165,11 @@ test("Home: what waits on the team as one list, the most recent across kinds, ol
   await owner.setViewportSize({ width: 1280, height: 720 });
 
   // To review lists the sample post's update, labelled Sample, but counts as Home and the sidebar do: 2.
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   const list = owner.getByRole("complementary", { name: "Changes" });
   await expect(list.getByRole("tab", { name: "To review 2" })).toBeVisible();
   await expect(list.getByRole("listitem").filter({ has: owner.getByRole("link", { name: "Try exporting to PDF" }) }).last().getByText("Sample", { exact: true })).toBeVisible();
-  await expect(owner.locator('[data-sidebar="menu-button"][href$="/autopilot"]')).toHaveAccessibleDescription("2 to review");
+  await expect(owner.locator('[data-sidebar="menu-button"][href$="/code-changes"]')).toHaveAccessibleDescription("2 to review");
   await owner.goto(`/app/${slug}`);
 
   // Stop, pressed with the keyboard, keeps focus while it runs (its request held here until that's checked), then it's done.
@@ -319,7 +320,7 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(shown).toHaveText("Import your data");
   await expect(setup.getByText("Next up")).toBeVisible();
   await expect(rows.first()).toHaveAttribute("aria-current", "step");
-  await expect(setup.getByRole("link", { name: "Import", exact: true })).toHaveAttribute("href", `/app/${slug}/settings/import`);
+  await expect(setup.getByRole("link", { name: "Import", exact: true })).toHaveAttribute("href", `/app/${slug}/settings/import-export`);
   // An outline while Add sample content is the page's one primary.
   await expect(owner.getByRole("region", { name: "Home" }).locator(".bg-primary").and(owner.locator("a, button"))).toHaveText(["Add sample content"]);
   // Any step opens from the list, out of order.
@@ -341,7 +342,7 @@ test("a new project: Home leads with sample content and each setup step's action
   // The question is asked where Ask AI is, the portal's help center: another site, in a new tab.
   await rows.filter({ hasText: "Ask the AI" }).click();
   const ask = setup.getByRole("link", { name: "Ask a question (opens in a new tab)" });
-  await expect(ask).toHaveAttribute("href", `${portalUrl(slug)}/docs`);
+  await expect(ask).toHaveAttribute("href", `${portalUrl(slug)}/help`);
   await expect(ask).toHaveAttribute("target", "_blank");
   await checkpoint(owner, "home-new-project");
   // An import running: in progress, nothing to do on it, so the next step is shown. Opened, it says so, with its progress to view and no Import.
@@ -366,7 +367,7 @@ test("a new project: Home leads with sample content and each setup step's action
     await expect(importing).toHaveCount(0);
     await owner.setViewportSize({ width: 1280, height: 720 });
     await expect(setup.getByText("In progress", { exact: true })).toBeVisible();
-    await expect(setup.getByRole("link", { name: "View progress" })).toHaveAttribute("href", `/app/${slug}/settings/import`);
+    await expect(setup.getByRole("link", { name: "View progress" })).toHaveAttribute("href", `/app/${slug}/settings/import-export`);
     await expect(setup.getByRole("link", { name: "Import", exact: true })).toHaveCount(0);
     await expect(setup.getByRole("button", { name: "Skip", exact: true })).toHaveCount(0);
     await checkpoint(owner, "home-import-running");
@@ -390,7 +391,7 @@ test("a new project: Home leads with sample content and each setup step's action
     await expect(shown).toHaveText("Import your data");
     await expect(setup.getByText("Import stopped")).toBeVisible();
     await expect(setup.getByText("What came across so far is kept.")).toBeVisible();
-    await expect(setup.getByRole("link", { name: "Try again" })).toHaveAttribute("href", `/app/${slug}/settings/import`);
+    await expect(setup.getByRole("link", { name: "Try again" })).toHaveAttribute("href", `/app/${slug}/settings/import-export`);
     await checkpoint(owner, "home-import-stopped");
   } finally {
     await imports.end();
@@ -519,4 +520,33 @@ test("Get set up's support step waits for the inbox's first email once it's on, 
   await owner.reload();
   await expect(row).toHaveText("Set up the inbox(done)");
   await expect(setup.getByText("Waiting for your first email")).toHaveCount(0);
+});
+
+test("a product switched off: its setup steps, numbers and what waits on the team go from Home; the rest stay", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/posts", { board: "feature-requests", title: "Dark mode" });
+  await api("/conversations", { email: "e2e-asker@example.com", body: "Do you have a discount for nonprofits?" });
+  // Nothing in the app switches a product off yet (Project › General will): the switch, set as it would.
+  await query(`UPDATE project SET "productsOff" = '{INBOX}' WHERE slug = $1`, [slug]);
+
+  await owner.goto(`/app/${slug}`);
+  const setup = owner.getByRole("region", { name: "Get set up" });
+  // Nine steps left, none of them the inbox's; SSO stays, for Feedback's posts.
+  await expect(setup.getByText("0 of 9 done")).toBeVisible();
+  const rows = setup.getByRole("button", { name: /\((to do|done|skipped|in progress|stopped)\)$/ });
+  await expect(rows.filter({ hasText: "Set up SSO" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Set up the inbox" })).toHaveCount(0);
+  // The Inbox's numbers make room for the others'.
+  const numbers = owner.getByRole("region", { name: "Last 30 days" }).getByRole("group");
+  await expect(numbers).toHaveCount(4);
+  expect(await numbers.evaluateAll((tiles) => tiles.map((tile) => tile.getAttribute("aria-label")))).toEqual(["Answered by AI", "Searches that found nothing", "Article views", "New posts"]);
+  // The post waits to be triaged; the conversation isn't listed, nor anything opening the Inbox.
+  await expect(waiting(owner).filter({ hasText: "Dark mode" })).toHaveCount(1);
+  await expect(waiting(owner).filter({ hasText: "Do you have a discount" })).toHaveCount(0);
+  await expect(owner.getByRole("region", { name: "Home" }).locator(`a[href^="/app/${slug}/inbox"]`)).toHaveCount(0);
+  await checkpoint(owner, "home-inbox-off");
 });

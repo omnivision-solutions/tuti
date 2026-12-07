@@ -1,6 +1,6 @@
+import type { Product } from "@tuti/db";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { cache } from "react";
 
 import { AiPaused } from "@/components/ai-paused";
 import { type CommandItem, CommandMenu } from "@/components/command-menu";
@@ -9,13 +9,17 @@ import { TrialNotice } from "@/components/trial-notice";
 import { pageTitle, templateText } from "@/lib/page-title";
 import { settingsGroups } from "@/lib/settings-pages";
 import { isAdminRole } from "@/lib/roles";
-import { unlessForbidden } from "@/server/trpc/server";
+import { projectShell } from "@/lib/product-sections";
 
-/**
- * The project's frame (project.shell), read once a request: the tab's title and the layout share it. Off the team, null
- * (signed out: the sign-in page).
- */
-const projectShell = cache((project: string) => unlessForbidden((caller) => caller.project.shell({ project })));
+/** ⌘K's pages and actions that are a product's: they go while it's off (docs/plan.md, ST39). */
+const PRODUCT_OF: Partial<Record<CommandItem["section"], Product>> = {
+  inbox: "INBOX",
+  feedback: "FEEDBACK",
+  roadmap: "FEEDBACK",
+  boards: "FEEDBACK",
+  changelog: "CHANGELOG",
+  docs: "HELP_CENTER",
+};
 
 /** Tabs say the page, then the project ("Inbox · Acme"); nothing for someone off its team, whose page is a 404. */
 export async function generateMetadata({ params }: LayoutProps<"/app/[project]">): Promise<Metadata> {
@@ -32,11 +36,11 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
   if (!shell) {
     notFound();
   }
-  const { role, portalUrl, trial, paused } = shell;
+  const { role, portalUrl, trial, paused, productsOff } = shell;
   const admin = isAdminRole(role);
   const base = `/app/${project}`;
-  // What ⌘K offers besides what it searches, in this order: the actions, this person's pages and settings.
-  const commands: CommandItem[] = [
+  // What ⌘K offers besides what it searches, in this order: the actions, this person's pages and settings; none of an off product's.
+  const offered: CommandItem[] = [
     { title: "New article", group: "Actions", section: "docs", href: `${base}/docs/new` },
     { title: "New changelog entry", group: "Actions", section: "changelog", href: `${base}/changelog/new` },
     // Posts are written on the portal, where users write theirs.
@@ -50,13 +54,17 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
         ["Boards", "/feedback/boards", "boards"],
         ["Changelog", "/changelog", "changelog"],
         ["Docs", "/docs", "docs"],
-        ["Autopilot", "/autopilot", "autopilot"],
+        ["Code changes", "/code-changes", "autopilot"],
         ["Users", "/users", "users"],
         ["Reporting", "/reporting", "reporting"],
       ] as const
     ).map(([title, path, section]) => ({ title, group: "Pages" as const, section, href: `${base}${path}` })),
-    ...settingsGroups(project, admin).flatMap((group) => group.pages.map((page) => ({ title: page.title, group: "Settings" as const, section: "settings" as const, href: page.href }))),
+    ...settingsGroups(project, admin, productsOff).flatMap((group) => group.pages.map((page) => ({ title: page.title, group: "Settings" as const, section: "settings" as const, href: page.href, settings: page.settings.map((setting) => setting.name) }))),
   ];
+  const commands = offered.filter((command) => {
+    const product = PRODUCT_OF[command.section];
+    return !product || !productsOff.includes(product);
+  });
   return (
     <>
       <CommandMenu projectSlug={project} items={commands} />

@@ -1,5 +1,5 @@
 /** Tuti's help center, where each guide below is an article (the "Support inbox" collection). */
-const HELP = "https://tuti.so/help/docs";
+const HELP = "https://tuti.so/support/help";
 
 /** Using a team's own address, both ways, and forwarding it with any other provider. */
 export const EMAIL_FORWARDING_DOCS = `${HELP}/own-email-address`;

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
@@ -25,6 +26,10 @@ export type MediaStorage = {
   /** Copies an object within the bucket (the storage does it: the bytes never pass through here), as this type. */
   copy(from: string, to: string, contentType: string): Promise<void>;
   delete(key: string): Promise<void>;
+  /** Deletes these keys, a thousand a request (S3's DeleteObjects): one already gone is no error. */
+  deleteMany(keys: string[]): Promise<void>;
+  /** Every key under `prefix` (S3's ListObjectsV2, a page at a time). */
+  list(prefix: string): Promise<string[]>;
   /**
    * A URL that reads the file for a while (see SIGNED_WINDOW_SECONDS). With `download`, the browser
    * saves it under that name instead of showing it (any file someone sent: never rendered on the host). `lasts`: for at
@@ -72,8 +77,8 @@ export function mediaStorage(): MediaStorage | null {
     retries: 3,
   });
   // Path-style URLs work with R2, S3 and local stand-ins alike.
-  const objectUrl = (key: string) =>
-    `${env.MEDIA_S3_ENDPOINT!.replace(/\/$/, "")}/${env.MEDIA_S3_BUCKET}/${key.split("/").map(encodeURIComponent).join("/")}`;
+  const bucketUrl = `${env.MEDIA_S3_ENDPOINT!.replace(/\/$/, "")}/${env.MEDIA_S3_BUCKET}`;
+  const objectUrl = (key: string) => `${bucketUrl}/${key.split("/").map(encodeURIComponent).join("/")}`;
 
   const send = async (key: string, init: RequestInit, okStatuses = [200]) => {
     const response = await client.fetch(objectUrl(key), init);
@@ -150,6 +155,41 @@ export function mediaStorage(): MediaStorage | null {
     async delete(key) {
       await send(key, { method: "DELETE" }, [200, 204, 404]);
     },
+    async deleteMany(keys) {
+      for (let at = 0; at < keys.length; at += 1000) {
+        const objects = keys.slice(at, at + 1000).map((key) => `<Object><Key>${xmlEscape(key)}</Key></Object>`);
+        const body = `<Delete><Quiet>true</Quiet>${objects.join("")}</Delete>`;
+        // S3 wants the body's MD5 on a DeleteObjects.
+        const response = await client.fetch(`${bucketUrl}?delete`, { method: "POST", body, headers: { "content-md5": createHash("md5").update(body).digest("base64") } });
+        const answer = await response.text();
+        // Quiet: it lists only the keys it couldn't delete, each as an <Error>.
+        if (response.status !== 200 || answer.includes("<Error>")) {
+          throw new Error(`Storage DeleteObjects failed with ${response.status}: ${answer.slice(0, 300)}`);
+        }
+      }
+    },
+    async list(prefix) {
+      const keys: string[] = [];
+      for (let token: string | undefined; ; ) {
+        const url = new URL(bucketUrl);
+        url.searchParams.set("list-type", "2");
+        url.searchParams.set("prefix", prefix);
+        if (token) {
+          url.searchParams.set("continuation-token", token);
+        }
+        const response = await client.fetch(url.href, { method: "GET" });
+        const page = await response.text();
+        if (response.status !== 200) {
+          throw new Error(`Storage ListObjectsV2 ${prefix} failed with ${response.status}`);
+        }
+        keys.push(...[...page.matchAll(/<Key>([^<]*)<\/Key>/g)].map(([, key]) => xmlUnescape(key!)));
+        token = /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(page)?.[1];
+        if (!token) {
+          return keys;
+        }
+        token = xmlUnescape(token);
+      }
+    },
     async signedUrl(key, now = Date.now(), download, lasts = SIGNED_WINDOW_SECONDS) {
       const windowStart = new Date(now - (now % (SIGNED_WINDOW_SECONDS * 1000)));
       const url = new URL(objectUrl(key));
@@ -166,6 +206,10 @@ export function mediaStorage(): MediaStorage | null {
     },
   };
 }
+
+const XML: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
+const xmlEscape = (text: string) => text.replace(/[&<>"']/g, (c) => XML[c]!);
+const xmlUnescape = (text: string) => text.replace(/&(amp|lt|gt|quot|apos);/g, (entity) => Object.keys(XML).find((c) => XML[c] === entity)!);
 
 /** A name as RFC 8187 has it in `filename*`: percent-encoded, `'()*` too (encodeURIComponent leaves them, and a `'` ends the value). */
 const encodeExtValue = (name: string) => encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);

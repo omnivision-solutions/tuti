@@ -11,7 +11,7 @@ import { lastingImage } from "@/server/media-urls";
 import { inLanguage } from "@/server/changelog-queries";
 import { preferredLanguage } from "@/lib/language-addresses";
 import { DEFAULT_LANGUAGE, isLanguage, languageLimit, liveLanguages } from "@tuti/shared";
-import { freshSince, latestAnnouncement } from "@/server/operations/changelog-seen";
+import { changelogOn, freshSince, latestAnnouncement } from "@/server/operations/changelog-seen";
 import { DEFAULT_WIDGET_COLOR, defaultLauncherColor, servedIcon, textColorOn, widgetSettings } from "@/server/operations/widget";
 
 /** Longer than a publish's transaction lasts: see `now` below. */
@@ -48,6 +48,7 @@ export async function GET(request: Request) {
     widgetSettings({ slug }),
     prisma.project.findUnique({ where: { slug }, select: {
         supportInbox: true,
+        productsOff: true,
         plan: true,
         widgetSeenAt: true,
         portalAccess: true,
@@ -60,7 +61,7 @@ export async function GET(request: Request) {
     }),
     // The newest announcement for some groups (`groups` below), read alongside.
     prisma.changelogEntry.findFirst({
-      where: { project: { slug, portalAccess: "PUBLIC" }, announced: true, emailOnly: false, groups: { some: {} }, publishedAt: { not: null, gte: freshSince() } },
+      where: { project: { slug, portalAccess: "PUBLIC", ...changelogOn }, announced: true, emailOnly: false, groups: { some: {} }, publishedAt: { not: null, gte: freshSince() } },
       orderBy: { publishedAt: "desc" },
       select: { publishedAt: true },
     }),
@@ -136,7 +137,8 @@ export async function GET(request: Request) {
       // announcement published since counts as new on the next one, even if this page view was told the one before.
       now,
       launcher: shownLauncher,
-      inbox: project?.supportInbox ?? false,
+      // Not while the inbox is off (Project.productsOff): the widget's Messages refuses then.
+      inbox: !!project?.supportInbox && !project.productsOff.includes("INBOX"),
       hidden: settings?.hidden ?? [],
       colorScheme: project?.colorScheme ?? "system",
       ...(languages && { languages }),

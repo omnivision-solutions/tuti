@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://tuti.so"><b>Website</b></a> ·
   <a href="https://tuti.so/app/auth/sign-up"><b>Try it free</b></a> ·
-  <a href="https://tuti.so/help"><b>Docs</b></a> ·
+  <a href="https://tuti.so/support"><b>Docs</b></a> ·
   <a href="#-star-tuti"><b>⭐ Star us</b></a>
 </p>
 
@@ -86,7 +86,7 @@ Your name, colour and fonts, light or dark. The widget matches too, down to its 
 ## Get started
 
 - **Use it now:** sign up at [tuti.so](https://tuti.so).
-- **Learn how it works:** guides at [tuti.so/help](https://tuti.so/help).
+- **Learn how it works:** guides at [tuti.so/support](https://tuti.so/support).
 - **Run it yourself:** see [docs/self-hosting.md](docs/self-hosting.md).
 - **Help build it:** see [CONTRIBUTING.md](CONTRIBUTING.md). Found a security issue? See [SECURITY.md](SECURITY.md).
 

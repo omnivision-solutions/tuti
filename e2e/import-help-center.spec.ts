@@ -71,5 +71,5 @@ test("in the first run the team brings its help center across by its address: it
 
   // An old path goes to its new page.
   await owner.goto(`${portalUrl(slug)}/docs/getting-started/install`);
-  await expect(owner).toHaveURL(`${portalUrl(slug)}/docs/install`);
+  await expect(owner).toHaveURL(`${portalUrl(slug)}/help/install`);
 });

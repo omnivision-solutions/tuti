@@ -17,6 +17,7 @@ import { boardNames } from "../portal-labels";
 import { postsLike } from "../post-lists";
 import { canSeePost } from "../post-visibility";
 import { getSession } from "../session";
+import { changelogOn } from "./changelog-seen";
 import { defineOperation } from "./define";
 import { date, person, POST_STATUSES, POST_VISIBILITIES } from "./portal-feedback";
 
@@ -159,7 +160,7 @@ export const getPortalPost = defineOperation({
       voter && subscribable ? postAudience(projectId, post.project, post, [voter]) : [],
       // The published changelog entry that shipped it, if any, of those the reader may read.
       prisma.changelogEntryPost.findFirst({
-        where: { postId: post.id, entry: { publishedAt: { not: null }, ...visibleEntry(reader) } },
+        where: { postId: post.id, entry: { publishedAt: { not: null }, ...visibleEntry(reader), project: changelogOn } },
         orderBy: { entry: { publishedAt: "desc" } },
         select: { entry: { select: { number: true, title: true } } },
       }),

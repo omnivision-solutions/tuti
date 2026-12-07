@@ -51,10 +51,10 @@ test("the widget's person's call (its own Authorization, sent on its own) says t
 });
 
 test("a call from a page previewed as a reader (?preview=signed-out) says so; from any other page, nothing", async () => {
-  expect((await sentFrom("/docs/billing?preview=signed-out")).get(PREVIEW.header)).toBe(PREVIEW.value);
-  expect((await sentFrom("/de/docs?preview=signed-out")).get(PREVIEW.header)).toBe(PREVIEW.value);
-  expect((await sentFrom("/docs/billing")).has(PREVIEW.header)).toBe(false);
-  expect((await sentFrom("/docs/billing?preview=other")).has(PREVIEW.header)).toBe(false);
+  expect((await sentFrom("/help/billing?preview=signed-out")).get(PREVIEW.header)).toBe(PREVIEW.value);
+  expect((await sentFrom("/de/help?preview=signed-out")).get(PREVIEW.header)).toBe(PREVIEW.value);
+  expect((await sentFrom("/help/billing")).has(PREVIEW.header)).toBe(false);
+  expect((await sentFrom("/help/billing?preview=other")).has(PREVIEW.header)).toBe(false);
 });
 
 test("a call from the widget's panel says so (never the reader cookie's guest), in a language too; from any other page, nothing", async () => {
@@ -62,7 +62,7 @@ test("a call from the widget's panel says so (never the reader cookie's guest), 
   expect((await sentFrom("/de/widget?tab=feedback")).get(WIDGET_PANEL.header)).toBe(WIDGET_PANEL.value);
   expect((await sentFrom("/portal/widget", false, "/portal")).get(WIDGET_PANEL.header)).toBe(WIDGET_PANEL.value);
   expect((await sentFrom("/feedback/ideas")).has(WIDGET_PANEL.header)).toBe(false);
-  expect((await sentFrom("/docs/widget")).has(WIDGET_PANEL.header)).toBe(false);
+  expect((await sentFrom("/help/widget")).has(WIDGET_PANEL.header)).toBe(false);
 });
 
 test("a call sent `alone` (the widget's sign-in) goes in a request of its own, never batched with another made in the same tick", async () => {

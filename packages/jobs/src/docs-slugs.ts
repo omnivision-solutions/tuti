@@ -1,14 +1,14 @@
 import type { Prisma } from "@tuti/db";
 import { titleSlug } from "@tuti/shared/post-urls";
 
-/** The docs' addresses (/docs/<slug>): one per tab, collection, API reference and live article in a project, with redirects from old ones. */
+/** The docs' addresses (/help/<slug>): one per tab, collection, API reference and live article in a project, with redirects from old ones. */
 
 /** What has an address. An API reference keeps its own when it's renamed, so no redirect points at one. */
 export type DocsPageKind = "tab" | "collection" | "article" | "reference";
 
 /**
  * A slug from `text` for a tab, collection, article or API reference (`page`, when it has one) that no
- * other tab, collection, API reference or live article in the project has, so /docs/<slug> is one page: "getting-started",
+ * other tab, collection, API reference or live article in the project has, so /help/<slug> is one page: "getting-started",
  * then "getting-started-2", … Call it with the project locked (lockProject), so two saves can't pick
  * the same one, in the transaction that gives the page the slug. Deleted articles don't hold on to
  * their slugs (a restored one takes the next free one if its own is gone).
@@ -41,7 +41,7 @@ export async function freeDocsSlug(
 
 /**
  * "new", "insights", "tabs", "collections" and "references" are the team's pages under /app/<project>/docs (a tab's,
- * a collection's and an API reference's are under the last three), and /docs/api is the API reference (Tuti's own is the
+ * a collection's and an API reference's are under the last three), and /help/api is the API reference (Tuti's own is the
  * app's domain, and later each portal's from an OpenAPI file), so no article can have them.
  */
 export const RESERVED_ARTICLE_SLUGS = ["new", "insights", "api", "tabs", "collections", "references"];
@@ -49,7 +49,7 @@ export const RESERVED_ARTICLE_SLUGS = ["new", "insights", "api", "tabs", "collec
 /**
  * The tabs, collections, API references and live articles in the project (but `page`) whose slug matches `slug`, with their
  * names; with `languages`, the articles' slugs in the other languages too: "all", current or old (for a tab's, collection's or
- * API reference's slug, which is one page in every language: /de/docs/<slug>); "current", other articles' current ones (for
+ * API reference's slug, which is one page in every language: /de/help/<slug>); "current", other articles' current ones (for
  * an article's default-language slug, which is its address in a language it has no version in).
  */
 export async function docsSlugsTaken(
@@ -87,7 +87,7 @@ async function languageSlugsTaken(tx: Prisma.TransactionClient, projectId: strin
 
 /**
  * What a language's article slug can't be: reserved, or a tab's, collection's or API reference's slug, current or old (they
- * keep one slug in every language, so /de/docs/<slug> is one page), matching `slug`.
+ * keep one slug in every language, so /de/help/<slug> is one page), matching `slug`.
  */
 async function sharedSlugsTaken(tx: Prisma.TransactionClient, projectId: string, slug: Prisma.StringFilter | string): Promise<string[]> {
   const where = { projectId, slug };

@@ -2,8 +2,8 @@ import { BookOpenIcon, CodeIcon, ListIcon, type LucideIcon, MessageSquareIcon, N
 
 /**
  * Settings' pages with a live preview beside them (how the portal looks). `slug`: the page's path under /settings.
- * Customize's before (/customize/<slug> sends people on to them). Settings' menu has them in two groups (Portal and
- * widget, Docs: `settingsGroups`). No server imports: AppWidget reads it in the browser.
+ * Customize's before (/customize/<slug> sends people on to them). Settings' menu has them in two groups (Portal &
+ * widget, Help center: `settingsGroups`). No server imports: AppWidget reads it in the browser.
  */
 export const PORTAL_PAGES: { slug: string; title: string; icon: LucideIcon }[] = [
   { slug: "branding", title: "Branding", icon: PaletteIcon },

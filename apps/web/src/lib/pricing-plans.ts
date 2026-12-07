@@ -8,7 +8,7 @@ const SALES_EMAIL = "hello@tuti.so";
 
 export type { PlanLine, PricingPlan } from "@tuti/ui/plan-line";
 
-// What an AI answer and a shipped change checked by Autopilot cost in model use, in dollars: a cautious estimate, from
+// What a Tuti AI answer and a shipped change checked by Tuti AI cost in model use, in dollars: a cautious estimate, from
 // Tuti's own projects (2026-11, with Haiku deciding and Sonnet writing help-center edits). An answer is allowed for
 // generously, as it has little use yet. Credits are worth what credits.perUsageDollar (the config file) says, so the estimates follow it.
 const ANSWER_COST = 0.004;
@@ -23,7 +23,7 @@ export function about(credits: number, cost: number): number {
 
 const number = (value: number) => value.toLocaleString("en");
 
-/** About how many checked changes `count` credits pay for on `plan`: null without Autopilot, or when it's not even one. */
+/** About how many checked changes `count` credits pay for on `plan`: null without Code changes, or when it's not even one. */
 function changesFor(plan: PlanKey, count: number): number | null {
   const changes = about(count, CHANGE_COST);
   return planIncludes(plan, "codeChanges") && changes >= 1 ? changes : null;
@@ -37,18 +37,18 @@ function credits(plan: PlanKey, count: number, per: string): PlanLine[] {
   const answers = about(count, ANSWER_COST);
   const changes = changesFor(plan, count);
   const points = [
-    ...(answers >= 1 ? [`About ${number(answers)} AI ${answers === 1 ? "answer" : "answers"} for your customers`] : []),
-    ...(changes === null ? [] : [`Or about ${number(changes)} ${changes === 1 ? "change" : "changes"} you ship, checked by Autopilot against your help center and feedback`]),
+    ...(answers >= 1 ? [`About ${number(answers)} Tuti AI ${answers === 1 ? "answer" : "answers"} for your customers`] : []),
+    ...(changes === null ? [] : [`Or about ${number(changes)} ${changes === 1 ? "change" : "changes"} you ship, checked by Tuti AI against your help center and feedback`]),
     ...(topupsEnabled() ? ["Need more? Top up any time."] : []),
   ];
   // Nothing to say they buy: the line alone, not an empty card.
   return [{ text: `${number(count)} credits ${per}`, ...(points.length > 0 && { more: { title: "What credits buy", points } }) }];
 }
 
-const AUTOPILOT: PlanLine = {
-  text: "Autopilot",
+const CODE_CHANGES: PlanLine = {
+  text: "Code changes",
   more: {
-    title: "Autopilot keeps up with what you ship",
+    title: "Tuti AI keeps up with what you ship",
     points: [
       "Rewrites help articles that went stale",
       "Marks feedback you shipped complete, and tells everyone who asked",
@@ -58,8 +58,8 @@ const AUTOPILOT: PlanLine = {
   },
 };
 
-/** Autopilot, on the plans that include it. */
-const autopilot = (plan: PlanKey) => (planIncludes(plan, "codeChanges") ? [AUTOPILOT] : []);
+/** Code changes, on the plans that include it. */
+const codeChanges = (plan: PlanKey) => (planIncludes(plan, "codeChanges") ? [CODE_CHANGES] : []);
 
 const boards = (plan: PlanKey): PlanLine => {
   const limit = boardLimit(plan);
@@ -138,7 +138,7 @@ export function pricingPlans(): PricingPlan[] {
       name,
       price,
       // A plan's credits come with its paid invoices: none on one sold by quote.
-      highlights: [...autopilot(plan), ...(isDefault ? credits(plan, freeCredits(), "to start") : price ? credits(plan, planCredits(plan), "a month") : [])],
+      highlights: [...codeChanges(plan), ...(isDefault ? credits(plan, freeCredits(), "to start") : price ? credits(plan, planCredits(plan), "a month") : [])],
       ...(previous && { intro: `Everything in ${planDisplay(previous).name}, plus:` }),
       features: [
         ...(previous ? [] : [{ text: "Unlimited end users" }]),
@@ -172,7 +172,7 @@ export type PlanFacts = {
   credits: number | null;
   /** The credits a free default plan starts with (the config file's credits.free), once; null elsewhere or where there are none. */
   startCredits: number | null;
-  /** About how many AI answers, and changes checked by Autopilot (where the plan has it), those credits pay for. */
+  /** About how many Tuti AI answers, and changes it checks (where the plan has Code changes), those credits pay for. */
   creditsBuy: { answers: number; changes: number | null } | null;
   articles: number | null;
   versions: number;
@@ -180,7 +180,7 @@ export type PlanFacts = {
   emails: number | null;
   historyDays: number | null;
   team: number | null;
-  /** AI answers run: AI isn't paid with credits, the plan comes with some, or it's sold by quote (its credits agreed with it). */
+  /** Tuti AI answers run: AI isn't paid with credits, the plan comes with some, or it's sold by quote (its credits agreed with it). */
   aiAnswers: boolean;
   /** The yes/no features the table compares, by the same rules as the cards (email from your domain needs SES and a support email domain). */
   features: Record<"customDomain" | "sitePath" | "privatePortal" | "codeChanges" | "aiTuning" | "emailDomain", boolean>;
@@ -198,7 +198,7 @@ export function planFacts(): PlanFacts[] {
     const start = plan === defaultPlanKey() ? freeCredits() : (credits ?? 0);
     // A plan sold by quote has its credits agreed with it, so AI comes with it.
     const byQuote = !priced && plan !== defaultPlanKey();
-    // AI answers and Autopilot's checks both spend credits, so they come together.
+    // Tuti AI's answers and its checks of code changes both spend credits, so they come together.
     const ai = !creditsEnabled() || start > 0 || (credits ?? 0) > 0 || byQuote;
     return {
       credits,

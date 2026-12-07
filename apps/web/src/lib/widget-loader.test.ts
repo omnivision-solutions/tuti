@@ -2081,7 +2081,7 @@ test("no popup on the portal's changelog pages, where the announcement is alread
 });
 
 test("beside a portal article's Ask a question bar (which hides the launcher), no popup and no visit recorded: both come once a page without the bar does", async () => {
-  const location = { pathname: "/docs/sso", origin: "https://acme.com" };
+  const location = { pathname: "/help/sso", origin: "https://acme.com" };
   let bar = true;
   const page = loadWidget({
     attributes: { "data-on-portal": "" },
@@ -2314,7 +2314,7 @@ test("the script's own words are in the widget's language: the popup's, the laun
 });
 
 test("the portal's own tag: the panel in the page's language, at its address under the portal's path, also after the page moves to another", async () => {
-  const location = { origin: "https://acme.example", pathname: "/help/de/docs/billing" };
+  const location = { origin: "https://acme.example", pathname: "/help/de/help/billing" };
   const page = loadWidget({ attributes: { "data-on-portal": "/help" }, latest: LANGUAGES, before: (page) => Object.assign(page.window, { location }) });
   expect(latestAsked(page)).toBe("https://app.tuti.example/api/widget/latest?project=acme&from=portal&language=de");
   await settled();
@@ -2323,13 +2323,13 @@ test("the portal's own tag: the panel in the page's language, at its address und
   expect(page.frame!.src).toBe("https://acme.example/help/de/widget");
   page.Tuti.close();
   // At the default language's address (the switcher's way), opened again: the panel there.
-  location.pathname = "/help/docs/billing";
+  location.pathname = "/help/help/billing";
   page.Tuti.open();
   expect(page.frame!.src).toBe("https://acme.example/help/widget");
 });
 
 test("on the portal at its default language's address, the script's words are in that language", async () => {
-  const location = { origin: "https://acme.example", pathname: "/help/docs" };
+  const location = { origin: "https://acme.example", pathname: "/help/help" };
   const page = loadWidget({
     attributes: { "data-on-portal": "/help" },
     latest: { ...ANNOUNCED, languages: ["de", "en"] },
@@ -2559,7 +2559,7 @@ test("identify failing for a panel that another panel's token has moved meanwhil
 });
 
 test("on the portal, a question for a panel whose page has since moved to another language goes to the panel's page in it, once that listens", async () => {
-  const location = { origin: "https://acme.example", pathname: "/de/docs" };
+  const location = { origin: "https://acme.example", pathname: "/de/help" };
   const page = loadWidget({ attributes: { "data-on-portal": "" }, latest: LANGUAGES, before: (page) => Object.assign(page.window, { location }) });
   await settled();
   page.Tuti.open({ ask: true });
@@ -2570,7 +2570,7 @@ test("on the portal, a question for a panel whose page has since moved to anothe
   expect(asked()).toHaveLength(1);
   page.Tuti.close();
   // The reader switched to English: the next question waits for the English page, not the German one on its way out.
-  location.pathname = "/docs";
+  location.pathname = "/help";
   page.Tuti.open({ ask: "How do I pay?" });
   expect(page.frame!.src).toBe("https://acme.example/widget");
   expect(asked()).toHaveLength(1);

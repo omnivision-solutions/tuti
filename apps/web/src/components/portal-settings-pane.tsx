@@ -1,14 +1,16 @@
 "use client";
 
+import { cn } from "cn";
 import type { ReactNode } from "react";
 
 import { PortalPreview, usePreviewPage } from "@/components/customize-shell";
-import { Pane, PaneHeader } from "@/components/pane";
+import { Pane, PaperPaneHeader } from "@/components/pane";
+import { SETTINGS_SHEET, useSettingsGroup } from "@/components/settings-pane";
 import { Button } from "@/components/ui/button";
 import { portalPage } from "@/lib/portal-pages";
 
 /**
- * A Portal page of Settings (lib/portal-pages.ts): one pane, titled by the page with "Save changes" in its header, its
+ * A Portal page of Settings (lib/portal-pages.ts): one pane, titled by the page (under its menu group, as `SettingsPane`) with "Save changes" in its header, its
  * settings in a column and beside it the portal they change, live in a frame (PortalPreview: as a
  * desktop or a phone shows it, in light or dark mode, changes showing as they're made), or a preview of its own
  * (`custom`). From 61rem of the shell each side scrolls on its own; with less room the preview comes after the
@@ -27,12 +29,15 @@ export function PortalSettingsPane({
 }) {
   const { title } = portalPage(page);
   const { provider, leaveDialog, version, draft, hasForms, dirty, pending, save } = usePreviewPage(title);
+  const group = useSettingsGroup();
   return provider(
     // On phones the page scrolls, not the pane: its header (and "Save changes") sticks under the app's bar.
-    <Pane aria-label={title} className="@max-[48rem]/app:overflow-visible">
-      <div className="sticky top-[calc(3rem+var(--app-top))] z-10 rounded-t-2xl bg-card topbar:@max-[48rem]/app:top-(--app-top) topbar:@min-[48rem]/app:top-0">
-        <PaneHeader
+    <Pane aria-label={title} className={cn(SETTINGS_SHEET, "@max-[48rem]/app:overflow-visible")}>
+      <div className="sticky top-[calc(3rem+var(--app-top))] z-10 rounded-t-3xl bg-card topbar:@max-[48rem]/app:top-(--app-top) topbar:@min-[48rem]/app:top-0">
+        <PaperPaneHeader
           title={title}
+          eyebrow={group}
+          oneLine
           actions={
             hasForms && (
               <Button type="button" disabled={!dirty || pending} focusableWhenDisabled onClick={save}>

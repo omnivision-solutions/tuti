@@ -134,7 +134,7 @@ const referenceSlug = slug.describe("The API reference's slug: its address in th
 const reference = z.object({
   slug: z
     .string()
-    .describe("Its address in the docs (`/docs/<slug>`): from its name when it was added, and kept when it's renamed")
+    .describe("Its address in the docs (`/help/<slug>`): from its name when it was added, and kept when it's renamed")
     .meta({ examples: ["public-api"] }),
   name: z.string().describe("Its name in the docs' tree").meta({ examples: ["Public API"] }),
   tab: z.string().nullable().describe("Its tab's slug; null when the docs have no tabs").meta({ examples: ["developers"] }),

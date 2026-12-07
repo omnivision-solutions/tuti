@@ -3,7 +3,7 @@ import { COMMENT_OUTDATED, COMMENT_UNSURE, handlers, POST_COMMENT_MAX, postVersi
 import { startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { GET as act } from "@/app/app/(workspace)/[project]/autopilot/[id]/act/route";
+import { GET as act } from "@/app/app/(workspace)/[project]/code-changes/[id]/act/route";
 import { POST_COMMENT_LIMIT, postWaits } from "@/lib/autopilot-words";
 import {
   applyCodeChangeAction,
@@ -366,7 +366,7 @@ test("a comment written over a part dismissed since waits for the team, saying s
   expect((await call(listCodeChangeTargets, team(), {})).feedback).toEqual([expect.objectContaining({ path: `feedback/${post.id}`, likely: [] })]);
   await queueAutopilotNotices(second.codeChangeId!);
   await sendAutopilotEmails(new Date(Date.now() + 11 * 60_000));
-  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti Autopilot"'))!;
+  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti AI"'))!;
   expect(email.text).toContain("Dark mode and high contrast are out.");
   expect(email.text).not.toMatch(/Approve http/);
 });
@@ -413,7 +413,7 @@ test("the email shows the post's whole update, and its one click approves only t
   const second = await part("MOVES_FORWARD", "Monthly ones are out too.");
   await queueAutopilotNotices(second.codeChangeId!);
   await sendAutopilotEmails(new Date(Date.now() + 11 * 60_000));
-  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti Autopilot"'))!;
+  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti AI"'))!;
   // Both pull requests' words: what Approve posts.
   expect(email.text).toMatch(/\+ Weekly repeats are out\.\s+Monthly ones are out too\./);
   // Its Approve is for that version.
@@ -423,13 +423,13 @@ test("the email shows the post's whole update, and its one click approves only t
   // A third lands before the click: the click does nothing, and the review says the update changed.
   await part("MOVES_FORWARD", "Yearly ones next.");
   const landed = await click(second.codeChangeId!, token);
-  expect(landed).toBe(`/app/${project.slug}/autopilot/feedback/${post.id}?done=changed&button=approve&update=${second.id}`);
+  expect(landed).toBe(`/app/${project.slug}/code-changes/feedback/${post.id}?done=changed&button=approve&update=${second.id}`);
   expect((await postNow()).comments).toEqual([]);
 });
 
 /** Opens a button's link as the browser would: where it lands. */
 async function click(codeChangeId: string, token: string): Promise<string> {
-  return act(new Request(`http://tuti.localhost/app/${project.slug}/autopilot/${codeChangeId}/act?token=${token}`), {
+  return act(new Request(`http://tuti.localhost/app/${project.slug}/code-changes/${codeChangeId}/act?token=${token}`), {
     params: Promise.resolve({ project: project.slug, id: codeChangeId }),
   }).then(
     () => "no redirect",
@@ -500,12 +500,12 @@ test("a part a teammate stopped: the email has no one-click Approve for its upda
   await prisma.codeChangeAction.update({ where: { id: second.id }, data: { decidedById: owner.id, decidedAt: new Date(), waitReason: "Stopped by Olive Owner" } });
   await queueAutopilotNotices(first.codeChangeId!);
   await sendAutopilotEmails(new Date(Date.now() + 11 * 60_000));
-  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti Autopilot"'))!;
+  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti AI"'))!;
   // Its update shows (both pull requests' words), with Edit: Review on the page, which shows the Stop and asks.
   expect(email.text).toMatch(/\+ Weekly repeats are out\.\s+Monthly ones are out too\./);
   expect(email.text).not.toMatch(/Approve http/);
-  expect(email.text).toMatch(/Review first → http\S+\/autopilot\/feedback\//);
-  expect(await click(first.codeChangeId!, before)).toBe(`/app/${project.slug}/autopilot/feedback/${post.id}?done=changed&button=approve&update=${first.id}`);
+  expect(email.text).toMatch(/Review first → http\S+\/code-changes\/feedback\//);
+  expect(await click(first.codeChangeId!, before)).toBe(`/app/${project.slug}/code-changes/feedback/${post.id}?done=changed&button=approve&update=${first.id}`);
   expect((await postNow()).comments).toEqual([]);
 });
 
@@ -514,12 +514,12 @@ test("an email's Approve from before posts' updates were one (no version): only 
   const second = await part("MOVES_FORWARD", "Monthly ones are out too.");
   // It showed the first part alone: the update is more than that now, so nothing's done and its review says so.
   const old = signAutopilotButton(owner.id, first.codeChangeId!, `approve:${first.id}`)!;
-  expect(await click(first.codeChangeId!, old)).toBe(`/app/${project.slug}/autopilot/feedback/${post.id}?done=changed&button=approve&update=${first.id}`);
+  expect(await click(first.codeChangeId!, old)).toBe(`/app/${project.slug}/code-changes/feedback/${post.id}?done=changed&button=approve&update=${first.id}`);
   expect(await statuses(first.id, second.id)).toEqual(["PENDING", "PENDING"]);
   expect((await postNow()).comments).toEqual([]);
   // Just that part again (the other dismissed): it goes, as it did.
   await call(dismissCodeChangeAction, team(), { id: second.id });
-  expect(await click(first.codeChangeId!, old)).toBe(`/app/${project.slug}/autopilot/feedback/${post.id}?done=approved&button=approve&update=${first.id}`);
+  expect(await click(first.codeChangeId!, old)).toBe(`/app/${project.slug}/code-changes/feedback/${post.id}?done=approved&button=approve&update=${first.id}`);
   expect((await postNow()).comments).toEqual([{ body: "Weekly repeats are out." }]);
 });
 
@@ -534,7 +534,7 @@ test("an email's version-less Approve for a part alone is pinned to that part: a
     landed = await part("MOVES_FORWARD", "Monthly ones are out too.");
     return read;
   }) as never);
-  expect(await click(first.codeChangeId!, old)).toBe(`/app/${project.slug}/autopilot/feedback/${post.id}?done=changed&button=approve&update=${first.id}`);
+  expect(await click(first.codeChangeId!, old)).toBe(`/app/${project.slug}/code-changes/feedback/${post.id}?done=changed&button=approve&update=${first.id}`);
   expect(await statuses(first.id, landed!.id)).toEqual(["PENDING", "PENDING"]);
   expect((await postNow()).comments).toEqual([]);
 });

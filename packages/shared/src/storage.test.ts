@@ -86,3 +86,22 @@ test("a file put says its length, even through Next's fetch, which sends a reque
     await s3.close();
   }
 });
+
+test("many keys are listed a page at a time and deleted a thousand a request", async () => {
+  const s3 = await startS3Fake();
+  try {
+    for (const [name, value] of Object.entries(s3.env)) {
+      vi.stubEnv(name, value);
+    }
+    const keys = Array.from({ length: 2500 }, (_, i) => `attachments/p1/${String(i).padStart(4, "0")}`);
+    for (const key of [...keys, "attachments/p2/kept"]) {
+      s3.objects.set(key, { body: Buffer.from("x"), contentType: "text/plain" });
+    }
+    const storage = mediaStorage()!;
+    expect(await storage.list("attachments/p1/")).toEqual(keys);
+    await storage.deleteMany([...keys, "attachments/p1/gone-already"]);
+    expect([...s3.objects.keys()]).toEqual(["attachments/p2/kept"]);
+  } finally {
+    await s3.close();
+  }
+});

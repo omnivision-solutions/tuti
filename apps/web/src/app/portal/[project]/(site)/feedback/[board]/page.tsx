@@ -88,7 +88,7 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
   if (!read?.board || !read.project || !read.tab) {
     notFound();
   }
-  const { board: named, project, posts, more, shipped, boards, counts, you, voter, reach, uploads, tab, guests, guest } = read;
+  const { board: named, project, posts, more, shipped, boards, counts, you, voter, reach, uploads, tab, guests, guest, changelog } = read;
   const board = named;
   const session = you && { user: you };
   // Signed out where the project takes guests: votes and posts as one, asked their name and email the first time.
@@ -147,7 +147,7 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
       </p>
     </section>
   );
-  const getUpdates = await boardGetUpdates({ project, session, voter, reach, back: boardPath(board) });
+  const getUpdates = await boardGetUpdates({ project, session, voter, reach, changelog, back: boardPath(board) });
   // The header's primary: the board's own button text (Boards → Button), else "New post".
   const postLabel = postButtonText(board, t("newPost"));
   // A search that found nothing: it's the next step, and says so.

@@ -27,10 +27,10 @@ import { lockProject } from "./running-draft";
  * only, never logged or stored (the run keeps paths).
  */
 
-/** Why there's no Verify: the project doesn't analyse merged pull requests (Settings → Autopilot), or this server can't. */
-/** This server has no AI (Settings → Autopilot isn't there either): what to set, as Autopilot's empty state says. */
+/** Why there's no Verify: the project doesn't analyse merged pull requests (Settings → Code changes), or this server can't. */
+/** This server has no AI (Settings → Code changes isn't there either): what to set, as Autopilot's empty state says. */
 export const noAi = () => `Verify isn't available on this server yet: it needs ${codeChangesFix()}.`;
-export const VERIFY_OFF = "Verify reads your repository like Autopilot: an owner turns on Analyse merged pull requests in Settings → Autopilot";
+export const VERIFY_OFF = "Verify reads your repository like Autopilot: an owner turns on Analyse merged pull requests in Settings → Code changes";
 export const NO_REPOSITORY = "Verify reads your repository: add one in Settings → Integrations → GitHub";
 const SOMETHING_WRONG = "Something went wrong. Verify again.";
 const NO_READ = "GitHub didn't let Tuti read the repository.";
@@ -455,7 +455,7 @@ async function emailOwners(
     select: { user: { select: { email: true } } },
   });
   const origin = process.env.APP_URL ? new URL(process.env.APP_URL).origin : "";
-  const email = verifyArticleEmail({ projectName: run.project.name, articleTitle, counts, reason, ...diff, url: `${origin}/app/${run.project.slug}/autopilot/articles/${run.articleId}` });
+  const email = verifyArticleEmail({ projectName: run.project.name, articleTitle, counts, reason, ...diff, url: `${origin}/app/${run.project.slug}/code-changes/articles/${run.articleId}` });
   await Promise.all(owners.map(({ user }) => sendEmail({ to: user.email, ...email })));
 }
 
@@ -567,7 +567,7 @@ async function whyNotNow(projectId: string): Promise<string | null> {
     return `this server can't run it any more: it needs ${codeChangesFix()}.`;
   }
   if (!(await analysisOn(projectId))) {
-    return "Analyse merged pull requests was turned off (Settings → Autopilot).";
+    return "Analyse merged pull requests was turned off (Settings → Code changes).";
   }
   if ((await prisma.githubRepository.count({ where: { connection: { projectId } } })) === 0) {
     return "the project has no repository any more (Settings → Integrations → GitHub).";
@@ -602,7 +602,7 @@ async function emailVerifyAll(verifyAllId: string) {
     total: all.articleIds.length,
     fixed,
     stopped: all.reason,
-    url: `${origin}/app/${all.project.slug}/autopilot`,
+    url: `${origin}/app/${all.project.slug}/code-changes`,
   });
   await Promise.all(owners.map(({ user }) => sendEmail({ to: user.email, ...email })));
 }

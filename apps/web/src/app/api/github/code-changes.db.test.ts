@@ -9,7 +9,7 @@ import { call } from "@/test/call";
 import { actAs, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 import { updateAutopilotSettings } from "@/server/operations/autopilot";
 import { addChangelogPullRequests, addedPullRequestsAnalysed, removeChangelogPullRequest } from "@/server/operations/changelog";
-import { analyseCodeChange, codeChangeDetail, codeChangeList, dismissCodeChangeAction, getCodeChangeTarget, resumeCodeChanges } from "@/server/operations/code-changes";
+import { analyseCodeChange, codeChangeDetail, codeChangeList, dismissCodeChangeAction, getCodeChangeTarget, resumeCodeChanges, runDueAutopilot } from "@/server/operations/code-changes";
 
 import { POST as webhook } from "./webhook/route";
 
@@ -338,7 +338,7 @@ describe("deciding", () => {
       undefined,
       '"problem"',
     );
-    // The project picked its own model for code changes (Settings → Autopilot, Custom).
+    // The project picked its own model for code changes (Settings → Code changes, Custom).
     await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { code_changes: "custom" }, aiModels: { code_changes: "acme/tiny" } } });
     expect(await merge(10)).toBe(200);
 
@@ -439,6 +439,36 @@ describe("deciding", () => {
     expect(openai.inputs.at(-1)).toBe(SUMMARY);
   });
 
+  test("a product that's off gets nothing from a merged pull request, nor once it's back on: no post's update, help center edit or changelog line", async () => {
+    await prisma.project.update({
+      where: { id: project.id },
+      data: { productsOff: ["FEEDBACK", "HELP_CENTER", "CHANGELOG"], autoApplyLinks: true, autopilotDrafts: true, autopilotArticleEdits: true, autopilotProgress: true, autopilotComplete: true },
+    });
+    github.pullRequest(repo, pullRequest(11, { body: "Adds a theme switch. Also tuti#6." }));
+    model.decide(USERS);
+    // Neither the docs agent nor any post's decision is asked (model.done): only the summary and the reasons.
+    model.reply(SUMMARY);
+    model.reply(JSON.stringify({ why: "It ships the dark theme.", changelog: "A dark theme, in Settings", proposals: {} }), undefined, '"proposals"');
+    expect(await merge(11)).toBe(200);
+
+    const nothing = async () => {
+      expect(await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id }, select: { state: true, actions: true } })).toEqual({ state: "READY", actions: [] });
+      expect(await prisma.post.findMany({ where: { projectId: project.id, id: { in: [posts.darkMode!.id, posts.named!.id] } }, orderBy: { number: "asc" }, select: { status: true, links: true, comments: true } })).toEqual([
+        { status: "PLANNED", links: [], comments: [] },
+        { status: "OPEN", links: [], comments: [] },
+      ]);
+      expect(await prisma.article.findUniqueOrThrow({ where: { id: article.id }, select: { changes: true } })).toEqual({ changes: null });
+      expect(await prisma.changelogEntryPullRequest.count({ where: { entry: { projectId: project.id } } })).toBe(0);
+      expect(await prisma.autopilotNotice.count({ where: { userId: owner.id } })).toBe(0);
+    };
+    await nothing();
+    // Back on, Autopilot's runner and the retry sweep run: nothing was kept to go out.
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
+    expect(await runDueAutopilot()).toEqual({ applied: 0, waiting: 0 });
+    await retryCodeChanges();
+    await nothing();
+  });
+
   test('nothing to do, then "Analyse anyway": past the gate, there\'s its changelog line, and the webhooks hear it\'s ready', async () => {
     vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "true");
     const receiver = await startWebhookReceiver();
@@ -481,7 +511,7 @@ describe("deciding", () => {
           url: `https://github.com/${repo}/pull/11`,
           summary: SUMMARY,
           waiting: 1,
-          page: `http://tuti.localhost:3100/app/${project.slug}/autopilot/activity/${id}`,
+          page: `http://tuti.localhost:3100/app/${project.slug}/code-changes/activity/${id}`,
         },
       },
     });
@@ -1361,7 +1391,7 @@ describe("deciding", () => {
     model.reply(JSON.stringify({ files: ["src/theme.ts"] }));
     model.reply(JSON.stringify({ statements: [{ statement: "Light and dark themes", verdict: "current", evidence: ["src/theme.ts"], note: "" }], reason: "", sections: {} }));
     await merge(16);
-    expect(await verifications()).toEqual([{ state: "DONE", startedById: null, startedReason: "Started by Autopilot: 3 pull requests' edits wait on it." }]);
+    expect(await verifications()).toEqual([{ state: "DONE", startedById: null, startedReason: "Started by Tuti AI: 3 pull requests' edits wait on it." }]);
   });
 
   test("deciding on Verify failing leaves the analysis saved, ready, and says so in the log", async () => {
@@ -1435,7 +1465,7 @@ describe("deciding", () => {
     expect((await actionsOf(18)).filter((action) => action.kind === "LINKS")).toEqual([{ kind: "LINKS", status: "APPLIED", post: "themes" }]);
 
     const change = await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id, number: 17 }, select: { id: true } });
-    expect((await codeChangeDetail(project.id, change.id))!.actions.find((action) => action.post?.title === "Custom colour themes")).toMatchObject({ status: "applied", decidedBy: "Autopilot", auto: true });
+    expect((await codeChangeDetail(project.id, change.id))!.actions.find((action) => action.post?.title === "Custom colour themes")).toMatchObject({ status: "applied", decidedBy: "Tuti AI", auto: true });
 
     // Drafts going out by themselves or not, the changelog line is written as the analysis is saved: it never waits.
     // The ready event counts what waits for the team, not what goes out by itself.
@@ -1809,14 +1839,26 @@ describe("plans", () => {
       data: { projectId: project.id, repoId: installationId, repo, number: 52, url: `https://github.com/${repo}/pull/52`, title: "Dark mode 52", author: "octo", mergedAt: new Date(), state: "PAUSED", reason: "Code changes need the Pro plan." },
     });
     // It doesn't say Autopilot needs Pro any more, before the rename or after.
-    expect((await codeChangeList(project.id)).find((change) => change.number === 52)).toMatchObject({ reason: "Autopilot was on paid plans only then." });
+    expect((await codeChangeList(project.id)).find((change) => change.number === 52)).toMatchObject({ reason: "Code changes was on paid plans only then." });
     await prisma.codeChange.updateMany({ where: { projectId: project.id, number: 52 }, data: { reason: "Autopilot needs the Pro plan." } });
-    expect((await codeChangeList(project.id)).find((change) => change.number === 52)).toMatchObject({ reason: "Autopilot was on paid plans only then." });
+    expect((await codeChangeList(project.id)).find((change) => change.number === 52)).toMatchObject({ reason: "Code changes was on paid plans only then." });
     github.pullRequest(repo, pullRequest(52));
     model.decide(INTERNAL);
     noDocs();
     expect(await call(resumeCodeChanges, { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id }, {})).toEqual({ resumed: 1, failed: 0 });
     expect(await changes()).toEqual([expect.objectContaining({ number: 52, state: "NOTHING_TO_DO" })]);
+  });
+
+  test("on a plan without code changes since it merged, its run pauses it saying which plan it needs, not read as one paused before", async () => {
+    github.pullRequest(repo, pullRequest(56));
+    model.decide(INTERNAL);
+    model.fail(503);
+    // The AI provider didn't answer: kept to retry.
+    await merge(56);
+    const { id } = await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id, number: 56 }, select: { id: true } });
+    vi.stubEnv("BILLING_CONFIG", billingFile((_, plans) => (plans.free.features = [])));
+    expect(await handlers.codeChange({ codeChangeId: id, force: false, pastGate: false, resume: true }, log)).toMatchObject({ paused: true });
+    expect((await codeChangeList(project.id)).find((change) => change.number === 56)).toMatchObject({ state: "paused", reason: "Code changes from GitHub need the Pro plan." });
   });
 
   test("self-hosted (no plans), every project has code changes", async () => {
@@ -1987,7 +2029,7 @@ describe("retries when the AI provider didn't answer", () => {
     }
     expect(waits).toEqual([60, 6 * 60, 24 * 60, null]);
     expect(await row(66)).toMatchObject({ state: "FAILED", reason: `The AI provider didn't answer. ${GAVE_UP}`, retries: 3 });
-    expect(GAVE_UP).toBe("Autopilot tried again 3 times, then gave up.");
+    expect(GAVE_UP).toBe("Tuti AI tried again 3 times, then gave up.");
     expect(await sweep(7 * 24 * 60)).toMatchObject({ queued: 0 });
 
     const { id } = await row(66);

@@ -260,7 +260,7 @@ test("Who's asking: each post's voters' total of the number property the team pi
     ],
   });
 
-  // Picked in Settings → Feedback and changelog → Feedback, from the number properties.
+  // Picked in Settings → Feedback → Feedback, from the number properties.
   expect(await numberPropertyNames(project.id)).toEqual(["mrr"]);
   // Up to a thousand number properties are offered (past 200, the old cap); an app naming one per user can't send more.
   await prisma.ssoIdentity.create({
@@ -407,7 +407,7 @@ test("a post's sidebar shows them: each voter, how many more, what shipped it an
   expect(html.split("<details")[0]!.match(/<li/g)!.length).toBe(VOTERS_NAMED);
   expect(text).toContain(`|${VOTERS_SHOWN + 2 - VOTERS_NAMED} more|`);
   expect(text).toContain("|and 2 more|");
-  expect(html).toContain(`href="/app/${project.slug}/autopilot/activity/${change.id}"`);
+  expect(html).toContain(`href="/app/${project.slug}/code-changes/activity/${change.id}"`);
   expect(text).toContain("|acme/app#9|");
   expect(html).toContain(`href="/app/${project.slug}/changelog/4"`);
   expect(text).toMatch(/March\|+Draft\|/);

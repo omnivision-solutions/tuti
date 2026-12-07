@@ -20,7 +20,7 @@ cute at the expense of clarity.
   for text, 4.5:1), on a neutral page in a system sans (Inter where it's installed). Tuti's credit is in the footer: the
   portal's "Powered by tuti" pill, its mark grey, under the reason for the email, hidden under the portal's rule.
   Emails from Tuti to a team have the parrot and the green wordmark at the top, with the part of Tuti they're from
-  (Inbox, Verify, Billing, Autopilot) muted beside it, on the cream page with green buttons, and always end with the
+  (Inbox, Verify, Billing, Code changes) muted beside it, on the cream page with green buttons, and always end with the
   pill in Tuti's colours. Both: a white card with 16px corners and a soft shadow, the reason under it.
   In the card (`packages/email`): a heading (`Title`), over it a line in the accent saying what the email is about
   (`Eyebrow`; none on sign-in links and passwords, whose heading says it), then the body. A support reply is the
@@ -30,7 +30,7 @@ cute at the expense of clarity.
   for the team's, and the text in a soft rounded fill (`Message`); asides are soft rounded notes (`Note`). Layout is
   tables and inline styles (no flexbox or grid), so it holds in Gmail, Outlook and Apple Mail.
 - **Type:** Figtree for text, Bricolage Grotesque for headings (`h1`–`h3` and
-  `font-heading` pick it up automatically) in the app; Inter for both on the public portal, unless the project picks
+  `font-heading` pick it up automatically) in the app, STIX Two Text (`font-serif`) for Settings' titles (its menu's and its pages', Account's too); Inter for both on the public portal, unless the project picks
   its own (Settings → Branding; see Layout → Portals). Every font is a file: these and the symbols font in
   `packages/ui/src/fonts` (`brand-fonts.ts`, the app's and the marketing site's), the portals' 16 in `apps/web/src/fonts`
   (`node scripts/fetch-fonts.mjs` fetches
@@ -112,7 +112,7 @@ of it, 4.5:1) at the end of the row, so a list
 can be skimmed: Completing green and In progress blue (the statuses they
 move a post to), Updated amber, New green. Under Reviewed the badge says what became of it, in the past
 tense: Completed green, In progress blue, Published amber, Drafted green, Linked, Dismissed and Undone grey; under
-the title, who decided it and when ("Approved by Olive · 2h", "Published by Autopilot · 3h"). Its page opens on the
+the title, who decided it and when ("Approved by Olive · 2h", "Published by Tuti AI · 3h"). Its page opens on the
 same (`Outcome`, "What happened"): the outcome, who and when, what went out (how many people completing it emailed,
 the team's comment) or why it was dismissed, then Undo while it can be put back and Open the post or article; a
 published article's Changes keep what its edits changed.
@@ -160,11 +160,12 @@ the list picks none to approve at once.
 | Secondary | `text-sm text-muted-foreground` |
 | Meta | `text-xs text-muted-foreground` in rows, parts joined with ` · `; under a post's title in its pane `text-sm` |
 | Group label | `group-label` (a utility in `globals.css`: 12px semibold capitals, tracked 0.06em, muted; capitals read a size up, the one size under 13px): the heading of a group inside a list or card (a pull request's activity page's Help center and Feedback). Quieter than the items under it, never in a colour. A section pane's groups (Panes) are sentence case instead |
+| Settings label | `accent-label` (`globals.css`: 11px bold capitals in the text font, tracked 0.1em, in the accent): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows; Account's cards too) inside its sheet (`settings-card-title`; a card used elsewhere keeps a 16px semibold title). The redesign's, and the one exception to the 13px floor and to "never in a colour": capitals read a size up |
 
 | Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Autopilot's list: Feedback, Help center, a board, a collection) |
 
 `text-sm` is 15px and `text-xs` 13px here (`globals.css` raises Tailwind's 14px and 12px: Figtree reads small):
-`text-xs` is the smallest text anywhere. No `text-[11px]`,
+`text-xs` is the smallest text anywhere but Settings' labels (`accent-label`). No `text-[11px]`,
 `text-[0.625rem]` or other sizes below it for words a person reads.
 
 ## Layout
@@ -327,23 +328,23 @@ the list picks none to approve at once.
   the whole text (a draft's Draft with AI in its dialog), and in the selection bar on selected text (`AskAi`:
   presets, the person's last instructions and their own in a dialog; the AI's version under the struck-through
   text, with Accept, Try again and Discard; Accept is an edit like any other, undone with undo).
-  Autopilot's column is what it updates, under To review (updates waiting for the
+  Code changes' column is what Tuti AI updates, under To review (updates waiting for the
   team or going out by themselves) and Reviewed, each in two sections, Feedback (posts
   on every board) then Help center (articles, and new articles' drafts), the ones that
   reach the most people first; and Activity, every merged pull request (those with
   nothing to do folded away at the end under the group label "Nothing to do · N" with
   the app's chevron, To review pointing to those not read yet).
-  Its list is a pane titled Autopilot (the page's heading while nothing is open beside it, a level-2 heading once
+  Its list is a pane titled Code changes (the page's heading while nothing is open beside it, a level-2 heading once
   something is), To review, Reviewed and Activity as pills in a row of their own under the title (the pane is too
   narrow for them beside it); they are tabs, not links (the rows' pages don't say which one they're in).
   With at least 61rem of sidebar inset, the list pane sits beside the open page's pane (20rem wide, 24rem from 77rem
   of inset); with nothing open, that pane says what a row of the tab opens, or with nothing in the tab, what
-  Autopilot is, never an empty panel. With less room, the list or the picked page fills the width, each a pane the
+  Code changes is, never an empty panel. With less room, the list or the picked page fills the width, each a pane the
   window's height from the shell's tablet width up, the list scrolling inside it under its header; the page's
   notices (sent here from a review with nothing left, the plan's) sit above the list, or with nothing to list,
   under its header. Opening the first review follows this same layout.
-  The post or article picked opens beside it (`/autopilot/feedback/<id>`,
-  `/autopilot/articles/<id>`): its pull requests' chips, then what happens to it;
+  The post or article picked opens beside it (`/code-changes/feedback/<id>`,
+  `/code-changes/articles/<id>`): its pull requests' chips, then what happens to it;
   once nothing of it waits, the next one to review opens by itself. One going out by itself says when in its bar,
   with Dismiss, Stop and Publish now; one a teammate stopped says who and when it would have gone out. A post's review is what
   happens to the post and nothing else: its status change ("Open → In progress · emails up to N people" while it
@@ -405,9 +406,9 @@ the list picks none to approve at once.
   description and its collection beside Draft. Collection settings keep one Save with the title.
   Docs' home has Verify all on one line, "Check articles against your code": a dialog saying what it will cost first (credits, or how many AI
   runs), then, started or opened again while it runs, how far it's got ("Checked 3 of 12
-  articles", a bar) and at the end what it found, with Review in Autopilot. Its fix is a part of
+  articles", a bar) and at the end what it found, with Review in Code changes. Its fix is a part of
   the article's review like a pull request's, named Verify. A pull request's
-  activity page (`/autopilot/activity/<id>`) has its chip, what changed for users,
+  activity page (`/code-changes/activity/<id>`) has its chip, what changed for users,
   "Why" folded away (the app's chevron), and what it touched as a tree (Help
   center → collection → article, then Feedback), each opening its review, then
   "Changelog: <release>". On phones
@@ -432,13 +433,15 @@ the list picks none to approve at once.
   never wraps, except a portal board's pills on phones (one with more than fits puts the rest under More): too narrow, it scrolls sideways, with the active tab scrolled
   into view, faded at the end that has more (`useScrollingRow`; the portal's
   parts and their rows too). Settings has a section pane of its own (Panes), in groups (a drawer from the page's header below 48rem of sidebar
-  inset); it opens on General. A setting lives under the product it changes, named as in the sidebar; what several
-  products share sits in the shared groups. The groups and their pages, in order: Project (General, Team & roles,
-  Billing, Import), Users and access (Access, Single sign-on, User properties, Groups), Portal and widget (Branding,
-  Navigation, Widget, Domain, SEO, Languages, Custom code), Inbox (Inbox and email, AI replies, Workflows, Spam),
-  Feedback and changelog (Feedback, Tags, Changelog), Docs (Docs home, Article page, AI answers), AI
-  (Autopilot, Screenshots), Developers (Integrations, API keys and webhooks). Each of its pages is a `SettingsPane`: a
-  pane titled by the page (the title stands alone), then its `SettingsCard`s (a form that isn't a row in a
+  inset); it opens on General. A search field tops its menu ("Search settings", the drawer's too): typing cuts the menu to
+  the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
+  Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
+  User data), Portal & widget (Branding, SEO, Custom code, Navigation, Widget, Address, Access & sign-in),
+  Inbox (Inbox and email, Workflows, Spam), Feedback (Feedback, Tags), Changelog (Changelog), Help center
+  (Docs home, Article page), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
+  MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
+  sits beside it until it does. Each of its pages is a `SettingsPane`: a
+  pane titled by the page under its menu group, with one line under the title on what the page decides, then its `SettingsCard`s (a form that isn't a row in a
   `SettingBlock`); the pages about how the portal looks (`PORTAL_PAGES`: Branding, Navigation, Widget, SEO, Custom
   code, and Docs' Docs home and Article page) are `PortalSettingsPane`s instead, their settings beside a preview
   (Portal settings, below). Reporting is a
@@ -480,7 +483,7 @@ the list picks none to approve at once.
   that change how the portal looks go here. A page's forms use `useCustomizeForm`: "Save changes" saves every one with
   a change (enabled once something changed), and `toDraft` shows a change in the frame as it's made (the portal's
   `PortalLookProvider` takes it); leaving with changes not saved asks first. Tuti's own chat launcher stays off these
-  pages: their previews show the project's widget. Domain and Languages, in Portal and widget with no preview, aren't
+  pages: their previews show the project's widget. Address and Languages, with no preview, aren't
   among them (`PORTAL_PAGES`): each is a `SettingsPane`, and the launcher shows there as on other settings pages.
 - **Portals** (the public portal's own look: one page header, rows on the paper, a plain rail, a calm shell):
   - **Look.** Inter for headings and text by default (preloaded; headings 650, tracked −0.022em; body 15–17px); a project's own
@@ -523,7 +526,7 @@ the list picks none to approve at once.
     (`pills`) and the actions on the right (`actions`, the page's one filled primary last); on phones the actions
     beside the title (`phoneActions`: round icon buttons, a round + primary). No rule under it.
   - **Header.** The logo, or without one a square in the brand's colour with the name's first letter, then the name;
-    the four parts (Feedback, Roadmap, Changelog, Documentation (at `/docs`); `components/portal-nav.tsx`) in medium weight, the open one
+    the four parts (Feedback, Roadmap, Changelog, Documentation (at `/help`); `components/portal-nav.tsx`) in medium weight, the open one
     underlined on the header's bottom edge; Sign in a secondary (grey fill) at the end; 64px tall (56px on phones). Its contents in
     one 82rem container on every page (100rem from 1536px), so the logo never moves between parts; the pages' own containers sit
     centred under it (Docs' tree and "On this page" span the window instead).
@@ -811,7 +814,7 @@ Use these instead of hand-rolling layout:
   - A list is read first: a row shows values, changed on click (a badge that
     opens a menu, like `PostStatusMenu`), in a preview pane or in bulk; no
     form controls (selects, checkboxes for settings) in rows, on phones too.
-    Settings → Team & roles is the exception: a role is a dropdown on its row, for whoever may change it (a badge
+    Settings → Team is the exception: a role is a dropdown on its row, for whoever may change it (a badge
     for everyone else), saved as it's picked. So is Settings → Workflows: a workflow's on/off switch is on its row,
     saved as it's turned, as each one is a setting of its own.
   - A list that's triaged (Feedback) opens a row in a pane beside it, the whole
@@ -938,7 +941,7 @@ widths, in light and dark (in development only).
   it; with `filtersBelow` that row at every width (pills too many to share the row with the actions: Feedback's
   statuses), the header then taller than 60px. `actions` at the right end: round icon buttons (`outline`, `icon-sm`, with an `aria-label`) and at most one
   primary button. Its title is the page's `h1`; `level={2}` on a list's pane while the open item beside it has
-  the page's heading (Autopilot's list, the Inbox's), so a page has one `h1`.
+  the page's heading (Code changes' list, the Inbox's), so a page has one `h1`.
   An editor whose title field shows the title (a changelog entry) sets `titleInForm`: the heading is for screen
   readers at every width, the way back "‹ All entries" alone, and the phone's top bar never names the page (the title
   shows once, the one to edit).
@@ -951,33 +954,42 @@ widths, in light and dark (in development only).
   string too), or the section the page is in (`currentIs="true"`, `aria-current="true"`, not the page: Feedback's All
   posts or board on a status's tab, the Inbox's view with a conversation open); the pane finds its links in its children, so a client component that renders SectionLinks hides them
   (pass them as elements, or give them `active`).
+  Settings' is `paper`, the redesign's menu column: on the canvas, not a panel (264px; 248px while the app is under 80rem wide, so Portal settings keep their preview), titled "Settings" in the serif at
+  30px, its groups under `accent-label`s, its links words alone (14px, muted), the open one the page's white with a faint
+  shadow, lifted off the canvas; its page is a sheet (`SettingsPane`: `rounded-3xl`, ~18px corners, a soft shadow) with its group over
+  its title (`PaperPaneHeader`: the title in the serif at 28px, its line 14px muted under it), its cards in a 640px
+  column lined up under the title. The drawer on phones is the canvas too.
 - **`FilterPills`** (`pillClass` for a pill that isn't a link): a page's views as rounded pills with counts, the open
   one filled; one row that scrolls sideways when it doesn't fit (`useScrollingRow`). A portal board's sorts wrap below
   `lg` instead (`className`).
 - **`ItemGroup`**: a list's group (posts by status): a tinted (`muted`) bar with its icon, title and count that folds
   what's under it.
 - **`SettingsCard`** (`title`, `count`, `info`, `action`) + **`SettingRow`** (`label`, `description`, `info`, `htmlFor`,
-  `inline`): settings as one card of rows, the label on the left, the control on the right. In a card under 34rem wide
+  `inline`): settings as one card of rows (12px corners), the card's title an `accent-label` over it, a line across
+  the column between cards; each row's label 15px semibold, its line 13px muted, a faint fill on hover; the label on
+  the left, the control on the right. In a card under 34rem wide
   the control goes under them at the card's width; `inline` keeps a short control (a switch, a button) on the right.
   **Settings rows**, the rules every settings page follows:
   - A setting is one row. Under its label, at most one short line; a label that says it needs none. What takes longer
     to explain goes in `info` (an ⓘ beside the label, opening on hover or a press) or behind a link ("See
     details", "Show example"). No intro paragraphs, and no card title repeating the page's title or a field's label.
-  - A page that connects the team's own code to Tuti (Single sign-on): the round trip it makes is behind the switch's
+  - A page that connects the team's own code to Tuti (Access & sign-in's single sign-on): the round trip it makes is behind the switch's
     ⓘ, and a card gives a prompt for the team's coding agent with Copy (no secret in it) and the code as the other
     tab. The rows to fill in by hand follow.
   - A prompt for the team's coding agent (Single sign-on, Sub-folder) is an `AgentPrompt`: "Paste into your coding
     agent.", with "It will:" and two or three short steps only where the page doesn't already say them (Sub-folder),
     Copy prompt, and the full text only behind "Show full prompt". It's the first tab; doing it by hand (code, rules)
     is the other.
-  - The page's title stands alone: no line on what the page is for. A rule someone may need goes behind an ⓘ on its
-    card or row, or in the help center.
+  - Under the page's title, one line on what the page decides (`SettingsPane`'s `description`): in a menu this size
+    it's what tells pages apart. Each page gets its line as it's redone (docs/plan.md, Settings, renamed and
+    regrouped). A page with a preview (`PortalSettingsPane`) keeps its title to one line, as its scroll padding allows
+    for. A rule someone may need goes behind an ⓘ on its card or row, or in the help center.
   - One Save: "Save changes" in the pane's header, there once the page has a form (`useCustomizeForm`), enabled once
     something differs. A switch that acts alone saves at once.
   - A choice of two to five short options is a `Segmented` (`components/ui/segmented.tsx`); more, or long ones, a
     `Select`. No radios with a sentence each, no native `<select>`. A choice that saves as it's picked and changes
     who can see something (Access's Public or Private) stays a `Select`: in a `Segmented`, an arrow key would pick it.
-    A list's rows that each hold the choice beside other things (User properties' format, beside the key and a
+    A list's rows that each hold the choice beside other things (User data's property format, beside the key and a
     currency) use a `Select` whatever the count, so they fit a phone.
   - A choice that is best seen, not named (cover designs), is a grid of pictures, one radio each with its name under
     it, in one `SettingBlock`: two a row on phones, three wider, and one muted line under it at most. An upload that
@@ -987,9 +999,9 @@ widths, in light and dark (in development only).
     Spam's Allowed list, and Spam's block rules' field and matcher selects and value, which wrap to two lines on a phone) has its count beside the
     card's title (`count`), its "Add"
     button at the title's right (`action`) opening a dialog, and each row's actions under one ⋯ menu. An empty list
-    is one muted line in the card, not an `EmptyState`. A page that is one list (Groups) has no card title, which would
+    is one muted line in the card, not an `EmptyState`. A page that is one list has no card title, which would
     repeat the page's, and so no count: its "New" button is in the pane's header (`SettingsPane`'s `actions`).
-    What can't be done says why when it's tried, not in a line that's always there (Team & roles' "Leave project"
+    What can't be done says why when it's tried, not in a line that's always there (Team's "Leave project"
     for the only owner).
   - A page that shows an order things happen in (Workflows' path) is a rail of stops instead of cards: each stop a dot
     on a line (grey for a built-in step, its settings behind a chevron; green with a ring where the team's own go,
@@ -1005,9 +1017,8 @@ widths, in light and dark (in development only).
     a box of its own and green dots by the titles: here titles stay above the cards, actions are rows, and no dots.
   - An upload is its thumbnail and an Upload button on the row; what files it takes is said when one is refused.
   - A number carries its unit in the field ("25 people").
-- **A pane of one form or settings** (New project, Account, the first Welcome): one `Pane` with its
-  `PaneHeader`, the body centred in it, max-w-2xl for a form's card, max-w-3xl for
-  settings cards, as Settings' pages.
+- **A pane of one form or settings** (New project, the first Welcome): one `Pane` with its
+  `PaneHeader`, the body centred in it, max-w-2xl for a form's card. Account is a `SettingsPane`, in Settings' look.
 - **The first run** (Setup, right after "Create project"): one `Pane`, "Set up" and Skip setup in its header; one
   question a screen on the left (a bar per step, this one and those before it in primary, "Step 1 of 3" to screen
   readers; the question as a large heading, 32px, 24px on phones; no card), and beside it, from 61rem of the shell,
@@ -1035,8 +1046,9 @@ widths, in light and dark (in development only).
   keep their corners.
 - **The shell**: the sidebar sits on the canvas with no line beside it. A page of the new panes (`PaneLayout`) sits
   on that canvas too, 8px in, the window's height from tablet width up; a page not yet moved keeps its own background.
-- **Phone tab bar** (`AppTabBar`): on phones Home, Inbox, Feedback and Autopilot sit at the bottom of the screen, each
-  with the sidebar's count, and More opens the sidebar as a menu for the rest. The open part's tab is a raised white
+- **Phone tab bar** (`AppTabBar`): on phones Home, Inbox, Feedback and Code changes sit at the bottom of the screen, each
+  with the sidebar's count, and More opens the sidebar as a menu for the rest. A name that wouldn't fit a tab on one line
+  shows a short one (Code changes' tab says "Changes"), its full name kept for screen readers. The open part's tab is a raised white
   pill (Feedback on the Roadmap; More on a part without a tab). It shows on a part's lists only: a page of one thing
   (a post, a conversation, an article, a review), a new one, its history and a settings page of its own (Settings'
   (its pages with a preview too), a collection's) have the screen to themselves and their way back, as does a page that pins its actions

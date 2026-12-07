@@ -239,7 +239,7 @@ export async function codeChange(input: JobInput<"codeChange">, log: JobLogger, 
       const updates = await prisma.codeChangeAction.count({ where: { codeChangeId: change.id } });
       await prisma.codeChange.updateMany({
         where: { id: change.id, state: "ANALYSING" },
-        data: { state: input.was ?? (updates > 0 ? "READY" : "FAILED"), reason: "Autopilot was turned off before it was analysed again.", retryAt: null },
+        data: { state: input.was ?? (updates > 0 ? "READY" : "FAILED"), reason: "Code changes was turned off before it was analysed again.", retryAt: null },
       });
     } else {
       await prisma.codeChange.deleteMany({ where: { ...waiting, actions: { none: {} } } });
@@ -378,7 +378,7 @@ const NO_ANSWER = "The AI provider didn't answer.";
 export const RETRY_AFTER_MINUTES = [60, 6 * 60, 24 * 60];
 
 /** Said after the provider's last failure to answer, once every retry was used. */
-export const GAVE_UP = `Autopilot tried again ${RETRY_AFTER_MINUTES.length} times, then gave up.`;
+export const GAVE_UP = `Tuti AI tried again ${RETRY_AFTER_MINUTES.length} times, then gave up.`;
 
 /** When the code change is tried again, after the retries it had since a person asked; null once there are none left. */
 async function nextRetry(id: string): Promise<Date | null> {
@@ -429,7 +429,7 @@ export async function retryCodeChanges(now = new Date()): Promise<JobResult> {
           : !codeChangesEnabled()
             ? { state: "FAILED" as const, reason: "AI isn't set up on this server.", claimedFrom: null }
             : !change.project.analyseCodeChanges
-              ? { state: change.claimedFrom ?? (updates > 0 ? ("READY" as const) : ("FAILED" as const)), reason: "Autopilot was turned off before it was analysed again.", claimedFrom: null }
+              ? { state: change.claimedFrom ?? (updates > 0 ? ("READY" as const) : ("FAILED" as const)), reason: "Code changes was turned off before it was analysed again.", claimedFrom: null }
               : { state: "PAUSED" as const, reason: planNeeded("codeChanges"), claimedFrom: null };
       dropped += (await prisma.codeChange.updateMany({ where: still, data: { retryAt: null, ...stopped } })).count;
       continue;
@@ -525,9 +525,11 @@ async function analyse(
   // Users see it: the changelog hears about it, and its posts are decided. (A team's pick made while this runs is the
   // pick's own run's, past the gate, once this one is done: see claimCodeChange.)
   const seen = !gate || gate.users >= thresholds().gate;
+  // Nothing for a product that's off (Project.productsOff): not proposed, so there's nothing to go out once it's back on.
+  const { productsOff: off } = await prisma.project.findUniqueOrThrow({ where: { id: change.projectId }, select: { productsOff: true } });
   const tools: ToolContext = { projectId: change.projectId, repository };
   try {
-    const docs = await decideDocs(pr, tools, use.meter, { codeChangeId: change.id, signal });
+    const docs = off.includes("HELP_CENTER") ? { summary: "", edits: [], newArticles: [] } : await decideDocs(pr, tools, use.meter, { codeChangeId: change.id, signal });
     const proposals: Proposal[] = [
       ...docs.edits
         .filter((edit) => edit.probability >= thresholds().ARTICLE_EDIT.maybe)
@@ -551,10 +553,10 @@ async function analyse(
       vector = toVectorLiteral(embedding!);
       const portals = [...new Set([portalOrigin(change.slug), await portalAddress(change.slug)])];
       const named = namedPosts([pr.title, pr.body, ...pr.commits].join("\n"), portals);
-      posts = await postCandidates(change.projectId, vector, named);
+      posts = off.includes("FEEDBACK") ? [] : await postCandidates(change.projectId, vector, named);
     }
     // With Screenshots set up, the writers may mark where a picture belongs (SC3): the team fills it in the editor.
-    const screenshots = screenshotsEnabled() && (await prisma.screenshotSettings.count({ where: { projectId: change.projectId } })) > 0;
+    const screenshots = !off.includes("HELP_CENTER") && screenshotsEnabled() && (await prisma.screenshotSettings.count({ where: { projectId: change.projectId } })) > 0;
 
     // A link is only applied by itself (sure enough, where the team lets it): it changes nothing customers see, so one
     // that would wait isn't proposed (Autopilot's review leaves links out). Read again under the lock as it's saved.
@@ -592,7 +594,7 @@ async function analyse(
     }
     // Past the time limit nothing is saved: the analysis fails, and is tried again.
     signal.throwIfAborted();
-    const withoutCode = "unavailable" in repository ? `Autopilot couldn't read the repository (${repository.unavailable}), so it worked from the diff.` : "";
+    const withoutCode = "unavailable" in repository ? `Tuti AI couldn't read the repository (${repository.unavailable}), so it worked from the diff.` : "";
     const told = [why, withoutCode].filter(Boolean).join(" ");
     let saved: Awaited<ReturnType<typeof finish>> | null = null;
     for (let tries = 1; !saved; tries++) {
@@ -601,7 +603,7 @@ async function analyse(
         saved = await finish(change.id, { state: "READY", reason: "", summary, why: told, forUsers: gate ? seen : undefined, ...versions }, await withStale(kept, stale), {
           projectId: change.projectId,
           pullRequest: change.pullRequest,
-          data: (count) => ({ codeChange: { id: change.id, ...change.pullRequest, summary, waiting: count, page: `${appOrigin()}/app/${change.slug}/autopilot/activity/${change.id}` } }),
+          data: (count) => ({ codeChange: { id: change.id, ...change.pullRequest, summary, waiting: count, page: `${appOrigin()}/app/${change.slug}/code-changes/activity/${change.id}` } }),
         });
       } catch (error) {
         if (!(error instanceof EditConflict) || tries >= EDIT_TRIES) {
@@ -615,8 +617,10 @@ async function analyse(
     }
     const { waiting, linked, scheduled, landed } = saved;
     if (seen) {
-      // Users see it, so the changelog says it: the pull request's bullet in the running draft, rewritten.
-      await writeChangelogLine(change.projectId, change.id, change.pullRequest, line || change.pullRequest.title);
+      // Users see it, so the changelog says it: the pull request's bullet in the running draft, rewritten. Not while it's off.
+      if (!off.includes("CHANGELOG")) {
+        await writeChangelogLine(change.projectId, change.id, change.pullRequest, line || change.pullRequest.title);
+      }
     } else {
       // Docs to fix, though the gate says users don't see it: the changelog doesn't hear about it.
       await leaveChangelog(change);

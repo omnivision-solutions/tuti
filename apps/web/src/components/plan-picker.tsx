@@ -40,9 +40,9 @@ const yesNo = (facts: PlanFacts): [string, boolean][] => [
   ["Your own domain", facts.features.customDomain],
   ["Subpath on your domain", facts.features.sitePath],
   ["Private help center", facts.features.privatePortal],
-  ["AI answers", facts.aiAnswers],
-  ["Autopilot", facts.features.codeChanges],
-  ["Fine-tune Autopilot", facts.features.aiTuning],
+  ["Tuti AI answers", facts.aiAnswers],
+  ["Code changes", facts.features.codeChanges],
+  ["Fine-tune Code changes", facts.features.aiTuning],
   ["Email from your domain", facts.features.emailDomain],
   ...facts.extras.map((extra): [string, boolean] => [extra, true]),
 ];
@@ -189,7 +189,7 @@ export function PlanPicker({ projectSlug, plans, current, trial = false, pricing
                   <>
                     <p className="font-semibold">{facts.features.codeChanges ? "The whole product" : "Includes"}</p>
                     <p className="text-muted-foreground">
-                      {list(["Help center", "inbox", "feedback", ...(facts.features.codeChanges ? ["Autopilot"] : facts.aiAnswers ? ["AI answers"] : [])])}
+                      {list(["Help center", "inbox", "feedback", ...(facts.features.codeChanges ? ["Tuti AI", "Code changes"] : facts.aiAnswers ? ["Tuti AI answers"] : [])])}
                     </p>
                   </>
                 )}

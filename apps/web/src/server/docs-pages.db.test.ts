@@ -1,8 +1,8 @@
 import { prisma } from "@tuti/db";
 import { beforeEach, describe, expect, test } from "vitest";
 
-import DocsSlugPage, { generateMetadata as slugMetadata } from "@/app/portal/[project]/(site)/docs/[slug]/page";
-import { generateMetadata as docsMetadata } from "@/app/portal/[project]/(site)/docs/page";
+import DocsSlugPage, { generateMetadata as slugMetadata } from "@/app/portal/[project]/(site)/help/[slug]/page";
+import { generateMetadata as docsMetadata } from "@/app/portal/[project]/(site)/help/page";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { call } from "@/test/call";
 import { actAs, createProject, inGroupNamed, onPortalHost, signUp, type TestUser } from "@/test/helpers";
@@ -22,7 +22,7 @@ import {
   updateTab,
 } from "./operations/docs";
 
-/** /docs/<slug>: a tab, a collection or an article (one name each), else a redirect from an old slug, else a 404. */
+/** /help/<slug>: a tab, a collection or an article (one name each), else a redirect from an old slug, else a 404. */
 
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
@@ -65,7 +65,7 @@ beforeEach(async () => {
   }
 });
 
-/** What a reader gets at /docs/<slug>: "308 <where>", "404", or what the page shows. */
+/** What a reader gets at /help/<slug>: "308 <where>", "404", or what the page shows. */
 async function served(slug: string) {
   const outcome = await DocsSlugPage({ params: Promise.resolve({ project: project.slug, slug }) } as never).then(
     () => null,
@@ -102,8 +102,8 @@ async function asMemberOf(groups: string[]) {
 }
 
 describe("what each path serves", () => {
-  test("the first tab is /docs; the others, their collections and articles have a page each", async () => {
-    expect(await served("guides")).toBe("308 /docs");
+  test("the first tab is /help; the others, their collections and articles have a page each", async () => {
+    expect(await served("guides")).toBe("308 /help");
     expect(await served("api")).toEqual({ tab: "api", collections: ["endpoints"] });
     // A collection: its listed articles, then the collections in it.
     expect(await served("basics")).toEqual({ collection: "basics", tab: "guides", parent: undefined, articles: ["start-here"], collections: [] });
@@ -143,26 +143,26 @@ describe("what each path serves", () => {
     await call(updateTab, as(), { slug: "guides", name: "Handbook" });
     await call(updateCollection, as(), { slug: "enterprise", name: "SSO" });
     await call(updateCollection, as(), { slug: "later", name: "Soon" });
-    expect(await served("api")).toBe("308 /docs/api-reference");
-    expect(await served("billing")).toBe("308 /docs/payments");
-    // The first tab's old slug: /docs, where it is.
-    expect(await served("guides")).toBe("308 /docs");
-    expect(await served("handbook")).toBe("308 /docs");
+    expect(await served("api")).toBe("308 /help/api-reference");
+    expect(await served("billing")).toBe("308 /help/payments");
+    // The first tab's old slug: /help, where it is.
+    expect(await served("guides")).toBe("308 /help");
+    expect(await served("handbook")).toBe("308 /help");
     // Not to a page this reader can't see there.
     expect(await served("enterprise")).toBe("404");
     expect(await served("later")).toBe("404");
     await asMemberOf(["enterprise"]);
-    expect(await served("enterprise")).toBe("308 /docs/sso");
+    expect(await served("enterprise")).toBe("308 /help/sso");
   });
 });
 
 describe("what a tab's path shows", () => {
-  /** What /docs (or tab `tab`'s path) shows this reader: "overview", "article <slug>" or "collection <slug>". */
+  /** What /help (or tab `tab`'s path) shows this reader: "overview", "article <slug>" or "collection <slug>". */
   const shows = async (tab?: string) => {
     const page = tab ? await docsPage(project.slug, tab) : null;
     const landing = tab ? (page?.kind === "tab" ? page.landing : null) : (await docsHome(project.slug)).landing;
     if (!landing) {
-      throw new Error(`/docs/${tab} is a ${page?.kind}`);
+      throw new Error(`/help/${tab} is a ${page?.kind}`);
     }
     return landing.kind === "overview" ? "overview" : `${landing.kind} ${landing.slug}`;
   };
@@ -255,13 +255,13 @@ describe("for search engines", () => {
     return { title, description, canonical: alternates?.canonical, robots };
   };
 
-  test("tab and collection pages have a title and their own canonical address; /docs searches aren't indexed", async () => {
+  test("tab and collection pages have a title and their own canonical address; /help searches aren't indexed", async () => {
     const portal = `http://${project.slug}.localhost:3100`;
-    expect(await meta("api")).toEqual({ title: "API · Documentation", canonical: `${portal}/docs/api` });
-    expect(await meta("basics")).toEqual({ title: "Basics · Documentation", description: "Start here.", canonical: `${portal}/docs/basics` });
+    expect(await meta("api")).toEqual({ title: "API · Documentation", canonical: `${portal}/help/api` });
+    expect(await meta("basics")).toEqual({ title: "Basics · Documentation", description: "Start here.", canonical: `${portal}/help/basics` });
     const docs = (q?: string) => docsMetadata({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({ q }) } as never);
-    expect(await docs()).toMatchObject({ title: "Documentation", description: "Guides and answers to common questions.", alternates: { canonical: `${portal}/docs` } });
-    expect(await docs("invoices")).toMatchObject({ title: "Results for “invoices” · Documentation", alternates: { canonical: `${portal}/docs` }, robots: { index: false } });
+    expect(await docs()).toMatchObject({ title: "Documentation", description: "Guides and answers to common questions.", alternates: { canonical: `${portal}/help` } });
+    expect(await docs("invoices")).toMatchObject({ title: "Results for “invoices” · Documentation", alternates: { canonical: `${portal}/help` }, robots: { index: false } });
   });
 
   test("a tab showing an article or collection has its title and description, with the tab's address as canonical; the article keeps its own", async () => {
@@ -274,24 +274,24 @@ describe("for search engines", () => {
     const article = { title: "Start here", description: "Start here." };
     expect(await docs()).toMatchObject({
       ...article,
-      openGraph: { title: "Start here", description: "Start here.", type: "article", url: `${portal}/docs` },
-      alternates: { canonical: `${portal}/docs` },
+      openGraph: { title: "Start here", description: "Start here.", type: "article", url: `${portal}/help` },
+      alternates: { canonical: `${portal}/help` },
     });
-    expect(await meta("start-here")).toEqual({ ...article, canonical: `${portal}/docs/start-here` });
-    expect(await meta("api")).toEqual({ title: "Endpoints · Documentation", description: "Every endpoint.", canonical: `${portal}/docs/api` });
-    expect(await meta("endpoints")).toEqual({ title: "Endpoints · Documentation", description: "Every endpoint.", canonical: `${portal}/docs/endpoints` });
+    expect(await meta("start-here")).toEqual({ ...article, canonical: `${portal}/help/start-here` });
+    expect(await meta("api")).toEqual({ title: "Endpoints · Documentation", description: "Every endpoint.", canonical: `${portal}/help/api` });
+    expect(await meta("endpoints")).toEqual({ title: "Endpoints · Documentation", description: "Every endpoint.", canonical: `${portal}/help/endpoints` });
     // Unlisted stays out of search engines, wherever it's shown.
     await call(updateTab, as(), { slug: "guides", landing: "page", landingPage: "secret-handshake" });
-    expect(await docs()).toMatchObject({ title: "Secret handshake", robots: { index: false }, alternates: { canonical: `${portal}/docs` } });
+    expect(await docs()).toMatchObject({ title: "Secret handshake", robots: { index: false }, alternates: { canonical: `${portal}/help` } });
   });
 
-  test("the sitemap lists the tabs' and collections' pages for everyone (the first tab is /docs)", async () => {
+  test("the sitemap lists the tabs' and collections' pages for everyone (the first tab is /help)", async () => {
     const xml = await (await sitemap(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
-    const docs = [...xml.matchAll(/<loc>[^<]*?(\/docs[^<]*)<\/loc>/g)].map((m) => m[1]);
+    const docs = [...xml.matchAll(/<loc>[^<]*?(\/help[^<]*)<\/loc>/g)].map((m) => m[1]);
     expect(docs).toEqual(
-      expect.arrayContaining(["/docs", "/docs/api", "/docs/basics", "/docs/billing", "/docs/invoices", "/docs/endpoints", "/docs/start-here"]),
+      expect.arrayContaining(["/help", "/help/api", "/help/basics", "/help/billing", "/help/invoices", "/help/endpoints", "/help/start-here"]),
     );
-    for (const left of ["/docs/guides", "/docs/later", "/docs/enterprise", "/docs/partners", "/docs/agreements", "/docs/saml"]) {
+    for (const left of ["/help/guides", "/help/later", "/help/enterprise", "/help/partners", "/help/agreements", "/help/saml"]) {
       expect(docs).not.toContain(left);
     }
   });

@@ -225,7 +225,7 @@ test("with no match, a new-post card with the tags the decision model picks; two
   expect((await thread()).map((m) => m.body)).toEqual([REQUEST, offer!.body, "Done: “Dark mode” is on Feature requests."]);
 });
 
-test("a message that isn't a feature request gets the docs' answer, no card; with the setting off, the turn doesn't ask", async () => {
+test("a message that isn't a feature request gets the docs' answer, no card; with the setting off, or Feedback off, the turn doesn't ask", async () => {
   const { project, ask, thread } = await setup();
   reads(0.1);
   model.reply(answer, undefined, REQUEST);
@@ -238,6 +238,15 @@ test("a message that isn't a feature request gets the docs' answer, no card; wit
   // Off (Settings → AI answers, AV3): the decision is the turn's as before, without the feature question.
   await prisma.conversation.deleteMany({ where: { projectId: project.id } });
   await prisma.project.update({ where: { id: project.id }, data: { chatVotes: false, conversationCount: 0 } });
+  model.decisions.length = 0;
+  model.decide({ person: 0.05, reply: 0.9 }, REQUEST);
+  model.reply(answer, undefined, REQUEST);
+  expect((await ask()).turn).toBe("answered");
+  expect(Object.keys(model.decisions[0]!.questions)).toEqual(["person", "reply"]);
+
+  // Nor while Feedback is off, the setting on (Project.productsOff): its posts and votes refuse then.
+  await prisma.conversation.deleteMany({ where: { projectId: project.id } });
+  await prisma.project.update({ where: { id: project.id }, data: { chatVotes: true, productsOff: ["FEEDBACK"], conversationCount: 0 } });
   model.decisions.length = 0;
   model.decide({ person: 0.05, reply: 0.9 }, REQUEST);
   model.reply(answer, undefined, REQUEST);

@@ -99,12 +99,12 @@ export function ChangeLink({ href, title, className, children }: { href: string;
 }
 
 /**
- * The list header's "Autopilot options": the way to the signed-in teammate's own emails choice, on Account with their
+ * The list header's "Code changes options": the way to the signed-in teammate's own emails choice, on Account with their
  * other notifications (its emails' footer link, `?emails`, lands there too).
  */
 export function AutopilotOptions() {
   return (
-    <ConversationMore label="Autopilot options">
+    <ConversationMore label="Code changes options">
       <DropdownMenuItem render={<Link href="/app/account#code-changes" />}>Notification settings</DropdownMenuItem>
     </ConversationMore>
   );
@@ -177,7 +177,7 @@ export function AutopilotPanes({
   useEffect(() => {
     if (opening) {
       opened.current = opening.id;
-      router.push(`/app/${projectSlug}/autopilot/${opening.id}`);
+      router.push(`/app/${projectSlug}/code-changes/${opening.id}`);
     }
   }, [opening, router, projectSlug]);
   // Coming into Autopilot with at least 61rem beside the app sidebar, To review opens its first (not when sent here with a notice), so the page
@@ -192,7 +192,7 @@ export function AutopilotPanes({
     arrived.current = true;
     // Read the CSS layout once: opening a first item only makes sense while its list fits beside it.
     if (selected === null && tab === "review" && first && !notice && beside()) {
-      router.replace(`/app/${projectSlug}/autopilot/${first}`);
+      router.replace(`/app/${projectSlug}/code-changes/${first}`);
     }
   }, [selected, tab, first, notice, router, projectSlug]);
   // A tab picked (or To review's "see Activity"). Beside the list, the page shows one of the tab's own rows, never
@@ -206,13 +206,13 @@ export function AutopilotPanes({
     }
     if (value === where) {
       asked.current = null;
-      router.push(`/app/${projectSlug}/autopilot${selected ? `/${selected}` : ""}`);
+      router.push(`/app/${projectSlug}/code-changes${selected ? `/${selected}` : ""}`);
       return;
     }
     asked.current = value;
     const rows = value === "review" ? treeOrder(toReview) : value === "reviewed" ? treeOrder(reviewed) : activity;
     const top = rows[0]?.id ?? (value === "activity" ? "activity" : null);
-    router.push(top ? `/app/${projectSlug}/autopilot/${top}` : `/app/${projectSlug}/autopilot`);
+    router.push(top ? `/app/${projectSlug}/code-changes/${top}` : `/app/${projectSlug}/code-changes`);
   };
   // Once it's open, focus goes to its row in the list, which says which one opened (the page it was on, and
   // the button that was focused, went away); where the list is hidden, to the page's title, or on phones (where
@@ -221,7 +221,7 @@ export function AutopilotPanes({
   useEffect(() => {
     if (selected && selected === opened.current) {
       opened.current = null;
-      const row = aside.current?.querySelector<HTMLElement>(`a[href="/app/${projectSlug}/autopilot/${selected}"]`);
+      const row = aside.current?.querySelector<HTMLElement>(`a[href="/app/${projectSlug}/code-changes/${selected}"]`);
       const title = document.querySelector<HTMLElement>("h1");
       const back = title && title.offsetWidth <= 1 ? title.closest("[data-slot=pane-header]")?.querySelector<HTMLElement>("a[href]") : null;
       if (row?.checkVisibility()) {
@@ -302,7 +302,7 @@ export function AutopilotPanes({
         <aside ref={aside} aria-label="Changes" data-empty={empty || undefined} className="group/list flex min-h-0 flex-1 flex-col">
           <Tabs value={tab} onValueChange={pick} className="min-h-0 flex-1 gap-0">
             {/* The page's heading while none is open beside it; the open one's title is, then. */}
-            <PaneHeader title="Autopilot" level={listed ? 1 : 2} actions={options} />
+            <PaneHeader title="Code changes" level={listed ? 1 : 2} actions={options} />
             {/* Its views as pills, a row of their own: the list is too narrow for them beside its title. */}
             <TabsList className="w-full shrink-0 group-data-empty/list:@max-[61rem]/app:hidden justify-start gap-1.5 rounded-none border-b bg-transparent px-3 py-2.5 text-foreground @min-[48rem]/app:px-4">
               <TabsTrigger value="review" className={PILL}>
@@ -318,7 +318,7 @@ export function AutopilotPanes({
             </TabsList>
             <PaneBody className="p-3 pl-4 group-data-empty/list:@max-[61rem]/app:hidden">
               <TabsContent value="review">
-                {toReview.length > 0 ? list(toReview) : <EmptyState title="Nothing to review" description="Updates Autopilot suggests to your feedback and help center wait here for you." />}
+                {toReview.length > 0 ? list(toReview) : <EmptyState title="Nothing to review" description="Updates Tuti AI suggests to your feedback and help center wait here for you." />}
                 {unread > 0 && (
                   <p className="text-sm text-muted-foreground">
                     {unread === 1 ? "1 pull request isn't" : `${unread} pull requests aren't`} read yet (being read, failed or paused):{" "}
@@ -358,7 +358,7 @@ export function AutopilotPanes({
         {listed && (
           <EmptyState
             className={cn("flex-1 @max-[61rem]/app:hidden", !hint && "[[data-autopilot-notices]~&]:hidden")}
-            title={hint || "Autopilot"}
+            title={hint || "Code changes"}
             description={hint ? undefined : "Updates from merged pull requests. Some wait for you; some go out by themselves."}
           />
         )}

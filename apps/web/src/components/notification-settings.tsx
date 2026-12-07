@@ -68,7 +68,7 @@ export function NotificationSwitch({
 }
 
 /**
- * Arrived by a link to a setting here (`#<id>`, from the Inbox's or Autopilot's options): its control focused (the
+ * Arrived by a link to a setting here (`#<id>`, from the Inbox's or Code changes' options): its control focused (the
  * switch, or the picked choice), so the keyboard goes on from it, and its row in the middle of the screen, clear of a
  * phone's sticky bars (the browser's own scroll puts it under them).
  */

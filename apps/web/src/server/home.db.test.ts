@@ -172,9 +172,9 @@ test("Get set up's ten steps in two stages; importing, branding and asking the A
     const base = `/app/${project.slug}`;
     // Asked where Ask AI is: the portal's help center. The update is a new entry, GitHub connected or not.
     expect([await href("import"), await href("brand"), await href("ask"), await href("changelog")]).toEqual([
-      `${base}/settings/import`,
+      `${base}/settings/import-export`,
       `${base}/settings/branding`,
-      `http://${project.slug}.localhost:3100/docs`,
+      `http://${project.slug}.localhost:3100/help`,
       `${base}/changelog/new`,
     ]);
     // Without a key the AI answers with (an OpenAI key embeds only; none at all), nothing to ask.
@@ -212,15 +212,6 @@ test("Get set up's ten steps in two stages; importing, branding and asking the A
     await prisma.project.update({ where: { id: project.id }, data: { aiAnsweredAt: new Date() } });
     expect(await state("ask")).toEqual({ done: true, skipped: false });
 
-    // The question to the AI is for a team with Docs or Support (it answers in both): not for Feedback alone.
-    expect(await setProjectUses(project.slug, ["feedback"])).toEqual({});
-    expect((await setup()).map((step) => step.key)).toEqual(["import", "brand", "github", "widget", "sso", "team"]);
-    expect(await setProjectUses(project.slug, ["docs"])).toEqual({});
-    expect((await setup()).map((step) => step.key)).toEqual(["import", "brand", "article", "ask", "github", "widget", "team"]);
-    expect(await setProjectUses(project.slug, ["support"])).toEqual({});
-    expect((await setup()).map((step) => step.key)).toEqual(["import", "brand", "ask", "widget", "support", "sso", "team"]);
-    expect(await setProjectUses(project.slug, [])).toEqual({});
-
     // Skipped through project.update, a step at a time, each added to those skipped: two at once (two people, each on a
     // Home loaded before the other's) both stay. Each stays where it is and counts as done.
     const caller = await callerNow();
@@ -257,17 +248,17 @@ test("the migration: a project from before the new steps has them skipped, so on
     await prisma.article.create({ data: { projectId: project.id, slug: "mine", title: "Mine", publishedAt: new Date() } });
     return project;
   };
-  // One that picked what it uses: importing and branding are new to it (and asking the AI, where there is one). One
-  // that picked nothing: the changelog's and the support inbox's steps too, which showed only once picked.
+  // One that picked what it uses: importing and branding were new to it (and asking the AI, where there is one). One
+  // that picked nothing: the changelog's and the support inbox's steps too, which showed only once picked. Since Home
+  // follows the switches (ST42), the one that left them out of its picks sees their steps again, as decided.
   const [picked, unpicked] = [await finished(["feedback", "docs"]), await finished([])];
-  expect([await left(picked), await left(unpicked)]).toEqual([["import", "brand"], ["import", "brand", "changelog", "support"]]);
   await prisma.$executeRawUnsafe(sql.slice(sql.indexOf('UPDATE "project"')));
-  expect([await left(picked), await left(unpicked)]).toEqual([undefined, undefined]);
+  expect([await left(picked), await left(unpicked)]).toEqual([["changelog", "support"], undefined]);
   // Made since: every step.
   expect(await left(await createProject(owner))).toEqual(["import", "brand", "article", "changelog", "widget", "support", "sso", "team"]);
 });
 
-test("Get set up follows what the team picked after Create project; a project without picks keeps every step", async () => {
+test("Get set up follows the switches, not the picks: a product left out of them but on keeps its steps, and a write of the picks, empty or stale, changes no switch", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   // A server that can connect GitHub, so its step is one to pick; no AI here (the test above has it), so no question to it.
@@ -277,15 +268,24 @@ test("Get set up follows what the team picked after Create project; a project wi
   }
   const steps = async () => (await homeOverview(project.id, project.slug)).setup!.map((step) => step.key);
   try {
-    // Nothing picked (projects from before, or the step skipped): every step.
-    expect(await steps()).toEqual(["import", "brand", "article", "github", "changelog", "widget", "support", "sso", "team"]);
+    const every = ["import", "brand", "article", "github", "changelog", "widget", "support", "sso", "team"];
+    expect(await steps()).toEqual(every);
 
+    // Support picked alone (as released apps and API clients still send): stored and read back, but every product is
+    // still on, so Home keeps every step.
     actAs(owner);
     expect(await setProjectUses(project.slug, ["support"])).toEqual({});
-    // The API reads them back.
     expect((await call(getProject, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, {})).uses).toEqual(["support"]);
-    // Support only: no GitHub (Autopilot updates feedback, docs and the changelog) and no article; the support inbox instead.
-    // Importing, branding, the widget and the team are every project's.
+    expect(await steps()).toEqual(every);
+    // The inbox alone on: no GitHub (Code changes updates feedback, docs and the changelog) and no article; the support
+    // inbox instead. Importing, branding, the widget and the team are every project's.
+    const off = async () => (await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).productsOff.toSorted();
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK", "HELP_CENTER", "CHANGELOG"] } });
+    expect(await steps()).toEqual(["import", "brand", "widget", "support", "sso", "team"]);
+    // A stale write of the picks naming the off products, or an empty one: stored, and no switch changes.
+    expect(await setProjectUses(project.slug, ["feedback", "docs", "changelog", "support"])).toEqual({});
+    expect(await setProjectUses(project.slug, [])).toEqual({});
+    expect(await off()).toEqual(["CHANGELOG", "FEEDBACK", "HELP_CENTER"]);
     expect(await steps()).toEqual(["import", "brand", "widget", "support", "sso", "team"]);
 
     // Done once its first email is in: on, it waits for one; one arrives, done.
@@ -317,6 +317,7 @@ test("Get set up follows what the team picked after Create project; a project wi
     expect(await support()).toMatchObject({ done: true, waiting: undefined });
 
     expect(await setProjectUses(project.slug, ["docs", "changelog", "docs"])).toEqual({});
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK", "INBOX"] } });
     // No single sign-on (neither Feedback nor Support).
     expect(await steps()).toEqual(["import", "brand", "article", "github", "changelog", "widget", "team"]);
     // Done as it's done: a published entry.
@@ -330,6 +331,20 @@ test("Get set up follows what the team picked after Create project; a project wi
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+test("a first run ticking only Feedback: its sample content is Feedback's alone (the picks steer it until ST41), and Home has every product that's on", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  vi.stubEnv("OPENAI_API_KEY", "");
+  expect(await setProjectUses(project.slug, ["feedback"])).toEqual({});
+  expect(await addSampleContent(project.slug)).toEqual({});
+  const where = { projectId: project.id, sample: true };
+  const counts = await Promise.all([prisma.post.count({ where }), prisma.article.count({ where }), prisma.changelogEntry.count({ where }), prisma.conversation.count({ where })]);
+  expect(counts).toEqual([3, 0, 0, 0]);
+  expect((await homeOverview(project.id, project.slug)).setup!.map((step) => step.key)).toEqual(["import", "brand", "article", "changelog", "widget", "support", "sso", "team"]);
+  vi.unstubAllEnvs();
 });
 
 test("Home lists the newest of what waits across kinds, a kind's oldest when filtered, with how many of each; counts Autopilot's posts and articles to review, and offers no merge Feedback wouldn't list", async () => {

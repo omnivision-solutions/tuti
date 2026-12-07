@@ -7,7 +7,7 @@ export const WEBHOOK_EVENTS = {
   "comment.created": "New comment",
   "changelog.published": "Changelog published",
   "changelog.unsubscribed": "Changelog unsubscribe",
-  "code_change.ready": "Autopilot found updates",
+  "code_change.ready": "Tuti AI found updates",
   "conversation.created": "New conversation",
   "conversation.message_created": "New message from a user",
   "conversation.handed_over": "Conversation handed to the team",

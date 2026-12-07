@@ -64,7 +64,7 @@ test("the team puts a table of contents in an article; readers jump to its headi
   // On the portal, its links jump to the headings, an h3 under its h2.
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.setViewportSize({ width: 390, height: 700 });
-  await visitor.goto("/docs/installing-acme");
+  await visitor.goto("/help/installing-acme");
   const article = visitor.getByRole("article", { name: "Installing Acme" });
   const toc = article.getByRole("navigation", { name: "In this article" });
   await expect(toc.getByRole("link")).toHaveText(["Download", "On a Mac", "Next steps"]);
@@ -73,7 +73,7 @@ test("the team puts a table of contents in an article; readers jump to its headi
   await expect(visitor.getByRole("navigation", { name: "On this page" })).toBeHidden();
   await checkpoint(visitor, "portal-article-table-of-contents-phone", { fullPage: false });
   await toc.getByRole("link", { name: "Next steps" }).click();
-  await visitor.waitForURL(/\/docs\/installing-acme#next-steps$/);
+  await visitor.waitForURL(/\/help\/installing-acme#next-steps$/);
   await expect(article.getByRole("heading", { name: "Next steps", level: 2 })).toBeInViewport();
 
   // The widget's help pane gives the headings the same ids.

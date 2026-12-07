@@ -123,7 +123,7 @@ export async function verifyAfterEdit(projectId: string, articleId: string, use:
     return false;
   }
   const rewriting = rewritten.length > 0 ? `, ${rewritten.map(editName).join(", ")} rewriting a section an earlier one changed` : "";
-  const why = `Started by Autopilot: ${edits.length} pull requests' edits wait on it${checked ? " since its last check" : ""}${rewriting}.`;
+  const why = `Started by Tuti AI: ${edits.length} pull requests' edits wait on it${checked ? " since its last check" : ""}${rewriting}.`;
   // Started under the project's lock, as articles.verify starts one: never beside a run started meanwhile.
   const run = await prisma.$transaction(async (tx) => {
     await lockProject(tx, projectId);

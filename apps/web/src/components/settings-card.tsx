@@ -6,8 +6,8 @@ import { InfoIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /**
- * Settings as row cards (docs/design.md → Settings rows): a group's title, then one card of `SettingRow`s divided by
- * lines. No cards inside it. A list's card says how many it holds beside its title (`count`) and has its "Add" button
+ * Settings as row cards (docs/design.md → Settings rows): a group's title (small capitals in the accent), then one card
+ * of `SettingRow`s divided by lines. No cards inside it. A list's card says how many it holds beside its title (`count`) and has its "Add" button
  * at the title's right (`action`). `info`: what the card's rule is, behind an ⓘ beside its title.
  */
 export function SettingsCard({
@@ -30,14 +30,14 @@ export function SettingsCard({
   className?: string;
 }) {
   return (
-    <section id={id} className={cn("flex flex-col gap-2", className)}>
+    <section id={id} className={cn("flex flex-col gap-4.5", className)}>
       {title && (
-        <div className="flex items-end justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col">
             <div className="flex items-center gap-1.5">
-              <h2 className="text-base font-semibold">
+              <h2 className="settings-card-title">
                 {title}
-                {count !== undefined && <> <span className="font-normal text-muted-foreground">{count}</span></>}
+                {count !== undefined && <> <span className="text-muted-foreground">{count}</span></>}
               </h2>
               {info && <InfoTip>{info}</InfoTip>}
             </div>
@@ -58,7 +58,8 @@ export function SettingsCard({
  * short control (a switch, a button) on the right there too. Beside its control the label starts at 12rem, and a
  * wide control that can wrap (a long address) shares the room with it; one that can't (a fixed width) keeps its width
  * and the label wraps. `htmlFor`: the control's id, labelled by the label; the
- * description is `<htmlFor>-description`, for the control's `aria-describedby`.
+ * description is `<htmlFor>-description`, for the control's `aria-describedby`. A row without a control only says
+ * something (Team's roles).
  */
 export function SettingRow({
   label,
@@ -73,25 +74,31 @@ export function SettingRow({
   info?: ReactNode;
   htmlFor?: string;
   inline?: boolean;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const Label = htmlFor ? "label" : "div";
   return (
-    <div data-slot="setting-row" className={cn("flex gap-x-5 gap-y-2.5 px-4 py-3.5 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center @min-[34rem]/settings:px-5", inline ? "items-center" : "flex-col")}>
-      <div className="flex min-w-0 flex-1 flex-col @min-[34rem]/settings:basis-48">
+    <div
+      data-slot="setting-row"
+      className={cn(
+        "flex gap-x-5 gap-y-2.5 px-4 py-3.75 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/40 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center @min-[34rem]/settings:px-5",
+        inline ? "items-center" : "flex-col",
+      )}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 @min-[34rem]/settings:basis-48">
         <div className="flex items-center gap-1.5">
-          <Label htmlFor={htmlFor} className="font-medium">
+          <Label htmlFor={htmlFor} className="text-sm font-semibold">
             {label}
           </Label>
           {info && <InfoTip>{info}</InfoTip>}
         </div>
         {description && (
-          <p id={htmlFor && `${htmlFor}-description`} className="text-sm text-muted-foreground">
+          <p id={htmlFor && `${htmlFor}-description`} className="text-xs text-muted-foreground">
             {description}
           </p>
         )}
       </div>
-      <div className={cn("flex items-center gap-2", !inline && "@max-[34rem]/settings:*:w-full @max-[34rem]/settings:*:max-w-none")}>{children}</div>
+      {children && <div className={cn("flex items-center gap-2", !inline && "@max-[34rem]/settings:*:w-full @max-[34rem]/settings:*:max-w-none")}>{children}</div>}
     </div>
   );
 }

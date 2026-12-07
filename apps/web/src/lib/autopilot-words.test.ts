@@ -26,11 +26,11 @@ test("Approve that can't tell whether it went, or failed for now, says so rather
 
 test("Publish now or Stop whose updates were replaced (analysed again) says so, not that nothing's going out", () => {
   expect(afterButton([progress("scheduled")], "replaced", "stop", null)).toBe(
-    "Those updates were replaced when Autopilot read the pull request again: what goes out by itself now is below, with Publish now and Stop on its page.",
+    "Those updates were replaced when Tuti AI read the pull request again: what goes out by itself now is below, with Publish now and Stop on its page.",
   );
   // Nothing goes out by itself now: it doesn't say there is.
   expect(afterButton([progress("pending")], "replaced", "stop", null)).toBe(
-    "Those updates were replaced when Autopilot read the pull request again: nothing goes out by itself now, and what it found waits for you below.",
+    "Those updates were replaced when Tuti AI read the pull request again: nothing goes out by itself now, and what it found waits for you below.",
   );
 });
 
@@ -199,8 +199,8 @@ test("an article's review with nothing to show says why, and offers Write again 
     "Nothing to show yet: 2 of its edits were written on an earlier version of the article. Write them again to see what they change, or dismiss them.",
   );
   // Analysis can't run (Autopilot off in Settings, AI not set up, a plan without it): why, and only Dismiss.
-  expect(nothingToShow(1, { ...can, off: "Autopilot is off in Settings → Autopilot" })).toBe(
-    "Nothing to show yet: its edit was written on an earlier version of the article. It can't be written again while Autopilot is off in Settings → Autopilot: dismiss it.",
+  expect(nothingToShow(1, { ...can, off: "Autopilot is off in Settings → Code changes" })).toBe(
+    "Nothing to show yet: its edit was written on an earlier version of the article. It can't be written again while Autopilot is off in Settings → Code changes: dismiss it.",
   );
   // Verify's fixes: no pull request to analyse again, only dismissed; with a pull request's, only that one is written again.
   expect(nothingToShow(1, { ...can, rewritable: 0 })).toBe("Nothing to show yet: its edit was written on an earlier version of the article. Dismiss it.");
@@ -260,7 +260,7 @@ test("a post's card says who stopped its update, a comment too long to post (App
   // A completion with a progress update asked about first: the progress update's reason, in its words.
   expect(
     postWaits({ kind: "resolves", parts: [pending("Autopilot asks first for these"), pending(null, "resolves")], text: "Out now.", commented: true, waitReason: "Autopilot asks first for these" }).lines,
-  ).toEqual(["Waits for you: Autopilot's settings ask first for progress updates."]);
+  ).toEqual(["Waits for you: Code changes' settings ask first for progress updates."]);
   // How sure Autopilot is isn't said: nothing more than the bar's Approve.
   expect(postWaits({ kind: "moves_forward", parts: [pending("Less than 95% sure")], text: "Out now.", commented: true }).lines).toEqual([]);
   const long = "x".repeat(5_001);
@@ -302,10 +302,10 @@ test("a link still waiting, or the changelog line, isn't a review item; a link a
 
 test("a part's chip says what became of it: Autopilot's own link, post update and article edit each in their words", () => {
   const applied = (kind: string, auto: boolean) => partState({ status: "applied", kind, auto, number: 7, decidedBy: auto ? null : "Sam" });
-  expect(applied("links", true)).toBe("Linked by Autopilot");
-  expect(applied("moves_forward", true)).toBe("Applied by Autopilot");
-  expect(applied("resolves", true)).toBe("Applied by Autopilot");
-  expect(applied("article_edit", true)).toBe("Published by Autopilot");
+  expect(applied("links", true)).toBe("Linked by Tuti AI");
+  expect(applied("moves_forward", true)).toBe("Applied by Tuti AI");
+  expect(applied("resolves", true)).toBe("Applied by Tuti AI");
+  expect(applied("article_edit", true)).toBe("Published by Tuti AI");
   expect(applied("moves_forward", false)).toBe("Approved by Sam");
   expect(partState({ status: "pending", kind: "moves_forward", auto: false, number: 7, waitReason: "Less than 95% sure" })).toBe("Waits for you");
   // A post's part waiting for its followers: its popover says it waits, the card how many follow.
@@ -327,8 +327,8 @@ test("why an update waits, in plain words: never how sure Autopilot is, nor a se
   expect(plainWhy(null, "article_edit")).toBeNull();
   expect(plainWhy("Autopilot asks first for these", "resolves")).toBe("Completing emails everyone on the post");
   // Completing it emails nobody (a sample post, nobody who'd get it): the setting is what holds it.
-  expect(plainWhy("Autopilot asks first for these", "resolves", null, 0)).toBe("Autopilot's settings ask first for completing posts");
-  expect(plainWhy("Autopilot asks first for these", "moves_forward")).toBe("Autopilot's settings ask first for progress updates");
+  expect(plainWhy("Autopilot asks first for these", "resolves", null, 0)).toBe("Code changes' settings ask first for completing posts");
+  expect(plainWhy("Autopilot asks first for these", "moves_forward")).toBe("Code changes' settings ask first for progress updates");
   // How many now (the stored reason names the setting it passed, which stays true as the number moves), else the setting.
   expect(plainWhy("Its post reaches 25 people or more", "moves_forward", 41)).toBe("41 people follow this post");
   expect(plainWhy("Its post reaches 25 people or more", "moves_forward")).toBe("25 people or more follow this post");
@@ -359,7 +359,7 @@ describe("outcomeOf", () => {
   });
 
   it("says Autopilot published what went out by itself", () => {
-    expect(outcomeOf([decided("article_edit", "applied", { auto: true, decidedBy: null })])).toMatchObject({ outcome: "published", line: "Published by Autopilot" });
+    expect(outcomeOf([decided("article_edit", "applied", { auto: true, decidedBy: null })])).toMatchObject({ outcome: "published", line: "Published by Tuti AI" });
   });
 
   it("says dismissed or undone when nothing went out, from the latest decided", () => {
@@ -371,7 +371,7 @@ describe("outcomeOf", () => {
     const link = decided("links", "applied", { auto: true, decidedBy: null, decidedAt: "2026-11-03T09:00:00.000Z" });
     expect(outcomeOf([decided("resolves", "dismissed"), link])).toMatchObject({ outcome: "dismissed", line: "Dismissed by Olive" });
     expect(outcomeOf([decided("resolves", "undone"), link])).toMatchObject({ outcome: "undone" });
-    expect(outcomeOf([link])).toMatchObject({ outcome: "linked", line: "Linked by Autopilot" });
+    expect(outcomeOf([link])).toMatchObject({ outcome: "linked", line: "Linked by Tuti AI" });
   });
 
   it("credits whoever undid what Autopilot applied by itself, not Autopilot", () => {

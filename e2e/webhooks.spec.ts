@@ -26,7 +26,7 @@ test("an admin adds a webhook, sends a test event to it and deletes it", async (
     const slug = `e2e-${randomUUID().slice(0, 8)}`;
     const owner = await signUp(browser, APP_URL, "Olive Owner");
     await createProject(owner, "Acme", slug);
-    await owner.goto(`/app/${slug}/settings/developers`);
+    await owner.goto(`/app/${slug}/settings/mcp-api`);
     await expect(owner.getByText("No webhooks yet", { exact: true })).toBeVisible();
 
     // The endpoint and its events are asked in a dialog, which stays open on the signing secret (shown once).
@@ -70,7 +70,7 @@ test("an admin adds a webhook, sends a test event to it and deletes it", async (
     expect(await owner.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await checkpoint(owner, "settings-webhooks-phone");
     await owner.setViewportSize({ width: 1280, height: 720 });
-    await expect(owner.getByText("New post, New comment, Changelog published, Changelog unsubscribe, Autopilot found updates, New conversation, New message from a user, Conversation handed to the team · no deliveries yet")).toBeVisible();
+    await expect(owner.getByText("New post, New comment, Changelog published, Changelog unsubscribe, Tuti AI found updates, New conversation, New message from a user, Conversation handed to the team · no deliveries yet")).toBeVisible();
     await expect(owner.getByRole("heading", { name: "Webhooks 1" })).toBeVisible();
     // Opened again, the dialog is empty.
     await owner.getByRole("button", { name: "Add webhook" }).click();

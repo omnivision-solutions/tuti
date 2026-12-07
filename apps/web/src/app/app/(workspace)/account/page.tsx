@@ -51,7 +51,7 @@ export default async function AccountPage() {
                   : undefined
               }
             />
-            {/* Notifications, each person's own: what they hear about, in one place (the Inbox's and Autopilot's options link
+            {/* Notifications, each person's own: what they hear about, in one place (the Inbox's and Code changes' options link
                 here, to their row). None without a project: there's nothing to hear about. */}
             {anyProject && phones && (
               <>
