@@ -188,7 +188,7 @@ test("no Verify while the project doesn't analyse merged pull requests, nor with
   await expect(call(verifyArticle, team(), { slug: article.slug })).rejects.toMatchObject({
     status: 409,
     code: "analysis_off",
-    message: "Verify reads your repository like Autopilot: an owner turns on Analyse merged pull requests in Settings → Code changes",
+    message: "Verify reads your repository, as Code changes does: an owner turns on Analyse merged pull requests in Settings → Code changes",
   });
   await prisma.project.update({ where: { id: project.id }, data: { analyseCodeChanges: true } });
   // No AI on this server: it says so, not to turn on a setting the server doesn't have.
