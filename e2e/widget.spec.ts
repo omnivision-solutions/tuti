@@ -2166,20 +2166,26 @@ test("a visitor who may read none of the docs sees an empty Help center in the w
     expect(response.ok).toBe(true);
     return (await response.json()) as { slug: string };
   };
-  // The only article is for signed-in readers, hidden from others; Messages is on.
+  // The only article is for signed-in readers, hidden from others.
   const article = await api("POST", "/articles", { title: "Partner pricing", body: "Ask your account manager.", access: "signed_in", noAccess: "hide" });
   await api("POST", `/articles/${article.slug}/publish`, {});
-  await api("PATCH", "/support", { inbox: true });
 
   const visitor = await (await browser.newContext()).newPage();
-  await visitor.goto(sitePage("customer.localhost", slug));
-  await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
-  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
-  // One line and where else to ask, no search box with nothing to find.
-  await expect(widget.getByText("No articles yet", { exact: true })).toBeVisible();
+  const openHelp = async () => {
+    await visitor.goto(sitePage("customer.localhost", slug));
+    await visitor.getByRole("button", { name: "Feedback" }).click();
+    await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+    await expect(widget.getByText("No articles yet", { exact: true })).toBeVisible();
+  };
+  // One line and where else to ask, no search box with nothing to find: Ask AI, and no Send us a message without Messages.
+  await openHelp();
   await expect(widget.getByRole("searchbox")).toHaveCount(0);
   await expect(widget.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
+  await expect(widget.getByRole("link", { name: "Send us a message" })).toHaveCount(0);
+  // With Messages on, Send us a message too.
+  await api("PATCH", "/support", { inbox: true });
+  await openHelp();
   await checkpoint(visitor, "widget-docs-empty");
   await widget.getByRole("link", { name: "Send us a message" }).click();
   await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
