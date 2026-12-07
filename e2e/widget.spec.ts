@@ -2102,6 +2102,8 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(widget.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
   await expect(widget.getByText("Every post on the board, newest first.")).toBeVisible();
   await expect(widget.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", "/help/acme-api/list-posts");
+  // Without the page's actions (Copy page, Open in ChatGPT), as an article in the panel: the team sets those for the portal.
+  await expect(widget.getByRole("button", { name: "Copy page" })).toHaveCount(0);
   await expect.poll(panelWidth).toBe(800);
   await checkpoint(visitor, "widget-docs-api-operation");
   await widget.getByRole("link", { name: "All articles" }).click();

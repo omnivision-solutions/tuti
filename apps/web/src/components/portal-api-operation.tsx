@@ -544,8 +544,11 @@ export async function ApiOperationPage({ docs, site, page, operation }: { docs: 
   );
 }
 
-/** An operation's page without the help center's frame: on its page, and in the widget's panel (WidgetDocs). */
-export async function ApiOperationBody({ site, page, operation }: { site: { address: string }; page: Reference; operation: ApiOperation }) {
+/**
+ * An operation's page without the help center's frame: on its page, and in the widget's panel (WidgetDocs), which
+ * leaves out the page's actions (`actions: false`), as it does an article's: the team's choices for them are the portal's.
+ */
+export async function ApiOperationBody({ site, page, operation, actions: withActions = true }: { site: { address: string }; page: Reference; operation: ApiOperation; actions?: boolean }) {
   // Its Markdown at the page's own address (/de/help/…/<operation>.md, in the words it shows), as an article's is.
   const { prefix } = await portalLanguage();
   const { t } = await pageTranslator("apiReference");
@@ -578,14 +581,14 @@ export async function ApiOperationBody({ site, page, operation }: { site: { addr
               <h1 id={ARTICLE_TITLE_ID} lang={langOf(page.words, operation.title)} className="min-w-0 font-heading text-[1.75rem] leading-[1.15] font-[550] tracking-[-0.5px] break-words sm:text-[2.25rem] sm:leading-10">
                 {operation.title}
               </h1>
-              <div className="shrink-0 max-sm:hidden">{actions}</div>
+              {withActions && <div className="shrink-0 max-sm:hidden">{actions}</div>}
             </div>
             {described?.lead && (
               <p id={ARTICLE_SUMMARY_ID} lang={descriptionLang} className="text-lg leading-7 break-words text-reading">
                 {described.lead}
               </p>
             )}
-            <div className="w-fit sm:hidden">{actions}</div>
+            {withActions && <div className="w-fit sm:hidden">{actions}</div>}
             {operation.deprecated && <span className="w-fit rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">{t("deprecatedBadge")}</span>}
             {/* The request: its method as a pill, the path with its parameters marked, and Try it at the right. */}
             <div className="mt-2 flex items-center gap-2.5 rounded-xl border border-divider bg-card py-1.5 pr-1.5 pl-3">

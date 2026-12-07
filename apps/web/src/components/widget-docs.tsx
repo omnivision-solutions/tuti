@@ -153,13 +153,13 @@ async function WidgetOperation({
       {reference.kind === "locked" ? (
         // Its title, as a locked article's, and what to do to read it.
         <article className="flex flex-col gap-4" aria-labelledby="article-title">
-          <h1 id="article-title" className="font-heading text-xl font-bold tracking-tight break-words">
+          <h1 id="article-title" lang={await teamLanguage()} className="font-heading text-xl font-bold tracking-tight break-words">
             {title}
           </h1>
           <LockedMessage signedIn={reference.signedIn} />
         </article>
       ) : (
-        <ApiOperationBody site={site} page={reference} operation={operation!} />
+        <ApiOperationBody site={site} page={reference} operation={operation!} actions={false} />
       )}
     </div>
   );
