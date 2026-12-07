@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import type { Route } from "@playwright/test";
+
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
@@ -105,5 +107,29 @@ test("General's Products switch the changelog off, its sidebar section and Setti
   await expect(settings.getByRole("group", { name: "Changelog" })).toBeVisible();
   // Still on after a reload: saved.
   await team.reload();
-  await expect(team.getByRole("switch", { name: "Changelog" })).toBeChecked();
+  await expect(changelog).toBeChecked();
+
+  // While a save runs (held here), a second press changes nothing; refused, the switch goes back.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const update = (url: URL) => url.pathname.endsWith("/api/trpc/project.update");
+  const refuse = async (route: Route) => {
+    await held;
+    await route.abort();
+  };
+  await team.route(update, refuse);
+  await changelog.click();
+  await expect(changelog).toHaveAttribute("aria-disabled", "true");
+  await team.keyboard.press("Space");
+  await expect(changelog).not.toBeChecked();
+  release();
+  await expect(changelog).toBeChecked();
+  await expect(changelog).not.toHaveAttribute("aria-disabled");
+  await team.unroute(update, refuse);
+
+  // Off, the Inbox says it takes nothing in.
+  const inbox = team.getByRole("switch", { name: "Inbox" });
+  await inbox.click();
+  await expect(team.getByText("Inbox off")).toBeVisible();
+  await expect(inbox).toHaveAccessibleDescription("Off: hidden, and new emails and messages aren't received");
 });

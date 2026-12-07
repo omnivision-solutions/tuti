@@ -33,15 +33,11 @@ function ProductSwitch({ projectSlug, product, label, on }: { projectSlug: strin
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [checked, setChecked] = useState(on);
-  // Switched elsewhere meanwhile (another tab, the API), it follows once a refresh brings the change.
-  const [was, setWas] = useState(on);
-  if (on !== was) {
-    setWas(on);
-    setChecked(on);
-  }
   const id = `product-${product.toLowerCase().replace("_", "-")}`;
+  // An off Inbox takes nothing in, which hiding alone wouldn't say.
+  const off = product === "INBOX" ? "Off: hidden, and new emails and messages aren't received" : "Off: hidden from your portal, widget and sidebar";
   return (
-    <SettingRow label={label} description={checked ? "On" : "Off: hidden from your portal, widget and sidebar"} htmlFor={id} inline>
+    <SettingRow label={label} description={checked ? "On" : off} htmlFor={id} inline>
       <Switch
         id={id}
         aria-describedby={`${id}-description`}
