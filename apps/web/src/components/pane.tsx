@@ -192,7 +192,7 @@ export function PaperPaneHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header data-slot="pane-header" className={cn("shrink-0 border-b", STICKY_PANE_HEADER, "rounded-t-[1.125rem]")}>
+    <header data-slot="pane-header" className={cn("shrink-0 border-b", STICKY_PANE_HEADER, "rounded-t-3xl")}>
       <div className="flex min-w-0 items-center gap-3 px-4 pt-4 pb-3.5 @min-[48rem]/app:gap-5 @min-[48rem]/app:px-8 @min-[48rem]/app:pt-5.5 @min-[48rem]/app:pb-5">
         <MenuButton />
         <div className="min-w-0 flex-1">
@@ -362,7 +362,7 @@ export function SectionLink({
         "flex min-w-0 items-center gap-2.5 px-2.5 font-medium transition-colors [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
         paper
           ? // The open one is the page's own white, lifted off the canvas.
-            "rounded-[0.625rem] py-[0.4375rem] text-[0.875rem] leading-[1.5] text-muted-foreground hover:bg-foreground/[0.045] hover:text-foreground [&[aria-current]]:bg-card [&[aria-current]]:font-semibold [&[aria-current]]:text-foreground [&[aria-current]]:shadow-lift [&[aria-current]>svg]:text-primary"
+            "rounded-xl py-[0.4375rem] text-[0.875rem] leading-[1.5] text-muted-foreground hover:bg-foreground/[0.045] hover:text-foreground [&[aria-current]]:bg-card [&[aria-current]]:font-semibold [&[aria-current]]:text-foreground [&[aria-current]]:shadow-lift [&[aria-current]>svg]:text-primary"
           : "h-8.5 rounded-lg text-sm hover:bg-muted [&[aria-current]]:bg-accent [&[aria-current]>svg]:text-foreground",
       )}
     >

@@ -46,7 +46,7 @@ export function SettingsCard({
           {action}
         </div>
       )}
-      <div className="@container/settings flex flex-col divide-y rounded-[0.75rem] bg-card ring-1 ring-border">{children}</div>
+      <div className="@container/settings flex flex-col divide-y rounded-xl bg-card ring-1 ring-border">{children}</div>
     </section>
   );
 }
@@ -80,7 +80,7 @@ export function SettingRow({
     <div
       data-slot="setting-row"
       className={cn(
-        "flex gap-x-5 gap-y-2.5 px-4 py-3.75 transition-colors first:rounded-t-[0.75rem] last:rounded-b-[0.75rem] hover:bg-muted/40 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center @min-[34rem]/settings:px-5",
+        "flex gap-x-5 gap-y-2.5 px-4 py-3.75 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/40 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center @min-[34rem]/settings:px-5",
         inline ? "items-center" : "flex-col",
       )}
     >

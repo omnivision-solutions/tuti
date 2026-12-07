@@ -955,7 +955,7 @@ widths, in light and dark (in development only).
   (pass them as elements, or give them `active`).
   Settings' is `paper`, the redesign's menu column: on the canvas, not a panel (264px), titled "Settings" in the serif at
   30px, its groups under `accent-label`s, its links words alone (14px, muted), the open one the page's white with a faint
-  shadow, lifted off the canvas; its page is a sheet (`SettingsPane`: 18px corners, a soft shadow) with its group over
+  shadow, lifted off the canvas; its page is a sheet (`SettingsPane`: `rounded-3xl`, ~18px corners, a soft shadow) with its group over
   its title (`PaperPaneHeader`: the title in the serif at 28px, its line 14px muted under it), its cards in a 640px
   column lined up under the title. The drawer on phones is the canvas too.
 - **`FilterPills`** (`pillClass` for a pill that isn't a link): a page's views as rounded pills with counts, the open
