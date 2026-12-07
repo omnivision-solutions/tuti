@@ -55,7 +55,9 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   await expect(search).toHaveValue("");
   await expect(menu.getByRole("group")).toHaveCount(8);
   await expect(found).toHaveText("");
-  // Enter with nothing typed opens nothing (not the menu's first page).
+  // Enter with nothing typed opens nothing (not the menu's first page). Counted from here: General, where the journey
+  // started, refreshes itself once just after it loads.
+  opened.length = 0;
   await search.press("Enter");
   await search.fill("spam");
   await search.press("Enter");
