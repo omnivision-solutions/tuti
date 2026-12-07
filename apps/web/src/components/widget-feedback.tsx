@@ -336,7 +336,12 @@ export function WidgetFeedback({
   };
   // The list shown and what it was asked for (whose, Mine or the order, and the board).
   const listKey = `${token}:${sort}:${board?.slug ?? ""}`;
-  const [list, setList] = useState<{ for: string; ideas: WidgetIdea[]; failed?: true }>(() => ({ for: listKey, ideas: initialIdeas }));
+  // What the page's list was read for (the page's Feedback: `given`, nobody's token, Mine only for the portal's reader). A
+  // panel brought back from Next's router cache may be at another address now (its own entries): that one's asked for.
+  const readMine = portalSignedIn && given.sort === "mine";
+  const readBoard = boards.length > 1 ? boards.find(({ slug }) => slug === given.board)?.slug : undefined;
+  const readKey = `${null}:${readMine ? "mine" : (WIDGET_SORTS.find((name) => name === given.sort) ?? "trending")}:${readBoard ?? ""}`;
+  const [list, setList] = useState<{ for: string; ideas: WidgetIdea[]; failed?: true }>(() => ({ for: readKey, ideas: initialIdeas }));
   // Each idea's votes, and whether they voted, as the server last answered (a list, similar ideas, or a vote): every
   // list shows these. Calls overlap, so each answer carries how recent it is (`stamp`: a read's when it was sent, a
   // vote's when it came back) and an older one never undoes a newer (withAnswer).
@@ -347,7 +352,7 @@ export function WidgetFeedback({
   const [posted, setPosted] = useState(0);
   const latest = useRef(0);
   // What the page's list was read as: nobody's guest (the server has no guest token), so a guest's is asked for again.
-  const listed = useRef(`${listKey}:${null}:0`);
+  const listed = useRef(`${readKey}:${null}:0`);
   // The board whose form is open (its slug), if any: a title from Docs opens it, and starts that one post only.
   const [posting, setPosting] = useState(defaultTitle ? (board ?? boards[0]!).slug : null);
   const [startTitle, setStartTitle] = useState(defaultTitle);

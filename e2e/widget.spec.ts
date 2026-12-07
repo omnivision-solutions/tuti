@@ -533,6 +533,17 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(rita.getByRole("button", { name: "Board: Bugs 2" })).toBeVisible();
   await expect(sorts.getByRole("button", { name: "Mine" })).toHaveAttribute("aria-pressed", "true");
   await expect(titles).toHaveText(["Typo in the footer"]);
+  // A board picked in the panel, then Home and Back (the panel brought back from the router's cache, read at All boards):
+  // that board's ideas, not the page's first read.
+  await rita.goto("/widget?tab=feedback");
+  await rita.getByRole("button", { name: /^Board:/ }).click();
+  await rita.getByRole("menuitem", { name: /^Bugs/ }).click();
+  await expect(titles).toHaveText(["Crash on save", "Typo in the footer"]);
+  await rita.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
+  await expect(ideas).toBeHidden();
+  await rita.goBack();
+  await expect(rita.getByRole("button", { name: "Board: Bugs 2" })).toBeVisible();
+  await expect(titles).toHaveText(["Crash on save", "Typo in the footer"]);
 
   // On a phone (the panel full screen): All boards, with its menu.
   await rita.setViewportSize({ width: 390, height: 844 });
