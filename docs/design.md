@@ -957,8 +957,9 @@ widths, in light and dark (in development only).
   Settings' is `paper`, the redesign's menu column: on the canvas, not a panel (264px; 248px while the app is under 80rem wide, so Portal settings keep their preview), titled "Settings" in the serif at
   30px, its groups under `accent-label`s, its links words alone (14px, muted), the open one the page's white with a faint
   shadow, lifted off the canvas; its page is a sheet (`SettingsPane`: `rounded-3xl`, ~18px corners, a soft shadow) with its group over
-  its title (`PaperPaneHeader`: the title in the serif at 28px, its line 14px muted under it), its cards in a 640px
-  column lined up under the title. The drawer on phones is the canvas too.
+  its title (`PaperPaneHeader`: the title in the serif at 28px, its line 14px muted under it; once the page scrolls it
+  shrinks to one row, the title at 20px and the Save), its cards in an 800px column centred in the sheet, the header's row
+  lined up with it. The drawer on phones is the canvas too.
 - **`FilterPills`** (`pillClass` for a pill that isn't a link): a page's views as rounded pills with counts, the open
   one filled; one row that scrolls sideways when it doesn't fit (`useScrollingRow`). A portal board's sorts wrap below
   `lg` instead (`className`).

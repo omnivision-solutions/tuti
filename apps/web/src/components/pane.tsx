@@ -173,7 +173,9 @@ function MenuButton() {
  * A Settings page's header, in the redesign's look (docs/design.md → Settings rows): the page's group over its title
  * (`eyebrow`, small capitals in the accent), the way back there instead on a page inside another (`back`), the title in
  * the serif, and under it one line on what the page decides (`description`); `actions` at the right (its one Save).
- * On phones the menu's button comes first, as in `PaneHeader`.
+ * Once the page is scrolled it shrinks to one row (`data-compact`): the way back as an arrow, the title and its actions,
+ * the group and the line kept for screen readers; it grows back at the top.
+ * `column`: where its row sits, the page's column (SettingsPane's, centred). On phones the menu's button comes first, as in `PaneHeader`.
  */
 export function PaperPaneHeader({
   title,
@@ -181,6 +183,7 @@ export function PaperPaneHeader({
   back,
   description,
   actions,
+  column,
   oneLine = false,
 }: {
   title: ReactNode;
@@ -190,27 +193,119 @@ export function PaperPaneHeader({
   back?: { href: string; label: ReactNode };
   description?: ReactNode;
   actions?: ReactNode;
+  column?: string;
 }) {
+  const header = useRef<HTMLElement>(null);
+  const compact = useScrolled(header);
   return (
-    <header data-slot="pane-header" className={cn("shrink-0 border-b", STICKY_PANE_HEADER, "rounded-t-3xl")}>
-      <div className="flex min-w-0 items-center gap-2 px-3 pt-4 pb-3.5 @min-[48rem]/app:gap-5 @min-[48rem]/app:px-8 @min-[48rem]/app:pt-5.5 @min-[48rem]/app:pb-5">
-        <MenuButton />
-        <div className="min-w-0 flex-1">
-          {back ? (
-            <Link href={back.href} className="mb-1 flex w-fit max-w-full items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground">
-              <ChevronLeftIcon aria-hidden className="size-4 shrink-0" />
-              <span className="truncate">{back.label}</span>
-            </Link>
-          ) : (
-            eyebrow && <p className="mb-1 accent-label">{eyebrow}</p>
-          )}
-          <h1 className={cn("font-serif text-[1.75rem] leading-[1.18] font-normal tracking-[-0.025em]", oneLine ? "truncate" : "[overflow-wrap:anywhere]", back && !oneLine && "@max-[48rem]/app:line-clamp-2")}>{title}</h1>
-          {description && <p className="mt-1 text-[0.875rem] text-muted-foreground">{description}</p>}
+    <header ref={header} data-slot="pane-header" data-compact={compact || undefined} className={cn("shrink-0 border-b", STICKY_PANE_HEADER, "rounded-t-3xl")}>
+      <div className={cn("px-3 @min-[48rem]/app:px-8", compact ? "py-2.5" : "pt-4 pb-3.5 @min-[48rem]/app:pt-5.5 @min-[48rem]/app:pb-5")}>
+        <div className={cn("flex min-w-0 items-center gap-2 @min-[48rem]/app:gap-5", column)}>
+          <MenuButton />
+          {/* One way back in both sizes, only its look changing: focus on it stays as the header changes size. */}
+          <div className={cn("min-w-0 flex-1", compact && "flex items-center gap-1")}>
+            {back ? (
+              <Link
+                href={back.href}
+                className={cn(
+                  "flex w-fit max-w-full shrink-0 items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground",
+                  compact ? "-ml-1.5 size-8 justify-center rounded-full hover:bg-muted" : "mb-1",
+                )}
+              >
+                <ChevronLeftIcon aria-hidden className={cn("shrink-0", compact ? "size-4.5" : "size-4")} />
+                <span className={cn(compact ? "sr-only" : "truncate")}>{back.label}</span>
+              </Link>
+            ) : (
+              eyebrow && <p className={cn("mb-1 accent-label", compact && "sr-only")}>{eyebrow}</p>
+            )}
+            <h1 className={cn("font-serif font-normal tracking-[-0.025em]", compact ? "truncate text-xl leading-9" : cn("text-[1.75rem] leading-[1.18]", oneLine ? "truncate" : "[overflow-wrap:anywhere]", back && !oneLine && "@max-[48rem]/app:line-clamp-2"))}>{title}</h1>
+            {description && <p className={cn("mt-1 text-[0.875rem] text-muted-foreground", compact && "sr-only")}>{description}</p>}
+          </div>
+          {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
         </div>
-        {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
       </div>
     </header>
   );
+}
+
+/**
+ * Whether what scrolls the header's page is scrolled off its top: its pane's body, Portal settings' column (or, narrower,
+ * what holds it and its preview), or the window on phones; not a field or a preview scrolling inside it.
+ * It shrinks only once the page is scrolled past the header's height, and nothing on the page moves as it does: as
+ * much more room as the header gave up goes at the top of what scrolls, out of sight above (where the window scrolls,
+ * at the top of the pane, above the header in the page); back at the top, the header takes it back. Not left to the
+ * browser's scroll anchoring, which Safari doesn't do. Never by scrolling it, which would stop a smooth scroll on its way (Page Down, a wheel). A click on
+ * what was just scrolled to lands on it, and the page never lands back at the top, which would grow the header again.
+ */
+const PAGE_SCROLLERS = "[data-slot=pane-body], [data-slot=portal-settings]";
+// What holds one of them directly (Portal settings' column and preview, narrower): not the pane, which `scrollIntoView` can scroll too.
+const PAGE_SCROLLER_HOLDERS = ":scope > [data-slot=pane-body], :scope > [data-slot=portal-settings]";
+
+function useScrolled(header: { current: HTMLElement | null }) {
+  const [scrolled, setScrolled] = useState(false);
+  // What scrolled the header into shrinking (`box`), where its room goes (`room`, its padding then) and the header's
+  // height then; once shrunk, whether it's given (and what watches the box, but the window).
+  const shrinking = useRef<{ box: HTMLElement; room: HTMLElement; padding: number; height: number; given?: ResizeObserver | true } | null>(null);
+  // The room taken back off its box, the header growing again: back at the top, or once the box no longer scrolls.
+  const takeBack = useCallback(() => {
+    const was = shrinking.current;
+    shrinking.current = null;
+    if (!was?.given) return;
+    if (was.given !== true) was.given.disconnect();
+    was.room.style.paddingTop = was.box.style.overflowAnchor = "";
+  }, []);
+  useLayoutEffect(() => {
+    const element = header.current!;
+    const pane = element.closest("[data-slot=pane]");
+    const onScroll = (event: Event) => {
+      const box = event.target instanceof Document ? event.target.scrollingElement : event.target;
+      if (!(box instanceof HTMLElement)) return;
+      const page = box === document.scrollingElement || (pane?.contains(box) && (box.matches(PAGE_SCROLLERS) || box.querySelector(PAGE_SCROLLER_HOLDERS)));
+      if (!page) return;
+      if (box.scrollTop <= 0) {
+        setScrolled(false);
+      } else if (box.scrollTop > element.offsetHeight && !element.hasAttribute("data-compact")) {
+        const room = box === document.scrollingElement ? (pane as HTMLElement | null) : box;
+        if (room) shrinking.current = { box, room, padding: parseFloat(getComputedStyle(room).paddingTop), height: element.offsetHeight };
+        setScrolled(true);
+      }
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener("scroll", onScroll, { capture: true });
+      // Leaving the page shrunk: the room goes with it.
+      takeBack();
+    };
+  }, [header, takeBack]);
+  useLayoutEffect(() => {
+    const was = shrinking.current;
+    if (!was) return;
+    const { style } = was.room;
+    if (scrolled && !was.given) {
+      // Its scroll anchoring off: it would scroll the page down by the room, putting back the jump. More room than
+      // the header can give up before measuring it: near the bottom, the box having grown would otherwise pull the
+      // scroll up as it's measured (and stop a smooth scroll); then just what it gave up.
+      was.box.style.overflowAnchor = "none";
+      style.paddingTop = `${was.padding + was.height}px`;
+      style.paddingTop = `${was.padding + was.height - header.current!.offsetHeight}px`;
+      const box = was.box;
+      if (box === document.scrollingElement) {
+        was.given = true;
+        return;
+      }
+      // What scrolls can change with the app's width (Portal settings' column from 61rem, the sidebar opened or closed):
+      // a box that no longer scrolls has no room to give.
+      was.given = new ResizeObserver(() => {
+        if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return;
+        takeBack();
+        setScrolled(false);
+      });
+      was.given.observe(box);
+    } else if (!scrolled) {
+      takeBack();
+    }
+  }, [scrolled, header, takeBack]);
+  return scrolled;
 }
 
 /**

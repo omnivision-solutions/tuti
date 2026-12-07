@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -105,9 +106,12 @@ export function SettingsSearchResults({ children }: { children: ReactNode }) {
 /** The redesign's sheet: a little rounder than other panes, lifted off the canvas by a soft shadow. */
 export const SETTINGS_SHEET = "settings-sheet rounded-3xl shadow-sheet";
 
+/** A settings page's column, its header's row lined up with it: centred, wide enough for three choices side by side (Address's). */
+const SETTINGS_COLUMN = "mx-auto w-full max-w-200";
+
 /**
  * A settings page (Settings', beside its section pane): a pane titled by the page under its menu group, with one line
- * under the title on what the page decides (`description`), then its cards in one column lined up under the title,
+ * under the title on what the page decides (`description`), then its cards in one centred column lined up under the title,
  * a line between cards.
  * `back`: the page it's a part of (Advanced tuning's Code changes), in place of the group.
  * A page with forms (useCustomizeForm) gets "Save changes" in its header, the one Save on the page: enabled once
@@ -137,6 +141,7 @@ export function SettingsPane({
         eyebrow={group}
         description={description}
         back={back}
+        column={SETTINGS_COLUMN}
         actions={
           (actions || hasForms) && (
             <>
@@ -151,7 +156,7 @@ export function SettingsPane({
         }
       />
       <PaneBody className="px-4 pt-5 pb-8 @min-[48rem]/app:px-8 @min-[48rem]/app:pt-7 @min-[48rem]/app:pb-11">
-        <div className="settings-cards flex max-w-160 flex-col gap-8">
+        <div className={cn("settings-cards flex flex-col gap-8", SETTINGS_COLUMN)}>
           {children}
         </div>
       </PaneBody>
