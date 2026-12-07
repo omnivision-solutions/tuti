@@ -941,7 +941,7 @@ widths, in light and dark (in development only).
   it; with `filtersBelow` that row at every width (pills too many to share the row with the actions: Feedback's
   statuses), the header then taller than 60px. `actions` at the right end: round icon buttons (`outline`, `icon-sm`, with an `aria-label`) and at most one
   primary button. Its title is the page's `h1`; `level={2}` on a list's pane while the open item beside it has
-  the page's heading (Autopilot's list, the Inbox's), so a page has one `h1`.
+  the page's heading (Code changes' list, the Inbox's), so a page has one `h1`.
   An editor whose title field shows the title (a changelog entry) sets `titleInForm`: the heading is for screen
   readers at every width, the way back "‹ All entries" alone, and the phone's top bar never names the page (the title
   shows once, the one to edit).
@@ -1046,8 +1046,9 @@ widths, in light and dark (in development only).
   keep their corners.
 - **The shell**: the sidebar sits on the canvas with no line beside it. A page of the new panes (`PaneLayout`) sits
   on that canvas too, 8px in, the window's height from tablet width up; a page not yet moved keeps its own background.
-- **Phone tab bar** (`AppTabBar`): on phones Home, Inbox, Feedback and Autopilot sit at the bottom of the screen, each
-  with the sidebar's count, and More opens the sidebar as a menu for the rest. The open part's tab is a raised white
+- **Phone tab bar** (`AppTabBar`): on phones Home, Inbox, Feedback and Code changes sit at the bottom of the screen, each
+  with the sidebar's count, and More opens the sidebar as a menu for the rest. A name that wouldn't fit a tab on one line
+  shows a short one (Code changes' tab says "Changes"), its full name kept for screen readers. The open part's tab is a raised white
   pill (Feedback on the Roadmap; More on a part without a tab). It shows on a part's lists only: a page of one thing
   (a post, a conversation, an article, a review), a new one, its history and a settings page of its own (Settings'
   (its pages with a preview too), a collection's) have the screen to themselves and their way back, as does a page that pins its actions
