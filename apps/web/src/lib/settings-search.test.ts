@@ -33,6 +33,11 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   // Links are Navigation's (the portal's header, Docs sidebar and footer links), not Branding's.
   expect(search("footer")).toEqual([["Portal & widget", ["Navigation"]]]);
   expect(search("Webhöoks")).toEqual([["Connections", ["MCP & API", "Webhooks"]]]);
+  // Feedback › General's settings go to their cards.
+  const feedback = (query: string) => searchSettings(settingsGroups("acme", true), query).flatMap((group) => group.pages).find((page) => page.href.endsWith("/settings/feedback"))?.settings;
+  expect(feedback("hold for approval")).toEqual([{ name: "Hold for approval", id: "moderation" }]);
+  expect(feedback("a post's value")).toEqual([{ name: "A post's value", id: "value" }]);
+  expect(feedback("guests can post")).toEqual([{ name: "Guests can post and vote", id: "posting-and-voting" }]);
   expect(search("cursor")).toEqual([["Connections", ["MCP & API"]]]);
   // A setting some projects don't show is a word: its full name finds its page, with nothing under it.
   expect(search("Waits for your team when")).toEqual([[expect.any(String), ["Code changes"]]]);

@@ -100,7 +100,7 @@ test("Settings keeps room for its page with the sidebar open at tablet width, it
   await checkpoint(team, "settings-opened-sidebar-tablet", { fullPage: false });
   await page.getByRole("button", { name: "Open the menu" }).click();
   const drawer = team.getByRole("dialog", { name: "Settings" });
-  await expect(drawer.getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
+  await expect(drawer.getByRole("group", { name: "Project", exact: true }).getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
   await drawer.getByRole("link", { name: "Team", exact: true }).click();
   await team.waitForURL("**/settings/team");
   await expect(drawer).toBeHidden();

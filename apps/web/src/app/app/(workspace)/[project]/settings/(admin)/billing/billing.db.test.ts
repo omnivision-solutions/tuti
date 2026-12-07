@@ -110,7 +110,7 @@ test("a project on a plan the file no longer lists has Upgrade, as on the defaul
 /** "This month"'s meter `label`, as the page says it. */
 const meter = (label: string, text: string) => new RegExp(`>${label}</span><span[^>]*>${text.replace(/ of (.+) left$/, " <span[^>]*>of $1 left")}<`);
 
-test("This month counts down the month's email to the project's users from its plan's limit; without plans, nothing", async () => {
+test("This month counts down the month's email to the project's users from its plan's limit; without plans, nothing, and the page's line promises no plan", async () => {
   vi.stubEnv("BILLING_CONFIG", billingFile());
   // Mid-month, so the count and the page read the same month; this month's 15th once it's past, else last month's: never
   // ahead of now, where the owner's session (signed in now) would have run out and the page sends them to sign in.
@@ -120,6 +120,7 @@ test("This month counts down the month's email to the project's users from its p
   onTestFinished(() => void vi.useRealTimers());
   await prisma.projectEmailMonth.create({ data: { projectId, month, emails: 1234 } });
   let page = await billing();
+  expect(page).toContain("Your plan, and what this project uses each month.");
   expect(page).toContain(">This month</h2>");
   expect(page).toMatch(meter("Emails", "0 of 1,000 left"));
   await prisma.projectEmailMonth.update({ where: { projectId_month: { projectId, month } }, data: { emails: 400 } });
@@ -131,7 +132,10 @@ test("This month counts down the month's email to the project's users from its p
   await prisma.project.update({ where: { id: projectId }, data: { plan: "business" } });
   expect(await billing()).toMatch(meter("Emails", "400 sent"));
   vi.stubEnv("BILLING_CONFIG", "");
-  expect(await billing()).not.toContain("This month");
+  page = await billing();
+  expect(page).not.toContain("This month");
+  expect(page).toContain("What this project uses each month.");
+  expect(page).not.toContain("Your plan");
 });
 
 test("on a license, This month has what's left of its month's emails and credits and when they reset; the credits under it are the others", async () => {

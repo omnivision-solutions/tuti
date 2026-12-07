@@ -1,6 +1,6 @@
-import { permanentRedirect } from "next/navigation";
+import { settingsMoved } from "@/lib/settings-moved";
 
-/** "Value of a post" (the old Who's asking page) is on Settings → Feedback, with the way to its boards. */
-export default async function Moved(props: PageProps<"/app/[project]/settings/asking">) {
-  permanentRedirect(`/app/${(await props.params).project}/settings/feedback`);
+/** "A post's value" (the old Who's asking page) is a card on Settings → Feedback › General. */
+export default function Moved(props: PageProps<"/app/[project]/settings/asking">) {
+  return settingsMoved(props, "feedback", "value");
 }
