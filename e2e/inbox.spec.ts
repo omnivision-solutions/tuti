@@ -2050,6 +2050,12 @@ test("with an address for the project, an email to it lands in the inbox without
   await row("Messages in the widget").getByRole("button", { name: "More about this setting" }).click();
   await expect(owner.getByText("“Ask a person” after an AI answer is off while this is.")).toBeVisible();
   await owner.keyboard.press("Escape");
+  // The support address is on Inbox › Email, its own page in the menu.
+  await expect(owner.getByText("Your project gets one of its own, for good.")).toHaveCount(0);
+  await owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Email", exact: true }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/email`);
+  await expect(owner.getByRole("heading", { name: "Email", level: 1 })).toBeVisible();
+  await expect(owner.getByText("Where people email your team, and the address your replies come from.")).toBeVisible();
   await expect(row("Support address")).toContainText("Your project gets one of its own, for good.");
   await owner.getByRole("button", { name: "Get a support address" }).click();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
@@ -2108,7 +2114,7 @@ test("with an address for the project, an email to it lands in the inbox without
   await checkpoint(owner, "email-attachments");
 
   // Once one came, the row says when.
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await expect(owner.locator('[data-slot="setting-row"]').filter({ hasText: "Support address" }).getByText(/^Last email received .+\.$/)).toBeVisible();
   await expect(owner.getByText("Forward your own address here.")).toHaveCount(0);
 });
@@ -2120,7 +2126,7 @@ test("a long project slug's support address wraps beside its label, which stays 
   expect(slug).toHaveLength(40);
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
   const row = owner.locator('[data-slot="setting-row"]').filter({ hasText: "Support address" });
@@ -2179,7 +2185,7 @@ test("on a server selling plans, a new project's email is capped in its first we
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
   await createProject(owner, "Acme", slug, cloudPortalUrl);
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
 
@@ -2292,13 +2298,15 @@ test("on a server selling plans, a new project's email is capped in its first we
   await sesBounce(CLOUD_URL, projectId);
   await owner.reload();
   // Shown short; the full reason is its tooltip and what screen readers hear.
-  await expect(owner.getByTitle("Not emailed while your project's email is paused (Settings → Inbox › General)").locator("[aria-hidden]")).toHaveText("Not emailed yet");
-  await expect(owner.getByTitle("Not emailed while your project's email is paused (Settings → Inbox › General)").locator(".sr-only")).toHaveText("Not emailed while your project's email is paused (Settings → Inbox › General)");
+  await expect(owner.getByTitle("Not emailed while your project's email is paused (Settings → Inbox › Email)").locator("[aria-hidden]")).toHaveText("Not emailed yet");
+  await expect(owner.getByTitle("Not emailed while your project's email is paused (Settings → Inbox › Email)").locator(".sr-only")).toHaveText("Not emailed while your project's email is paused (Settings → Inbox › Email)");
   await expect(waits).toHaveText("Your project's email is paused: replies are emailed once it's on again. Settings");
   // The composer makes no promise that replies are emailed while they wait.
   await expect(owner.getByText(/^Replies are emailed to/)).toHaveCount(0);
   await checkpoint(owner, "reply-waits-while-paused");
-  await owner.goto(`/app/${slug}/settings/support`);
+  // Its Settings link opens Inbox › Email, where the pause is.
+  await waits.getByRole("link", { name: "Settings" }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/email`);
   const paused = owner.getByText("Email sending is paused because of a high bounce rate. We need to review it before sending can be enabled again.");
   await expect(paused).toBeVisible();
   await checkpoint(owner, "support-email-paused");
@@ -2322,7 +2330,7 @@ test("the team's own address: add it, put SES's records in DNS, check, a test em
   const domain = `${slug}.example.com`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   const supportAddress = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
   await expect(owner.getByText(supportAddress).first()).toBeVisible();

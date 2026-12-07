@@ -28,10 +28,8 @@ test("an owner sets office hours on Settings → Inbox › General, sees them af
   await expect(step("Add the widget")).toHaveText("Turn on Messages");
   await expect(step("Add the widget")).toHaveAttribute("href", "#chat");
   await expect(step("Set up SSO")).toHaveAttribute("href", `/app/${slug}/settings/access-sign-in#sso`);
-  // The support email's step goes to its card, below on this page.
-  await step("Forward your support email").click();
-  await expect(owner).toHaveURL(/#email$/);
-  await expect(owner.locator("#email")).toBeInViewport();
+  // The support email's step goes to Inbox › Email, its own page.
+  await expect(step("Forward your support email")).toHaveAttribute("href", `/app/${slug}/settings/email`);
   await checkpoint(owner, "inbox-general");
 
   // Off by default: always open, nothing to save.
@@ -140,12 +138,11 @@ test("an owner sets office hours on Settings → Inbox › General, sees them af
 
   // A teammate's hours saved meanwhile, then another card's save refreshing the page: this card shows theirs, with
   // nothing to save (Save changes would put the old ones back).
-  // Their support address too, which the refresh shows: once it's there, the refresh has landed.
+  // Their support address too, which the refresh shows in the status: once it says so, the refresh has landed.
   await api("/office-hours", { hours: { timeZone: "Europe/Berlin", days: { mon: [{ start: "09:00", end: "17:00" }] } } }, "PATCH");
   await api("/support", { email: true }, "PATCH");
   await owner.getByRole("switch", { name: "Messages in the widget" }).click();
   await expect(owner.getByText(/^Messages (on|off)$/)).toBeVisible();
-  await expect(owner.getByRole("button", { name: "Get a support address" })).toHaveCount(0);
   // Messages on and an address: the status says both ways in, and the widget's step goes to its snippet.
   await expect(status).toContainText("People write to your team from the widget and by email.");
   await expect(step("Add the widget")).toHaveText("Get snippet");

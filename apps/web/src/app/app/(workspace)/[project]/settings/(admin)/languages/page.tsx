@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { aiEnabled, creditsEnabled, LANGUAGE_CODES, LANGUAGES, languageLimit, roomierPlan } from "@tuti/shared";
 
-import { AiModelSetting } from "@/components/ai-model-setting";
 import { TranslationSettings } from "@/components/inbox/support-settings";
 import { LanguageSettings } from "@/components/language-settings";
 import { SettingsCard, SettingsPane } from "@/components/settings-card";
@@ -12,17 +11,15 @@ export const metadata: Metadata = { title: "Languages · Settings" };
 
 /**
  * Settings → Project → Languages (docs/plan.md, Languages; ST11): the language the team writes in, the others the portal is
- * in (each opening its labels' translations), and, while the project has an inbox, translating its conversations (L22),
- * the model that does where the server has AI, and the team's language.
+ * in (each opening its labels' translations), and, while the project has an inbox, translating its conversations (L22)
+ * and the team's language. The translation's level is on Tuti AI › General.
  */
 export default async function LanguagesPage(props: PageProps<"/app/[project]/settings/languages">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
-  const [{ languages: saved, pages, glossaryTerms, plan, limit }, support, translation, shell] = await Promise.all([
+  const [{ languages: saved, pages, glossaryTerms, plan, limit }, support, shell] = await Promise.all([
     trpc.settings.languages({ project: slug }),
     trpc.support.get({ project: slug }),
-    // Translate conversations' role: its model is picked under its switch. Nothing to pick without AI on the server.
-    aiEnabled() ? trpc.aiModels.setting({ project: slug, group: "translation" }) : null,
     projectShell(slug),
   ]);
   const full = limit !== null && 1 + saved.languages.length >= limit.languages;
@@ -46,7 +43,6 @@ export default async function LanguagesPage(props: PageProps<"/app/[project]/set
           {/* Remounted on the default language, which this page changes: with none picked, the team's follows it. Not on the
               team language itself, whose own save would remount it and drop keyboard focus. */}
           <TranslationSettings key={saved.default.code} projectSlug={slug} translate={support.translate} teamLanguage={support.teamLanguage} ai={aiEnabled()} credits={creditsEnabled()} />
-          {translation && <AiModelSetting {...translation} label="Translation model" />}
         </SettingsCard>
       )}
     </SettingsPane>
