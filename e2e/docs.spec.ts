@@ -2592,7 +2592,7 @@ test("an article ends with the previous and next in reading order, after “Was 
   await expect(copyPage.locator("..")).toHaveCSS("background-color", await token(visitor, "--secondary"));
   await expect(visitor.locator("aside").filter({ has: visitor.getByRole("navigation", { name: "Docs", exact: true }) })).toHaveCSS("border-right-width", "0px");
 
-  // Once it answers messages (Messages in the widget, which gives it its support address), "Contact us" at the feedback
+  // Once it answers messages (the widget's Messages, which gives it its support address), "Contact us" at the feedback
   // row's right: an email to that address… (A server that receives no email has no address: the widget's Messages on a page of their own.)
   await api("/support", { inbox: true }, "PATCH");
   await visitor.reload();

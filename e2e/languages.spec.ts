@@ -11,7 +11,7 @@ import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { query } from "./db";
-import { apiFor, callsTrpc, createProject, newPerson, signUp } from "./helpers";
+import { apiFor, callsTrpc, createProject, newPerson, signUp, turnOnMessages } from "./helpers";
 import { latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
 import { similar } from "./openai";
@@ -1081,9 +1081,7 @@ test("AI answers in German: an answer with its sources and rating, one it can't 
   const article = await api("/articles", { title: "Getting started", body: "Start here: invite your team from the Team page." });
   await api(`/articles/${article.slug}/publish`, {});
   // Messages on: Ask a person after an answer, and Contact us.
-  await team.goto(`/app/${slug}/settings/support`);
-  await team.getByRole("switch", { name: "Messages in the widget" }).click();
-  await expect(team.getByText("Messages on")).toBeVisible();
+  await turnOnMessages(team, slug);
 
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
   await reader.setViewportSize({ width: 1280, height: 800 });
@@ -1268,9 +1266,7 @@ test("the widget's panel in German at its language's address (/de/widget): its t
 
   // The team's own greeting, heading and quick link: their words, in their language; and Messages on.
   await api("/widget", { greeting: "Welcome to Acme", title: "Questions about Acme?", links: [{ label: "Status", url: "https://status.example.com" }] }, "PATCH");
-  await team.goto(`/app/${slug}/settings/support`);
-  await team.getByRole("switch", { name: "Messages in the widget" }).click();
-  await expect(team.getByText("Messages on")).toBeVisible();
+  await turnOnMessages(team, slug);
   await visitor.reload();
   await expect(visitor.getByText("Welcome to Acme")).toHaveAttribute("lang", "en");
   await expect(visitor.getByText("Questions about Acme?")).toHaveAttribute("lang", "en");
@@ -1432,9 +1428,7 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
      FROM article a JOIN project p ON p.id = a."projectId" WHERE p.slug = $1 AND a.slug = $2`,
     [slug, loose.slug],
   );
-  await team.goto(`/app/${slug}/settings/support`);
-  await team.getByRole("switch", { name: "Messages in the widget" }).click();
-  await expect(team.getByText("Messages on")).toBeVisible();
+  await turnOnMessages(team, slug);
 
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.setViewportSize({ width: 390, height: 700 });
@@ -1478,9 +1472,7 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   const quiet = `e2e-${randomUUID().slice(0, 8)}`;
   await createProject(team, "Beta", quiet);
   await (await apiFor(team, quiet))("/languages", { languages: [{ code: "de", live: true, newPages: "manual" }] }, "PATCH");
-  await team.goto(`/app/${quiet}/settings/support`);
-  await team.getByRole("switch", { name: "Messages in the widget" }).click();
-  await expect(team.getByText("Messages on")).toBeVisible();
+  await turnOnMessages(team, quiet);
   await visitor.goto(`${portalUrl(quiet)}/de/widget?tab=messages`);
   await expect(visitor.getByText("Hinterlass deine E-Mail-Adresse, damit das Team dir antworten kann.")).toBeVisible();
   await expect(visitor.getByRole("link", { name: "Melde dich an" })).toBeVisible();

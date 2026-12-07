@@ -26,13 +26,13 @@ afterEach(() => document.body.replaceChildren());
 
 /**
  * The settings as the page has them, with `icon` stored (and `iconImage`, the team's upload; `tabs`, Messages and the parts
- * hidden); rendered again with each refresh's icon.
+ * hidden); rendered again with each refresh's icon (and its tabs).
  */
 async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | null = null, tabs: { messages: boolean; hidden: ("docs" | "messages" | "feedback" | "whatsNew")[] } = { messages: true, hidden: [] }) {
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box);
-  const refresh = (stored: WidgetIcon) =>
+  const refresh = (stored: WidgetIcon, storedTabs = tabs) =>
     act(async () =>
       root.render(
         h(
@@ -51,7 +51,7 @@ async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | n
           upgrade: null,
           title: "",
           greeting: "",
-          ...tabs,
+          ...storedTabs,
           onPortal: false,
         }),
         ),
@@ -98,25 +98,37 @@ test("the form as widget.update gets it: a colour following the accent as null, 
   });
 });
 
-test("a save leaves Messages' two halves as they are unless it was switched: an inbox whose tab alone was hidden, or a tab whose inbox alone is off", async () => {
+test("Messages is sent only once its switch was flipped since the last save: a save changes neither of its halves by itself", async () => {
   saves.mockResolvedValue({});
-  // Its inbox on, its tab hidden: Messages reads off, and a save keeps both.
-  const { save } = await page("chat", null, { messages: false, hidden: ["messages"] });
-  const messages = document.querySelector<HTMLInputElement>("#widget-show-messages")!;
-  expect(messages.checked).toBe(false);
+  // Its inbox on, its tab hidden: Messages reads off, and a save keeps both as they are.
+  const { save, refresh } = await page("chat", null, { messages: false, hidden: ["messages"] });
+  const messages = () => document.querySelector<HTMLInputElement>("#widget-show-messages")!;
+  expect(messages().checked).toBe(false);
   await save();
   expect(saves.mock.calls[0]![0]).not.toHaveProperty("messages");
   expect(saves.mock.calls[0]![0]).toMatchObject({ hidden: ["messages"] });
-  // Switched on: both (the server shows the tab).
-  await act(async () => messages.click());
+  // Flipped on and saved, then off and saved again before the page's refresh: each is sent.
+  await act(async () => messages().click());
   await save();
   expect(saves.mock.calls[1]![0]).toMatchObject({ messages: true });
-  document.body.replaceChildren();
-  // Its inbox off, its tab shown (a new project's): the tab isn't hidden by a save.
-  const fresh = await page("chat", null, { messages: false, hidden: [] });
-  await fresh.save();
-  expect(saves.mock.calls[2]![0]).not.toHaveProperty("messages");
-  expect(saves.mock.calls[2]![0]).toMatchObject({ hidden: [] });
+  await act(async () => messages().click());
+  await save();
+  expect(saves.mock.calls[2]![0]).toMatchObject({ messages: false });
+  // A teammate turned it on meanwhile (the refresh brings it; this switch, as left, still shows off): a save without
+  // flipping it again leaves it on.
+  await refresh("chat", { messages: true, hidden: [] });
+  await save();
+  expect(saves.mock.calls[3]![0]).not.toHaveProperty("messages");
+  expect(saves.mock.calls[3]![0]).toMatchObject({ hidden: [] });
+});
+
+test("a Messages flip whose save failed is sent with the next one", async () => {
+  saves.mockRejectedValueOnce(new Error("refused")).mockResolvedValue({});
+  const { save } = await page("chat", null, { messages: false, hidden: [] });
+  await act(async () => document.querySelector<HTMLInputElement>("#widget-show-messages")!.click());
+  await save();
+  await save();
+  expect(saves.mock.calls[1]![0]).toMatchObject({ messages: true });
 });
 
 test("a save's own refresh, landing after a pick made since, keeps that pick", async () => {
