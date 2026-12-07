@@ -1,7 +1,7 @@
 import { type OfficeHours, officeHoursSchema, type Weekday } from "@tuti/shared/office-hours";
 
 /**
- * Settings → Inbox and email's office hours as the form holds them: every weekday, Monday first, on or off with its
+ * Settings → Inbox › General's office hours as the form holds them: every weekday, Monday first, on or off with its
  * ranges (an off day keeps them, for when it's turned back on). A time field can't say 24:00, so an end of 00:00 is
  * midnight at the day's end, and saves as 24:00.
  */

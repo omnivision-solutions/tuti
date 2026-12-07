@@ -79,8 +79,12 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["readers", "private", "public", "visibility", "permissions", "login", "secret key", "sign-in page", "sso", "jwt", "authentication", "identify users"],
   },
   support: {
-    settings: ["Messages in the widget", "Office hours"],
-    words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "support"],
+    settings: [
+      { name: "Messages in the widget", id: "chat" },
+      { name: "Office hours", id: "office-hours" },
+    ],
+    // The Email card only where the server takes email: words.
+    words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "opening hours", "away", "support"],
   },
   workflows: { words: ["rules", "automation", "assign", "routing", "triggers", "auto close"] },
   spam: { settings: ["Block rules", "Try a message"], words: ["junk", "block", "filter", "blocklist", "allowed"] },
@@ -234,7 +238,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
     {
       title: "Inbox",
       pages: [
-        page("Inbox and email", "support"),
+        page("General", "support"),
         page("Workflows", "workflows"),
         page("Spam", "spam"),
       ],

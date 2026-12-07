@@ -7,13 +7,32 @@ import { apiFor, createProject, signUp } from "./helpers";
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: "America/New_York" });
 
-test("an owner sets office hours on Settings → Inbox and email, sees them after a reload, and turns them off", async ({ browser }, testInfo) => {
+test("an owner sets office hours on Settings → Inbox › General, sees them after a reload, and turns them off", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   await owner.goto(`/app/${slug}/settings/support`);
+
+  // It opens on the Inbox's status and its setup steps, each not done yet a way to where it's done.
+  await expect(owner.getByRole("heading", { name: "General", level: 1 })).toBeVisible();
+  // Messages in the widget is off on a new project, and it has no support address yet: the status says nobody can write in.
+  const status = owner.getByRole("region", { name: "Inbox status" });
+  await expect(status).toContainText("Inbox is on");
+  await expect(status).toContainText("Nobody can write in yet: turn on Messages or forward your support email.");
+  const setUp = owner.locator("#set-up");
+  await expect(setUp).toContainText("0 of 3 done");
+  const step = (title: string) => setUp.locator('[data-slot="setting-row"]').filter({ hasText: title }).getByRole("link");
+  // With Messages off (a new project's), the widget's step turns it on first, on this page.
+  await expect(step("Add the widget")).toHaveText("Turn on Messages");
+  await expect(step("Add the widget")).toHaveAttribute("href", "#chat");
+  await expect(step("Set up SSO")).toHaveAttribute("href", `/app/${slug}/settings/access-sign-in#sso`);
+  // The support email's step goes to its card, below on this page.
+  await step("Forward your support email").click();
+  await expect(owner).toHaveURL(/#email$/);
+  await expect(owner.locator("#email")).toBeInViewport();
+  await checkpoint(owner, "inbox-general");
 
   // Off by default: always open, nothing to save.
   const officeHours = owner.getByRole("switch", { name: "Office hours" });
@@ -89,6 +108,10 @@ test("an owner sets office hours on Settings → Inbox and email, sees them afte
   await checkpoint(owner, "office-hours-on-phone-dark");
   await owner.emulateMedia({ colorScheme: "light" });
   await checkpoint(owner, "office-hours-on-phone-light");
+  // The status and setup steps fit a phone too.
+  await paneBody.evaluate((body) => body.scrollTo(0, 0));
+  await expect(owner.getByRole("region", { name: "Inbox status" })).toBeInViewport();
+  await checkpoint(owner, "inbox-general-phone");
   await owner.setViewportSize({ width: 1440, height: 900 });
 
   await save.click();
@@ -123,10 +146,20 @@ test("an owner sets office hours on Settings → Inbox and email, sees them afte
   await owner.getByRole("switch", { name: "Messages in the widget" }).click();
   await expect(owner.getByText(/^Messages (on|off)$/)).toBeVisible();
   await expect(owner.getByRole("button", { name: "Get a support address" })).toHaveCount(0);
+  // Messages on and an address: the status says both ways in, and the widget's step goes to its snippet.
+  await expect(status).toContainText("People write to your team from the widget and by email.");
+  await expect(step("Add the widget")).toHaveText("Get snippet");
+  await expect(step("Add the widget")).toHaveAttribute("href", `/app/${slug}/settings/widget`);
   await expect(officeHours).toBeChecked();
   await expect(zone).toContainText("Europe/Berlin");
   await expect(monday.getByLabel("From")).toHaveValue("09:00");
   await expect(monday.getByLabel("Until")).toHaveValue("17:00");
   await expect(day("Tuesday")).toContainText("Closed");
   await expect(save).toBeDisabled();
+
+  // Messages hidden on Widget: the widget has no Messages tab, so the status says only email reaches the team.
+  await api("/widget", { hidden: ["messages"] }, "PATCH");
+  await owner.reload();
+  await expect(status).toContainText("People write to your team by email.");
+  await expect(step("Add the widget")).toHaveText("Show Messages");
 });

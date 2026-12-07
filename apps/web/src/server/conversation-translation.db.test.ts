@@ -20,7 +20,7 @@ import { listening, notifyInboxNow, subscribeInbox } from "./live";
 import { getSupportSettings, updateSupportSettings } from "./operations/support";
 import { summarizeConversation } from "./operations/support-ai";
 
-/** Settings → Inbox and email's Translate conversations and Team language (support.update), as the person acting: `{}`, or why not. */
+/** Settings → Inbox › General's Translate conversations and Team language (support.update), as the person acting: `{}`, or why not. */
 async function setTranslation(project: string, change: { translate?: boolean; teamLanguage?: string }) {
   try {
     await (await callerNow()).support.update({ project, ...change });

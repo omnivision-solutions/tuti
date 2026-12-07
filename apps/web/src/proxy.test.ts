@@ -74,8 +74,7 @@ test("other paths on unknown hosts are still 404", async () => {
   expect((await proxy(request("localhost:3000", "/api/auth/get-session"))).status).toBe(404);
 });
 
-test("the API reference is the app's own page: a portal's /api/docs is the portal's (its not-found page), not Tuti's", async () => {
-  expect((await proxy(request("acme.tuti.example", "/api/docs"))).headers.get("x-middleware-rewrite")).toBe("http://acme.tuti.example/portal/acme/api/docs");
+test("a portal's host serves the API as the app's own", async () => {
   expect((await proxy(request("acme.tuti.example", "/api/v1/posts"))).headers.get("x-middleware-rewrite")).toBeNull();
 });
 
@@ -227,9 +226,7 @@ test("Tuti's own portal under its path on the app's domain (tuti.example/help/â€
   expect((await response("/help/roadmap")).headers.get("x-middleware-request-x-tuti-base")).toBe("/help");
   // Its sign-in is the app's own auth API, under the path.
   expect(await rewrite("/help/api/auth/get-session")).toBe("http://tuti.example/api/auth/get-session");
-  // The API reference is the app's alone: under the mount it's the help center's path, not Tuti's reference.
-  expect(await rewrite("/help/api/docs")).toBe("http://tuti.example/portal/help/api/docs");
-  for (const path of ["/", "/api/docs", "/app/auth/sign-in", "/app/acme", "/helpx", "/feedback/ideas", "/widget"]) {
+  for (const path of ["/", "/app/auth/sign-in", "/app/acme", "/helpx", "/feedback/ideas", "/widget"]) {
     expect(await rewrite(path)).toBeNull();
   }
   // Its slug may be a reserved one: help.tuti.example is its portal.

@@ -2121,12 +2121,12 @@ test("with Messages on, a visitor the AI couldn't help asks a person on the port
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
 
-  // "Ask a person" starts a conversation in the inbox, so it's on with Messages in the widget (Settings → Inbox and email).
+  // "Ask a person" starts a conversation in the inbox, so it's on with Messages in the widget (Settings → Inbox › General).
   await team.goto(`/app/${slug}/settings/ask-a-person`);
   await team.waitForURL(`**/app/${slug}/settings/support`);
   // Said behind the row's ⓘ.
   await team.getByRole("button", { name: "More about this setting" }).first().click();
-  await expect(team.getByText("“Ask a person” after an AI answer starts a conversation here too", { exact: false })).toBeVisible();
+  await expect(team.getByText("“Ask a person” after an AI answer is off while this is.")).toBeVisible();
   await team.keyboard.press("Escape");
   await team.getByRole("switch", { name: "Messages in the widget" }).click();
   await expect(team.getByText("Messages on")).toBeVisible();
