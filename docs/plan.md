@@ -1590,7 +1590,7 @@ Pages, each on the redesign with its line and its rows' words:
 - [ ] ST21. Help center: status, its home, the article page and old addresses (redirects, from Address)
 - [ ] ST22. One AI level (server): one level for every job, Custom per job. A project whose picks are all one level gets it; any other is Custom with its picks kept, so no job gets worse or dearer. The levels keep the server's price cap, and the per-job picks stay readable by the previous release
 - [ ] ST23. Tuti AI › General: the level, what's sent to the AI provider (said once, not on Integrations too), usage
-- [ ] ST24. One set of instructions (server): drafts and answers read the shared instructions; a project's drafts-only text still reaches drafts alone, can be emptied but not added to, and nothing is migrated (so a deploy changes no one's drafts). Its column is dropped in a later release, once empty everywhere (Later)
+- [x] ST24. One set of instructions (server): drafts and answers read the shared instructions; a project's drafts-only text still reaches drafts alone, can be emptied but not added to, and nothing is migrated (so a deploy changes no one's drafts). Its column is dropped in a later release, once empty everywhere (Later)
 - [ ] ST25. Tuti AI › Answers: where it answers, how it writes, Knowledge (articles, API reference, websites and files), votes from chat
 - [ ] ST26. Tuti AI › Code changes: the page that was Autopilot; "How it's doing" moves to the Code changes screen
 - [ ] ST27. Tuti AI › Screenshots: words and look only

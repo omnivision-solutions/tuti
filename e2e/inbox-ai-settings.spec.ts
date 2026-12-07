@@ -35,6 +35,9 @@ test("an owner sets the Inbox's AI model and instructions for drafts, and Draft 
   await api(`/articles/${article.slug}/publish`, {});
   await api("/conversations", { email: "e2e-asker@example.com", subject: "Invoices", body: question });
 
+  // Instructions for drafts alone, from before drafts followed AI answers' (no screen adds them now): shown until emptied.
+  await query(`UPDATE project SET "supportDraftInstructions" = $2 WHERE slug = $1`, [slug, `End by asking whether that helped ${slug}. Sign off as the Acme team.`]);
+
   // Settings → Inbox → AI replies, from the menu.
   await owner.goto(`/app/${slug}/settings/ai-answers`);
   const menu = owner.locator(`a[href^="/app/${slug}/settings/"]`);
@@ -60,12 +63,11 @@ test("an owner sets the Inbox's AI model and instructions for drafts, and Draft 
   await expect(owner.getByText("AI drafts, summaries and translation in the Inbox")).toHaveCount(0);
   const paneBody = owner.locator('[data-slot="pane-body"]').last();
 
-  // Instructions for drafts, saved by the page's one Save, in its header: nothing to save until they differ.
+  // Instructions for drafts, shortened, saved by the page's one Save, in its header: nothing to save until they differ.
   const instructions = owner.getByRole("textbox", { name: "Instructions for drafts" });
   const save = owner.getByRole("button", { name: "Save changes" });
   await expect(owner.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
-  await expect(instructions).toHaveValue("");
-  await expect(instructions).toHaveAttribute("placeholder", "Keep replies short and friendly. End by asking whether that helped.");
+  await expect(instructions).toHaveValue(`End by asking whether that helped ${slug}. Sign off as the Acme team.`);
   await expect(save).toBeDisabled();
   await instructions.fill(`  End by asking whether that helped ${slug}.\n`);
   await expect(save).toBeEnabled();
@@ -99,6 +101,11 @@ test("an owner sets the Inbox's AI model and instructions for drafts, and Draft 
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await checkpoint(owner, "team-settings-inbox-ai-phone");
   await owner.setViewportSize({ width: 1440, height: 900 });
+  // Emptied, the box goes: drafts follow AI answers' instructions alone.
+  await instructions.fill("");
+  await save.click();
+  await expect(owner.getByText("Instructions saved")).toBeVisible();
+  await expect(instructions).toHaveCount(0);
 
   // Draft with AI fills the reply box, its sources under it. (What the model is asked, the team's instructions in it:
   // support-ai.db.)

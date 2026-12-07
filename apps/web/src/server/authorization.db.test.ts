@@ -1705,7 +1705,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     peopleOnly: true,
     call: (caller, slug) => withSes(() => withEnv({ SMTP_HOST: mailbox.host, SMTP_PORT: String(mailbox.port) }, () => caller.support.testEmailDomain({ project: slug }))),
   },
-  "support.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.support.update({ project: slug, draftInstructions: "Keep it short." }) },
+  "support.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.support.update({ project: slug, draftInstructions: "" }) },
   "tabs.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.create({ project: slug, name: `API ${crypto.randomUUID().slice(0, 8)}` }) },
   "tabs.delete": {
     allowed: "MEMBER",
