@@ -116,7 +116,7 @@ test("someone without licenses is told how to redeem one", async ({ browser }, t
   await checkpoint(person, "licenses-empty");
 });
 
-test("Billing says a project's plan comes from its license and unassigns it, asking first while it gives its plan", async ({ browser }, testInfo) => {
+test("Billing says a project's plan comes from its license, and the \"Powered by tuti\" add-on is bought, shown again and removed on its own", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const key = randomUUID();
   const webhook = (payload: Record<string, unknown>) => {
@@ -223,7 +223,32 @@ test("Billing says a project's plan comes from its license and unassigns it, ask
   await expect(owner.getByText("Add-on removed")).toBeVisible();
   await expect(badgeSwitch).toBeFocused();
   await expect(badgeSwitch).toHaveAccessibleDescription("$49 a month to hide, billed monthly.");
-  // Hidden again, for what follows.
+});
+
+test("unassigning a license says its project's add-on stops with it, and asks first while it gives its plan", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const key = randomUUID();
+  const webhook = (payload: Record<string, unknown>) => {
+    const { body, headers } = appsumoWebhook(payload);
+    return fetch(`${CLOUD_URL}/api/appsumo/webhook`, { method: "POST", body, headers });
+  };
+  const owner = await newPerson(browser, CLOUD_URL);
+  await owner.goto("/app/auth/sign-up");
+  await fillSignUp(owner, "Otto Owner", `e2e-${randomUUID()}@example.com`);
+  await owner.waitForURL((url) => url.pathname !== "/app/auth/sign-up");
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  await createProject(owner, "Acme", slug, cloudPortalUrl);
+  await webhook({ event: "activate", license_key: key, tier: 1 });
+  await owner.goto(`/api/appsumo/redirect?code=${await appsumoCode(key)}`);
+  await owner.getByRole("button", { name: "Add to my account" }).click();
+  await owner.waitForURL("**/app/licenses");
+  await owner.getByRole("button", { name: `Assign AppSumo Tier 1 license ${key}`, exact: true }).click();
+  await expect(owner.getByText("License assigned")).toBeVisible();
+  // The badge hidden with the add-on, bought on its own.
+  await owner.goto(`/app/${slug}/settings/branding`);
+  const badgeSwitch = owner.getByRole("switch", { name: '"Powered by tuti"' });
+  const confirm = owner.getByRole("alertdialog", { name: 'Hide "Powered by tuti"?' });
+  const addOn = owner.locator('[data-slot="setting-row"]').filter({ hasText: '"Powered by tuti" add-on' });
   await badgeSwitch.click();
   await confirm.getByRole("button", { name: "Hide the badge" }).click();
   await owner.getByRole("button", { name: "Subscribe" }).click();
