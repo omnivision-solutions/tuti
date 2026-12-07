@@ -220,6 +220,12 @@ test("Languages: a language opens its labels, the help center home's title and s
   await owner.waitForURL(`**/app/${slug}/settings/languages/de`);
   await expect(owner.getByRole("region", { name: "Deutsch" }).getByText("No labels of your own yet")).toBeVisible();
   await expect(owner.getByRole("list", { name: "Labels" })).toHaveCount(0);
+  // Not one of the project's other languages (the default, or one it hasn't added): not found.
+  for (const code of ["en", "es"]) {
+    await owner.goto(`/app/${slug}/settings/languages/${code}`);
+    await expect(owner.getByRole("heading", { name: "This page could not be found." }), code).toBeVisible();
+  }
+  await owner.goto(`/app/${slug}/settings/languages/de`);
 
   // The team's title and subtitle: German translated in the background.
   await nextModelReply(JSON.stringify({ segments: { "0.n": `Hilfe ${token}`, "0.d": "Anleitungen und Antworten." } }), token);
