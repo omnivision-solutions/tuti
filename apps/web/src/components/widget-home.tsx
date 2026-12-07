@@ -104,6 +104,8 @@ export function WidgetHomeMessage({ href }: { href: string }) {
   const router = useRouter();
   const t = useTranslations("widget");
   const [text, setText] = useState("");
+  // Home gone (to Messages, which read it as it rendered, before this runs; or anywhere else): nothing left to carry.
+  useEffect(() => () => carryToMessages(""), []);
   return (
     <form
       onSubmit={(event) => {

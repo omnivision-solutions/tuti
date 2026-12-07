@@ -419,7 +419,7 @@ function HomeLogo({ name, brand }: { name: string; brand: { logo: LogoImage | nu
         </>
       ) : (
         <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
-          {(logoText || name).trim().slice(0, 1).toUpperCase()}
+          {Array.from((logoText || name).trim())[0]?.toUpperCase()}
         </span>
       )}
       {(!logo || logoText) && <span className="truncate">{logoText || name}</span>}
