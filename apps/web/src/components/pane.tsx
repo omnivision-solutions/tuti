@@ -215,7 +215,8 @@ export function PaperPaneHeader({
                   style={{ transform: "translate(calc(-0.4375rem * var(--p)), calc(-0.375rem + 0.5rem * var(--p)))", paddingInline: "calc(0.4375rem * var(--p))" }}
                 >
                   <ChevronLeftIcon aria-hidden className="size-4 shrink-0" />
-                  <span className="truncate group-data-compact/header:sr-only" style={{ opacity: fold.opacity }}>
+                  {/* Narrowing as it fades: once gone, only the arrow takes a click, not the title it moves beside. */}
+                  <span className="truncate group-data-compact/header:sr-only" style={{ opacity: fold.opacity, maxWidth: "calc((1 - 2 * var(--p)) * 30rem)" }}>
                     {back.label}
                   </span>
                 </Link>
@@ -275,6 +276,8 @@ function useShrinkOnScroll(header: { current: HTMLElement | null }) {
       if (!shrinking) return;
       shrinking.room.style.paddingTop = shrinking.box.style.overflowAnchor = "";
       shrinking = null;
+      // Its own height again: what it takes can change before it next shrinks (a narrower window wrapping the line).
+      for (const fold of element.querySelectorAll<HTMLElement>("[data-fold]")) fold.style.removeProperty("--h");
       show(0);
     };
     const follow = (box: HTMLElement) => {
