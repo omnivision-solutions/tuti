@@ -79,7 +79,12 @@ export const listRedirects = defineOperation({
       const path = split && languages.live.includes(split.code) ? split.path : from;
       return helpCenterPage(path, (name) => isHelpCenterSlug(slug, name), (reference) => isShownReference(slug, reference));
     };
-    const redirects = await Promise.all(rows.map(async (redirect) => ((await page(redirect.from)) ? { ...redirect, hidden: true as const } : redirect)));
+    // One rule at a time (each check is a few queries at once), so up to 200 rules don't queue past the connection pool.
+    // ponytail: a rule's checks one after another; batch the slugs if a page with many /help rules gets slow.
+    const redirects = [];
+    for (const redirect of rows) {
+      redirects.push((await page(redirect.from)) ? { ...redirect, hidden: true as const } : redirect);
+    }
     return { redirects, imported };
   },
 });

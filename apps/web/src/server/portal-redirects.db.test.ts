@@ -83,11 +83,15 @@ test("an API reference's pages hide a rule only once it's published, and a live 
   await call(createRedirect, as(), { from: "/help/drafts", to: "/changelog" });
   await call(createRedirect, as(), { from: "/help/drafts/create-a-post", to: "/roadmap" });
   await call(createRedirect, as(), { from: "/de/help/billing", to: "/de/help/payments" });
+  // An old /docs address in the language keeps its own rule, before the blanket /docs one.
+  await call(createRedirect, as(), { from: "/de/docs/old", to: "/de/feedback" });
   expect(await where("/help/api/create-a-post")).toBe("served");
   expect(await where("/help/drafts")).toBe(`308 http://${host()}/changelog`);
   expect(await where("/help/drafts/create-a-post")).toBe(`308 http://${host()}/roadmap`);
   expect(await where("/de/help/billing")).toBe("served");
+  expect(await where("/de/docs/old")).toBe(`308 http://${host()}/de/feedback`);
   expect((await call(listRedirects, as(), {})).redirects.map((r) => [r.from, "hidden" in r])).toEqual([
+    ["/de/docs/old", false],
     ["/de/help/billing", true],
     ["/help/drafts/create-a-post", false],
     ["/help/drafts", false],

@@ -242,7 +242,9 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
       );
     // A portal page's own address, which no rule takes: under /help only one of the help center's pages, so a rule saved or
     // imported from an old help center's /help/<slug> before it was the portal's still applies where no page is.
-    const pageAt = async (path: string) => ownAddress(path) && (!/^\/help\//.test(redirectKey(path)) || (await isHelpPage(path)));
+    // An old /docs address is no page now (the blanket /docs redirect comes after the rules), so a rule from it applies.
+    const pageAt = async (path: string) =>
+      ownAddress(path) && !/^\/docs(\/|$)/.test(redirectKey(path)) && (!/^\/help\//.test(redirectKey(path)) || (await isHelpPage(path)));
     // A team rule's target, one at /docs at its /help address.
     const teamRule = async (path: string) => {
       const to = await redirectFor(slug, path);
@@ -283,7 +285,7 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
         return null;
       }
       const bare = splitLanguage(path)?.path ?? path;
-      if (ownAddress(bare) && !/^\/help\//.test(redirectKey(bare))) {
+      if (ownAddress(bare) && !/^\/(help|docs)(\/|$)/.test(redirectKey(bare))) {
         return null;
       }
       // The indexed lookup first: the help center's pages are looked up only for a path that has a rule (they win).
