@@ -83,8 +83,8 @@ import {
  * keeps it away for that entry in this browser (the dot stays till What's new is opened); a reload is a new visit, so
  * one left open doesn't come back either. Not with the launcher hidden, inline or sidebar, nor while the panel's open.
  *
- * `own`: Tuti's own portal (lib/app-portal.ts), whose panel is its address on the app's domain (tuti.so/help/widget), where
- * the Tuti account's session is: at its portal host (help.tuti.so) nobody is ever signed in, as that host sends every page there.
+ * `own`: Tuti's own portal (lib/app-portal.ts), whose panel is its address on the app's domain (tuti.so/support/widget), where
+ * the Tuti account's session is: at its portal host (support.tuti.so) nobody is ever signed in, as that host sends every page there.
  */
 export function widgetLoader(portalTemplate: string, own: { slug: string; url: string } | null = null): string {
   // The script's own words (its Close buttons, the popup's, the launcher's "new updates") in every language the portal is

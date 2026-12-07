@@ -31,6 +31,6 @@
       }
     }
   },
-  "ownPortal": { "project": "help", "owner": "operator@example.com" },
+  "ownPortal": { "project": "support", "owner": "operator@example.com" },
   "customDomains": { "target": "customers.example.com" }
 }

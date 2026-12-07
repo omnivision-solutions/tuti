@@ -741,7 +741,7 @@
         "project": {
           "default": "",
           "type": "string",
-          "description": "The project whose portal is under a path of the app's domain, the path being its slug (\"help\": /help/docs). Its slug may be a reserved one, like help (not one of the app's own paths, like api); empty: none"
+          "description": "The project whose portal is under a path of the app's domain, the path being its slug (\"support\": /support/docs). Its slug may be a reserved one, like support (not one of the app's own paths, like api); empty: none"
         },
         "owner": {
           "default": "",
