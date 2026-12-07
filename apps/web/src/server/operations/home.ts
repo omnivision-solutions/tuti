@@ -14,7 +14,7 @@ import { latestImport } from "./imports";
 import { aiReport, docsReport, feedbackReport, inboxReport, lockedRanges } from "./reports";
 
 /**
- * Home's numbers, in this order: the first four the team uses (`uses`; nothing picked, everything) and hasn't switched off, and the server can do, each
+ * Home's numbers, in this order: the first four for products that are on and the server can do, each
  * with the report it's read from (docs/plan.md, "Onboarding and Home").
  */
 const TILES = [
@@ -32,8 +32,8 @@ export type HomeTile = (typeof TILES)[number]["key"];
  * The last 30 days against the 30 before, over the reports its tiles need: Reporting's (made-up numbers on a plan without
  * Reporting or with under 30 days of it, `sample`, as its pages show them) and Feedback's. Null with no tile that applies.
  */
-async function homeNumbers(projectId: string, plan: PlanKey, picked: string[], off: Product[]) {
-  const tiles = TILES.filter((tile) => homeUses(picked, off, tile.uses) && (!("ai" in tile) || answersEnabled()))
+async function homeNumbers(projectId: string, plan: PlanKey, off: Product[]) {
+  const tiles = TILES.filter((tile) => homeUses(off, tile.uses) && (!("ai" in tile) || answersEnabled()))
     .slice(0, 4)
     .map((tile) => tile.key);
   if (tiles.length === 0) return null;
@@ -92,13 +92,13 @@ export const getHome = defineOperation({
   }),
   run: async ({ actor, projectId }, input) => {
     const [project, member] = await Promise.all([
-      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, plan: true, uses: true, productsOff: true } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, plan: true, productsOff: true } }),
       prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: actingUserId(actor) } }, select: { role: true } }),
     ]);
     const admin = !!member && isAdminRole(member.role);
     const [overview, numbers, paused, pausedCount, sample, imported] = await Promise.all([
       homeOverview(projectId, project.slug, input.show),
-      homeNumbers(projectId, project.plan, project.uses, project.productsOff),
+      homeNumbers(projectId, project.plan, project.productsOff),
       codeChangeList(projectId, { paused: true }),
       prisma.codeChange.count({ where: { projectId, state: "PAUSED" } }),
       hasSampleContent(projectId),

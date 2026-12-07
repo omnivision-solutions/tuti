@@ -33,8 +33,8 @@ const MOVED = new Map([
 /**
  * The first run, right after "Create project" (docs/plan.md, Onboarding and Home): one question a screen, with the
  * project's live portal beside it (Settings → Branding's frame; under the question where Settings' portal pages stack).
- * Where the team is coming from (an import from Featurebase runs while the rest goes on), what it will use (Home's
- * "Get set up" follows it), and its logo and colour, then Home. Each step can be skipped, and so can all of it.
+ * Where the team is coming from (an import from Featurebase runs while the rest goes on), what it will use (its sample
+ * content follows it), and its logo and colour, then Home. Each step can be skipped, and so can all of it.
  */
 export default async function SetupPage(props: PageProps<"/app/[project]/setup">) {
   const { project: slug } = await props.params;

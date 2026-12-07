@@ -2,19 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ProjectNameForm } from "@/components/project-name-form";
-import { ProjectUsesForm } from "@/components/project-uses-form";
 import { SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { buttonVariants } from "@/components/ui/button";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "General · Settings" };
 
-/** Settings → General: the project's name, where its portal is (changed in Domain), and what the team uses (Home follows it). */
+/** Settings → General: the project's name and where its portal is (changed in Address). */
 export default async function GeneralSettingsPage(props: PageProps<"/app/[project]/settings/general">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
   // Owners and admins only (settings.access): anyone else gets a 404, whatever the layout did.
-  const [, { name, portalUrl: portal, uses }] = await Promise.all([trpc.settings.access({ project: slug }), trpc.project.get({ project: slug })]);
+  const [, { name, portalUrl: portal }] = await Promise.all([trpc.settings.access({ project: slug }), trpc.project.get({ project: slug })]);
   const address = `${new URL(portal).host}${new URL(portal).pathname.replace(/\/$/, "")}`;
   return (
     <SettingsPane title="General">
@@ -33,7 +32,6 @@ export default async function GeneralSettingsPage(props: PageProps<"/app/[projec
             Change
           </Link>
         </SettingRow>
-        <ProjectUsesForm projectSlug={slug} uses={uses} />
       </SettingsCard>
     </SettingsPane>
   );
