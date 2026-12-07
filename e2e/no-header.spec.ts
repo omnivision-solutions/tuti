@@ -152,6 +152,9 @@ test("an open feedback pane stays in view while the list scrolls", async ({ brow
 // before the jump (a Settings page's shrinks once scrolled, leaving the page where it was).
 async function expectPaneAnchorGap(page: Page, selector: string, gap: number) {
   const target = page.locator(selector);
+  // Measured once its fonts are in (the serif title's), as it settles.
+  await expect(page.locator('[data-slot="pane-header"]')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const tall = (await page.locator('[data-slot="pane-header"]').boundingBox())!.height;
   await target.evaluate((element) => {
     let body = element.parentElement!;
