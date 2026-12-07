@@ -74,9 +74,9 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   const searched = team.waitForRequest((request) => callsTrpc(request, "commandMenu.search"));
   await box.fill("dark");
   await searched;
+  await expect(menu.getByRole("option")).toHaveCount(0);
   await box.press("Enter");
-  await expect(menu).toBeVisible();
-  expect(team.url()).not.toContain("/settings/");
+  await expect(box).toBeFocused();
   answer();
   await team.unroute("**/api/trpc/**");
   await expect(menu.getByRole("option", { name: /Dark mode/ })).toBeVisible();
