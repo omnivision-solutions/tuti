@@ -437,7 +437,7 @@ the list picks none to approve at once.
   the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
   User data), Portal & widget (Branding, Navigation, Widget, Address, Access & sign-in),
-  Inbox (Inbox and email, Workflows, Spam), Feedback (General, Tags), Changelog (Changelog), Help center
+  Inbox (Inbox and email, Workflows, Spam), Feedback (General, Boards & tags), Changelog (Changelog), Help center
   (Docs home, Article page), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
@@ -555,7 +555,7 @@ the list picks none to approve at once.
     typing and update the box only when the URL's search changes, keeping unsent words through sort- or status-only
     history changes. Links restore the destination's search; opening a link elsewhere leaves this page's search alone),
     **Get updates** as a round bell (a popover with where the reader stands, the changelog by email, "Read the
-    changelog" and RSS), and the page's one filled button: the board's own Button text (Settings → Boards; "New post"
+    changelog" and RSS), and the page's one filled button: the board's own Button text (Settings → Boards & tags; "New post"
     without it). It opens the board's form in a dialog, `NewIdea`, open as the page loads with `?title=` or `?new`;
     signed out its title and "Sign in to post", which comes back with the title; without JavaScript the old box is in the
     page; after a search that found nothing it reads "Not here? Post it", and the empty list has "Post it as a new idea".
@@ -861,7 +861,7 @@ Use these instead of hand-rolling layout:
     six or seven don't fit beside the search, as Autopilot's and Docs' views). At the row's end, once the project has tags, a Tags pill (`TagFilter`): a menu ticking tags (posts with any; up to
     50), "Clear", kept in `?tags=`; it reads "Tags N", or the one tag's name. The same with a post open or not, so the list
     never moves as one opens. Feedback's menu (`FeedbackMenu`, a `SectionPane`) beside it has the views (All posts,
-    Roadmap), the boards (a + to add one, Manage boards) and Possible duplicates, with counts; no statuses (the pills
+    Roadmap), the boards (then All boards, Feedback → Boards, which links to Settings → Boards & tags) and Possible duplicates, with counts; no statuses (the pills
     filter by them, with a board too: on a status's tab All posts, or the board, is the link marked; on Awaiting approval none); with a post open it shows only where there's room for three panes (80rem of the shell).
   - A post's vote count, first in its row, has the vote arrow over it (and
     "votes" for screen readers), so it doesn't read as a bare number (`VoteCount`, `VoteBox`).

@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "General · Feedback · Settings" };
 
 /**
  * Settings → Feedback › General: Feedback's status and setup steps, then posting and voting (the way to its boards,
- * Feedback → Boards, and guests), moderation (the hold for approval), and a post's value (the property Feedback totals
+ * Boards & tags, and guests), moderation (the hold for approval), and a post's value (the property Feedback totals
  * over each post's voters).
  */
 export default async function FeedbackSettingsPage(props: PageProps<"/app/[project]/settings/feedback">) {
@@ -32,7 +32,7 @@ export default async function FeedbackSettingsPage(props: PageProps<"/app/[proje
       <SetupSteps steps={steps} />
       <GuestSettings projectSlug={slug} values={{ guests, moderation, holdComments }} privatePortal={privatePortal}>
         <Link
-          href={`/app/${slug}/feedback/boards`}
+          href={at("boards-tags#boards")}
           className="flex w-full items-center gap-3 rounded-t-xl px-4 py-3.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @min-[34rem]/settings:px-5"
         >
           <span className="flex min-w-0 flex-1 flex-col">

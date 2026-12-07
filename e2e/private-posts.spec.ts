@@ -13,7 +13,7 @@ test("a board's posts are private to their author and the team; the team makes o
   await createProject(owner, "Acme", slug);
 
   // A board whose new posts are private: "New board" picks who sees them.
-  await owner.goto(`/app/${slug}/feedback/boards`);
+  await owner.goto(`/app/${slug}/settings/boards-tags`);
   await owner.getByRole("button", { name: "New board" }).click();
   const newBoard = owner.getByRole("dialog", { name: "New board" });
   await newBoard.getByLabel("Name").fill("Bug reports");
@@ -70,7 +70,7 @@ test("a board's posts are private to their author and the team; the team makes o
   await expect(visitor.getByRole("heading", { name: "Export crashes on large files", level: 1 })).toBeVisible();
 
   // A Team only board: off the portal, and nobody else posts there.
-  await owner.goto(`/app/${slug}/feedback/boards`);
+  await owner.goto(`/app/${slug}/settings/boards-tags`);
   await owner.getByRole("listitem").filter({ hasText: "Bug reports" }).getByRole("button", { name: "Edit" }).click();
   const edit = owner.getByRole("dialog", { name: "Edit board" });
   // That posts already on it keep theirs, it says only once the choice changes.
