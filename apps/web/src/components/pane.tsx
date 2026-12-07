@@ -193,7 +193,7 @@ export function PaperPaneHeader({
 }) {
   return (
     <header data-slot="pane-header" className={cn("shrink-0 border-b", STICKY_PANE_HEADER, "rounded-t-3xl")}>
-      <div className="flex min-w-0 items-center gap-3 px-4 pt-4 pb-3.5 @min-[48rem]/app:gap-5 @min-[48rem]/app:px-8 @min-[48rem]/app:pt-5.5 @min-[48rem]/app:pb-5">
+      <div className="flex min-w-0 items-center gap-2 px-3 pt-4 pb-3.5 @min-[48rem]/app:gap-5 @min-[48rem]/app:px-8 @min-[48rem]/app:pt-5.5 @min-[48rem]/app:pb-5">
         <MenuButton />
         <div className="min-w-0 flex-1">
           {back ? (
@@ -277,7 +277,7 @@ export function SectionPane({
       <aside
         ref={watch}
         data-slot="section-pane"
-        className={cn("hidden w-62 shrink-0 flex-col overflow-hidden @min-[48rem]/app:flex", paper ? "w-66 pt-5 pr-3 pb-4 pl-3.5" : "rounded-2xl bg-card ring-1 ring-border", className)}
+        className={cn("hidden w-62 shrink-0 flex-col overflow-hidden @min-[48rem]/app:flex", paper ? "pt-5 pr-3 pb-4 pl-3.5 @min-[80rem]/app:w-66" : "rounded-2xl bg-card ring-1 ring-border", className)}
       >
         {content()}
       </aside>
