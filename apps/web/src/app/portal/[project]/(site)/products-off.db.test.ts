@@ -11,6 +11,7 @@ import { call } from "@/test/call";
 import { actAs, createProject, onPortalHost, signUp } from "@/test/helpers";
 
 import AccountPage from "./account/page";
+import { GET as postMarkdown } from "./feedback/[board]/[post]/md/route";
 import BoardPage from "./feedback/[board]/page";
 
 /** An off product in the portal (docs/plan.md ST37): the other products' pages link nothing of it. Its own pages are missing (proxy.test.ts). */
@@ -30,7 +31,7 @@ vi.mock("@/components/ui/popover", () => ({
   PopoverContent: ({ children }: { children: ReactNode }) => createElement("div", null, children),
 }));
 
-test("while one product is off, the others' pages link nothing of it: a shipped idea's entry, an entry's ideas, Get updates' changelog, the Account's posts and votes, the docs' feedback", async () => {
+test("while one product is off, the others' pages link nothing of it: a shipped idea's entry (its page and Markdown copy), an entry's ideas, Get updates' changelog, the Account's posts and votes, the docs' feedback", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
   onPortalHost(project.slug);
@@ -48,6 +49,8 @@ test("while one product is off, the others' pages link nothing of it: a shipped 
 
   // Both on: each links the other.
   expect((await call(getPortalPost, as, { number: 1 })).shippedIn).toEqual({ number: 1, title: "Dark mode is here" });
+  const copy = async () => (await postMarkdown(new Request("http://x/"), { params: Promise.resolve({ project: project.slug, board: "feature-requests", post: "dark-mode-1" }) })).text();
+  expect(await copy()).toContain("Shipped in Dark mode is here");
   expect((await call(getPortalRoadmap, as, {})).shipped).toEqual({ 1: { number: 1, title: "Dark mode is here" } });
   expect((await call(getPortalChangelogEntry, as, { number: 1 })).entry.posts).toMatchObject([{ number: 1, title: "Dark mode" }]);
   expect(await board()).toContain("Read the changelog");
@@ -58,6 +61,7 @@ test("while one product is off, the others' pages link nothing of it: a shipped 
   // The changelog off: Feedback's pages name no entry, and Get updates offers no changelog (its reads would refuse).
   await off("CHANGELOG");
   expect((await call(getPortalPost, as, { number: 1 })).shippedIn).toBeNull();
+  expect(await copy()).not.toContain("Shipped in");
   expect((await call(getPortalRoadmap, as, {})).shipped).toEqual({});
   const withoutChangelog = await board();
   expect(withoutChangelog).toContain("Get updates");
