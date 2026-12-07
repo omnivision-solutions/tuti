@@ -258,8 +258,12 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   // Seen now, here and after a reload.
   await expect(launcher).toHaveAccessibleName("Feedback");
   // Read more opens it in the panel, the way back to the list above it.
+  // The panel widens for it, and narrows back on the list.
+  const panelWidth = async () => (await ada.locator("#tuti-widget").boundingBox())?.width;
+  expect(await panelWidth()).toBe(400);
   await darkMode.getByRole("link", { name: "Read more about Dark mode is here" }).click();
   await expect(widget.getByRole("heading", { level: 1, name: "Dark mode is here" })).toBeVisible();
+  await expect.poll(panelWidth).toBe(800);
   // At its top, though the list was scrolled down to it.
   await expect(widget.getByRole("link", { name: "What's new", exact: true })).toBeInViewport();
   await expect(widget.getByText("Every screen follows your system's setting until you pick one.").first()).toBeVisible();
@@ -273,6 +277,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   const answers = await seenAnswers(ada, "whats-new");
   await widget.getByRole("link", { name: "What's new", exact: true }).click();
   await expect(darkMode).toBeVisible();
+  await expect.poll(panelWidth).toBe(400);
   await expect.poll(answers).toBeGreaterThan(0);
   await expect(darkMode.getByText("Unread")).toHaveCount(0);
   // Home and the list, dark and on a phone.
@@ -2101,6 +2106,15 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await checkpoint(visitor, "widget-docs-api-operation");
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect.poll(panelWidth).toBe(400);
+  // One in a tab for signed-in readers only, shown locked: its title, and how to read it.
+  const { slug: privateTab } = await api("/tabs", { name: "Partners", access: "signed_in", noAccess: "lock" });
+  await api("/api-references", { name: "Partner API", tab: privateTab, spec: JSON.stringify({ openapi: "3.1.0", info: { title: "Partner API", version: "1" }, paths }) });
+  await visitor.evaluate(() => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article: "partner-api/list-posts" }));
+  await expect(widget.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
+  await expect(widget.getByText("Every post on the board, newest first.")).toHaveCount(0);
+  await expect(widget.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", "/help/partner-api/list-posts");
+  await checkpoint(visitor, "widget-docs-api-operation-locked");
+  await widget.getByRole("link", { name: "All articles" }).click();
   // One without its reference (or an operation that isn't there) is a missing article, not an error.
   for (const missing of ["/list-posts", "acme-api/delete-everything"]) {
     await visitor.evaluate((article) => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article }), missing);

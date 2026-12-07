@@ -65,6 +65,7 @@ export async function WidgetDocs({
     return (
       <WidgetOperation
         found={await portalDocsOperation(projectSlug, reference, operation)}
+        address={`${reference}/${operation}`}
         back={link(docsHref(query ? { q: query } : { docsTab, collection }))}
         backLabel={(await pageTranslator("helpCenter")).t(query ? "searchResults" : "allArticles")}
       />
@@ -109,7 +110,18 @@ export async function WidgetDocs({
  * the help center in a new tab, over the operation's page without the help center's frame. One this reader may not
  * read says so, as a locked article does; one that isn't there, as a missing article.
  */
-async function WidgetOperation({ found, back, backLabel }: { found: Awaited<ReturnType<typeof portalDocsOperation>>; back: string; backLabel: string }) {
+async function WidgetOperation({
+  found,
+  address,
+  back,
+  backLabel,
+}: {
+  found: Awaited<ReturnType<typeof portalDocsOperation>>;
+  /** "<reference>/<operation>" as asked for: a locked one's page, whose operation this reader isn't given. */
+  address: string;
+  back: string;
+  backLabel: string;
+}) {
   const { t: w } = await pageTranslator("widget");
   if (!found || (found.reference.kind !== "locked" && !found.operation)) {
     return (
@@ -124,23 +136,31 @@ async function WidgetOperation({ found, back, backLabel }: { found: Awaited<Retu
       />
     );
   }
-  const { site, reference, operation } = found;
+  const { site, reference, operation, title } = found;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BackLink href={back}>{backLabel}</BackLink>
-        {operation && (
-          <Link
-            href={await portalHref(`/help/${reference.reference.slug}/${operation.slug}`)}
-            target="_blank"
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4"
-          >
-            {w("openInNewTab")}
-            <ExternalLinkIcon aria-hidden />
-          </Link>
-        )}
+        <Link
+          href={await portalHref(`/help/${operation ? `${reference.reference.slug}/${operation.slug}` : address}`)}
+          target="_blank"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4"
+        >
+          {w("openInNewTab")}
+          <ExternalLinkIcon aria-hidden />
+        </Link>
       </div>
-      {reference.kind === "locked" ? <LockedMessage signedIn={reference.signedIn} /> : <ApiOperationBody site={site} page={reference} operation={operation!} />}
+      {reference.kind === "locked" ? (
+        // Its title, as a locked article's, and what to do to read it.
+        <article className="flex flex-col gap-4" aria-labelledby="article-title">
+          <h1 id="article-title" className="font-heading text-xl font-bold tracking-tight break-words">
+            {title}
+          </h1>
+          <LockedMessage signedIn={reference.signedIn} />
+        </article>
+      ) : (
+        <ApiOperationBody site={site} page={reference} operation={operation!} />
+      )}
     </div>
   );
 }
