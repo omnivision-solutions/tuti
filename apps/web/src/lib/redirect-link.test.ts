@@ -15,7 +15,7 @@ describe("redirectPrefill", () => {
 
   it("reads back what redirectLink puts in", () => {
     const link = new URL(redirectLink("acme", "/help/a&b=c"), "https://app.example");
-    expect(link.pathname).toBe("/app/acme/settings/address");
+    expect(link.pathname).toBe("/app/acme/settings/help-center");
     expect(link.hash).toBe("#redirects");
     expect(redirectPrefill(link.searchParams.get("redirect")!)).toBe("/help/a&b=c");
   });

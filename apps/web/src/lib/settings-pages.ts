@@ -64,7 +64,7 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble"],
   },
   address: {
-    settings: ["Portal address", { name: "Redirects", id: "redirects" }],
+    settings: ["Portal address"],
     words: ["tuti address", "your site", "path", "sub-folder", "domain", "custom domain", "dns", "cname", "subdomain", "url", "ssl"],
   },
   "access-sign-in": {
@@ -118,10 +118,22 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     // Drafting with AI's card only where the server has AI: words.
     words: ["drafting with ai", "instructions", "style examples", "screenshots", "release notes", "updates", "covers", "style", "writing style", "popup", "what's new"],
   },
-  "docs-home": { settings: ["Title", "Subtitle", "Popular articles"], words: ["docs", "knowledge base", "articles", "home page"] },
-  "content-actions": {
-    settings: ["Page actions menu", "Copy as Markdown", "Open in ChatGPT", "Open in Claude", "Last updated date"],
-    words: ["docs", "articles", "markdown"],
+  "help-center": {
+    settings: [
+      { name: "Home", id: "home" },
+      { name: "Title", id: "home" },
+      { name: "Subtitle", id: "home" },
+      { name: "Popular articles", id: "home" },
+      { name: "Article page", id: "article-page" },
+      { name: "Page actions menu", id: "article-page" },
+      { name: "Copy as Markdown", id: "article-page" },
+      { name: "Open in ChatGPT", id: "article-page" },
+      { name: "Open in Claude", id: "article-page" },
+      { name: "Last updated date", id: "article-page" },
+      { name: "Old addresses", id: "redirects" },
+      { name: "Redirects", id: "redirects" },
+    ],
+    words: ["docs", "documentation", "knowledge base", "articles", "home page", "markdown", "moved", "links", "url"],
   },
   "inbox-ai": { settings: ["AI answers first", "Name on emails", "Drafts"], words: ["ai", "bot", "chatbot", "auto reply", "model", "instructions", "agent"] },
   "ai-answers": { settings: ["Answer length", "Add votes from chat"], words: ["sources", "ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
@@ -162,7 +174,7 @@ export const PRODUCT_SETTINGS: Record<Product, string[]> = {
   INBOX: ["support", "workflows", "inbox-ai"],
   FEEDBACK: ["feedback", "boards-tags"],
   CHANGELOG: ["changelog"],
-  HELP_CENTER: ["docs-home", "content-actions"],
+  HELP_CENTER: ["help-center"],
 };
 
 /**
@@ -185,6 +197,11 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
   if (!productsOff.includes("INBOX")) {
     languages.settings.push(...INBOX_LANGUAGES);
   }
+  // Help center's Old addresses stay on Address while it's off: the portal still sends them on.
+  const address = page("Address", "address");
+  if (productsOff.includes("HELP_CENTER")) {
+    address.settings.push({ name: "Old addresses", id: "redirects" }, { name: "Redirects", id: "redirects" });
+  }
   const groups: SettingsGroup[] = [
     {
       title: "Project",
@@ -202,7 +219,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
         portal("branding"),
         portal("navigation"),
         portal("widget"),
-        page("Address", "address"),
+        address,
         page("Access & sign-in", "access-sign-in"),
       ],
     },
@@ -221,7 +238,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
       ],
     },
     { title: "Changelog", pages: [page("Changelog", "changelog")] },
-    { title: "Help center", pages: [portal("docs-home"), portal("content-actions")] },
+    { title: "Help center", pages: [portal("help-center")] },
     {
       title: "Tuti AI",
       pages: [

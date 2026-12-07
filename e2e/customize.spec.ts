@@ -7,7 +7,7 @@ import { APP_URL, portalUrl } from "./env";
 import { apiFor, createProject, holdActions, newPerson, png, signUp, trpcRequest } from "./helpers";
 import { latestEmailTo, linkIn } from "./mail";
 
-test("the team sets what readers can do with an article and the docs' home, seeing each change before saving it", async ({ browser }, testInfo) => {
+test("the team sets what readers can do with an article and the help center's home, seeing each change before saving it", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -44,9 +44,13 @@ test("the team sets what readers can do with an article and the docs' home, seei
   const mode = owner.getByRole("group", { name: "Preview mode" });
   await size.getByRole("button", { name: "Phone" }).click();
   await mode.getByRole("button", { name: "Dark mode" }).click();
-  // Settings → Article page, beside one of the docs' articles.
-  await rail.getByRole("link", { name: "Article page" }).click();
-  await expect(owner.getByRole("heading", { name: "Article page", level: 1 })).toBeVisible();
+  // Settings → Help center: its status, then its Home, Article page and Old addresses, beside a preview of the help center.
+  await expect(rail.getByRole("group", { name: "Help center", exact: true }).getByRole("link")).toHaveText(["Help center"]);
+  await rail.getByRole("link", { name: "Help center" }).click();
+  await expect(owner.getByRole("heading", { name: "Help center", level: 1 })).toBeVisible();
+  await expect(owner.getByRole("region", { name: "Help center status" })).toHaveText(/^Help center is on/);
+  const actions = owner.locator("[data-slot=portal-settings]");
+  await expect(actions.getByRole("heading", { level: 2 })).toHaveText(["Home", "Article page", /^Old addresses/]);
   await expect(size.getByRole("button", { name: "Phone" })).toHaveAttribute("aria-pressed", "true");
   await expect(mode.getByRole("button", { name: "Dark mode" })).toHaveAttribute("aria-pressed", "true");
   // And so does the preview itself: laid out at a phone's width, dark.
@@ -55,20 +59,24 @@ test("the team sets what readers can do with an article and the docs' home, seei
   await expect(preview.locator("html")).toHaveClass(/\bdark\b/);
   await size.getByRole("button", { name: "Desktop" }).click();
   await mode.getByRole("button", { name: "Light mode" }).click();
+  // The preview opens on the help center's home; in the Article page card it shows one of its articles.
+  await expect(preview.getByRole("heading", { name: "How can we help?", level: 1 })).toBeVisible();
+  const menu = owner.getByRole("switch", { name: "Page actions menu", exact: true });
+  await menu.focus();
   await expect(preview.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
   await expect(preview.getByRole("button", { name: "Copy page" })).toBeVisible();
   await expect(preview.getByText(/^Updated /)).toBeVisible();
-  // One card of switches, no headings or hints: the preview shows what each does, and when a date shows is behind its ⓘ.
-  const actions = owner.locator("[data-slot=portal-settings]");
-  const menu = owner.getByRole("switch", { name: "Page actions menu", exact: true });
+  // A card of switches, a short line at most: the preview shows what each does.
+  const articleCard = owner.locator("#article-page");
   const inMenu = owner.getByRole("group", { name: "In the page actions menu" });
-  await expect(actions.getByRole("heading")).toHaveCount(0);
-  await expect(actions.getByText(/Lets readers copy/)).toHaveCount(0);
-  await expect(actions.getByRole("switch")).toHaveCount(5);
+  await expect(articleCard.getByRole("switch")).toHaveCount(5);
   await expect(inMenu.getByRole("switch")).toHaveCount(3);
-  await expect(owner.getByText(/None shows until you do/)).toHaveCount(0);
-  await actions.getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("Under each article's heading: when you last published changes to it. None shows until you do.")).toBeVisible();
+  await expect(articleCard.getByText("When you last published changes.")).toBeVisible();
+  // Read with its switch.
+  await expect(owner.getByRole("switch", { name: "Last updated date", exact: true })).toHaveAccessibleDescription("When you last published changes.");
+  // What it waits for is behind its ⓘ.
+  await articleCard.getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText("None shows until you publish changes to it.")).toBeVisible();
   await owner.keyboard.press("Escape");
   await checkpoint(owner, "customize-content-actions");
   // On a phone nothing runs off the side: each switch stays beside its name, and the menu's own are indented under it.
@@ -78,7 +86,7 @@ test("the team sets what readers can do with an article and the docs' home, seei
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   expect(await actions.evaluate((column) => column.scrollWidth - column.clientWidth)).toBeLessThanOrEqual(0);
   const [actionsCard, menuLabel, menuSwitch, copyLabel, copySwitch] = await Promise.all(
-    [actions.locator("form section > div"), actions.getByText("Page actions menu", { exact: true }), menu, actions.getByText("Copy as Markdown", { exact: true }), owner.getByRole("switch", { name: "Copy as Markdown" })].map(box),
+    [articleCard.locator("> div").last(), actions.getByText("Page actions menu", { exact: true }), menu, actions.getByText("Copy as Markdown", { exact: true }), owner.getByRole("switch", { name: "Copy as Markdown" })].map(box),
   );
   expect(copyLabel.x).toBeGreaterThan(menuLabel.x);
   for (const [label, toggle] of [[menuLabel, menuSwitch], [copyLabel, copySwitch]]) {
@@ -117,25 +125,40 @@ test("the team sets what readers can do with an article and the docs' home, seei
   await expect(visitor.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
   await expect(visitor.getByRole("button", { name: "Page actions" })).toHaveCount(0);
 
-  // Settings → Docs home: the heading at its top, and Popular articles (three read, but saved off: shown once switched on, before saving).
+  // Help center's Home: the heading at its top, and Popular articles (three read, but saved off: shown once switched on, before saving).
   for (const article of ["inviting-your-team", "billing", "exporting"]) {
     const counted = visitor.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
     await visitor.goto(`/help/${article}`);
     await counted;
   }
   await api("/branding", { docsHome: { popular: false } }, "PATCH");
-  await rail.getByRole("link", { name: "Docs home" }).click();
+  await owner.reload();
   await expect(preview.getByRole("heading", { name: "How can we help?", level: 1 })).toBeVisible();
   await expect(preview.getByRole("region", { name: "Popular articles" })).toHaveCount(0);
-  // One card of rows, no title or hints: the placeholders say what an empty field shows, and what Popular articles are is behind its ⓘ.
-  const settings = owner.locator("[data-slot=portal-settings]");
+  // The article in the preview again, then back on the home once focus is in the Home card.
+  await menu.focus();
+  await expect(preview.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
+  // Left for the home by a link in the preview, the article opens again once focus is back in its card.
+  await preview.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Documentation" }).click();
+  await expect(preview.getByRole("heading", { name: "How can we help?", level: 1 })).toBeVisible();
+  await menu.focus();
+  await expect(preview.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
+  // A press in the card opens it too, where nothing takes focus (Safari doesn't focus a switch that's clicked).
+  await owner.getByLabel("Title", { exact: true }).focus();
+  await expect(preview.getByRole("heading", { name: "How can we help?", level: 1 })).toBeVisible();
+  await owner.locator("#article-page").getByRole("heading", { name: "Article page" }).click();
+  await expect(preview.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
+  await owner.getByLabel("Title", { exact: true }).focus();
+  await expect(preview.getByRole("heading", { name: "How can we help?", level: 1 })).toBeVisible();
+  // A card of rows, a short line at most: the placeholders say what an empty field shows.
+  const settings = owner.locator("#home");
   const popular = owner.getByRole("switch", { name: "Popular articles", exact: true });
-  await expect(settings.getByText("Header", { exact: true })).toHaveCount(0);
   await expect(settings.getByText(/Empty for/)).toHaveCount(0);
   await expect(owner.getByLabel("Title", { exact: true })).toHaveAttribute("placeholder", "How can we help?");
-  await expect(owner.getByText(/most-read articles/)).toHaveCount(0);
+  await expect(settings.getByText("Each tab's most-read articles.")).toBeVisible();
+  await expect(popular).toHaveAccessibleDescription("Each tab's most-read articles.");
   await settings.getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("Each tab's most-read articles of the last 30 days, above its collections, once three or more have been read.")).toBeVisible();
+  await expect(owner.getByText("Of the last 30 days, above its collections, once three or more have been read.")).toBeVisible();
   await owner.keyboard.press("Escape");
   await popular.check();
   await expect(preview.getByRole("region", { name: "Popular articles" }).getByRole("link")).toHaveCount(3);
@@ -149,16 +172,16 @@ test("the team sets what readers can do with an article and the docs' home, seei
   const saved = trpcRequest(owner, "branding.update");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await saved;
-  await expect(owner.getByText("Docs home saved")).toBeVisible();
+  await expect(owner.getByText("Help center home saved")).toBeVisible();
   // Saved as trimmed, and the form shows what's saved: nothing left to save.
   await expect(owner.getByLabel("Title", { exact: true })).toHaveValue("Acme help");
   await expect(owner.getByRole("button", { name: "Save changes" })).toBeDisabled();
   // On a phone nothing runs off the side: a field fills the card under its label, and the switch stays beside its own.
   await owner.setViewportSize({ width: 390, height: 844 });
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  expect(await settings.evaluate((column) => column.scrollWidth - column.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await actions.evaluate((column) => column.scrollWidth - column.clientWidth)).toBeLessThanOrEqual(0);
   const [card, titleLabel, title, popularLabel, toggle] = await Promise.all(
-    [settings.locator("form section > div"), settings.getByText("Title", { exact: true }), owner.getByLabel("Title", { exact: true }), settings.getByText("Popular articles", { exact: true }), popular].map(box),
+    [settings.locator("> div").last(), settings.getByText("Title", { exact: true }), owner.getByLabel("Title", { exact: true }), settings.getByText("Popular articles", { exact: true }), popular].map(box),
   );
   expect(title.y).toBeGreaterThanOrEqual(titleLabel.y + titleLabel.height);
   expect(title.width).toBeGreaterThan(card.width - 48);
@@ -167,8 +190,23 @@ test("the team sets what readers can do with an article and the docs' home, seei
   expect(toggle.x + toggle.width).toBeLessThanOrEqual(card.x + card.width);
   await checkpoint(owner, "customize-docs-home-phone");
   await owner.setViewportSize(viewport);
+  // Settings search's way to a card on this page (no new page, no hashchange): its page in the preview too.
+  await owner.getByLabel("Title", { exact: true }).focus();
+  await expect(preview.getByRole("heading", { name: "Acme help", level: 1 })).toBeVisible();
+  await owner.getByRole("searchbox", { name: "Search settings" }).fill("copy as markdown");
+  await rail.getByRole("link", { name: "Copy as Markdown" }).click();
+  await owner.waitForURL((url) => url.hash === "#article-page");
+  await expect(preview.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
   await visitor.goto("/help");
   await expect(visitor.getByRole("heading", { name: "Acme help", level: 1 })).toBeVisible();
+
+  // Docs home's and Article page's old addresses (Settings' and Customize's) open their cards.
+  for (const [from, card] of [["settings/docs-home", "home"], ["settings/content-actions", "article-page"], ["customize/docs-home", "home"], ["customize/content-actions", "article-page"]]) {
+    await owner.goto(`/app/${slug}/${from}`);
+    await owner.waitForURL((url) => `${url.pathname}${url.hash}` === `/app/${slug}/settings/help-center#${card}`);
+    // Opened at Article page, the preview shows an article; at Home, the home.
+    await expect(preview.getByRole("heading", { name: card === "home" ? "Acme help" : "Inviting your team" })).toBeVisible();
+  }
 });
 
 test("the team sets the portal's search listing, seeing it as a search result and a shared link", async ({ browser }, testInfo) => {
@@ -275,12 +313,15 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
 
-  // Redirects are in Settings → Address now; Customize's old address lands there.
+  // Redirects left Address for Help center's Old addresses; Customize's old address lands there.
+  await owner.goto(`/app/${slug}/settings/address`);
+  await expect(owner.getByRole("heading", { name: "Address", level: 1 })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: /^(Redirects|Old addresses)/ })).toHaveCount(0);
   await owner.goto(`/app/${slug}/customize/redirects`);
-  await owner.waitForURL(`**/app/${slug}/settings/address`);
-  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Address" })).toHaveAttribute("aria-current", "page");
+  await owner.waitForURL((url) => `${url.pathname}${url.hash}` === `/app/${slug}/settings/help-center#redirects`);
+  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Help center" })).toHaveAttribute("aria-current", "page");
   await expect(owner.getByText("No redirects yet. Send your old help center's addresses to the new ones, so links and search results keep working.")).toBeVisible();
-  // One line: old address, new address, Add. What each takes is behind the card's ⓘ.
+  // Old address, new address, Add; what each takes is behind the card's ⓘ.
   const oldAddress = owner.getByLabel("Old address");
   const newAddress = owner.getByLabel("New address");
   await owner.getByRole("button", { name: "More about redirects" }).click();
@@ -288,9 +329,20 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
     owner.getByText("The old address is a path on your portal, or a whole address of your old site: its path is taken. The new one is a path of your portal, or a full https:// address."),
   ).toBeVisible();
   await owner.keyboard.press("Escape");
-  // On one line the placeholders and the arrow name the fields; their labels are for screen readers there.
+  // In the column beside the preview, old → new on one line, each about half the card, and Add on its own line under
+  // them: the placeholders and the arrow name the fields; their labels are for screen readers there.
   await expect(owner.getByText("Old address", { exact: true })).toHaveCSS("position", "absolute");
-  expect((await newAddress.boundingBox())!.y).toBe((await oldAddress.boundingBox())!.y);
+  const [oldField, newField, addButton] = await Promise.all([oldAddress, newAddress, owner.getByRole("button", { name: "Add redirect" })].map(async (field) => (await field.boundingBox())!));
+  expect(newField.y).toBe(oldField.y);
+  expect(Math.min(oldField.width, newField.width)).toBeGreaterThanOrEqual(128);
+  expect(addButton.y).toBeGreaterThanOrEqual(oldField.y + oldField.height);
+  // Where that column is narrower (a smaller laptop's), one under another, each under its label.
+  await owner.setViewportSize({ width: 1100, height: 720 });
+  await expect(owner.getByText("Old address", { exact: true })).toHaveCSS("position", "static");
+  await expect(owner.getByText("New address", { exact: true })).toBeVisible();
+  expect((await newAddress.boundingBox())!.y).toBeGreaterThan((await oldAddress.boundingBox())!.y);
+  await owner.setViewportSize({ width: 1280, height: 720 });
+  await expect(owner.getByText("Old address", { exact: true })).toHaveCSS("position", "absolute");
   await expect(owner.getByRole("button", { name: "Add redirect" })).toHaveText("Add");
   // Pasted from the old site: its path is what's matched.
   await owner.getByLabel("Old address").fill("https://help.acme.example/hc/en-us/articles/123-Billing");
@@ -304,7 +356,7 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   await expect(list).toContainText("/hc/en-us/articles/123-billing");
   await expect(owner.getByLabel("Old address")).toHaveValue("");
   // How many of how many, beside the card's title.
-  await expect(owner.getByRole("heading", { level: 2, name: "Redirects 1 of" })).toBeVisible();
+  await expect(owner.getByRole("heading", { level: 2, name: "Old addresses 1 of" })).toBeVisible();
   // The portal's own addresses stay its own.
   await owner.getByLabel("Old address").fill("/sign-in");
   await owner.getByLabel("New address").fill("/help");
@@ -320,7 +372,7 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   expect(oldBox.y).toBeGreaterThanOrEqual(oldLabel.y + oldLabel.height);
   await expect(owner.getByText("New address", { exact: true })).toHaveCSS("position", "static");
   expect((await newAddress.boundingBox())!.y).toBeGreaterThanOrEqual(oldBox.y + oldBox.height);
-  expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await owner.locator("[data-slot=portal-settings]").evaluate((column) => column.scrollWidth - column.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await checkpoint(owner, "customize-redirects-phone");
   await owner.setViewportSize(redirectsDesktop);
@@ -636,7 +688,7 @@ test("on a laptop a Portal settings page fits the window, and each side scrolls 
   await checkpoint(owner, "customize-widget-phone-preview", { fullPage: false });
 });
 
-test("a broken link's \"Add redirect\" opens Redirects with its old address filled in", async ({ browser }, testInfo) => {
+test("a broken link's \"Add redirect\" opens Old addresses with its old address filled in", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -645,8 +697,9 @@ test("a broken link's \"Add redirect\" opens Redirects with its old address fill
   const article = await api("/articles", { title: "Billing", body: "Billing." });
   await api(`/articles/${article.slug}/publish`, {});
 
-  // The link's shape (redirectLink): the old address, and the Redirects card.
+  // The link's shape (redirectLink): the old address, and the Old addresses card. One sent while it was Address's opens it too.
   await owner.goto(`/app/${slug}/settings/address?redirect=/help/old-article#redirects`);
+  await owner.waitForURL(`**/app/${slug}/settings/help-center?redirect=%2Fhelp%2Fold-article#redirects`);
   await expect(owner.getByLabel("Old address")).toHaveValue("/help/old-article");
   await expect(owner.getByLabel("New address")).toBeFocused();
   await owner.keyboard.type(`/help/${article.slug}`);
@@ -658,7 +711,7 @@ test("a broken link's \"Add redirect\" opens Redirects with its old address fill
   await expect(owner.getByLabel("Old address")).toHaveValue("");
   // On a phone too.
   await owner.setViewportSize({ width: 390, height: 844 });
-  await owner.goto(`/app/${slug}/settings/address?redirect=/help/another-one#redirects`);
+  await owner.goto(`/app/${slug}/settings/help-center?redirect=/help/another-one#redirects`);
   await expect(owner.getByLabel("Old address")).toHaveValue("/help/another-one");
   await expect(owner.getByLabel("New address")).toBeFocused();
   await expect(owner.getByLabel("New address")).toBeInViewport();

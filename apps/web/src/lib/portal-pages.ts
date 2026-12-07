@@ -1,4 +1,4 @@
-import { BookOpenIcon, ListIcon, type LucideIcon, MessageSquareIcon, NavigationIcon, PaletteIcon } from "lucide-react";
+import { BookOpenIcon, type LucideIcon, MessageSquareIcon, NavigationIcon, PaletteIcon } from "lucide-react";
 
 /**
  * Settings' pages with a live preview beside them (how the portal looks). `slug`: the page's path under /settings.
@@ -8,8 +8,7 @@ import { BookOpenIcon, ListIcon, type LucideIcon, MessageSquareIcon, NavigationI
 export const PORTAL_PAGES: { slug: string; title: string; icon: LucideIcon }[] = [
   { slug: "branding", title: "Branding", icon: PaletteIcon },
   { slug: "navigation", title: "Navigation", icon: NavigationIcon },
-  { slug: "docs-home", title: "Docs home", icon: BookOpenIcon },
-  { slug: "content-actions", title: "Article page", icon: ListIcon },
+  { slug: "help-center", title: "Help center", icon: BookOpenIcon },
   { slug: "widget", title: "Widget", icon: MessageSquareIcon },
 ];
 
