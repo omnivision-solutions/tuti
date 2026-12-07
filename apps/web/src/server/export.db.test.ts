@@ -29,6 +29,15 @@ vi.mock("@tuti/jobs", async (importOriginal) => {
   };
 });
 
+// A Hatchet that refuses every job (as one unreachable would), for a test on the Hatchet path: offline whatever is set up.
+vi.mock("@tuti/shared/hatchet", () => ({
+  getHatchet: () => ({
+    runNoWait: async () => {
+      throw new Error("Hatchet isn't answering");
+    },
+  }),
+}));
+
 let s3: S3Fake;
 const quiet = { info: () => {}, warn: () => {} };
 
@@ -325,7 +334,7 @@ test("a ready export whose email the queue refuses is emailed from the build", a
   const { owner, project } = await teamProject();
   const running = await prisma.projectExport.create({ data: { projectId: project.id, requestedById: owner.id } });
   const sent = mailbox.emails.length;
-  // No Hatchet to queue on: the email job can't be queued.
+  // Hatchet refusing it (the fake above): the email job can't be queued.
   vi.stubEnv("JOBS_DRIVER", "hatchet");
   try {
     expect(await handlers.buildExport({ exportId: running.id }, quiet)).toMatchObject({ size: expect.any(Number) });

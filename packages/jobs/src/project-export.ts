@@ -71,9 +71,9 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
       return { cancelled: true };
     }
     // Its own job, so a mail server failing for now is tried again (the export is ready either way); the queue refusing
-    // it, sent from here, once.
+    // it, sent from here, once. Inline, the job ran here already: its failure is the email's own, not sent again.
     await enqueue("exportEmailed", { exportId })
-      .catch(() => exportEmailed({ exportId }))
+      .catch((error: unknown) => (process.env.JOBS_DRIVER === "inline" ? Promise.reject(error) : exportEmailed({ exportId })))
       .catch((error: unknown) => log.warn(`export ${exportId}'s email failed: ${(error as Error).message}`));
     log.info(`export ${exportId} ready (${size} bytes)`);
     return { size };
