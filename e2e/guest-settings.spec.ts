@@ -19,6 +19,13 @@ test("an owner turns guests on and holds everyone outside the team's posts and c
   await expect(setUp).toContainText(/0 of \d done/);
   await expect(setUp.getByRole("link", { name: "Get snippet" })).toHaveAttribute("href", `/app/${slug}/settings/widget`);
   await expect(setUp.getByRole("link", { name: "Set up" })).toHaveAttribute("href", `/app/${slug}/settings/sso`);
+  // Single sign-on set up: its step is done, counted, its button gone; the widget's still waits.
+  await query(`UPDATE project SET "ssoSecret" = 'e2e-secret' WHERE slug = $1`, [slug]);
+  await owner.reload();
+  await expect(setUp).toContainText(/1 of \d done/);
+  await expect(setUp.locator('[data-slot="setting-row"]').filter({ hasText: "Set up SSO" })).toContainText("Done");
+  await expect(setUp.getByRole("link", { name: "Set up" })).toHaveCount(0);
+  await expect(setUp.getByRole("link", { name: "Get snippet" })).toBeVisible();
 
   // Off by default, guests' posts held.
   const guests = owner.getByRole("switch", { name: "Guests can post and vote" });
