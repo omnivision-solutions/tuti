@@ -29,7 +29,7 @@ test("the docs span the window, and moving between articles with and without sec
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1440, height: 900 });
   await reader.goto("/help/import-events");
-  const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
+  const tree = reader.getByRole("navigation", { name: "Help center", exact: true });
   const outline = reader.getByRole("navigation", { name: "On this page" });
   const positions = async () => {
     const elements = [
@@ -133,7 +133,7 @@ test("tree-less short articles and search results keep their capped widths", asy
 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1440, height: 900 });
-  const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
+  const tree = reader.getByRole("navigation", { name: "Help center", exact: true });
   await reader.goto(`/help/${article}`);
   await expect(reader.getByRole("heading", { name: "Calendar basics", level: 1 })).toBeVisible();
   await expect(tree).toBeHidden();
@@ -180,7 +180,7 @@ test("a reader gets an article with room to read, turns on reading mode to read 
   await reader.setViewportSize({ width: 1440, height: 900 });
   await reader.goto(`/help/${article}`);
   const page = reader.getByRole("article", { name: "Import events" });
-  const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
+  const tree = reader.getByRole("navigation", { name: "Help center", exact: true });
   const onThisPage = reader.getByRole("navigation", { name: "On this page" });
   await expect(tree).toBeVisible();
   await expect(onThisPage).toBeVisible();
@@ -263,7 +263,7 @@ test("an article with sections keeps its measure with no tree beside it: the tea
   await reader.goto(`/help/${article}`);
   const links = reader.getByRole("list", { name: "Links" }).first();
   await expect(links).toBeVisible();
-  await expect(reader.getByRole("navigation", { name: "Docs", exact: true })).toBeHidden();
+  await expect(reader.getByRole("navigation", { name: "Help center", exact: true })).toBeHidden();
   await expect(reader.getByRole("navigation", { name: "On this page" })).toBeVisible();
   // Between the links and "On this page", the 648px column, not squeezed and not stretched.
   const firstLine = reader.getByRole("article", { name: "Import events" }).getByText(long).first();

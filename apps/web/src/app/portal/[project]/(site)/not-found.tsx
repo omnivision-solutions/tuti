@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 const ELSEWHERE = [
   { path: "/roadmap", name: "Roadmap" },
   { path: "/changelog", name: "Changelog" },
-  { path: "/help", name: "Documentation" },
+  { path: "/help", name: "Help center" },
 ];
 
 /** A page of the portal that isn't there (a board, post, entry or article gone, or a mistyped address): in the portal's own header and footer, with the way home. */

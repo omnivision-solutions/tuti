@@ -139,7 +139,7 @@ test("the team sets what readers can do with an article and the help center's ho
   await menu.focus();
   await expect(preview.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
   // Left for the home by a link in the preview, the article opens again once focus is back in its card.
-  await preview.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Documentation" }).click();
+  await preview.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Help center" }).click();
   await expect(preview.getByRole("heading", { name: "How can we help?", level: 1 })).toBeVisible();
   await menu.focus();
   await expect(preview.getByRole("heading", { name: "Inviting your team" })).toBeVisible();

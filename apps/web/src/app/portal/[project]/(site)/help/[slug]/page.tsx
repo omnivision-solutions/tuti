@@ -20,7 +20,7 @@ export async function generateMetadata(props: PageProps<"/portal/[project]/help/
     return {};
   }
   const { tab, view } = page;
-  // "Documentation" in the page's language.
+  // "Help center" in the page's language.
   const docs = (await pageTranslator("header")).t("docs");
   if (view.kind === "reference") {
     return shellPageMetadata({ ...(await referenceListing(view.reference)), path });

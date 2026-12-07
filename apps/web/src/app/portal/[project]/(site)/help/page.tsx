@@ -18,7 +18,7 @@ import { serverCaller } from "@/server/trpc/server";
 export async function generateMetadata(props: PageProps<"/portal/[project]/help">): Promise<Metadata> {
   const [{ project }, { q }] = await Promise.all([props.params, props.searchParams]);
   const query = docsSearchQuery(q);
-  // In the page's language: "Documentation", the search's title, the default subtitle.
+  // In the page's language: "Help center", the search's title, the default subtitle.
   const [header, helpCenter] = await Promise.all([pageTranslator("header"), pageTranslator("helpCenter")]);
   const docs = header.t("docs");
   if (query) {

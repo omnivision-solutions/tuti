@@ -149,7 +149,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
           // Under a heading of their own: llms.txt's links are the lists under one.
           ...(references.length > 0 ? [heading(2, "API references"), ...referenceLinks(references)] : []),
           ...collections.flatMap((collection) => collectionBlocks(collection, 2)),
-          ...(uncollected.length > 0 ? [heading(2, collections.length > 0 ? "More articles" : "Docs"), articleLinks(uncollected)] : []),
+          ...(uncollected.length > 0 ? [heading(2, collections.length > 0 ? "More articles" : "Help center"), articleLinks(uncollected)] : []),
         ]),
   ];
   const changelogBlocks = [

@@ -1992,8 +1992,8 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(collections).toBeVisible();
 
   // Search: results come as the visitor types, with no button to press. Cleared, the docs are back.
-  const search = widget.getByRole("searchbox", { name: "Search the docs" });
-  await expect(search).toHaveAttribute("placeholder", "Search docs");
+  const search = widget.getByRole("searchbox", { name: "Search the help center" });
+  await expect(search).toHaveAttribute("placeholder", "Search the help center");
   await expect(widget.getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
   await search.pressSequentially("invi");
   const results = widget.getByRole("list", { name: "Search results" });
@@ -2126,7 +2126,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
-  const search = widget.getByRole("searchbox", { name: "Search the docs" });
+  const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await search.fill(question);
   await search.press("Enter");
   // Asked from the search, in the assistant, which takes the panel.
@@ -3387,7 +3387,7 @@ test("with the support inbox on, “Ask a person” in the widget starts a conve
   // With docs and the inbox on, all four tabs; the docs are the Help center here.
   await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Feedback", "Help center", "Messages"]);
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
-  const search = widget.getByRole("searchbox", { name: "Search the docs" });
+  const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await search.fill(question);
   await search.press("Enter");
   await nextModelReply(JSON.stringify({ answer: "Owners and admins send invites from the Team page.", sources: ["s1"] }), question);
@@ -3483,7 +3483,7 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
-  const search = widget.getByRole("searchbox", { name: "Search the docs" });
+  const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await search.fill(question);
   await search.press("Enter");
   await nextModelReply(JSON.stringify({ answer: body, sources: ["s1"] }), question);

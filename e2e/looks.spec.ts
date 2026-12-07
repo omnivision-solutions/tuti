@@ -156,7 +156,7 @@ test("on a phone, the header stays at the top and its buttons on its first line 
   await outsider.getByRole("banner").getByRole("button", { name: "Menu" }).click();
   const outsiderMenu = outsider.getByRole("dialog", { name: "Menu" });
   await expect(outsiderMenu.getByRole("link", { name: "Pricing" })).toBeVisible();
-  await expect(outsiderMenu.getByRole("navigation", { name: "Docs", exact: true })).toHaveCount(0);
+  await expect(outsiderMenu.getByRole("navigation", { name: "Help center", exact: true })).toHaveCount(0);
 });
 
 test("a link to a heading lands below the header, even when the team's CSS makes it taller than usual", async ({ browser }) => {
