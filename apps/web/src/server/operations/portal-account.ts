@@ -8,6 +8,7 @@ import { firstBoardPath } from "../portal-home";
 import { accountPosts, whyNotEmailedAboutPosts } from "../post-lists";
 import { getSession } from "../session";
 import { defineOperation } from "./define";
+import { productsOff } from "./products";
 import { accountEmails } from "./email-preferences";
 
 /** A post of theirs (one they wrote or voted for) as the Account page lists it. */
@@ -98,15 +99,17 @@ export const getPortalAccount = defineOperation({
     whyNot: z.enum(["team", "elsewhere", "notReader", "noAddress", "unconfirmed"]).nullable(),
     sso: z.boolean(),
     boards: z.boolean(),
+    // Feedback is on (docs/plan.md ST37): their posts and votes link to its pages, missing while it's off.
+    feedback: z.boolean(),
   }),
   run: async ({ projectId }) => {
     const session = await getSession();
     const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true, slug: true } });
     if (!session) {
-      return { user: null, name: project.name, preferences: null, changelog: null, posts: [], votes: [], whyNot: null, sso: false, boards: false };
+      return { user: null, name: project.name, preferences: null, changelog: null, posts: [], votes: [], whyNot: null, sso: false, boards: false, feedback: false };
     }
     const userId = session.user.id;
-    const [{ preferences, changelog }, { posts, votes }, whyNot, sso, boards, readable] = await Promise.all([
+    const [{ preferences, changelog }, { posts, votes }, whyNot, sso, boards, readable, off] = await Promise.all([
       accountEmails(projectId, userId),
       // Only those they may still see (a post made private or the team's since isn't theirs to see). As the page is seen: a
       // team member previewing it signed out or as a reader sees what they would.
@@ -117,6 +120,7 @@ export const getPortalAccount = defineOperation({
       // The boards to browse, as /feedback finds them: none (a changelog-only portal), no link to them.
       firstBoardPath(project.slug),
       mayRead(projectId),
+      productsOff(projectId),
     ]);
     const shown = (list: typeof posts) => list.map(({ number, title, status, voteCount, visibility, board }) => ({ number, title, status, voteCount, visibility, board }));
     return {
@@ -133,6 +137,8 @@ export const getPortalAccount = defineOperation({
       sso: !!sso,
       // Whether there are boards to browse ("Browse ideas"), not which: only to someone who may read the portal.
       boards: readable && boards !== null,
+      // Whether Feedback is on: only to someone who may read the portal, as boards.
+      feedback: readable && !off.includes("FEEDBACK"),
     };
   },
 });

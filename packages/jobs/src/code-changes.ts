@@ -239,7 +239,7 @@ export async function codeChange(input: JobInput<"codeChange">, log: JobLogger, 
       const updates = await prisma.codeChangeAction.count({ where: { codeChangeId: change.id } });
       await prisma.codeChange.updateMany({
         where: { id: change.id, state: "ANALYSING" },
-        data: { state: input.was ?? (updates > 0 ? "READY" : "FAILED"), reason: "Autopilot was turned off before it was analysed again.", retryAt: null },
+        data: { state: input.was ?? (updates > 0 ? "READY" : "FAILED"), reason: "Code changes was turned off before it was analysed again.", retryAt: null },
       });
     } else {
       await prisma.codeChange.deleteMany({ where: { ...waiting, actions: { none: {} } } });
@@ -378,7 +378,7 @@ const NO_ANSWER = "The AI provider didn't answer.";
 export const RETRY_AFTER_MINUTES = [60, 6 * 60, 24 * 60];
 
 /** Said after the provider's last failure to answer, once every retry was used. */
-export const GAVE_UP = `Autopilot tried again ${RETRY_AFTER_MINUTES.length} times, then gave up.`;
+export const GAVE_UP = `Tuti AI tried again ${RETRY_AFTER_MINUTES.length} times, then gave up.`;
 
 /** When the code change is tried again, after the retries it had since a person asked; null once there are none left. */
 async function nextRetry(id: string): Promise<Date | null> {
@@ -429,7 +429,7 @@ export async function retryCodeChanges(now = new Date()): Promise<JobResult> {
           : !codeChangesEnabled()
             ? { state: "FAILED" as const, reason: "AI isn't set up on this server.", claimedFrom: null }
             : !change.project.analyseCodeChanges
-              ? { state: change.claimedFrom ?? (updates > 0 ? ("READY" as const) : ("FAILED" as const)), reason: "Autopilot was turned off before it was analysed again.", claimedFrom: null }
+              ? { state: change.claimedFrom ?? (updates > 0 ? ("READY" as const) : ("FAILED" as const)), reason: "Code changes was turned off before it was analysed again.", claimedFrom: null }
               : { state: "PAUSED" as const, reason: planNeeded("codeChanges"), claimedFrom: null };
       dropped += (await prisma.codeChange.updateMany({ where: still, data: { retryAt: null, ...stopped } })).count;
       continue;
@@ -594,7 +594,7 @@ async function analyse(
     }
     // Past the time limit nothing is saved: the analysis fails, and is tried again.
     signal.throwIfAborted();
-    const withoutCode = "unavailable" in repository ? `Autopilot couldn't read the repository (${repository.unavailable}), so it worked from the diff.` : "";
+    const withoutCode = "unavailable" in repository ? `Tuti AI couldn't read the repository (${repository.unavailable}), so it worked from the diff.` : "";
     const told = [why, withoutCode].filter(Boolean).join(" ");
     let saved: Awaited<ReturnType<typeof finish>> | null = null;
     for (let tries = 1; !saved; tries++) {
@@ -603,7 +603,7 @@ async function analyse(
         saved = await finish(change.id, { state: "READY", reason: "", summary, why: told, forUsers: gate ? seen : undefined, ...versions }, await withStale(kept, stale), {
           projectId: change.projectId,
           pullRequest: change.pullRequest,
-          data: (count) => ({ codeChange: { id: change.id, ...change.pullRequest, summary, waiting: count, page: `${appOrigin()}/app/${change.slug}/autopilot/activity/${change.id}` } }),
+          data: (count) => ({ codeChange: { id: change.id, ...change.pullRequest, summary, waiting: count, page: `${appOrigin()}/app/${change.slug}/code-changes/activity/${change.id}` } }),
         });
       } catch (error) {
         if (!(error instanceof EditConflict) || tries >= EDIT_TRIES) {

@@ -414,7 +414,7 @@ describe("the operations: access on tabs.*, collections.* and articles.*", () =>
   test("unknown groups, or groups with another access, are refused and change nothing", async () => {
     await expect(call(updateTab, as(), { slug: "api", access: "groups", groups: ["nobody"] })).rejects.toMatchObject({
       status: 400,
-      message: "There's no group “nobody”: add it in Settings → Groups first",
+      message: "There's no group “nobody”: add it in Settings → User data first",
     });
     await expect(call(updateArticle, as(), { slug: "endpoints", access: "signed_in", groups: ["beta"] })).rejects.toMatchObject({
       status: 400,

@@ -511,7 +511,7 @@ describe("deciding", () => {
           url: `https://github.com/${repo}/pull/11`,
           summary: SUMMARY,
           waiting: 1,
-          page: `http://tuti.localhost:3100/app/${project.slug}/autopilot/activity/${id}`,
+          page: `http://tuti.localhost:3100/app/${project.slug}/code-changes/activity/${id}`,
         },
       },
     });
@@ -1839,9 +1839,9 @@ describe("plans", () => {
       data: { projectId: project.id, repoId: installationId, repo, number: 52, url: `https://github.com/${repo}/pull/52`, title: "Dark mode 52", author: "octo", mergedAt: new Date(), state: "PAUSED", reason: "Code changes need the Pro plan." },
     });
     // It doesn't say Autopilot needs Pro any more, before the rename or after.
-    expect((await codeChangeList(project.id)).find((change) => change.number === 52)).toMatchObject({ reason: "Autopilot was on paid plans only then." });
+    expect((await codeChangeList(project.id)).find((change) => change.number === 52)).toMatchObject({ reason: "Code changes was on paid plans only then." });
     await prisma.codeChange.updateMany({ where: { projectId: project.id, number: 52 }, data: { reason: "Autopilot needs the Pro plan." } });
-    expect((await codeChangeList(project.id)).find((change) => change.number === 52)).toMatchObject({ reason: "Autopilot was on paid plans only then." });
+    expect((await codeChangeList(project.id)).find((change) => change.number === 52)).toMatchObject({ reason: "Code changes was on paid plans only then." });
     github.pullRequest(repo, pullRequest(52));
     model.decide(INTERNAL);
     noDocs();
@@ -2029,7 +2029,7 @@ describe("retries when the AI provider didn't answer", () => {
     }
     expect(waits).toEqual([60, 6 * 60, 24 * 60, null]);
     expect(await row(66)).toMatchObject({ state: "FAILED", reason: `The AI provider didn't answer. ${GAVE_UP}`, retries: 3 });
-    expect(GAVE_UP).toBe("Autopilot tried again 3 times, then gave up.");
+    expect(GAVE_UP).toBe("Tuti AI tried again 3 times, then gave up.");
     expect(await sweep(7 * 24 * 60)).toMatchObject({ queued: 0 });
 
     const { id } = await row(66);

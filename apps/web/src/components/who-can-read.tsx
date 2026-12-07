@@ -118,7 +118,7 @@ export function WhoCanRead({
             ) : (
               <p className="text-sm text-muted-foreground">
                 You don&apos;t have any groups yet.{" "}
-                <Link href={`/app/${projectSlug}/settings/groups`} className="text-primary underline underline-offset-4">
+                <Link href={`/app/${projectSlug}/settings/user-data#groups`} className="text-primary underline underline-offset-4">
                   Create one
                 </Link>
               </p>
@@ -207,7 +207,7 @@ export function WhoCanRead({
             <p className="text-sm text-muted-foreground">
               You don&apos;t have any groups yet.{" "}
               <Link
-                href={`/app/${projectSlug}/settings/groups`}
+                href={`/app/${projectSlug}/settings/user-data#groups`}
                 className="text-primary underline underline-offset-4"
               >
                 Create one

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { defineOperation } from "./define";
 
 /**
- * What a button in Autopilot's email (app/…/autopilot/[id]/act) acts on: the updates it names, of its pull request in
+ * What a button in Autopilot's email (app/…/code-changes/[id]/act) acts on: the updates it names, of its pull request in
  * this project, as they are now. With `parts`, a post's update says which parts it's made of now (Approve asks: one sent
  * before it was one only acts while it's still just the part the email showed). The button itself acts through the operations it runs.
  */

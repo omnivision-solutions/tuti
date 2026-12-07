@@ -77,8 +77,8 @@ const EXEMPT = [
   // tRPC's own route serves the router: its context and the router itself.
   { files: /^src\/app\/api\/trpc\/\[trpc\]\/route\.ts$/, imports: /^server\/trpc\/(context|router)\.ts$/ },
   // Routes that stay routes (T10) acting for the team: the caller from the context function (the cookie session), then
-  // createCaller. Autopilot's email buttons.
-  { files: /^src\/app\/app\/\(workspace\)\/\[project\]\/autopilot\/\[id\]\/act\/route\.ts$/, imports: /^server\/(session|trpc\/context)\.ts$/ },
+  // createCaller. Code changes' email buttons.
+  { files: /^src\/app\/app\/\(workspace\)\/\[project\]\/code-changes\/\[id\]\/act\/route\.ts$/, imports: /^server\/(session|trpc\/context)\.ts$/ },
   // Routes that stay routes (T10): the GitHub connect flow keeps its guards against other sites (the same-site check,
   // the signed state and cookies, server/github-connect.ts); who may connect is the router's.
   { files: /^src\/app\/api\/github\/(install|setup|use|callback)\/route\.ts$/, imports: /^server\/github-connect\.ts$/ },
@@ -140,10 +140,10 @@ const EXEMPT = [
   // sends them to; "Continue as" itself is portalHandoff.continue.
   { files: /^src\/app\/app\/\(account-pages\)\/auth\/continue\/page\.tsx$/, imports: /^server\/(session|custom-domains)\.ts$/ },
   // proxy.ts: its gate in front of a private portal (the reader and team function, server/auth/portal-readers.ts) and
-  // its routing reads.
+  // its routing reads (an off product's pages are missing: server/portal-products.ts).
   {
     files: /^src\/proxy\.ts$/,
-    imports: /^server\/(custom-domains|docs-queries|portal-redirects|language-addresses|auth\/portal-readers|auth\/preview-session)\.ts$/,
+    imports: /^server\/(custom-domains|docs-queries|portal-redirects|language-addresses|portal-products|auth\/portal-readers|auth\/preview-session)\.ts$/,
   },
 ];
 

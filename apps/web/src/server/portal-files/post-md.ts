@@ -13,6 +13,7 @@ import { portalHref } from "@/lib/portal-request";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { visibleEntry } from "@/lib/reader-groups";
 import { canSeePost, PUBLISHED, SIGNED_OUT_VIEWER } from "@/server/post-visibility";
+import { changelogOn } from "@/server/operations/changelog-seen";
 
 const board = { select: { slug: true, name: true, off: true, postVisibility: true } } as const;
 
@@ -39,7 +40,7 @@ export async function postFile(project: string, boardParam: string, param: strin
         project: { select: { team: { select: { userId: true } } } },
         duplicateOf: { select: { number: true, title: true, visibility: true, authorId: true, heldAt: true, board } },
         changelogEntries: {
-          where: { entry: { publishedAt: { not: null }, ...visibleEntry(SIGNED_OUT) } },
+          where: { entry: { publishedAt: { not: null }, ...visibleEntry(SIGNED_OUT), project: changelogOn } },
           orderBy: { entry: { publishedAt: "desc" } },
           take: 1,
           select: { entry: { select: { title: true } } },

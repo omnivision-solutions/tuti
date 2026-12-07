@@ -328,23 +328,23 @@ the list picks none to approve at once.
   the whole text (a draft's Draft with AI in its dialog), and in the selection bar on selected text (`AskAi`:
   presets, the person's last instructions and their own in a dialog; the AI's version under the struck-through
   text, with Accept, Try again and Discard; Accept is an edit like any other, undone with undo).
-  Autopilot's column is what it updates, under To review (updates waiting for the
+  Code changes' column is what Tuti AI updates, under To review (updates waiting for the
   team or going out by themselves) and Reviewed, each in two sections, Feedback (posts
   on every board) then Help center (articles, and new articles' drafts), the ones that
   reach the most people first; and Activity, every merged pull request (those with
   nothing to do folded away at the end under the group label "Nothing to do · N" with
   the app's chevron, To review pointing to those not read yet).
-  Its list is a pane titled Autopilot (the page's heading while nothing is open beside it, a level-2 heading once
+  Its list is a pane titled Code changes (the page's heading while nothing is open beside it, a level-2 heading once
   something is), To review, Reviewed and Activity as pills in a row of their own under the title (the pane is too
   narrow for them beside it); they are tabs, not links (the rows' pages don't say which one they're in).
   With at least 61rem of sidebar inset, the list pane sits beside the open page's pane (20rem wide, 24rem from 77rem
   of inset); with nothing open, that pane says what a row of the tab opens, or with nothing in the tab, what
-  Autopilot is, never an empty panel. With less room, the list or the picked page fills the width, each a pane the
+  Code changes is, never an empty panel. With less room, the list or the picked page fills the width, each a pane the
   window's height from the shell's tablet width up, the list scrolling inside it under its header; the page's
   notices (sent here from a review with nothing left, the plan's) sit above the list, or with nothing to list,
   under its header. Opening the first review follows this same layout.
-  The post or article picked opens beside it (`/autopilot/feedback/<id>`,
-  `/autopilot/articles/<id>`): its pull requests' chips, then what happens to it;
+  The post or article picked opens beside it (`/code-changes/feedback/<id>`,
+  `/code-changes/articles/<id>`): its pull requests' chips, then what happens to it;
   once nothing of it waits, the next one to review opens by itself. One going out by itself says when in its bar,
   with Dismiss, Stop and Publish now; one a teammate stopped says who and when it would have gone out. A post's review is what
   happens to the post and nothing else: its status change ("Open → In progress · emails up to N people" while it
@@ -406,9 +406,9 @@ the list picks none to approve at once.
   description and its collection beside Draft. Collection settings keep one Save with the title.
   Docs' home has Verify all on one line, "Check articles against your code": a dialog saying what it will cost first (credits, or how many AI
   runs), then, started or opened again while it runs, how far it's got ("Checked 3 of 12
-  articles", a bar) and at the end what it found, with Review in Autopilot. Its fix is a part of
+  articles", a bar) and at the end what it found, with Review in Code changes. Its fix is a part of
   the article's review like a pull request's, named Verify. A pull request's
-  activity page (`/autopilot/activity/<id>`) has its chip, what changed for users,
+  activity page (`/code-changes/activity/<id>`) has its chip, what changed for users,
   "Why" folded away (the app's chevron), and what it touched as a tree (Help
   center → collection → article, then Feedback), each opening its review, then
   "Changelog: <release>". On phones
@@ -436,7 +436,7 @@ the list picks none to approve at once.
   inset); it opens on General. A search field tops its menu ("Search settings", the drawer's too): typing cuts the menu to
   the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
-  User properties, Groups), Portal & widget (Branding, Navigation, Widget, Address, Access, Single
+  User data), Portal & widget (Branding, Navigation, Widget, Address, Access, Single
   sign-on), Inbox (Inbox and email, Workflows, Spam), Feedback (Feedback, Tags), Changelog (Changelog), Help center
   (Docs home, Article page), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
@@ -941,7 +941,7 @@ widths, in light and dark (in development only).
   it; with `filtersBelow` that row at every width (pills too many to share the row with the actions: Feedback's
   statuses), the header then taller than 60px. `actions` at the right end: round icon buttons (`outline`, `icon-sm`, with an `aria-label`) and at most one
   primary button. Its title is the page's `h1`; `level={2}` on a list's pane while the open item beside it has
-  the page's heading (Autopilot's list, the Inbox's), so a page has one `h1`.
+  the page's heading (Code changes' list, the Inbox's), so a page has one `h1`.
   An editor whose title field shows the title (a changelog entry) sets `titleInForm`: the heading is for screen
   readers at every width, the way back "‹ All entries" alone, and the phone's top bar never names the page (the title
   shows once, the one to edit).
@@ -989,7 +989,7 @@ widths, in light and dark (in development only).
   - A choice of two to five short options is a `Segmented` (`components/ui/segmented.tsx`); more, or long ones, a
     `Select`. No radios with a sentence each, no native `<select>`. A choice that saves as it's picked and changes
     who can see something (Access's Public or Private) stays a `Select`: in a `Segmented`, an arrow key would pick it.
-    A list's rows that each hold the choice beside other things (User properties' format, beside the key and a
+    A list's rows that each hold the choice beside other things (User data's property format, beside the key and a
     currency) use a `Select` whatever the count, so they fit a phone.
   - A choice that is best seen, not named (cover designs), is a grid of pictures, one radio each with its name under
     it, in one `SettingBlock`: two a row on phones, three wider, and one muted line under it at most. An upload that
@@ -999,7 +999,7 @@ widths, in light and dark (in development only).
     Spam's Allowed list, and Spam's block rules' field and matcher selects and value, which wrap to two lines on a phone) has its count beside the
     card's title (`count`), its "Add"
     button at the title's right (`action`) opening a dialog, and each row's actions under one ⋯ menu. An empty list
-    is one muted line in the card, not an `EmptyState`. A page that is one list (Groups) has no card title, which would
+    is one muted line in the card, not an `EmptyState`. A page that is one list has no card title, which would
     repeat the page's, and so no count: its "New" button is in the pane's header (`SettingsPane`'s `actions`).
     What can't be done says why when it's tried, not in a line that's always there (Team's "Leave project"
     for the only owner).
@@ -1046,8 +1046,9 @@ widths, in light and dark (in development only).
   keep their corners.
 - **The shell**: the sidebar sits on the canvas with no line beside it. A page of the new panes (`PaneLayout`) sits
   on that canvas too, 8px in, the window's height from tablet width up; a page not yet moved keeps its own background.
-- **Phone tab bar** (`AppTabBar`): on phones Home, Inbox, Feedback and Autopilot sit at the bottom of the screen, each
-  with the sidebar's count, and More opens the sidebar as a menu for the rest. The open part's tab is a raised white
+- **Phone tab bar** (`AppTabBar`): on phones Home, Inbox, Feedback and Code changes sit at the bottom of the screen, each
+  with the sidebar's count, and More opens the sidebar as a menu for the rest. A name that wouldn't fit a tab on one line
+  shows a short one (Code changes' tab says "Changes"), its full name kept for screen readers. The open part's tab is a raised white
   pill (Feedback on the Roadmap; More on a part without a tab). It shows on a part's lists only: a page of one thing
   (a post, a conversation, an article, a review), a new one, its history and a settings page of its own (Settings'
   (its pages with a preview too), a collection's) have the screen to themselves and their way back, as does a page that pins its actions

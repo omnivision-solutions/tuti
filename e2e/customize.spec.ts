@@ -402,7 +402,7 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   for (const group of ["Project", "Portal & widget", "Inbox", "Feedback", "Changelog", "Help center", "Tuti AI", "Connections"]) {
     await expect(menu.getByRole("group", { name: group, exact: true })).toBeVisible();
   }
-  await expect(menu.getByRole("group", { name: "Project", exact: true }).getByRole("link")).toHaveText(["General", "Team", "Billing", "Languages", "User properties", "Groups"]);
+  await expect(menu.getByRole("group", { name: "Project", exact: true }).getByRole("link")).toHaveText(["General", "Team", "Billing", "Languages", "User data"]);
   await checkpoint(owner, "settings-panes", { fullPage: false });
   // And through a Portal page.
   await menu.getByRole("link", { name: "Branding" }).click();
@@ -410,9 +410,9 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
   await menu.getByRole("link", { name: "General" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/general`);
-  // User properties is in the menu before any user has one, and says where they come from.
-  await menu.getByRole("link", { name: "User properties" }).click();
-  await expect(owner.getByRole("region", { name: "User properties" })).toContainText("None yet.");
+  // User data is in the menu before any user has a property, and says where they come from.
+  await menu.getByRole("link", { name: "User data" }).click();
+  await expect(owner.locator("#properties")).toContainText("None yet.");
   // The page's own header is its title, without a separate bar.
   await owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Team", exact: true }).click();
   await owner.waitForURL(`**/app/${slug}/settings/team`);

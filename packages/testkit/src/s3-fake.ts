@@ -15,6 +15,8 @@ export type S3Fake = {
   failPuts: Set<string>;
   /** Runs before a GET is answered (and is waited for), with its Range header: to see it, or to change things between two requests (a race). */
   beforeGet?: (key: string, range: string | undefined) => void | Promise<void>;
+  /** Runs before a PUT is stored (and is waited for): to change things while an upload is under way (a race). */
+  beforePut?: (key: string) => void | Promise<void>;
   /** Runs before a HEAD is answered (and is waited for): to hold two requests at once (a race). */
   beforeHead?: (key: string) => void | Promise<void>;
   /**
@@ -110,6 +112,9 @@ export async function startS3Fake(bucket = "tuti-media-test"): Promise<S3Fake> {
       }
       if (req.method === "HEAD") {
         await fake.beforeHead?.(key);
+      }
+      if (req.method === "PUT") {
+        await fake.beforePut?.(key);
       }
       const object = objects.get(key);
       switch (req.method) {
