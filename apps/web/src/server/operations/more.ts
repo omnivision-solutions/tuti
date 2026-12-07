@@ -1,5 +1,5 @@
 import { mediaKeys } from "@tuti/content/media";
-import { type Prisma, prisma } from "@tuti/db";
+import { type Prisma, type Product, prisma } from "@tuti/db";
 import { forgetDeletedProjectDomain, releasePlanLicense } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { z } from "zod";
@@ -23,6 +23,18 @@ import { person } from "./team";
 /** Formats by property name, as the API takes them. */
 const propertyFormatsInput = z.record(z.string().trim().min(1).max(64), propertyFormat);
 
+/** Each product's switch, as project.get returns them and project.update's `products` takes them (docs/plan.md, "Products on and off for real"). */
+const productSwitches = z.object({
+  INBOX: z.boolean().describe("The inbox: conversations with your users"),
+  FEEDBACK: z.boolean().describe("Feedback: posts, votes and the roadmap"),
+  CHANGELOG: z.boolean().describe("The changelog"),
+  HELP_CENTER: z.boolean().describe("The help center: articles and API references"),
+});
+
+/** The switches as the API shows them: each product on unless it's in `productsOff`. */
+const switchesOf = (productsOff: Product[]) =>
+  Object.fromEntries(productSwitches.keyof().options.map((product) => [product, !productsOff.includes(product)])) as z.infer<typeof productSwitches>;
+
 /** The project as project.get and project.update return it. */
 const projectFields = {
   slug: z.string().describe("The project's name in addresses, like its portal's Tuti address (acme.tuti.so); it never changes").meta({ examples: ["acme"] }),
@@ -32,6 +44,7 @@ const projectFields = {
     .describe("What the team said it will use (feedback, docs, changelog, support). Kept for released clients: it no longer changes what's on, and Home shows every product that's on")
     .meta({ examples: [["feedback", "changelog"]] }),
   portalUrl: z.string().describe("The portal's address: its own domain or site path once verified, else its Tuti address").meta({ examples: ["https://acme.tuti.so"] }),
+  products: productSwitches.describe("Which products are on (true) or off (false)").meta({ examples: [{ INBOX: true, FEEDBACK: true, CHANGELOG: false, HELP_CENTER: true }] }),
 };
 
 export const getProject = defineOperation({
@@ -45,8 +58,8 @@ export const getProject = defineOperation({
   input: z.object({}),
   output: z.object(projectFields).describe("The project"),
   run: async ({ projectId }) => {
-    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, name: true, uses: true } });
-    return { ...project, portalUrl: await portalAddress(project.slug) };
+    const { productsOff, ...project } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, name: true, uses: true, productsOff: true } });
+    return { ...project, portalUrl: await portalAddress(project.slug), products: switchesOf(productsOff) };
   },
 });
 
@@ -84,7 +97,7 @@ export const getPortalAccess = defineOperation({
 export const updateProject = defineOperation({
   name: "project.update",
   title: "Update the project",
-  summary: "Change the project's name and how the app shows your users' properties, say what the team will use, or skip a step of Home's Get set up. Fields left out stay as they are.",
+  summary: "Change the project's name and how the app shows your users' properties, switch products on or off, or skip a step of Home's Get set up. Fields left out stay as they are.",
   method: "PATCH",
   path: "/project",
   scope: "write",
@@ -124,6 +137,11 @@ export const updateProject = defineOperation({
       .optional()
       .describe("What the team will use (feedback, docs, changelog, support). Kept for released clients: it's stored, but no longer changes what's on or what Home shows")
       .meta({ examples: [["feedback", "changelog"]] }),
+    products: productSwitches
+      .partial()
+      .optional()
+      .describe("Switch products on (true) or off (false); those left out stay as they are. An off product is off everywhere: its portal pages, its widget tab, its operations, Tuti AI's use of it, and its place in the app")
+      .meta({ examples: [{ CHANGELOG: false }] }),
     skipSetupStep: z
       .enum(SETUP_STEP_KEYS)
       .optional()
@@ -153,7 +171,7 @@ export const updateProject = defineOperation({
     askingProperty: "mrr",
     userColumns: ["company", "plan", "mrr"],
     propertyFormats: { mrr: { label: "MRR", format: "money", currency: "USD" } },
-    uses: ["feedback", "changelog"],
+    products: { CHANGELOG: false },
   },
   run: async ({ projectId }, input) => {
     const write = async (db: Prisma.TransactionClient) => {
@@ -161,10 +179,18 @@ export const updateProject = defineOperation({
       if (input.skipSetupStep) {
         await db.project.updateMany({ where: { id: projectId, NOT: { setupSkipped: { has: input.skipSetupStep } } }, data: { setupSkipped: { push: input.skipSetupStep } } });
       }
+      // The switches change where the row is (not written over a list read earlier), so two at once both stay. The only
+      // write that changes one: `uses` (released clients send it stale) never does.
+      const switches = Object.entries(input.products ?? {});
+      if (switches.length) {
+        const off = switches.filter(([, on]) => !on).map(([product]) => product);
+        const on = switches.filter(([, on]) => on).map(([product]) => product);
+        await db.$executeRaw`UPDATE "project" SET "productsOff" = ARRAY(SELECT DISTINCT p FROM unnest("productsOff" || ${off}::"Product"[]) p WHERE p <> ALL(${on}::"Product"[])) WHERE "id" = ${projectId}`;
+      }
       return db.project.update({
         where: { id: projectId },
         data: { name: input.name, askingProperty: input.askingProperty, userColumns: input.userColumns, uses: input.uses },
-        select: { slug: true, name: true, askingProperty: true, userColumns: true, propertyFormats: true, uses: true },
+        select: { slug: true, name: true, askingProperty: true, userColumns: true, propertyFormats: true, uses: true, productsOff: true },
       });
     };
     // With formats, they and the rest together or not at all; without, a plain write (no transaction to wait for).
@@ -175,7 +201,8 @@ export const updateProject = defineOperation({
           return write(tx);
         }, FORMATS_WAIT)
       : await write(prisma);
-    return { ...project, portalUrl: await portalAddress(project.slug) };
+    const { productsOff, ...rest } = project;
+    return { ...rest, portalUrl: await portalAddress(project.slug), products: switchesOf(productsOff) };
   },
 });
 
