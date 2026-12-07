@@ -101,9 +101,10 @@ export function RedirectsSettings({
       }
     >
       <SettingBlock className="gap-2">
-        {/* One line: old → new → Add, in a card as wide as Help center's beside its preview at 1280px (351px) or wider.
-            One under another, each under its label, in a narrower card (a phone's, or that column on a smaller laptop). */}
-        <form ref={form} {...keepingFields(action)} className="flex flex-col gap-2 @min-[21.75rem]/settings:flex-row @min-[21.75rem]/settings:items-center">
+        {/* One line: old → new → Add, in a card 30rem wide or more. Narrower, down to Help center's beside its preview at
+            1280px (351px): old → new on one line, each about half the card, and Add on its own line under them. Narrower
+            still (a phone's, or that column on a smaller laptop): one under another, each under its label. */}
+        <form ref={form} {...keepingFields(action)} className="flex flex-col gap-2 @min-[21.75rem]/settings:flex-row @min-[21.75rem]/settings:flex-wrap @min-[21.75rem]/settings:items-center">
           {/* Their labels show where the fields are one under another (no arrow between them there); on one line the placeholders and the arrow say it. */}
           <label htmlFor={OLD_ADDRESS} className="text-sm font-medium @min-[21.75rem]/settings:sr-only">
             Old address
@@ -134,7 +135,7 @@ export function RedirectsSettings({
             aria-describedby={state.error ? "redirect-error" : undefined}
             className="min-w-0 @min-[21.75rem]/settings:flex-1"
           />
-          <Button type="submit" variant="outline" disabled={pending} focusableWhenDisabled aria-label={pending ? undefined : "Add redirect"}>
+          <Button type="submit" variant="outline" disabled={pending} focusableWhenDisabled aria-label={pending ? undefined : "Add redirect"} className="@max-[30rem]/settings:w-full">
             {pending ? "Adding…" : "Add"}
           </Button>
         </form>

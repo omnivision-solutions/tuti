@@ -326,9 +326,13 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
     owner.getByText("The old address is a path on your portal, or a whole address of your old site: its path is taken. The new one is a path of your portal, or a full https:// address."),
   ).toBeVisible();
   await owner.keyboard.press("Escape");
-  // One line, in the column beside the preview too: the placeholders and the arrow name the fields; their labels are for screen readers there.
+  // In the column beside the preview, old → new on one line, each about half the card, and Add on its own line under
+  // them: the placeholders and the arrow name the fields; their labels are for screen readers there.
   await expect(owner.getByText("Old address", { exact: true })).toHaveCSS("position", "absolute");
-  expect((await newAddress.boundingBox())!.y).toBe((await oldAddress.boundingBox())!.y);
+  const [oldField, newField, addButton] = await Promise.all([oldAddress, newAddress, owner.getByRole("button", { name: "Add redirect" })].map(async (field) => (await field.boundingBox())!));
+  expect(newField.y).toBe(oldField.y);
+  expect(Math.min(oldField.width, newField.width)).toBeGreaterThanOrEqual(128);
+  expect(addButton.y).toBeGreaterThanOrEqual(oldField.y + oldField.height);
   // Where that column is narrower (a smaller laptop's), one under another, each under its label.
   await owner.setViewportSize({ width: 1100, height: 720 });
   await expect(owner.getByText("Old address", { exact: true })).toHaveCSS("position", "static");
