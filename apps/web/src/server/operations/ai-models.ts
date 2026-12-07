@@ -13,6 +13,7 @@ import {
   log,
   modelMaxPrice,
   offeredLevels,
+  oneLevel,
   planAllowsLevel,
   levelNeeded,
   projectLevels,
@@ -36,12 +37,16 @@ import { defineOperation, OperationError } from "./define";
  *
  * Each group of roles runs on a level (AI_GROUPS, R2): Balanced is the server's models, Affordable and Best the server's
  * rows for them, Custom the models picked here. A level the plan doesn't include, or the server no longer offers, is
- * kept and not used: the group runs on Balanced (`used`).
+ * kept and not used: the group runs on Balanced (`used`). The project's one level (ST22) is the one every group is on,
+ * else Custom (oneLevel); setting it puts every group on it.
  */
 
+type LevelState = { level: AiLevel; used: AiLevel; available: AiLevel[] };
 export type AiModels = Record<AiRole, { model: string | null; default: string; used: string }> & {
+  /** The project's one level, as each group's below. */
+  level: LevelState;
   /** Each group's level: the one saved, the one its work runs on, and those this plan may pick on this server. */
-  levels: Record<AiGroup, { level: AiLevel; used: AiLevel; available: AiLevel[] }>;
+  levels: Record<AiGroup, LevelState>;
 };
 
 /** The models the endpoint lists, by id; refused (502) when it can't be asked. */
@@ -72,9 +77,11 @@ export async function aiModels(projectId: string, known?: Map<string, AiModelLis
   // Under a price cap, a level with a model over it isn't offered. The endpoint is asked only then; if it can't be, those levels are left out.
   const listed = modelMaxPrice() !== null && mayPick.some((level) => level === "affordable" || level === "best") ? (known ?? (await listedModels(projectId).catch(() => new Map<string, AiModelListing>()))) : null;
   const available = mayPick.filter((level) => overCap(level, listed) === null);
+  const used = Object.fromEntries(AI_GROUP_NAMES.map((group) => [group, usedLevel(project, group)])) as Record<AiGroup, AiLevel>;
   return {
     ...Object.fromEntries(AI_ROLE_NAMES.map((role) => [role, { model: picked[role] ?? null, default: roleDefaultModel(role), used: roleModel(project, role) }])),
-    levels: Object.fromEntries(AI_GROUP_NAMES.map((group) => [group, { level: saved[group], used: usedLevel(project, group), available }])),
+    level: { level: oneLevel(saved), used: oneLevel(used), available },
+    levels: Object.fromEntries(AI_GROUP_NAMES.map((group) => [group, { level: saved[group], used: used[group], available }])),
   } as AiModels;
 }
 
@@ -110,6 +117,7 @@ const groupLevelOutput = z
 const aiModelsOutput = z
   .object({
     ...(Object.fromEntries(AI_ROLE_NAMES.map((role) => [role, roleModelOutput.describe(ROLE_LINES[role])])) as Record<AiRole, typeof roleModelOutput>),
+    level: groupLevelOutput.describe("The project's one level for everything the AI does: the level every group is on, or custom where the groups differ (each runs on its own, below)"),
     levels: z
       .object(Object.fromEntries(AI_GROUP_NAMES.map((group) => [group, groupLevelOutput])) as Record<AiGroup, typeof groupLevelOutput>)
       .describe("Each group's level (answers, support, changelog, code_changes, translation), which its roles run on"),
@@ -119,7 +127,7 @@ const aiModelsOutput = z
 export const getAiModels = defineOperation({
   name: "aiModels.get",
   title: "Get the AI models",
-  summary: "Get the model each AI role uses (Autopilot has three), and each group of roles' level.",
+  summary: "Get the model each AI role uses (Autopilot has three), each group of roles' level, and the project's one level.",
   method: "GET",
   path: "/ai-models",
   scope: "read",
@@ -143,13 +151,20 @@ export const updateAiModels = defineOperation({
   name: "aiModels.update",
   title: "Update the AI models",
   summary:
-    "Pick the model an AI role uses for this project, or each group's level. Roles left out keep theirs. Autopilot's roles take only models with tool calls, and the server may cap a model's price (the config file's ai.maxPrice).",
+    "Pick the model an AI role uses for this project, each group's level, or one level for every group. Roles left out keep theirs. Autopilot's roles take only models with tool calls, and the server may cap a model's price (the config file's ai.maxPrice).",
   method: "PATCH",
   path: "/ai-models",
   scope: "write",
   access: "admin",
   errors: [402, 502],
   input: z.object({
+    level: z
+      .enum(["affordable", "balanced", "best"])
+      .optional()
+      .describe(
+        "Puts every group on this level, the project's one level; `levels` and models sent beside it win for their groups. Custom is any mix: set a group's level or a model instead. 402 where the plan doesn't include it, 400 where the server doesn't offer it or its models cost more than the server allows",
+      )
+      .meta({ examples: ["best"] }),
     ...(Object.fromEntries(AI_ROLE_NAMES.map((role) => [role, modelId.describe(`${ROLE_LINES[role]}. ${modelId.description}`)])) as Record<AiRole, typeof modelId>),
     levels: z
       .object(Object.fromEntries(AI_GROUP_NAMES.map((group) => [group, z.enum(AI_LEVELS).optional()])) as Record<AiGroup, z.ZodOptional<z.ZodEnum<{ [L in AiLevel]: L }>>>)
@@ -161,7 +176,7 @@ export const updateAiModels = defineOperation({
   }),
   output: aiModelsOutput,
   example: { answers: "anthropic/claude-sonnet-5.5", changelog: "" },
-  run: async ({ projectId }, { levels: sent = {}, ...input }) => {
+  run: async ({ projectId }, { level, levels: sent = {}, ...input }) => {
     const picked = Object.entries(input).filter((entry): entry is [AiRole, string] => entry[1] !== undefined);
     const chosen = picked.filter(([, model]) => model !== "");
     for (const [pick, id] of chosen) {
@@ -169,8 +184,12 @@ export const updateAiModels = defineOperation({
         throw new OperationError(400, "invalid_input", "Only Autopilot's checks can be off");
       }
     }
-    // A model picked puts its group on Custom; a level sent for the group wins.
-    const levels: Partial<Record<AiGroup, AiLevel>> = { ...Object.fromEntries(chosen.filter(([, id]) => id !== "off").map(([role]) => [groupOf(role), "custom"])), ...sent };
+    // The one level puts every group on it; a model picked puts its group on Custom; a level sent for the group wins.
+    const levels: Partial<Record<AiGroup, AiLevel>> = {
+      ...(level ? Object.fromEntries(AI_GROUP_NAMES.map((group) => [group, level])) : {}),
+      ...Object.fromEntries(chosen.filter(([, id]) => id !== "off").map(([role]) => [groupOf(role), "custom"])),
+      ...sent,
+    };
     const { plan } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true } });
     // A model picked needs Custom's plan whatever level is sent with it: a pick is never saved where it can't be used.
     for (const level of new Set([...Object.values(levels), ...(chosen.some(([, id]) => id !== "off") ? (["custom"] as const) : [])])) {
