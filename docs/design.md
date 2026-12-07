@@ -730,7 +730,8 @@ the list picks none to approve at once.
   header in the project's colour (a gradient shading it away from the text
   on it, black or white, so that reads everywhere) with the tab's name and Close, the tab scrolling under
   it, the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent) and "Powered by tuti"
-  under them. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`
+  under them. While one item is open (an article or API operation, an update) the tabs are hidden, its Back link the way
+  out, and an update's cover is capped at 192px tall (cropped), so its title and text show under it. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
   the project's fonts (else Inter). Each tab is one white panel (`card`) of rows: hairlines between rows (`divide-y`,
   `WIDGET_ROW`: a muted hover reaching a little past them), group labels 13px muted sentence case (`WIDGET_LABEL`), a
