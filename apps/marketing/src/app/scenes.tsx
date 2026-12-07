@@ -313,7 +313,7 @@ export function HeroFeedback() {
       <Portal page="Feedback" side={[["All posts", 34], ["In progress", 1], ["Planned", 4], ["Open", 29]]}>
         <div className="sc-boardhead">
           <b>Feature requests</b>
-          <span className="sc-btn">Share an idea</span>
+          <span className="sc-btn">Share feedback</span>
         </div>
         <Votes rows={6} />
       </Portal>
@@ -400,14 +400,14 @@ function WidgetPanel() {
           <MessageCircleIcon {...i} /> Send us a message
         </span>
         <span>
-          <SparklesIcon {...i} /> Share an idea
+          <SparklesIcon {...i} /> Share feedback
         </span>
       </div>
     </div>
   );
 }
 
-const WIDGET = "The in-app widget: help search, popular articles, a message to the team and Share an idea";
+const WIDGET = "The in-app widget: help search, popular articles, a message to the team and Share feedback";
 
 export const CellWidget = () => (
   <Pic className="cell-sc sc-wdg" label={WIDGET}>
@@ -485,7 +485,7 @@ export function HeroRoadmap() {
     <Pic className="hero-sc sc-rmh" label="A roadmap: five requests planned, three in progress with Google Calendar sync on top, four completed, each with its votes">
       <div className="sc-boardhead">
         <b>Roadmap</b>
-        <span className="sc-btn">Share an idea</span>
+        <span className="sc-btn">Share feedback</span>
       </div>
       <div className="cols">
         {columns.map(([name, tone, cards]) => (

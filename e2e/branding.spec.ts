@@ -374,6 +374,10 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
     const widgetLogo = header.locator("img:visible");
     await expect(widgetLogo).toHaveCount(1);
     await expect(widgetLogo).toHaveAttribute("alt", "");
+    // The light logo first, then the dark one: this mode's is the one shown.
+    const widgetLogos = header.locator("img");
+    await expect(widgetLogos).toHaveCount(2);
+    await expect(widgetLogo).toHaveAttribute("src", (await widgetLogos.nth(colorScheme === "light" ? 0 : 1).getAttribute("src"))!);
     await expect.poll(() => widgetLogo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     await expect(header).toHaveCSS("background-image", "none");
     await checkpoint(visitor, `branded-widget-home-${colorScheme}`);
