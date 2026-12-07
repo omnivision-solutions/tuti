@@ -128,9 +128,9 @@ export async function exportEmailed({ exportId }: JobInput<"exportEmailed">): Pr
 
 /**
  * Exports past their EXPORT_DAYS: their files deleted (the row stays, as expired). And those that never got ready (failed,
- * or stuck running, which reads as failed): a try cut short between storing and marking it ready left its own file, which
- * nothing else finds. Asked for EXPORT_DAYS ago (long past any try still writing), and only a day of them: this runs
- * hourly, so each is looked at about 24 times, not forever.
+ * or stuck running, which reads as failed) asked for EXPORT_DAYS ago, long past any try still writing: a try cut short
+ * between storing and marking it ready left its own file, which nothing else finds. Its files deleted, the export goes
+ * too (it offers nothing to download), so each is looked at until it's gone; a delete failing keeps it for the next run.
  */
 export async function expireExports(_input: JobInput<"expireExports">, log: JobLogger): Promise<JobResult> {
   const storage = mediaStorage();
@@ -145,12 +145,10 @@ export async function expireExports(_input: JobInput<"expireExports">, log: JobL
     await storage.deleteMany([...new Set([row.key!, ...(await tries(row))])]);
   }
   await prisma.projectExport.updateMany({ where: { id: { in: expired.map((row) => row.id) } }, data: { key: null } });
-  const unready = await prisma.projectExport.findMany({
-    where: { state: { in: ["FAILED", "RUNNING"] }, createdAt: { lt: new Date(now - EXPORT_DAYS * DAY), gte: new Date(now - (EXPORT_DAYS + 1) * DAY) } },
-    select: { id: true, projectId: true },
-  });
+  const unready = await prisma.projectExport.findMany({ where: { state: { in: ["FAILED", "RUNNING"] }, createdAt: { lt: new Date(now - EXPORT_DAYS * DAY) } }, select: { id: true, projectId: true } });
   for (const row of unready) {
     await storage.deleteMany(await tries(row));
+    await prisma.projectExport.deleteMany({ where: { id: row.id, state: { in: ["FAILED", "RUNNING"] } } });
   }
   log.info(`deleted ${expired.length} expired export(s)`);
   return { deleted: expired.length };

@@ -369,7 +369,7 @@ test("a project with more files than one zip holds without ZIP64 (65,534) ends f
   expect(filesOf(project.id, id)).toEqual([]);
 }, 120_000);
 
-test("the sweep deletes the files tries left of an export that never got ready once its 7 days are over, not while a try may still be writing", async () => {
+test("the sweep deletes an export that never got ready, with the files its tries left, once its 7 days are over, not while a try may still be writing", async () => {
   const { owner, project } = await teamProject();
   const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
   const unready = async (state: "FAILED" | "RUNNING", days: number) => {
@@ -378,12 +378,14 @@ test("the sweep deletes the files tries left of an export that never got ready o
     await mediaStorage()!.put(`attachments/${project.id}/exports/${row.id}-cut-short.zip`, new Uint8Array([1]), "application/zip");
     return row.id;
   };
-  const failed = await unready("FAILED", 7.5);
+  const failed = await unready("FAILED", 10);
   // Stuck running (reads as failed) and never failed for good: no export asked for since.
-  const stuck = await unready("RUNNING", 7.5);
+  const stuck = await unready("RUNNING", 10);
   const recent = await unready("FAILED", 1);
   await handlers.expireExports({}, quiet);
   expect(filesOf(project.id, failed)).toEqual([]);
   expect(filesOf(project.id, stuck)).toEqual([]);
   expect(filesOf(project.id, recent)).toEqual([`attachments/${project.id}/exports/${recent}-cut-short.zip`]);
+  const left = await prisma.projectExport.findMany({ where: { projectId: project.id }, select: { id: true } });
+  expect(left.map((row) => row.id)).toEqual([recent]);
 });
