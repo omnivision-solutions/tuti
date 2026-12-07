@@ -208,8 +208,7 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
           <div hidden={signIn !== "link"}>
             <SettingRow
               label="Sign-in link"
-              description={settings.signInLinkSet ? "Saved. Enter a new one to replace it." : "Like a magic link."}
-              info="Kept encrypted and never shown again. The agent is given it to open, so use one that only signs in to a demo account."
+              description={settings.signInLinkSet ? "Saved. Enter a new one to replace it." : "A magic link to your demo account."}
               htmlFor="screenshots-sign-in-link"
             >
               <Input
@@ -228,15 +227,14 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
           </SettingRow>
           <SettingRow
             label="Use a residential proxy"
-            description="Only if your app blocks cloud servers."
-            info="Costs more."
+            description="Costs more. Only if your app blocks cloud servers."
             htmlFor="screenshots-residential-proxy"
             inline
           >
             <Switch id="screenshots-residential-proxy" name="residentialProxy" defaultChecked={settings.residentialProxy} aria-describedby="screenshots-residential-proxy-description" />
           </SettingRow>
           <SettingBlock className="gap-2">
-            <label htmlFor="screenshots-about" className="font-medium">
+            <label htmlFor="screenshots-about" className="text-sm font-semibold">
               About your app
             </label>
             <Textarea
@@ -249,10 +247,10 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
             />
           </SettingBlock>
           <SettingBlock className="gap-2">
-            <label htmlFor="screenshots-other-domains" className="font-medium">
+            <label htmlFor="screenshots-other-domains" className="text-sm font-semibold">
               Other domains
             </label>
-            <p id="screenshots-other-domains-description" className="-mt-1.5 text-sm text-muted-foreground">
+            <p id="screenshots-other-domains-description" className="-mt-1.5 text-xs text-muted-foreground">
               Your app&apos;s API, sign-in page or CDN.
             </p>
             {/* Started again for another address: what was removed is per address (the server clears it too). */}
@@ -507,7 +505,7 @@ function TestCard({ projectSlug, settings }: { projectSlug: string; settings: Se
         <SettingBlock>
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
-            Signing in to your app. This takes a few minutes; you can leave this page.
+            Signing in to your app. You can leave this page.
           </p>
         </SettingBlock>
       )}

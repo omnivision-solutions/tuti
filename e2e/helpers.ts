@@ -116,11 +116,11 @@ export async function postFeedback(page: Page, title: string) {
 }
 
 /**
- * Makes an API key named `name` in project `slug`'s settings (API keys and webhooks' Create key dialog) and gives the key, which
+ * Makes an API key named `name` in project `slug`'s settings (MCP & API' Create key dialog) and gives the key, which
  * the dialog shows once. Read and write unless `write` is false.
  */
 export async function createApiKey(team: Page, slug: string, name: string, { write = true } = {}) {
-  await team.goto(`/app/${slug}/settings/developers`);
+  await team.goto(`/app/${slug}/settings/mcp-api`);
   await team.getByRole("button", { name: "Create key" }).click();
   const dialog = team.getByRole("dialog", { name: "Create an API key" });
   await dialog.getByRole("textbox", { name: "Key name" }).fill(name);

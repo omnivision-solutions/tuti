@@ -1,11 +1,11 @@
 # Your portal under a path of your site
 
 Your portal and docs can live under a path of your own site, like
-`https://example.com/portal`: `example.com/portal/docs`, `example.com/portal/feedback/…`,
+`https://example.com/portal`: `example.com/portal/help`, `example.com/portal/feedback/…`,
 `example.com/portal/sign-in`. Your site keeps everything else; Tuti only answers under
 that path.
 
-In the Tuti app, your project's **Settings → Domain** (owners and admins): pick
+In the Tuti app, your project's **Settings → Address** (owners and admins): pick
 **Sub-folder**, enter your site and the path, make your site forward two paths to Tuti, then
 **Check setup**. **Prompt for your agent** there is written out for your portal: paste it into the
 coding agent working on your site and it adds the rules below for your platform. **Rules** has them
@@ -13,7 +13,7 @@ to add by hand. Until it's checked, your portal stays at its own address.
 
 ## What your site forwards
 
-Two rules, each to your portal's Tuti address (shown in Settings → Domain, e.g.
+Two rules, each to your portal's Tuti address (shown in Settings → Address, e.g.
 `https://acme.tuti.so`), **with the path kept as it is**:
 
 | From | To |
@@ -123,5 +123,5 @@ export default {
   portal. Signing in with your app (SSO) and "Continue with your Tuti account" work there too.
 - **The path** can't start with one of the portal's own pages (`/docs`, `/feedback`,
   `/sign-in`, …), since the portal answers those at its own address.
-- **Removing it** in Settings → Domain puts the portal back at its own address; remove the rules
+- **Removing it** in Settings → Address puts the portal back at its own address; remove the rules
   from your site too.

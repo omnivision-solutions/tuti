@@ -3,7 +3,7 @@ import { log } from "@tuti/shared";
 import { startModelFake } from "@tuti/testkit";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
-import AiRepliesPage from "@/app/app/(workspace)/[project]/settings/(admin)/inbox-ai/page";
+import AiRepliesPage from "@/app/app/(workspace)/[project]/settings/(admin)/(inbox)/inbox-ai/page";
 import { appUrl } from "@/lib/hosts";
 import { SLOW_MS } from "@/server/trpc/init";
 import { actAs, addMember, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";

@@ -20,16 +20,11 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   const id = randomInt(1_000_000, 2_000_000_000);
   const account = { id, account: "acme-e2e", repositories: [{ id, fullName: "acme-e2e/app" }, { id: id + 1, fullName: "acme-e2e/ios" }] };
 
-  // Before connecting, it says what leaves: merged pull requests' diffs, to the AI provider.
+  // What leaves for the AI provider once it's connected is said on Tuti AI › General (tuti-ai-settings.spec.ts).
   await owner.goto(`/app/${web}/settings/integrations`);
-  await expect(owner.getByText("Tuti sends each merged pull request's diff, without secrets, to", { exact: false })).toBeVisible();
-  // What's on the way is listed too, so a team sees it's coming (Slack has its own card: the journeys' servers have its app).
-  const soon = owner.getByRole("region", { name: "Coming soon" });
-  await expect(soon.getByRole("listitem")).toHaveText(["GitLabSoon", "LinearSoon", "JiraSoon"]);
-  await expect(soon.getByRole("link")).toHaveCount(0);
-  await expect(soon.getByRole("button")).toHaveCount(0);
+  await expect(owner.getByRole("link", { name: "Connect GitHub" })).toBeVisible();
   await checkpoint(owner, "settings-integrations");
-  // On a phone the tiles go two to a row, and nothing reaches past the screen.
+  // On a phone nothing reaches past the screen.
   await owner.setViewportSize({ width: 390, height: 844 });
   // The pane's body scrolls what's too wide for it, so it's the one to measure.
   await expect.poll(() => owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
@@ -44,7 +39,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await expect(connectedTo("acme-e2e")).toBeVisible();
   // No intro, and no line on Autopilot: Integrations says what GitHub is for.
   await expect(owner.getByText("gather in the changelog's Next release draft", { exact: false })).toHaveCount(0);
-  await expect(owner.getByRole("link", { name: "Settings → Autopilot" })).toHaveCount(0);
+  await expect(owner.getByRole("link", { name: "Settings → Code changes" })).toHaveCount(0);
 
   // The first project added both repositories; it lets the iOS app go.
   const ours = owner.getByRole("list", { name: "This project's repositories" });
@@ -84,30 +79,25 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await checkpoint(owner, "settings-github-connected-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
 
-  // Autopilot is on, and its owner can turn it off (and on again), in Settings → Autopilot.
-  await owner.goto(`/app/${web}/settings/autopilot`);
-  await expect(owner.getByText("Nothing has gone out yet.", { exact: false })).toBeVisible();
-  await checkpoint(owner, "settings-autopilot");
+  // Autopilot is on, and its owner can turn it off (and on again), in Settings → Code changes.
+  await owner.goto(`/app/${web}/settings/code-changes`);
   const analysis = owner.getByRole("switch", { name: "Analyse merged pull requests" });
   await expect(analysis).toBeChecked();
-  // What it sends: the docs agent reads the repository and the help center on every merged pull request.
-  await owner.getByRole("button", { name: "See details" }).click();
-  await expect(owner.getByText("the repository files Autopilot reads at its merge commit and your help center's articles and drafts", { exact: false })).toBeVisible();
-  await owner.keyboard.press("Escape");
+  await checkpoint(owner, "settings-autopilot");
   await analysis.click();
-  await expect(owner.getByText("Autopilot off")).toBeVisible();
+  await expect(owner.getByText("Code changes off")).toBeVisible();
   await owner.reload();
   await expect(analysis).not.toBeChecked();
   // GitHub's row on Integrations says Autopilot reads its repositories only while it does.
   await owner.goto(`/app/${web}/settings/integrations`);
   await expect(owner.getByRole("link", { name: "GitHub · acme-e2e Pull requests for the changelog Connected", exact: true })).toBeVisible();
   // Off, Autopilot's page says so, and takes its owner to the switch.
-  await owner.goto(`/app/${web}/autopilot`);
-  await expect(owner.getByText("Autopilot is off for this project. Turn it on in its settings.")).toBeVisible();
-  await owner.getByRole("link", { name: "Autopilot settings" }).click();
-  await owner.waitForURL("**/settings/autopilot");
+  await owner.goto(`/app/${web}/code-changes`);
+  await expect(owner.getByText("Code changes is off for this project. Turn it on in its settings.")).toBeVisible();
+  await owner.getByRole("link", { name: "Code changes settings" }).click();
+  await owner.waitForURL("**/settings/code-changes");
   await analysis.click();
-  await expect(owner.getByText("Autopilot on")).toBeVisible();
+  await expect(owner.getByText("Code changes on")).toBeVisible();
   // It doesn't promise that nothing changes until the team approves: some updates go out by themselves.
   await expect(owner.getByText(/until your team approves/)).toHaveCount(0);
   // Linking by itself is on for a new project; its owner can turn it off.
@@ -116,7 +106,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   // Flipped from the keyboard, the switch keeps focus while it saves and after.
   await autoLinks.focus();
   await owner.keyboard.press("Space");
-  await expect(owner.getByText("Autopilot doesn't link posts")).toBeVisible();
+  await expect(owner.getByText("Tuti AI doesn't link posts")).toBeVisible();
   await expect(autoLinks).not.toBeChecked();
   await expect(autoLinks).toBeFocused();
   // The page saves one way: switches and who's emailed as they change, the numbers (what always waits, and the hold) with the header's one Save.
@@ -125,7 +115,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await expect(owner.getByText("Complete posts: on")).toBeVisible();
   await owner.getByLabel("Hold before anything goes out").fill("12");
   await owner.getByRole("button", { name: "Save changes" }).click();
-  await expect(owner.getByText("Autopilot's settings saved")).toBeVisible();
+  await expect(owner.getByText("Code changes' settings saved")).toBeVisible();
   // Emails: owners always; the owner adds admins.
   await owner.getByRole("switch", { name: "Admins", exact: true }).click();
   await expect(owner.getByText("Emails saved")).toBeVisible();
@@ -148,8 +138,8 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   const sidebar = owner.locator('[data-slot="sidebar"][data-state]');
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   await complete.click();
-  await expect(owner.getByText("Only project owners can change Autopilot's settings")).toBeVisible();
-  await expect(owner.getByText("Only project owners can change Autopilot's settings")).toBeInViewport();
+  await expect(owner.getByText("Only project owners can change Code changes' settings")).toBeVisible();
+  await expect(owner.getByText("Only project owners can change Code changes' settings")).toBeInViewport();
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   await expect(complete).toBeChecked();
   // The page they're on still lets them flip (it was loaded while they owned the project).
@@ -191,26 +181,28 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await owner.unrouteAll({ behavior: "ignoreErrors" });
   await owner.reload();
   await expect(complete).not.toBeChecked();
-  // Each person picks when they hear, in Autopilot's options: a daily digest, in the morning where their browser says they are.
+  // Each person picks when they hear, on Account (its emails' link lands there): a daily digest, in the morning where their browser says they are.
+  // An email sent before the rename links to the old `/autopilot` address (`?emails`): through Code changes' it lands there too.
   await owner.goto(`/app/${web}/autopilot?emails`);
+  await expect(owner).toHaveURL(`${APP_URL}/app/account#code-changes`);
   // An option is its label (the radio itself is out of sight).
-  await owner.getByRole("radiogroup", { name: "Autopilot emails" }).locator("label").filter({ hasText: "Daily digest" }).click();
+  await owner.getByRole("radiogroup", { name: "Emails" }).locator("label").filter({ hasText: "Daily digest" }).click();
   await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
-  await owner.goto(`/app/${web}/autopilot?emails`);
+  await owner.goto(`/app/${web}/code-changes?emails`);
   await expect(owner.getByRole("radio", { name: "Daily digest" })).toBeChecked();
   // Moved since: picking the digest again saves where their browser says they are now.
   const moved = await (
     await browser.newContext({ baseURL: APP_URL, storageState: await owner.context().storageState(), timezoneId: "Pacific/Chatham" })
   ).newPage();
-  await moved.goto(`/app/${web}/autopilot?emails`);
+  await moved.goto(`/app/${web}/code-changes?emails`);
   // It says which time zone it's saved in, and that picking it again moves it.
   await expect(moved.getByText(/Pick it again to use Pacific\/Chatham\.$/)).toBeVisible();
-  await moved.getByRole("radiogroup", { name: "Autopilot emails" }).locator("label").filter({ hasText: "Daily digest" }).click();
+  await moved.getByRole("radiogroup", { name: "Emails" }).locator("label").filter({ hasText: "Daily digest" }).click();
   await expect(moved.getByText("Saved", { exact: true })).toBeVisible();
   await expect(moved.getByText(/Daily at 8 am \(Pacific\/Chatham\)/)).toBeVisible();
   await expect(moved.getByText(/Pick it again/)).toHaveCount(0);
   // The first tab, opened again, shows the zone saved elsewhere, and offers its own.
-  await owner.goto(`/app/${web}/autopilot?emails`);
+  await owner.goto(`/app/${web}/code-changes?emails`);
   await expect(owner.getByText(/Daily at 8 am \(Pacific\/Chatham\)/)).toBeVisible();
   await expect(owner.getByText(/Pick it again to use /)).toBeVisible();
   const { rows: zone } = await db.query<{ autopilotTimeZone: string }>(`SELECT "autopilotTimeZone" FROM "user" WHERE email = $1`, [owner.email]);

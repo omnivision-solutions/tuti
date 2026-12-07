@@ -28,7 +28,7 @@ test("the docs span the window, and moving between articles with and without sec
 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1440, height: 900 });
-  await reader.goto("/docs/import-events");
+  await reader.goto("/help/import-events");
   const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
   const outline = reader.getByRole("navigation", { name: "On this page" });
   const positions = async () => {
@@ -71,7 +71,7 @@ test("the docs span the window, and moving between articles with and without sec
   const logoX = async () => (await reader.locator("header").getByRole("link", { name: "Acme", exact: true }).boundingBox())!.x;
   for (const width of [1728, 1440, 1280, 1200]) {
     await reader.setViewportSize({ width, height: 900 });
-    await reader.goto("/docs/import-events");
+    await reader.goto("/help/import-events");
     await expect(reader.getByRole("heading", { name: "Import events", level: 1 })).toBeVisible();
     const onDocs = await logoX();
     for (const part of ["/changelog", "/roadmap", "/feedback"]) {
@@ -82,7 +82,7 @@ test("the docs span the window, and moving between articles with and without sec
       }
     }
   }
-  await reader.goto("/docs/import-events");
+  await reader.goto("/help/import-events");
 
   // Below the desktop breakpoint the short article keeps its text width.
   await reader.setViewportSize({ width: 1200, height: 900 });
@@ -94,7 +94,7 @@ test("the docs span the window, and moving between articles with and without sec
 
   // The overview fills the desktop container too: its first card lines up with the logo.
   await reader.setViewportSize({ width: 1440, height: 900 });
-  await reader.goto("/docs");
+  await reader.goto("/help");
   await expect(tree).toBeHidden();
   const collections = reader.getByRole("list", { name: "Collections", exact: true });
   const firstCard = collections.getByRole("link").first();
@@ -134,7 +134,7 @@ test("tree-less short articles and search results keep their capped widths", asy
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1440, height: 900 });
   const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
-  await reader.goto(`/docs/${article}`);
+  await reader.goto(`/help/${article}`);
   await expect(reader.getByRole("heading", { name: "Calendar basics", level: 1 })).toBeVisible();
   await expect(tree).toBeHidden();
   expect.soft((await reader.getByRole("article").boundingBox())!.width).toBe(71 * 16);
@@ -143,7 +143,7 @@ test("tree-less short articles and search results keep their capped widths", asy
   expect(Math.abs((await reader.getByRole("article").boundingBox())!.x - logo.x)).toBeLessThanOrEqual(1);
   await checkpoint(reader, "docs-tree-less-short-article-1440", { fullPage: false });
 
-  await reader.goto("/docs?q=calendar");
+  await reader.goto("/help?q=calendar");
   await expect(reader.getByRole("heading", { name: "Results for “calendar”", level: 1 })).toBeVisible();
   await expect(tree).toBeHidden();
   // Search also has no current page; that doesn't make it an overview or give it the full 79rem.
@@ -158,7 +158,7 @@ test("tree-less short articles and search results keep their capped widths", asy
     listing: "unlisted",
   });
   await api(`/articles/${sectioned}/publish`, {});
-  await reader.goto(`/docs/${sectioned}`);
+  await reader.goto(`/help/${sectioned}`);
   const title = reader.getByRole("heading", { name: "Import events", level: 1 });
   await expect(title).toBeVisible();
   expect(Math.abs((await title.boundingBox())!.x - logo.x)).toBeLessThanOrEqual(1);
@@ -178,7 +178,7 @@ test("a reader gets an article with room to read, turns on reading mode to read 
 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1440, height: 900 });
-  await reader.goto(`/docs/${article}`);
+  await reader.goto(`/help/${article}`);
   const page = reader.getByRole("article", { name: "Import events" });
   const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
   const onThisPage = reader.getByRole("navigation", { name: "On this page" });
@@ -216,11 +216,11 @@ test("a reader gets an article with room to read, turns on reading mode to read 
   await expect(tree).toBeHidden();
   await expect(reader.getByRole("button", { name: "Reading mode" })).toHaveAttribute("aria-pressed", "true");
   // It's the article's alone: a collection's page keeps its tree.
-  await reader.goto("/docs/getting-started");
+  await reader.goto("/help/getting-started");
   await expect(tree).toBeVisible();
 
   // The same button brings them back.
-  await reader.goto(`/docs/${article}`);
+  await reader.goto(`/help/${article}`);
   await reader.getByRole("button", { name: "Reading mode" }).click();
   await expect(tree).toBeVisible();
   await expect(onThisPage).toBeVisible();
@@ -236,7 +236,7 @@ test("a reader gets an article with room to read, turns on reading mode to read 
   await reader.waitForURL(/#import-a-file$/);
   await expect(page.getByRole("heading", { name: "Import a file" })).toBeInViewport();
   // In reading mode too: the compact menu isn't beside the article, so it stays, the one way to a section.
-  await reader.goto(`/docs/${article}`);
+  await reader.goto(`/help/${article}`);
   await reader.getByRole("button", { name: "Reading mode" }).click();
   await expect(reader.getByRole("button", { name: "Reading mode" })).toHaveAttribute("aria-pressed", "true");
   await sections.click();
@@ -260,7 +260,7 @@ test("an article with sections keeps its measure with no tree beside it: the tea
 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1440, height: 900 });
-  await reader.goto(`/docs/${article}`);
+  await reader.goto(`/help/${article}`);
   const links = reader.getByRole("list", { name: "Links" }).first();
   await expect(links).toBeVisible();
   await expect(reader.getByRole("navigation", { name: "Docs", exact: true })).toBeHidden();

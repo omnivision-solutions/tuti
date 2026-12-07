@@ -21,7 +21,7 @@ test("a private portal's changelog by email: its readers subscribe and get the e
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
-  await team.goto(`/app/${slug}/settings/sso`);
+  await team.goto(`/app/${slug}/settings/access-sign-in`);
   await team.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await team.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
   const api = await apiFor(team, slug);

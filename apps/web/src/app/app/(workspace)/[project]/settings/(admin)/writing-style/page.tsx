@@ -1,6 +1,6 @@
-import { permanentRedirect } from "next/navigation";
+import { settingsMoved } from "@/lib/settings-moved";
 
-/** Moved to Settings → Changelog. */
+/** Moved to Settings → Changelog, its Drafting with AI card. */
 export default async function Moved(props: PageProps<"/app/[project]/settings/writing-style">) {
-  permanentRedirect(`/app/${(await props.params).project}/settings/changelog`);
+  return settingsMoved(props, "changelog", "drafting");
 }

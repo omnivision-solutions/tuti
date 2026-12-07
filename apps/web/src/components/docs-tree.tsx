@@ -726,7 +726,7 @@ export function DocsWorkspace({
     <div className="docs-tree-heading flex h-15 shrink-0 items-center gap-1 border-b pr-2 pl-4.5">
       <h2 className="min-w-0 flex-1 truncate text-[1.0625rem] font-semibold tracking-[-0.01em]">Docs</h2>
       <Button variant="ghost" size="icon-sm" aria-label="Search docs" className="rounded-full text-muted-foreground" onClick={() => { if (browsing) { openingSearch.current = true; setBrowsing(false); } else window.dispatchEvent(new Event(OPEN_COMMAND_MENU)); }}><SearchIcon /></Button>
-      <a href={`${portal}/docs`} target="_blank" rel="noreferrer" aria-label="Open on help center" className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><ExternalLinkIcon className="size-4" /></a>
+      <a href={`${portal}/help`} target="_blank" rel="noreferrer" aria-label="Open on help center" className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><ExternalLinkIcon className="size-4" /></a>
       {desktop && <DocsTreeFold open={false} />}
     </div>
     <div className={cn(

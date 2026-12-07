@@ -3,7 +3,7 @@
 import type { TeamRole } from "@tuti/db";
 import { CheckIcon, CopyIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -29,7 +29,7 @@ import { type InviteLink, keepLinks, nextRow } from "@/lib/invite-links";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/roles";
 
 /**
- * Team & roles' "Invite people": the invite form in a dialog. It stays open on the result, which has the link to copy
+ * Team' "Invite people": the invite form in a dialog. It stays open on the result, which has the link to copy
  * (shown once). `note`: what to know first (invites go as links until the email is verified; the plan's team limit).
  */
 export function InviteDialog({ projectSlug, roles, note }: { projectSlug: string; roles: TeamRole[]; note?: ReactNode }) {
@@ -51,9 +51,10 @@ export function InviteDialog({ projectSlug, roles, note }: { projectSlug: string
   );
 }
 
-/** `stacked` (in the dialog): the fields one under another at its width, without the line on what the role may do. */
+/** `stacked` (in the dialog): the fields one under another at its width, the line on what the role may do under its picker. */
 export function InviteForm({ projectSlug, roles, stacked = false }: { projectSlug: string; roles: TeamRole[]; stacked?: boolean }) {
   const [role, setRole] = useState<TeamRole>("MEMBER");
+  const roleLine = useId();
   const [sent, setSent] = useState<{ email: string; url: string; emailSent: boolean }>();
   const [copied, setCopied] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -94,7 +95,7 @@ export function InviteForm({ projectSlug, roles, stacked = false }: { projectSlu
           className={stacked ? "w-full" : "w-64"}
         />
         <Select items={ROLE_LABELS} value={role} onValueChange={(value) => setRole(value as TeamRole)}>
-          <SelectTrigger className={stacked ? "w-full" : "w-32"} aria-label="Role for the new team member">
+          <SelectTrigger className={stacked ? "w-full" : "w-32"} aria-label="Role for the new team member" aria-describedby={roleLine}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -105,10 +106,11 @@ export function InviteForm({ projectSlug, roles, stacked = false }: { projectSlu
             ))}
           </SelectContent>
         </Select>
+        {stacked && <span id={roleLine} className="text-xs text-muted-foreground">{ROLE_DESCRIPTIONS[role]}</span>}
         <Button type="submit" variant={stacked ? "default" : "outline"} disabled={pending} focusableWhenDisabled>
           {pending ? "Sending…" : "Send invite"}
         </Button>
-        {!stacked && <span className="text-xs text-muted-foreground">{ROLE_DESCRIPTIONS[role]}</span>}
+        {!stacked && <span id={roleLine} className="text-xs text-muted-foreground">{ROLE_DESCRIPTIONS[role]}</span>}
       </form>
 
       {sent && (
@@ -201,11 +203,11 @@ export function RevokeInvitationButton({
   );
 }
 
-/** An invite an import made, not sent yet, as Team & roles lists it. */
+/** An invite an import made, not sent yet, as Team lists it. */
 export type UnsentInvitation = { id: string; email: string; title: string; meta: string; manageable: boolean };
 
 /**
- * Team & roles' "From Featurebase, not sent yet" (`tool`: the one they came from; null: from more than one; `counted`:
+ * Team' "From Featurebase, not sent yet" (`tool`: the one they came from; null: from more than one; `counted`:
  * they count toward the plan's team members): each invite with Send and Remove (named for its address), and Send all.
  * After a Send, focus goes on to the next row's Send, else the card's heading, else (all sent) the pending invites
  * (#pending-invites). On a server without email nothing is emailed: the links are shown to pass on, as inviting does.

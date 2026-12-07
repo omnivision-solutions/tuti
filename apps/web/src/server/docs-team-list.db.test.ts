@@ -116,22 +116,24 @@ test("Docs' list: in reading order, each article's publishing state, views and h
   expect(html).not.toContain('aria-label="Docs sections"');
 });
 
-test("an article's History shows each save's author with their photo, or else their initials", async () => {
+test("an article's History shows each save's author with their photo, or else their initials; a code change's edit is Tuti AI's", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
   const withPhoto = await prisma.user.update({ where: { id: owner.id }, data: { image: "https://example.com/olive.png" } });
   const article = await prisma.article.create({ data: { projectId: project.id, slug: "inviting", title: "Inviting your team", body: "Words." } });
+  const action = await prisma.codeChangeAction.create({ data: { articleId: article.id, kind: "ARTICLE_EDIT", probability: 1 } });
   await prisma.articleRevision.createMany({
     data: [
-      { articleId: article.id, title: "Inviting your team", authorId: withPhoto.id, createdAt: new Date(Date.now() - 60_000) },
+      { articleId: article.id, title: "Inviting your team", authorId: withPhoto.id, createdAt: new Date(Date.now() - 120_000) },
+      { articleId: article.id, title: "Inviting your team", authorId: null, codeChangeActionId: action.id, createdAt: new Date(Date.now() - 60_000) },
       { articleId: article.id, title: "Inviting your team", authorId: null },
     ],
   });
-  // As the page reads them (newest first): the one whose author is gone has no one (the row shows a mark instead); Olive's
-  // save, her photo.
+  // As the page reads them (newest first): the one whose author is gone has no one (the row shows a mark instead); the
+  // code change's edit, Tuti AI; Olive's save, her photo.
   const revisions = await versionsOf(project.slug, article.slug);
-  expect(revisions.map((r) => r.author)).toEqual([null, { name: "Olive Owner", image: "https://example.com/olive.png" }]);
+  expect(revisions.map((r) => r.author)).toEqual([null, { name: "Tuti AI", image: null }, { name: "Olive Owner", image: "https://example.com/olive.png" }]);
   const html = await render(
     await ArticleHistory({
       projectSlug: project.slug,
@@ -145,6 +147,7 @@ test("an article's History shows each save's author with their photo, or else th
   // Her initials under the photo while it loads (the browser shows the photo once it has it).
   expect(html).toContain(">OO<");
   expect(html).toContain("Someone whose account is gone");
+  expect(html).toContain("Tuti AI");
 });
 
 test("a folded collection's band counts what waits in the collections inside it too", async () => {
@@ -166,7 +169,7 @@ test("a folded collection's band counts what waits in the collections inside it 
   expect(band).toMatch(/1\|* unpublished/);
 });
 
-test("collection totals exclude sample readership, Updated uses the save time, and Autopilot is credited", async () => {
+test("collection totals exclude sample readership, Updated uses the save time, and Tuti AI is credited", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -183,7 +186,7 @@ test("collection totals exclude sample readership, Updated uses the save time, a
   const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   expect(text).toContain("7 views");
   expect(text).not.toContain("107 views");
-  expect(text).toContain("Last edited 2 hours ago by Autopilot");
+  expect(text).toContain("Last edited 2 hours ago by Tuti AI");
   expect(html).toMatch(/docs-updated[^>]*>2 hours ago/);
 });
 

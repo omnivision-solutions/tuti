@@ -55,7 +55,7 @@ export function PortalAssistant({ children }: { children: React.ReactNode }) {
         if (stay || window.location.href !== from) {
           return;
         }
-        window.location.assign(at(ask === true ? "/docs" : `/docs?${new URLSearchParams({ q: ask })}`));
+        window.location.assign(at(ask === true ? "/help" : `/help?${new URLSearchParams({ q: ask })}`));
       };
       attempt();
     };

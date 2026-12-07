@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 const mutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({}));
-const tryMutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({ spam: true, aiCheck: false, why: "your rule" }));
+const tryMutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({ spam: true, why: "your rule" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/components/trpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/trpc")>()),
@@ -57,8 +57,15 @@ test("Try a message waits for a rule still saving: it's tried against the rules 
   from.value = "e2e-kim@example.com";
   await submit(from.form!);
   expect(tryMutate).not.toHaveBeenCalled();
+  let answer!: () => void;
+  tryMutate.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({ spam: false, why: "the AI check was 10% sure it's spam" }))));
   await act(async () => release());
   expect(tryMutate).toHaveBeenCalledTimes(1);
+  // While the AI is still answering, a rule saved now doesn't wait for it.
+  value.value = "junk.example";
+  await submit(value.form!);
+  expect(mutate).toHaveBeenLastCalledWith(expect.objectContaining({ addRules: [expect.objectContaining({ value: "junk.example" })] }));
+  await act(async () => answer());
 });
 
 test("a rule on a deleted group reads as deleted, even one keyed like an object's own property", async () => {
@@ -73,4 +80,18 @@ test("a rule on a deleted group reads as deleted, even one keyed like an object'
   expect(box.textContent).toContain("“constructor” (deleted)");
   expect(box.textContent).toContain("Abusers");
   expect(box.textContent).not.toContain("native code");
+});
+
+test("the allowed list takes no new entries: those a project has show with their menu (Remove) alone", async () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  await act(async () =>
+    createRoot(box).render(
+      h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: ["e2e-forms@example.com"], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} }),
+    ),
+  );
+  const allowed = box.querySelector("#spam-allowed")!.closest("section")!;
+  expect(allowed.querySelector("h3")?.textContent).toBe("Allowed 1");
+  expect(allowed.querySelectorAll("input, form")).toHaveLength(0);
+  expect([...allowed.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Actions for e2e-forms@example.com"]);
 });

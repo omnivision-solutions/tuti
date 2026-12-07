@@ -2,6 +2,7 @@
 import { fileKey, imageKey, imageWidths } from "@tuti/content/media";
 import { Prisma, type TeamRole, prisma } from "@tuti/db";
 import { importsSettled, knowledgeReadsSettled, languageTranslationsDone, translationSource } from "@tuti/jobs";
+import { exportsSettled } from "./operations/exports";
 import { contentHash } from "@tuti/shared";
 import sharp from "sharp";
 import { billingFile, type BrowserUseFake, configFile, startBrowserUseFake, type DnsFake, FAKE_FEATUREBASE_KEY, type FeaturebaseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startFeaturebaseFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, startWebhookReceiver, type StripeFake, type WebhookReceiver } from "@tuti/testkit";
@@ -16,6 +17,8 @@ import { testLicensePrivateKey } from "@/test/license";
 import { mailbox } from "@/test/mailbox";
 import { TRPCError } from "@trpc/server";
 import type { OperationName } from "./operations";
+import { OperationError } from "./operations/define";
+import { PRODUCT_NAMES, productsOf } from "./operations/products";
 import { request } from "@/test/next-headers";
 
 import { getTranslation, saveTranslation } from "./operations/translations";
@@ -164,7 +167,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
   const projectId = project.id;
   // A Stripe customer (it had a plan once), for Manage plan; its email paused, for the operator's resume link.
   await prisma.project.update({ where: { id: projectId }, data: { stripeCustomerId: `cus_matrix_${projectId}`, emailPausedAt: new Date(), emailPausedReason: "2.0% of emails bounced" } });
-  // Replies from its own domain, verified (Settings → Inbox and email), which SES (the fake) has for it.
+  // Replies from its own domain, verified (Settings → Inbox › Email), which SES (the fake) has for it.
   const emailDomain = `${project.slug}.example.com`;
   await prisma.emailDomain.create({ data: { projectId, domain: emailDomain, address: `support@${emailDomain}`, dkimTokens: [], verifiedAt: new Date() } });
   ses.identities.set(emailDomain, { tags: { "tuti-project": projectId }, tokens: [], configurationSet: "tuti-test", verified: true });
@@ -278,7 +281,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     data: { entry: { connect: { projectId_number: { projectId, number: 1 } } }, author: { connect: { id: users.outsider.id } }, body: "A comment", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A comment" }] }] } },
   });
   await prisma.portalReader.create({ data: { projectId, email: "e2e-reader@example.com" } });
-  const redirect = await prisma.portalRedirect.create({ data: { projectId, from: "/old/matrix", to: "/docs" } });
+  const redirect = await prisma.portalRedirect.create({ data: { projectId, from: "/old/matrix", to: "/help" } });
   // A workflow, to move and delete.
   const spamRule = await prisma.spamRule.create({ data: { projectId, field: "subject", matcher: "contains", value: "matrix" } });
   const workflow = await prisma.workflow.create({ data: { projectId, name: "Matrix workflow", trigger: "conversation_started", position: 0, actions: [{ kind: "mark_priority" }] } });
@@ -412,6 +415,10 @@ async function createFixture(own: "domain" | "site" = "domain") {
   });
   // A company, to read and set the users of.
   const company = await prisma.company.create({ data: { projectId, name: "Matrix company" } });
+  // A ready export, to download.
+  const projectExport = await prisma.projectExport.create({
+    data: { projectId, requestedById: users.ADMIN.id, state: "READY", key: `attachments/${projectId}/exports/matrix.zip`, readyAt: new Date(), expiresAt: new Date(Date.now() + 86_400_000) },
+  });
   return {
     slug: project.slug,
     projectId,
@@ -453,6 +460,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     escalatableId: escalatable.id,
     revisionId: revision.id,
     companyId: company.id,
+    exportId: projectExport.id,
   };
 }
 
@@ -527,6 +535,8 @@ type ProcedureCase = Omit<Case, "call" | "takesIds"> & {
   takesIds?: true;
   /** The allowed call comes from the mobile app: their app session's token, which the operation needs (a cookie is refused). */
   fromTheApp?: true;
+  /** The allowed call deletes the fixture's project, and its keys with it: the read and write key is tried before it. */
+  deletesProject?: true;
   call: (caller: Caller, slug: string, fixture: Fixture) => Promise<unknown>;
 };
 
@@ -633,7 +643,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.get({ project: slug }) },
-  "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug, group: "changelog" }) },
+  "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug }) },
   "aiModels.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiModels.update({ project: slug, levels: { changelog: "balanced" } }) },
   "apiKeys.create": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.apiKeys.create({ project: slug, name: "Zapier", scope: "READ" }) },
   "apiKeys.revoke": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.apiKeys.revoke({ project: slug, id: f.apiKeyId }) },
@@ -831,6 +841,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "autopilot.activity": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.activity({ project: slug, id: f.codeChangeId }) },
   "autopilot.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.autopilot.list({ project: slug }) },
   "autopilot.notices": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.autopilot.notices({ project: slug }) },
+  "autopilot.record": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.autopilot.record({ project: slug }) },
   "autopilot.reviewPath": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.reviewPath({ project: slug, change: f.codeChangeId, update: f.linkActionId }) },
   "autopilot.target": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.target({ project: slug, type: "feedback", id: f.postId }) },
   "autopilot.update": { allowed: "OWNER", scope: "write", call: (caller, slug) => caller.autopilot.update({ project: slug, switches: { complete: true }, tellAdmins: true }) },
@@ -849,7 +860,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "boards.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.boards.page({ project: slug }) },
   "boards.setOff": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug, f) => caller.boards.setOff({ project: slug, board: f.emptyBoardId, off: true }) },
   "boards.update": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug, f) => caller.boards.update({ project: slug, board: f.boardId, name: "Ideas", slug: "ideas" }) },
-  // Feedback → Boards → a board's Translations (owners and admins, as its settings): German, which the fixture adds.
+  // Settings → Boards & tags → a board's Translations (owners and admins, as its settings): German, which the fixture adds.
   "boards.updateTranslation": {
     allowed: "ADMIN",
     scope: "write",
@@ -1245,6 +1256,21 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "duplicates.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.duplicates.list({ project: slug }) },
   // A portal's Account: the reader's own email settings.
   "emailPreferences.update": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.emailPreferences.update({ project: slug, followedPosts: false }) },
+  // Settings → Import & export, and the export's emailed link: owners and admins, people only (a key has no inbox to email
+  // and isn't signed in to download), an owner or admin at that moment (a removed admin: its own test below).
+  "exports.download": { allowed: "ADMIN", scope: "read", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.exports.download({ project: slug, id: f.exportId }) },
+  "exports.get": { allowed: "ADMIN", scope: "read", peopleOnly: true, call: (caller, slug) => caller.exports.get({ project: slug }) },
+  // Its build runs inline after it answers: waited for, so the next case starts clean.
+  "exports.start": {
+    allowed: "ADMIN",
+    scope: "write",
+    peopleOnly: true,
+    call: async (caller, slug) => {
+      const started = await caller.exports.start({ project: slug });
+      await exportsSettled();
+      return started;
+    },
+  },
   // Feedback's list, the team's.
   "feedback.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.feedback.list({ project: slug }) },
   // Feedback's menu, beside its list, the Roadmap, Boards and a post.
@@ -1288,7 +1314,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     call: (caller, slug) => caller.groups.delete({ project: slug, group: "beta" }),
   },
   "groups.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.groups.list({ project: slug }) },
-  // Names the project's SSO users, like Settings → Groups.
+  // Names the project's SSO users, like Settings → User data.
   "groups.preview": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.groups.preview({ project: slug, conditions: [{ property: "plan", op: "is", value: "pro" }] }) },
   "groups.update": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug) => caller.groups.update({ project: slug, group: "beta", name: "Beta testers" }) },
   // The values the project's SSO users have, like the preview.
@@ -1507,6 +1533,8 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "posts.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.posts.team({ project: slug, number: 1 }) },
   // A post's page, Feedback's pane and bulk bar, the Roadmap: its status, board, visibility, owner and ETA.
   "posts.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.posts.update({ project: slug, number: 1, eta: "2026-12" }) },
+  // Owners only, in the app: never a key (people only); typing its name.
+  "project.delete": { allowed: "OWNER", scope: "write", peopleOnly: true, deletesProject: true, call: (caller, slug) => caller.project.delete({ project: slug, name: `Project ${slug}` }) },
   "project.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.project.get({ project: slug }) },
   "project.shell": { allowed: "MEMBER", scope: "read", peopleOnly: true, call: (caller, slug) => caller.project.shell({ project: slug }) },
   "project.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.project.update({ project: slug, name: "Renamed by the matrix" }) },
@@ -1562,13 +1590,13 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "readerDocs.view": { allowed: "public", peopleOnly: true, scope: "write", call: (caller, slug) => caller.readerDocs.view({ project: slug, slug: "matrix-article" }) },
 
   // Each caller's own old address: a second for the same one is a conflict.
-  "redirects.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.redirects.create({ project: slug, from: `/hc/${crypto.randomUUID()}`, to: "/docs" }) },
+  "redirects.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.redirects.create({ project: slug, from: `/hc/${crypto.randomUUID()}`, to: "/help" }) },
   // Back for the next caller once one deleted it.
   "redirects.delete": {
     allowed: "ADMIN",
     scope: "write",
     takesIds: true,
-    seed: (f) => prisma.portalRedirect.upsert({ where: { id: f.redirectId }, create: { id: f.redirectId, projectId: f.projectId, from: "/old/matrix", to: "/docs" }, update: {} }),
+    seed: (f) => prisma.portalRedirect.upsert({ where: { id: f.redirectId }, create: { id: f.redirectId, projectId: f.projectId, from: "/old/matrix", to: "/help" }, update: {} }),
     call: (caller, slug, f) => caller.redirects.delete({ project: slug, id: f.redirectId }),
   },
   "redirects.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.redirects.list({ project: slug }) },
@@ -1633,6 +1661,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "settings.github": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.github({ project: slug }) },
   "settings.groups": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.groups({ project: slug }) },
   "settings.import": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.import({ project: slug }) },
+  "settings.inbox": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.inbox({ project: slug }) },
   "settings.integrations": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.integrations({ project: slug }) },
   "settings.languages": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.languages({ project: slug }) },
   "settings.portal": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.portal({ project: slug }) },
@@ -1649,7 +1678,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     seed: (f) => prisma.siteMount.upsert({ where: { projectId: f.projectId }, create: { projectId: f.projectId, origin: site.origin, path: `/${f.slug}`, verificationToken: "matrix" }, update: {} }),
     call: (caller, slug) => caller.site.remove({ project: slug }),
   },
-  "site.set": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.set({ project: slug, url: `${site.origin}/help` }) },
+  "site.set": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.set({ project: slug, url: `${site.origin}/support` }) },
   "site.verify": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.verify({ project: slug }) },
   // Adding Slack (the /api/slack routes): owners and admins, as Settings → Integrations. Slack's authorize page needs the
   // app's settings; a state that isn't ours finishes nothing.
@@ -1705,7 +1734,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     peopleOnly: true,
     call: (caller, slug) => withSes(() => withEnv({ SMTP_HOST: mailbox.host, SMTP_PORT: String(mailbox.port) }, () => caller.support.testEmailDomain({ project: slug }))),
   },
-  "support.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.support.update({ project: slug, draftInstructions: "Keep it short." }) },
+  "support.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.support.update({ project: slug, draftInstructions: "" }) },
   "tabs.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.create({ project: slug, name: `API ${crypto.randomUUID().slice(0, 8)}` }) },
   "tabs.delete": {
     allowed: "MEMBER",
@@ -1979,20 +2008,54 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule })))("p
   }
   request.host = "";
 
-  rule.before?.();
   const allowed = userFor(allowedActor({ ...rule, call: async () => {} }));
   if (rule.fromTheApp) {
     // The web app's cookie, theirs too: refused (app_only), changing nothing.
     expect(await procedureOutcome(rule.call(await callerAs(allowed), fixture.slug, fixture))).toBe("FORBIDDEN");
     expect(await snapshot()).toEqual(asPortal);
   }
-  expect(await procedureOutcome(rule.call(await asPerson(allowed), fixture.slug, fixture))).toBe("ok");
+  // Each of its products switched off in turn (operations/products.ts): refused to whoever may call it, changing nothing;
+  // back on, it works (below).
+  for (const product of productsOf(name)) {
+    await prisma.project.update({ where: { id: fixture.projectId }, data: { productsOff: [product] } });
+    const off = await snapshot();
+    const refusal = await rule.call(await asPerson(allowed), fixture.slug, fixture).then(
+      () => "ok",
+      (error: unknown) => {
+        const cause = error instanceof TRPCError ? error.cause : error;
+        return cause instanceof OperationError ? `${cause.code}: ${cause.message}` : error;
+      },
+    );
+    expect(refusal).toBe(`product_off: ${PRODUCT_NAMES[product]} is off in this project`);
+    expect(await snapshot()).toEqual(off);
+    await prisma.project.update({ where: { id: fixture.projectId }, data: { productsOff: [] } });
+  }
+  rule.before?.();
   const byKey = rule.peopleOnly ? "FORBIDDEN" : "ok";
+  if (rule.deletesProject) {
+    expect(await procedureOutcome(rule.call(await callerAs(writeKey), fixture.slug, fixture))).toBe(byKey);
+    expect(await snapshot()).toEqual(asPortal);
+  }
+  expect(await procedureOutcome(rule.call(await asPerson(allowed), fixture.slug, fixture))).toBe("ok");
+  if (rule.deletesProject) {
+    return;
+  }
   if (rule.scope === "read") {
     expect(await procedureOutcome(rule.call(await callerAs(readKey), fixture.slug, fixture))).toBe(byKey);
   }
   await rule.seed?.(fixture);
   expect(await procedureOutcome(rule.call(await callerAs(writeKey), fixture.slug, fixture))).toBe(byKey);
+});
+
+test("exports.download: an admin who asked for the export, removed from the team since, is refused", async () => {
+  const fixture = await createFixture();
+  const admin = await signUp("Removed admin");
+  const membership = await prisma.teamMember.create({ data: { projectId: fixture.projectId, userId: admin.id, role: "ADMIN" } });
+  await prisma.projectExport.update({ where: { id: fixture.exportId }, data: { requestedById: admin.id } });
+  const download = async () => procedureOutcome((await callerAs(admin)).exports.download({ project: fixture.slug, id: fixture.exportId }));
+  expect(await download()).toBe("ok");
+  await prisma.teamMember.delete({ where: { id: membership.id } });
+  expect(await download()).toMatch(REFUSED);
 });
 
 test("Autopilot's pages: another project's team, with its own slug and this project's ids, finds nothing", async () => {
@@ -2081,8 +2144,8 @@ const PORTAL_PROCEDURES = {
   "account.portal": {
     call: (caller: Caller) => caller.account.portal({}),
     nonReader: (shown: unknown) => {
-      expect(Object.keys(shown as object).sort()).toEqual(["boards", "changelog", "name", "posts", "preferences", "sso", "user", "votes", "whyNot"]);
-      expect(shown).toMatchObject({ posts: [], votes: [], boards: false });
+      expect(Object.keys(shown as object).sort()).toEqual(["boards", "changelog", "feedback", "name", "posts", "preferences", "sso", "user", "votes", "whyNot"]);
+      expect(shown).toMatchObject({ posts: [], votes: [], boards: false, feedback: false });
     },
   },
   // Its name, address, live languages and the look its sign-in page's search listing and link card show (the colours, fonts,

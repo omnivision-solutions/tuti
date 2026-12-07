@@ -5,9 +5,9 @@ import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
-import DocsSlugPage, { generateMetadata } from "@/app/portal/[project]/(site)/docs/[slug]/page";
-import { generateMetadata as docsHomeMetadata } from "@/app/portal/[project]/(site)/docs/page";
+import { GET as markdown } from "@/app/portal/[project]/(site)/help/[slug]/md/route";
+import DocsSlugPage, { generateMetadata } from "@/app/portal/[project]/(site)/help/[slug]/page";
+import { generateMetadata as docsHomeMetadata } from "@/app/portal/[project]/(site)/help/page";
 import { GET as llmsFull } from "@/app/portal/[project]/(site)/llms-full.txt/route";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/route";
@@ -97,17 +97,17 @@ test("at a language's address an article translated there reads in its version, 
   expect(elements.some(({ props }) => props.lang === "de" && text(props.children).includes("noch nicht"))).toBe(false);
   // Its text in German too, its Markdown at its German address, and its search data there.
   expect(elements.find(({ props }) => "doc" in props)?.props.lang).toBe("de");
-  expect(elements.find(({ props }) => "markdownUrl" in props)?.props.markdownUrl).toBe(`${portal}/de/docs/abrechnung.md`);
+  expect(elements.find(({ props }) => "markdownUrl" in props)?.props.markdownUrl).toBe(`${portal}/de/help/abrechnung.md`);
   const jsonLd = elements.find(({ props }) => typeof (props.dangerouslySetInnerHTML as { __html?: string } | undefined)?.__html === "string");
   const data = JSON.parse((jsonLd!.props.dangerouslySetInnerHTML as { __html: string }).__html) as { headline?: string; url?: string }[];
-  expect(data[0]).toMatchObject({ headline: "Abrechnung", url: `${portal}/de/docs/abrechnung` });
+  expect(data[0]).toMatchObject({ headline: "Abrechnung", url: `${portal}/de/help/abrechnung` });
   // Its breadcrumb: every step at its German address.
   expect(data[1]).toMatchObject({
     "@type": "BreadcrumbList",
     itemListElement: [
-      { position: 1, name: "Dokumentation", item: `${portal}/de/docs` },
-      { position: 2, name: "Payments", item: `${portal}/de/docs/payments` },
-      { position: 3, name: "Abrechnung", item: `${portal}/de/docs/abrechnung` },
+      { position: 1, name: "Dokumentation", item: `${portal}/de/help` },
+      { position: 2, name: "Payments", item: `${portal}/de/help/payments` },
+      { position: 3, name: "Abrechnung", item: `${portal}/de/help/abrechnung` },
     ],
   });
 });
@@ -131,9 +131,9 @@ test("not translated: the default language's version, its `lang`, and a line in 
   expect(data[1]).toMatchObject({
     "@type": "BreadcrumbList",
     itemListElement: [
-      { position: 1, item: `${portal}/fr/docs` },
-      { position: 2, name: "Payments", item: `${portal}/fr/docs/payments` },
-      { position: 3, name: "Billing", item: `${portal}/docs/billing` },
+      { position: 1, item: `${portal}/fr/help` },
+      { position: 2, name: "Payments", item: `${portal}/fr/help/payments` },
+      { position: 3, name: "Billing", item: `${portal}/help/billing` },
     ],
   });
 });
@@ -149,11 +149,11 @@ test("a version kept up to date whose source changed but wasn't retranslated yet
   const sitemapXml = async () => (await sitemap(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
   at(null);
   expect((await generateMetadata(params("billing"))).alternates?.languages?.de).toBeUndefined();
-  expect(await sitemapXml()).not.toContain(`${portal}/de/docs/abrechnung`);
+  expect(await sitemapXml()).not.toContain(`${portal}/de/help/abrechnung`);
   // Made from the text as it is: shown again, and pointed at.
   await prisma.articleTranslation.updateMany({ where: { articleId }, data: { sourceHash: translationSource(article).hash } });
-  expect((await generateMetadata(params("billing"))).alternates?.languages).toMatchObject({ de: `${portal}/de/docs/abrechnung` });
-  expect(await sitemapXml()).toContain(`<loc>${portal}/de/docs/abrechnung</loc>`);
+  expect((await generateMetadata(params("billing"))).alternates?.languages).toMatchObject({ de: `${portal}/de/help/abrechnung` });
+  expect(await sitemapXml()).toContain(`<loc>${portal}/de/help/abrechnung</loc>`);
   at("de");
   expect(await docsPage(project.slug, "abrechnung")).toMatchObject({ kind: "article", article: { title: "Abrechnung" } });
 });
@@ -162,46 +162,46 @@ test("hreflang and the canonical: the languages it's translated into, each at it
   at("de");
   const translated = await generateMetadata(params("abrechnung"));
   expect(translated.alternates).toMatchObject({
-    canonical: `${portal}/de/docs/abrechnung`,
-    languages: { en: `${portal}/docs/billing`, de: `${portal}/de/docs/abrechnung`, "x-default": `${portal}/docs/billing` },
+    canonical: `${portal}/de/help/abrechnung`,
+    languages: { en: `${portal}/help/billing`, de: `${portal}/de/help/abrechnung`, "x-default": `${portal}/help/billing` },
   });
   expect(translated.alternates?.languages).not.toHaveProperty("fr");
   expect(translated.title).toBe("Abrechnung");
   // Its share card is made at its German address (its title translated there).
-  expect(translated.openGraph?.images).toMatchObject([{ url: `${portal}/de/og/docs/abrechnung` }]);
+  expect(translated.openGraph?.images).toMatchObject([{ url: `${portal}/de/og/help/abrechnung` }]);
   // …and drawn there with the German title.
   vi.mocked(shareCard).mockClear();
   expect((await shareImage(new Request("http://x"), { params: Promise.resolve({ project: project.slug, path: ["docs", "abrechnung"] }) })).status).toBe(200);
   expect(vi.mocked(shareCard).mock.calls[0]?.[1]).toMatchObject({ title: "Abrechnung" });
   at("fr");
   const fallback = await generateMetadata(params("billing"));
-  expect(fallback.alternates?.canonical).toBe(`${portal}/docs/billing`);
-  expect(fallback.openGraph?.images).toMatchObject([{ url: `${portal}/og/docs/billing` }]);
+  expect(fallback.alternates?.canonical).toBe(`${portal}/help/billing`);
+  expect(fallback.openGraph?.images).toMatchObject([{ url: `${portal}/og/help/billing` }]);
   at(null);
-  expect((await generateMetadata(params("billing"))).alternates?.languages).toMatchObject({ de: `${portal}/de/docs/abrechnung` });
+  expect((await generateMetadata(params("billing"))).alternates?.languages).toMatchObject({ de: `${portal}/de/help/abrechnung` });
 });
 
 test("the sitemap lists an article in the languages it's translated into, each at its own slug, as alternates", async () => {
   at(null);
   const xml = await (await sitemap(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
-  expect(xml).toContain(`<loc>${portal}/docs/billing</loc>`);
-  expect(xml).toContain(`<loc>${portal}/de/docs/abrechnung</loc>`);
-  expect(xml).toContain(`hreflang="de" href="${portal}/de/docs/abrechnung"`);
-  expect(xml).not.toContain(`${portal}/fr/docs/billing`);
+  expect(xml).toContain(`<loc>${portal}/help/billing</loc>`);
+  expect(xml).toContain(`<loc>${portal}/de/help/abrechnung</loc>`);
+  expect(xml).toContain(`hreflang="de" href="${portal}/de/help/abrechnung"`);
+  expect(xml).not.toContain(`${portal}/fr/help/billing`);
 });
 
 test("its Markdown and llms-full.txt: the translation at its address there, else the default language's at its own", async () => {
   at("de");
   const md = await markdown(new Request("http://x"), params("abrechnung"));
   expect(await md.text()).toContain("Mit Karte zahlen.");
-  expect(md.headers.get("link")).toBe(`<${portal}/de/docs/abrechnung>; rel="canonical"`);
+  expect(md.headers.get("link")).toBe(`<${portal}/de/help/abrechnung>; rel="canonical"`);
   const full = await (await llmsFull(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
   expect(full).toContain("Mit Karte zahlen.");
-  expect(full).toContain(`Source: ${portal}/de/docs/abrechnung`);
+  expect(full).toContain(`Source: ${portal}/de/help/abrechnung`);
   at("fr");
   const english = await (await llmsFull(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
   expect(english).toContain("Pay by card.");
-  expect(english).toContain(`Source: ${portal}/docs/billing`);
+  expect(english).toContain(`Source: ${portal}/help/billing`);
 });
 
 test("the docs home showing a translated article in its place: in German at its own address, its search data there too", async () => {
@@ -210,14 +210,14 @@ test("the docs home showing a translated article in its place: in German at its 
   await call(updateTab, as(), { slug: tab.slug, landing: "page", landingPage: "billing" });
   at("de");
   const metadata = await docsHomeMetadata({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({}) } as never);
-  expect(metadata.alternates).toMatchObject({ canonical: `${portal}/de/docs`, languages: { en: `${portal}/docs`, de: `${portal}/de/docs`, "x-default": `${portal}/docs` } });
-  expect(metadata.openGraph?.images).toMatchObject([{ url: `${portal}/de/og/docs` }]);
+  expect(metadata.alternates).toMatchObject({ canonical: `${portal}/de/help`, languages: { en: `${portal}/help`, de: `${portal}/de/help`, "x-default": `${portal}/help` } });
+  expect(metadata.openGraph?.images).toMatchObject([{ url: `${portal}/de/og/help` }]);
   // The sitemap lists it in German too, at its own address, as the alternate of the English.
   const xml = await (await sitemap(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
-  expect(xml).toContain(`<loc>${portal}/de/docs</loc>`);
-  expect(xml).toContain(`hreflang="de" href="${portal}/de/docs"`);
+  expect(xml).toContain(`<loc>${portal}/de/help</loc>`);
+  expect(xml).toContain(`hreflang="de" href="${portal}/de/help"`);
   // Its structured data: at the German address.
-  expect((await structuredData("abrechnung", "/docs"))[0]).toMatchObject({ "@type": "TechArticle", headline: "Abrechnung", url: `${portal}/de/docs` });
+  expect((await structuredData("abrechnung", "/help"))[0]).toMatchObject({ "@type": "TechArticle", headline: "Abrechnung", url: `${portal}/de/help` });
 });
 
 /** The JSON-LD blocks Billing's page renders when shown at `path` (read at `slug`, as its page reads it). */
@@ -242,8 +242,8 @@ test("a title the share card's fonts can't draw (Japanese) keeps the default lan
   await prisma.articleTranslation.create({ data: { articleId, projectId: project.id, language: "ja", automatic: false, title: "請求について", slug: "seikyu", content: german, body: "x", publishedAt: new Date() } });
   at("ja");
   const metadata = await generateMetadata(params("seikyu"));
-  expect(metadata.alternates?.canonical).toBe(`${portal}/ja/docs/seikyu`);
-  expect(metadata.openGraph?.images).toMatchObject([{ url: `${portal}/og/docs/billing` }]);
+  expect(metadata.alternates?.canonical).toBe(`${portal}/ja/help/seikyu`);
+  expect(metadata.openGraph?.images).toMatchObject([{ url: `${portal}/og/help/billing` }]);
 });
 
 test("a tab other than the docs home showing a translated article in its place: in German at its own address (canonical, hreflang, structured data), in the sitemap too", async () => {
@@ -256,14 +256,14 @@ test("a tab other than the docs home showing a translated article in its place: 
   at("de");
   const metadata = await generateMetadata(params(help.slug));
   expect(metadata.alternates).toMatchObject({
-    canonical: `${portal}/de/docs/${help.slug}`,
-    languages: { en: `${portal}/docs/${help.slug}`, de: `${portal}/de/docs/${help.slug}`, "x-default": `${portal}/docs/${help.slug}` },
+    canonical: `${portal}/de/help/${help.slug}`,
+    languages: { en: `${portal}/help/${help.slug}`, de: `${portal}/de/help/${help.slug}`, "x-default": `${portal}/help/${help.slug}` },
   });
   // Its structured data: at the tab's German address.
-  expect((await structuredData("abrechnung", `/docs/${help.slug}`)).find((block) => (block as { "@type"?: string })["@type"] === "TechArticle")).toMatchObject({ "@type": "TechArticle", headline: "Abrechnung", url: `${portal}/de/docs/${help.slug}` });
+  expect((await structuredData("abrechnung", `/help/${help.slug}`)).find((block) => (block as { "@type"?: string })["@type"] === "TechArticle")).toMatchObject({ "@type": "TechArticle", headline: "Abrechnung", url: `${portal}/de/help/${help.slug}` });
   at(null);
   const xml = await (await sitemap(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
-  expect(xml).toContain(`<loc>${portal}/de/docs/${help.slug}</loc>`);
+  expect(xml).toContain(`<loc>${portal}/de/help/${help.slug}</loc>`);
 });
 
 test("the team's preview of a language not live yet: its Markdown's canonical is the default language's, as its page's is", async () => {
@@ -274,7 +274,7 @@ test("the team's preview of a language not live yet: its Markdown's canonical is
   request.cookie = `${PREVIEW_READER_COOKIE}=${previewToken(project.id, owner.id)}`;
   try {
     const md = await markdown(new Request("http://x"), params("abrechnung"));
-    expect(md.headers.get("link")).toBe(`<${portal}/docs/billing>; rel="canonical"`);
+    expect(md.headers.get("link")).toBe(`<${portal}/help/billing>; rel="canonical"`);
   } finally {
     request.cookie = "";
   }
@@ -313,7 +313,7 @@ test("an article's structured breadcrumb names the steps above it in the page's 
   });
   const breadcrumb = async (slug: string) =>
     (
-      (await structuredData(slug, "/docs/billing")).find((block) => (block as { "@type"?: string })["@type"] === "BreadcrumbList") as {
+      (await structuredData(slug, "/help/billing")).find((block) => (block as { "@type"?: string })["@type"] === "BreadcrumbList") as {
         itemListElement: { name: string; item: string }[];
       }
     )
@@ -323,13 +323,13 @@ test("an article's structured breadcrumb names the steps above it in the page's 
   // Translated (German) or not (Spanish), the docs' and the collection's pages are there at the language's address, in its words.
   at("de");
   expect(await breadcrumb("abrechnung")).toEqual([
-    ["Dokumentation", `${portal}/de/docs`],
-    ["Payments", `${portal}/de/docs/${collection.slug}`],
+    ["Dokumentation", `${portal}/de/help`],
+    ["Payments", `${portal}/de/help/${collection.slug}`],
   ]);
   at("es");
   expect(await breadcrumb("billing")).toEqual([
-    ["Documentación", `${portal}/es/docs`],
-    ["Payments", `${portal}/es/docs/${collection.slug}`],
+    ["Documentación", `${portal}/es/help`],
+    ["Payments", `${portal}/es/help/${collection.slug}`],
   ]);
 });
 
@@ -372,8 +372,8 @@ test("a collection's page at a language's address: its structured breadcrumb in 
   expect(JSON.parse(found[0]!)).toMatchObject({
     "@type": "BreadcrumbList",
     itemListElement: [
-      { position: 1, name: "Dokumentation", item: `${portal}/de/docs` },
-      { position: 2, name: "Payments", item: `${portal}/de/docs/${collection.slug}` },
+      { position: 1, name: "Dokumentation", item: `${portal}/de/help` },
+      { position: 2, name: "Payments", item: `${portal}/de/help/${collection.slug}` },
     ],
   });
 });
@@ -406,7 +406,7 @@ test("the docs pages' titles (and the home's default description) are in the pag
 test("llms.txt and the widget's lists name it by its German title at the German address, llms.txt linking its German Markdown", async () => {
   at("de");
   const index = await (await llms(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
-  expect(index).toContain(`[Abrechnung](${portal}/de/docs/abrechnung.md)`);
+  expect(index).toContain(`[Abrechnung](${portal}/de/help/abrechnung.md)`);
   // The widget's Help center and Home's suggested articles (read once, so it's suggested), marked as German.
   await prisma.articleViewDay.create({ data: { articleId, day: new Date(), views: 1 } });
   const reader = createCaller(await requestContext(new Headers({ host: request.host })));
@@ -414,5 +414,5 @@ test("llms.txt and the widget's lists name it by its German title at the German 
   expect((docs.view as { docs: { uncollected: unknown[] } }).docs.uncollected).toEqual([{ slug: "billing", title: "Abrechnung", lang: "de", own: "abrechnung" }]);
   expect(home.suggested).toEqual([{ slug: "billing", title: "Abrechnung", lang: "de" }]);
   at("fr");
-  expect(await (await llms(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text()).toContain(`[Billing](${portal}/fr/docs/billing.md)`);
+  expect(await (await llms(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text()).toContain(`[Billing](${portal}/fr/help/billing.md)`);
 });

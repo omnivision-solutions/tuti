@@ -22,7 +22,7 @@ async function setup() {
 const to = (address: string) =>
   mailbox.emails.filter((email) => email.to.includes(address) && /conversation|replied/.test(email.subject)).map((email) => email.subject);
 
-test("a new conversation is emailed to every team member with \"Email me new conversations\" on, which they can turn off", async () => {
+test("a new conversation is emailed to every team member with New conversations on, which they can turn off, its footer linking there", async () => {
   const { owner, project, member, key } = await setup();
   expect(await (await callerAs(member)).inbox.newConversationEmails({ project: project.slug, on: false })).toEqual({ on: false });
 
@@ -34,6 +34,9 @@ test("a new conversation is emailed to every team member with \"Email me new con
   expect(email.text).toContain("Sam started a conversation");
   expect(email.text).toContain("The button does nothing.");
   expect(email.text).toContain(`/app/${project.slug}/inbox/1`);
+  // Why, and where to turn it off: their project's row on Account's notifications.
+  expect(email.text).toContain(`You get this because New conversations is on for you in ${project.name}: notification settings`);
+  expect(email.html).toContain(`href="http://tuti.localhost:3100/app/account#new-conversations-${project.slug}"`);
   expect(to(member.email)).toEqual([]);
 });
 

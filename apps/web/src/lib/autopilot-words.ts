@@ -3,8 +3,8 @@ import type { CodeChangeDetail } from "@/server/operations/code-changes";
 
 export { plural };
 
-/** Settings → Autopilot, where the AI model level in use has no model for Checks (so no switch): every article edit waits. */
-export const CHECKS_UNAVAILABLE = "Checks doesn't run on this AI model level, so every article edit waits for your team. Pick a level or a model for Checks above.";
+/** Settings → Code changes, where the AI model level in use has no model for Checks (so no switch): every article edit waits. */
+export const CHECKS_UNAVAILABLE = "Checks doesn't run on this AI level, so every article edit waits for your team.";
 
 /** What an update is, as the review page names it. */
 export function updateKind(update: { kind: string; problem?: string }): string {
@@ -36,9 +36,9 @@ export const POST_COMMENT_LIMIT = 5000;
 /** "Autopilot asks first for these" (its setting for the kind is off), said by what it does. */
 const ASKS_FIRST: Record<string, string> = {
   resolves: "Completing emails everyone on the post",
-  moves_forward: "Autopilot's settings ask first for progress updates",
-  article_edit: "Autopilot's settings ask first for article edits",
-  new_article: "Autopilot's settings ask first for new articles",
+  moves_forward: "Code changes' settings ask first for progress updates",
+  article_edit: "Code changes' settings ask first for article edits",
+  new_article: "Code changes' settings ask first for new articles",
 };
 
 /**
@@ -52,7 +52,7 @@ export function plainWhy(why: string | null | undefined, kind: string, reach?: n
     return null;
   }
   if (why === "Autopilot asks first for these") {
-    return kind === "resolves" && emails === 0 ? "Autopilot's settings ask first for completing posts" : (ASKS_FIRST[kind] ?? why);
+    return kind === "resolves" && emails === 0 ? "Code changes' settings ask first for completing posts" : (ASKS_FIRST[kind] ?? why);
   }
   const followed = /^Its post reaches (\d+) people or more$/.exec(why)?.[1];
   if (followed) {
@@ -221,10 +221,10 @@ export function afterButton(
       return `${button === "stop" ? "Nothing was stopped" : "Nothing went out"}: ${held === 1 ? `it couldn't ${verb} as it is. It waits for you below` : `they couldn't ${verb} as they are. They wait for you below`}, to check.${others}`;
     case "replaced":
       return button === "approve" || !button
-        ? "That update was replaced when Autopilot read the pull request again: here's what it found now."
+        ? "That update was replaced when Tuti AI read the pull request again: here's what it found now."
         : updates.some((u) => u.status === "scheduled")
-          ? "Those updates were replaced when Autopilot read the pull request again: what goes out by itself now is below, with Publish now and Stop on its page."
-          : "Those updates were replaced when Autopilot read the pull request again: nothing goes out by itself now, and what it found waits for you below.";
+          ? "Those updates were replaced when Tuti AI read the pull request again: what goes out by itself now is below, with Publish now and Stop on its page."
+          : "Those updates were replaced when Tuti AI read the pull request again: nothing goes out by itself now, and what it found waits for you below.";
     case "already": {
       if (!update) {
         return `Nothing it named is going out any more. Nothing more to do.${others}`;
@@ -343,7 +343,7 @@ export function undoWarning(update: Update, updates: Update[]): string {
 
 /** Undo's question for an approved update, and what it puts back (`all`: the page's updates): its chip's and its outcome's. */
 export function undoQuestion(update: Update & { number?: number | null }, all: Update[]): { title: string; description: string } {
-  const name = update.number === null ? "Verify" : update.number === undefined ? "Autopilot" : `PR #${update.number}`;
+  const name = update.number === null ? "Verify" : update.number === undefined ? "Tuti AI" : `PR #${update.number}`;
   const noun = update.kind === "new_article" ? "draft" : update.kind === "article_edit" ? "edit" : update.kind === "links" ? "link" : "update";
   return {
     title: `Undo ${name}'s ${noun}?`,
@@ -489,22 +489,22 @@ export function partState(update: {
   return update.status === "applied"
     ? update.auto
       ? update.kind === "links"
-        ? "Linked by Autopilot"
+        ? "Linked by Tuti AI"
         : POST_PART.has(update.kind)
-          ? "Applied by Autopilot"
-          : "Published by Autopilot"
+          ? "Applied by Tuti AI"
+          : "Published by Tuti AI"
       : `Approved${by}`
     : update.status === "undone"
       ? `Undone${by}`
       : `Dismissed${by}${update.dismissReason ? `: ${update.dismissReason}` : ""}`;
 }
 
-/** Settings → Autopilot's How it's doing: how many of its last updates (`of`, up to 50 it can count) went out as written. */
+/** Code changes' How it's doing (under Reviewed): how many of its last updates (`of`, up to 50 it can count) went out as written. */
 export function autopilotRecordText({ kept, of, wentOut }: { kept: number; of: number; wentOut: boolean }): string {
   if (of === 0) {
     return wentOut
       ? "Nothing it can count yet: drafts finished in the editor, and updates approved before this was kept, aren't counted."
-      : "Nothing has gone out yet. Once updates are approved, this says how many were kept as Autopilot wrote them.";
+      : "Nothing has gone out yet. Once updates are approved, this says how many were kept as Tuti AI wrote them.";
   }
   if (of === 1) {
     return kept === 1
@@ -536,7 +536,7 @@ export type Outcome = "completed" | "in_progress" | "published" | "approved" | "
 /**
  * What became of a post's or article's updates, once none waits (`decided`: theirs, the latest decided first): its
  * outcome in the past tense (what the applied ones did, the most first; else dismissed or undone), the update that
- * decided it (`by`), and who did it, said as a row says it ("Approved by Olive", "Published by Autopilot").
+ * decided it (`by`), and who did it, said as a row says it ("Approved by Olive", "Published by Tuti AI").
  */
 export function outcomeOf<U extends { kind: string; status: string; auto: boolean; decidedBy: string | null; decidedAt: string | null; unpublished?: boolean; publishedNew?: boolean; unsure?: boolean }>(
   decided: U[],
@@ -572,7 +572,7 @@ export function outcomeOf<U extends { kind: string; status: string; auto: boolea
   const outcome = found === "published" && by.unpublished ? "approved" : found === "drafted" && by.publishedNew ? "published" : found;
   // Autopilot's only while what it applied stands: undone, it's whoever undid it.
   const auto = by.auto && by.status === "applied";
-  const who = auto ? "Autopilot" : (by.decidedBy?.split(" ")[0] ?? null);
+  const who = auto ? "Tuti AI" : (by.decidedBy?.split(" ")[0] ?? null);
   const verb = !outcome
     ? by.status === "dismissed"
       ? "Dismissed"

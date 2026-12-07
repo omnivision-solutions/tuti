@@ -13,6 +13,7 @@ import { seesBoard } from "../post-visibility";
 import { guestKnown, guestsOn } from "../guests";
 import { getSession } from "../session";
 import { type Context, defineOperation } from "./define";
+import { productsOff } from "./products";
 
 /** The portal's Feedback (its boards' overview, and a board's page), for whoever may read the portal: each page's reads. */
 
@@ -56,6 +57,8 @@ const readerFields = {
   guests: z.boolean(),
   /** They've been a guest here already: their name and email aren't asked for again. */
   guest: z.boolean(),
+  /** The changelog is on (docs/plan.md ST37): Get updates offers it. */
+  changelog: z.boolean(),
 };
 
 type ListedPost = Awaited<ReturnType<typeof boardPosts>>["posts"][number];
@@ -106,6 +109,7 @@ async function reader(context: Context) {
     reach: reach ? { status: reach.status } : null,
     guests,
     guest: guests && (await guestKnown(context)),
+    changelog: !(await productsOff(projectId)).includes("CHANGELOG"),
   };
 }
 
@@ -215,7 +219,7 @@ export const getPortalBoard = defineOperation({
     });
     // A Team only board, or one turned off, is the team's: not on the portal for anyone else (post-visibility.ts).
     const board = found && seesBoard(viewer, found) ? found : null;
-    const empty = { project: null, board: null, moved: null, posts: [], more: false, shipped: [], boards: [], counts: {}, you: null, voter: false, reach: null, guests: false, guest: false, uploads: null, tab: null };
+    const empty = { project: null, board: null, moved: null, posts: [], more: false, shipped: [], boards: [], counts: {}, you: null, voter: false, reach: null, guests: false, guest: false, uploads: null, tab: null, changelog: false };
     if (!board) {
       // An old address of a board that has since moved? Not to the team's own board, but for the team: its new address is the team's too.
       const moved = !found && (await prisma.boardRedirect.findFirst({ where: { projectId, slug: input.board }, select: { board: { select: { slug: true, postVisibility: true, off: true, projectId: true } } } }));

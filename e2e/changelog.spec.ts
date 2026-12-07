@@ -425,7 +425,7 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   await expect(team.getByRole("region", { name: "Drafts" })).toHaveCount(0);
   await expect(team.getByRole("button", { name: "Writing style" })).toHaveCount(0);
 
-  // The changelog's AI settings (Settings → Feedback and changelog → Changelog): instructions, and the published entry as an example.
+  // The changelog's AI settings (Settings → Changelog): instructions, and the published entry as an example.
   const tone = `Friendly, short sentences, no jargon (${slug}).`;
   await team.goto(`/app/${slug}/settings`);
   await team.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Changelog" }).click();
@@ -455,15 +455,15 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   await expect(examples.getByRole("listitem")).toHaveText(["Dark mode is here"]);
   await expect(team.getByRole("button", { name: "Save changes" })).toBeDisabled();
 
-  // The AI model, on the same page, for the draft below (changelog-settings.spec.ts has its levels and labels).
-  const aiModel = team.getByRole("radiogroup", { name: "AI model" });
-  await aiModel.getByRole("radio", { name: "Best" }).click();
-  await expect(team.getByText("AI model saved")).toBeVisible();
   await checkpoint(team, "team-settings-changelog");
   // Where the page was: its old address still opens it.
   await team.goto(`/app/${slug}/settings/writing-style`);
-  await team.waitForURL(`**/app/${slug}/settings/changelog`);
-  await expect(team.getByRole("radiogroup", { name: "AI model" }).getByRole("radio", { name: "Best" })).toBeChecked();
+  await team.waitForURL(`**/app/${slug}/settings/changelog#drafting`);
+  await expect(team.getByLabel("Instructions")).toHaveValue(tone);
+  // The AI level, on Tuti AI › General, for the draft below (tuti-ai-settings.spec.ts has its levels).
+  await team.goto(`/app/${slug}/settings/tuti-ai`);
+  await team.getByRole("radiogroup", { name: "AI level" }).getByRole("radio", { name: "Best" }).click();
+  await expect(team.getByText("AI level saved")).toBeVisible();
 
   // The next AI draft follows the instructions and examples, written by the level's model.
   await team.goto(`/app/${slug}/changelog`);
@@ -513,8 +513,10 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   await version.getByRole("button", { name: "Accept" }).click();
   await expect(text).toContainText("Results in half the time.");
   await expect(text).not.toContainText("even on big boards");
+  // This save's own "Saved": Save draft's can still be up, so the toasts already shown are marked first.
+  await team.locator("[data-sonner-toast]").evaluateAll((shown) => shown.forEach((toast) => toast.setAttribute("data-seen", "")));
   await team.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(team.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(team.locator("[data-sonner-toast]:not([data-seen])", { hasText: "Saved" })).toBeVisible();
   await team.reload();
   await expect(text).toContainText("Results in half the time.");
   await expect(text).toContainText("Search looks at post titles and comments.");
@@ -917,9 +919,9 @@ test("the next release waits to be written; its entry gets a featured image read
 
   // Merged pull requests gather in the running draft (Autopilot off: nothing to analyse here).
   const installationId = await connectGithub(team, slug);
-  await team.goto(`/app/${slug}/settings/autopilot`);
+  await team.goto(`/app/${slug}/settings/code-changes`);
   await team.getByRole("switch", { name: "Analyse merged pull requests" }).click();
-  await expect(team.getByText("Autopilot off")).toBeVisible();
+  await expect(team.getByText("Code changes off")).toBeVisible();
   await team.goto(`/app/${slug}/changelog`);
   const drafts = team.getByRole("region", { name: "Drafts" });
   await expect(drafts).toHaveCount(0);
@@ -2067,7 +2069,7 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   // Asked first: what the team wrote in its line goes with it. Cancel leaves it all as it was.
   const takingOut = team.getByRole("alertdialog", { name: `Take out ${repo}#12?` });
   await section.getByRole("button", { name: `Take out ${repo}#12` }).click();
-  await expect(takingOut).toHaveAccessibleDescription("Its line leaves the text, with any changes you made to it. Add changes… puts it back with Autopilot's line or its title.");
+  await expect(takingOut).toHaveAccessibleDescription("Its line leaves the text, with any changes you made to it. Add changes… puts it back with Tuti AI's line or its title.");
   await takingOut.getByRole("button", { name: "Cancel" }).click();
   await expect(takingOut).toBeHidden();
   await expect(chip(12, "Export to CSV")).toBeVisible();
@@ -2148,7 +2150,7 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   );
   await team.reload();
   await chip(11, "Add a dark theme").click();
-  await expect(team.getByRole("dialog").getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", `/app/${slug}/autopilot/activity/${readId}`);
+  await expect(team.getByRole("dialog").getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", `/app/${slug}/code-changes/activity/${readId}`);
   // The chip says "PR #11": the byline names its repository (a project can have several), not the number again.
   await expect(team.getByText(/^ada · merged /)).toHaveText(new RegExp(`^ada · merged [^·]+ · ${repo}$`));
 });

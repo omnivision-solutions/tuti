@@ -7,7 +7,7 @@ import { expect, test } from "./fixtures";
 import { apiFor, createProject, signUp } from "./helpers";
 import { nextModelReply } from "./model";
 
-/** Labels' translations (docs/plan.md, Languages, L13 and L15): a collection's name and description, a tab's, the docs home's, the navigation's and the widget's, in the project's languages. */
+/** Labels' translations (docs/plan.md, Languages, L13 and L15; ST11): a collection's name and description, a tab's and a board's on their own settings; the help center home's, the navigation's and the widget's on Languages, a list per language. */
 
 test("a collection's settings show its name in each language: German kept up to date, French added by the team, then edited and kept up to date again; on a phone too", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
@@ -147,7 +147,7 @@ test("a board's settings show its name in each language, after its details: Germ
   await api("/languages", { languages: [{ code: "de" }, { code: "fr", newPages: "manual" }] }, "PATCH");
 
   await owner.setViewportSize({ width: 1280, height: 800 });
-  await owner.goto(`/app/${slug}/feedback/boards`);
+  await owner.goto(`/app/${slug}/settings/boards-tags`);
   const edit = owner.getByRole("dialog", { name: "Edit board" });
   const card = edit.getByRole("list", { name: "Translations" });
   const row = (code: string) => card.getByRole("listitem").filter({ has: owner.getByText(code, { exact: true }) });
@@ -202,7 +202,7 @@ test("a board's settings show its name in each language, after its details: Germ
   await expect(german).toBeHidden();
 });
 
-test("the docs home's settings show its title and subtitle in each language once the team writes one: German kept up to date, French the team's; readers see them at its address", async ({ browser }, testInfo) => {
+test("Languages: a language opens its labels, the help center home's title and subtitle among them once the team writes one: German kept up to date, French the team's; readers see them at its address", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -213,54 +213,55 @@ test("the docs home's settings show its title and subtitle in each language once
   const api = await apiFor(owner, slug);
   await api("/languages", { languages: [{ code: "de", live: true }, { code: "fr", newPages: "manual" }] }, "PATCH");
 
-  // The portal's own title and subtitle (already in each language): nothing to translate, no Translations.
+  // A language's row on Languages opens its labels. The portal's own words (already in each language): nothing to translate.
   await owner.setViewportSize({ width: 1280, height: 800 });
-  await owner.goto(`/app/${slug}/settings/docs-home`);
-  await expect(owner.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("");
-  await expect(owner.getByRole("list", { name: "Translations" })).toHaveCount(0);
+  await owner.goto(`/app/${slug}/settings/languages`);
+  await owner.getByRole("list", { name: "Other languages" }).getByRole("link", { name: /Deutsch/ }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/languages/de`);
+  await expect(owner.getByRole("region", { name: "Deutsch" }).getByText("No labels of your own yet")).toBeVisible();
+  await expect(owner.getByRole("list", { name: "Labels" })).toHaveCount(0);
+  // Not one of the project's other languages (the default, or one it hasn't added): not found.
+  for (const code of ["en", "es"]) {
+    await owner.goto(`/app/${slug}/settings/languages/${code}`);
+    await expect(owner.getByRole("heading", { name: "This page could not be found." }), code).toBeVisible();
+  }
+  await owner.goto(`/app/${slug}/settings/languages/de`);
 
   // The team's title and subtitle: German translated in the background.
   await nextModelReply(JSON.stringify({ segments: { "0.n": `Hilfe ${token}`, "0.d": "Anleitungen und Antworten." } }), token);
   await api("/branding", { docsHome: { title: `Help ${token}`, subtitle: "Guides and answers." } }, "PATCH");
-  const card = owner.getByRole("list", { name: "Translations" });
-  const row = (code: string) => card.getByRole("listitem").filter({ has: owner.getByText(code, { exact: true }) });
+  const home = owner.getByRole("list", { name: "Labels" }).getByRole("listitem").filter({ hasText: "Help center home" });
   await expect(async () => {
     await owner.reload();
-    await expect(row("de")).toContainText(`Hilfe ${token}`, { timeout: 1000 });
+    await expect(home).toContainText(`Hilfe ${token} · Anleitungen und Antworten.`, { timeout: 1000 });
   }).toPass();
-  await expect(row("de")).toContainText("Anleitungen und Antworten.");
-  await expect(row("de")).toContainText("Automatic");
-  await expect(row("fr")).toContainText("Not translated: readers see the English title and subtitle");
-  await checkpoint(owner, "docs-home-translations", { fullPage: false });
+  await expect(home).toContainText("Automatic");
+  await checkpoint(owner, "language-labels-docs-home", { fullPage: false });
 
   // French, the team's own: a title only.
-  await owner.getByRole("button", { name: "Add Français" }).click();
-  const dialog = owner.getByRole("dialog", { name: "In Français" });
+  await owner.goto(`/app/${slug}/settings/languages/fr`);
+  await expect(home).toContainText("Not translated: readers see the English title and subtitle");
+  await home.getByRole("button", { name: "Add Help center home" }).click();
+  const dialog = owner.getByRole("dialog", { name: "Help center home in Français" });
   await dialog.getByRole("textbox", { name: "Title", exact: true }).fill("Aide");
   await expect(dialog.getByRole("textbox", { name: "Subtitle" })).toHaveValue("");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(owner.getByText("Saved the Français title")).toBeVisible();
   await expect(dialog).toBeHidden();
-  await expect(row("fr")).toContainText("Aide");
-  await expect(row("fr")).toContainText("Edited");
+  await expect(home).toContainText("Aide");
+  await expect(home).toContainText("Edited");
 
   // Readers at German's address see its title and subtitle, marked as German; at the default address, the team's.
   const reader = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
-  await reader.goto("/de/docs");
+  await reader.goto("/de/help");
   await expect(reader.getByRole("heading", { level: 1 })).toHaveText(`Hilfe ${token}`);
   await expect(reader.getByRole("heading", { level: 1 })).toHaveAttribute("lang", "de");
   await expect(reader.getByText("Anleitungen und Antworten.")).toBeVisible();
-  await reader.goto("/docs");
+  await reader.goto("/help");
   await expect(reader.getByRole("heading", { level: 1 })).toHaveText(`Help ${token}`);
-
-  // On a phone: the rows fit.
-  await owner.setViewportSize({ width: 390, height: 844 });
-  await row("fr").scrollIntoViewIfNeeded();
-  expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await checkpoint(owner, "docs-home-translations-phone", { fullPage: false });
 });
 
-test("the navigation's settings show its links' labels in each language: German kept up to date, French the team's; readers see them at its address", async ({ browser }, testInfo) => {
+test("a language's labels on Languages: the navigation's links, German kept up to date, French the team's; readers see them at its address; on a phone too", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -271,34 +272,31 @@ test("the navigation's settings show its links' labels in each language: German 
   const api = await apiFor(owner, slug);
   await api("/languages", { languages: [{ code: "de", live: true }, { code: "fr", newPages: "manual" }] }, "PATCH");
 
-  // No links: nothing to translate, no Translations.
-  await owner.setViewportSize({ width: 1280, height: 800 });
-  await owner.goto(`/app/${slug}/settings/navigation`);
-  await expect(owner.getByRole("heading", { name: "Translations" })).toHaveCount(0);
-
   // Two links: German translated in the background.
+  await owner.setViewportSize({ width: 1280, height: 800 });
   await nextModelReply(JSON.stringify({ segments: { "0.n": `Preise ${token}`, "1.n": "Status" } }), token);
   await api("/branding", { headerLinks: [{ label: `Pricing ${token}`, url: "https://example.com/pricing" }], footerLinks: [{ label: "Status", url: "https://status.example.com" }] }, "PATCH");
-  const card = owner.getByRole("list", { name: "Translations" });
-  const row = (code: string) => card.getByRole("listitem").filter({ has: owner.getByText(code, { exact: true }) });
+  await owner.goto(`/app/${slug}/settings/languages/de`);
+  const navigation = owner.getByRole("list", { name: "Labels" }).getByRole("listitem").filter({ hasText: "Navigation" });
   await expect(async () => {
     await owner.reload();
-    await expect(row("de")).toContainText(`Preise ${token} · Status`, { timeout: 1000 });
+    await expect(navigation).toContainText(`Preise ${token} · Status`, { timeout: 1000 });
   }).toPass();
-  await expect(row("de")).toContainText("Automatic");
-  await expect(row("fr")).toContainText("Not translated: readers see the English labels");
-  await checkpoint(owner, "navigation-translations", { fullPage: false });
+  await expect(navigation).toContainText("Automatic");
+  await checkpoint(owner, "language-labels", { fullPage: false });
 
   // French, the team's own: one label of two.
-  await owner.getByRole("button", { name: "Add Français" }).click();
-  const dialog = owner.getByRole("dialog", { name: "In Français" });
+  await owner.goto(`/app/${slug}/settings/languages/fr`);
+  await expect(navigation).toContainText("Not translated: readers see the English labels");
+  await navigation.getByRole("button", { name: "Add Navigation" }).click();
+  const dialog = owner.getByRole("dialog", { name: "Navigation in Français" });
   await dialog.getByRole("textbox", { name: `Pricing ${token}` }).fill("Tarifs");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(owner.getByText("Saved the Français labels")).toBeVisible();
   await expect(dialog).toBeHidden();
-  await expect(row("fr")).toContainText("Tarifs");
-  await expect(row("fr")).toContainText("1 of 2 as written");
-  await expect(row("fr")).toContainText("Edited");
+  await expect(navigation).toContainText("Tarifs");
+  await expect(navigation).toContainText("1 of 2 as written");
+  await expect(navigation).toContainText("Edited");
 
   // Readers at German's address see its labels, marked as German; at the default address, the team's.
   const reader = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
@@ -309,23 +307,28 @@ test("the navigation's settings show its links' labels in each language: German 
 
   // On a phone: the rows fit.
   await owner.setViewportSize({ width: 390, height: 844 });
-  await row("fr").scrollIntoViewIfNeeded();
+  await navigation.scrollIntoViewIfNeeded();
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await checkpoint(owner, "navigation-translations-phone", { fullPage: false });
+  await checkpoint(owner, "language-labels-phone", { fullPage: false });
   // With many links, the dialog scrolls inside the window: its Save can be reached.
   const many = Array.from({ length: 10 }, (_, i) => ({ label: `Link ${i + 1}`, url: `https://example.com/${i + 1}` }));
   // (German the team's own first, so the new links aren't sent to the model.)
   await api("/navigation/translations/de", { keepUpToDate: false, texts: {} }, "PATCH");
   await api("/branding", { headerLinks: many.slice(0, 5), footerLinks: many.slice(5) }, "PATCH");
   await owner.reload();
-  await owner.getByRole("button", { name: "Add Français" }).click();
-  const long = owner.getByRole("dialog", { name: "In Français" });
+  await navigation.getByRole("button", { name: "Add Navigation" }).click();
+  const long = owner.getByRole("dialog", { name: "Navigation in Français" });
   await long.getByRole("button", { name: "Save" }).scrollIntoViewIfNeeded();
   await expect(long.getByRole("button", { name: "Save" })).toBeInViewport();
   await long.getByRole("button", { name: "Cancel" }).click();
+
+  // Navigation's own page has no translations of its own: it points to Languages.
+  await owner.goto(`/app/${slug}/settings/navigation`);
+  await owner.getByText("Translations are on").getByRole("link", { name: "Languages" }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/languages`);
 });
 
-test("the widget's settings show its panel's words in each language: German kept up to date, French the team's; the panel at its address shows them", async ({ browser }, testInfo) => {
+test("a language's labels on Languages: the widget panel's words, German kept up to date, French the team's; the panel at its address shows them", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -336,35 +339,30 @@ test("the widget's settings show its panel's words in each language: German kept
   const api = await apiFor(owner, slug);
   await api("/languages", { languages: [{ code: "de", live: true }, { code: "fr", newPages: "manual" }] }, "PATCH");
 
-  // The panel's own words (already in each language): nothing to translate, no Translations.
-  await owner.setViewportSize({ width: 1280, height: 800 });
-  await owner.goto(`/app/${slug}/settings/widget`);
-  await expect(owner.getByRole("heading", { name: "Install" })).toBeVisible();
-  await expect(owner.getByRole("list", { name: "Translations" })).toHaveCount(0);
-
   // Home's heading, greeting and a quick link: German translated in the background.
+  await owner.setViewportSize({ width: 1280, height: 800 });
   await nextModelReply(JSON.stringify({ segments: { "0.n": `Hilfe ${token}`, "1.n": "Hallo!", "2.n": "Statusseite" } }), token);
   await api("/widget", { title: `Help ${token}`, greeting: "Hi!", links: [{ label: "Status", url: "https://status.example.com" }] }, "PATCH");
-  const card = owner.getByRole("list", { name: "Translations" });
-  const row = (code: string) => card.getByRole("listitem").filter({ has: owner.getByText(code, { exact: true }) });
+  await owner.goto(`/app/${slug}/settings/languages/de`);
+  const widget = owner.getByRole("list", { name: "Labels" }).getByRole("listitem").filter({ hasText: "Widget" });
   await expect(async () => {
     await owner.reload();
-    await expect(row("de")).toContainText(`Hilfe ${token} · Hallo! · Statusseite`, { timeout: 1000 });
+    await expect(widget).toContainText(`Hilfe ${token} · Hallo! · Statusseite`, { timeout: 1000 });
   }).toPass();
-  await expect(row("de")).toContainText("Automatic");
-  await expect(row("fr")).toContainText("Not translated: readers see the English words");
-  await row("de").scrollIntoViewIfNeeded();
-  await checkpoint(owner, "widget-translations", { fullPage: false });
+  await expect(widget).toContainText("Automatic");
+  await checkpoint(owner, "language-labels-widget", { fullPage: false });
 
   // French, the team's own: the heading only.
-  await owner.getByRole("button", { name: "Add Français" }).click();
-  const dialog = owner.getByRole("dialog", { name: "In Français" });
+  await owner.goto(`/app/${slug}/settings/languages/fr`);
+  await expect(widget).toContainText("Not translated: readers see the English words");
+  await widget.getByRole("button", { name: "Add Widget" }).click();
+  const dialog = owner.getByRole("dialog", { name: "Widget in Français" });
   await dialog.getByRole("textbox", { name: `Help ${token}` }).fill("Aide");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(owner.getByText("Saved the Français words")).toBeVisible();
   await expect(dialog).toBeHidden();
-  await expect(row("fr")).toContainText("Aide");
-  await expect(row("fr")).toContainText("2 of 3 as written");
+  await expect(widget).toContainText("Aide");
+  await expect(widget).toContainText("2 of 3 as written");
 
   // The panel at German's address: its heading and link in German, marked as German; at the default address, the team's.
   const reader = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();

@@ -18,7 +18,7 @@ import {
   updateTab,
 } from "./operations/docs";
 
-/** One name per page under /docs: a tab, a collection and an article can't share a slug in a project. */
+/** One name per page under /help: a tab, a collection and an article can't share a slug in a project. */
 
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;

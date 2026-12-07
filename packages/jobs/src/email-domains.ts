@@ -6,7 +6,7 @@ import type { JobLogger, JobResult } from "./index";
 /**
  * Asks SES whether a project's own domain may send (docs/plan.md, Support inbox, item 11), and keeps
  * the answer: verified once SES finds its DKIM records, and no longer when it stops (replies come from
- * the project's support address meanwhile, with why on Settings → Inbox and email). Null without SES or a domain.
+ * the project's support address meanwhile, with why on Settings → Inbox › Email). Null without SES or a domain.
  */
 export async function checkEmailDomain(projectId: string, now = new Date()) {
   const api = ses();
@@ -62,6 +62,18 @@ export async function forgetIdentity(projectId: string, domain: string) {
     await api.dissociate(api.tenant(projectId), api.identityArn(domain));
     await api.removeDomain(domain);
   }
+}
+
+/**
+ * After its project is deleted: SES forgets the domain it sent from, if SES still has it as that project's. Under the
+ * domain's lock, so another project adding the domain meanwhile either finds it gone or has it, untouched.
+ */
+export async function forgetDeletedProjectDomain(projectId: string, domain: string) {
+  await withEmailDomainLocks([projectId, domain], async () => {
+    if ((await ses()?.identity(domain))?.projectId === projectId) {
+      await forgetIdentity(projectId, domain);
+    }
+  });
 }
 
 /**

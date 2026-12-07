@@ -40,9 +40,9 @@ const yesNo = (facts: PlanFacts): [string, boolean][] => [
   ["Your own domain", facts.features.customDomain],
   ["Subpath on your domain", facts.features.sitePath],
   ["Private help center", facts.features.privatePortal],
-  ["AI answers", facts.aiAnswers],
-  ["Autopilot", facts.features.codeChanges],
-  ["Fine-tune Autopilot", facts.features.aiTuning],
+  ["Tuti AI answers", facts.aiAnswers],
+  ["Code changes", facts.features.codeChanges],
+  ["Fine-tune Code changes", facts.features.aiTuning],
   ["Email from your domain", facts.features.emailDomain],
   ...facts.extras.map((extra): [string, boolean] => [extra, true]),
 ];
@@ -189,7 +189,7 @@ export function PlanPicker({ projectSlug, plans, current, trial = false, pricing
                   <>
                     <p className="font-semibold">{facts.features.codeChanges ? "The whole product" : "Includes"}</p>
                     <p className="text-muted-foreground">
-                      {list(["Help center", "inbox", "feedback", ...(facts.features.codeChanges ? ["Autopilot"] : facts.aiAnswers ? ["AI answers"] : [])])}
+                      {list(["Help center", "inbox", "feedback", ...(facts.features.codeChanges ? ["Tuti AI", "Code changes"] : facts.aiAnswers ? ["Tuti AI answers"] : [])])}
                     </p>
                   </>
                 )}
@@ -358,93 +358,6 @@ export function UnassignLicense({ projectSlug, licenseId, active, badge = false,
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction disabled={pending} focusableWhenDisabled onClick={unassign}>
             {pending ? "Unassigning…" : "Unassign license"}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-/** The "Powered by tuti" add-on on a paid plan: "Hide the badge" (after saying what it costs), or "Show the badge again". */
-/** `licensed`: a plan license's project, which buys the add-on on its own, billed each month or year. */
-export function BadgeAddOn({ projectSlug, on, perMonth, licensed }: { projectSlug: string; on: boolean; perMonth: number; licensed?: "monthly" | "yearly" }) {
-  const trpc = useTRPCClient();
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  // Shown again, the offer to hide it takes the button's place: the keyboard's place moves to it.
-  const moved = useRef(false);
-  useEffect(() => {
-    if (moved.current && !on) {
-      moved.current = false;
-      document.querySelector<HTMLElement>("[data-badge-control]")?.focus();
-    }
-  }, [on]);
-  const change = (hide: boolean) =>
-    startTransition(async () => {
-      let url: string | undefined;
-      try {
-        ({ url } = await trpc.plan.badge.mutate({ project: projectSlug, on: hide }));
-      } catch (failed) {
-        toast.error(errorMessage(failed, "We couldn't change the add-on. Try again."));
-        return;
-      }
-      if (url) {
-        // A licensed project's add-on is paid on Stripe's page.
-        window.location.assign(url);
-      } else {
-        moved.current = !hide;
-        toast.success(hide ? '"Powered by tuti" is hidden' : '"Powered by tuti" is back on your portal');
-        router.refresh();
-      }
-    });
-  if (on && licensed) {
-    // Its own subscription is cancelled at once, with no refund: asked first.
-    // Keyed apart from the offer below, so the open dialog closes once the badge is back instead of turning into it.
-    return (
-      <AlertDialog key="show">
-        <AlertDialogTrigger render={<Button type="button" variant="outline" disabled={pending} focusableWhenDisabled />}>
-          Show the badge again
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Show &quot;Powered by tuti&quot; again?</AlertDialogTitle>
-            <AlertDialogDescription>The add-on stops now. What&apos;s left of the month or year you paid for isn&apos;t refunded.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction disabled={pending} focusableWhenDisabled onClick={() => change(false)}>
-              {pending ? "Showing the badge…" : "Show the badge again"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    );
-  }
-  if (on) {
-    return (
-      <div>
-        <Button type="button" variant="outline" disabled={pending} focusableWhenDisabled onClick={() => change(false)}>
-          Show the badge again
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <AlertDialog key="hide">
-      <AlertDialogTrigger render={<Button type="button" variant="outline" data-badge-control disabled={pending} focusableWhenDisabled />}>Hide the badge</AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Hide &quot;Powered by tuti&quot;?</AlertDialogTitle>
-          <AlertDialogDescription>
-            {licensed
-              ? `$${perMonth} a month, billed ${licensed} on its own until you show the badge again or the license is unassigned. You pay on Stripe's page next.`
-              : `$${perMonth} a month is added to this project's plan. You pay for the rest of this billing period now, with the card on the plan.`}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction disabled={pending} focusableWhenDisabled onClick={() => change(true)}>
-            {pending ? (licensed ? "Opening Stripe…" : "Hiding the badge…") : "Hide the badge"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -12,6 +12,8 @@ import { usePortalHref, usePortalPath } from "@/components/portal-base";
 import { usePortalNotFound } from "@/components/portal-menu";
 import { SCROLLING_ROW, useScrollingRow } from "@tuti/ui/scrolling-row";
 import { boardPath } from "@/lib/post-urls";
+import { portalPathOn } from "@/lib/portal-products";
+import type { Product } from "@tuti/db";
 import { cn } from "@/lib/utils";
 
 /** The portal's parts, in the header's order (host-relative), each named by its `header` message. Per-project names and paths will come from here. */
@@ -19,7 +21,7 @@ export const PORTAL_PARTS = [
   { key: "feedback", href: "/feedback" },
   { key: "roadmap", href: "/roadmap" },
   { key: "changelog", href: "/changelog" },
-  { key: "docs", href: "/docs" },
+  { key: "docs", href: "/help" },
 ] as const;
 
 /** `path` is `href` or a page under it. */
@@ -58,12 +60,16 @@ export function useNewChangelog(newChangelog: boolean) {
 /** Where the header's Feedback goes: the boards' overview, or with one board, that board. */
 export const feedbackHref = (boards: Board[]) => (boards.length === 1 ? boardPath(boards[0]!) : "/feedback");
 
+/** The parts a portal has: not Feedback without a board, nor an off product's (docs/plan.md ST37: its pages are missing). */
+export const shownParts = (boards: Board[], off: readonly Product[]) =>
+  PORTAL_PARTS.filter(({ key, href }) => (key !== "feedback" || boards.length > 0) && portalPathOn(href, off));
+
 /**
  * The parts in the header: Feedback opens the boards' overview (one board: that board; left out without one).
  * `newChangelog`: the signed-in user has an announcement they haven't seen, so Changelog says "New".
  * On phones they get a line of their own, as tabs scrolling sideways, faded at the end with more.
  */
-export function PortalParts({ boards, newChangelog = false }: { boards: Board[]; newChangelog?: boolean }) {
+export function PortalParts({ boards, newChangelog = false, off }: { boards: Board[]; newChangelog?: boolean; off: Product[] }) {
   const path = usePortalPath();
   const at = usePortalHref();
   const isNew = useNewChangelog(newChangelog);
@@ -82,10 +88,7 @@ export function PortalParts({ boards, newChangelog = false }: { boards: Board[];
         SCROLLING_ROW,
       )}
     >
-      {PORTAL_PARTS.map(({ key, href }) => {
-        if (key === "feedback" && boards.length === 0) {
-          return null;
-        }
+      {shownParts(boards, off).map(({ key, href }) => {
         const active = !notFound && within(path, href);
         return (
           <Link
@@ -164,7 +167,7 @@ export function PortalMain({ children }: { children: React.ReactNode }) {
     <main
       className={cn(
         "mx-auto flex w-full flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10",
-        within(path, "/roadmap") ? "max-w-6xl" : !within(path, "/docs") && "max-w-3xl",
+        within(path, "/roadmap") ? "max-w-6xl" : !within(path, "/help") ? "max-w-3xl" : "[:root:has([data-portal-not-found])_&]:max-w-3xl",
         (onBoard(path) || onPost(path) || onChangelogList(path)) && "lg:max-w-6xl",
         // Account: its section list beside the sections, the pages' full width (from where the list is a rail).
         within(path, "/account") && "md:max-w-6xl",
@@ -184,7 +187,7 @@ export function PortalMain({ children }: { children: React.ReactNode }) {
 export function DocsSearch({ askAI }: { askAI: boolean }) {
   const path = usePortalPath();
   const query = useSearchParams().get("q") ?? "";
-  if (!within(path, "/docs")) {
+  if (!within(path, "/help")) {
     return null;
   }
   return <DocsSearchBox askAI={askAI} shortcut query={query} inHeader className="sm:max-md:order-1 sm:max-md:basis-full md:-mr-3 [:root:has([data-docs-hero])_&]:hidden" />;
@@ -247,5 +250,5 @@ export function PartRows({ docsTabs }: { docsTabs: React.ReactNode }) {
   if (usePortalNotFound()) {
     return null;
   }
-  return within(path, "/docs") ? docsTabs : null;
+  return within(path, "/help") ? docsTabs : null;
 }

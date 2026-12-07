@@ -83,6 +83,21 @@ const logged = () =>
     select: { askerId: true, question: true, status: true, answer: true, articleIds: true, helpful: true },
   });
 
+/** A source, read: each of its pages one section, this similar to QUESTION (as readKnowledgeSource stores them; KS1's tests read them). */
+async function addSource(kind: "WEBSITE" | "FILE", pages: { page: string; title: string; text: string; similarity: number }[], projectId = project.id) {
+  const source = await prisma.knowledgeSource.create({
+    data: { projectId, kind, name: pages[0]!.page, url: kind === "WEBSITE" ? pages[0]!.page : null, state: "READY", pages: pages.length },
+    select: { id: true },
+  });
+  for (const [position, { page, title, text, similarity }] of pages.entries()) {
+    const vector = `[${[...along(similarity), ...Array<number>(1534).fill(0)].join(",")}]`;
+    await prisma.$executeRaw`
+      INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
+      VALUES (gen_random_uuid()::text, ${source.id}, ${projectId}, ${page}, ${title}, ${position}, '', ${text}, 'fake', ${vector}::vector)`;
+  }
+  return source.id;
+}
+
 describe("answers", () => {
   test("from the closest published sections, citing them; the model is told to use only those, in the asker's language", async () => {
     const inviting = await write("Inviting your team", "Owners and admins invite people from the Team page.", 0.8);
@@ -96,8 +111,8 @@ describe("answers", () => {
       status: "answered",
       answer: "Owners and admins invite people from the Team page.\n\n- Open Team\n- Click Invite",
       sources: [
-        { slug: inviting, title: "Inviting your team", url: expect.stringMatching(/\/docs\/inviting-your-team$/) },
-        { slug: roles, title: "Roles", url: expect.stringMatching(/\/docs\/roles$/) },
+        { slug: inviting, title: "Inviting your team", url: expect.stringMatching(/\/help\/inviting-your-team$/) },
+        { slug: roles, title: "Roles", url: expect.stringMatching(/\/help\/roles$/) },
       ],
     });
 
@@ -205,8 +220,8 @@ paths:
 
     const answer = await ask();
     expect(answer.sources).toEqual([
-      { slug: "reference/create-a-post", title: "Create a post (POST /posts)", url: expect.stringMatching(/\/docs\/reference\/create-a-post$/) },
-      { slug: inviting, title: "Inviting your team", url: expect.stringMatching(/\/docs\/inviting-your-team$/) },
+      { slug: "reference/create-a-post", title: "Create a post (POST /posts)", url: expect.stringMatching(/\/help\/reference\/create-a-post$/) },
+      { slug: inviting, title: "Inviting your team", url: expect.stringMatching(/\/help\/inviting-your-team$/) },
     ]);
     const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article: string; text: string }[] };
     expect(sent.sections[0]).toMatchObject({ article: "Create a post (POST /posts)", text: expect.stringContaining("`POST /posts`") });
@@ -218,6 +233,18 @@ paths:
     expect(await prisma.docsQuestion.findMany({ where: { projectId: project.id }, select: { operationIds: true } })).toEqual([{ operationIds: [operation] }]);
   });
 
+  test("while the help center is off, answers use and cite none of its articles or API references; the team's files still count", async () => {
+    await write("Inviting your team", "Owners and admins invite people from the Team page.", 0.9);
+    await addOperation(0.8);
+    await addSource("FILE", [{ page: "handbook.pdf", title: "handbook.pdf", text: "Invite a colleague from Settings.", similarity: 0.7 }]);
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["HELP_CENTER"] } });
+    model.reply(reply("Invite a colleague from Settings.", ["s1"]));
+
+    expect((await ask()).sources).toEqual([{ slug: "handbook.pdf", title: "handbook.pdf", url: null, kind: "file" }]);
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: unknown[] };
+    expect(sent.sections).toEqual([{ id: "s1", file: "handbook.pdf", heading: "", text: "Invite a colleague from Settings." }]);
+  });
+
   test("a support reply drafted from it links its page", async () => {
     vi.stubEnv("TUTI_CONFIG", "");
     await addOperation(0.8);
@@ -226,25 +253,11 @@ paths:
 
     const suggested = await call(suggestReply, as(), { number: 1 });
     expect(suggested.status).toBe("suggested");
-    expect(suggested.draft).toMatch(/^Send a POST to \/posts\.\n\n- Create a post \(POST \/posts\): .*\/docs\/reference\/create-a-post$/);
+    expect(suggested.draft).toMatch(/^Send a POST to \/posts\.\n\n- Create a post \(POST \/posts\): .*\/help\/reference\/create-a-post$/);
   });
 });
 
 describe("a knowledge source (a website's pages, a file)", () => {
-  /** A source, read: each of its pages one section, this similar to QUESTION (as readKnowledgeSource stores them; KS1's tests read them). */
-  async function addSource(kind: "WEBSITE" | "FILE", pages: { page: string; title: string; text: string; similarity: number }[], projectId = project.id) {
-    const source = await prisma.knowledgeSource.create({
-      data: { projectId, kind, name: pages[0]!.page, url: kind === "WEBSITE" ? pages[0]!.page : null, state: "READY", pages: pages.length },
-      select: { id: true },
-    });
-    for (const [position, { page, title, text, similarity }] of pages.entries()) {
-      const vector = `[${[...along(similarity), ...Array<number>(1534).fill(0)].join(",")}]`;
-      await prisma.$executeRaw`
-        INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
-        VALUES (gen_random_uuid()::text, ${source.id}, ${projectId}, ${page}, ${title}, ${position}, '', ${text}, 'fake', ${vector}::vector)`;
-    }
-    return source.id;
-  }
 
   test("answers cite a website's page by its address and a file by its name; the log's articleIds keep articles only", async () => {
     await addSource("WEBSITE", [{ page: "https://acme.example/pricing", title: "Pricing", text: "Teams invite colleagues on any plan.", similarity: 0.8 }]);
@@ -507,6 +520,8 @@ describe("the team's assistant settings", () => {
     expect(model.requests[0]!.user).not.toContain("teamSettings");
 
     await settings({ tone: "Cheerful", length: "short", instructions: "Call the product Acme.", offLimits: ["refund"] });
+    // Instructions for the Inbox's drafts alone never reach answers: they may say what only a teammate should send.
+    await prisma.project.update({ where: { id: project.id }, data: { supportDraftInstructions: "Offer a refund." } });
     // Another project's settings don't reach this one.
     await settings({ tone: "Grumpy", instructions: "Other project's rule" }, (await createProject(owner)).id);
     model.reply(reply("Owners invite people.", ["s1"]));
@@ -672,7 +687,7 @@ describe("the portal's Ask AI and the question log", () => {
     const slug = await write("Inviting your team", "Owners invite people.", 0.1);
     // The page's load: proxy.ts sets the reader's cookie, there being none.
     const host = `${project.slug}.localhost:3100`;
-    const loaded = await proxy(new NextRequest(`http://${host}/docs`, { headers: { host, "sec-fetch-dest": "document" } }));
+    const loaded = await proxy(new NextRequest(`http://${host}/help`, { headers: { host, "sec-fetch-dest": "document" } }));
     const id = /^tuti_reader=([^;]+)/.exec(loaded.headers.getSetCookie().find((cookie) => cookie.startsWith("tuti_reader=")) ?? "")?.[1];
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
     request.cookie = `tuti_reader=${id}`;

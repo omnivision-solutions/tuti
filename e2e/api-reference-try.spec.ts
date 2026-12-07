@@ -115,7 +115,7 @@ test("a reader tries an operation with their key: from the browser, and through 
   // first about every request, as a reader's browser wouldn't for a plain POST.
   const reader = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
   await reader.setViewportSize({ width: 1440, height: 900 });
-  await reader.goto("/docs/reference/create-a-post");
+  await reader.goto("/help/reference/create-a-post");
   await reader.getByRole("button", { name: "Try it" }).click();
   const panel = reader.getByRole("dialog", { name: "Try it" });
   // Prefilled from the examples: the query parameter and the body.
@@ -210,7 +210,7 @@ test("a reader tries an operation with their key: from the browser, and through 
   // A request the browser sends without asking the API first (a POST with its key in the query, no body) reached the
   // API though its answer can't be read: it isn't sent again unless the reader asks.
   await reader.keyboard.press("Escape");
-  await reader.goto("/docs/reference/archive-a-post");
+  await reader.goto("/help/reference/archive-a-post");
   await reader.getByRole("button", { name: "Try it" }).click();
   const archive = reader.getByRole("dialog", { name: "Try it" });
   await archive.getByLabel("API key (api_key query parameter)").fill("sk_query_1");
@@ -228,7 +228,7 @@ test("a reader tries an operation with their key: from the browser, and through 
 
   // A GET only reads: refused, it goes through Tuti by itself.
   await reader.keyboard.press("Escape");
-  await reader.goto("/docs/reference/get-a-post");
+  await reader.goto("/help/reference/get-a-post");
   await reader.getByRole("button", { name: "Try it" }).click();
   const get = reader.getByRole("dialog", { name: "Try it" });
   await pickServer(get, `Legacy (${closed.origin}/v1)`);
@@ -248,7 +248,7 @@ test("a reader tries an operation with their key: from the browser, and through 
   // A redirect to another site isn't followed: a browser would take the key header (X-API-Key) along. The console says
   // so, and through Tuti (at the reader's word) shows the redirect, still not followed.
   await reader.keyboard.press("Escape");
-  await reader.goto("/docs/reference/moved");
+  await reader.goto("/help/reference/moved");
   await reader.getByRole("button", { name: "Try it" }).click();
   const moved = reader.getByRole("dialog", { name: "Try it" });
   await moved.getByLabel("API key (X-API-Key header)").fill("sk_header_1");
@@ -265,22 +265,22 @@ test("a reader tries an operation with their key: from the browser, and through 
 
   // A key in a cookie goes through Tuti from the start: a browser sends no cookie it's given to another site.
   await reader.keyboard.press("Escape");
-  await reader.goto("/docs/reference/who-am-i");
+  await reader.goto("/help/reference/who-am-i");
   await reader.getByRole("button", { name: "Try it" }).click();
   const me = reader.getByRole("dialog", { name: "Try it" });
   await me.getByLabel("API key (session cookie)").fill("abc");
   // Something in front of Tuti answering with a page of its own (a 502): its status, not "couldn't reach".
-  await reader.route("**/docs/reference/who-am-i/try", (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<h1>Bad gateway</h1>" }));
+  await reader.route("**/help/reference/who-am-i/try", (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<h1>Bad gateway</h1>" }));
   await me.getByRole("button", { name: "Send", exact: true }).click();
   await expect(me.getByRole("region", { name: "Response" }).getByText(/^Tuti couldn't send it: it answered 502/)).toBeVisible();
-  await reader.unroute("**/docs/reference/who-am-i/try");
+  await reader.unroute("**/help/reference/who-am-i/try");
   await me.getByRole("button", { name: "Send", exact: true }).click();
   await expect(me.getByRole("region", { name: "Response" }).getByText("Sent through Tuti, since browsers don't send cookies to another site.")).toBeVisible();
   expect(open.requests.at(-1)).toMatchObject({ path: "/v1/me", headers: { cookie: "session=abc" } });
 
   // An answer over 2 MB: read as it comes, cut at 2 MB, and said so.
   await reader.keyboard.press("Escape");
-  await reader.goto("/docs/reference/a-large-answer");
+  await reader.goto("/help/reference/a-large-answer");
   await reader.getByRole("button", { name: "Try it" }).click();
   const large = reader.getByRole("dialog", { name: "Try it" }).getByRole("region", { name: "Response" });
   await reader.getByRole("dialog", { name: "Try it" }).getByRole("button", { name: "Send", exact: true }).click();
@@ -292,7 +292,7 @@ test("a reader tries an operation with their key: from the browser, and through 
   await reader.keyboard.press("Escape");
   const t0 = new Date("2026-11-18T12:00:00Z");
   await reader.clock.install({ time: t0 });
-  await reader.goto("/docs/reference/wait-forever");
+  await reader.goto("/help/reference/wait-forever");
   await reader.getByRole("button", { name: "Try it" }).click();
   const waiting = reader.getByRole("dialog", { name: "Try it" });
   await expect(waiting.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
@@ -315,7 +315,7 @@ test("a reader tries an operation with their key: from the browser, and through 
 
   // Through Tuti, the request has a clock of its own from when it starts: Tuti gives the API its 15 seconds.
   await reader.clock.resume();
-  await reader.goto("/docs/reference/get-a-post");
+  await reader.goto("/help/reference/get-a-post");
   await reader.getByRole("button", { name: "Try it" }).click();
   const slow = reader.getByRole("dialog", { name: "Try it" });
   await pickServer(slow, `Legacy (${closed.origin}/v1)`);
@@ -323,7 +323,7 @@ test("a reader tries an operation with their key: from the browser, and through 
   const held = new Promise<void>((resolve) => (release = resolve));
   let reached!: () => void;
   const atTuti = new Promise<void>((resolve) => (reached = resolve));
-  await reader.route("**/docs/reference/get-a-post/try", async (route) => {
+  await reader.route("**/help/reference/get-a-post/try", async (route) => {
     reached();
     await held;
     await route.fulfill({ json: { status: 200, statusText: "OK", headers: [], body: "{}", size: 2, cut: false, ms: 16_000 } });
@@ -337,12 +337,12 @@ test("a reader tries an operation with their key: from the browser, and through 
   await expect(slow.getByRole("button", { name: "Sending…" })).toBeDisabled();
   release();
   await expect(slow.getByRole("region", { name: "Response" }).getByText("200 OK")).toBeVisible();
-  await reader.unroute("**/docs/reference/get-a-post/try");
+  await reader.unroute("**/help/reference/get-a-post/try");
   await reader.clock.resume();
 
   // Leaving an operation stops what its console was sending: a request the API never answers, held, isn't sent
   // through Tuti when it fails after the reader has moved on.
-  await reader.goto("/docs/reference/ping");
+  await reader.goto("/help/reference/ping");
   let releasePing!: () => void;
   const pingHeld = new Promise<void>((resolve) => (releasePing = resolve));
   let pingReached!: () => void;
@@ -368,7 +368,7 @@ test("a reader tries an operation with their key: from the browser, and through 
   expect(tries).toEqual([]);
 
   // On a phone, a sheet from the bottom that fits the width.
-  await reader.goto("/docs/reference/create-a-post");
+  await reader.goto("/help/reference/create-a-post");
   await reader.getByRole("button", { name: "Try it" }).click();
   await reader.setViewportSize({ width: 390, height: 844 });
   await expect(reader.getByRole("dialog", { name: "Try it" })).toBeVisible();
@@ -384,7 +384,7 @@ test("no Try it where there's nowhere to send a request", async ({ browser }) =>
   // Servers without a host, and no base address set.
   await api("/api-references", { name: "Reference", spec: spec().replace(/url: "[^"]+"/g, 'url: "/v1"') });
   const reader = await newPerson(browser, portalUrl(slug));
-  await reader.goto("/docs/reference/create-a-post");
+  await reader.goto("/help/reference/create-a-post");
   await expect(reader.getByRole("heading", { name: "Create a post", level: 1 })).toBeVisible();
   await expect(reader.getByRole("button", { name: "Try it" })).toHaveCount(0);
 });

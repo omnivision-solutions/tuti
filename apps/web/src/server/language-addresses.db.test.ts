@@ -3,7 +3,7 @@ import { billingFile } from "@tuti/testkit";
 import { NextRequest } from "next/server";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { generateMetadata as articleMetadata } from "@/app/portal/[project]/(site)/docs/[slug]/page";
+import { generateMetadata as articleMetadata } from "@/app/portal/[project]/(site)/help/[slug]/page";
 import { generateMetadata as feedbackMetadata } from "@/app/portal/[project]/(site)/feedback/page";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
@@ -45,12 +45,12 @@ const inLanguage = (language: string, prefix = "") => (request.headers = { "x-tu
 test("the proxy reads which languages are live as languages.get does, and a change at once", async () => {
   const { project, context, visit } = await setUp();
   expect(await portalLanguages(project.slug)).toEqual({ default: "en", live: ["de"], stored: ["de", "fr"], sendVisitors: false });
-  expect((await visit("/de/docs/billing")).headers.get("x-middleware-rewrite")).toMatch(/\/portal\/[^/]+\/docs\/billing$/);
-  expect((await visit("/fr/docs/billing")).headers.get("location")).toMatch(/\/docs\/billing$/);
+  expect((await visit("/de/help/billing")).headers.get("x-middleware-rewrite")).toMatch(/\/portal\/[^/]+\/help\/billing$/);
+  expect((await visit("/fr/help/billing")).headers.get("location")).toMatch(/\/help\/billing$/);
 
   await call(updateLanguages, context, { languages: [{ code: "de", live: false }, { code: "fr", live: true }] });
-  expect((await visit("/de/docs/billing")).status).toBe(307);
-  expect((await visit("/fr/docs/billing")).headers.get("x-middleware-request-x-tuti-language")).toBe("fr");
+  expect((await visit("/de/help/billing")).status).toBe(307);
+  expect((await visit("/fr/help/billing")).headers.get("x-middleware-request-x-tuti-language")).toBe("fr");
 
   // Past the plan's limit (Free: the default alone) none is live, as languages.get says.
   vi.stubEnv("BILLING_CONFIG", billingFile());
@@ -62,30 +62,30 @@ test("the proxy reads which languages are live as languages.get does, and a chan
 test("the team's preview of an offline language: a team member's preview token, not someone else's", async () => {
   const { owner, project, visit } = await setUp();
   const team = `${PREVIEW_READER_COOKIE}=${previewToken(project.id, owner.id)}`;
-  expect((await visit("/fr/docs/billing", team)).headers.get("x-middleware-request-x-tuti-language")).toBe("fr");
+  expect((await visit("/fr/help/billing", team)).headers.get("x-middleware-request-x-tuti-language")).toBe("fr");
   const stranger = await signUp("Stranger");
-  expect((await visit("/fr/docs/billing", `${PREVIEW_READER_COOKIE}=${previewToken(project.id, stranger.id)}`)).status).toBe(307);
-  expect((await visit("/fr/docs/billing")).status).toBe(307);
+  expect((await visit("/fr/help/billing", `${PREVIEW_READER_COOKIE}=${previewToken(project.id, stranger.id)}`)).status).toBe(307);
+  expect((await visit("/fr/help/billing")).status).toBe(307);
 });
 
 test("the team's preview through a team member's app session (Tuti's own portal); never a portal's session, a reader's", async () => {
   const { owner, visit } = await setUp();
-  expect((await visit("/fr/docs/billing", owner.cookie)).headers.get("x-middleware-request-x-tuti-language")).toBe("fr");
+  expect((await visit("/fr/help/billing", owner.cookie)).headers.get("x-middleware-request-x-tuti-language")).toBe("fr");
   // The same person signed in on the portal: a reader there, sent to the default language.
   const { project } = await prisma.teamMember.findFirstOrThrow({ where: { userId: owner.id }, select: { project: { select: { id: true } } } });
   await prisma.session.updateMany({ where: { userId: owner.id }, data: { boundTo: project.id } });
-  expect((await visit("/fr/docs/billing", owner.cookie)).status).toBe(307);
+  expect((await visit("/fr/help/billing", owner.cookie)).status).toBe(307);
 });
 
 test("an API operation's page under a live language's prefix is the portal's own: the team's rule for it is skipped", async () => {
   const { context, project, visit } = await setUp();
   const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "reference", name: "Reference" } });
-  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {} } });
-  await call(createRedirect, context, { from: "/de/docs/api/create-a-post", to: "/docs" });
-  await call(createRedirect, context, { from: "/de/docs/billing/refunds", to: "/docs/billing" });
-  expect((await visit("/de/docs/api/create-a-post")).headers.get("x-middleware-rewrite")).toMatch(/\/docs\/api\/create-a-post$/);
+  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {}, publishedAt: new Date(), shownCount: 1 } });
+  await call(createRedirect, context, { from: "/de/help/api/create-a-post", to: "/help" });
+  await call(createRedirect, context, { from: "/de/help/billing/refunds", to: "/help/billing" });
+  expect((await visit("/de/help/api/create-a-post")).headers.get("x-middleware-rewrite")).toMatch(/\/help\/api\/create-a-post$/);
   // An old help center's address of the same shape still redirects.
-  expect((await visit("/de/docs/billing/refunds")).status).toBe(308);
+  expect((await visit("/de/help/billing/refunds")).status).toBe(308);
 });
 
 test("hreflang: the portal's own pages in every live language, x-default the default's; an article in the default language alone until it's translated", async () => {
@@ -99,7 +99,7 @@ test("hreflang: the portal's own pages in every live language, x-default the def
   });
   // Before L8 an article is in the default language: its other addresses' canonical is the default's, with no alternates.
   const article = await articleMetadata({ params: Promise.resolve({ project: project.slug, slug: "billing" }) } as never);
-  expect(article.alternates).toEqual({ canonical: `${address}/docs/billing`, types: { "text/markdown": `${address}/docs/billing.md` } });
+  expect(article.alternates).toEqual({ canonical: `${address}/help/billing`, types: { "text/markdown": `${address}/help/billing.md` } });
 
   inLanguage("en");
   expect((await feedbackMetadata()).alternates?.canonical).toBe(`${address}/feedback`);
@@ -114,14 +114,14 @@ test("hreflang: the portal's own pages in every live language, x-default the def
 test("the server's links add the language's prefix: under a site's path, and not twice", async () => {
   inLanguage("de", "/de");
   request.headers["x-tuti-base"] = "/help";
-  expect([await portalHref("/docs/billing"), await portalHref("/"), await portalLinkBase(), (await portalLinks())("/de/feedback")]).toEqual([
-    "/help/de/docs/billing",
+  expect([await portalHref("/help/billing"), await portalHref("/"), await portalLinkBase(), (await portalLinks())("/de/feedback")]).toEqual([
+    "/help/de/help/billing",
     "/help/de",
     "/help/de",
     "/help/de/feedback",
   ]);
   inLanguage("en");
-  expect(await portalHref("/docs/billing")).toBe("/docs/billing");
+  expect(await portalHref("/help/billing")).toBe("/help/billing");
 });
 
 test("the sitemap lists the portal's own pages in each live language with alternates, articles in the default language alone; /de/llms.txt links German addresses", async () => {
@@ -132,28 +132,28 @@ test("the sitemap lists the portal's own pages in each live language with altern
   const alternates = `<xhtml:link rel="alternate" hreflang="en" href="${address}/roadmap"/><xhtml:link rel="alternate" hreflang="de" href="${address}/de/roadmap"/><xhtml:link rel="alternate" hreflang="x-default" href="${address}/roadmap"/>`;
   expect(xml).toContain(`<url><loc>${address}/roadmap</loc>${alternates}`);
   expect(xml).toContain(`<url><loc>${address}/de/roadmap</loc>${alternates}`);
-  expect(xml).toMatch(new RegExp(`<url><loc>${address}/docs/billing</loc><lastmod>`));
-  expect(xml).not.toContain("/de/docs/billing");
+  expect(xml).toMatch(new RegExp(`<url><loc>${address}/help/billing</loc><lastmod>`));
+  expect(xml).not.toContain("/de/help/billing");
   expect(xml).not.toContain("/fr/");
   // Its lastmod before the alternates, as the sitemap schema orders them.
-  expect(xml).toMatch(new RegExp(`<url><loc>${address}/de/docs</loc><lastmod>[^<]+</lastmod><xhtml:link rel="alternate" hreflang="en"`));
+  expect(xml).toMatch(new RegExp(`<url><loc>${address}/de/help</loc><lastmod>[^<]+</lastmod><xhtml:link rel="alternate" hreflang="en"`));
 
-  // A docs tab showing an article in its place (here the home tab, /docs) is the article's page: the default language's alone.
+  // A docs tab showing an article in its place (here the home tab, /help) is the article's page: the default language's alone.
   const billing = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: "billing" } });
   await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides", landing: "PAGE", landingArticleId: billing.id } });
   const withLanding = await (await sitemap(new Request("http://x"), params)).text();
-  expect(withLanding).toMatch(new RegExp(`<url><loc>${address}/docs</loc><lastmod>`));
-  expect(withLanding).not.toContain(`${address}/de/docs`);
+  expect(withLanding).toMatch(new RegExp(`<url><loc>${address}/help</loc><lastmod>`));
+  expect(withLanding).not.toContain(`${address}/de/help`);
   // One picking an article that's in another tab now shows its overview (tabLanding): in every live language.
   const other = await prisma.docsTab.create({ data: { projectId: project.id, slug: "other", name: "Other", order: 1, landing: "PAGE", landingArticleId: billing.id } });
   const refunds = await prisma.collection.create({ data: { projectId: project.id, slug: "refunds", name: "Refunds", tabId: other.id } });
   await prisma.article.create({ data: { projectId: project.id, slug: "refund-policy", title: "Refund policy", publishedAt: new Date(), collectionId: refunds.id } });
   const moved = await (await sitemap(new Request("http://x"), params)).text();
-  expect(moved).toContain(`<url><loc>${address}/de/docs/other</loc>`);
-  expect(moved).not.toContain(`${address}/de/docs<`);
+  expect(moved).toContain(`<url><loc>${address}/de/help/other</loc>`);
+  expect(moved).not.toContain(`${address}/de/help<`);
 
   inLanguage("de", "/de");
-  expect(await (await llms(new Request("http://x"), params)).text()).toContain(`(${address}/de/docs/billing.md)`);
+  expect(await (await llms(new Request("http://x"), params)).text()).toContain(`(${address}/de/help/billing.md)`);
   inLanguage("en");
-  expect(await (await llms(new Request("http://x"), params)).text()).toContain(`(${address}/docs/billing.md)`);
+  expect(await (await llms(new Request("http://x"), params)).text()).toContain(`(${address}/help/billing.md)`);
 });

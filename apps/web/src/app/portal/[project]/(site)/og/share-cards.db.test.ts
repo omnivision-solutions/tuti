@@ -83,6 +83,21 @@ test("a post's link card: its title, description, canonical address, an article'
   expect([...png.slice(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
 });
 
+test("an off product's pages have no link card: a post's with Feedback off, the help center's with it off", async () => {
+  const { project, board } = await portalWithPost();
+  const path = ["feedback", board.slug, "dark-mode-7"];
+  expect((await image(project.slug, path)).status).toBe(200);
+  expect((await image(project.slug, ["help"])).status).toBe(200);
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
+  expect((await image(project.slug, path)).status).toBe(404);
+  expect((await image(project.slug, ["roadmap"])).status).toBe(404);
+  // The help center at /help (and its old /docs addresses) too.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["HELP_CENTER"] } });
+  expect((await image(project.slug, ["help"])).status).toBe(404);
+  expect((await image(project.slug, ["docs"])).status).toBe(404);
+  expect((await image(project.slug, path)).status).toBe(200);
+});
+
 test("a changelog entry's link card is an article's, with its date", async () => {
   const { owner, project, portal } = await portalWithPost();
   const publishedAt = new Date("2026-11-03T10:00:00Z");
@@ -147,17 +162,19 @@ test("the docs' cards follow who may read them: a collection for people signed i
   const { slug: collection } = await call(createCollection, as(), { name: "Billing" });
   const { slug } = await call(createArticle, as(), { title: "Changing your plan", body: "From Settings.", collection });
   await call(publishArticle, as(), { slug });
-  const article = await image(project.slug, ["docs", slug]);
+  const article = await image(project.slug, ["help", slug]);
   expect(article.status).toBe(200);
   expect(article.headers.get("cache-control")).toBe("public, max-age=3600");
-  expect((await image(project.slug, ["docs", collection])).status).toBe(200);
-  expect((await image(project.slug, ["docs"])).status).toBe(200);
+  expect((await image(project.slug, ["help", collection])).status).toBe(200);
+  expect((await image(project.slug, ["help"])).status).toBe(200);
+  // A card shared at the help center's address before /help still draws.
+  expect((await image(project.slug, ["docs", slug])).status).toBe(200);
   await prisma.collection.update({ where: { projectId_slug: { projectId: project.id, slug: collection } }, data: { access: "SIGNED_IN", noAccess: "HIDE" } });
-  expect((await image(project.slug, ["docs", collection])).status).toBe(404);
-  expect((await image(project.slug, ["docs", slug])).status).toBe(404);
+  expect((await image(project.slug, ["help", collection])).status).toBe(404);
+  expect((await image(project.slug, ["help", slug])).status).toBe(404);
 });
 
-test("a tab showing its one API reference, and /docs when the first tab or the docs without tabs hold one alone: the reference's name under Documentation", async () => {
+test("a tab showing its one API reference, and /help when the first tab or the docs without tabs hold one alone: the reference's name under Documentation", async () => {
   const { owner, project } = await portalWithPost();
   const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
   const spec = "openapi: 3.1.0\ninfo: { title: Acme, version: '1' }\npaths:\n  /a: { get: { summary: One, responses: { '200': { description: ok } } } }\n";
@@ -170,16 +187,16 @@ test("a tab showing its one API reference, and /docs when the first tab or the d
   await call(createApiReference, as(), { name: "Acme API", spec, tab: "api" });
   const card = (path: string[]) => drawn(project.slug, path);
   const reference = { eyebrow: "Documentation", title: "Acme API", picture: "page" };
-  expect(await card(["docs", "api"])).toEqual(reference);
-  // The first tab holding it alone: /docs.
+  expect(await card(["help", "api"])).toEqual(reference);
+  // The first tab holding it alone: /help.
   await prisma.article.deleteMany({ where: { projectId: project.id } });
   await prisma.collection.deleteMany({ where: { projectId: project.id } });
   const guides = await prisma.docsTab.findFirstOrThrow({ where: { projectId: project.id, slug: "guides" } });
   await prisma.apiReference.updateMany({ where: { projectId: project.id }, data: { tabId: guides.id } });
-  expect(await card(["docs"])).toEqual(reference);
+  expect(await card(["help"])).toEqual(reference);
   // The docs without tabs.
   await prisma.docsTab.deleteMany({ where: { projectId: project.id } });
-  expect(await card(["docs"])).toEqual(reference);
+  expect(await card(["help"])).toEqual(reference);
 });
 
 test("the portal's own card, its sections' and a title in any script: made here, with nothing fetched", async () => {
@@ -292,7 +309,7 @@ test("a page for the reader alone (signing in) isn't for search engines", async 
 // One page a test: each card is drawn twice (the route's and cardImage's), a few hundred milliseconds apiece on a busy runner.
 test.each([
   { page: "the portal", path: () => [], picture: "page" },
-  { page: "the docs", path: () => ["docs"], picture: "page" },
+  { page: "the docs", path: () => ["help"], picture: "page" },
   { page: "feedback", path: () => ["feedback"], picture: "board" },
   { page: "a board", path: (board: string) => ["feedback", board], picture: "board" },
   { page: "a post", path: (board: string) => ["feedback", board, "dark-mode-7"], picture: { votes: 12 } },

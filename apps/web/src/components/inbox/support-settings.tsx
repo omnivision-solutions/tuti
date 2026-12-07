@@ -9,7 +9,7 @@ import { useCustomizeForm } from "@/components/customize-shell";
 import { Button } from "@/components/ui/button";
 import { SettingRow } from "@/components/settings-card";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,7 +25,7 @@ export function SupportInboxSwitch({ projectSlug, on }: { projectSlug: string; o
     <SettingRow
       label="Messages in the widget"
       description="Users write to your team from the widget."
-      info="Your users get a Messages tab in the widget to write to your team and see your replies there. Signed out, they leave their email first. “Ask a person” after an AI answer starts a conversation here too, so it's off while this is."
+      info="“Ask a person” after an AI answer is off while this is."
       htmlFor="support-inbox"
       inline
     >
@@ -122,7 +122,7 @@ export function TranslationSettings({
           }}
         />
       </SettingRow>
-      <SettingRow label={<span id="team-language-label">Team language</span>} description="What your team reads and writes." htmlFor="team-language" inline>
+      <SettingRow label={<span id="team-language-label">Team language</span>} description="What your team reads and replies in." htmlFor="team-language" inline>
         <Select
           items={items}
           value={language}
@@ -182,7 +182,7 @@ export function GetSupportAddressButton({ projectSlug }: { projectSlug: string }
   );
 }
 
-/** Settings → Inbox → AI replies: the team's standing instructions for replies drafted by AI, saved by the page's "Save changes". */
+/** Settings → Inbox → AI replies: a project's instructions for drafts alone, from before drafts followed AI answers' (shortened or emptied, never added to), saved by the page's "Save changes". */
 export function DraftInstructionsForm({ projectSlug, instructions }: { projectSlug: string; instructions: string }) {
   const trpc = useTRPCClient();
   const router = useRouter();
@@ -212,10 +212,10 @@ export function DraftInstructionsForm({ projectSlug, instructions }: { projectSl
           // Read-only while saving: an edit made then wouldn't be in what's saved. Not disabled, which would drop focus.
           readOnly={pending}
           maxLength={2000}
-          placeholder="Keep replies short and friendly. End by asking whether that helped."
           aria-invalid={state.error ? true : undefined}
-          aria-describedby={state.error ? "draft-instructions-error" : undefined}
+          aria-describedby={state.error ? "draft-instructions-note draft-instructions-error" : "draft-instructions-note"}
         />
+        <FieldDescription id="draft-instructions-note">Only in drafts. Shorten or empty them; new instructions go in AI answers.</FieldDescription>
         {state.error && <FieldError id="draft-instructions-error">{state.error}</FieldError>}
       </Field>
     </form>

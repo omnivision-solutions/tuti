@@ -417,7 +417,7 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
   ssoSecrets.set(slug, secret);
@@ -563,7 +563,7 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
 
@@ -748,14 +748,14 @@ test("a private portal's widget asks visitors to sign in; people the customer's 
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
   // An announcement: new to whoever may read the portal, and nobody else hears of it.
   const api = await apiFor(owner, slug);
   await api("/changelog", { title: "Calendar sync is here", body: "Your events, both ways." });
   await api("/changelog/1/publish", {});
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("combobox", { name: "Who can see your portal" }).click();
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();
@@ -843,18 +843,18 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   // one would be, is well after the announcement.
   await ada.evaluate((slug) => localStorage.setItem(`tuti:visit:${slug}`, new Date(Date.now() + 60_000).toISOString()), slug);
 
-  // The team turns it on in Settings → Widget.
-  await owner.goto(`/app/${slug}/settings/widget`);
+  // The team turns it on in Settings → Changelog (not Widget, where it was).
+  await owner.goto(`/app/${slug}/settings/changelog`);
   const setting = owner.getByRole("switch", { name: "Announcement popup" });
   await expect(setting).not.toBeChecked();
   await setting.scrollIntoViewIfNeeded();
   await setting.click();
-  await checkpoint(owner, "settings-widget-popup", { fullPage: false });
+  await checkpoint(owner, "settings-changelog-popup", { fullPage: false });
   // Saved through tRPC (widget.update), not a server action.
   const saved = trpcRequest(owner, "widget.update");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await saved;
-  await expect(owner.getByText("Widget saved")).toBeVisible();
+  await expect(owner.getByText("Announcements saved")).toBeVisible();
 
   // Published before Ada's last visit and still unseen: the dot, no popup.
   expect(await visit(ada)).toMatchObject({ announcement: { number: 2, title: "Saved filters" } });
@@ -946,7 +946,7 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   await expect(portalPopup).toHaveCount(0);
 
   // A private portal says nothing of its announcements to the script: no popup, nor a dot.
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("combobox", { name: "Who can see your portal" }).click();
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();
@@ -961,7 +961,7 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const key = await createApiKey(owner, slug, "Widget seen test");
@@ -1064,7 +1064,7 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const api = await apiFor(owner, slug);
@@ -1310,7 +1310,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   const article = await api("/articles", { title: "Getting started", body: "Install the app.", collection: "guides" });
   await api(`/articles/${article.slug}/publish`, {});
   // From a docs page with the launcher: its collection's (an article's has the Ask a question bar in the launcher's place).
-  await visitor.goto("/docs/guides");
+  await visitor.goto("/help/guides");
   // `back`: where closing the panel gives focus (what opened it: the header's search, or the launcher when it was open already).
   const askAI = async (back = visitor.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ })) => {
     await visitor.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
@@ -1403,11 +1403,11 @@ test("the portal shows the project's own widget, until the team turns it off in 
   // Without the widget after all (its script didn't load), Ask AI is the docs' search, with its AI answer.
   const unloaded = await newPerson(browser, portalUrl(slug));
   await unloaded.route("**/widget.js*", (route) => route.abort());
-  await unloaded.goto(`/docs/${article.slug}`);
+  await unloaded.goto(`/help/${article.slug}`);
   await unloaded.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
   await unloaded.getByRole("dialog", { name: "Search or ask AI" }).getByRole("combobox", { name: "Search or ask AI" }).fill("How do I install it?");
   await unloaded.getByRole("dialog", { name: "Search or ask AI" }).getByRole("combobox", { name: "Search or ask AI" }).press("Enter");
-  await unloaded.waitForURL(`${portalUrl(slug)}/docs?q=How+do+I+install+it%3F`);
+  await unloaded.waitForURL(`${portalUrl(slug)}/help?q=How+do+I+install+it%3F`);
   await unloaded.context().close();
   // So too when it failed while the page was still loading (its events gone by before anyone asked): once 5 seconds have
   // passed (the page's clock, run on).
@@ -1415,7 +1415,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await stillLoading.clock.install();
   await stillLoading.route("**/widget.js*", (route) => route.abort());
   await stillLoading.addInitScript(() => Object.defineProperty(document, "readyState", { get: () => "interactive" }));
-  await stillLoading.goto(`/docs/${article.slug}`);
+  await stillLoading.goto(`/help/${article.slug}`);
   // The header's search, empty: Open the assistant.
   const openAssistant = async () => {
     await stillLoading.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
@@ -1423,9 +1423,9 @@ test("the portal shows the project's own widget, until the team turns it off in 
   };
   await openAssistant();
   await stillLoading.clock.runFor(5_100);
-  await stillLoading.waitForURL(`${portalUrl(slug)}/docs`);
+  await stillLoading.waitForURL(`${portalUrl(slug)}/help`);
   // Gone on to another page meanwhile, the reader stays there.
-  await stillLoading.goto(`/docs/${article.slug}`);
+  await stillLoading.goto(`/help/${article.slug}`);
   await openAssistant();
   await stillLoading.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Roadmap" }).click();
   await stillLoading.waitForURL(`${portalUrl(slug)}/roadmap`);
@@ -1433,7 +1433,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await expect(stillLoading.getByRole("heading", { name: "Roadmap" })).toBeVisible();
   expect(stillLoading.url()).toBe(`${portalUrl(slug)}/roadmap`);
   // A search's "Ask a follow-up" leaves the reader on the search, with its answer: they're where the fallback would take them.
-  const searched = `${portalUrl(slug)}/docs?${new URLSearchParams({ q: "Is there a dark mode?" })}`;
+  const searched = `${portalUrl(slug)}/help?${new URLSearchParams({ q: "Is there a dark mode?" })}`;
   await stillLoading.goto(searched);
   const answer = stillLoading.getByRole("region", { name: "AI answer" });
   await answer.getByRole("button", { name: "Ask AI" }).click();
@@ -1464,7 +1464,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
     });
     (window as unknown as { asked: unknown[] }).asked = [];
   });
-  await late.goto(`/docs/${article.slug}`, { waitUntil: "domcontentloaded" });
+  await late.goto(`/help/${article.slug}`, { waitUntil: "domcontentloaded" });
   for (const question of ["How do I install it?", "Does it work offline?"]) {
     await late.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
     await late.getByRole("dialog", { name: "Search or ask AI" }).getByRole("combobox", { name: "Search or ask AI" }).fill(question);
@@ -1484,7 +1484,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await visitor.setViewportSize({ width: 1280, height: 720 });
   // Contacting the team (Contact us beside "Was this page helpful?", once the project answers messages) opens its Messages too.
   await api("/support", { inbox: true }, "PATCH");
-  await visitor.goto(`/docs/${article.slug}`);
+  await visitor.goto(`/help/${article.slug}`);
   await visitor.getByRole("region", { name: "Was this page helpful?" }).getByRole("link", { name: "Contact us" }).click();
   await expect(
     visitor.frameLocator('iframe[title="Feedback"]').getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }),
@@ -1507,7 +1507,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await expect(ada.locator("#tuti-widget")).toBeHidden();
 
   // On a private portal: its sign-in page shows nothing of it to someone who may not read it, the widget included.
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("combobox", { name: "Who can see your portal" }).click();
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();
@@ -1540,7 +1540,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   // Off on the portal, the widget is there for Ask AI alone: a reader who asked leaves nothing of it either once signed out.
   await api("/widget", { onPortal: false }, "PATCH");
   const askedAI = async (page: Page) => {
-    await page.goto(`/docs/${article.slug}`);
+    await page.goto(`/help/${article.slug}`);
     await page.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
     await page.getByRole("dialog", { name: "Search or ask AI" }).getByRole("button", { name: "Open the assistant" }).click();
     const assistant = page.frameLocator('iframe[title="Feedback"]').getByRole("dialog", { name: "Assistant" });
@@ -1767,7 +1767,7 @@ test("a feature request in the widget's Messages gets the AI's card: someone the
   await api("/posts/1", { visibility: "public" }, "PATCH");
 
   // Someone the customer's page signs in, on a phone: their card, then their vote, and the AI says so.
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const sam = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
@@ -1880,7 +1880,7 @@ test("someone signed in on the portal opens its widget: Home greets them by thei
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
 
@@ -2056,7 +2056,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(article.getByText("Getting started")).toBeVisible();
   const newTab = article.getByRole("link", { name: "Open in new tab" });
   await expect(newTab).toHaveAttribute("target", "_blank");
-  await expect(newTab).toHaveAttribute("href", `/docs/${inviting.slug}`);
+  await expect(newTab).toHaveAttribute("href", `/help/${inviting.slug}`);
   await checkpoint(visitor, "widget-docs-article");
   await article.getByRole("link", { name: "Search results" }).click();
   await expect(results.getByRole("link", { name: "Inviting your team" })).toBeVisible();
@@ -2093,7 +2093,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   // SSO, so the customer's site signs its visitor in to the widget's Feedback tab.
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
@@ -2847,7 +2847,7 @@ test("with the support inbox on, someone the page signs in messages the team fro
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
 
@@ -3207,7 +3207,8 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await owner.getByRole("switch", { name: "Messages in the widget" }).click();
   await expect(owner.getByText("Messages on")).toBeVisible();
   // Turning Messages on gave the project its support address, so the team's replies can be emailed too.
-  // (Shown on its own row, and as where replies come from.)
+  // (Shown on Inbox › Email: on its own row, and as where replies come from.)
+  await owner.goto(`/app/${slug}/settings/email`);
   await expect(owner.getByText(`support@${slug}.${SUPPORT_EMAIL_DOMAIN}`).first()).toBeVisible();
   await checkpoint(owner, "support-settings-messages-on");
   // Someone the team's app already told Tuti about.
@@ -3436,7 +3437,7 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   await owner.setViewportSize({ width: 1280, height: 900 });
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const question = `How do I add a colleague to Acme ${slug}?`;
@@ -3631,7 +3632,7 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(theTeam).toContainText("Usually replies in under an hour");
 
   // Someone the page signs in posts an idea; the team plans it.
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const sam = await (await browser.newContext()).newPage();
@@ -3719,19 +3720,65 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(ideas).toHaveCount(0);
 });
 
+test("an off product's tab goes from the widget, with Home's way into it, the others staying; with every product off, Home is left", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/support", { inbox: true }, "PATCH");
+  const article = await api("/articles", { title: "Billing", body: "All about billing." });
+  await api(`/articles/${article.slug}/publish`, {});
+  const entry = await api("/changelog", { title: "Dark mode is here", body: "Switch themes from your profile menu." });
+  await api(`/changelog/${entry.number}/publish`, {});
+
+  // A new visitor each time (the launcher's own read is cached for a minute), at Home.
+  let visitor: Page;
+  const widget = () => visitor.frameLocator('iframe[title="Feedback"]');
+  const tabs = () => widget().getByRole("navigation", { name: "Widget" });
+  const open = async () => {
+    visitor = await (await browser.newContext()).newPage();
+    await visitor.goto(sitePage("customer.localhost", slug));
+    await visitor.getByRole("button", { name: /^Feedback/ }).click();
+    await expect(widget().getByText("How can we help?")).toBeVisible();
+  };
+  await open();
+  await expect(tabs().getByRole("link")).toHaveText(["Home", "Feedback", "Help center", "Messages"]);
+
+  // Feedback and Help center switched off (Project.productsOff; Project › General's switches come later): their tabs and
+  // Home's search and "Share an idea" go; Messages and What's new stay.
+  const switchOff = (products: string[]) => query(`UPDATE project SET "productsOff" = $2::"Product"[] WHERE slug = $1`, [slug, products]);
+  await switchOff(["FEEDBACK", "HELP_CENTER"]);
+  await open();
+  await expect(tabs().getByRole("link")).toHaveText(["Home", "Messages"]);
+  await expect(widget().getByRole("link", { name: /What's new/ })).toBeVisible();
+  await expect(widget().getByRole("link", { name: /Send us a message/ })).toBeVisible();
+  await expect(widget().getByRole("searchbox", { name: "Search for help" })).toHaveCount(0);
+  await expect(widget().getByRole("link", { name: /Share an idea/ })).toHaveCount(0);
+  await checkpoint(visitor!, "widget-feedback-help-center-off");
+
+  // Every product off: Home alone, its greeting and heading.
+  await switchOff(["FEEDBACK", "HELP_CENTER", "INBOX", "CHANGELOG"]);
+  await open();
+  await expect(tabs().getByRole("link")).toHaveText(["Home"]);
+  await expect(widget().getByRole("link", { name: /What's new|Send us a message/ })).toHaveCount(0);
+  await checkpoint(visitor!, "widget-every-product-off");
+});
+
 test("someone who emailed the team sees that conversation in the widget's Messages once the customer's site signs them in, and answers it there", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   await owner.goto(`/app/${slug}/settings/support`);
   await owner.getByRole("switch", { name: "Messages in the widget" }).click();
   await expect(owner.getByText("Messages on")).toBeVisible();
   const supportAddress = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
+  await owner.goto(`/app/${slug}/settings/email`);
   await expect(owner.getByText(supportAddress).first()).toBeVisible();
 
   // Sam emails the team before the customer's app has ever signed them in to the widget, and the team answers.
@@ -3778,7 +3825,7 @@ test("on a public portal, an announcement for some reader groups lights the laun
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const key = await createApiKey(owner, slug, "Widget groups test");

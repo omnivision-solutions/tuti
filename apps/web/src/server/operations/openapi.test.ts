@@ -185,6 +185,8 @@ test("errors by status: what every operation can give, and what it declares", ()
   const responses = (path: string, method: string) => Object.keys((spec.paths[path]![method] as { responses: object }).responses);
   // A read without input: a bad key and too many requests only.
   expect(responses("/team", "get")).toEqual(["200", "401", "429", "500"]);
+  // A read of a product's, which refuses while the product is off (operations/products.ts).
+  expect(responses("/tags", "get")).toEqual(["200", "401", "403", "429", "500"]);
   // A write naming a post, which may have been merged.
   expect(responses("/posts/{number}/vote", "post")).toEqual(["200", "400", "401", "403", "404", "409", "429", "500"]);
   // A post on a board that isn't there: a 404 its path doesn't make, so it declares it.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useOptimistic, useTransition } from "react";
+import { type ReactNode, useId, useOptimistic, useTransition } from "react";
 import { toast } from "sonner";
 
 import { SettingRow, SettingsCard } from "@/components/settings-card";
@@ -21,10 +21,11 @@ const SAVED = {
 };
 
 /**
- * Settings → Feedback's guests and hold for approval (feedback.settings), each saved as it's changed, one at a time in
- * order (useInOrder). A private portal takes no guests, so its switch is off and disabled there.
+ * Settings → Feedback › General's guests (Posting and voting, after `children`: its other rows) and hold for approval
+ * (Moderation), from feedback.settings, each saved as it's changed, one at a time in order (useInOrder). A private
+ * portal takes no guests, so its switch is off and disabled there.
  */
-export function GuestSettings({ projectSlug, values, privatePortal }: { projectSlug: string; values: GuestSettingValues; privatePortal: boolean }) {
+export function GuestSettings({ projectSlug, values, privatePortal, children }: { projectSlug: string; values: GuestSettingValues; privatePortal: boolean; children?: ReactNode }) {
   const [, startTransition] = useTransition();
   const trpc = useTRPCClient();
   const router = useRouter();
@@ -45,35 +46,40 @@ export function GuestSettings({ projectSlug, values, privatePortal }: { projectS
       router.refresh();
     });
   return (
-    <SettingsCard title="Guests and approval">
-      <SettingRow label="Guests can post and vote" description={privatePortal ? "Your portal is private." : "Without signing in."} htmlFor={`${id}-guests`} inline>
-        <Switch
-          id={`${id}-guests`}
-          aria-describedby={`${id}-guests-description`}
-          checked={shown.guests && !privatePortal}
-          disabled={privatePortal}
-          onChange={(event) => save("guests", event.currentTarget.checked)}
-        />
-      </SettingRow>
-      <SettingRow label="Hold for approval" htmlFor={`${id}-hold`}>
-        <Select items={HOLDS} value={shown.moderation} onValueChange={(value) => save("moderation", value as keyof typeof HOLDS)}>
-          <SelectTrigger id={`${id}-hold`} className="w-full @min-[34rem]/settings:w-60">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {Object.entries(HOLDS).map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </SettingRow>
-      {shown.moderation !== "off" && (
-        <SettingRow label="Comments too" htmlFor={`${id}-comments`} inline>
-          <Switch id={`${id}-comments`} checked={shown.holdComments} onChange={(event) => save("holdComments", event.currentTarget.checked)} />
+    <>
+      <SettingsCard id="posting-and-voting" title="Posting and voting">
+        {children}
+        <SettingRow label="Guests can post and vote" description={privatePortal ? "Your portal is private." : "Without signing in."} htmlFor={`${id}-guests`} inline>
+          <Switch
+            id={`${id}-guests`}
+            aria-describedby={`${id}-guests-description`}
+            checked={shown.guests && !privatePortal}
+            disabled={privatePortal}
+            onChange={(event) => save("guests", event.currentTarget.checked)}
+          />
         </SettingRow>
-      )}
-    </SettingsCard>
+      </SettingsCard>
+      <SettingsCard id="moderation" title="Moderation">
+        <SettingRow label="Hold for approval" htmlFor={`${id}-hold`}>
+          <Select items={HOLDS} value={shown.moderation} onValueChange={(value) => save("moderation", value as keyof typeof HOLDS)}>
+            <SelectTrigger id={`${id}-hold`} className="w-full @min-[34rem]/settings:w-60">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(HOLDS).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingRow>
+        {shown.moderation !== "off" && (
+          <SettingRow label="Comments too" htmlFor={`${id}-comments`} inline>
+            <Switch id={`${id}-comments`} checked={shown.holdComments} onChange={(event) => save("holdComments", event.currentTarget.checked)} />
+          </SettingRow>
+        )}
+      </SettingsCard>
+    </>
   );
 }

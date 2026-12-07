@@ -37,7 +37,7 @@ export const emailPausedEmail = (props: PausedProps & { portalUrl: string; url: 
   body: <EmailPausedEmail {...props} />,
 });
 
-/** What the team is told of a pause (its email, Settings → Inbox and email), from its reason: bounces or complaints. */
+/** What the team is told of a pause (its email, Settings → Inbox › Email), from its reason: bounces or complaints. */
 export const pausedNotice = (reason: string) =>
   `Email sending is paused because of ${reason.includes("spam") ? "too many spam reports" : "a high bounce rate"}. We need to review it before sending can be enabled again.`;
 

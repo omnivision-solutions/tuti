@@ -6,7 +6,7 @@ import { billingFile, configFile, type ModelFake, type OpenAIFake, startModelFak
 import { Children, isValidElement, type ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import AutopilotSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/page";
+import AutopilotSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/code-changes/page";
 
 import { SIGNED_OUT } from "@/lib/read-access";
 import { checksSwitch } from "@/lib/ai-model-setting";
@@ -60,11 +60,11 @@ afterEach(() => {
   model.done();
 });
 
-/** Whether Settings → Autopilot, as the page returns it (nothing rendered), has this text. */
+/** Whether Settings → Code changes, as the page returns it (nothing rendered), has this text. */
 async function pageSays(text: string) {
   const has = (node: ReactNode): boolean =>
     node === text || (isValidElement<{ children?: ReactNode }>(node) && Children.toArray(node.props.children).some(has));
-  return has(await AutopilotSettingsPage({ params: Promise.resolve({ project: project.slug }) } as PageProps<"/app/[project]/settings/autopilot">));
+  return has(await AutopilotSettingsPage({ params: Promise.resolve({ project: project.slug }) } as PageProps<"/app/[project]/settings/code-changes">));
 }
 
 const QUESTION = "How do I add a colleague?";
@@ -163,8 +163,8 @@ test("the migration: picks saved under the old names become their roles' (the In
 test("every role is listed with its default: the Inbox's two share the support feature's", async () => {
   serverAi({ features: { support: "acme/tiny" } });
   const models = await call(getAiModels, as(), {});
-  // Each role, and the groups' levels beside them.
-  expect(Object.keys(models).sort()).toEqual([...AI_ROLE_NAMES, "levels"].sort());
+  // Each role, and the project's and the groups' levels beside them.
+  expect(Object.keys(models).sort()).toEqual([...AI_ROLE_NAMES, "level", "levels"].sort());
   expect(models).toMatchObject({ support_draft: { model: null, default: "acme/tiny" }, support_summary: { model: null, default: "acme/tiny" } });
   expect((await call(updateAiModels, as(), { support_summary: "anthropic/claude-sonnet-5.5" })).support_draft.model).toBeNull();
 });
@@ -255,6 +255,86 @@ test("a model picked before levels, or through the release before them, keeps be
   expect(await call(updateAiModels, as(), { levels: { answers: "balanced" } })).toMatchObject({ answers: { model: "acme/tiny", used: DEFAULT_AI_MODEL }, levels: { answers: { level: "balanced" } } });
 });
 
+test("one level: every group on one level is on it, any mix is Custom; setting it puts every group on it, and one group's pick makes it Custom again", async () => {
+  const OPUS = "anthropic/claude-opus-5.5";
+  const saved = async () => (await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { aiLevels: true } })).aiLevels;
+  const level = async () => (await call(getAiModels, as(), {})).level;
+
+  // Saved before it, by group (or through the release before it): all on one level is that level; a mix, or a model picked before levels, is Custom, the groups kept.
+  await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "best", support: "best", changelog: "best", code_changes: "best", translation: "best" } } });
+  // What it may be set to: Custom is any mix, set by group.
+  expect(await level()).toEqual({ level: "best", used: "best", available: ["affordable", "balanced", "best"] });
+  // A plan without levels keeps it and runs on Balanced, as each group does.
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  await onPlan("free");
+  expect(await level()).toEqual({ level: "best", used: "balanced", available: ["balanced"] });
+  // And the plan refuses setting a level it lacks for every group, saving nothing.
+  await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "balanced" } } });
+  await expect(call(updateAiModels, as(), { level: "best" })).rejects.toMatchObject({ status: 402, code: "plan_required" });
+  expect(await saved()).toEqual({ answers: "balanced" });
+  await onPlan("business");
+  await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "best" } } });
+  expect((await call(getAiModels, as(), {})).level).toMatchObject({ level: "custom", used: "custom" });
+  await prisma.project.update({ where: { id: project.id }, data: { aiLevels: {}, aiModels: { answers: "acme/tiny" } } });
+  expect(await call(getAiModels, as(), {})).toMatchObject({ level: { level: "custom" }, levels: { answers: { level: "custom" }, changelog: { level: "balanced" } } });
+  expect(await answeredWith(project.id)).toBe("acme/tiny");
+
+  // Setting it saves every group's level, which the release before it reads, and the work runs on it; the model picked is kept, not used.
+  expect(await call(updateAiModels, as(), { level: "best" })).toMatchObject({ level: { level: "best" }, answers: { model: "acme/tiny", used: OPUS } });
+  expect(await saved()).toEqual({ answers: "best", support: "best", changelog: "best", code_changes: "best", translation: "best" });
+  expect(await answeredWith(project.id)).toBe(OPUS);
+
+  // One group's level or model, as today's pickers save them, makes it Custom; the other groups stay on Best.
+  expect((await call(updateAiModels, as(), { levels: { changelog: "balanced" } })).level.level).toBe("custom");
+  expect((await call(updateAiModels, as(), { levels: { changelog: "best" } })).level.level).toBe("best");
+  expect((await call(updateAiModels, as(), { changelog: "acme/tiny" })).level.level).toBe("custom");
+  expect(await answeredWith(project.id)).toBe(OPUS);
+  // A level sent for a group beside the one level wins for that group.
+  expect(await call(updateAiModels, as(), { level: "affordable", levels: { answers: "best" } })).toMatchObject({ level: { level: "custom" }, levels: { answers: { level: "best" }, changelog: { level: "affordable" } } });
+  // And so does a model: the group is Custom with it, used.
+  expect(await call(updateAiModels, as(), { level: "balanced", answers: "acme/tiny" })).toMatchObject({ level: { level: "custom" }, answers: { model: "acme/tiny", used: "acme/tiny" }, levels: { answers: { level: "custom" }, changelog: { level: "balanced" } } });
+
+  // The server's price cap holds: a level with a model over it isn't saved for any group.
+  serverAi({ maxPrice: 5 });
+  await expect(call(updateAiModels, as(), { level: "best" })).rejects.toMatchObject({ status: 400, code: "level_unavailable" });
+  expect((await saved() as Record<string, string>).changelog).toBe("balanced");
+});
+
+test("Tuti AI › General's one level counts the groups this server has: without Code changes, its group on another level leaves it at the rest's", async () => {
+  actAs(owner);
+  await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "best", support: "best", changelog: "best", code_changes: "balanced", translation: "best" } } });
+  const one = async () => (await (await callerNow()).aiModels.setting({ project: project.slug })).level;
+  // With Code changes (the fake is OpenRouter's, with its Decisions API), its group counts: a mix, so Custom.
+  expect(await one()).toMatchObject({ saved: "custom", used: "custom" });
+  // Through a provider without the Decisions API, Code changes can't run, and its row isn't shown: the rest are on Best,
+  // shown as in use. Saved, it's still a mix, so choosing Best saves it (the page saves only a level that differs from
+  // the one saved), the hidden group too.
+  vi.stubEnv("OPENAI_API_KEY", "sk-test-not-openrouter");
+  expect(await one()).toMatchObject({ saved: "custom", used: "best", notice: null });
+  expect(await saveAiModel(project.slug, { level: "best" })).toEqual({});
+  expect(await one()).toMatchObject({ saved: "best", used: "best" });
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { aiLevels: true } })).aiLevels).toMatchObject({ code_changes: "best" });
+});
+
+test("Tuti AI › General's Custom opens the groups, whose levels need Pro: it asks for Pro, not picking models' plan, which each group's own Custom asks for", async () => {
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fake");
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_test_fake");
+  actAs(owner);
+  const setting = async () => (await callerNow()).aiModels.setting({ project: project.slug });
+  const upgrade = (levels: { level: string; upgrade: unknown }[], level: string) => (levels.find((each) => each.level === level)?.upgrade as { title: string } | null)?.title ?? null;
+  // Free: both ask for a plan; the one level's Custom for Pro.
+  let { level, groups } = await setting();
+  expect(upgrade(level.levels, "custom")).toBe("Choosing an AI level needs the Pro plan.");
+  expect(upgrade(groups.changelog!.levels, "custom")).toBe("Picking your own AI models needs the Business plan.");
+  // Pro: the one level's Custom opens the groups; a group's own Custom still asks for Business.
+  await onPlan("pro");
+  ({ level, groups } = await setting());
+  expect(upgrade(level.levels, "custom")).toBeNull();
+  expect(upgrade(groups.changelog!.levels, "best")).toBeNull();
+  expect(upgrade(groups.changelog!.levels, "custom")).toBe("Picking your own AI models needs the Business plan.");
+});
+
 test("a settings page's AI model: every level the server offers, with the upgrade prompt on those the plan lacks; the models in use by name; a saved level that isn't used is said; it saves a level or a pick", async () => {
   vi.stubEnv("BILLING_CONFIG", billingFile());
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fake");
@@ -331,7 +411,7 @@ test("Autopilot's Checks switch: off needs no plan and holds on every level and 
   vi.stubEnv("BILLING_CONFIG", billingFile());
   const HAIKU = "anthropic/claude-haiku-5.5";
   const SONNET = "anthropic/claude-sonnet-5.5";
-  /** What Settings → Autopilot shows: the line under AI model, Custom's row for Checks, and the model the checks run on. */
+  /** What Settings → Code changes shows: the line under AI model, Custom's row for Checks, and the model the checks run on. */
   const shown = async () => {
     const setting = await aiModelSetting(await prisma.project.findUniqueOrThrow({ where: { id: project.id } }), "code_changes", { code_changes_decide: "Decides", code_changes_check: "Checks", code_changes: "Writes" });
     // The switch is on exactly when the line above it names a model for Checks.

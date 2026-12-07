@@ -6,8 +6,8 @@ to Tuti, which signs them in.
 
 ## 1. Enable SSO
 
-In the Tuti app, open your project's **Settings → Single sign-on** (owners and
-admins) and turn on **Single sign-on**. Copy the secret key (`tsso_…`, with its
+In the Tuti app, open your project's **Settings → Access & sign-in** (owners and
+admins) and, under **Sign-in**, turn on **Single sign-on**. Copy the secret key (`tsso_…`, with its
 own Copy): it's shown once. Store it on your server only, e.g. as
 `TUTI_SSO_SECRET`. Never send it to the browser.
 
@@ -121,7 +121,7 @@ see the dot on their laptop.
 
 ## Private portals
 
-With **Settings → Access → Who can see your portal → Private**, only your team and the people your app signs in
+With **Settings → Access & sign-in → Who can see your portal → Private**, only your team and the people your app signs in
 this way can read the portal, its docs, changelog and feeds; everyone else gets the
 sign-in page, and sign-up is off. In the widget, the panel asks visitors to sign in until
 `getToken` gives it a token, then shows the portal to them.
@@ -131,7 +131,7 @@ email, once their address is verified.
 
 ## Reader groups
 
-Add your groups in **Settings → Users and access → Groups** (owners and admins; or `groups.create`): a name, a
+Add your groups in **Settings → Project → User data** (owners and admins; or `groups.create`): a name, a
 description, and who's in it: **conditions** on your users' [properties](#properties) (at least one,
 up to 10). By default all of them must match; pick **Any can match** (`match: "any"` in the API) for a
 group that needs only one. Each is a property, an operator and a value, e.g. `plan` is any of

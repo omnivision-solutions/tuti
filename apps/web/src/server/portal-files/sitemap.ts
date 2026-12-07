@@ -9,6 +9,7 @@ import { portalAddress } from "@/server/custom-domains";
 import { languagePrefix } from "@/lib/language-addresses";
 import { pageLanguages } from "@/server/language-addresses";
 import { boardPath, postPath } from "@/lib/post-urls";
+import { portalPathOn } from "@/lib/portal-products";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { shownOperations } from "@/server/api-reference-queries";
 import {
@@ -40,14 +41,15 @@ const newest = (dates: (Date | undefined)[]) => dates.reduce<Date | undefined>((
  * last changed (a tab's or collection's: the newest of itself, the collections in it and the articles listed here in them, and a tab's
  * references). Merged posts
  * (they redirect), drafts, articles that aren't listed everywhere or block search indexing,
- * pages for signed-in readers or some groups only (and tabs with nothing else), sample content (server/sample-content.ts)
- * and the sign-in pages are left out.
+ * pages for signed-in readers or some groups only (and tabs with nothing else), sample content (server/sample-content.ts),
+ * the sign-in pages and an off product's pages are left out.
  */
 export async function sitemapFile(slug: string): Promise<PortalFile | null> {
   const project = await prisma.project.findUnique({
     where: { slug },
     select: {
       id: true,
+      productsOff: true,
       boards: { where: PORTAL_BOARDS, orderBy: { createdAt: "asc" }, select: { id: true, slug: true, updatedAt: true } },
       // Public posts only (post-visibility.ts).
       posts: {
@@ -66,7 +68,7 @@ export async function sitemapFile(slug: string): Promise<PortalFile | null> {
   if (!project) {
     return null;
   }
-  // For search engines, like llms.txt: what's for everyone (nothing for signed-in readers or some groups only). The first tab is /docs.
+  // For search engines, like llms.txt: what's for everyone (nothing for signed-in readers or some groups only). The first tab is /help.
   const [articles, docs] = await Promise.all([
     prisma.article.findMany({
       where: { projectId: project.id, ...listedArticle, noindex: false, sample: false, ...(await readableArticle(project.id, SIGNED_OUT)) },
@@ -98,7 +100,7 @@ export async function sitemapFile(slug: string): Promise<PortalFile | null> {
   const referenceDates = new Map(project.apiReferences.map((reference) => [reference.slug, reference.updatedAt]));
   const referencesDates = (list: { slug: string }[]) => list.map((reference) => referenceDates.get(reference.slug));
   const operations = [...(await shownOperations(slug, docs.references.map((reference) => reference.slug)))].flatMap(([reference, shown]) =>
-    shown.operations.map((operation) => ({ path: `/docs/${reference}/${operation.slug}`, lastmod: shown.changedAt })),
+    shown.operations.map((operation) => ({ path: `/help/${reference}/${operation.slug}`, lastmod: shown.changedAt })),
   );
   const homeReferences = (docs.tabs.find((tab) => tab.slug === docs.home) ?? (docs.tabs.length === 0 ? docs : null))?.references ?? [];
   const datesOf = (links: DocsArticleLink[]) => links.flatMap((link) => articleDates.get(link.slug) ?? []);
@@ -152,11 +154,11 @@ export async function sitemapFile(slug: string): Promise<PortalFile | null> {
       inLanguages: (entryTranslations.get(entry.id) ?? []).map((version): [string, string] => [version.language, `/changelog/${entry.number}`]),
     })),
     {
-      path: "/docs",
+      path: "/help",
       lastmod: newest([...articles.map((article) => article.updatedAt), ...referencesDates(homeReferences)]),
-      // The tab /docs shows: the first, or the first with something to read (as docsHome).
+      // The tab /help shows: the first, or the first with something to read (as docsHome).
       teamText: showsArticle(docs.tabs.find((tab) => tab.slug === docs.home) ?? docs.tabs[0]),
-      inLanguages: tabLanguages(docs.tabs.find((tab) => tab.slug === docs.home) ?? docs.tabs[0], "/docs"),
+      inLanguages: tabLanguages(docs.tabs.find((tab) => tab.slug === docs.home) ?? docs.tabs[0], "/help"),
     },
     ...docs.tabs
       .filter((tab) => tab.slug !== docs.home)
@@ -166,24 +168,27 @@ export async function sitemapFile(slug: string): Promise<PortalFile | null> {
         teamText: showsArticle(tab),
         inLanguages: tabLanguages(tab, docsTabPath(docs, tab.slug)),
       })),
-    ...docs.references.map((reference) => ({ path: `/docs/${reference.slug}`, lastmod: referenceDates.get(reference.slug) })),
+    ...docs.references.map((reference) => ({ path: `/help/${reference.slug}`, lastmod: referenceDates.get(reference.slug) })),
     ...operations,
     ...everyCollection(docs.collections)
       .filter((collection) => !collection.sample)
       .map((collection) => ({
-        path: `/docs/${collection.slug}`,
+        path: `/help/${collection.slug}`,
         lastmod: newest(datesIn(collection)),
       })),
     ...articles.map((article) => ({
-      path: `/docs/${article.slug}`,
+      path: `/help/${article.slug}`,
       lastmod: article.updatedAt,
       teamText: true,
-      inLanguages: (translations.get(article.id) ?? []).map((version): [string, string] => [version.language, `/docs/${version.slug}`]),
+      inLanguages: (translations.get(article.id) ?? []).map((version): [string, string] => [version.language, `/help/${version.slug}`]),
     })),
     // Posts last, newest first: past the limit, the oldest are the ones left out.
     // ponytail: one file of up to 50,000 URLs; a sitemap index of several files when a portal outgrows it.
     ...project.posts.map((post) => ({ path: postPath(post), lastmod: post.updatedAt, teamText: true })),
-  ].slice(0, MAX_URLS);
+  ]
+    // Not an off product's pages (docs/plan.md ST37): they're missing.
+    .filter((page) => portalPathOn(page.path, project.productsOff))
+    .slice(0, MAX_URLS);
   const escape = (url: string) => url.replace(/&/g, "&amp;");
   // A page in the live languages too (docs/plan.md, Languages): each language's address listed, each with every language's
   // as alternates (and x-default, the default language's).

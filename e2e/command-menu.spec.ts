@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, callsTrpc, createProject, signUp } from "./helpers";
 
 test("⌘K jumps to a post, an article or a settings page by name, and runs an action", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -43,15 +43,17 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   // The page; the inbox's AI settings are AI replies, with the settings' icon.
   await expect(icon("Inbox")).toHaveClass(/lucide-inbox/);
   await expect(icon("AI replies")).toHaveClass(/lucide-settings/);
-  // Feedback twice: the page, then its settings.
-  await expect(icon("Feedback")).toHaveClass([/lucide-lightbulb/, /lucide-settings/]);
+  // Feedback, then its settings' General, named by its group (Project has a General too).
+  await expect(icon("Feedback")).toHaveClass(/lucide-lightbulb/);
+  await expect(icon("Feedback › General")).toHaveClass(/lucide-settings/);
+  await expect(icon("Project › General")).toHaveClass(/lucide-settings/);
   await expect(icon("Roadmap")).toHaveClass(/lucide-map/);
   await expect(icon("Users")).toHaveClass(/lucide-contact-round/);
-  await expect(icon("Single sign-on")).toHaveClass(/lucide-settings/);
+  await expect(icon("Access & sign-in")).toHaveClass(/lucide-settings/);
   // Its group is read out with it.
   await expect(options.nth(0)).toHaveAccessibleDescription("Actions");
   await expect(options.nth(3)).toHaveAccessibleDescription("Pages");
-  await expect(menu.getByRole("option", { name: "Single sign-on" })).toHaveAccessibleDescription("Settings");
+  await expect(menu.getByRole("option", { name: "Access & sign-in" })).toHaveAccessibleDescription("Settings");
   await checkpoint(team, "command-menu-before-typing", { fullPage: false });
   // Scrolled away from the first option, typing filters the list: its first (New post, every action or page matching "p") is in sight.
   await menu.getByRole("listbox").evaluate((list) => (list.scrollTop = list.scrollHeight));
@@ -64,7 +66,21 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await box.press("ArrowUp");
   await expect(menu.getByRole("option").last()).toHaveAttribute("aria-selected", "true");
   await expect(menu.getByRole("option").last()).toBeInViewport();
+  // Before the search answers, Enter opens nothing: not Branding (found by its Dark mode logo), which the results go above.
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await team.route("**/api/trpc/**", async (route) => {
+    if (callsTrpc(route.request(), "commandMenu.search")) await answered;
+    await route.fallback();
+  });
+  const searched = team.waitForRequest((request) => callsTrpc(request, "commandMenu.search"));
   await box.fill("dark");
+  await searched;
+  await expect(menu.getByRole("option")).toHaveCount(0);
+  await box.press("Enter");
+  await expect(box).toBeFocused();
+  answer();
+  await team.unroute("**/api/trpc/**");
   await expect(menu.getByRole("option", { name: /Dark mode/ })).toBeVisible();
   await expect(menu.getByRole("option", { name: /Turning on dark mode/ })).toBeVisible();
   // Found ones have their part's icon too, and their group read out: a post Feedback's, an article Docs'.
@@ -72,6 +88,8 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await expect(menu.getByRole("option", { name: /^Dark mode/ })).toHaveAccessibleDescription("Posts");
   await expect(menu.getByRole("option", { name: /Turning on dark mode/ }).locator("svg")).toHaveClass(/lucide-book-open/);
   await expect(menu.getByRole("option", { name: /Turning on dark mode/ })).toHaveAccessibleDescription("Docs");
+  // A Settings page found by a setting on it (Branding's Dark mode logo) comes after what the search found.
+  await expect(menu.getByRole("option").last()).toHaveText("Branding");
   await checkpoint(team, "command-menu", { fullPage: false });
   // Arrow keys and Enter: the first is the post.
   await box.press("Enter");
@@ -104,11 +122,12 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await menu.getByRole("option", { name: /Billing and invoices/ }).click();
   await team.waitForURL(`**/app/${slug}/docs/collections/billing-and-invoices`);
 
-  // A settings page, and an action.
+  // A settings page, by a setting on it (Single sign-on is on Access & sign-in), and an action.
   await team.keyboard.press("ControlOrMeta+k");
   await box.fill("single sign");
+  await expect(menu.getByRole("option", { name: "Access & sign-in" })).toBeVisible();
   await box.press("Enter");
-  await team.waitForURL(`**/app/${slug}/settings/sso`);
+  await team.waitForURL(`**/app/${slug}/settings/access-sign-in`);
   await team.keyboard.press("ControlOrMeta+k");
   await box.fill("roadmap");
   await menu.getByRole("option", { name: "Roadmap", exact: true }).click();

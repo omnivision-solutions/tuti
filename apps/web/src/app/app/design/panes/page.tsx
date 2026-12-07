@@ -163,7 +163,7 @@ function Settings({ id }: { id: string }) {
             General
           </SectionLink>
           <SectionLink href="#team" icon={<UsersIcon />} active={false}>
-            Team & roles
+            Team
           </SectionLink>
         </SectionGroup>
       </SectionPane>

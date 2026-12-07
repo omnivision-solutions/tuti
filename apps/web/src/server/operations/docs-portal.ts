@@ -31,7 +31,7 @@ import { branding } from "./branding";
 import { defineOperation, OperationError } from "./define";
 import { askAPerson, supportContact } from "./docs-escalate";
 
-/** How many results /docs?q= shows: the most any search shows (readerDocs.logSearch counts up to it). */
+/** How many results /help?q= shows: the most any search shows (readerDocs.logSearch counts up to it). */
 export const SEARCH_PAGE_RESULTS = 10;
 
 /** The longest docs slug or operation name an address may have: past it, no page (a 404, never a refused read). */
@@ -347,8 +347,8 @@ async function portalSite(projectId: string, project: string) {
 }
 
 /**
- * A docs page on the portal, for whoever may read it (`slug`; none for /docs): the docs as they see them (their tabs and
- * tree), and what the page is. A tab's path (/docs, /docs/<tab>): `tab`, and its overview, a locked tab, or the article,
+ * A docs page on the portal, for whoever may read it (`slug`; none for /help): the docs as they see them (their tabs and
+ * tree), and what the page is. A tab's path (/help, /help/<tab>): `tab`, and its overview, a locked tab, or the article,
  * collection or API reference it shows in its place. Else an article (or one locked for them, by its title alone), a
  * collection, an API reference, or where the page went. Nothing for a page they may not see. Never an id, who may read
  * what, an article's raw text, or what the team hid from an API reference.
@@ -373,7 +373,7 @@ export const getPortalDocsPage = defineOperation({
     const shell = portalSite(projectId, project);
     if (input.slug === null) {
       const { docs, tab, landing } = await docsHome(project);
-      const view = tab?.locked ? { kind: "lockedTab" as const } : await landingView(project, docs, tab, landing, "/docs", preview);
+      const view = tab?.locked ? { kind: "lockedTab" as const } : await landingView(project, docs, tab, landing, "/help", preview);
       if (!view) {
         throw missing();
       }
@@ -388,7 +388,7 @@ export const getPortalDocsPage = defineOperation({
         case "redirect":
           return { kind: "redirect" as const, path: page.path };
         case "tab":
-          return page.tab.locked ? { kind: "lockedTab" as const } : landingView(project, docs, page.tab, page.landing, `/docs/${input.slug}`, preview);
+          return page.tab.locked ? { kind: "lockedTab" as const } : landingView(project, docs, page.tab, page.landing, `/help/${input.slug}`, preview);
         case "collection":
           return { kind: "collection" as const, tab: page.tab && portalTab(page.tab), parent: page.parent, collection: page.collection };
         case "article":
@@ -436,7 +436,7 @@ export const getPortalDocsOperation = defineOperation({
 });
 
 /**
- * The docs' search on the portal (/docs?q=), for whoever may read it: the docs (for the tree beside it), the articles and
+ * The docs' search on the portal (/help?q=), for whoever may read it: the docs (for the tree beside it), the articles and
  * operations matching `q` they may see (a locked article by its title alone, without a passage), and for the AI answer
  * above them, the team's address to ask (the reader's own email to send from) and the first board's path for feedback.
  */

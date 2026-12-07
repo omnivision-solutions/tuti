@@ -2,6 +2,7 @@ import { prisma } from "@tuti/db";
 import { creditBalance, inboxDue, inboxDueToken } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { configFile, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
+import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 // What the path leaves to `after`: kept here to run by hand, as Next.js would once the request has answered.
@@ -11,7 +12,7 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import ConversationPage from "@/app/app/(workspace)/[project]/inbox/[number]/page";
-import SpamSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/spam/page";
+import WorkflowsPage from "@/app/app/(workspace)/[project]/settings/(admin)/(inbox)/workflows/page";
 import { POST as due } from "@/app/api/inbox/due/route";
 import { SpamNotice } from "@/components/inbox/conversation-controls";
 import { SpamSettings } from "@/components/inbox/spam-settings";
@@ -260,13 +261,44 @@ test("nothing is held without the team's guidance, without a decision model (the
   expect(later).toEqual([]);
 });
 
-test("trying a message nothing else decides says the AI spam check would decide it, asking no model; without guidance, that nothing filed it", async () => {
+test("trying a message nothing else decides asks the AI check, as a held email's would be; failing, it says the email would get through; without guidance, nothing is asked", async () => {
   const { admin } = await setup();
-  const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@strangers.example", subject: "Hi", text: "Can I export to CSV?" });
+  const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@example.com", subject: "Hi", text: "Can I export to CSV?" });
+  model.decide({ spam: 0.98 });
+  expect(await attempt()).toEqual({ spam: true, aiCheck: true, reason: "model", why: "the AI check was 98% sure it's spam" });
+  expect(model.decisions[0]!.model).toBe("acme/decider");
+  model.decide({ spam: 0.12 });
+  expect(await attempt()).toEqual({ spam: false, aiCheck: true, reason: null, why: "the AI check was 12% sure it's spam" });
+  // Its answer isn't a probability: it failed.
+  model.decide({ spam: 2 });
+  expect(await attempt()).toEqual({ spam: false, aiCheck: true, reason: null, why: "the AI check didn't answer, so it would get through" });
   // No answer scripted: a model asked would fail the test.
-  expect(await attempt()).toEqual({ spam: false, aiCheck: true, reason: null, why: "the AI spam check would decide it" });
   await prisma.project.update({ where: { id: admin.projectId }, data: { spamGuidance: "" } });
   expect(await attempt()).toEqual({ spam: false, aiCheck: false, reason: null, why: "no check filed it" });
+});
+
+test("tries have their own small part of the day's AI checks, at least one: the Inbox's mail neither takes it nor loses any to it", { timeout: 30_000 }, async () => {
+  // A cap under 10: a tenth of it rounds down to none, so tries get one.
+  vi.stubEnv("TUTI_CONFIG", configFile({ spam: { decisions: { model: "acme/decider" }, requestsPerDay: 5 } }));
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-26T12:00:00Z") });
+  const { admin, mail, check, state } = await setup();
+  const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@example.com", subject: "Hi", text: "Can I export to CSV?" });
+  // An email checked first doesn't count against the tries.
+  const first = await mail();
+  model.decide({ spam: 0.98 });
+  await check(first);
+  model.decide({ spam: 0.1 });
+  expect((await attempt()).why).toBe("the AI check was 10% sure it's spam");
+  // The tries' one used: the next isn't asked (no answer scripted) and gives no verdict, and an email still is.
+  await expect(attempt()).rejects.toMatchObject({ status: 429, message: "Today's AI checks for trying messages are used up. Try again tomorrow." });
+  const second = await mail("e2e-other@example.com");
+  model.decide({ spam: 0.98 });
+  await check(second);
+  expect(await state(second)).toEqual(filedByModel);
+  expect(await prisma.aiUsage.groupBy({ by: ["feature"], where: { projectId: admin.projectId }, _count: true, orderBy: { feature: "asc" } })).toEqual([
+    { feature: "spam", _count: 2 },
+    { feature: "spam_tries", _count: 1 },
+  ]);
 });
 
 test("the job reads only holds left to settle: its index leaves out those a teammate marked as spam, and the job's query is the index's", async () => {
@@ -529,15 +561,15 @@ test("a conversation the free checks decided keeps no Reply-To: nothing will rea
   expect(await prisma.inboundEmail.count({ where: { conversationId: (await conversation(number)).id, replyTo: { not: null } } })).toBe(0);
 });
 
-/** The element `type` in a tree of React elements, as a page returns it (nothing rendered). */
+/** The element `type` in a tree of React elements, as a page returns it (nothing rendered), in any prop that holds elements. */
 function find(node: ReactNode, type: unknown): ReactElement<Record<string, unknown>> | null {
-  if (!isValidElement<{ children?: ReactNode }>(node)) {
+  if (!isValidElement<Record<string, unknown>>(node)) {
     return null;
   }
   if (node.type === type) {
     return node as ReactElement<Record<string, unknown>>;
   }
-  for (const child of Children.toArray(node.props.children)) {
+  for (const child of Object.values(node.props).flatMap((prop) => (isValidElement(prop) || Array.isArray(prop) ? Children.toArray(prop as ReactNode) : []))) {
     const found = find(child, type);
     if (found) {
       return found;
@@ -546,14 +578,36 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
   return null;
 }
 
-test("the guidance is there (Settings → Spam's card, spam.get) only where the server has the model for the filter", async () => {
+test("Try a message's To starts as the team's own address once email forwarded from it has come, else the support address", async () => {
+  const sesFake = await startSesFake();
+  onTestFinished(() => sesFake.close());
+  for (const [name, value] of Object.entries(sesFake.env)) {
+    vi.stubEnv(name, value);
+  }
+  const { owner, projectId } = await setup();
+  const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
+  actAs(owner);
+  const to = async () => {
+    const page = await WorkflowsPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/workflows">);
+    return find(page, SpamSettings)!.props.supportAddress;
+  };
+  const support = await to();
+  expect(support).toBe(supportAddress(await mailSubdomain(projectId), DOMAIN));
+  // Set, but nothing forwarded from it yet: mail still comes addressed to the support address.
+  await prisma.emailDomain.create({ data: { projectId, domain: `${slug}.example.com`, address: `e2e-help@${slug}.example.com`, dkimTokens: [] } });
+  expect(await to()).toBe(support);
+  await prisma.emailDomain.update({ where: { projectId }, data: { receivedAt: new Date() } });
+  expect(await to()).toBe(`e2e-help@${slug}.example.com`);
+});
+
+test("the guidance is there (Settings → Workflows' spam filter card, spam.get) only where the server has the model for the filter", async () => {
   const { owner, admin } = await setup();
   await call(updateSpamSettings, admin, { guidance: "SEO pitches are spam" });
   const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: admin.projectId }, select: { slug: true } });
   actAs(owner);
   // The card shows where the page gives the settings their guidance.
   const shown = async () => {
-    const page = await SpamSettingsPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/spam">);
+    const page = await WorkflowsPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/workflows">);
     return (find(page, SpamSettings)!.props.settings as { guidance?: string }).guidance;
   };
   expect([await shown(), (await call(getSpamSettings, admin, {})).guidance]).toEqual(["SEO pitches are spam", "SEO pitches are spam"]);

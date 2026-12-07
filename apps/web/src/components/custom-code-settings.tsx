@@ -8,7 +8,7 @@ import { FieldError } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 
 /**
- * Customize → Custom code (see branding.update's customCss and customHtml): CSS for every portal
+ * Settings → Branding's Custom code (see branding.update's customCss and customHtml): CSS for every portal
  * page, shown in the preview as it's typed; HTML for the end of each page, which only runs where the
  * portal is on the team's own domain or site (`ownAddress`: where that is now, or null). One card, a block each
  * (docs/design.md → Settings rows).
@@ -37,7 +37,7 @@ export function CustomCodeSettings({
   const code = "font-mono text-xs";
   return (
     <form {...form} className="flex flex-col gap-4">
-      <SettingsCard>
+      <SettingsCard id="custom-code" title="Custom code" className="scroll-mt-4">
         <SettingBlock className="gap-2.5 py-3.5">
           <label htmlFor="custom-css" className="font-medium">
             <span className="sr-only">Custom </span>CSS
@@ -71,7 +71,7 @@ export function CustomCodeSettings({
             ) : (
               <>
                 Runs only on your own domain.{" "}
-                <Link href={`/app/${projectSlug}/settings/domain`} className="text-primary underline underline-offset-4">
+                <Link href={`/app/${projectSlug}/settings/address`} className="text-primary underline underline-offset-4">
                   Add a domain
                 </Link>
               </>

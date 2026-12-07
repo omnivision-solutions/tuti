@@ -8,7 +8,7 @@ export { BROKEN_AFTER, CHECK_STALE_MS, checkedArticle, linkCheck, linkChecksDue,
 import { changelogEmailed, resubmitChangelogEmails } from "./changelog-email";
 export { conditionsSql, inGroupSql } from "./group-conditions-sql";
 export { changelogReach, type ChangelogReach, emailedOf, optedOutOf, optedOutSql, reached, subscriberCount, subscribersLeft } from "./changelog-email";
-import { cleanupMedia, releaseMedia } from "./cleanup";
+import { cleanupMedia, releaseMedia, sweepDeletedProjects } from "./cleanup";
 export { GUEST_LIMIT_WINDOW_MS } from "./cleanup";
 import { pruneDocsSearches } from "./docs-searches";
 import { deleteOldHistory } from "./history";
@@ -29,6 +29,8 @@ import { knowledgeReadsDue, readKnowledgeSource } from "./knowledge";
 export { claimKnowledgeRead, firecrawlRead, KNOWLEDGE_FILE_TYPES, knowledgeRead, knowledgeReadsDue, knowledgeReadsSettled, MAX_KNOWLEDGE_FILE_BYTES, MAX_KNOWLEDGE_PAGES, MAX_KNOWLEDGE_SOURCES, queueKnowledgeRead, readKnowledgeSource, startKnowledgeRead } from "./knowledge";
 import { failStaleImports, importStep, resumeImports } from "./imports";
 import { postCreated } from "./post-created";
+import { buildExport, expireExports, exportEmailed } from "./project-export";
+export { EXPORT_DAYS, exportKey, exportPath, failLostExports } from "./project-export";
 import { translateMessage } from "./conversation-translation";
 import { retryArticleTranslations, translateArticle, translateChangelogEntry } from "./article-translation";
 import { translateLabels } from "./label-translation";
@@ -74,7 +76,7 @@ export { lastingMediaUrl, lastingMediaUrls } from "./lasting-media";
 export { emailBrand } from "./email-brand";
 export { resumePause, resumeToken, tellPaused } from "./email-pause";
 export { cappedProjects, claimProjectEmail, type EmailClaim, emailsThisMonth, monthlyLimitReached, NEW_PROJECT_EMAILS_PER_DAY, nextMonth, pauseIfOverLimits, pausing, releaseProjectEmail } from "./email-limits";
-export { checkEmailDomain, dropEmailDomain, forgetIdentity, UNVERIFIED_FOR_MS, withEmailDomainLocks } from "./email-domains";
+export { checkEmailDomain, dropEmailDomain, forgetDeletedProjectDomain, forgetIdentity, UNVERIFIED_FOR_MS, withEmailDomainLocks } from "./email-domains";
 export { inboxDue, inboxDueToken } from "./inbox-due";
 export { aiFor, duplicatesMeter, imagesMeter, importsMeter, screenshotsMeter } from "./ai-usage";
 export { ANNOUNCEMENT_WAITS_MS, applyGlossaryChanges, behindOf, type GlossaryChanges, type GlossaryPlan, glossaryRetranslation, languageTranslationSize, planGlossaryChanges, type BehindList, type Draft, entryTranslationsPending, languageTranslationsDone, lostAfterMs, markProductSettingBehind, nameBatch, nameVersion, otherReasons, PRODUCT_SETTING_CHANGED, queueArticleTranslations, removedChanged, queueChangelogTranslations, queueEntryVersion, queueLanguageTranslations, queueVersion, retryBatch, retryDelay, sourceAdded, sourceChanged, translateArticle, translateChangelogEntry, TRANSLATION_WAITS, translationInstructions, translationSource, versionPublished } from "./article-translation";
@@ -95,7 +97,7 @@ import { autopilotDue } from "./autopilot";
 import { inboxDue } from "./inbox-due";
 export { queueAutopilotNotices, sendAutopilotDigests, sendAutopilotEmails, tellOwners } from "./autopilot-email";
 export { type AutopilotButton, readAutopilotButton, signAutopilotButton } from "./autopilot";
-export { autopilotDue, autopilotDueToken, type AutopilotSettings, articlesViews, autopilotSettingsSelect, COMMENT_OUTDATED, COMMENT_UNSURE, composeComment, dueAt, holdsForTeam, inReview, POST_COMMENT_MAX, POST_UPDATE, postReach, VERIFY_WAITS, postsReach, postUpdate, postVersion, reviewPath, recentViews, scheduleByItself, schedulePost, SCREENSHOT_WAITS, SCREENSHOTS_RETAKE, tooLong, waitsBecause } from "./autopilot";
+export { autopilotDue, autopilotDueToken, type AutopilotSettings, PRODUCT_NAMES, productOffReason, articlesViews, autopilotSettingsSelect, COMMENT_OUTDATED, COMMENT_UNSURE, composeComment, dueAt, holdsForTeam, inReview, POST_COMMENT_MAX, POST_UPDATE, postReach, VERIFY_WAITS, postsReach, postUpdate, postVersion, reviewPath, recentViews, scheduleByItself, schedulePost, SCREENSHOT_WAITS, SCREENSHOTS_RETAKE, tooLong, waitsBecause } from "./autopilot";
 export { claimDocsSlug, claimLanguageSlug, docsSlugsTaken, freeDocsSlug, freeLanguageSlug, languageSlugRefused, RESERVED_ARTICLE_SLUGS, restoreLanguageSlugs } from "./docs-slugs";
 export { ARTICLE_REVISIONS_KEPT, docOf, recordRevision, versions, editName, hasTeammateEdit, landEdit, LIVE_EDIT, newestRevision, pruneRevisions, revisionsPast, sameDoc, scheduleArticle, settleWaitingEdits, takeOut, type TaggedEdit, taggedEdits, WAITING_EDIT, dismissTakenOut, editsInChanges, keepsEdit, mergeSections, newestText, changedSections, withSectionsOf } from "./article-layers";
 
@@ -143,6 +145,10 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   apiReferenceChanged,
   imageUploaded,
   cleanupMedia,
+  sweepDeletedProjects,
+  buildExport,
+  exportEmailed,
+  expireExports,
   releaseMedia,
   purgeArticles,
   pruneDocsSearches,

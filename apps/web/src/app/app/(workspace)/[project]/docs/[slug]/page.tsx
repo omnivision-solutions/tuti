@@ -135,7 +135,7 @@ export default async function ArticlePage(
           <DocsPageHeader
             back={{
               href: fromReview
-                ? `/app/${slug}/autopilot/articles/${article.id}`
+                ? `/app/${slug}/code-changes/articles/${article.id}`
                 : edited.collection
                   ? `/app/${slug}/docs/collections/${edited.collection.slug}`
                   : `/app/${slug}/docs`,

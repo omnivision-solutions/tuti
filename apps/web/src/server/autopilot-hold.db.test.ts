@@ -168,7 +168,7 @@ test("when due, checked again and applied as Autopilot's own; held back, with wh
   expect(await prisma.autopilotNotice.count({ where: { codeChangeId: changed.codeChangeId! } })).toBe(0);
   // The page says it was Autopilot's own.
   const detail = await call(getCodeChange, team(), { id: progress.codeChangeId });
-  expect(detail.actions[0]).toMatchObject({ status: "applied", auto: true, decidedBy: "Autopilot" });
+  expect(detail.actions[0]).toMatchObject({ status: "applied", auto: true, decidedBy: "Tuti AI" });
   // Once: a second run does nothing.
   expect(await runDueAutopilot()).toEqual({ applied: 0, waiting: 0 });
 });
@@ -451,6 +451,75 @@ test("a progress update going out by itself leaves nothing due with its status: 
   expect(ran).toBe(true);
   expect(await prisma.post.findUniqueOrThrow({ where: { id: postId }, select: { status: true, shippedEmailsDueAt: true } })).toEqual({ status: "IN_PROGRESS", shippedEmailsDueAt: null });
   expect(mailbox.emails.filter((email) => email.to.includes(voter.email) && /^(In progress|Planned):/.test(email.subject))).toEqual([]);
+});
+
+test("an update made before its product went off doesn't go out while it's off, nor by itself once it's back on: nothing applied, nobody emailed", async () => {
+  await prisma.project.update({ where: { id: project.id }, data: { autopilotComplete: true, autopilotMaxReach: 100 } });
+  const voter = await signUp("Vera Voter");
+  await prisma.user.update({ where: { id: voter.id }, data: { emailVerified: true } });
+  const completes = await update("RESOLVES");
+  const { number: post } = await prisma.post.findUniqueOrThrow({ where: { id: completes.postId! } });
+  await call(setVote, { actor: { kind: "user", userId: voter.id }, projectId: project.id }, { number: post, voted: true });
+  const edit = await articleEdit();
+  // Another article's edit, not due yet when Help center goes off.
+  const later = await articleEdit();
+  for (const { codeChangeId } of [completes, edit, later]) {
+    await scheduleByItself(project.id, codeChangeId!);
+  }
+  // A progress update the team applied before: Undo leaves it whole while Feedback is off (its comment, its post's status).
+  const applied = await update("MOVES_FORWARD");
+  await call(applyCodeChangeAction, team(), { id: applied.action.id });
+  const ids = [completes.action.id, edit.action.id];
+  expect((await prisma.codeChangeAction.findMany({ where: { id: { in: ids } } })).map((action) => action.status)).toEqual(["SCHEDULED", "SCHEDULED"]);
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK", "HELP_CENTER"] } });
+  await prisma.codeChangeAction.updateMany({ where: { id: { in: ids } }, data: { dueAt: new Date(Date.now() - 1000) } });
+
+  expect(await runDueAutopilot()).toEqual({ applied: 0, waiting: 2 });
+  expect(await statusOf(completes.action.id)).toMatchObject({ status: "PENDING", dueAt: null, waitReason: "Feedback is off in this project" });
+  expect(await statusOf(edit.action.id)).toMatchObject({ status: "PENDING", dueAt: null, waitReason: "Help center is off in this project" });
+  await expect(call(undoCodeChangeAction, team(), { id: applied.action.id })).rejects.toMatchObject({ status: 403, code: "product_off" });
+  expect(await prisma.post.findUniqueOrThrow({ where: { id: applied.postId! }, select: { status: true, comments: { select: { body: true } } } })).toEqual({
+    status: "IN_PROGRESS",
+    comments: [{ body: "Weekly repeats are out." }],
+  });
+  // Nor does the team's Apply or Publish now send one out: refused before anything changes, it waits saying why.
+  await expect(call(applyCodeChangeAction, team(), { id: completes.action.id })).rejects.toMatchObject({ status: 403, code: "product_off" });
+  expect(await prisma.post.findUniqueOrThrow({ where: { id: completes.postId! }, select: { status: true, comments: true } })).toEqual({ status: "OPEN", comments: [] });
+  await expect(call(publishCodeChangeActionNow, team(), { id: later.action.id })).rejects.toMatchObject({ status: 403, code: "product_off" });
+  expect(await statusOf(later.action.id)).toMatchObject({ status: "PENDING", dueAt: null, decidedById: null, waitReason: "Help center is off in this project" });
+  // Of several at once (Home's Publish now), one whose product is off waits and the rest still go: here a completion
+  // scheduled before Feedback went off, beside an article edit once Help center is back on.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
+  const onEdit = await articleEdit();
+  await scheduleByItself(project.id, onEdit.codeChangeId!);
+  expect((await statusOf(onEdit.action.id)).status).toBe("SCHEDULED");
+  await prisma.codeChangeAction.update({ where: { id: completes.action.id }, data: { status: "SCHEDULED", dueAt: new Date(Date.now() + 60_000), waitReason: null } });
+  expect(await publishCodeChangesNow(project.slug, [completes.action.id, onEdit.action.id])).toEqual({ error: "An update waits; 1 other update went out now. Feedback is off in this project" });
+  expect(await statusOf(completes.action.id)).toMatchObject({ status: "PENDING", dueAt: null, waitReason: "Feedback is off in this project" });
+  expect((await statusOf(onEdit.action.id)).status).toBe("APPLIED");
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK", "HELP_CENTER"] } });
+  // Back on: still nothing goes out by itself, nor with another part of its post's update or edit to its article landing beside it.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
+  const part = await partOf(completes.postId!, "MOVES_FORWARD");
+  const nextEdit = await articleEdit(0.97, edit.article);
+  for (const { codeChangeId } of [part, nextEdit]) {
+    await scheduleByItself(project.id, codeChangeId!);
+  }
+  expect(await statusOf(completes.action.id)).toMatchObject({ status: "PENDING", waitReason: "Feedback is off in this project" });
+  expect(await statusOf(part.action.id)).toMatchObject({ status: "PENDING", waitReason: "Another part of its update waits for you" });
+  expect(await statusOf(edit.action.id)).toMatchObject({ status: "PENDING", waitReason: "Help center is off in this project" });
+  expect(await statusOf(nextEdit.action.id)).toMatchObject({ status: "PENDING", waitReason: "Another edit to its article waits for you" });
+  // Nor once another reason held it a while (Autopilot off, then on again) and parts land each time.
+  await prisma.project.update({ where: { id: project.id }, data: { analyseCodeChanges: false } });
+  await scheduleByItself(project.id, (await partOf(completes.postId!, "MOVES_FORWARD")).codeChangeId!);
+  await prisma.project.update({ where: { id: project.id }, data: { analyseCodeChanges: true } });
+  await scheduleByItself(project.id, (await partOf(completes.postId!, "MOVES_FORWARD")).codeChangeId!);
+  expect(await statusOf(completes.action.id)).toMatchObject({ status: "PENDING", waitReason: "Feedback is off in this project" });
+  expect(await runDueAutopilot()).toEqual({ applied: 0, waiting: 0 });
+  expect((await prisma.post.findUniqueOrThrow({ where: { id: completes.postId! } })).status).toBe("OPEN");
+  expect(await prisma.article.findUniqueOrThrow({ where: { id: edit.article.id }, select: { body: true } })).toEqual({ body: "Pick Light in Settings." });
+  expect(mailbox.emails.filter((email) => email.to.includes(voter.email))).toEqual([]);
+  expect(await prisma.autopilotNotice.count({ where: { codeChangeId: { in: [completes.codeChangeId, edit.codeChangeId!] } } })).toBe(0);
 });
 
 test("the worker's minute reaches the runner only with the server's token", async () => {
@@ -842,6 +911,16 @@ test("dismissing the edit that held an article's others back: they go out by the
   expect(await statusOf(sure.action.id)).toMatchObject({ status: "PENDING", waitReason: "Another edit to its article waits for you" });
   await call(dismissCodeChangeAction, team(), { id: unsure.action.id });
   expect(await statusOf(sure.action.id)).toMatchObject({ status: "SCHEDULED", waitReason: null });
+});
+
+test("dismissing the edit that held an article's others back while the help center is off: they still wait, saying so", async () => {
+  const sure = await articleEdit();
+  await scheduleByItself(project.id, sure.codeChangeId!);
+  const unsure = await articleEdit(0.5, sure.article);
+  await scheduleByItself(project.id, unsure.codeChangeId!);
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["HELP_CENTER"] } });
+  await call(dismissCodeChangeAction, team(), { id: unsure.action.id });
+  expect(await statusOf(sure.action.id)).toMatchObject({ status: "PENDING", waitReason: "Help center is off in this project" });
 });
 
 test("a post's part whose apply failed keeps saying why when an unsure part lands beside it", async () => {

@@ -6,7 +6,7 @@ import { FAKE_OPENAI_KEY, type OpenAIFake, startOpenAIFake } from "@tuti/testkit
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
+import { GET as markdown } from "@/app/portal/[project]/(site)/help/[slug]/md/route";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { generateSsoSecret, verifySsoToken } from "@/server/auth/sso";
@@ -428,8 +428,8 @@ test("search engines and AI tools only get what's for everyone; a restricted art
   expect(text).not.toContain("saml");
   expect(text).not.toContain("Enterprise");
   const map = await (await sitemap(new Request("http://x"), { params })).text();
-  expect(map).toContain("/docs/getting-started");
-  expect(map).not.toContain("/docs/saml");
+  expect(map).toContain("/help/getting-started");
+  expect(map).not.toContain("/help/saml");
 
   actAs(owner);
   const md = (slug: string) => markdown(new Request("http://x"), { params: Promise.resolve({ project: project.slug, slug }) });
@@ -461,7 +461,7 @@ test("collections take groups by key (lowercase, once each, only the project's) 
   await prisma.readerGroup.create({ data: { projectId: other.id, key: "elsewhere", name: "Elsewhere", conditions: inGroupNamed("elsewhere") } });
   await expect(call(createCollection, as(), { name: "Elsewhere", groups: ["elsewhere"] })).rejects.toMatchObject({
     status: 400,
-    message: "There's no group “elsewhere”: add it in Settings → Groups first",
+    message: "There's no group “elsewhere”: add it in Settings → User data first",
   });
   await expect(call(updateCollection, as(), { slug: "partners", groups: ["partners", "elsewhere"] })).rejects.toMatchObject({ status: 400 });
   expect((await call(listCollections, as(), {})).collections).toMatchObject([{ slug: "partners", groups: ["partners", "plan:pro"] }]);

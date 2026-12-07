@@ -24,13 +24,13 @@ import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { keepingFields } from "@/lib/forms";
 import type { FormState } from "@/server/form-state";
 
-type Redirect = { id: string; from: string; to: string };
+type Redirect = { id: string; from: string; to: string; hidden?: true };
 
 const OLD_ADDRESS = "redirect-from";
 const NEW_ADDRESS = "redirect-to";
 
 /**
- * Settings → Domain → Redirects (see the redirects.* operations): old addresses on the portal, and where they now go.
+ * Settings → Address → Old addresses (see the redirects.* operations): old addresses on the portal, and where they now go.
  * `prefill`: an old address to fill in (redirectLink's), with focus on the new one.
  */
 export function RedirectsSettings({
@@ -83,7 +83,7 @@ export function RedirectsSettings({
       id="redirects"
       title={
         <>
-          Redirects{" "}
+          Old addresses{" "}
           <span className="font-normal text-muted-foreground">
             {redirects.length} of {max}
           </span>{" "}
@@ -101,10 +101,12 @@ export function RedirectsSettings({
       }
     >
       <SettingBlock className="gap-2">
-        {/* One line: old → new → Add. One under another where the card is a phone's width. */}
-        <form ref={form} {...keepingFields(action)} className="flex flex-col gap-2 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center">
+        {/* One line: old → new → Add, in a card 30rem wide or more. Narrower, down to 21.75rem (a large phone's): old → new
+            on one line, each about half the card, and Add on its own line under them. Narrower still (a phone's): one under
+            another, each under its label. */}
+        <form ref={form} {...keepingFields(action)} className="flex flex-col gap-2 @min-[21.75rem]/settings:flex-row @min-[21.75rem]/settings:flex-wrap @min-[21.75rem]/settings:items-center">
           {/* Their labels show where the fields are one under another (no arrow between them there); on one line the placeholders and the arrow say it. */}
-          <label htmlFor={OLD_ADDRESS} className="text-sm font-medium @min-[34rem]/settings:sr-only">
+          <label htmlFor={OLD_ADDRESS} className="text-sm font-medium @min-[21.75rem]/settings:sr-only">
             Old address
           </label>
           <Input
@@ -116,10 +118,10 @@ export function RedirectsSettings({
             autoComplete="off"
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? "redirect-error" : undefined}
-            className="min-w-0 @min-[34rem]/settings:flex-1"
+            className="min-w-0 @min-[21.75rem]/settings:flex-1"
           />
-          <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground @max-[34rem]/settings:hidden" />
-          <label htmlFor={NEW_ADDRESS} className="text-sm font-medium @min-[34rem]/settings:sr-only">
+          <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground @max-[21.75rem]/settings:hidden" />
+          <label htmlFor={NEW_ADDRESS} className="text-sm font-medium @min-[21.75rem]/settings:sr-only">
             New address
           </label>
           <Input
@@ -127,13 +129,13 @@ export function RedirectsSettings({
             name="to"
             required
             maxLength={2000}
-            placeholder="New address: /docs/billing"
+            placeholder="New address: /help/billing"
             autoComplete="off"
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? "redirect-error" : undefined}
-            className="min-w-0 @min-[34rem]/settings:flex-1"
+            className="min-w-0 @min-[21.75rem]/settings:flex-1"
           />
-          <Button type="submit" variant="outline" disabled={pending} focusableWhenDisabled aria-label={pending ? undefined : "Add redirect"}>
+          <Button type="submit" variant="outline" disabled={pending} focusableWhenDisabled aria-label={pending ? undefined : "Add redirect"} className="@max-[30rem]/settings:w-full">
             {pending ? "Adding…" : "Add"}
           </Button>
         </form>
@@ -223,6 +225,8 @@ function RedirectRow({ projectSlug, redirect }: { projectSlug: string; redirect:
           <ArrowRightIcon aria-label="goes to" className="mt-1 size-3.5 shrink-0" />
           <code className="break-all">{redirect.to}</code>
         </span>
+        {/* A help center page is at its old address now (/help): the page shows there (docs/plan.md ST6). */}
+        {redirect.hidden && <span className="font-sans text-muted-foreground">Hidden by a help center page</span>}
       </span>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={pending} focusableWhenDisabled aria-label={`Actions for the redirect from ${redirect.from}`} />}>

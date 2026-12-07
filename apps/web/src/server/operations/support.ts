@@ -10,12 +10,13 @@ import { mailProvider } from "@/lib/mail-providers";
 
 import { mxHosts } from "../custom-domains";
 import { oneClickDns } from "../domain-connect";
-import { mailSubdomain, supportAddress, supportDomain } from "../inbound";
+import { mailSubdomain, supportAddress, supportDomain, supportEmailReceived } from "../inbound";
 import { defineOperation, OperationError } from "./define";
+import { supportContact } from "./docs-escalate";
 import { requirePlan } from "./plan";
 import { person } from "./team";
 
-/** The support inbox's settings (Settings → Inbox and email, and Settings → Inbox → AI replies; docs/plan.md, Support inbox). */
+/** The support inbox's settings (Settings → Inbox › General, and Settings → Inbox → AI replies; docs/plan.md, Support inbox). */
 
 export const MAX_DRAFT_INSTRUCTIONS = 2000;
 
@@ -30,7 +31,7 @@ export const supportSettings = async (projectId: string) => {
   ]);
   return {
     inbox: project.supportInbox,
-    // The team's standing instructions for replies drafted by AI (conversations.suggestReply).
+    // Drafts-only instructions, kept from before drafts read AI answers' own (docs/plan.md ST24): shortened or emptied, never added to.
     draftInstructions: project.supportDraftInstructions,
     // Inbox in the team's language (docs/plan.md L22).
     // Unset: the project's default language.
@@ -104,7 +105,9 @@ const supportSettingsFields = {
   inbox: z.boolean().describe('Whether the support inbox is on: Messages in the widget, and "Ask a person" starts a conversation').meta({ examples: [true] }),
   draftInstructions: z
     .string()
-    .describe("The team's standing instructions for replies drafted by AI (conversations.suggestReply)")
+    .describe(
+      "Instructions for replies drafted by AI only (conversations.suggestReply), after the shared ones (assistant.get); empty on most projects. They can be shortened or emptied but take no new text",
+    )
     .meta({ examples: ["Keep it short and friendly; sign off as the Acme team."] }),
   teamLanguage: z
     .string()
@@ -221,7 +224,7 @@ export const checkEmailDomainOperation = defineOperation({
 });
 
 /**
- * Internal: Settings → Inbox and email's "Send a test email": one to whoever asks, from the team's verified address, under
+ * Internal: Settings → Inbox › Email's "Send a test email": one to whoever asks, from the team's verified address, under
  * the project's tenant, as replies go. People only: it goes to their own address.
  */
 export const testEmailDomain = defineOperation({
@@ -269,14 +272,14 @@ export const testEmailDomain = defineOperation({
 });
 
 /**
- * Internal: Settings → Inbox and email's one-click DNS: while the team's own address waits for its DKIM records, its DNS
+ * Internal: Settings → Inbox › Email's one-click DNS: while the team's own address waits for its DKIM records, its DNS
  * provider's link that adds them (Domain Connect), coming back to the page; null where there's none. Read on its own,
  * so the page doesn't wait for its lookups.
  */
 export const getEmailDomainConnect = defineOperation({
   name: "settings.emailDomainConnect",
   title: "Get the email domain's one-click DNS link",
-  summary: "Settings → Inbox and email: the own address's DNS provider's link that adds its DKIM records in one click, while it waits for them; null where there's none.",
+  summary: "Settings → Inbox › Email: the own address's DNS provider's link that adds its DKIM records in one click, while it waits for them; null where there's none.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -291,19 +294,19 @@ export const getEmailDomainConnect = defineOperation({
     }
     const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
     return {
-      oneClick: await oneClickDns(dkim[0]![1]!, "email-domain", { dkim1: dkim[0]![0]!, dkim2: dkim[1]![0]!, dkim3: dkim[2]![0]! }, new URL(`/app/${slug}/settings/support`, appUrl()).href),
+      oneClick: await oneClickDns(dkim[0]![1]!, "email-domain", { dkim1: dkim[0]![0]!, dkim2: dkim[1]![0]!, dkim3: dkim[2]![0]! }, new URL(`/app/${slug}/settings/email`, appUrl()).href),
     };
   },
 });
 
 /**
- * Internal: Settings → Inbox and email's forwarding guide: who receives the own address's email (its domain's MX), until
+ * Internal: Settings → Inbox › Email's forwarding guide: who receives the own address's email (its domain's MX), until
  * an email forwarded from it has come; null then, or without an address. Read on its own, as above.
  */
 export const getEmailReceiver = defineOperation({
   name: "settings.emailReceiver",
   title: "Get who receives the own address's email",
-  summary: "Settings → Inbox and email: the mail provider of the own address's domain, for how to forward it, until it's forwarded.",
+  summary: "Settings → Inbox › Email: the mail provider of the own address's domain, for how to forward it, until it's forwarded.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -335,6 +338,39 @@ export const removeEmailDomain = defineOperation({
   },
 });
 
+/**
+ * Internal: Settings → Inbox › General's setup steps done: the widget seen on a site with its Messages tab (so people
+ * can write from it), the support email working (its first email in; null where the server takes no email), single sign-on set up; and how people can write
+ * in now, as the portal's "Contact us" says it (supportContact): the widget's Messages tab, and email (the support
+ * address once Messages is on or an email to it has come in, not one made for sending alone; the team's own once one
+ * came through it).
+ */
+export const getInboxSettings = defineOperation({
+  name: "settings.inbox",
+  title: "Get Inbox › General",
+  summary: "Settings → Inbox › General: its setup steps done (the widget, the support email, single sign-on), and how people can write in now.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({
+    setup: z.object({ widget: z.boolean(), email: z.boolean().nullable(), sso: z.boolean() }),
+    contact: z.object({ messages: z.boolean(), email: z.boolean() }),
+  }),
+  run: async ({ projectId }) => {
+    const [project, email] = await Promise.all([
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, widgetSeenAt: true, ssoSecret: true } }),
+      supportDomain() === null ? null : supportEmailReceived(projectId),
+    ]);
+    const contact = await supportContact(project.slug);
+    return {
+      setup: { widget: project.widgetSeenAt !== null && !!contact?.messages, email, sso: project.ssoSecret !== null },
+      contact: { messages: contact?.messages ?? false, email: !!contact?.email },
+    };
+  },
+});
+
 export const getSupportSettings = defineOperation({
   name: "support.get",
   title: "Get the support settings",
@@ -352,7 +388,7 @@ export const updateSupportSettings = defineOperation({
   name: "support.update",
   title: "Update the support settings",
   summary:
-    "Turn the support inbox on or off, give the project its support email address, set the team's standing instructions for replies drafted by AI, or set the team's language and whether conversations are translated. Turning the inbox on gives the project its address too, where the server receives email.",
+    "Turn the support inbox on or off, give the project its support email address, shorten or empty the drafts-only AI instructions, or set the team's language and whether conversations are translated. Turning the inbox on gives the project its address too, where the server receives email.",
   method: "PATCH",
   path: "/support",
   scope: "write",
@@ -375,8 +411,10 @@ export const updateSupportSettings = defineOperation({
         .trim()
         .max(MAX_DRAFT_INSTRUCTIONS, "Keep the instructions under 2,000 characters")
         .optional()
-        .describe("The team's standing instructions for replies drafted by AI (conversations.suggestReply): their tone and form, up to 2,000 characters; a draft still says only what the docs say")
-        .meta({ examples: ["Keep it short and friendly; sign off as the Acme team."] }),
+        .describe(
+          "Shorten or empty the instructions for replies drafted by AI only (conversations.suggestReply). They take no new text: anything but the saved text with words cut out is refused (400); drafts follow the shared instructions (assistant.update)",
+        )
+        .meta({ examples: [""] }),
       teamLanguage: z
         .string()
         .trim()
@@ -398,6 +436,27 @@ export const updateSupportSettings = defineOperation({
   run: async ({ projectId }, input) => {
     if (input.translate && !aiEnabled()) {
       throw new OperationError(503, "ai_unavailable", "AI isn't set up on this server, so conversations can't be translated");
+    }
+    // Drafts read the shared instructions; the drafts-only ones a project has stay until emptied, and take no new text (ST24).
+    // Only cut from: what's sent is the saved words in order with some taken out (empty, or unchanged, included). Whole
+    // words, so new text can't be spelt out of letters kept here and there.
+    // ponytail: read then write, so a save racing another can bring back at most text that was there.
+    if (input.draftInstructions !== undefined) {
+      const { supportDraftInstructions: saved } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportDraftInstructions: true } });
+      // Words and punctuation marks, each on its own, so a sentence can end early ("Be brief and kind." → "Be brief.").
+      // Marks (accents, vowel signs) and an apostrophe or any dash (U+2011's too) inside a word stay in it, so dropping one can't make another
+      // ("can’t" isn't "can").
+      const words = (text: string): string[] => text.normalize("NFC").match(/[\p{L}\p{M}\p{N}]+(?:['’\p{Pd}][\p{L}\p{M}\p{N}]+)*|[^\s\p{L}\p{M}\p{N}]/gu) ?? [];
+      const savedWords = words(saved);
+      let at = 0;
+      for (const word of words(input.draftInstructions)) {
+        const found = savedWords.indexOf(word, at);
+        at = found === -1 ? -1 : found + 1;
+        if (at === -1) break;
+      }
+      if (at === -1) {
+        throw new OperationError(400, "draft_instructions_closed", "Instructions only for drafts can be shortened or emptied, not added to: put new ones in AI answers' instructions, which drafts follow too", "draftInstructions");
+      }
     }
     if (input.email && !supportDomain()) {
       throw new OperationError(409, "email_off", "This server doesn't receive email (SUPPORT_EMAIL_DOMAIN isn't set)");

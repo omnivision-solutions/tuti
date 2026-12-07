@@ -50,6 +50,9 @@
   --font-sans: var(--font-sans), var(--font-symbols);
   --font-mono: var(--font-geist-mono), var(--font-symbols);
   --font-heading: var(--font-heading), var(--font-symbols);
+  --font-serif: var(--font-serif), var(--font-symbols);
+  --shadow-sheet: var(--sheet-shadow);
+  --shadow-lift: var(--lift-shadow);
   --color-soft: var(--soft);
   --color-divider: var(--divider);
   --color-card-edge: var(--card-edge);
@@ -209,6 +212,9 @@
   --sidebar-accent-foreground: oklch(0.216 0.006 56);
   --sidebar-border: oklch(0.885 0.015 84.6);
   --sidebar-ring: oklch(0.529 0.125 155);
+  /* Settings' redesign: its page's sheet off the canvas (`shadow-sheet`), and its menu's open link (`shadow-lift`). */
+  --sheet-shadow: 0 20px 50px oklch(0.1 0 0 / 5%), 0 2px 8px oklch(0.1 0 0 / 3%);
+  --lift-shadow: 0 1px 3px oklch(0.1 0 0 / 5%);
 }
 
 .dark {
@@ -269,6 +275,8 @@
   --sidebar-accent-foreground: oklch(0.966 0.006 153.8);
   --sidebar-border: oklch(0.375 0.02 163.3);
   --sidebar-ring: oklch(0.759 0.168 154.6);
+  --sheet-shadow: 0 20px 50px oklch(0 0 0 / 25%), 0 2px 8px oklch(0 0 0 / 15%);
+  --lift-shadow: 0 1px 3px oklch(0 0 0 / 30%);
 }
 
 /*
@@ -353,6 +361,30 @@
   @apply text-[0.75rem] leading-4 font-semibold tracking-[0.06em] text-muted-foreground uppercase;
 }
 
+/* Settings' page column (SettingsPane): a line between its cards (and what holds them, a page's own form, and the cards
+   in it), not between notices or a line of text. */
+@utility settings-cards {
+  & > :is(section, :has(> section)) + :is(section, :has(> section)),
+  & > :has(> section) > section + section {
+    border-top-width: 1px;
+    padding-top: 2rem;
+  }
+}
+
+/* Settings' group labels (its menu's and its cards'; docs/design.md → Type): the redesign's small capitals in the accent. */
+@utility accent-label {
+  @apply font-sans text-[0.6875rem] leading-4 font-bold tracking-[0.1em] text-primary uppercase;
+}
+
+/* A SettingsCard's title: Settings' label inside its sheet (SETTINGS_SHEET: Settings, Portal settings, Account), a
+   plain 16px heading where a card is used elsewhere (a collection's settings, the first run's import). */
+@utility settings-card-title {
+  @apply text-base font-semibold;
+  .settings-sheet & {
+    @apply accent-label;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -400,18 +432,19 @@
       overscroll-behavior-y: none;
     }
   }
-  /* A Portal settings page (PortalSettingsPane), where the page scrolls, scrolls under its pane's header (60px; and the
-     menu row on phones). */
+  /* A Portal settings page (PortalSettingsPane), where the page scrolls, scrolls under its pane's header (its group, title
+     and line, and the menu row on phones): where that header ends once stuck, measured (--portal-settings-header); until
+     then, where it ends without a line. */
   @media (width < 64rem) {
     html:has([data-slot="portal-settings"]) {
-      scroll-padding-top: calc(3.75rem + var(--app-top));
+      scroll-padding-top: var(--portal-settings-header, calc(6rem + var(--app-top)));
     }
   }
   /* A page's actions pinned to the bottom on phones (PageActions), or the tab bar (AppTabBar): what's focused near the
      bottom scrolls above them. */
   @media (width < 48rem) {
     html:has([data-slot="portal-settings"]) {
-      scroll-padding-top: calc(6.75rem + var(--app-top));
+      scroll-padding-top: var(--portal-settings-header, calc(8.25rem + var(--app-top)));
     }
     html:has([data-pinned-actions]),
     html:has([data-tab-bar]) {

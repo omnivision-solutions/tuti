@@ -50,6 +50,6 @@ export function VerifyArticleEmail({ projectName, articleTitle, counts, reason, 
 
 export const verifyArticleEmail = (props: VerifyArticleProps) => ({
   subject: `Verify: “${props.articleTitle}” is out of date`,
-  fromName: "Tuti Autopilot",
+  fromName: "Tuti AI",
   body: <VerifyArticleEmail {...props} />,
 });

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { badgeOffered, badgePrice, boardLimit, creditsEnabled, creditsPerTopupDollar, defaultPlanKey, effectivePlan, onDefaultPlan, planDisplay, planSalesEnabled, plansEnabled, topupExpiryDays, topupsEnabled, trialState } from "@tuti/shared";
+import Link from "next/link";
+import { boardLimit, creditsEnabled, creditsPerTopupDollar, defaultPlanKey, effectivePlan, onDefaultPlan, planDisplay, planSalesEnabled, plansEnabled, topupExpiryDays, topupsEnabled, trialState } from "@tuti/shared";
 
 
 import { BuyCredits } from "@/components/buy-credits";
-import { BadgeAddOn, ManagePlan, UnassignLicense, UpgradePlans } from "@/components/plan-picker";
+import { ManagePlan, UnassignLicense, UpgradePlans } from "@/components/plan-picker";
 import { SettingBlock, SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { UsageMonths } from "@/components/usage-months";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -48,8 +49,9 @@ function Meter({ label, left, of, used }: { label: string; left: number | null; 
 
 /**
  * Settings → Billing: the project's plan, one row (where plans are sold; on the default plan "Upgrade" opens the plans
- * to buy), this month's emails (and a license's month's credits), its credits (where AI is paid with them: the
- * balance, what's left by when it expires, and buying more), the add-on, and what its AI use cost each month.
+ * to buy) and the "Powered by tuti" add-on while it's billed (switched on Branding), this month's emails (and a license's
+ * month's credits), its credits (where AI is paid with them: the balance, what's left by when it expires, and buying
+ * more), and what its AI use cost each month.
  */
 export default async function BillingSettingsPage(props: PageProps<"/app/[project]/settings/billing">) {
   const { project: slug } = await props.params;
@@ -68,15 +70,10 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
   const shown = planDisplay(effectivePlan(plan.plan, plan.trialEndsAt));
   // On a paid plan (a live subscription, or a plan the file sells set without one), or the default plan's (a trial's too).
   const onPaidPlan = plan.planStatus !== null || !onDefaultPlan(plan.plan);
-  // The add-on as sold for a paid plan's billing (it bills alike); on the default plan, what it starts at. One that's on keeps
-  // its card where it's no longer sold (its price stays listed, `sold: false`), so it can still be removed.
-  const badge = badgeOffered(plan);
   // A plan license on the project (docs/plan.md, Plan licenses): its plan, not bought here, so no plan to manage in
   // Stripe (the add-on is bought on its own); or, revoked, the reason the project can't buy a plan until it's unassigned.
   const license = plan.planLicense && { ...plan.planLicense, from: LICENSE_SOURCES[plan.planLicense.source] ?? plan.planLicense.source };
   const licensed = Boolean(license && !license.revokedAt);
-  // A licensed project's add-on is billed monthly where it's sold so, else yearly (plan.badge).
-  const licensedBilling = badgePrice("month") ? "monthly" : "yearly";
   // A license's credits for its month (they end with it, as its emails do: emails.until) are This month's, spent
   // ones too (the meter then reads 0); the rest (a trial's, the free ones, top-ups) are listed under it.
   // ponytail: a Stripe plan's credits stay in the list; into This month too when its period is a month, if asked for.
@@ -92,7 +89,11 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
   // The default plan's room for feedback boards, said beside its emails.
   const boards = boardLimit(effectivePlan(plan.plan, plan.trialEndsAt));
   return (
-    <SettingsPane title="Billing">
+    <SettingsPane
+      title="Billing"
+      // A server that sells no plans (BILLING_CONFIG unset) shows none: only what the project used.
+      description={plansEnabled() ? "Your plan, and what this project uses each month." : "What this project uses each month."}
+    >
       {(paid || subscribed) && (
         <Alert>
           <AlertDescription>
@@ -168,6 +169,20 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
               <UpgradePlans projectSlug={slug} plans={plansWithFacts()} pricingPage={pricingPage()} current={defaultPlanKey()!} trial={trial?.ended === false} />
             ) : null}
           </SettingRow>
+          {plan.badgeAddOn && (
+            // Billed with the plan (a plan license's on its own), switched on Branding. No amount: it may be billed at an
+            // older price than the file's.
+            <SettingRow label={'"Powered by tuti" add-on'} description={license ? "Billed on its own, until the license ends." : "Billed with the plan, until it ends."}
+              // Two buttons on a licensed project's: under the text on phones.
+              inline={!licensed}
+            >
+              {/* Its card and invoices: the add-on is the licensed project's only subscription. */}
+              {licensed && <ManagePlan projectSlug={slug} />}
+              <Link href={`/app/${slug}/settings/branding#powered-by`} className={buttonVariants({ variant: "outline" })}>
+                Branding
+              </Link>
+            </SettingRow>
+          )}
         </SettingsCard>
       )}
       {emails && (
@@ -197,7 +212,7 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
               {/* The next AI request takes what's owed from the credits there (chargeCredits); with none over, AI is paused (aiPaused). */}
               {owed >= 0.01 && (
                 <p className="text-sm text-muted-foreground">
-                  {balance <= 0 ? `AI is paused: this project owes ${credits(owed)} credits.` : `${credits(owed)} credits owed, taken at the next AI use.`}
+                  {balance <= 0 ? `Tuti AI is paused: this project owes ${credits(owed)} credits.` : `${credits(owed)} credits owed, taken the next time Tuti AI runs.`}
                 </p>
               )}
             </SettingBlock>
@@ -216,7 +231,7 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
               {/* What's owed, as the license's line says it: AI paused (aiPaused: nothing over once it's taken), or taken at the next use. */}
               {monthly.length === 0 && owed >= 0.01 && (
                 <p className="text-sm text-muted-foreground">
-                  {balance <= 0 ? `AI is paused: this project owes ${credits(owed)} credits.` : `${credits(owed)} credits owed, taken at the next AI use.`}
+                  {balance <= 0 ? `Tuti AI is paused: this project owes ${credits(owed)} credits.` : `${credits(owed)} credits owed, taken the next time Tuti AI runs.`}
                 </p>
               )}
               {extra.length > 0 && (
@@ -242,39 +257,6 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
             </SettingBlock>
           )}
           {topupsEnabled() && <BuyCredits projectSlug={slug} perDollar={creditsPerTopupDollar()} days={topupExpiryDays()} min={TOPUP_DOLLARS.min} max={TOPUP_DOLLARS.max} />}
-        </SettingsCard>
-      )}
-      {plansEnabled() && (!license || licensed) && (badge !== null || plan.badgeAddOn) && (
-        <SettingsCard title="Add-ons">
-          <SettingRow
-            label='Hide "Powered by tuti"'
-            description={
-              licensed
-                ? plan.badgeAddOn
-                  ? "Hidden on this project, billed on its own. It ends with the license."
-                  : `$${badge} a month, billed ${licensedBilling} on its own.`
-                : plan.badgeAddOn
-                ? // What it's billed at may be an older price than the file's: no amount.
-                  "Hidden on this project's plan. It ends with the plan."
-                : !onPaidPlan
-                  ? `$${badge} a month, on a paid plan.`
-                  : `$${badge} a month, added to this project's plan.`
-            }
-          >
-            {(plan.badgeAddOn || (planSalesEnabled() && badge !== null)) &&
-              (!onPaidPlan && !licensed ? (
-                // Opens the plans (UpgradePlans), monthly or yearly as picked there.
-                <a href="#plans" className={buttonVariants({ variant: "outline" })}>
-                  Choose a plan
-                </a>
-              ) : (
-                <div className="flex flex-wrap items-start gap-2">
-                  <BadgeAddOn projectSlug={slug} on={plan.badgeAddOn} perMonth={badge ?? 0} licensed={licensed ? licensedBilling : undefined} />
-                  {/* Its card and invoices: the add-on is the licensed project's only subscription. */}
-                  {licensed && plan.badgeAddOn && <ManagePlan projectSlug={slug} />}
-                </div>
-              ))}
-          </SettingRow>
         </SettingsCard>
       )}
       <UsageMonths months={months} />

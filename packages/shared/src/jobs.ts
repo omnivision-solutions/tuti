@@ -353,6 +353,31 @@ export const jobs = {
     input: z.object({}),
     cron: "17 * * * *",
   },
+  /** Deletes deleted projects' stored files for a day after each went (DeletedProject), then forgets them. */
+  sweepDeletedProjects: {
+    name: "deleted-projects-sweep",
+    input: z.object({}),
+    cron: "37 * * * *",
+  },
+  /** Builds a project's export (exports.start): its zip, stored and emailed to who asked as a link that works 7 days. */
+  buildExport: {
+    name: "build-export",
+    input: z.object({ exportId: z.string() }),
+    // Its own failures are kept on the export (to start again), so a retry is only for a run that was lost: a worker
+    // stopped by a deploy mid-build, its export still running.
+    retries: 2,
+  },
+  /** Emails a ready export's link to whoever asked for it; a mail server failing for now is tried again. */
+  exportEmailed: {
+    name: "export-emailed",
+    input: z.object({ exportId: z.string() }),
+  },
+  /** Deletes exports' files once their 7 days are over. */
+  expireExports: {
+    name: "expire-exports",
+    input: z.object({}),
+    cron: "47 * * * *",
+  },
   /** Marks uploads no content uses any more as unused, so `cleanup-media` deletes them and the quota frees. */
   releaseMedia: {
     name: "release-media",

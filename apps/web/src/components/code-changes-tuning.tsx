@@ -53,7 +53,7 @@ const ROWS: Record<Key, { info: string; unit?: string; field?: string }> = {
   "write.rounds": { info: "More is closer to the product, costs more." },
   "decide.reasoning": { info: "Better on hard changes, slower." },
   "context.diffChars": {
-    info: "Characters of the diff read at once. Autopilot looks up the rest for the docs, but what the changelog and posts hear about is decided from this much only (20,000 characters at most).",
+    info: "Characters of the diff read at once. Tuti AI looks up the rest for the docs, but what the changelog and posts hear about is decided from this much only (20,000 characters at most).",
     unit: "chars",
     field: "w-36 pr-14",
   },
@@ -76,7 +76,7 @@ type Props = {
 };
 
 /**
- * Settings → Autopilot → Advanced tuning: Autopilot's values for this project, as two cards of rows. Owners change
+ * Settings → Code changes → Advanced tuning: Autopilot's values for this project, as two cards of rows. Owners change
  * them on a plan with it; admins, and everyone on a plan without it, see them read-only (`notice` says why, with the
  * way to Business). Each value keeps the server's range and says "Changed from" the server's. The page saves one way,
  * "Save changes" in its header: Reset and "Reset to defaults" only put the server's value back in their fields for it.
@@ -174,8 +174,9 @@ export function CodeChangesTuningSettings({
       actions={
         editable && (
           // There with nothing to reset too, so it keeps focus once used.
-          // "Reset" on phones, where the header has no room for the rest beside the way back.
-          <Button type="button" variant="ghost" aria-label="Reset to defaults" disabled={(resettable.length === 0 && !typed) || saving} focusableWhenDisabled onClick={resetAll}>
+          // "Reset" on phones, where the header has no room for the rest beside the way back, and less padding there so
+          // "Code changes" fits whole beside it and Save changes.
+          <Button type="button" variant="ghost" aria-label="Reset to defaults" className="@max-[48rem]/app:px-1.5" disabled={(resettable.length === 0 && !typed) || saving} focusableWhenDisabled onClick={resetAll}>
             <span className="@max-[48rem]/app:hidden">Reset to defaults</span>
             <span className="@min-[48rem]/app:hidden">Reset</span>
           </Button>

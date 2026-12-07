@@ -11,7 +11,7 @@ async function inbox(browser: Browser) {
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   // A support address, so replies are emailed at all (replyRecipient).
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   const api = await apiFor(owner, slug);
@@ -225,7 +225,7 @@ for (const label of ["More actions", "Inbox options"]) {
     const { owner, url } = await inbox(browser);
     await owner.goto(url);
     const trigger = owner.getByRole("button", { name: label, exact: true });
-    const action = owner.getByText(label === "More actions" ? "Link a post…" : "Stop emailing me new conversations", { exact: true });
+    const action = owner.getByText(label === "More actions" ? "Link a post…" : "Notification settings", { exact: true });
     await trigger.click();
     await expect(action).toBeVisible();
     await checkpoints(testInfo)(owner, "actions-menu");

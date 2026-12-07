@@ -16,7 +16,7 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await postFeedback(ada, "Dark mode");
 
   // The key is shown once, with a command to try it.
-  await owner.goto(`/app/${slug}/settings/developers`);
+  await owner.goto(`/app/${slug}/settings/mcp-api`);
   await expect(owner.getByText("No API keys yet")).toBeVisible();
   // An empty list has no count beside its title.
   await expect(owner.getByRole("heading", { name: "API keys", exact: true })).toBeVisible();
@@ -64,6 +64,26 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await expect(dialog).toBeHidden();
   await checkpoint(owner, "settings-developers");
 
+  // Connecting an AI tool: each tool's setup with the MCP server's address, copied whole.
+  const connect = owner.locator("#connect-ai");
+  await expect(connect.getByText(`${APP_URL}/api/mcp`, { exact: true })).toBeVisible();
+  await expect(connect.getByRole("tab")).toHaveText(["Claude Code", "Codex", "Cursor"]);
+  await expect(connect.getByRole("tabpanel", { name: "Claude Code" }).locator("pre")).toHaveText(
+    `claude mcp add --transport http tuti ${APP_URL}/api/mcp --header "Authorization: Bearer YOUR_API_KEY"`,
+  );
+  await connect.getByRole("tab", { name: "Codex" }).click();
+  await expect(connect.getByRole("tabpanel", { name: "Codex" }).locator("pre")).toHaveText(
+    `[mcp_servers.tuti] url = "${APP_URL}/api/mcp" http_headers = { Authorization = "Bearer YOUR_API_KEY" }`,
+  );
+  await connect.getByRole("tab", { name: "Cursor" }).click();
+  await expect(connect.getByRole("tabpanel", { name: "Cursor" })).toContainText("~/.cursor/mcp.json");
+  await owner.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await connect.getByRole("button", { name: "Copy config" }).click();
+  await expect(owner.getByText("Copied", { exact: true })).toBeVisible();
+  expect(JSON.parse(await owner.evaluate(() => navigator.clipboard.readText()))).toEqual({
+    mcpServers: { tuti: { url: `${APP_URL}/api/mcp`, headers: { Authorization: "Bearer YOUR_API_KEY" } } },
+  });
+
   const posts = () => fetch(`${APP_URL}/api/v1/posts`, { headers: { authorization: `Bearer ${key}` } });
   const response = await posts();
   expect(response.status).toBe(200);
@@ -95,7 +115,9 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await expect(dialog).toBeHidden();
   expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  await expect(owner.getByRole("link", { name: "API docs" })).toHaveAttribute("href", "/api/docs");
+  // The help center's guide, in a new tab.
+  await expect(owner.getByRole("link", { name: "API docs" })).toHaveAttribute("href", "https://tuti.so/support/help/api-and-mcp");
+  await expect(owner.getByRole("link", { name: "API docs" })).toHaveAttribute("target", "_blank");
   await expect(owner.getByRole("link", { name: "API docs" })).toBeInViewport({ ratio: 1 });
   await checkpoint(owner, "settings-developers-phone");
   await owner.getByRole("button", { name: `Actions for ${long}` }).click();
@@ -109,14 +131,6 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await owner.setViewportSize({ width: 1280, height: 720 });
 
   // The API is how a team takes its data out: there's no separate export.
-  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Export" })).toHaveCount(0);
+  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Export", exact: true })).toHaveCount(0);
   expect((await owner.request.get(`/app/${slug}/settings/export/zip`)).status()).toBe(404);
-
-  // The docs list every endpoint, generated from the same operations.
-  await owner.goto("/api/docs");
-  await expect(owner.getByRole("main").getByRole("heading", { name: "API", level: 1 })).toBeVisible();
-  await expect(owner.getByRole("banner").getByRole("link", { name: "Tuti home" })).toHaveAttribute("href", "/");
-  await expect(owner.getByRole("heading", { name: /POST \/api\/v1\/posts$/ })).toBeVisible();
-  await expect(owner.getByRole("heading", { name: "MCP (for AI assistants)" })).toBeVisible();
-  await checkpoint(owner, "api-docs");
 });

@@ -83,8 +83,8 @@ See [docs/secrets.md](secrets.md) (maintainers use Infisical via `pnpm env:pull`
 
 ### Production routing (Tuti's cloud)
 
-tuti.so is two apps on one domain, split by path on the server's proxy (Traefik): `/app`, `/api`, `/_tuti`
-and `/help` (Tuti's own help center, the config file's `ownPortal.project`) go to the app (`apps/web`), whose domains are
+tuti.so is two apps on one domain, split by path on the server's proxy (Traefik): `/app`, `/api`, `/_tuti`,
+`/support` (Tuti's own help center, the config file's `ownPortal.project`) and `/help` (its old path, which redirects there) go to the app (`apps/web`), whose domains are
 those paths with the prefix kept (not stripped), and everything else to the marketing site
 (`apps/marketing`), whose domain is all of `tuti.so` (the longer rule wins). Portals (`*.tuti.so`) and
 customers' domains go to the app. The site's links into the app are plain paths on the same domain; its
@@ -93,7 +93,7 @@ variable, `APP_URL`: the app's public address (`https://tuti.so`; the app answer
 `docker build -f apps/marketing/Dockerfile -t tuti-marketing .` (port 3000). In development each runs on
 its own port, and the site's links go to the app's dev server. Both send page views to PostHog, cookieless,
 when the config file has `analytics.posthogKey` (the same file as the app's, at `TUTI_CONFIG`, mounted into the site too);
-a self-hosted server leaves it out and sends nothing. The site carries Tuti's own widget when `WIDGET_PROJECT` names its project (`help` on tuti.so);
+a self-hosted server leaves it out and sends nothing. The site carries Tuti's own widget when `WIDGET_PROJECT` names its project (`support` on tuti.so);
 unset, it loads none.
 
 ## Self-hosting
@@ -130,7 +130,7 @@ in the image: it applies migrations, then serves the app) and `pnpm --filter @tu
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM` | Email (sign-up verification, invites) over any SMTP provider (Resend, SES, Postmark, your own server…). `EMAIL_FROM` is required with `SMTP_HOST`. Port 587 by default; some hosts block 465. Without `SMTP_HOST` emails are written to the log. With it, a password account signs in only once its address is verified (the emailed link), so accounts made before it was set must open that link (signing in sends it) |
 | `EXPO_ACCESS_TOKEN` | Optional, worker (or web, with `JOBS_DRIVER=inline`): push notifications to the mobile app go through Expo's push service with no setup. Only for your own build of the app whose Expo project has enhanced push security on: its access token |
 | `TRUSTED_IP_HEADER` | Set it behind a proxy: the header your proxy sets to the visitor's IP address (e.g. `cf-connecting-ip` behind Cloudflare; if it holds a list, the last value counts, the one your proxy added). It tells visitors apart for the limits on password sign-in, sign-up and verification emails, and for a per-visitor limit on emailed sign-in and password reset links (only a keyed hash of the address is stored, for an hour). Without it, sign-in limits go by `X-Forwarded-For`, which a visitor can set, and which puts everyone in one bucket when the proxy adds to it; emailed links have no per-visitor limit |
-| `BROWSER_USE_API_KEY` | Optional, web and worker: Settings → Screenshots, where an agent in [Browser Use](https://browser-use.com)'s cloud browser signs in to a team's own app and takes screenshots of it (uploads must be set up too). Each run is charged in credits, what its browser session cost: the model and the browser's time, and the proxy's traffic for a project that turned on Use a residential proxy (off by default: runs use none). The agent's files are deleted from Browser Use once downloaded. Each project keeps one Browser Use browser profile, holding the agent's signed-in session of the team's app so runs start signed in; it's deleted when the sign-in settings change. Its model and cost cap are the config file's `screenshots` keys. Without it, the page says screenshots aren't available on this server |
+| `BROWSER_USE_API_KEY` | Optional, web and worker: Settings → Screenshots, where an agent in [Browser Use](https://browser-use.com)'s cloud browser signs in to a team's own app and takes screenshots of it (uploads must be set up too). Each run is charged in credits, what its browser session cost: the model and the browser's time, and the proxy's traffic for a project that turned on Use a residential proxy (off by default: runs use none). The agent's files are deleted from Browser Use once downloaded. Each project keeps one Browser Use browser profile, holding the agent's signed-in session of the team's app so runs start signed in; it's deleted when the sign-in settings change. Its model and cost cap are the config file's `screenshots` keys. Without it, the page says it's not set up on this server (and its API calls that screenshots aren't available) |
 | `FIRECRAWL_API_KEY` | Optional, worker (or web, with `JOBS_DRIVER=inline`): AI knowledge's websites are read through [Firecrawl](https://firecrawl.dev) (a real browser, so pages built with JavaScript read in full; each page's main content), up to 50 pages a site. Without it, or when Firecrawl fails (no answer, an error such as out of credits, a failed crawl), Tuti's own crawler reads them. With credits on, each page Firecrawl returns spends `credits.perWebsitePage`, and a project out of credits is read with Tuti's crawler |
 | `FIRECRAWL_URL` | Optional: a self-hosted Firecrawl's address, `https://api.firecrawl.dev` by default |
 | `TUTI_CONFIG` | Optional: the path of the config file, a JSON file of what you tune by feature (see below), on the web app and the worker alike (and the marketing site) |
@@ -154,6 +154,16 @@ and Custom are offered. Tuti's own Best row uses Claude Opus where the model wri
 changelog entries, Autopilot's articles and checks) and Claude Sonnet for the rest; with `ai.maxPrice` under Opus's
 price, Best isn't offered until you raise the cap or give Best cheaper models in `ai.levels`. The cap is checked when
 a level is saved: a project already on Best keeps it, and runs on Opus, until it picks another level.
+
+### GitHub and Slack
+
+Both are optional; Settings → Integrations says "Not set up on this server." until every variable of one is set.
+`apps/web/.env.example` has the steps to register each app (its URLs, permissions and events).
+
+| Variable | |
+|---|---|
+| `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` | GitHub: a GitHub App feeding merged pull requests to the changelog's draft and, with AI set up, to Code changes. All six together. `GITHUB_URL` and `GITHUB_API_URL` for GitHub Enterprise |
+| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | Slack: Add to Slack, and the message action that turns a message into a post. All three together, on the web app and the worker |
 
 ### The config file
 
@@ -235,7 +245,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `autopilot.limits.fileBytes` | `1000000` | One file in the repository, in bytes at most; bigger ones are left out (a whole number from 10000 to 100000000) |
 | `autopilot.limits.downloadMs` | `120000` | How long downloading the repository may take, in milliseconds (a whole number from 5000 to 900000) |
 | `autopilot.verify.after` | `0.7` | How sure the decision model must be that edits piling up on an article call for Verify, before Autopilot starts one (a number from 0 to 1) |
-| `ownPortal.project` | `""` | The project whose portal is under a path of the app's domain, the path being its slug ("help": /help/docs). Its slug may be a reserved one, like help (not one of the app's own paths, like api); empty: none |
+| `ownPortal.project` | `""` | The project whose portal is under a path of the app's domain, the path being its slug ("support": /support/help). Its slug may be a reserved one, like support (not one of the app's own paths, like api). Not help: its help center would be at /help/help, so a server whose own portal's slug is help renames it; empty: none |
 | `ownPortal.owner` | `""` | The only address (verified) that can create `ownPortal.project`'s project; it also gets told when a project's email is paused. Empty: nobody |
 | `ownPortal.widgetProject` | `""` | A project whose widget shows in the team app (never on portals); with SSO on there, it signs people in with their account. Empty: none |
 | `customDomains.target` | `""` | The hostname customers point their domain at with a CNAME ("customers.example.com"); your proxy sends any host there to the app and gets it a TLS certificate. Empty: custom domains are off |
@@ -257,7 +267,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `screenshots.maxCostUsd` | `1` | The most one run may cost, in dollars, its retry included: Browser Use stops it there (a number above 0, at most 100) |
 | `spam.decisions.model` | `"nace-ai/drex-max"` | Check 6: the decision model saying whether a new conversation is spam (at least 0.9 is, at most 0.3 isn't); OpenRouter only (elsewhere, and with `off`, check 7 alone) |
 | `spam.chat.model` | `null` | Check 7: the chat model asked where the decision model wasn't sure (or without one): spam, not spam or unsure; `off` for none. Without, `ai.model`, then Tuti's default |
-| `spam.requestsPerDay` | `200` | The most model requests the spam filter makes for one project in a day (UTC); past it, new conversations go to the inbox unchecked. 0 turns the model checks off |
+| `spam.requestsPerDay` | `200` | The most model requests the spam filter makes for one project in a day (UTC); past it, new conversations go to the inbox unchecked. The team's tries in Settings → Workflows get a tenth more (at least one). 0 turns the model checks off |
 
 ### Autopilot's settings
 

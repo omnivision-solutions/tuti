@@ -35,7 +35,7 @@ async function saveProperty(trpc: ReturnType<typeof useTRPCClient>, projectSlug:
 }
 
 /**
- * Settings → Users and access → User properties: a row for each of the users' properties as the app shows it (the team's name for
+ * Settings → Project → User data: a row for each of the users' properties as the app shows it (the team's name for
  * it, else its key in words; its format, else Number for an amount with number values: `numbers`). Its format (and
  * money's currency) is changed on the row and saved at once; the name under its ⋯ menu.
  */

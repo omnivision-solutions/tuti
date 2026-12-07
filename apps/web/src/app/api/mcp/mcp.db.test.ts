@@ -62,7 +62,7 @@ test("read-only keys get the read tools; tools return the same data as the API",
   expect(teamMember.properties.role!.enum).toBeUndefined();
   expect((await client.callTool({ name: "team_list", arguments: {} })).structuredContent).toEqual({ team: [{ name: "Olive Owner", role: "owner" }] });
   // The errors a call can give, last.
-  expect(tools.find((t) => t.name === "posts_get")?.description).toMatch(/\n\nErrors: 400 invalid input, 404 not found\.$/);
+  expect(tools.find((t) => t.name === "posts_get")?.description).toMatch(/\n\nErrors: 400 invalid input, 403 not allowed, 404 not found\.$/);
 
   const result = await client.callTool({ name: "boards_list", arguments: {} });
   expect(result.structuredContent).toEqual({ boards: [{ slug: "feature-requests", name: "Feature requests", posts: 0, postVisibility: "public", off: false }] });
@@ -89,7 +89,7 @@ test("with a read and write key, an assistant can post, triage and answer", asyn
   expect(post).toMatchObject({ title: "Dark mode", status: "PLANNED", commentCount: 1 });
 });
 
-test("bad arguments and missing posts come back as tool errors, not crashes", async () => {
+test("bad arguments, missing posts and a product switched off come back as tool errors, not crashes", async () => {
   const client = await connect("WRITE");
   expect(await client.callTool({ name: "posts_get", arguments: { number: 99 } })).toMatchObject({
     isError: true,
@@ -98,6 +98,13 @@ test("bad arguments and missing posts come back as tool errors, not crashes", as
   expect(await client.callTool({ name: "posts_create", arguments: { board: "feature-requests", title: "x" } })).toMatchObject({
     isError: true,
     content: [{ text: "title: Title is too short" }],
+  });
+  // A product switched off (operations/products.ts): its tools stay listed, and calling one says why it's refused.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
+  expect((await client.listTools()).tools.map((t) => t.name)).toContain("posts_create");
+  expect(await client.callTool({ name: "posts_create", arguments: { board: "feature-requests", title: "Dark mode" } })).toMatchObject({
+    isError: true,
+    content: [{ text: "Feedback is off in this project" }],
   });
 });
 

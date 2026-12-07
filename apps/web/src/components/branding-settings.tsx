@@ -3,10 +3,20 @@
 import { UPLOAD_IMAGE_TYPES } from "@tuti/content/media";
 import { ImageIcon, MonitorIcon, MoonIcon, PlusIcon, SunIcon, UploadIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { ColorField } from "@/components/color-field";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { type Draft, useCustomizeForm, useFieldChanged, usePreview } from "@/components/customize-shell";
 import { SettingRow, SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -330,7 +340,7 @@ function ImageRow({
 const MAX_LINKS = 5;
 
 /**
- * Settings → Portal and widget → Navigation (see branding.update): the links in the header, above the docs' tree and in the
+ * Settings → Portal & widget → Navigation (see branding.update): the links in the header, above the help center's tree and in the
  * footer, a row each in one card, saved with the pane's "Save changes".
  */
 export function NavigationSettings({
@@ -358,9 +368,9 @@ export function NavigationSettings({
   );
   return (
     <form {...form} className="flex flex-col gap-4">
-      <SettingsCard title="Links">
+      <SettingsCard id="links" title="Links">
         <LinksRow name="headerLink" label="Header" item="Header link" legend="Header links" links={headerLinks} />
-        <LinksRow name="sidebarLink" label="Docs sidebar" item="Sidebar link" legend="Docs sidebar links" links={sidebarLinks} />
+        <LinksRow name="sidebarLink" label="Help center sidebar" item="Sidebar link" legend="Help center sidebar links" links={sidebarLinks} />
         <LinksRow name="footerLink" label="Footer" item="Footer link" legend="Footer links" links={footerLinks} />
       </SettingsCard>
       {state.error && <FieldError>{state.error}</FieldError>}
@@ -646,25 +656,44 @@ export function ImageField({
 /** The licence's line, and the start of the toast when a check finds one: one wording and one date for both. */
 const licensedLine = (until: Date) => `Licensed until ${formatDate(until)}.`;
 
-/** What hiding the badge takes where plans are sold (tuti.so): the add-on on the project's plan, bought on Billing. */
-type BadgePlan = { addOn: boolean; billingUrl: string; perMonth: number | null };
+/** Switching "Powered by tuti" off without what hiding it takes: why the badge matters, then `children` and `actions`. */
+function KeepBadgeDialog({ open, onOpenChange, children, actions }: { open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode; actions: ReactNode }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Keep &quot;Powered by tuti&quot;?</DialogTitle>
+          <DialogDescription>
+            The badge is how people find Tuti. Keeping it helps us spread the word, and brings in contributors who keep
+            the project maintained.
+          </DialogDescription>
+        </DialogHeader>
+        {children}
+        <DialogFooter>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+            Keep the badge
+          </Button>
+          {actions}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /**
- * Settings → Branding's last row, in its form (see branding.update): "Powered by tuti" in the footer, on unless the
- * project has a licence (or the add-on on its plan). Without one, switching it off opens a dialog instead: why the
- * badge matters, and where to buy a licence (and Check now), or where plans are sold, the add-on on Billing. What it
- * takes to hide is behind the row's ⓘ; a licence's date and the add-on's state show under the label.
+ * Settings → Branding's last row, in its form (see branding.update), where plans aren't sold: "Powered by tuti" in the
+ * footer, on unless the project has a licence. Without one, switching it off opens a dialog instead: why the badge
+ * matters, and where to buy a licence (and Check now). Its line says what hiding takes, or until when it's licensed.
  *
  * The form sends the switch only while it differs from what's saved (`poweredBy`: "on" or "off", else empty): saving a
- * colour from a page opened before the badge was hidden elsewhere (Billing's add-on, another tab) leaves the badge as
- * it is, and the switch then shows what's saved.
+ * colour from a page opened before the badge was hidden elsewhere (another tab) leaves the badge as it is, and the
+ * switch then shows what's saved.
  */
 export function PoweredBySettings({
   projectSlug,
   poweredBy,
   licensedUntil: initial,
   buyLicenseUrl,
-  plan,
 }: {
   projectSlug: string;
   poweredBy: boolean;
@@ -672,8 +701,6 @@ export function PoweredBySettings({
   licensedUntil: Date | null;
   /** tuti.so/app/license for this installation and project. */
   buyLicenseUrl: string;
-  /** Where plans are sold; null elsewhere. */
-  plan: BadgePlan | null;
 }) {
   // What was picked here, until the page says that's what's saved (after each save it says again): a pick made while
   // another was being saved stays one to save. With none, the switch shows what's saved, changed elsewhere or not.
@@ -724,34 +751,17 @@ export function PoweredBySettings({
     toast.success(`${licensedLine(outcome.licensedUntil)} Save your changes to hide the badge.`);
   };
 
-  // Live: switching it back on with the add-on says it's still billed, and where it's removed.
-  const status = plan?.addOn ? (
-    <span aria-live="polite">
-      {shown ? <>The add-on is still on this project&apos;s plan: remove it in <Link href={plan.billingUrl} className="underline underline-offset-4 hover:text-foreground">Billing</Link>.</> : "Hidden with the add-on on this project's plan."}
-    </span>
-  ) : licensedUntil ? (
-    licensedLine(licensedUntil)
-  ) : undefined;
-  // What hiding it takes, without either: behind the ⓘ, and the switch's description for screen readers.
-  const needs = status ? null : plan ? "Hiding it is an add-on to a paid plan." : "Hiding it needs a licence for this project.";
-
   return (
     <div id="powered-by" className="scroll-mt-4">
       {/* `data-saved`: what the page last said is saved, whatever is picked (a journey waits on it). */}
       <input ref={field} type="hidden" name="poweredBy" value={change} data-saved={saved ? "on" : "off"} />
-      <SettingRow
-        label={'"Powered by tuti"'}
-        htmlFor={id}
-        description={status}
-        info={`The badge at the foot of your portal.${needs ? ` ${needs}` : ""}`}
-        inline
-      >
+      <SettingRow label={'"Powered by tuti"'} htmlFor={id} description={licensedUntil ? licensedLine(licensedUntil) : "Hiding it needs a licence."} inline>
         <Switch
           id={id}
           checked={shown}
-          aria-describedby={status ? `${id}-description` : `${id}-needs`}
+          aria-describedby={`${id}-description`}
           onChange={(event) => {
-            if (!event.target.checked && !licensedUntil && !plan?.addOn) {
+            if (!event.target.checked && !licensedUntil) {
               setMessage(null);
               setOpen(true);
               return;
@@ -763,61 +773,180 @@ export function PoweredBySettings({
           }}
         />
       </SettingRow>
-      {needs && (
-        <span id={`${id}-needs`} className="sr-only">
-          {needs}
-        </span>
-      )}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Keep &quot;Powered by tuti&quot;?</DialogTitle>
-            <DialogDescription>
-              The badge is how people find Tuti. Keeping it helps us spread the word, and brings in contributors who keep
-              the project maintained.
-            </DialogDescription>
-          </DialogHeader>
-          {plan ? (
-            <p className="text-sm">{plan.perMonth === null
-                ? "Hiding it isn't sold for this project's plan here."
-                : `To remove it from this project, add it to its plan in Billing: $${plan.perMonth} a month, on a paid plan.`}</p>
-          ) : (
-            <p className="text-sm">To remove it from this project, get a licence: a flat monthly fee per project.</p>
-          )}
-          {message && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {message}
-            </p>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-              Keep the badge
+      <KeepBadgeDialog
+        open={open}
+        onOpenChange={setOpen}
+        actions={
+          <>
+            <Button type="button" variant="outline" disabled={checking} focusableWhenDisabled onClick={() => void check()}>
+              {checking ? "Checking…" : "Check now"}
             </Button>
-            {plan ? (
-              <Link href={plan.billingUrl} className={buttonVariants()}>
-                See Billing
-              </Link>
-            ) : (
-              <>
-                <Button type="button" variant="outline" disabled={checking} onClick={() => void check()}>
-                  {checking ? "Checking…" : "Check now"}
-                </Button>
-                <a
-                  href={buyLicenseUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={buttonVariants()}
-                  // From now on, this installation checks daily whether the licence has been bought. The dialog
-                  // says what this first check found (or that it failed) when they come back from tuti.so.
-                  onClick={() => void check()}
-                >
-                  Get a licence
-                </a>
-              </>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            <a
+              href={buyLicenseUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonVariants()}
+              // From now on, this installation checks daily whether the licence has been bought. The dialog
+              // says what this first check found (or that it failed) when they come back from tuti.so.
+              onClick={() => void check()}
+            >
+              Get a licence
+            </a>
+          </>
+        }
+      >
+        <p className="text-sm">To remove it from this project, get a licence: a flat monthly fee per project.</p>
+        {message && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {message}
+          </p>
+        )}
+      </KeepBadgeDialog>
+    </div>
+  );
+}
+
+/** The "Powered by tuti" add-on where plans are sold (settings.branding's `plan`). */
+type BadgePlan = { addOn: boolean; perMonth: number | null; paid: boolean; licensed: "monthly" | "yearly" | null };
+
+/**
+ * Settings → Branding's last row where plans are sold (tuti.so): "Powered by tuti", switched off with the add-on
+ * (plan.badge) at once, not with the form. Hiding is charged, so it asks first (a plan license's add-on is paid on
+ * Stripe's page next); showing it again removes the add-on (a plan license's asks first: no refund). Without a paid
+ * plan, switching it off says where plans are bought. Its line says what hiding costs, or that the add-on hides it.
+ * The add-on on with the badge shown (branding.update, through the API, or an older release's Branding) switches the
+ * badge alone, with "Remove add-on" beside it; so does a project hidden without the add-on.
+ */
+export function PoweredByAddOn({ projectSlug, poweredBy, plan }: { projectSlug: string; poweredBy: boolean; plan: BadgePlan }) {
+  const trpc = useTRPCClient();
+  const preview = usePreview();
+  const [pending, startTransition] = useTransition();
+  const [asking, setAsking] = useState<"hide" | "show" | "plans" | null>(null);
+  const id = useId();
+  const switchRef = useRef<HTMLInputElement>(null);
+  const billingUrl = `/app/${projectSlug}/settings/billing`;
+
+  const change = (hide: boolean) =>
+    startTransition(async () => {
+      let url: string | undefined;
+      try {
+        if (hide === plan.addOn) {
+          await trpc.branding.update.mutate({ project: projectSlug, poweredBy: !hide });
+        } else {
+          ({ url } = await trpc.plan.badge.mutate({ project: projectSlug, on: hide }));
+        }
+      } catch (failed) {
+        toast.error(errorMessage(failed, "We couldn't change the add-on. Try again."));
+        return;
+      }
+      if (url) {
+        // A plan license's add-on is paid on Stripe's page.
+        window.location.assign(url);
+        return;
+      }
+      setAsking(null);
+      toast.success(hide ? '"Powered by tuti" is hidden' : poweredBy ? "Add-on removed" : '"Powered by tuti" is back on your portal');
+      if (!hide && poweredBy) {
+        // "Remove add-on" goes with it: the keyboard moves to the switch, not out of the row.
+        switchRef.current?.focus();
+      }
+      // Refreshes the page too: the switch and its line come back as saved.
+      preview.reload();
+    });
+
+  const line = plan.addOn
+    ? poweredBy
+      ? "The add-on is on: hiding it costs nothing more."
+      : plan.licensed
+        ? "Hidden with the add-on, billed on its own."
+        : "Hidden with the add-on on this project's plan."
+    : plan.perMonth === null
+      ? "Can't be hidden on this plan."
+      : plan.licensed
+        ? `$${plan.perMonth} a month to hide, billed ${plan.licensed}.`
+        : plan.paid
+          ? `$${plan.perMonth} a month to hide.`
+          : `$${plan.perMonth} a month to hide, on a paid plan.`;
+
+  return (
+    <div id="powered-by" className="scroll-mt-4">
+      <SettingRow label={'"Powered by tuti"'} htmlFor={id} description={line} inline={!(plan.addOn && poweredBy)}>
+        {/* One control under the text on phones: the switch keeps its size beside the button. */}
+        <div className="flex items-center gap-2">
+          {plan.addOn && poweredBy && (
+            <Button type="button" variant="ghost" size="sm" disabled={pending} focusableWhenDisabled onClick={() => (plan.licensed ? setAsking("show") : change(false))}>
+              Remove add-on
+            </Button>
+          )}
+          <Switch
+            ref={switchRef}
+            id={id}
+            checked={poweredBy}
+            aria-describedby={`${id}-description`}
+            // Not `disabled` while it changes: the keyboard stays on it.
+            aria-disabled={pending || undefined}
+            onChange={(event) => {
+              const hide = !event.target.checked;
+              if (pending) {
+                return;
+              } else if (hide && !plan.addOn) {
+                setAsking(plan.paid && plan.perMonth !== null ? "hide" : "plans");
+              } else if (!hide && plan.addOn && plan.licensed && !poweredBy) {
+                setAsking("show");
+              } else {
+                change(hide);
+              }
+            }}
+          />
+        </div>
+      </SettingRow>
+      <AlertDialog open={asking === "hide"} onOpenChange={(open) => !open && setAsking(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hide &quot;Powered by tuti&quot;?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {plan.licensed
+                ? `$${plan.perMonth} a month, billed ${plan.licensed} on its own until you show the badge again or the license is unassigned. You pay on Stripe's page next.`
+                : `$${plan.perMonth} a month is added to this project's plan. You pay for the rest of this billing period now, with the card on the plan.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={pending} focusableWhenDisabled onClick={() => change(true)}>
+              {pending ? (plan.licensed ? "Opening Stripe…" : "Hiding the badge…") : "Hide the badge"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={asking === "show"} onOpenChange={(open) => !open && setAsking(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{poweredBy ? "Remove the add-on?" : <>Show &quot;Powered by tuti&quot; again?</>}</AlertDialogTitle>
+            <AlertDialogDescription>The add-on stops now. What&apos;s left of the month or year you paid for isn&apos;t refunded.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={pending} focusableWhenDisabled onClick={() => change(false)}>
+              {poweredBy ? (pending ? "Removing…" : "Remove add-on") : pending ? "Showing the badge…" : "Show the badge again"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <KeepBadgeDialog
+        open={asking === "plans"}
+        onOpenChange={(open) => setAsking(open ? "plans" : null)}
+        actions={
+          plan.perMonth !== null && (
+            <Link href={`${billingUrl}#plans`} className={buttonVariants()}>
+              See plans
+            </Link>
+          )
+        }
+      >
+        <p className="text-sm">
+          {plan.perMonth === null ? "Hiding it isn't sold for this project's plan here." : `Hiding it is $${plan.perMonth} a month on a paid plan. Choose a plan in Billing, then switch it off here.`}
+        </p>
+      </KeepBadgeDialog>
     </div>
   );
 }

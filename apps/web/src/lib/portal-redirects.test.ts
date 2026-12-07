@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { destinationKey, portalPage, redirectFrom, redirectKey, redirectLocation, redirectTo } from "./portal-redirects";
+import { atHelp, destinationKey, portalPage, redirectFrom, redirectKey, redirectLocation, redirectTo } from "./portal-redirects";
 
 test("an old address as pasted becomes a path, lowercase and without a trailing slash", () => {
   expect(redirectFrom(" /hc/en-us/Articles/123/ ")).toEqual({ from: "/hc/en-us/articles/123" });
@@ -49,17 +49,30 @@ test("where a rule goes, as rules match it: like an old address, without its que
   expect(destinationKey("https://acme.example/kb")).toBeNull();
 });
 
+test("a path at the help center's old address, /docs, is at its /help one, in a language too; anything else stays", () => {
+  expect(["/docs", "/docs/billing?x=1#top", "/de/docs/billing", "/pt-br/docs", "/docs?q=card"].map(atHelp)).toEqual([
+    "/help",
+    "/help/billing?x=1#top",
+    "/de/help/billing",
+    "/pt-br/help",
+    "/help?q=card",
+  ]);
+  for (const path of ["/docsx", "/kb/docs/x", "/xx/docs/x", "https://acme.example/docs/x", "/help/billing", "/feedback/docs"]) {
+    expect(atHelp(path)).toBe(path);
+  }
+});
+
 test("matching keys: lowercase, trailing slashes gone, quick on a long run of them", () => {
   expect(redirectKey("/KB/Billing///")).toBe("/kb/billing");
   expect(redirectKey("///")).toBe("/");
   expect(redirectKey(`/a${"/".repeat(100_000)}`)).toBe("/a");
 });
 
-test("the portal's own pages, which an import's redirects never take: a deeper path under /docs isn't one", () => {
-  for (const path of ["/docs", "/docs/billing", "/docs/billing/md", "/changelog", "/changelog/12", "/feedback/ideas/1", "/roadmap", "/account"]) {
+test("the portal's own pages, which an import's redirects never take: a deeper path under /help (or /docs, its address before) isn't one", () => {
+  for (const path of ["/help", "/help/billing", "/help/billing/md", "/docs", "/docs/billing", "/docs/billing/md", "/changelog", "/changelog/12", "/feedback/ideas/1", "/roadmap", "/account"]) {
     expect(portalPage(path)).toBe(true);
   }
-  for (const path of ["/docs/billing/refunds", "/docs/a/b/c", "/hc/en-us/articles/123", "/help/refunds"]) {
+  for (const path of ["/help/articles/refunds", "/help/a/b/c", "/docs/billing/refunds", "/hc/en-us/articles/123", "/helpdesk/refunds"]) {
     expect(portalPage(path)).toBe(false);
   }
 });

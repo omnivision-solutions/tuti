@@ -44,8 +44,8 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
 
-  // Under Portal, after SEO.
-  await owner.goto(`/app/${slug}/settings/seo`);
+  // Under Project, beside General.
+  await owner.goto(`/app/${slug}/settings/general`);
   await owner.getByRole("link", { name: "Languages" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/languages`);
   const pane = owner.getByRole("region", { name: "Languages" });
@@ -58,6 +58,8 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
     await owner.getByRole("option", { name: option }).click();
     await expect(owner.getByText(`Default language: ${option}`)).toBeVisible();
     await expect(defaultLanguage).toContainText(shown);
+    // With none picked, the team's language follows it, on the page's refresh.
+    await expect(pane.getByRole("combobox", { name: "Team language" })).toContainText(shown);
   }
   await expect(pane.getByText("Only English so far", { exact: true })).toBeVisible();
   // No glossary to set up with one language.

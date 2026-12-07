@@ -21,17 +21,31 @@ test("a team adds, renames and deletes boards; old board links keep working", as
   await api("/posts/2", { status: "completed" }, "PATCH");
   await api("/posts/3/merge", { into: 1 });
 
-  // Boards are in Feedback (its menu's Manage boards); the old address lands there too.
+  // Feedback → Boards (its menu's All boards) shows the team the boards; the old address lands there too.
   await owner.goto(`/app/${slug}/feedback`);
-  await owner.getByRole("navigation", { name: "Feedback" }).getByRole("link", { name: "Manage boards" }).click();
+  await owner.getByRole("navigation", { name: "Feedback" }).getByRole("link", { name: "All boards" }).click();
   await owner.waitForURL(`**/app/${slug}/feedback/boards`);
   await owner.goto(`/app/${slug}/boards`);
   await owner.waitForURL(`**/app/${slug}/feedback/boards`);
-  // A new project starts with one board, which can't be deleted while it's the only one.
-  const row = (name: string) => owner.getByRole("main").getByRole("listitem").filter({ hasText: name });
+  // A board a row, on Feedback → Boards and on Settings → Boards & tags alike.
+  const row = (name: string) => owner.getByRole("list", { name: "Boards" }).getByRole("listitem").filter({ hasText: name });
   // Each board's card says what it counts: the posts Feedback lists (merged duplicates aside), and the open ones as the portal counts them.
   await expect(row("Feature requests")).toContainText("/feedback/feature-requests");
   await expect(row("Feature requests")).toContainText("2 posts · 1 open");
+  // It's managed in Settings: no buttons on its card, "Manage boards" goes there.
+  await expect(row("Feature requests").getByRole("button")).toHaveCount(0);
+  // A board's name opens its posts in Feedback, all of them: as many rows as its count says.
+  await row("Feature requests").getByRole("link", { name: "Feature requests" }).click();
+  await owner.waitForURL(`**/app/${slug}/feedback?board=feature-requests&status=all`);
+  await expect(owner.getByRole("checkbox", { name: /^Select / })).toHaveCount(2);
+  await expect(owner.getByRole("link", { name: "Dark mode" })).toBeVisible();
+  await expect(owner.getByRole("link", { name: "CSV export" })).toBeVisible();
+  await owner.goBack();
+  await owner.getByRole("link", { name: "Manage boards" }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/boards-tags#boards`);
+  await expect(owner.getByRole("heading", { name: "Boards & tags", level: 1 })).toBeVisible();
+  // A new project starts with one board, which can't be deleted while it's the only one.
+  await expect(row("Feature requests")).toContainText("2 posts · /feedback/feature-requests");
   await row("Feature requests").getByRole("button", { name: "More for Feature requests" }).click();
   await expect(owner.getByRole("menuitem", { name: "Turn off" })).toBeVisible();
   await expect(owner.getByRole("menuitem", { name: "Delete" })).toHaveCount(0);
@@ -51,17 +65,17 @@ test("a team adds, renames and deletes boards; old board links keep working", as
   await expect(owner.getByText("Board created")).toBeVisible();
   await expect(newBoard).toBeHidden();
   await owner.setViewportSize({ width: 1280, height: 720 });
-  await expect(row("Bug reports")).toContainText("Something broken? Tell us here.");
-  await expect(row("Bug reports")).toContainText("/feedback/bug-reports");
-  await expect(row("Bug reports")).toContainText("0 posts · 0 open");
-  await checkpoint(owner, "team-boards");
-  // A board's name opens its posts in Feedback, all of them: as many rows as its count says.
-  await row("Feature requests").getByRole("link", { name: "Feature requests" }).click();
-  await owner.waitForURL(`**/app/${slug}/feedback?board=feature-requests&status=all`);
-  await expect(owner.getByRole("checkbox", { name: /^Select / })).toHaveCount(2);
-  await expect(owner.getByRole("link", { name: "Dark mode" })).toBeVisible();
-  await expect(owner.getByRole("link", { name: "CSV export" })).toBeVisible();
-  await owner.goBack();
+  await expect(row("Bug reports")).toContainText("0 posts · /feedback/bug-reports");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await owner.emulateMedia({ colorScheme });
+    await owner.setViewportSize({ width: 1280, height: 720 });
+    await checkpoint(owner, `settings-boards-desktop-${colorScheme}`, { toasts: false });
+    await owner.setViewportSize({ width: 390, height: 844 });
+    expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await checkpoint(owner, `settings-boards-phone-${colorScheme}`, { toasts: false });
+  }
+  await owner.emulateMedia({ colorScheme: "light" });
+  await owner.setViewportSize({ width: 1280, height: 720 });
 
   // Change its URL: the old one redirects on the portal.
   await row("Bug reports").getByRole("button", { name: "Edit" }).click();
@@ -177,7 +191,7 @@ test("a team adds, renames and deletes boards; old board links keep working", as
   await owner.getByRole("alertdialog").getByRole("button", { name: "Turn off" }).click();
   await turnedOff;
   await expect(owner.getByText("Bug reports is off the portal")).toBeVisible();
-  await expect(row("Bug reports")).toContainText("Not on the portal: only the team sees it and its posts.");
+  await expect(row("Bug reports")).toContainText("Off");
   await expect(row("Bug reports")).toContainText("/feedback/bugs");
   await checkpoint(owner, "team-board-off");
   expect((await visitor.goto("/feedback/bugs"))?.status()).toBe(404);
@@ -193,7 +207,7 @@ test("a team adds, renames and deletes boards; old board links keep working", as
   await api("/posts", { board: "bugs", title: "Crash on dark mode" });
   await api("/posts/4/merge", { into: 1 });
   await owner.reload();
-  await expect(row("Bug reports")).toContainText("0 posts · 0 open");
+  await expect(row("Bug reports")).toContainText("0 posts · /feedback/bugs");
   await row("Bug reports").getByRole("button", { name: "More for Bug reports" }).click();
   await expect(owner.getByRole("menuitem", { name: "Delete" })).toBeVisible();
   await owner.keyboard.press("Escape");
@@ -213,7 +227,7 @@ test("a team adds, renames and deletes boards; old board links keep working", as
   await expect(visitor.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await expect(visitor.getByRole("main").getByRole("link", { name: "Go to the home page" })).toHaveAttribute("href", "/");
   // Its other ways out name the parts as the header does.
-  await expect(visitor.getByRole("main").getByRole("link", { name: "Documentation", exact: true })).toHaveAttribute("href", "/docs");
+  await expect(visitor.getByRole("main").getByRole("link", { name: "Documentation", exact: true })).toHaveAttribute("href", "/help");
   await expect(visitor.locator('[aria-current="page"]')).toHaveCount(0);
   await expect(visitor.getByRole("navigation", { name: "Boards" })).toHaveCount(0);
   await checkpoint(visitor, "portal-not-found");
@@ -237,7 +251,7 @@ test("a board's own words for posting: the team sees them in a preview as they t
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
 
-  await owner.goto(`/app/${slug}/feedback/boards`);
+  await owner.goto(`/app/${slug}/settings/boards-tags`);
   await owner.getByRole("listitem").filter({ hasText: "Feature requests" }).getByRole("button", { name: "Edit" }).click();
   const dialog = owner.getByRole("dialog", { name: "Edit board" });
   const preview = dialog.getByRole("region", { name: "Preview" });
@@ -309,7 +323,7 @@ test("on a phone the Feedback overview's board cards fit the screen, however lon
   await api("/posts", { board: "feature-requests", title: "Two-way Google Calendar synchronisation with shared team calendars" });
   await api("/posts/1", { status: "in_progress" }, "PATCH");
   // A second board, so Feedback is the overview of their cards.
-  await owner.goto(`/app/${slug}/feedback/boards`);
+  await owner.goto(`/app/${slug}/settings/boards-tags`);
   await owner.getByRole("button", { name: "New board" }).click();
   await owner.getByRole("dialog", { name: "New board" }).getByLabel("Name").fill("Bug reports");
   await owner.getByRole("dialog", { name: "New board" }).getByRole("button", { name: "Create board" }).click();

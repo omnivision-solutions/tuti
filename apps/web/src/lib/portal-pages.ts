@@ -1,18 +1,15 @@
-import { BookOpenIcon, CodeIcon, ListIcon, type LucideIcon, MessageSquareIcon, NavigationIcon, PaletteIcon, SearchIcon } from "lucide-react";
+import { BookOpenIcon, type LucideIcon, MessageSquareIcon, NavigationIcon, PaletteIcon } from "lucide-react";
 
 /**
  * Settings' pages with a live preview beside them (how the portal looks). `slug`: the page's path under /settings.
- * Customize's before (/customize/<slug> sends people on to them). Settings' menu has them in two groups (Portal and
- * widget, Docs: `settingsGroups`). No server imports: AppWidget reads it in the browser.
+ * Customize's before (/customize/<slug> sends people on to them). Settings' menu has them in two groups (Portal &
+ * widget, Help center: `settingsGroups`). No server imports: AppWidget reads it in the browser.
  */
 export const PORTAL_PAGES: { slug: string; title: string; icon: LucideIcon }[] = [
   { slug: "branding", title: "Branding", icon: PaletteIcon },
   { slug: "navigation", title: "Navigation", icon: NavigationIcon },
-  { slug: "docs-home", title: "Docs home", icon: BookOpenIcon },
-  { slug: "content-actions", title: "Article page", icon: ListIcon },
+  { slug: "help-center", title: "Help center", icon: BookOpenIcon },
   { slug: "widget", title: "Widget", icon: MessageSquareIcon },
-  { slug: "seo", title: "SEO", icon: SearchIcon },
-  { slug: "custom-code", title: "Custom code", icon: CodeIcon },
 ];
 
 /** A page with a preview, by its slug. */

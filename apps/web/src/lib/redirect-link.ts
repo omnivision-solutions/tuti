@@ -1,9 +1,9 @@
 import { redirectFrom, redirectKey } from "@/lib/portal-redirects";
 
-/** Settings → Domain → Redirects with a new redirect's old address filled in: Broken links' "Add redirect". */
-export const redirectLink = (project: string, oldPath: string) => `/app/${project}/settings/domain?redirect=${encodeURIComponent(oldPath)}#redirects`;
+/** Settings → Address's Old addresses with a new redirect's old address filled in: Broken links' "Add redirect". */
+export const redirectLink = (project: string, oldPath: string) => `/app/${project}/settings/address?redirect=${encodeURIComponent(oldPath)}#redirects`;
 
-/** The Domain page's `?redirect=`: a path on the portal a redirect can take (as it's saved), else null. */
+/** Address's `?redirect=`: a path on the portal a redirect can take (as it's saved), else null. */
 export function redirectPrefill(param: string | string[] | undefined): string | null {
   if (typeof param !== "string" || !param.startsWith("/") || param.length > 2000) {
     return null;
@@ -13,7 +13,7 @@ export function redirectPrefill(param: string | string[] | undefined): string | 
 }
 
 /**
- * A broken link to a missing docs page (`<portal address>/docs/<slug>`, under a team's site's path too) as the portal's
- * own path, for redirectLink: `/docs/<slug>`, whatever trailing slash, query or #heading it was written with.
+ * A broken link to a missing docs page (`<portal address>/help/<slug>`, under a team's site's path too) as the portal's
+ * own path, for redirectLink: `/help/<slug>`, whatever trailing slash, query or #heading it was written with.
  */
-export const missingPagePath = (url: string) => `/docs/${redirectKey(new URL(url).pathname).split("/").pop()}`;
+export const missingPagePath = (url: string) => `/help/${redirectKey(new URL(url).pathname).split("/").pop()}`;

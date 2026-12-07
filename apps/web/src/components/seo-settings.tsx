@@ -15,11 +15,13 @@ import { cn } from "@/lib/utils";
 type Image = { id: string; url: string } | null;
 
 /**
- * Settings → Portal and widget → SEO: the portal's title, description and share image in search results and links to it (see
- * branding.update's seo and seoImage), one row each in one card (docs/design.md → Settings rows).
+ * Settings → Branding's Search & sharing (SEO before): the portal's title, description and share image in search results
+ * and links to it (see branding.update's seo and seoImage), one row each in one card (docs/design.md → Settings rows),
+ * then how they show in a search result and a shared link (SeoPreview), as they're typed.
  */
 export function SeoSettings({
   projectSlug,
+  address,
   name,
   title,
   description,
@@ -28,6 +30,8 @@ export function SeoSettings({
   descriptionMax,
 }: {
   projectSlug: string;
+  /** Where readers find the portal, for the previews. */
+  address: string;
   /** The project's name: the page title when the team sets none, so the field's placeholder. */
   name: string;
   title: string;
@@ -41,14 +45,14 @@ export function SeoSettings({
   const text = (data: FormData, name: string) => String(data.get(name) ?? "");
   const { state, form } = useBrandingForm(
     projectSlug,
-    "SEO saved",
+    "Search & sharing saved",
     (data) => ({ seo: { title: text(data, "seoTitle").trim(), description: text(data, "seoDescription").trim(), image: text(data, "seoImageUrl") || null } }),
     uploading > 0,
     (data) => ({ seo: { title: text(data, "seoTitle"), description: text(data, "seoDescription") }, seoImage: text(data, "seoImage") || null }),
   );
   return (
     <form {...form} className="flex flex-col gap-4">
-      <SettingsCard>
+      <SettingsCard id="search-sharing" title="Search & sharing" className="scroll-mt-4">
         <SettingRow label="Page title" htmlFor="seo-title">
           <Input id="seo-title" name="seoTitle" defaultValue={title} maxLength={titleMax} placeholder={name} autoComplete="off" />
         </SettingRow>
@@ -74,6 +78,7 @@ export function SeoSettings({
         <ShareImageRow projectSlug={projectSlug} image={image} onBusy={(delta) => setUploading((count) => count + delta)} />
       </SettingsCard>
       {state.error && <FieldError>{state.error}</FieldError>}
+      <SeoPreview address={address} name={name} saved={{ title, description, image: image?.url ?? null }} />
     </form>
   );
 }
@@ -146,8 +151,8 @@ function ShareImageRow({ projectSlug, image: initial, onBusy }: { projectSlug: s
   );
 }
 
-/** SEO's preview: the portal as a search result and as a shared link, as the team sets it. */
-export function SeoPreview({ address, name, saved }: { address: string; name: string; saved: { title: string; description: string; image: string | null } }) {
+/** Search & sharing's preview: the portal as a search result and as a shared link, as the team sets it. */
+function SeoPreview({ address, name, saved }: { address: string; name: string; saved: { title: string; description: string; image: string | null } }) {
   const { draft } = usePreview();
   const seo = draft.seo ?? saved;
   const title = seo.title || name;

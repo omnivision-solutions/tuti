@@ -42,7 +42,7 @@ test("eight pull requests' edits on an article in a collection: the list's tree;
   await markOutOfDate(slug, numbers[0]!);
 
   // Autopilot's list, a tree: Help center → its collection (its icon) → the article, its badge at the end.
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   const list = owner.getByRole("complementary", { name: "Changes" });
   await expect(list.getByRole("region", { name: "Help center" }).getByRole("list", { name: "Billing" }).getByRole("listitem")).toContainText(article);
   await expect(list.getByRole("list", { name: "Billing" }).getByRole("listitem")).toContainText("Updated");
@@ -189,7 +189,7 @@ test("an article whose only edit the previous release wrote: its review says the
   const { owner, slug, article } = await previousReleaseEdit(browser);
 
   // Still to review, but nothing of it shows: the page says why, with what to do.
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   const list = owner.getByRole("complementary", { name: "Changes" });
   await list.getByRole("link", { name: article }).click();
   const notice = owner.getByText(/^Nothing to show yet: its edit was written on an earlier version of the article/);
@@ -211,7 +211,7 @@ test("an article whose only edit the previous release wrote: its review says the
 
 test("an edit the previous release wrote, written again from its review: the new edit shows, the article stays open and to review, focus on its chips", async ({ browser }) => {
   const { owner, slug, number, article, script } = await previousReleaseEdit(browser);
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   const list = owner.getByRole("complementary", { name: "Changes" });
   await list.getByRole("link", { name: article }).click();
   await script("Pick Light, Dark or System in Settings.");
@@ -227,15 +227,15 @@ test("an edit the previous release wrote, written again from its review: the new
 
 test("an edit the previous release wrote, written again, when the pull request has nothing for the article now: Autopilot's list says so", async ({ browser }) => {
   const { owner, slug, article, script } = await previousReleaseEdit(browser);
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   const list = owner.getByRole("complementary", { name: "Changes" });
   await list.getByRole("link", { name: article }).click();
   await script(null);
   await owner.getByRole("button", { name: "Write it again" }).click();
   // Nothing of Autopilot's is on it now: never a page that isn't there.
-  await owner.waitForURL(`**/app/${slug}/autopilot?gone=article`);
+  await owner.waitForURL(`**/app/${slug}/code-changes?gone=article`);
   // Said, and focused (the button pressed went with its page).
-  await expect(owner.getByRole("status").filter({ hasText: "Nothing from Autopilot is on that article any more." })).toBeFocused();
+  await expect(owner.getByRole("status").filter({ hasText: "Nothing from Tuti AI is on that article any more." })).toBeFocused();
   await expect(list.getByRole("tab", { name: "To review 0" })).toBeVisible();
 });
 
@@ -269,7 +269,7 @@ test("two edits the previous release wrote on one article: the review says so, a
     await asPreviousRelease(slug, number);
   }
 
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   const list = owner.getByRole("complementary", { name: "Changes" });
   await list.getByRole("link", { name: article }).click();
   await expect(owner.getByText(/^Nothing to show yet: 2 of its edits were written on an earlier version of the article/)).toBeVisible();
@@ -286,7 +286,7 @@ test("an edit the previous release wrote, while its pull request is analysed aga
   // The page's refreshes (its RSC requests): started, and those not answered yet.
   let refreshes = 0;
   let inFlight = 0;
-  const refresh = (request: Request) => request.headers()["rsc"] === "1" && request.url().includes("/autopilot/articles/");
+  const refresh = (request: Request) => request.headers()["rsc"] === "1" && request.url().includes("/code-changes/articles/");
   owner.on("request", (request) => {
     if (refresh(request)) {
       refreshes += 1;
@@ -300,7 +300,7 @@ test("an edit the previous release wrote, while its pull request is analysed aga
       }
     });
   }
-  await owner.goto(`/app/${slug}/autopilot`);
+  await owner.goto(`/app/${slug}/code-changes`);
   const list = owner.getByRole("complementary", { name: "Changes" });
   await list.getByRole("link", { name: article }).click();
   await expect(owner.getByText("Writing it again… It shows here once it's written.", { exact: false })).toBeVisible();
@@ -359,7 +359,7 @@ test("an edit the previous release wrote, while its pull request is analysed aga
   // Autopilot turned off in Settings: no Write it again, and why.
   await setAnalysis(slug, false);
   await owner.reload();
-  await expect(owner.getByText("It can't be written again while Autopilot is off in Settings → Autopilot: dismiss it.", { exact: false })).toBeVisible();
+  await expect(owner.getByText("It can't be written again while Autopilot is off in Settings → Code changes: dismiss it.", { exact: false })).toBeVisible();
   await expect(owner.getByRole("button", { name: /^Write/ })).toHaveCount(0);
   await expect(owner.getByRole("button", { name: "Dismiss it" })).toBeVisible();
 });

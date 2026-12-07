@@ -1,20 +1,39 @@
-import { type Prisma, prisma } from "@tuti/db";
+import { mediaKeys } from "@tuti/content/media";
+import { type Prisma, type Product, prisma } from "@tuti/db";
+import { forgetDeletedProjectDomain, releasePlanLicense } from "@tuti/jobs";
+import { log } from "@tuti/shared";
 import { z } from "zod";
 
 import { PROJECT_USE_KEYS, SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { MAX_PROPERTY_FORMATS, propertyFormat, type PropertyFormats, storedPropertyFormats } from "@/lib/property-formats";
-import { portalAddress } from "@/server/custom-domains";
+import { forgetCustomDomain, portalAddress } from "@/server/custom-domains";
 import { actorPostViewer, visibleComments } from "@/server/post-visibility";
+import { cancelSubscription, getSubscription } from "@/server/stripe";
 
 import { authorId, describedAuthor, guestDetails, noSuchComment, orNoSuchComment } from "./create";
 import { defineOperation, OperationError } from "./define";
+import { releaseCustomHostname } from "./domain";
 import { findVisiblePost, postNumber, postRef } from "./read";
 import { rememberPageLanguage } from "@/server/portal-language";
+import { lockSlackInstalls, revokeDeletedProjectSlack } from "./slack";
+import { person } from "./team";
 
 /** The project, its team, votes and duplicate suggestions. */
 
 /** Formats by property name, as the API takes them. */
 const propertyFormatsInput = z.record(z.string().trim().min(1).max(64), propertyFormat);
+
+/** Each product's switch, as project.get returns them and project.update's `products` takes them (docs/plan.md, "Products on and off for real"). */
+const productSwitches = z.object({
+  INBOX: z.boolean().describe("The inbox: conversations with your users"),
+  FEEDBACK: z.boolean().describe("Feedback: posts, votes and the roadmap"),
+  CHANGELOG: z.boolean().describe("The changelog"),
+  HELP_CENTER: z.boolean().describe("The help center: articles and API references"),
+});
+
+/** The switches as the API shows them: each product on unless it's in `productsOff`. */
+const switchesOf = (productsOff: Product[]) =>
+  Object.fromEntries(productSwitches.keyof().options.map((product) => [product, !productsOff.includes(product)])) as z.infer<typeof productSwitches>;
 
 /** The project as project.get and project.update return it. */
 const projectFields = {
@@ -22,9 +41,10 @@ const projectFields = {
   name: z.string().describe("The name its portal, emails and the app show").meta({ examples: ["Acme"] }),
   uses: z
     .array(z.string())
-    .describe("What the team said it will use (feedback, docs, changelog, support; set with project.update): Home's Get set up follows it")
+    .describe("What the team said it will use (feedback, docs, changelog, support). Kept for released clients: it no longer changes what's on, and Home shows every product that's on")
     .meta({ examples: [["feedback", "changelog"]] }),
   portalUrl: z.string().describe("The portal's address: its own domain or site path once verified, else its Tuti address").meta({ examples: ["https://acme.tuti.so"] }),
+  products: productSwitches.describe("Which products are on (true) or off (false)").meta({ examples: [{ INBOX: true, FEEDBACK: true, CHANGELOG: false, HELP_CENTER: true }] }),
 };
 
 export const getProject = defineOperation({
@@ -38,8 +58,8 @@ export const getProject = defineOperation({
   input: z.object({}),
   output: z.object(projectFields).describe("The project"),
   run: async ({ projectId }) => {
-    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, name: true, uses: true } });
-    return { ...project, portalUrl: await portalAddress(project.slug) };
+    const { productsOff, ...project } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, name: true, uses: true, productsOff: true } });
+    return { ...project, portalUrl: await portalAddress(project.slug), products: switchesOf(productsOff) };
   },
 });
 
@@ -77,7 +97,7 @@ export const getPortalAccess = defineOperation({
 export const updateProject = defineOperation({
   name: "project.update",
   title: "Update the project",
-  summary: "Change the project's name and how the app shows your users' properties, say what the team will use, or skip a step of Home's Get set up. Fields left out stay as they are.",
+  summary: "Change the project's name and how the app shows your users' properties, switch products on or off, or skip a step of Home's Get set up. Fields left out stay as they are.",
   method: "PATCH",
   path: "/project",
   scope: "write",
@@ -115,8 +135,13 @@ export const updateProject = defineOperation({
       .array(z.enum(PROJECT_USE_KEYS))
       .transform((uses) => [...new Set(uses)])
       .optional()
-      .describe("What the team will use: Home's Get set up follows it; none: every step")
+      .describe("What the team will use (feedback, docs, changelog, support). Kept for released clients: it's stored, but no longer changes what's on or what Home shows")
       .meta({ examples: [["feedback", "changelog"]] }),
+    products: productSwitches
+      .partial()
+      .optional()
+      .describe("Switch products on (true) or off (false); those left out stay as they are. An off product is off everywhere: its portal pages, its widget tab, its operations, Tuti AI's use of it, and its sidebar section and Settings group")
+      .meta({ examples: [{ CHANGELOG: false }] }),
     skipSetupStep: z
       .enum(SETUP_STEP_KEYS)
       .optional()
@@ -146,7 +171,7 @@ export const updateProject = defineOperation({
     askingProperty: "mrr",
     userColumns: ["company", "plan", "mrr"],
     propertyFormats: { mrr: { label: "MRR", format: "money", currency: "USD" } },
-    uses: ["feedback", "changelog"],
+    products: { CHANGELOG: false },
   },
   run: async ({ projectId }, input) => {
     const write = async (db: Prisma.TransactionClient) => {
@@ -154,10 +179,19 @@ export const updateProject = defineOperation({
       if (input.skipSetupStep) {
         await db.project.updateMany({ where: { id: projectId, NOT: { setupSkipped: { has: input.skipSetupStep } } }, data: { setupSkipped: { push: input.skipSetupStep } } });
       }
+      // The switches change where the row is (not written over a list read earlier), so two at once both stay. The only
+      // write that changes one: `uses` (released clients send it stale) never does.
+      // A key sent as undefined (superjson keeps it) is left as it is, as one left out is.
+      const switches = Object.entries(input.products ?? {});
+      const off = switches.filter(([, on]) => on === false).map(([product]) => product);
+      const on = switches.filter(([, on]) => on === true).map(([product]) => product);
+      if (off.length || on.length) {
+        await db.$executeRaw`UPDATE "project" SET "productsOff" = ARRAY(SELECT DISTINCT p FROM unnest("productsOff" || ${off}::"Product"[]) p WHERE p <> ALL(${on}::"Product"[])) WHERE "id" = ${projectId}`;
+      }
       return db.project.update({
         where: { id: projectId },
         data: { name: input.name, askingProperty: input.askingProperty, userColumns: input.userColumns, uses: input.uses },
-        select: { slug: true, name: true, askingProperty: true, userColumns: true, propertyFormats: true, uses: true },
+        select: { slug: true, name: true, askingProperty: true, userColumns: true, propertyFormats: true, uses: true, productsOff: true },
       });
     };
     // With formats, they and the rest together or not at all; without, a plain write (no transaction to wait for).
@@ -168,7 +202,8 @@ export const updateProject = defineOperation({
           return write(tx);
         }, FORMATS_WAIT)
       : await write(prisma);
-    return { ...project, portalUrl: await portalAddress(project.slug) };
+    const { productsOff, ...rest } = project;
+    return { ...rest, portalUrl: await portalAddress(project.slug), products: switchesOf(productsOff) };
   },
 });
 
@@ -199,6 +234,109 @@ async function writeFormats(
   await tx.project.update({ where: { id: projectId }, data: { propertyFormats: formats as Prisma.InputJsonObject } });
   return storedPropertyFormats(formats);
 }
+
+/**
+ * Internal: Delete project, for good: its owners', in the app (never a key), with its name typed out. Its Stripe
+ * subscription ends first (one ended already counts, so a retry gets through), and nothing is deleted if that fails;
+ * then, in one transaction, its plan license goes back to its holder, its uploads' keys are saved for the hourly sweep
+ * (DeletedProject: @tuti/jobs sweepDeletedProjects), and its rows go. Then its custom domain's hostname at Cloudflare and
+ * its email domain at SES are let go.
+ */
+export const deleteProject = defineOperation({
+  name: "project.delete",
+  title: "Delete the project",
+  summary: "Delete the project and everything in it, for good, ending its plan first.",
+  method: "DELETE",
+  internal: true,
+  scope: "write",
+  access: "owner",
+  errors: [409, 502],
+  input: z.object({ name: z.string().trim().max(200).describe("The project's name, typed out") }),
+  output: z.object({}),
+  run: async ({ actor, projectId }, input) => {
+    person(actor, "deletes a project");
+    const { name, stripeSubscriptionId } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true, stripeSubscriptionId: true } });
+    if (input.name !== name) {
+      throw new OperationError(400, "invalid_input", "Type the project's name as it is", "name");
+    }
+    if (stripeSubscriptionId) {
+      try {
+        if (!process.env.STRIPE_SECRET_KEY) {
+          throw new Error("Stripe isn't set up on this server");
+        }
+        const ended = async () => ["canceled", "incomplete_expired"].includes((await getSubscription(stripeSubscriptionId)).status);
+        if (!(await ended())) {
+          // Stripe refuses cancelling one already cancelled: by a delete at the same time, which counts too.
+          await cancelSubscription(stripeSubscriptionId).catch(async (error: unknown) => {
+            if (!(await ended())) {
+              throw error;
+            }
+          });
+        }
+      } catch (error) {
+        log.error("Ending a project's subscription to delete it failed", { projectId, subscription: stripeSubscriptionId, error });
+        throw new OperationError(502, "billing_failed", "Ending the project's plan failed, so nothing was deleted. Try again in a moment.");
+      }
+    }
+    const gone = await prisma.$transaction(
+      async (tx) => {
+        // Slack's locks first, as adding Slack takes them before the project's row: an install meanwhile either lands
+        // first, so its token is the one revoked below, or waits and finds the project gone.
+        const slackTeam = await tx.slackInstallation.findUnique({ where: { projectId }, select: { teamId: true } });
+        await lockSlackInstalls(tx, slackTeam?.teamId ?? null, [projectId]);
+        // The license's row before the project's, as assigning one takes them; locked as this project's, so one moved
+        // to another project meanwhile is left there.
+        const [license] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM plan_license WHERE "projectId" = ${projectId} FOR UPDATE`;
+        if (license) {
+          await releasePlanLicense(tx, license.id);
+        }
+        // Nothing can be added to the project from here on (each insert waits on its row), so the uploads read next are
+        // all of them. None: a delete at the same time got there first.
+        const [locked] = await tx.$queryRaw<{ stripeSubscriptionId: string | null }[]>`SELECT "stripeSubscriptionId" FROM project WHERE id = ${projectId} FOR UPDATE`;
+        if (!locked) {
+          return null;
+        }
+        // A plan's Checkout paid while Stripe was asked above: its subscription isn't ended, so nothing goes.
+        if (locked.stripeSubscriptionId && locked.stripeSubscriptionId !== stripeSubscriptionId) {
+          throw new OperationError(409, "plan_changed", "The project's plan changed while it was being deleted. Try again.");
+        }
+        const media = await tx.media.findMany({ where: { projectId }, select: { id: true, width: true } });
+        // Avatars uploaded in it go with it: their owners get their initials back (as release-media does for someone who left).
+        await tx.$executeRaw`
+          UPDATE "user" SET image = CASE WHEN image LIKE 'm/' || "imageId" || '/%' THEN NULL ELSE image END, "imageId" = NULL
+          WHERE "imageId" IN (SELECT id FROM media WHERE "projectId" = ${projectId})`;
+        await tx.deletedProject.create({ data: { id: projectId, keys: media.flatMap(mediaKeys) } });
+        // Its domains, let go of outside Tuti once the rows are gone.
+        const [customDomain, emailDomain, slack] = await Promise.all([
+          tx.customDomain.findUnique({ where: { projectId }, select: { hostname: true, cloudflareId: true } }),
+          tx.emailDomain.findUnique({ where: { projectId }, select: { domain: true } }),
+          tx.slackInstallation.findUnique({ where: { projectId }, select: { teamId: true, botToken: true } }),
+        ]);
+        await tx.project.delete({ where: { id: projectId } });
+        return { customDomain, emailDomain, slack };
+      },
+      // ponytail: one transaction however big the project; batches if a huge one ever outlasts this.
+      { timeout: 120_000 },
+    );
+    // Its custom domain's hostname at Cloudflare (as removing the domain does), its email domain at SES and its Slack token
+    // (as Remove does). A failure is only logged: the project is gone either way.
+    if (gone?.customDomain) {
+      forgetCustomDomain(gone.customDomain.hostname);
+      await releaseCustomHostname(gone.customDomain.cloudflareId);
+    }
+    if (gone?.emailDomain) {
+      await forgetDeletedProjectDomain(projectId, gone.emailDomain.domain).catch((error: unknown) =>
+        log.error("Removing a deleted project's email domain at SES failed", { projectId, error }),
+      );
+    }
+    if (gone?.slack?.botToken && gone.slack.teamId) {
+      await revokeDeletedProjectSlack(gone.slack.teamId, gone.slack.botToken).catch((error: unknown) =>
+        log.error("Revoking a deleted project's Slack token failed", { projectId, error: String(error) }),
+      );
+    }
+    return {};
+  },
+});
 
 export const updatePropertyFormats = defineOperation({
   name: "propertyFormats.update",

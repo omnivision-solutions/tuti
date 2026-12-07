@@ -1,5 +1,5 @@
 import { toMarkdown } from "@tuti/content";
-import { prisma } from "@tuti/db";
+import { prisma, type Product } from "@tuti/db";
 
 import type { PortalFile } from "./file";
 
@@ -38,6 +38,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
     where: { slug },
     select: {
       name: true,
+      productsOff: true,
       // The newest published entries; sample content (server/sample-content.ts) is left out, as search engines leave it.
       // ponytail: the latest 50; the changelog's pages list the rest, should an agent want older ones.
       // For everyone only (an entry for some groups is on its page alone).
@@ -70,7 +71,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
         const items = await Promise.all(
           operations.map(async (operation) => {
             const line = await firstLine(operation.description);
-            const url = `${portal}/docs/${referenceSlug}/${operation.slug}.md`;
+            const url = `${portal}/help/${referenceSlug}/${operation.slug}.md`;
             return { type: "listItem", content: [linkParagraph({ name: operation.title, url, note: `${operation.kind} ${operation.path}${line && `. ${line}`}` })] };
           }),
         );
@@ -86,7 +87,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
               const { note, items = [] } = lines.get(reference.slug) ?? {};
               return {
                 type: "listItem",
-                content: [linkParagraph({ name: reference.name, url: `${portal}/docs/${reference.slug}`, note }), ...(items.length > 0 ? [list(items)] : [])],
+                content: [linkParagraph({ name: reference.name, url: `${portal}/help/${reference.slug}`, note }), ...(items.length > 0 ? [list(items)] : [])],
               };
             }),
           ),
@@ -108,7 +109,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
     return [
       {
         type: "listItem",
-        content: [linkParagraph({ name: collection.name, url: `${portal}/docs/${collection.slug}`, note: collection.description }), ...(items.length > 0 ? [list(items)] : [])],
+        content: [linkParagraph({ name: collection.name, url: `${portal}/help/${collection.slug}`, note: collection.description }), ...(items.length > 0 ? [list(items)] : [])],
       },
     ];
   };
@@ -125,16 +126,16 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
       ];
     }
     return [
-      heading(level, collection.name, `${portal}/docs/${collection.slug}`),
+      heading(level, collection.name, `${portal}/help/${collection.slug}`),
       ...(collection.description ? [paragraph(collection.description)] : []),
       ...(items.length > 0 ? [list(items)] : []),
       ...(level < DEEPEST_HEADING ? collection.collections.flatMap((child) => collectionBlocks(child, level + 1)) : []),
     ];
   };
 
-  const content = [
-    heading(1, project.name),
-    { type: "blockquote", content: [paragraph(`Docs, changelog and feedback for ${project.name}.`)] },
+  // Only the products that are on (docs/plan.md ST37): an off one's pages are missing.
+  const on = (product: Product) => !project.productsOff.includes(product);
+  const docsBlocks = [
     { type: "paragraph", content: [text("Every docs article's full text: "), text("llms-full.txt", `${portal}/llms-full.txt`)] },
     ...(tabs.length > 0
       ? // A tab's heading, then its collections a level down; the first has the articles in none.
@@ -150,16 +151,29 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
           ...collections.flatMap((collection) => collectionBlocks(collection, 2)),
           ...(uncollected.length > 0 ? [heading(2, collections.length > 0 ? "More articles" : "Docs"), articleLinks(uncollected)] : []),
         ]),
+  ];
+  const changelogBlocks = [
     heading(2, "Changelog"),
     links([
       { name: "Changelog", url: `${portal}/changelog`, note: `What's new, improved and fixed in ${project.name}` },
       ...entries.map((entry) => ({ name: entry.title, url: `${portal}/changelog/${entry.number}.md`, note: formatDate(entry.publishedAt!) })),
     ]),
+  ];
+  const feedbackBlocks = [
     heading(2, "Feedback"),
     links([
       ...project.boards.map((board) => ({ name: board.name, url: `${portal}${boardPath(board)}`, note: board.description })),
       { name: "Roadmap", url: `${portal}/roadmap`, note: "What's planned, being built and done" },
     ]),
+  ];
+  const parts = [on("HELP_CENTER") && "docs", on("CHANGELOG") && "changelog", on("FEEDBACK") && "feedback"].filter((part): part is string => !!part);
+  const what = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");
+  const content = [
+    heading(1, project.name),
+    ...(what ? [{ type: "blockquote", content: [paragraph(`${what[0]!.toUpperCase()}${what.slice(1)} for ${project.name}.`)] }] : []),
+    ...(on("HELP_CENTER") ? docsBlocks : []),
+    ...(on("CHANGELOG") ? changelogBlocks : []),
+    ...(on("FEEDBACK") ? feedbackBlocks : []),
   ];
   return {
     body: `${toMarkdown({ type: "doc", content })}\n`,

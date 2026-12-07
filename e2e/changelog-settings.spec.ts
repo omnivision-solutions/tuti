@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
-import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
+import { APP_URL } from "./env";
 import { expect, type Page, test } from "./fixtures";
 import { apiFor, createProject, png, signUp, trpcRequest } from "./helpers";
 
@@ -18,117 +18,19 @@ async function query(sql: string, values: unknown[]) {
   }
 }
 
-// On Tuti's cloud, which sells plans: levels are on Pro, Custom on Business.
-test("an owner sets the changelog's AI model: on Free, Best opens the upgrade prompt and nothing changes; on Pro it saves; on Business, Custom lists Drafts and a model picked saves", async ({ browser }, testInfo) => {
-  const checkpoint = checkpoints(testInfo);
-  const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug, cloudPortalUrl);
-  const saved = async () => (await query(`SELECT "aiLevels" AS levels, "aiModels" AS models FROM project WHERE slug = $1`, [slug]))[0];
-
-  // Free: every level is there, looking alike; Balanced is the one in use.
-  await owner.goto(`/app/${slug}/settings/changelog`);
-  const aiModel = owner.getByRole("radiogroup", { name: "AI model" });
-  const level = (name: string) => aiModel.getByRole("radio", { name, exact: true });
-  await expect(aiModel.getByRole("radio")).toHaveText(["Affordable", "Balanced", "Best", "Custom"]);
-  await expect(level("Balanced")).toBeChecked();
-  await expect(aiModel).toHaveAccessibleDescription("Drafts Claude Haiku 5.5");
-  // The row is one line: the models in use are behind its ⓘ, not under the label.
-  await expect(owner.getByText("Drafts Claude Haiku 5.5", { exact: true })).toBeHidden();
-  await owner.getByText("AI model", { exact: true }).locator("../..").getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("Drafts Claude Haiku 5.5", { exact: true }).locator("visible=true")).toBeVisible();
-  await owner.keyboard.press("Escape");
-  // On a phone the four levels fit the card, two a row.
-  await owner.setViewportSize({ width: 360, height: 740 });
-  const [card, last] = await Promise.all([aiModel.boundingBox(), level("Custom").boundingBox()]);
-  expect(last!.x + last!.width).toBeLessThanOrEqual(card!.x + card!.width);
-  expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await checkpoint(owner, "team-settings-changelog-phone");
-  await owner.setViewportSize({ width: 1280, height: 720 });
-  // To a screen reader a level the plan lacks says which plan it needs.
-  await expect(level("Best")).toHaveAccessibleDescription("Choosing an AI level needs the Pro plan.");
-  await expect(level("Custom")).toHaveAccessibleDescription("Picking your own AI models needs the Business plan.");
-  await expect(level("Balanced")).toHaveAccessibleDescription("");
-  // Choosing one opens the upgrade prompt, and the level stays as it was.
-  await level("Best").click();
-  const prompt = owner.getByRole("dialog", { name: "Choosing an AI level needs the Pro plan." });
-  await expect(prompt.getByRole("link", { name: "See plans" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
-  await checkpoint(owner, "team-settings-changelog-upgrade", { fullPage: false });
-  await prompt.getByRole("button", { name: "Not now" }).click();
-  await expect(prompt).toBeHidden();
-  await expect(level("Balanced")).toBeChecked();
-  await level("Custom").click();
-  const customPrompt = owner.getByRole("dialog", { name: "Picking your own AI models needs the Business plan." });
-  await customPrompt.getByRole("button", { name: "Not now" }).click();
-  await expect(customPrompt).toBeHidden();
-  await expect(owner.getByRole("textbox", { name: "Drafts" })).toHaveCount(0);
-  expect((await saved()).levels).toEqual({});
-
-  // Pro has levels: Best saves at once, and the line under the label names its model.
-  await query(`UPDATE project SET "planKey" = 'pro' WHERE slug = $1`, [slug]);
-  await owner.reload();
-  await expect(level("Best")).toHaveAccessibleDescription("");
-  // Picked from the keyboard too: Enter on a level's button (inside the page's form, which Enter mustn't submit).
-  await level("Best").focus();
-  // Saved through tRPC (aiModels.update), not a server action.
-  const levelSaved = trpcRequest(owner, "aiModels.update");
-  await level("Best").press("Enter");
-  await levelSaved;
-  await expect(owner.getByText("AI model saved")).toBeVisible();
-  await expect(level("Best")).toBeChecked();
-  await expect(aiModel).toHaveAccessibleDescription("Drafts Claude Opus 5.5");
-  await checkpoint(owner, "team-settings-changelog-best");
-  expect((await saved()).levels).toEqual({ changelog: "best" });
-  // Custom still needs Business.
-  await level("Custom").click();
-  await customPrompt.getByRole("button", { name: "Not now" }).click();
-  await expect(level("Best")).toBeChecked();
-
-  // Business: Custom lists the page's one role, Drafts, and a model picked there saves without a Save button.
-  // (Bought from Free, as ai-tuning.spec.ts does: Pro was set in the database, with no subscription to change.)
-  await query(`UPDATE project SET "planKey" = NULL WHERE slug = $1`, [slug]);
-  await owner.goto(`/app/${slug}/settings/billing`);
-  await owner.getByRole("button", { name: "Upgrade", exact: true }).click();
-  await owner.getByRole("button", { name: "Upgrade to Business" }).click();
-  await owner.getByRole("button", { name: "Subscribe" }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/billing?subscribed=1`);
-  await owner.goto(`/app/${slug}/settings/changelog`);
-  await level("Custom").click();
-  await expect(owner.getByText("AI model saved")).toBeVisible();
-  await expect(level("Custom")).toBeChecked();
-  const drafts = owner.getByRole("combobox", { name: "Drafts" });
-  await expect(drafts).toHaveValue("");
-  // Until a model is picked, drafts run on the server's own.
-  await expect(aiModel).toHaveAccessibleDescription("Drafts Claude Haiku 5.5");
-  // Typed, it's saved on Enter (or on leaving the box); chosen from the list, at once. The page's form, edited and
-  // not saved, isn't saved with it.
-  await owner.getByLabel("Instructions").fill("Not saved yet.");
-  await drafts.fill("acme/tiny");
-  await drafts.press("Enter");
-  // Saved once the line names it (the save's refresh); the form's edit still there, and no save of the form.
-  await expect(aiModel).toHaveAccessibleDescription("Drafts Tiny");
-  await expect(owner.getByRole("button", { name: "Save changes" })).toBeEnabled();
-  await expect(owner.getByText("Changelog saved")).toHaveCount(0);
-  await owner.getByLabel("Instructions").fill("");
-  await checkpoint(owner, "team-settings-changelog-custom");
-  expect(await saved()).toMatchObject({ levels: { changelog: "custom" }, models: { changelog: "acme/tiny" } });
-  // A model the endpoint doesn't list is refused, and the pick stays.
-  await drafts.fill("acme/imaginary");
-  await drafts.press("Enter");
-  await expect(owner.getByText("There's no model “acme/imaginary”")).toBeVisible();
-  expect((await saved()).models).toEqual({ changelog: "acme/tiny" });
-  await owner.reload();
-  await expect(level("Custom")).toBeChecked();
-  await expect(drafts).toHaveValue("acme/tiny");
-
-  // Back on Free, Custom is kept and not used: Balanced is shown as in use, with a line saying why.
-  await query(`UPDATE project SET "planKey" = 'free' WHERE slug = $1`, [slug]);
-  await owner.reload();
-  await expect(level("Balanced")).toBeChecked();
-  await expect(owner.getByText("Custom isn't available on this plan.")).toBeVisible();
-  await expect(drafts).toHaveCount(0);
-  await expect(aiModel).toHaveAccessibleDescription("Drafts Claude Haiku 5.5 Custom isn't available on this plan.");
-});
+/**
+ * Makes `page` hear what's saved now, the way a teammate's change reaches it: a conversation started through the API is
+ * an inbox change, which refreshes the project's pages (LiveRefresh); once the open conversations' count before the
+ * title says it, that refresh is in.
+ */
+function hearing(page: Page, api: Awaited<ReturnType<typeof apiFor>>) {
+  let heard = 0;
+  return async () => {
+    heard += 1;
+    await api("/conversations", { email: "e2e-asker@example.com", subject: "Hello", body: `Message ${heard}` });
+    await expect(page).toHaveTitle(new RegExp(`^\\(${heard}\\) `));
+  };
+}
 
 test("an admin picks the changelog's style examples: published entries from a searchable dialog, shown as chips, up to 3, saved by the page's Save changes", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
@@ -283,22 +185,20 @@ test("an admin picks the changelog's style examples: published entries from a se
 
   // Leaving with a change not saved asks first.
   await team.getByLabel("Instructions").fill("Short and plain.");
-  await team.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "General" }).click();
+  await team.getByRole("navigation", { name: "Settings" }).getByRole("group", { name: "Project", exact: true }).getByRole("link", { name: "General" }).click();
   const leave = team.getByRole("alertdialog", { name: "Leave without saving?" });
   await leave.getByRole("button", { name: "Keep editing" }).click();
   await expect(team.getByLabel("Instructions")).toHaveValue("Short and plain.");
 
-  // A pick not saved yet whose entry is unpublished meanwhile stops counting once the page hears of it (here, as the
-  // AI model saves): its chip goes, and there's room to pick another.
+  // A pick not saved yet whose entry is unpublished meanwhile stops counting once the page hears of it: its chip goes,
+  // and there's room to pick another.
+  const hearAgain = hearing(team, api);
   await pick.click();
   await dialog.getByRole("button", { name: "Agenda view" }).click();
   await expect(row.getByText("3/3")).toBeVisible();
   await expect(pick).toBeDisabled();
   await api("/changelog/2/unpublish", {});
-  await team.getByRole("radiogroup", { name: "AI model" }).getByRole("radio", { name: "Best" }).click();
-  // The row's line comes from the page's own data: once it names this level's model, what's published now is in too.
-  await expect(team.getByRole("radiogroup", { name: "AI model" })).toHaveAccessibleDescription("Drafts Claude Opus 5.5");
-  await expect(team.getByText("AI model saved")).toBeVisible();
+  await hearAgain();
   await expect(chips).toHaveText(["Calendar sharing links for teams and guests", "Faster month view"]);
   await expect(row.getByText("2/3")).toBeVisible();
   await expect(pick).toBeEnabled();
@@ -308,15 +208,8 @@ test("an admin picks the changelog's style examples: published entries from a se
   await dialog.getByRole("button", { name: "Search by attendee" }).click();
   await expect(row.getByText("3/3")).toBeVisible();
   await api("/changelog/2/publish", { announce: false });
-  // The AI model's save brings the page what's published now: once it has landed, the three picked are still the three
-  // chips. (The row's line comes from the page's own data: once it names the level's model, what's published now is in too.)
-  const pickLevel = async (level: string, model: string) => {
-    const modelSaved = trpcRequest(team, "aiModels.update");
-    await team.getByRole("radiogroup", { name: "AI model" }).getByRole("radio", { name: level }).click();
-    await modelSaved;
-    await expect(team.getByRole("radiogroup", { name: "AI model" })).toHaveAccessibleDescription(`Drafts ${model}`);
-  };
-  await pickLevel("Balanced", "Claude Haiku 5.5");
+  // Once the page hears what's published now, the three picked are still the three chips.
+  await hearAgain();
   await expect(chips).toHaveCount(3);
   await expect(row.getByText("3/3")).toBeVisible();
   await team.getByRole("button", { name: "Remove Search by attendee" }).click();
@@ -332,12 +225,12 @@ test("an admin picks the changelog's style examples: published entries from a se
   await dialog.getByRole("button", { name: "Agenda view" }).click();
   await expect(row.getByText("3/3")).toBeVisible();
   await api("/changelog/2/unpublish", {});
-  await pickLevel("Best", "Claude Opus 5.5");
+  await hearAgain();
   await expect(chips).toHaveText(["Calendar sharing links for teams and guests", "Faster month view"]);
   await team.getByRole("button", { name: "Remove Faster month view" }).click();
   await expect(chips).toHaveText(["Calendar sharing links for teams and guests"]);
   await api("/changelog/2/publish", { announce: false });
-  await pickLevel("Balanced", "Claude Haiku 5.5");
+  await hearAgain();
   await expect(chips).toHaveText(["Calendar sharing links for teams and guests"]);
   await pick.click();
   await dialog.getByRole("button", { name: "Faster month view" }).click();
@@ -346,7 +239,7 @@ test("an admin picks the changelog's style examples: published entries from a se
   await expect(team.getByLabel("Instructions")).toHaveValue("Short and plain.");
   // A saved example unpublished goes the same way, and what's typed and not saved stays.
   await api("/changelog/1/unpublish", {});
-  await team.getByRole("radiogroup", { name: "AI model" }).getByRole("radio", { name: "Affordable" }).click();
+  await hearAgain();
   await expect(chips).toHaveText(["Calendar sharing links for teams and guests"]);
   await expect(row.getByText("1/3")).toBeVisible();
   await expect(team.getByLabel("Instructions")).toHaveValue("Short and plain.");
@@ -371,8 +264,9 @@ test("an admin picks the cover drawn first from the designs drawn with the porta
   const cover = team.getByRole("group", { name: "Cover picked first" });
   const design = (name: string) => cover.getByRole("radio", { name, exact: true });
 
-  // Two titled cards.
-  await expect(team.getByRole("region", { name: "Changelog" }).getByRole("heading", { level: 2 })).toHaveText(["Drafting with AI", "Cover"]);
+  // The Changelog's status, then its titled cards: the announcement popup is here, not on Widget.
+  await expect(team.getByRole("region", { name: "Changelog status" })).toContainText("Changelog is on");
+  await expect(team.getByRole("region", { name: "Changelog" }).getByRole("heading", { level: 2 })).toHaveText(["Drafting with AI", "Cover", "Announcements"]);
   // Automatic until the team picks; each design a picture drawn for this project; Your background is an upload till there's one.
   await expect(cover.locator("label")).toHaveText(["Automatic", "Title", "Screenshot", "Sections", "Pattern"]);
   await expect(design("Automatic")).toBeChecked();
@@ -445,13 +339,7 @@ test("what a teammate saves in another tab is what Save changes compares with, o
     await page.getByRole("button", { name: "Pick a style example" }).click();
     await page.getByRole("dialog", { name: "Pick a style example" }).getByRole("button", { name: title }).click();
   };
-  // The AI model saved here brings the page's data again: once its line names the level's model, the rest is in too.
-  const hearAgain = async (level: string, model: string) => {
-    const modelSaved = trpcRequest(team, "aiModels.update");
-    await team.getByRole("radiogroup", { name: "AI model" }).getByRole("radio", { name: level }).click();
-    await modelSaved;
-    await expect(team.getByRole("radiogroup", { name: "AI model" })).toHaveAccessibleDescription(`Drafts ${model}`);
-  };
+  const hearAgain = hearing(team, api);
   // Instructions stored with Windows line breaks (as the API may save them) are no change to save: the field holds \n.
   // (Stored before the teammate's tab opens: the refresh its live stream makes once open brings what it already shows,
   // never this, which would fill its untouched field halfway through their typing.)
@@ -477,7 +365,7 @@ test("what a teammate saves in another tab is what Save changes compares with, o
   await screenshots(other).check();
   await save(other).click();
   await expect(other.getByText("Changelog saved")).toBeVisible();
-  await hearAgain("Best", "Claude Opus 5.5");
+  await hearAgain();
   await expect(instructions(team)).toHaveValue("From the other tab.");
   await expect(chips(team)).toHaveText(["Agenda view"]);
   await expect(screenshots(team)).toBeChecked();
@@ -493,7 +381,7 @@ test("what a teammate saves in another tab is what Save changes compares with, o
   const savedThere = trpcRequest(other, "changelogStyle.update");
   await save(other).click();
   await (await savedThere).response();
-  await hearAgain("Balanced", "Claude Haiku 5.5");
+  await hearAgain();
   await expect(instructions(team)).toHaveValue("Typed here.");
   await expect(chips(team)).toHaveText(["Agenda view", "Faster month view"]);
   await expect(screenshots(team)).not.toBeChecked();
@@ -510,7 +398,7 @@ test("what a teammate saves in another tab is what Save changes compares with, o
   // Saved here, this tab's own save is what's saved: what was saved before, typed back, is a change that stays.
   await instructions(team).fill("From the other tab.");
   await expect(save(team)).toBeEnabled();
-  await hearAgain("Best", "Claude Opus 5.5");
+  await hearAgain();
   await expect(instructions(team)).toHaveValue("From the other tab.");
   await expect(save(team)).toBeEnabled();
   await instructions(team).fill("Typed here.");
@@ -524,7 +412,7 @@ test("what a teammate saves in another tab is what Save changes compares with, o
   await expect(save(other)).toBeEnabled();
   await save(other).click();
   await expect(other.getByText("Changelog saved")).toBeVisible();
-  await hearAgain("Balanced", "Claude Haiku 5.5");
+  await hearAgain();
   await expect(instructions(team)).toHaveValue("Saved there last.");
   await expect(save(team)).toBeDisabled();
 
@@ -536,7 +424,7 @@ test("what a teammate saves in another tab is what Save changes compares with, o
   await expect(save(other)).toBeEnabled();
   await save(other).click();
   await expect(other.getByText("Changelog saved")).toBeVisible();
-  await hearAgain("Best", "Claude Opus 5.5");
+  await hearAgain();
   await expect(chips(team)).toHaveText(["Agenda view"]);
   await expect(save(team)).toBeEnabled();
 });

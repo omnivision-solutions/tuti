@@ -43,4 +43,4 @@ export function findCollection<Tab extends { collections: DocsCollection[] }>(do
 }
 
 /** Where an article in a list links: its slug at this address (its own there, else its default-language one). */
-export const articleHref = (article: Pick<DocsArticleLink, "slug" | "own">) => `/docs/${article.own ?? article.slug}`;
+export const articleHref = (article: Pick<DocsArticleLink, "slug" | "own">) => `/help/${article.own ?? article.slug}`;

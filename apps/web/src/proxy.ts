@@ -7,14 +7,16 @@ import { LAST_PROJECT_COOKIE } from "@/lib/last-project";
 import { READER_COOKIE, READER_ID, readerCookieOptions } from "@/lib/reader-cookie";
 import { isUsableSlug, SLUG_PATTERN } from "@/lib/project-slugs";
 import { CHECK_PATH, portalAddress, requestTarget, siteCheckToken, siteMount } from "@/server/custom-domains";
-import { isArticleSlug } from "@/server/docs-queries";
-import { destinationKey, redirectKey, redirectLocation } from "@/lib/portal-redirects";
+import { isArticleSlug, isHelpCenterSlug, isShownReference } from "@/server/docs-queries";
+import { productsOffAt } from "@/server/portal-products";
+import { portalPathProduct } from "@/lib/portal-products";
+import { atHelp, destinationKey, helpCenterPage, redirectKey, redirectLocation } from "@/lib/portal-redirects";
 import { PREVIEW_TOKEN_PARAM, PREVIEW_TTL_SECONDS } from "@/server/auth/preview-session";
 import { PREVIEW_READER_COOKIE, portalVisitor, previewTokenFor, teamPreview, WIDGET_READER_COOKIE } from "@/server/auth/portal-readers";
 import { hasImportedRedirects, importedRedirect, redirectFor } from "@/server/portal-redirects";
 import { LANGUAGE, languagePrefix, ownAddress, preferredLanguage, prefixedTarget, splitLanguage, withLanguage } from "@/lib/language-addresses";
 import { LANGUAGE_COOKIE } from "@/lib/reader-language";
-import { apiReferenceSlugs, inDefaultLanguage, portalLanguages } from "@/server/language-addresses";
+import { inDefaultLanguage, portalLanguages } from "@/server/language-addresses";
 import type { Language } from "@tuti/shared/languages";
 
 /**
@@ -23,11 +25,11 @@ import type { Language } from "@tuti/shared/languages";
  * - portal hosts (<project>.tuti.so, or a verified custom domain like help.acme.com):
  *   rewritten to /portal/<project>/…, so
  *   acme.tuti.so/b/ideas renders app/portal/[project]/(site)/b/[board].
- *   An article's Markdown, /docs/<slug>.md, goes to docs/[slug]/md, an API operation's,
- *   /docs/<reference>/<operation>.md, to docs/[slug]/[operation]/md, a changelog
+ *   An article's Markdown, /help/<slug>.md, goes to help/[slug]/md, an API operation's,
+ *   /help/<reference>/<operation>.md, to help/[slug]/[operation]/md, a changelog
  *   entry's, /changelog/<number>.md, to changelog/[number]/md, and a post's,
  *   <its path>.md, to feedback/[board]/[post]/md (a route segment can't be part
- *   dynamic, part ".md").
+ *   dynamic, part ".md"). The help center's old address, /docs/…, goes on to /help/… for good.
  * The auth API (/api/*) is served on every host so sessions stay per host.
  * Pages can't be framed by other sites (clickjacking), except a portal's
  * /widget, which customers embed with the widget script; the app may frame
@@ -121,10 +123,19 @@ export async function proxy(request: NextRequest) {
   }
 
   if (target.kind === "app") {
-    // Tuti's own portal, under its path (tuti.so/help/…; see lib/app-portal.ts): like a team's site.
+    // Tuti's own portal, under its path (tuti.so/support/…; see lib/app-portal.ts): like a team's site.
     const own = appPortalMount();
     if (own && (pathname === own.path || pathname.startsWith(`${own.path}/`))) {
       return mounted(request, own.slug, own, pathname.slice(own.path.length) || "/");
+    }
+    // Its old path (tuti.so/help/…, before ST35) goes on to the same page at its path, for good. And while it's still there
+    // (the slug renamed after this deploys), its new path's links go back to it, for now.
+    const moved = own?.path === OWN_PORTAL_PATH ? OWN_PORTAL_OLD_PATH : own?.path === OWN_PORTAL_OLD_PATH ? OWN_PORTAL_PATH : null;
+    if (own && moved && (pathname === moved || pathname.startsWith(`${moved}/`))) {
+      const response = NextResponse.redirect(new URL(`${own.path}${pathname.slice(moved.length)}${request.nextUrl.search}`, own.origin), moved === OWN_PORTAL_OLD_PATH ? 308 : 307);
+      // Not kept by browsers: the config file decides where the portal is.
+      response.headers.set("cache-control", "no-store");
+      return response;
     }
     if (pathname === "/portal" || pathname.startsWith("/portal/")) {
       return new NextResponse(null, { status: 404 });
@@ -146,8 +157,12 @@ export async function proxy(request: NextRequest) {
   return new NextResponse(null, { status: 404 });
 }
 
-/** The API, on every host: but not its reference (/api/docs), a page of the app's own. */
-const isSharedApi = (path: string) => path.startsWith("/api/") && path !== "/api/docs";
+/** Tuti's own portal's path on tuti.so (ownPortal.project), and the one it had before (docs/plan.md, ST35). */
+const OWN_PORTAL_PATH = "/support";
+const OWN_PORTAL_OLD_PATH = "/help";
+
+/** The API, on every host. */
+const isSharedApi = (path: string) => path.startsWith("/api/");
 
 /**
  * The request's headers without the portal language's: only servePortal says them (a page's address decides its
@@ -201,37 +216,57 @@ function decoded(segment: string): string | null {
  */
 async function servePortal(request: NextRequest, slug: string, origin: string, address = request.nextUrl.pathname, mount?: { origin: string; path: string }) {
   const reading = request.method === "GET" || request.method === "HEAD";
-  // A language's prefix (docs/plan.md, Languages; lib/language-addresses.ts): /de/docs/billing is /docs/billing in German.
+  // A language's prefix (docs/plan.md, Languages; lib/language-addresses.ts): /de/help/billing is /help/billing in German.
   const languages = await portalLanguages(slug);
   const inLanguage = splitLanguage(address);
   const live = !!inLanguage && !!languages?.live.includes(inLanguage.code);
-  // The team's redirects (Settings → Domain → Redirects) first: an old address goes on, whoever's asking. Under a live
-  // language's prefix a rule can't hide the portal's own addresses (/de/docs/<slug>), and a path with no rule of its own
-  // takes the rule of the path without the prefix, in the language (/de/docs/billing → /de/docs/payments). The exact rules
-  // come first under any other prefix too (an imported /fr/articles/… while French is offline).
+  // The team's redirects (Settings → Address → Redirects) first: an old address goes on, whoever's asking. Under a live
+  // language's prefix a rule can't hide the portal's own addresses (/de/help/<slug>), and a path with no rule of its own
+  // takes the rule of the path without the prefix, in the language (/de/help/billing → /de/help/payments). The exact rules
+  // come first under any other prefix too (an imported /fr/articles/… while French is offline). Without a prefix, a help
+  // center page wins over a rule from its address (an old help center's /help/<slug>, saved before the help center was
+  // there: docs/plan.md ST6). A rule's target at /docs is its /help address (atHelp, as rules are read).
   if (reading) {
     const isLive = (code: Language) => !!languages?.live.includes(code);
-    // An API operation's page (`/docs/<reference>/<operation>`, or its `.md`): the references read once per request, if asked.
-    let references: Promise<Set<string>> | undefined;
-    // A rule's target may hold a stray % (/docs/50%off/x): undecodable, so no reference's.
+    // An API operation's page (`/help/<reference>/<operation>`, or its `.md`), a published reference's with one shown.
+    // A rule's target may hold a stray % (/help/50%off/x): undecodable, so no reference's.
     const isOperation = async (path: string) => {
-      const reference = /^\/docs\/([^/]+)\/[^/]+$/.exec(path)?.[1];
+      const reference = /^\/help\/([^/]+)\/[^/]+$/.exec(path)?.[1];
       const name = reference ? decoded(reference) : null;
-      return !!name && (await (references ??= apiReferenceSlugs(slug))).has(name);
+      return !!name && (await isShownReference(slug, name));
+    };
+    // One of the help center's pages (or its .md), which wins over a team's rule from its address.
+    const isHelpPage = (path: string) =>
+      helpCenterPage(
+        redirectKey(path),
+        (name) => isHelpCenterSlug(slug, name),
+        (reference) => isShownReference(slug, reference),
+      );
+    // A portal page's own address, which no rule takes: under /help only one of the help center's pages, so a rule saved or
+    // imported from an old help center's /help/<slug> before it was the portal's still applies where no page is.
+    // An old /docs address is no page now (the blanket /docs redirect comes after the rules), so a rule from it applies.
+    const pageAt = async (path: string) =>
+      ownAddress(path) && !/^\/docs(\/|$)/.test(redirectKey(path)) && (!/^\/help\//.test(redirectKey(path)) || (await isHelpPage(path)));
+    // A team rule's target, one at /docs at its /help address.
+    const teamRule = async (path: string) => {
+      const to = await redirectFor(slug, path);
+      return to && atHelp(to);
     };
     // The rule a path takes, as above.
     const ruleFor = async (path: string) => {
       const split = splitLanguage(path);
       if (!split || !isLive(split.code)) {
-        return redirectFor(slug, path);
+        const rule = await teamRule(path);
+        return rule && !split && (await isHelpPage(path)) ? null : rule;
       }
-      const own = await redirectFor(slug, path);
-      if (own && !ownAddress(split.path) && !(await isOperation(split.path))) {
+      const own = await teamRule(path);
+      if (own && !(await pageAt(split.path)) && !(await isOperation(split.path))) {
         return own;
       }
-      // The path's own rule in the language, but not one that lands on the path itself (/docs/billing → /de/docs/billing,
-      // taken at /de/docs/billing): that's no rule there.
-      const rule = await redirectFor(slug, split.path);
+      // The path's own rule in the language, but not one that lands on the path itself (/help/billing → /de/help/billing,
+      // taken at /de/help/billing): that's no rule there. Nor one a help center page hides, as without the prefix.
+      const bare = await teamRule(split.path);
+      const rule = bare && !(await isHelpPage(split.path)) ? bare : null;
       const target = rule && prefixedTarget(rule, languagePrefix(split.code));
       return target && destinationKey(target) !== redirectKey(path) ? target : null;
     };
@@ -240,8 +275,8 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
     // goes round anywhere. Then every chain a request follows has no circle in it: each address on it keeps its rule, and
     // one whose rule is skipped either shows its page or, under an offline prefix, goes on to an address whose chain goes
     // round too, which shows its page. Rules can't be saved as a chain, but a prefix's rules and a language going offline
-    // make ones no save could check (/kb → /fr/legacy, /legacy → /fr/kb while French is offline; /docs/billing →
-    // /de/docs/billing, asked at /de/docs/billing). ponytail: follows up to 20 addresses, as many as browsers do before
+    // make ones no save could check (/kb → /fr/legacy, /legacy → /fr/kb while French is offline; /help/billing →
+    // /de/help/billing, asked at /de/help/billing). ponytail: follows up to 20 addresses, as many as browsers do before
     // giving up; a chain still going after them counts as going round.
     // An API import's old address (docs/plan.md L19), by the whole path, prefix and all (an old /de/articles/…), only where
     // the portal has no page (nor its home or own addresses, under a prefix or not) and no team rule takes it. In the chain
@@ -252,12 +287,12 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
         return null;
       }
       const bare = splitLanguage(path)?.path ?? path;
-      if (ownAddress(bare)) {
+      if (ownAddress(bare) && !/^\/(help|docs)(\/|$)/.test(redirectKey(bare))) {
         return null;
       }
-      // The indexed lookup first: the API references are read only for a path that has a rule (an operation's page wins).
+      // The indexed lookup first: the help center's pages are looked up only for a path that has a rule (they win).
       const rule = await importedRedirect(slug, path);
-      return rule && !(await isOperation(bare)) ? rule : null;
+      return rule && !(await pageAt(bare)) && !(await isOperation(bare)) ? atHelp(rule) : null;
     };
     const own = await ruleFor(address);
     let to = own ?? (await importedFor(address));
@@ -284,6 +319,15 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
       response.headers.set("cache-control", "no-store");
       return framedByApp(response);
     }
+  }
+  // The help center's old address (docs/plan.md ST6): every /docs address, in any language, goes on to its /help one for good,
+  // after the team's and an import's rules from it (above), so an old address saved there still goes where it was sent.
+  const moved = atHelp(address);
+  if (moved !== address) {
+    const response = NextResponse.redirect(redirectLocation(moved, origin, request.nextUrl.search), 308);
+    // Not kept by browsers either: a rule the team saves from it later must still apply.
+    response.headers.set("cache-control", "no-store");
+    return framedByApp(response);
   }
   // A language that isn't live (offline, removed, never added, or the default's own code): the same page in the default
   // language, a temporary redirect (it may come back), never a 404. Except for the team's preview of one they have
@@ -338,22 +382,27 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
     response.headers.set("cache-control", "private, no-store");
     return framedByApp(response);
   }
+  // An off product's pages and files (docs/plan.md ST37): missing, as an address with no page is (the portal's own page not
+  // found, from its [...missing] route). Its operations refuse too; this is the one way into its pages.
+  const product = portalPathProduct(pathname);
+  const off = !!product && (await productsOffAt(slug)).includes(product);
   const url = request.nextUrl.clone();
   // An article's page asked for as Markdown (an AI agent's Accept header): its .md, the same route. A tab's or
   // collection's page (the same kind of path) has no Markdown: the page.
   // A changelog entry's page likewise (one that isn't published: its Markdown is a 404 as the page is), and a post's: every
-  // /feedback/<board>/<post> is one, as every /docs/<reference>/<operation> is an API operation's.
-  const docsPage = /^\/docs\/[^/]+$/.test(pathname) && !pathname.endsWith(".md");
-  const operationPage = /^\/docs\/[^/]+\/[^/]+$/.test(pathname) && !pathname.endsWith(".md");
+  // /feedback/<board>/<post> is one, as every /help/<reference>/<operation> is an API operation's.
+  const docsPage = /^\/help\/[^/]+$/.test(pathname) && !pathname.endsWith(".md");
+  const operationPage = /^\/help\/[^/]+\/[^/]+$/.test(pathname) && !pathname.endsWith(".md");
   const entryPage = /^\/changelog\/\d+$/.test(pathname);
   const postPage = /^\/feedback\/[^/]+\/[^/]+$/.test(pathname) && !pathname.endsWith(".md");
   const markdown =
+    !off &&
     (docsPage || entryPage || postPage || operationPage) &&
     (request.method === "GET" || request.method === "HEAD") &&
     prefersMarkdown(request.headers.get("accept")) &&
-    (entryPage || postPage || operationPage || (await isArticleSlug(slug, decodeURIComponent(pathname.slice("/docs/".length)))));
-  const path = markdown ? `${pathname}/md` : pathname.replace(/^\/(docs\/[^/]+(?:\/[^/]+)?|changelog\/\d+|feedback\/[^/]+\/[^/]+)\.md$/, "/$1/md");
-  url.pathname = `/portal/${slug}${path === "/" ? "" : path}`;
+    (entryPage || postPage || operationPage || (await isArticleSlug(slug, decodeURIComponent(pathname.slice("/help/".length)))));
+  const path = markdown ? `${pathname}/md` : pathname.replace(/^\/(help\/[^/]+(?:\/[^/]+)?|changelog\/\d+|feedback\/[^/]+\/[^/]+)\.md$/, "/$1/md");
+  url.pathname = off ? `/portal/${slug}/${OFF_PRODUCT_PAGE}` : `/portal/${slug}${path === "/" ? "" : path}`;
   // Always set, so a request can't say a path of its own.
   const forwarded = mount ? fromSite(request, mount) : new Headers(request.headers);
   if (!mount) {
@@ -396,6 +445,9 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   }
   return pathname === "/widget" ? response : framedByApp(response);
 }
+
+/** Where an off product's addresses go (ST37): a path no portal route has, so the [...missing] route answers it. */
+const OFF_PRODUCT_PAGE = "_off";
 
 /** The portal's site-wide files, as their addresses are (pages' Markdown and the link card are told apart by their routes). */
 const PORTAL_FILES = new Set(["/robots.txt", "/sitemap.xml", "/changelog/rss.xml", "/llms.txt", "/llms-full.txt"]);

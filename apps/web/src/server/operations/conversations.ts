@@ -909,7 +909,7 @@ export const listArticlesToInsert = defineOperation({
           z.object({
             slug: z.string().describe("The article's slug").meta({ examples: ["refunds"] }),
             title: z.string().describe("Its title: the inserted link's text").meta({ examples: ["How refunds work"] }),
-            url: z.string().describe("Its page on the portal: the inserted link").meta({ examples: ["https://help.example.com/docs/refunds"] }),
+            url: z.string().describe("Its page on the portal: the inserted link").meta({ examples: ["https://help.example.com/help/refunds"] }),
           }),
         )
         .describe("The articles, best match first"),
@@ -927,7 +927,7 @@ export const listArticlesToInsert = defineOperation({
       searchDocs(projectId, q, 10, reader, { log: false, meaning: false, unlisted: true }),
       portalAddress(await projectSlug(projectId)),
     ]);
-    return { articles: results.map(({ slug, title }) => ({ slug, title, url: `${portal}/docs/${slug}` })) };
+    return { articles: results.map(({ slug, title }) => ({ slug, title, url: `${portal}/help/${slug}` })) };
   },
 });
 
@@ -1704,11 +1704,11 @@ export const updateConversation = defineOperation({
       // report decides, as `marked` has it) keeps the rule its report added for Not spam to undo, and another block is
       // made in Settings.
       if ((input.blockSender || input.blockDomain) && held!.spam && !(held!.spamHeldAt && !held!.spamMarkedAt)) {
-        throw new OperationError(409, "already_spam", "It's in Spam already: block in Settings → Spam");
+        throw new OperationError(409, "already_spam", "It's in Spam already: block in Settings → Workflows");
       }
       // Removing the rule goes with taking it out of Spam: one a teammate took out meanwhile is said, not passed over.
       if (input.removeRule && !marked) {
-        throw new OperationError(409, "no_rule", "It's out of Spam already: remove the rule in Settings → Spam");
+        throw new OperationError(409, "no_rule", "It's out of Spam already: remove the rule in Settings → Workflows");
       }
       let markedAt = new Date();
       // The rule a report added ("Report spam and block …"), kept apart from the filter's: Not spam can remove it.

@@ -1,6 +1,6 @@
 "use client";
 
-import type { TeamRole } from "@tuti/db";
+import type { Product, TeamRole } from "@tuti/db";
 import {
   ChevronsUpDownIcon,
   BookOpenIcon,
@@ -79,6 +79,8 @@ export type ProjectSummary = {
   toTriage: number;
   /** Code changes with updates waiting for the team. */
   changesWaiting: number;
+  /** The products it has off: their sections go (docs/plan.md, ST39). */
+  productsOff: Product[];
 };
 
 /** Shared by every /app page. The current project comes from the URL, else the last one opened. */
@@ -171,7 +173,7 @@ function activeItem(nav: NavItem[][], pathname: string) {
 }
 
 /** The phone tab bar's parts, the rest under More (the sidebar's menu). */
-const TABS = ["Home", "Inbox", "Feedback", "Autopilot"];
+const TABS = ["Home", "Inbox", "Feedback", "Code changes"];
 
 /**
  * The phone tab bar on this page, on a part's lists only (Feedback's posts, its boards, the Roadmap): a page of one
@@ -252,7 +254,16 @@ export function AppTabBar({ projects, fallbackSlug }: { projects: ProjectSummary
           className={cn(tab, item === bar.open && on)}
         >
           <item.icon aria-hidden />
-          {item.title}
+          {item.short ? (
+            <>
+              <span aria-hidden data-short>
+                {item.short}
+              </span>
+              <span className="sr-only">{item.title}</span>
+            </>
+          ) : (
+            item.title
+          )}
           {!!item.badge && (
             // Part of the link's name ("Inbox 4 open").
             <span
@@ -340,34 +351,36 @@ const portalLabel = (url: string) => {
 
 const countId = (title: string) => `nav-count-${title.toLowerCase().replace(/\W+/g, "-")}`;
 
-type NavItem = { title: string; href: string; icon: LucideIcon; section?: boolean; also?: string; badge?: { count: number; label: string; urgent?: boolean } | false };
+/** `short`: its phone tab's label where the title doesn't fit on one line there (the title stays its name). */
+type NavItem = { title: string; short?: string; href: string; icon: LucideIcon; section?: boolean; also?: string; badge?: { count: number; label: string; urgent?: boolean } | false; product?: Product };
 
-/** The project's pages, in groups by how often each is used: the daily ones, then Users, then Settings. */
+/** The project's pages, in groups by how often each is used: the daily ones, then Users, then Settings; none of an off product's. */
 function projectNav(project: ProjectSummary): NavItem[][] {
   const base = `/app/${project.slug}`;
   // Counts where work waits.
   // `urgent`: people are waiting on the team (the Inbox), its count filled in the highlight colour.
   const waits = (count: number, label: string, urgent = false) => count > 0 && { count, label, urgent };
-  return [
+  const nav: NavItem[][] = [
     [
       { title: "Home", href: base, icon: HouseIcon },
-      { title: "Inbox", href: `${base}/inbox`, icon: InboxIcon, section: true, badge: waits(project.openConversations, "open", true) },
+      { title: "Inbox", href: `${base}/inbox`, icon: InboxIcon, section: true, badge: waits(project.openConversations, "open", true), product: "INBOX" },
       // Its Boards (/feedback/boards) too, and a post's page (/p/<number>).
-      { title: "Feedback", href: `${base}/feedback`, icon: LightbulbIcon, section: true, also: `${base}/p`, badge: waits(project.toTriage, "to triage") },
-      { title: "Roadmap", href: `${base}/feedback/roadmap`, icon: MapIcon },
-      { title: "Changelog", href: `${base}/changelog`, icon: MegaphoneIcon, section: true },
-      { title: "Docs", href: `${base}/docs`, icon: BookOpenIcon, section: true },
-      { title: "Autopilot", href: `${base}/autopilot`, icon: GitPullRequestIcon, section: true, badge: waits(project.changesWaiting, "to review") },
+      { title: "Feedback", href: `${base}/feedback`, icon: LightbulbIcon, section: true, also: `${base}/p`, badge: waits(project.toTriage, "to triage"), product: "FEEDBACK" },
+      { title: "Roadmap", href: `${base}/feedback/roadmap`, icon: MapIcon, product: "FEEDBACK" },
+      { title: "Changelog", href: `${base}/changelog`, icon: MegaphoneIcon, section: true, product: "CHANGELOG" },
+      { title: "Docs", href: `${base}/docs`, icon: BookOpenIcon, section: true, product: "HELP_CENTER" },
+      { title: "Code changes", short: "Changes", href: `${base}/code-changes`, icon: GitPullRequestIcon, section: true, badge: waits(project.changesWaiting, "to review") },
     ],
     [
       { title: "Users", href: `${base}/users`, icon: ContactRoundIcon },
       { title: "Reporting", href: `${base}/reporting`, icon: ChartColumnIcon, section: true },
     ],
     [
-      // Every member's: Team & roles is in it (and the rest of its pages, for owners and admins).
+      // Every member's: Team is in it (and the rest of its pages, for owners and admins).
       { title: "Settings", href: `${base}/settings`, icon: SettingsIcon, section: true },
     ],
   ];
+  return nav.map((group) => group.filter((item) => !item.product || !project.productsOff.includes(item.product)));
 }
 
 /** The project's logo in a square (each in its own mode, if it has a dark one), or its initial. */

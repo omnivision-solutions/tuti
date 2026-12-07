@@ -20,6 +20,10 @@ const nextConfig = (phase: string): NextConfig => ({
   // Large server-only packages, loaded from node_modules at run time (as the worker does) rather than bundled into
   // every route that reaches them: bundled, they took a quarter of the production build's memory.
   serverExternalPackages: ["@hatchet-dev/typescript-sdk", "graphql", "happy-dom"],
+  // Autopilot is Code changes now: every old address (a link in an email sent before, a bookmark) opens its new one, its
+  // query kept. Here, before any layout runs: signed out, the app's layout would send an email button's link
+  // (`…/act?token=`) to the sign-in page without it.
+  redirects: async () => [{ source: "/app/:project/autopilot/:path*", destination: "/app/:project/code-changes/:path*", permanent: true }],
   experimental: {
     // Workers that collect page data and prerender: one per core by default, each holding the server's code. On a
     // 20-core machine that took more memory than compiling; 37 pages are prerendered, so 4 cost no noticeable time.

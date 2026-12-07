@@ -6,29 +6,34 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, SUPPORT_EMAIL_DOMAIN } from "./env";
 import { apiFor, createProject, expectMoreView, moreView, signUp, trpcRequest } from "./helpers";
 import { rawEmail, receive } from "./inbound";
+import { nextDecision } from "./model";
 
 // Wide enough for the Inbox's four panes: its views, the list, the conversation and its details.
 test.use({ viewport: { width: 1440, height: 900 } });
 
-test("an owner adds block rules of a few kinds in Settings → Spam, tries a message, and the next emails are filed by them; a rule removed lets its sender in again", async ({ browser }, testInfo) => {
+test("an owner adds block rules of a few kinds in Settings → Workflows' Spam filter step, tries a message, and the next emails are filed by them; a rule removed lets its sender in again", async ({ browser }, testInfo) => {
   // Four emails and as many page loads.
   test.setTimeout(120_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
 
-  // Settings → Spam, under Inbox and email in the menu.
-  await owner.locator(`a[href="/app/${slug}/settings/spam"]`).click();
-  await owner.waitForURL(`**/app/${slug}/settings/spam`);
-  await expect(owner.getByRole("heading", { name: "Spam", level: 1 })).toBeVisible();
-  await expect(owner).toHaveTitle(/Spam · Settings · Acme/);
-  const card = (title: string) => owner.locator("section:not([data-slot])").filter({ has: owner.getByRole("heading", { name: new RegExp(`^${title}`), level: 2 }) });
+  // Settings → Workflows, its first step the spam filter's; the Spam page's old address opens it there.
+  await owner.goto(`/app/${slug}/settings/spam`);
+  await owner.waitForURL(`**/app/${slug}/settings/workflows#spam`);
+  await expect(owner.getByRole("heading", { name: "Workflows", level: 1 })).toBeVisible();
+  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Spam", exact: true })).toHaveCount(0);
+  const step = owner.locator("li#spam");
+  await expect(step.getByRole("heading", { level: 2 })).toHaveText("Spam filter");
+  const card = (title: string) => step.locator("section").filter({ has: owner.getByRole("heading", { name: new RegExp(`^${title}`), level: 3 }) });
   const rules = card("Block rules");
+  // In Settings a card's title is its small capitals (docs/design.md → Settings label).
+  await expect(rules.getByRole("heading", { level: 3 })).toHaveCSS("font-size", "11px");
   /** Adds a rule: the field, matcher and who it applies to picked where given (Sender domain, "is", Everyone to start), then the value. */
   const add = async (value: string, field?: string, matcher?: string, appliesTo?: string) => {
     for (const [label, option] of [["Field", field], ["Matcher", matcher], ["Applies to", appliesTo]] as const) {
@@ -43,7 +48,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
 
   // No allowed list while it's empty.
   await expect(rules.getByRole("listitem")).toHaveCount(0);
-  await expect(owner.getByRole("heading", { name: /^Allowed/, level: 2 })).toHaveCount(0);
+  await expect(owner.getByRole("heading", { name: /^Allowed/ })).toHaveCount(0);
   await expect(rules.getByRole("combobox", { name: "Field" })).toContainText("Sender domain");
   await expect(rules.getByRole("combobox", { name: "Matcher" })).toContainText("is");
   await expect(rules.getByRole("combobox", { name: "Applies to" })).toContainText("Everyone");
@@ -59,24 +64,30 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await expect(owner.getByText("Rule added")).toBeVisible();
   await expect(rules.getByRole("listitem")).toHaveText(["Sender domain · is · spam-corp.example"]);
   await expect(rules.getByLabel("Value")).toHaveValue("");
+  // Narrower, so the page's column (lined up under its title) reaches the window's middle, under the top-centre toasts.
+  await owner.setViewportSize({ width: 1100, height: 900 });
   await add("Facebook Admin", "Subject or body", "contains");
   // Field's list opens over its field, up to the pane's top, where the rules' toasts are: the list draws over a toast, so
-  // the option under it can be picked. Looked at as soon as a toast is over that option, whichever of the two came first.
+  // the option under it can be picked. Looked at as soon as a toast is over an option, whichever of the two came first.
+  // The rules' form scrolled to the pane's top first: under the step's heading, its list wouldn't reach the toasts.
+  await rules.getByRole("combobox", { name: "Field" }).evaluate((field) => field.scrollIntoView({ block: "start" }));
   await rules.getByRole("combobox", { name: "Field" }).click();
   const drawn = await owner.waitForFunction(() => {
-    const option = [...document.querySelectorAll('[role="option"]')].find((one) => one.textContent === "Sender address");
-    const { left = 0, top = 0, width = 0, height = 0 } = option?.getBoundingClientRect() ?? {};
-    const [x, y] = [left + width / 2, top + height / 2];
-    const toastOver = [...document.querySelectorAll("[data-sonner-toast]")].some((toast) => {
-      const box = toast.getBoundingClientRect();
-      return box.left <= x && x <= box.right && box.top <= y && y <= box.bottom;
-    });
-    return option && toastOver ? { optionOnTop: option.contains(document.elementFromPoint(x, y)) } : null;
+    const toasts = [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => toast.getBoundingClientRect());
+    for (const option of document.querySelectorAll('[role="option"]')) {
+      const { left, top, width, height } = option.getBoundingClientRect();
+      const [x, y] = [left + width / 2, top + height / 2];
+      if (toasts.some((box) => box.left <= x && x <= box.right && box.top <= y && y <= box.bottom)) {
+        return { optionOnTop: option.contains(document.elementFromPoint(x, y)) };
+      }
+    }
+    return null;
   });
   expect(await drawn.jsonValue()).toEqual({ optionOnTop: true });
   // No groups: no "User in group" to pick.
   await expect(owner.getByRole("option", { name: "User in group" })).toHaveCount(0);
   await owner.keyboard.press("Escape");
+  await owner.setViewportSize({ width: 1440, height: 900 });
   await add("*giveaway*", "Sender name", "matches pattern", "Strangers only");
   // With the lists closed again, that rule's toast is on top, where toasts are (sonner's own layer).
   await expect(owner.locator("[data-sonner-toaster]")).toHaveCSS("z-index", "999999999");
@@ -85,7 +96,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
     "Subject or body · contains · Facebook Admin",
     "Sender domain · is · spam-corp.example",
   ]);
-  await expect(rules.getByRole("heading", { level: 2 })).toHaveText("Block rules 3");
+  await expect(rules.getByRole("heading", { level: 3 })).toHaveText("Block rules 3");
   // One that's there already, however it's written, says so.
   await add("facebook-admin", "Subject or body", "contains", "Everyone");
   await expect(rules).toContainText("That rule is already there");
@@ -95,21 +106,21 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
 
   // The AI spam check: Off till it's described, saved with the page's Save changes, and On on the next visit.
   const check = card("AI spam check");
-  await expect(check.getByRole("heading", { level: 2 })).toHaveText("AI spam check Off");
-  await expect(check).toContainText("The AI checks what the rules miss.");
+  await expect(check.getByRole("heading", { level: 3 })).toHaveText("AI spam check Off");
+  await expect(check).toContainText("Tuti AI checks what the rules miss.");
   await check.getByLabel("Describe your spam").fill("Agencies offering SEO work are spam");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await expect(owner.getByText("Guidance saved")).toBeVisible();
   await owner.reload();
   await expect(card("AI spam check").getByLabel("Describe your spam")).toHaveValue("Agencies offering SEO work are spam");
-  await expect(card("AI spam check").getByRole("heading", { level: 2 })).toHaveText("AI spam check On");
+  await expect(card("AI spam check").getByRole("heading", { level: 3 })).toHaveText("AI spam check On");
 
   // Try a message: a row whose Try it opens the form in a dialog, focus in it. What the filter would do with it, and
   // which rule. What was typed stays, to change and try again.
   const open = owner.getByRole("button", { name: "Try it" });
   await open.click();
   const attempt = owner.getByRole("dialog", { name: "Try a message" });
-  await expect(attempt).toContainText("Nothing is sent or saved.");
+  await expect(attempt).toContainText("Nothing is saved; Tuti AI may read it.");
   await expect(attempt.getByLabel("From")).toBeFocused();
   // To starts as the project's support address.
   await expect(attempt.getByLabel("To")).toHaveValue(address);
@@ -134,11 +145,13 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await owner.setViewportSize({ width: 1440, height: 1300 });
   await checkpoint(owner, "spam-settings", { fullPage: false });
   await owner.setViewportSize({ width: 1440, height: 900 });
-  // With the guidance written, a stranger's message no rule decides is the AI check's to judge (not asked here).
-  await attempt.getByLabel("From").fill("e2e-kim@strangers.example");
+  // With the guidance written, a stranger's message no rule decides is the AI check's to judge: it's asked.
+  const stranger = `e2e-kim-${slug}@example.com`;
+  await nextDecision({ spam: 0.12 }, stranger);
+  await attempt.getByLabel("From").fill(stranger);
   await attempt.getByLabel("Message").fill("Can I export to CSV?");
   await attempt.getByRole("button", { name: "Try it" }).click();
-  await expect(attempt.getByRole("status")).toHaveText("The AI spam check would decide this one.");
+  await expect(attempt.getByRole("status")).toHaveText("This would reach the Inbox: the AI check was 12% sure it's spam.");
   // On a phone nothing is wider than the screen.
   const desktop = owner.viewportSize()!;
   await owner.setViewportSize({ width: 390, height: 844 });
@@ -156,8 +169,8 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await checkpoint(owner, "spam-settings-phone-closed");
   await owner.setViewportSize(desktop);
   await open.click();
-  await expect(attempt.getByRole("status")).toHaveText("The AI spam check would decide this one.");
-  await expect(attempt.getByLabel("From")).toHaveValue("e2e-kim@strangers.example");
+  await expect(attempt.getByRole("status")).toHaveText("This would reach the Inbox: the AI check was 12% sure it's spam.");
+  await expect(attempt.getByLabel("From")).toHaveValue(stranger);
   await expect(attempt.getByLabel("Message")).toHaveValue("Can I export to CSV?");
   await owner.keyboard.press("Escape");
   await expect(attempt).toBeHidden();
@@ -184,7 +197,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await checkpoint(owner, "filed-by-a-rule", { fullPage: false });
 
   // Removed (under its ⋯), the domain's next email arrives.
-  await owner.goto(`/app/${slug}/settings/spam`);
+  await owner.goto(`/app/${slug}/settings/workflows`);
   await rules.getByRole("button", { name: "Actions for Sender domain is spam-corp.example" }).click();
   await owner.getByRole("menuitem", { name: "Remove" }).click();
   await expect(owner.getByText("Rule removed")).toBeVisible();
@@ -199,32 +212,34 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   }).toPass({ timeout: 30_000 });
   await expectMoreView(owner, "Spam 3");
 
-  // An address allowed before (or over the API) is listed while it lets its sender through, so it can be removed.
+  // An address allowed before (or over the API) is listed while it lets its sender through, so it can be removed; none
+  // is added here.
   const api = await apiFor(owner, slug);
   await api("/spam", { allow: ["e2e-forms@relay.example"] }, "PATCH");
-  await owner.goto(`/app/${slug}/settings/spam`);
+  await owner.goto(`/app/${slug}/settings/workflows`);
   await expect(card("Allowed")).toContainText("Rules on their domain don't apply to them.");
   await expect(card("Allowed").getByRole("listitem")).toHaveText(["e2e-forms@relay.example"]);
+  await expect(card("Allowed").getByRole("textbox")).toHaveCount(0);
   await card("Allowed").getByRole("button", { name: "Actions for e2e-forms@relay.example" }).click();
   await owner.getByRole("menuitem", { name: "Remove" }).click();
   await expect(owner.getByText("e2e-forms@relay.example removed")).toBeVisible();
   // The card stays for this visit, with the keyboard's focus in it; on the next it's gone.
   await expect(card("Allowed")).toContainText("Nobody is allowed by name");
-  await expect(card("Allowed").getByLabel("Address or domain to allow")).toBeFocused();
+  await expect(card("Allowed").getByText("Nobody is allowed by name")).toBeFocused();
   await owner.reload();
   await expect(rules).toBeVisible();
-  await expect(owner.getByRole("heading", { name: /^Allowed/, level: 2 })).toHaveCount(0);
+  await expect(owner.getByRole("heading", { name: /^Allowed/ })).toHaveCount(0);
 });
 
-test("an owner blocks a reader group in Settings → Spam: picked by name, read by name, and shown as deleted once the group is", async ({ browser }, testInfo) => {
+test("an owner blocks a reader group in Settings → Workflows' Spam filter step: picked by name, read by name, and shown as deleted once the group is", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   await api("/groups", { name: "Trial abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] });
-  await owner.goto(`/app/${slug}/settings/spam`);
-  const rules = owner.locator("section:not([data-slot])").filter({ has: owner.getByRole("heading", { name: /^Block rules/, level: 2 }) });
+  await owner.goto(`/app/${slug}/settings/workflows`);
+  const rules = owner.locator("li#spam section").filter({ has: owner.getByRole("heading", { name: /^Block rules/, level: 3 }) });
 
   // "User in group" makes the matcher "is" alone, and the value a list of the groups.
   await rules.getByRole("combobox", { name: "Matcher" }).click();

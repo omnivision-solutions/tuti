@@ -19,7 +19,7 @@ test("Report spam, and block the sender or the domain, files their next emails, 
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
@@ -75,7 +75,7 @@ test("Report spam, and block the sender or the domain, files their next emails, 
   await more.click();
   await owner.getByRole("menuitem", { name: /^Report spam and block sender/ }).click();
   await expect(owner.getByText("Marked as spam, and blocked e2e-pat@gmail.com")).toBeVisible();
-  await owner.goto(`/app/${slug}/settings/spam`);
+  await owner.goto(`/app/${slug}/settings/workflows`);
   await expect(owner.getByRole("list", { name: "Block rules" }).getByRole("listitem")).toHaveText([
     "Sender address · is · e2e-pat@gmail.com · from a report",
     "Sender domain · is · spam-corp.example · from a report",
@@ -157,7 +157,7 @@ test("Not spam on a conversation from a blocked address says it unblocks it, a l
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
 
@@ -199,7 +199,7 @@ test("with guidance written, the AI check holds a stranger's email: one it's uns
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;

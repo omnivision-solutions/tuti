@@ -77,8 +77,8 @@ const EXEMPT = [
   // tRPC's own route serves the router: its context and the router itself.
   { files: /^src\/app\/api\/trpc\/\[trpc\]\/route\.ts$/, imports: /^server\/trpc\/(context|router)\.ts$/ },
   // Routes that stay routes (T10) acting for the team: the caller from the context function (the cookie session), then
-  // createCaller. Autopilot's email buttons.
-  { files: /^src\/app\/app\/\(workspace\)\/\[project\]\/autopilot\/\[id\]\/act\/route\.ts$/, imports: /^server\/(session|trpc\/context)\.ts$/ },
+  // createCaller. Code changes' email buttons.
+  { files: /^src\/app\/app\/\(workspace\)\/\[project\]\/code-changes\/\[id\]\/act\/route\.ts$/, imports: /^server\/(session|trpc\/context)\.ts$/ },
   // Routes that stay routes (T10): the GitHub connect flow keeps its guards against other sites (the same-site check,
   // the signed state and cookies, server/github-connect.ts); who may connect is the router's.
   { files: /^src\/app\/api\/github\/(install|setup|use|callback)\/route\.ts$/, imports: /^server\/github-connect\.ts$/ },
@@ -109,7 +109,7 @@ const EXEMPT = [
   { files: /^src\/app\/api\/live\/route\.ts$/, imports: /^server\/(api-auth|live|session|trpc\/context)\.ts$/ },
   // The API reference's Try it: what a reader may try is the router's (its caller from the context function); the route
   // sends it, with its own limits and checks (server/api-try.ts).
-  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/docs\/\[slug\]\/\[operation\]\/try\/route\.ts$/, imports: /^server\/(api-try|trpc\/context)\.ts$/ },
+  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/help\/\[slug\]\/\[operation\]\/try\/route\.ts$/, imports: /^server\/(api-try|trpc\/context)\.ts$/ },
   // The widget's Messages stream: its caller from the context function, the stream itself, and who hears a change.
   { files: /^src\/app\/api\/widget\/live\/route\.ts$/, imports: /^server\/(live|trpc\/context|widget-person)\.ts$/ },
   // The widget script's What's new on a customer's site: its caller from the site's SSO token (ssoContext), the one place
@@ -119,7 +119,7 @@ const EXEMPT = [
   // read through the router from the context function (server/portal-files/serve.ts).
   {
     files:
-      /^src\/app\/portal\/\[project\]\/\(site\)\/(robots\.txt|sitemap\.xml|changelog\/rss\.xml|llms\.txt|llms-full\.txt|docs\/\[slug\]\/md|docs\/\[slug\]\/\[operation\]\/md|changelog\/\[number\]\/md|feedback\/\[board\]\/\[post\]\/md)\/route\.ts$/,
+      /^src\/app\/portal\/\[project\]\/\(site\)\/(robots\.txt|sitemap\.xml|changelog\/rss\.xml|llms\.txt|llms-full\.txt|help\/\[slug\]\/md|help\/\[slug\]\/\[operation\]\/md|changelog\/\[number\]\/md|feedback\/\[board\]\/\[post\]\/md)\/route\.ts$/,
     imports: /^server\/portal-files\/serve\.ts$/,
   },
   // The portal's frame renews its project's licence key from tuti.so, at most daily: a save, not a read, so not portal.frame's.
@@ -140,10 +140,10 @@ const EXEMPT = [
   // sends them to; "Continue as" itself is portalHandoff.continue.
   { files: /^src\/app\/app\/\(account-pages\)\/auth\/continue\/page\.tsx$/, imports: /^server\/(session|custom-domains)\.ts$/ },
   // proxy.ts: its gate in front of a private portal (the reader and team function, server/auth/portal-readers.ts) and
-  // its routing reads.
+  // its routing reads (an off product's pages are missing: server/portal-products.ts).
   {
     files: /^src\/proxy\.ts$/,
-    imports: /^server\/(custom-domains|docs-queries|portal-redirects|language-addresses|auth\/portal-readers|auth\/preview-session)\.ts$/,
+    imports: /^server\/(custom-domains|docs-queries|portal-redirects|language-addresses|portal-products|auth\/portal-readers|auth\/preview-session)\.ts$/,
   },
 ];
 

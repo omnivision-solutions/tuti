@@ -14,10 +14,13 @@ import { mailSubdomain, supportAddress } from "./inbound";
 import { replyToConversation } from "./operations/conversations";
 import { checkEmailDomainOperation, getSupportSettings, removeEmailDomain, setEmailDomain } from "./operations/support";
 
-/** Settings → Inbox and email's "Send a test email" (support.testEmailDomain), as the person acting. */
+/** Settings → Inbox › Email's "Send a test email" (support.testEmailDomain), as the person acting. */
 const sendEmailDomainTest = async (slug: string) => said((await callerNow()).support.testEmailDomain({ project: slug }));
 
 /** Replies by email from the team's own domain (docs/plan.md, Support inbox, item 11; Pro), verified by Amazon SES. */
+
+// Domain Connect's link, as the provider would get it: where the team comes back to.
+vi.mock("./domain-connect", () => ({ oneClickDns: async (_domain: string, _template: string, _variables: unknown, returnTo: string) => ({ provider: "Fake DNS", url: returnTo }) }));
 
 const DOMAIN = "tuti.email";
 const log = { info: () => {}, warn: () => {} };
@@ -259,4 +262,12 @@ test("another address on the domain isn't forwarded yet: its Receiving starts ov
   // The same address again keeps it; another one starts over.
   expect((await call(setEmailDomain, team, { address: `support@${domain}` })).email!.ownDomain!.receivedAt).toBeInstanceOf(Date);
   expect((await call(setEmailDomain, team, { address: `help@${domain}` })).email!.ownDomain!.receivedAt).toBeNull();
+});
+
+test("one-click DNS brings the team back to Inbox › Email, where the address's records are checked", async () => {
+  const { owner, project, team } = await setup();
+  await call(setEmailDomain, team, { address: `support@${project.slug}.example.com` });
+  actAs(owner);
+  const { oneClick } = await (await callerNow()).settings.emailDomainConnect({ project: project.slug });
+  expect(new URL(oneClick!.url).pathname).toBe(`/app/${project.slug}/settings/email`);
 });

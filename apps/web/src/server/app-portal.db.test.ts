@@ -13,7 +13,7 @@ import { updatePortal } from "./operations/portal";
 import { createProject } from "@/test/projects";
 
 /**
- * Tuti's own portal under its path on the app's domain (ownPortal.project, tuti.so/help/…): links
+ * Tuti's own portal under its path on the app's domain (ownPortal.project, tuti.so/support/…): links
  * go there, its Tuti address sends pages there, and a private one asks people to sign in there.
  */
 
@@ -66,39 +66,41 @@ test("private, it sends people to its sign-in under the path, which is the app's
   expect(allowed.headers.get("x-middleware-rewrite")).toBe(`http://${app}/portal/${project.slug}/roadmap`);
 });
 
-test("its slug may be a reserved one (help), and only its owner (ownPortal.owner, verified) can create that project", async () => {
-  vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "help" } }));
+test("its slug may be a reserved one (support, as on tuti.so), and only its owner (ownPortal.owner, verified) can create that project", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "support" } }));
   const { isReservedSlug, isUsableSlug } = await import("@/lib/project-slugs");
   // Still reserved for creating projects; used for routing.
-  expect(isReservedSlug("help")).toBe(true);
-  expect(isUsableSlug("help")).toBe(true);
+  expect(isReservedSlug("support")).toBe(true);
+  expect(isUsableSlug("support")).toBe(true);
   expect(isUsableSlug("docs")).toBe(false);
+  // Its old slug stays reserved: nobody can take tuti.so/help (which redirects to it) or help.tuti.so.
+  expect(isUsableSlug("help")).toBe(false);
 
   const form = () => {
     const data = new FormData();
-    data.set("name", "Tuti help");
-    data.set("slug", "help");
+    data.set("name", "Tuti support");
+    data.set("slug", "support");
     return data;
   };
-  // Not anyone signed in: they could take tuti.so/help before Tuti does.
+  // Not anyone signed in: they could take tuti.so/support before Tuti does.
   const someone = await signUp("Someone");
   actAs(someone);
   expect(await createProject(null as never, form())).toEqual({ error: "That URL is reserved" });
   const maintainer = await signUp("Maintainer", undefined, { verified: false });
-  vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "help", owner: maintainer.email.toUpperCase() } }));
+  vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "support", owner: maintainer.email.toUpperCase() } }));
   actAs(maintainer);
   // Only once the address is verified.
   expect(await withoutEmail(() => createProject(null as never, form()))).toEqual({ error: "That URL is reserved" });
   await prisma.user.update({ where: { id: maintainer.id }, data: { emailVerified: true } });
   // Created: the first run's setup.
-  expect(await redirectTarget(createProject(null as never, form()))).toBe("/app/help/setup");
+  expect(await redirectTarget(createProject(null as never, form()))).toBe("/app/support/setup");
 });
 
-test("a slug that's one of the app's own paths is ignored (api would take /api/docs)", async () => {
+test("a slug that's one of the app's own paths is ignored (api would take the API)", async () => {
   vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "api" } }));
   const { appPortalMount } = await import("@/lib/app-portal");
   expect(appPortalMount()).toBeNull();
-  expect((await visit(app, "/api/docs")).headers.get("x-middleware-rewrite")).toBeNull();
+  expect((await visit(app, "/api/v1/posts")).headers.get("x-middleware-rewrite")).toBeNull();
 });
 
 test("an ordinary slug named as Tuti's own portal is only its owner's to create, too", async () => {
@@ -111,11 +113,11 @@ test("an ordinary slug named as Tuti's own portal is only its owner's to create,
 });
 
 test("the setting is a slug whatever its case, and an app path can't be created even by its owner", async () => {
-  vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: " Help " } }));
+  vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: " Support " } }));
   const { isUsableSlug } = await import("@/lib/project-slugs");
   const { appPortalMount } = await import("@/lib/app-portal");
-  expect(isUsableSlug("help")).toBe(true);
-  expect(appPortalMount()).toMatchObject({ slug: "help", path: "/help" });
+  expect(isUsableSlug("support")).toBe(true);
+  expect(appPortalMount()).toMatchObject({ slug: "support", path: "/support" });
 
   vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "api" } }));
   const maintainer = await signUp("Maintainer");

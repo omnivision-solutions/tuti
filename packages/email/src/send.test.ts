@@ -13,6 +13,6 @@ test("Amazon SES's Message-ID comes from its answer, in its region's domain; oth
 });
 
 test("a sender's name for what it's about keeps EMAIL_FROM's address", () => {
-  expect(renamed("Tuti <hello@example.com>", "Tuti Autopilot")).toBe('"Tuti Autopilot" <hello@example.com>');
+  expect(renamed("Tuti <hello@example.com>", "Tuti AI")).toBe('"Tuti AI" <hello@example.com>');
   expect(renamed("hello@example.com", "Tuti Inbox")).toBe('"Tuti Inbox" <hello@example.com>');
 });

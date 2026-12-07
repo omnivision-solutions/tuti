@@ -23,7 +23,7 @@ import type { SpamRuleField, SpamRuleMatcher } from "@/lib/spam-rules";
 import { widgetStartConversation } from "@/test/widget-messages";
 
 /**
- * Settings → Spam (docs/plan.md, Inbox automation, W2 and W2b): the block rules and the allowed list through
+ * Settings → Workflows (docs/plan.md, Inbox automation, W2 and W2b): the block rules and the allowed list through
  * spam.update, and trying a message. Emails as the receiver posts them.
  */
 
@@ -140,7 +140,7 @@ test("an Everyone rule files anyone, trusted, allowed or marked Not spam; a Stra
   expect((await filed())[7]).toBe("rule");
   await call(updateConversation, admin, { number: 8, spam: false });
   await expect(call(updateConversation, admin, { number: 8, spam: false, removeRule: true })).rejects.toThrow(
-    new OperationError(409, "no_rule", "It's out of Spam already: remove the rule in Settings → Spam"),
+    new OperationError(409, "no_rule", "It's out of Spam already: remove the rule in Settings → Workflows"),
   );
 });
 
@@ -181,7 +181,7 @@ test("a rule on a reader group files a proven user in it now: not one outside it
   const { projectId, admin, update, rules, mail, filed } = await setup();
   await prisma.readerGroup.create({ data: { projectId, key: "abusers", name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] } });
   const refused = (input: Parameters<typeof update>[0], message: string) => expect(update(input), message).rejects.toMatchObject({ status: 400, code: "invalid_input", message });
-  await refused({ addRules: [rule("in_group", "is", "nobody")] }, "There's no group “nobody”: add it in Settings → Groups first");
+  await refused({ addRules: [rule("in_group", "is", "nobody")] }, "There's no group “nobody”: add it in Settings → User data first");
   await refused({ addRules: [rule("in_group", "contains", "abusers")] }, "Pick “is” for a group");
   await refused({ addRules: [rule("in_group", "is", "abusers", "strangers")] }, "A group's users aren't strangers: pick Everyone");
   await update({ addRules: [rule("in_group", "is", "abusers")] });
@@ -393,7 +393,7 @@ test("adding a group rule while the group is being deleted waits for the delete 
   );
   await locked.promise;
   const adding = update({ addRules: [rule("in_group", "is", "abusers")] });
-  const refused = expect(adding).rejects.toMatchObject({ status: 400, message: "There's no group “abusers”: add it in Settings → Groups first" });
+  const refused = expect(adding).rejects.toMatchObject({ status: 400, message: "There's no group “abusers”: add it in Settings → User data first" });
   await vi.waitFor(
     async () => {
       const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
@@ -412,7 +412,7 @@ test("a group a spam rule is for can't be deleted; once the rule is removed, it 
   const { admin, update } = await setup();
   await call(createGroup, admin, { name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] });
   const { rules } = await update({ addRules: [rule("in_group", "is", "abusers")] });
-  await expect(call(deleteGroup, admin, { group: "abusers" })).rejects.toMatchObject({ status: 409, message: "Used by a rule in Settings → Spam; remove it from them first" });
+  await expect(call(deleteGroup, admin, { group: "abusers" })).rejects.toMatchObject({ status: 409, message: "Used by a spam rule in Settings → Workflows; remove it from them first" });
   await update({ removeRules: [rules[0]!.id] });
   expect(await call(deleteGroup, admin, { group: "abusers" })).toEqual({ deleted: "abusers" });
 });
@@ -493,7 +493,7 @@ test("trying a message says what the free checks would do with it and which rule
 test("Settings' Try a message takes From as a name and an address, and To as where it was sent", async () => {
   const { project, owner, update } = await setup();
   await update({ addRules: [rule("sender_name", "contains", "giveaway"), rule("sent_to", "is", "sales@acme.example")] });
-  // As Settings → Spam's Try a message sends it: the From line as its name and address, To when given.
+  // As Settings → Workflows' Try a message sends it: the From line as its name and address, To when given.
   const caller = await callerAs(owner);
   const attempt = (from: string, to = "") => caller.spam.try({ project: project.slug, ...parseFrom(from), to: to ? [to] : [], subject: "Hi", text: "Hello" });
   expect(await attempt('"Big Giveaway" <e2e-win@prizes.example>')).toMatchObject({ spam: true, aiCheck: false, why: "your rule “sender name contains giveaway”" });

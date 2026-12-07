@@ -11,7 +11,8 @@ export const LEVEL_NAMES: Record<AiLevel, string> = { affordable: "Affordable", 
  */
 export type AiModelSettingProps = {
   projectSlug: string;
-  group: AiGroup;
+  /** Null: the project's one level (docs/plan.md, ST22), whose Custom shows each group's setting, with no roles of its own. */
+  group: AiGroup | null;
   /** The level saved, and the one the group's work runs on (Balanced where the plan or server doesn't have the saved one). */
   saved: AiLevel;
   used: AiLevel;
@@ -39,7 +40,7 @@ export const ROLE_LABELS: { [G in AiGroup]: Record<(typeof AI_GROUPS)[G][number]
 };
 
 /**
- * Settings → Autopilot's Checks switch, from the page's AI model setting, so the two agree: on when the checks run on a
+ * Settings → Code changes' Checks switch, from the page's AI model setting, so the two agree: on when the checks run on a
  * model now; `model`, the one they run on with the switch on (to price them while it's off too). Null where there's nothing to switch: the checks wouldn't run with the switch on either (the server's own
  * model for them is off, and the level in use has none), so it never says "on" while they're off.
  * ponytail: on such a server under Custom, switching off a model picked for Checks leaves no switch (on would run

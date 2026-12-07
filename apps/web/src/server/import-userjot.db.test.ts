@@ -663,13 +663,13 @@ test("help center: collections nested, with their names in German; articles as t
   // The note, in a quote, its words kept; the image a copy in the project's media.
   expect(JSON.stringify(welcomeNodes.find((node) => node.type === "blockquote"))).toContain("Read ");
   expect(welcomeNodes.find((node) => node.type === "image")?.attrs?.mediaId).toEqual(expect.any(String));
-  expect(linksIn(welcome.content)).toEqual([`${portal}/docs/setup`]);
+  expect(linksIn(welcome.content)).toEqual([`${portal}/help/setup`]);
   // Unlisted and kept from search engines; its accordion as details, its link to a collection on the help center's address pointed here.
   const setup = byTitle("Setup");
   expect(setup).toMatchObject({ listing: "UNLISTED", noindex: true, publishedAt: expect.any(Date), collection: { name: "Advanced" } });
   expect(nodesOf(setup.content as Node).map((node) => node.type)).toContain("details");
   expect(setup.body).toContain("Have your API key.");
-  expect(linksIn(setup.content)).toEqual([`${portal}/docs/getting-started`]);
+  expect(linksIn(setup.content)).toEqual([`${portal}/help/getting-started`]);
   // For the team: published, readable by no reader group, hidden from everyone else.
   expect(byTitle("Internal runbook")).toMatchObject({ publishedAt: expect.any(Date), access: "GROUPS", noAccess: "HIDE" });
   expect(byTitle("Coming soon")).toMatchObject({ publishedAt: null, body: "Not ready." });
@@ -707,11 +707,11 @@ test("a German version's link to another German article comes to that version he
   const portal = await portalAddress(project.slug);
   const german = (await helpArticles()).find((a) => a.title === "Setup")!.translations.find((t) => t.language === "de")!;
   const content = await prisma.articleTranslation.findFirstOrThrow({ where: { language: "de", slug: german.slug }, select: { content: true } });
-  expect(linksIn(content.content)).toEqual([`${portal}/de/docs/willkommen`, other]);
+  expect(linksIn(content.content)).toEqual([`${portal}/de/help/willkommen`, other]);
   const welcome = await prisma.articleTranslation.findFirstOrThrow({ where: { projectId: project.id, language: "de", slug: "willkommen" }, select: { content: true } });
   const setupHere = (await helpArticles()).find((a) => a.title === "Setup")!;
-  expect(linksIn(welcome.content)).toEqual([`${portal}/de/help/articles/einrichtung`, `${portal}/docs/${setupHere.slug}`]);
-  expect(await prisma.importedRedirect.findFirst({ where: { projectId: project.id, from: "/de/help/articles/einrichtung" }, select: { to: true } })).toEqual({ to: `/de/docs/${german.slug}` });
+  expect(linksIn(welcome.content)).toEqual([`${portal}/de/help/articles/einrichtung`, `${portal}/help/${setupHere.slug}`]);
+  expect(await prisma.importedRedirect.findFirst({ where: { projectId: project.id, from: "/de/help/articles/einrichtung" }, select: { to: true } })).toEqual({ to: `/de/help/${german.slug}` });
 });
 
 test("a link to a later article's draft German version of the same slug goes to that article; one to a version not here keeps its query and anchor", async () => {
@@ -726,7 +726,7 @@ test("a link to a later article's draft German version of the same slug goes to 
   const portal = await portalAddress(project.slug);
   const setupHere = (await helpArticles()).find((a) => a.title === "Setup")!;
   const welcome = await prisma.articleTranslation.findFirstOrThrow({ where: { projectId: project.id, language: "de", slug: "willkommen" }, select: { content: true } });
-  expect(linksIn(welcome.content)).toEqual([`${portal}/docs/${setupHere.slug}`, `${portal}/de/help/articles/fehlt?x=1#teil`]);
+  expect(linksIn(welcome.content)).toEqual([`${portal}/help/${setupHere.slug}`, `${portal}/de/help/articles/fehlt?x=1#teil`]);
 });
 
 test("two versions in one language here (es, es-MX) with one slug: the first comes, and the import finishes", async () => {

@@ -1,12 +1,15 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
-import { prisma } from "@tuti/db";
+import { type Product, prisma } from "@tuti/db";
 import { isValidElement } from "react";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { PRODUCT_SETTINGS } from "@/lib/settings-pages";
 import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { createApiReference } from "@/server/operations/api-references";
+import { updateLanguages } from "@/server/operations/languages";
 
 import FeedbackPage from "./[project]/feedback/page";
 import AdminSettingsLayout from "./[project]/settings/(admin)/layout";
@@ -75,6 +78,8 @@ beforeAll(async () => {
     { name: "API", spec: JSON.stringify({ openapi: "3.1.0", info: { title: "API", version: "1" }, paths: { "/posts": { get: { summary: "List posts", responses: { 200: { description: "OK" } } } } } }) },
   );
   const workflow = await prisma.workflow.create({ data: { projectId, name: "Enterprise first", trigger: "conversation_started", position: 0, actions: [{ kind: "mark_priority" }] } });
+  // Another language, for its page in Settings → Languages.
+  await call(updateLanguages, { actor: { kind: "user", userId: owner.id }, projectId }, { languages: [{ code: "de", newPages: "manual" }] });
   records = { post, article, change, workflow, entry: 1, conversation: 1, collection: collection.slug, tab: tab.slug, reference: reference.slug, user: "user-1", company: "Acme" };
 });
 
@@ -87,7 +92,7 @@ function props(file: string) {
   const id = file.includes("/feedback/[id]/") ? post.id : file.includes("/articles/[id]/") ? article.id : file.includes("/workflows/[id]/") ? workflow.id : change.id;
   const number = file.includes("/changelog/") ? records.entry : file.includes("/inbox/") ? records.conversation : post.number;
   return {
-    params: Promise.resolve({ project: project.slug, id, number: String(number), slug: article.slug, collection: records.collection, tab: records.tab, reference: records.reference, user: records.user, company: records.company }),
+    params: Promise.resolve({ project: project.slug, id, number: String(number), slug: article.slug, collection: records.collection, tab: records.tab, reference: records.reference, user: records.user, company: records.company, language: "de" }),
     searchParams: Promise.resolve({}),
   };
 }
@@ -150,8 +155,10 @@ describe("the records are real: the owner sees each page that opens one", () => 
     // Those that only redirect send the owner on to the record's own page.
     expect([
       "shown",
-      `redirect /app/${project.slug}/autopilot/activity/${records.change.id}`,
+      `redirect /app/${project.slug}/code-changes/activity/${records.change.id}`,
       `redirect /app/${project.slug}/docs/${records.article.slug}?history`,
+      // Autopilot's old addresses (no record: the path is the new one's).
+      `redirect /app/${project.slug}/code-changes`,
     ]).toContain(shown);
   });
 });
@@ -180,16 +187,45 @@ test("Settings' layout (settings.access) shows its page to owners and admins, an
   await expect(layout()).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_REDIRECT;/) });
 });
 
-test("an Autopilot page opened by a mangled, over-long id is not found, not the error page", async () => {
+test("a Code changes page opened by a mangled, over-long id is not found, not the error page", async () => {
   actAs(owner);
   const long = "x".repeat(400);
-  for (const file of ["[project]/autopilot/activity/[id]/page.tsx", "[project]/autopilot/feedback/[id]/page.tsx"]) {
+  for (const file of ["[project]/code-changes/activity/[id]/page.tsx", "[project]/code-changes/feedback/[id]/page.tsx"]) {
     const { default: page } = (await import(`./${file}`)) as { default: Page };
     const thrown = await render(file, (input) => page({ ...(input as object), params: Promise.resolve({ project: project.slug, id: long }) })).then(
       () => null,
       (error: { digest?: string }) => error.digest,
     );
-    // The activity page: not found; a post's review with nothing on it: back to Autopilot's list, saying so.
-    expect(thrown).toMatch(/^NEXT_(HTTP_ERROR_FALLBACK;404|REDIRECT;replace;\/app\/[^/]+\/autopilot\?gone=post)/);
+    // The activity page: not found; a post's review with nothing on it: back to Code changes' list, saying so.
+    expect(thrown).toMatch(/^NEXT_(HTTP_ERROR_FALLBACK;404|REDIRECT;replace;\/app\/[^/]+\/code-changes\?gone=post)/);
+  }
+});
+
+/** Each product's sections in the app, by their layouts' folders: its pages, then its Settings pages' route group. */
+const PRODUCT_SECTIONS: Record<Product, string[]> = {
+  INBOX: ["inbox", "settings/(admin)/(inbox)"],
+  FEEDBACK: ["feedback", "p", "settings/(admin)/(feedback)"],
+  CHANGELOG: ["changelog", "settings/(admin)/(changelog)"],
+  HELP_CENTER: ["docs", "settings/(admin)/(help-center)"],
+};
+
+// docs/plan.md, ST39: an off product's pages, opened by their address, are the app's 404 (not its operations' refusals).
+test.each(Object.entries(PRODUCT_SECTIONS) as [Product, string[]][])("%s off: its pages and Settings pages are not found; on, they show", async (product, sections) => {
+  // Each Settings page that goes from the menu with it (PRODUCT_SETTINGS) is in its route group, under the same check.
+  for (const page of PRODUCT_SETTINGS[product]) {
+    expect(existsSync(join(import.meta.dirname, "[project]", sections.at(-1)!, page, "page.tsx")), page).toBe(true);
+  }
+  const own = await createProject(owner);
+  const switchOff = (off: Product[]) => prisma.project.update({ where: { id: own.id }, data: { productsOff: off } });
+  actAs(owner);
+  for (const section of sections) {
+    const file = `[project]/${section}/layout.tsx`;
+    const { default: layout } = (await import(`./${file}`)) as { default: (props: unknown) => Promise<unknown> };
+    const open = () => layout({ children: "page", params: Promise.resolve({ project: own.slug }) });
+    await switchOff([product]);
+    await expect(open(), section).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    // Only its own: every other product off leaves it.
+    await switchOff((Object.keys(PRODUCT_SECTIONS) as Product[]).filter((other) => other !== product));
+    await expect(open(), section).resolves.toBeTruthy();
   }
 });

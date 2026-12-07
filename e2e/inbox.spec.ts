@@ -460,11 +460,22 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await expect(rows).toContainText("Can't export to CSV");
   await expectMoreView(owner, "Snoozed 0");
 
-  // Nobody's waiting now but the one about to be marked as spam; and the owner turns the emails off.
+  // Nobody's waiting now but the one about to be marked as spam; and the owner turns the emails off: the Inbox's options
+  // open Account's notifications at this project's row.
   await expect(owner).toHaveTitle(/^\(1\) /);
   await owner.getByRole("button", { name: "Inbox options" }).click();
-  await owner.getByRole("menuitem", { name: "Stop emailing me new conversations" }).click();
-  await expect(owner.getByText("You won't be emailed new conversations")).toBeVisible();
+  await owner.getByRole("menuitem", { name: "Notification settings" }).click();
+  await expect(owner).toHaveURL(`${APP_URL}/app/account#new-conversations-${slug}`);
+  const newConversations = owner.getByRole("switch", { name: "Acme", exact: true });
+  // Focused, so the keyboard goes on from it, and said what it's for.
+  await expect(newConversations).toBeFocused();
+  await expect(newConversations).toBeInViewport();
+  await expect(newConversations).toHaveAccessibleDescription("By email and on your phone, while nobody's assigned.");
+  await expect(newConversations).toBeChecked();
+  await newConversations.click();
+  await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
+  await owner.reload();
+  await expect(newConversations).not.toBeChecked();
 
   // The other one is spam: marked from More actions, it leaves the inbox for Spam.
   await owner.goto(`/app/${slug}/inbox/2`);
@@ -2032,13 +2043,19 @@ test("with an address for the project, an email to it lands in the inbox without
   await createProject(owner, "Acme", slug);
 
   await owner.goto(`/app/${slug}/settings/support`);
-  // A row a setting, a line each: what takes longer to say is behind its ⓘ.
+  // A row a setting, a line each: a rule someone may need is behind its ⓘ.
   const row = (label: string) => owner.locator('[data-slot="setting-row"]').filter({ hasText: label });
   await expect(row("Messages in the widget")).toContainText("Users write to your team from the widget.");
   await expect(owner.getByRole("switch", { name: "Messages in the widget" })).toHaveAccessibleDescription("Users write to your team from the widget.");
   await row("Messages in the widget").getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("“Ask a person” after an AI answer starts a conversation here too, so it's off while this is.", { exact: false })).toBeVisible();
+  await expect(owner.getByText("“Ask a person” after an AI answer is off while this is.")).toBeVisible();
   await owner.keyboard.press("Escape");
+  // The support address is on Inbox › Email, its own page in the menu.
+  await expect(owner.getByText("Your project gets one of its own, for good.")).toHaveCount(0);
+  await owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Email", exact: true }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/email`);
+  await expect(owner.getByRole("heading", { name: "Email", level: 1 })).toBeVisible();
+  await expect(owner.getByText("Where people email your team, and the address your replies come from.")).toBeVisible();
   await expect(row("Support address")).toContainText("Your project gets one of its own, for good.");
   await owner.getByRole("button", { name: "Get a support address" }).click();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
@@ -2097,7 +2114,7 @@ test("with an address for the project, an email to it lands in the inbox without
   await checkpoint(owner, "email-attachments");
 
   // Once one came, the row says when.
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await expect(owner.locator('[data-slot="setting-row"]').filter({ hasText: "Support address" }).getByText(/^Last email received .+\.$/)).toBeVisible();
   await expect(owner.getByText("Forward your own address here.")).toHaveCount(0);
 });
@@ -2109,7 +2126,7 @@ test("a long project slug's support address wraps beside its label, which stays 
   expect(slug).toHaveLength(40);
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
   const row = owner.locator('[data-slot="setting-row"]').filter({ hasText: "Support address" });
@@ -2168,7 +2185,7 @@ test("on a server selling plans, a new project's email is capped in its first we
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
   await createProject(owner, "Acme", slug, cloudPortalUrl);
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
 
@@ -2281,13 +2298,15 @@ test("on a server selling plans, a new project's email is capped in its first we
   await sesBounce(CLOUD_URL, projectId);
   await owner.reload();
   // Shown short; the full reason is its tooltip and what screen readers hear.
-  await expect(owner.getByTitle("Not emailed while your project's email is paused (Settings → Inbox and email)").locator("[aria-hidden]")).toHaveText("Not emailed yet");
-  await expect(owner.getByTitle("Not emailed while your project's email is paused (Settings → Inbox and email)").locator(".sr-only")).toHaveText("Not emailed while your project's email is paused (Settings → Inbox and email)");
+  await expect(owner.getByTitle("Not emailed while your project's email is paused (Settings → Inbox › Email)").locator("[aria-hidden]")).toHaveText("Not emailed yet");
+  await expect(owner.getByTitle("Not emailed while your project's email is paused (Settings → Inbox › Email)").locator(".sr-only")).toHaveText("Not emailed while your project's email is paused (Settings → Inbox › Email)");
   await expect(waits).toHaveText("Your project's email is paused: replies are emailed once it's on again. Settings");
   // The composer makes no promise that replies are emailed while they wait.
   await expect(owner.getByText(/^Replies are emailed to/)).toHaveCount(0);
   await checkpoint(owner, "reply-waits-while-paused");
-  await owner.goto(`/app/${slug}/settings/support`);
+  // Its Settings link opens Inbox › Email, where the pause is.
+  await waits.getByRole("link", { name: "Settings" }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/email`);
   const paused = owner.getByText("Email sending is paused because of a high bounce rate. We need to review it before sending can be enabled again.");
   await expect(paused).toBeVisible();
   await checkpoint(owner, "support-email-paused");
@@ -2311,7 +2330,7 @@ test("the team's own address: add it, put SES's records in DNS, check, a test em
   const domain = `${slug}.example.com`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   const supportAddress = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
   await expect(owner.getByText(supportAddress).first()).toBeVisible();
@@ -2343,7 +2362,7 @@ test("the team's own address: add it, put SES's records in DNS, check, a test em
   await expect(owner.getByRole("region", { name: "Sending emails" }).getByText("Waiting for DNS")).toBeVisible();
   const receiving = owner.getByRole("region", { name: "Receiving emails" });
   await expect(receiving).toContainText(`${domain}'s email is at Google Workspace. There, forward support@${domain} to your support address`);
-  await expect(receiving.getByRole("link", { name: "How to forward with Google Workspace" })).toHaveAttribute("href", "https://tuti.so/help/docs/forward-from-google-workspace");
+  await expect(receiving.getByRole("link", { name: "How to forward with Google Workspace" })).toHaveAttribute("href", "https://tuti.so/support/help/forward-from-google-workspace");
   await expect(receiving.getByText("Waiting for an email")).toBeVisible();
   const records = owner.getByRole("table", { name: `DNS records for ${domain}` }).getByRole("row").filter({ hasText: "CNAME" });
   await expect(records).toHaveCount(3);
@@ -2472,7 +2491,7 @@ test("Insert article in a reply: ⌘K in the reply box, search, ↓ and Enter pu
   const articleSlug = title === "Export limits" ? "export-limits" : "exporting-reports";
   await owner.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
-  const link = `${title}: ${portalUrl(slug)}/docs/${articleSlug}`;
+  const link = `${title}: ${portalUrl(slug)}/help/${articleSlug}`;
   await expect(reply).toHaveValue(`Hi Kim! See ${link} for the steps.`);
   await expect(reply).toBeFocused();
   expect(await reply.evaluate((box: HTMLTextAreaElement) => [box.selectionStart, box.selectionEnd])).toEqual(Array(2).fill(`Hi Kim! See ${link}`.length));
@@ -2551,7 +2570,7 @@ test("Insert article: a search that doesn't reach the server, or that the server
 
   // A reply never clicked into (as a kept draft is, its cursor at the start) gets the link at its end.
   const reply = owner.getByRole("textbox", { name: "Reply" });
-  const link = `Exporting reports: ${portalUrl(slug)}/docs/${article}`;
+  const link = `Exporting reports: ${portalUrl(slug)}/help/${article}`;
   await reply.fill("Thanks!");
   await reply.evaluate((box: HTMLTextAreaElement) => {
     box.setSelectionRange(0, 0);

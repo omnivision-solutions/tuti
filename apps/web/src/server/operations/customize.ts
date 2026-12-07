@@ -42,6 +42,6 @@ export const getContentActionsPreview = defineOperation({
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } }),
       prisma.article.findFirst({ where: { ...listedArticle, projectId }, orderBy: [{ order: "asc" }, { title: "asc" }], select: { slug: true } }),
     ]);
-    return previewOf({ id: projectId, slug }, actor.kind === "user" ? actor.userId : null, article ? `/docs/${article.slug}` : "/docs");
+    return previewOf({ id: projectId, slug }, actor.kind === "user" ? actor.userId : null, article ? `/help/${article.slug}` : "/help");
   },
 });

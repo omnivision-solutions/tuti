@@ -22,6 +22,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { type DeliverySummary, lastDeliveryText, WEBHOOK_EVENTS, type WebhookEvent } from "@/lib/webhook-events";
+import { TUTI_HELP } from "@/lib/tuti-help";
 
 export type WebhookView = {
   id: string;
@@ -127,7 +128,8 @@ function AddWebhookForm({ projectSlug, transition: [pending, startTransition], s
             </div>
             <span>
               Check the Tuti-Signature header of every request with it (
-              <a href="/api/docs#webhooks" className="underline underline-offset-4">
+              {/* A new tab, not the widget: the dialog keeps its once-shown secret, and hides the page (the widget too) from screen readers. */}
+              <a href={`${TUTI_HELP}/webhooks`} target="_blank" rel="noreferrer" className="underline underline-offset-4">
                 how
               </a>
               ).

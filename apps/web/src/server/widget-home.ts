@@ -7,7 +7,8 @@ import { visibleEntry } from "@/lib/reader-groups";
 
 import type { Fresh } from "@/lib/whats-new";
 
-import { changelogSeenAt, freshSince } from "./operations/changelog-seen";
+import { changelogOn, changelogSeenAt, freshSince } from "./operations/changelog-seen";
+import { productsOff } from "./operations/products";
 import { docsContents, popularArticles } from "./docs-queries";
 import { canReadPortal } from "@/server/auth/portal-readers";
 import { postViewer, visiblePostsSql } from "./post-visibility";
@@ -164,7 +165,11 @@ export async function portalReaderHome(projectId: string): Promise<{ name: strin
     return null;
   }
   const { id, name, email } = session.user;
-  const [sso, news] = await Promise.all([prisma.ssoIdentity.findUnique({ where: { userId: id }, select: { email: true } }), ideaNews(projectId, id)]);
+  const [sso, news] = await Promise.all([
+    prisma.ssoIdentity.findUnique({ where: { userId: id }, select: { email: true } }),
+    // None while Feedback is off (Project.productsOff): its ideas' pages refuse then.
+    productsOff(projectId).then((off) => (off.includes("FEEDBACK") ? [] : ideaNews(projectId, id))),
+  ]);
   // Only a name they gave: a sign-in link, or an SSO token without one, names them after their address, or "Anonymous".
   const given = name.trim();
   const madeUp = given === "Anonymous" || [email, sso?.email].some((address) => address?.split("@")[0].toLowerCase() === given.toLowerCase());
@@ -172,14 +177,15 @@ export async function portalReaderHome(projectId: string): Promise<{ name: strin
 }
 
 /**
- * What may be new to someone in What's new: the entries announced in the last 30 days that `reader` may read (as the launcher's dot),
+ * What may be new to someone in What's new: the entries announced in the last 30 days that `reader` may read (as the launcher's dot;
+ * none while the changelog is off),
  * and, for `userId`, up to when they've seen them on any device (the panel learns what this browser has
  * seen from the widget's script). See lib/whats-new.ts.
  */
 export async function whatsNewSeen(projectId: string, userId: string | null, reader: Reader, now = new Date()): Promise<{ fresh: Fresh[]; seen: string | null }> {
   const [fresh, seen] = await Promise.all([
     prisma.changelogEntry.findMany({
-      where: { projectId, announced: true, publishedAt: { not: null, gte: freshSince(now) }, ...visibleEntry(reader) },
+      where: { projectId, project: changelogOn, announced: true, publishedAt: { not: null, gte: freshSince(now) }, ...visibleEntry(reader) },
       orderBy: { publishedAt: "desc" },
       select: { number: true, publishedAt: true },
     }),

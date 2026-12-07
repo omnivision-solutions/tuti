@@ -98,7 +98,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await expect(appLauncher).toBeAttached();
   await expect(appLauncher).toBeHidden();
   await expect(owner.locator("#tuti-widget")).toBeHidden();
-  await settingsMenu.getByRole("link", { name: "General" }).click();
+  await settingsMenu.getByRole("group", { name: "Project", exact: true }).getByRole("link", { name: "General" }).click();
   await expect(appLauncher).toBeVisible();
   await expect(appLauncher).toHaveAttribute("aria-expanded", "false");
   await expect(owner.locator("#tuti-widget")).toBeHidden();
@@ -118,7 +118,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await sidebar.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(appLauncher).toBeVisible();
 
-  // With the popup on (Settings → Widget), an announcement published since the last visit shows by the launcher: under
+  // With the popup on (Settings → Changelog), an announcement published since the last visit shows by the launcher: under
   // the app's dialogs, above the launcher where it's raised over a phone's tab bar, and not in the Inbox. Every cloud
   // journey shows this project's widget, so its settings and changelog stay as they are: this page alone is told of one.
   await owner.route("**/api/widget/latest*", async (route) => {
@@ -146,7 +146,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await owner.unroute("**/api/widget/latest*");
 
   // On, the app signs them in to the widget (Tuti.identify), as any app does.
-  await owner.goto(`/app/${APP_WIDGET_SLUG}/settings/sso`);
+  await owner.goto(`/app/${APP_WIDGET_SLUG}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   await expect(owner.getByRole("alert").filter({ hasText: "Copy your secret key now" })).toBeVisible();
   await owner.reload();

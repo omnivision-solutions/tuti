@@ -40,6 +40,10 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await owner.waitForURL(`**/settings/workflows/new?trigger=conversation_started`);
   await expect(owner).toHaveTitle(/New workflow · Workflows · Settings/);
   const main = owner.getByRole("main");
+  // A page inside Workflows: the way back to it over the title, in place of the menu group.
+  const header = main.locator('[data-slot="pane-header"]');
+  await expect(header.getByRole("link", { name: "Workflows" })).toBeVisible();
+  await expect(header.getByText("Inbox", { exact: true })).toHaveCount(0);
   const when = owner.getByRole("combobox", { name: "When" });
   await expect(when).toContainText("A conversation starts");
   // When's ⓘ says when the trigger picked fires.
@@ -183,7 +187,7 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await owner.route("**/*", holdRefresh);
   await api("/groups/enterprise", undefined, "DELETE");
   await save.click();
-  await expect(main.getByText("There's no group “enterprise”: add it in Settings → Groups first")).toBeVisible();
+  await expect(main.getByText("There's no group “enterprise”: add it in Settings → User data first")).toBeVisible();
   refreshed();
   await owner.unroute("**/*", holdRefresh);
   // Once the page has the groups, the editor says so itself.

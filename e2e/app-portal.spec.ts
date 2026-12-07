@@ -31,7 +31,7 @@ test("Tuti's own portal under its path on the app's domain: one sign-in for the 
   await owner.getByRole("banner").getByRole("link", { name: "Tuti" }).click();
   await owner.waitForURL(`${own}/feedback/feature-requests`);
   await owner.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Documentation" }).click();
-  await owner.waitForURL(`${own}/docs`);
+  await owner.waitForURL(`${own}/help`);
   // The project's own widget, its panel under the path too, and its links.
   await owner.getByRole("button", { name: "Feedback" }).click();
   await expect(owner.locator('iframe[title="Feedback"]')).toHaveAttribute("src", `${own}/widget`);
@@ -54,10 +54,8 @@ test("Tuti's own portal under its path on the app's domain: one sign-in for the 
   await expect(owner.locator('iframe[title="Feedback"]')).toHaveAttribute("src", `${own}/widget`);
   await expect(owner.frameLocator('iframe[title="Feedback"]').getByText("Hi Olive")).toBeVisible();
 
-  // The rest of the app is as it was: its home, and the API reference under /api/docs.
-  await owner.goto("/api/docs");
-  await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
-  expect(owner.url()).toBe(`${APP_URL}/api/docs`);
+  // The rest of the app is as it was: the API is still the app's.
+  expect((await owner.request.get(`${APP_URL}/api/v1/openapi.json`)).ok()).toBe(true);
 
   // Its Tuti address shows it too (production sends people on to the app's domain, see
   // app-portal.db.test.ts; locally Next.js would make that redirect a loop).

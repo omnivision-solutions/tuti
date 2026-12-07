@@ -237,7 +237,7 @@ test("billing's usage anchor keeps only its gap below the pane's header, and its
   await owner.setViewportSize({ width: 390, height: 844 });
   await owner.goto(`/app/${slug}/settings/billing`);
   await expect(owner.locator("html")).toHaveCSS("scroll-padding-top", "48px");
-  await owner.getByRole("link", { name: "Choose a plan" }).click();
+  await owner.goto(`/app/${slug}/settings/billing#plans`);
   const plans = owner.getByRole("dialog", { name: "Choose a plan" });
   await expect(plans).toBeVisible();
   await expect.poll(async () => (await plans.boundingBox())?.y ?? -1).toBeGreaterThanOrEqual(0);

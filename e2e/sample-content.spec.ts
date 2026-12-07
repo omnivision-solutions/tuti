@@ -36,7 +36,7 @@ test("sample content from the setup, left out of Home's numbers, removed from Ho
   await owner.waitForURL(`**/app/${slug}/setup`);
   await owner.getByRole("button", { name: "Continue" }).click();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
-  for (const name of ["Feedback", "Docs", "Changelog", "Support"]) {
+  for (const name of ["Inbox", "Feedback", "Changelog", "Help center"]) {
     await expect(owner.getByRole("checkbox", { name: new RegExp(`^${name}`) })).toBeChecked();
   }
   await owner.getByRole("checkbox", { name: /^Add sample content/ }).check();
@@ -188,11 +188,11 @@ test("sample content is labelled Sample on the portal and in the widget, and a s
   await expect(owner.getByText("You'll hear as it moves forward and when it ships.")).toHaveCount(0);
   await checkpoint(owner, "portal-sample-post");
   // The portal's docs: the sample collection's card and page say Sample too.
-  await owner.goto(`${portalUrl(slug)}/docs`);
+  await owner.goto(`${portalUrl(slug)}/help`);
   const card = owner.getByRole("list", { name: "Collections" }).getByRole("listitem").filter({ hasText: "Getting started" });
   await expect(card.getByText("Sample", { exact: true })).toBeVisible();
   await card.getByRole("link").click();
-  await owner.waitForURL("**/docs/getting-started");
+  await owner.waitForURL("**/help/getting-started");
   await expect(owner.getByRole("heading", { name: "Getting started", level: 1 })).toBeVisible();
   await expect(owner.getByText("Sample", { exact: true })).toBeVisible();
   await checkpoint(owner, "portal-docs-sample-collection");

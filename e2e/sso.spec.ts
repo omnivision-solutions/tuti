@@ -24,7 +24,7 @@ test("a team enables SSO; their app signs people into the portal, once per token
 
   // A prompt for the team's coding agent, with Copy: the portal's addresses in it, no secret. The code is the other
   // tab; the address to send people back to has Copy too.
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   // How sign-in goes, and what the return address is for, are behind the rows' ⓘ.
   const row = (text: string) => owner.locator('[data-slot="setting-row"]', { hasText: text });
@@ -74,6 +74,8 @@ test("a team enables SSO; their app signs people into the portal, once per token
   await owner.getByRole("button", { name: "Show full prompt" }).click();
   await expect(prompt).not.toContainText(secret);
   await expect(enabled).toBeChecked();
+  // On, the line asking to turn it on first goes.
+  await expect(owner.getByText("Turn on single sign-on first, for the secret key.")).toHaveCount(0);
   await expect(owner.getByText(`${portalUrl(slug)}/sso`).first()).toBeVisible();
   await checkpoint(owner, "team-sso-enabled");
 
@@ -127,7 +129,7 @@ test("with SSO and the team's app's sign-in page, signing in on the portal is th
   // A long name (up to 60 characters), so the button a failed sign-in shows has to wrap on a phone.
   const name = "Acme Customer Feedback, Roadmap and Product Updates Center";
   await createProject(owner, name, slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
 
@@ -215,7 +217,7 @@ test("with SSO and the team's app's sign-in page, signing in on the portal is th
   // The first save's toast may still be up: look until it's saved.
   await expect(async () => expect(await sentTo("/sign-in")).toBe("https://app.acme.example/tuti?redirect=%2F")).toPass();
   // A private portal with readers the team added by email keeps its sign-in page, for them (with the button first).
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("combobox", { name: "Who can see your portal" }).click();
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();
@@ -226,7 +228,7 @@ test("with SSO and the team's app's sign-in page, signing in on the portal is th
   await readers.getByRole("button", { name: "Add readers" }).click();
   await expect(owner.getByText(/1 reader added/)).toBeVisible();
   expect(await sentTo("/sign-in")).toBeUndefined();
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   await owner.getByRole("alertdialog", { name: "Turn off single sign-on?" }).getByRole("button", { name: "Turn off" }).click();
   await expect(owner.getByRole("switch", { name: "Single sign-on" })).not.toBeChecked();
@@ -240,7 +242,7 @@ test("a private portal whose plan no longer has private portals keeps its sign-i
   // On Tuti's cloud, whose Free plan has no private portals.
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
   await createProject(owner, "Acme", slug, cloudPortalUrl);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   await owner.getByLabel("Your app's sign-in page").fill("https://app.acme.example/tuti");
   await owner.getByRole("button", { name: "Save" }).click();
@@ -265,13 +267,13 @@ test("a collection for one reader group: people the app signs in with that group
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
   const api = await apiFor(owner, slug);
   await api("/collections", { name: "Basics" });
 
-  // Without groups, "Specific groups" in the collection dialog points to Settings → Groups.
+  // Without groups, "Specific groups" in the collection dialog points to Settings → User data's groups.
   await owner.goto(`/app/${slug}/docs`);
   await owner.getByRole("button", { name: "Add content" }).click();
   await owner.getByRole("menuitem", { name: "New collection" }).click();
@@ -281,10 +283,10 @@ test("a collection for one reader group: people the app signs in with that group
   await expect(dialog.getByRole("group", { name: "Who can read" })).toContainText("You don't have any groups yet. Create one");
   await checkpoint(owner, "team-docs-collection-no-groups", { fullPage: false });
   await dialog.getByRole("link", { name: "Create one" }).click();
-  await expect(owner).toHaveURL(/\/settings\/groups$/);
+  await expect(owner).toHaveURL(/\/settings\/user-data#groups$/);
 
-  // A group in Settings → Groups: a name, who's in it (the people whose token's `groups` has "enterprise") and a description.
-  const groups = owner.getByRole("region", { name: "Groups" });
+  // A group in Settings → User data: a name, who's in it (the people whose token's `groups` has "enterprise") and a description.
+  const groups = owner.locator("#groups");
   await expect(groups).toContainText("No groups yet");
   await groups.getByRole("button", { name: "New group" }).click();
   const groupDialog = owner.getByRole("dialog");
@@ -338,14 +340,14 @@ test("a collection for one reader group: people the app signs in with that group
 
   // A visitor sees what's for everyone; the SAML article isn't there.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   await expect(visitor.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Basics"]);
-  expect((await visitor.request.get("/docs/setting-up-saml")).status()).toBe(404);
+  expect((await visitor.request.get("/help/setting-up-saml")).status()).toBe(404);
 
   // Someone the app signs in with the group sees it too.
   const sam = await newPerson(browser, portalUrl(slug));
-  await sam.goto(`/sso?token=${ssoToken(secret, { sub: "user-42", name: "Sam from Acme", groups: ["enterprise"] })}&redirect=${encodeURIComponent("/docs")}`);
-  await expect(sam).toHaveURL(/\/docs$/);
+  await sam.goto(`/sso?token=${ssoToken(secret, { sub: "user-42", name: "Sam from Acme", groups: ["enterprise"] })}&redirect=${encodeURIComponent("/help")}`);
+  await expect(sam).toHaveURL(/\/help$/);
   await expect(sam.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Basics", "Enterprise"]);
   await sam.getByRole("main").getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Enterprise/ }).click();
   await sam.getByRole("main").getByRole("list", { name: "Articles" }).getByRole("link", { name: "Setting up SAML" }).click();
@@ -353,7 +355,7 @@ test("a collection for one reader group: people the app signs in with that group
   await checkpoint(sam, "portal-docs-group-reader");
 
   // The team sees Sam in the group, and can't delete it while the collection is for it.
-  await owner.goto(`/app/${slug}/settings/groups`);
+  await owner.goto(`/app/${slug}/settings/user-data`);
   await expect(groups).toContainText("1 user · On the Enterprise plan");
   await groups.scrollIntoViewIfNeeded();
   await checkpoint(owner, "team-settings-groups", { fullPage: false });
@@ -362,7 +364,7 @@ test("a collection for one reader group: people the app signs in with that group
   await owner.setViewportSize({ width: 390, height: 844 });
   await expect(groups.getByRole("button", { name: "New group" })).toBeVisible();
   // The pane's body scrolls what's too wide for it, so it's the one to measure.
-  expect(await groups.locator('[data-slot="pane-body"]').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await owner.getByRole("region", { name: "User data" }).locator('[data-slot="pane-body"]').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const nameBox = (await groups.getByText("Enterprise customers", { exact: true }).boundingBox())!;
   expect((await groups.getByText("groups is enterprise", { exact: true }).boundingBox())!.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
@@ -382,7 +384,7 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
   const api = await apiFor(owner, slug);
@@ -438,13 +440,13 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
 
   // Someone signed out doesn't find it; anyone signed in on the portal reads it.
   const visitor = await newPerson(browser, portalUrl(slug));
-  expect((await visitor.request.get("/docs/pricing")).status()).toBe(404);
-  await visitor.goto("/docs");
+  expect((await visitor.request.get("/help/pricing")).status()).toBe(404);
+  await visitor.goto("/help");
   // Basics' card counts only what they may read.
   await expect(visitor.getByRole("main").getByRole("link", { name: /^Basics.*1 article$/ })).toBeVisible();
   await expect(visitor.getByRole("main").getByRole("link", { name: "Pricing" })).toHaveCount(0);
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
-  await reader.goto("/docs/pricing");
+  await reader.goto("/help/pricing");
   await expect(reader.getByRole("heading", { level: 1, name: "Pricing" })).toBeVisible();
 
   // The Enterprise tab, for the group: "Who can read" in its page's Access.
@@ -489,15 +491,15 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
 
   // The tab, its collection and article are gone for everyone but the group (and the team).
   for (const person of [visitor, reader]) {
-    await person.goto("/docs");
+    await person.goto("/help");
     await expect(person.getByRole("link", { name: "Enterprise", exact: true })).toHaveCount(0);
-    for (const path of ["/docs/enterprise", "/docs/saml", "/docs/setting-up-saml"]) {
+    for (const path of ["/help/enterprise", "/help/saml", "/help/setting-up-saml"]) {
       expect((await person.request.get(path)).status()).toBe(404);
     }
   }
   const sam = await newPerson(browser, portalUrl(slug));
-  await sam.goto(`/sso?token=${ssoToken(secret, { sub: "user-42", name: "Sam from Acme", groups: ["enterprise"] })}&redirect=${encodeURIComponent("/docs")}`);
-  await expect(sam).toHaveURL(/\/docs$/);
+  await sam.goto(`/sso?token=${ssoToken(secret, { sub: "user-42", name: "Sam from Acme", groups: ["enterprise"] })}&redirect=${encodeURIComponent("/help")}`);
+  await expect(sam).toHaveURL(/\/help$/);
   await sam.getByRole("link", { name: "Enterprise", exact: true }).first().click();
   await sam.getByRole("main").getByRole("link", { name: /^SAML/ }).click();
   await sam.getByRole("main").getByRole("list", { name: "Articles" }).getByRole("link", { name: "Setting up SAML" }).click();
@@ -536,7 +538,7 @@ test("people without access: an article shown with a lock asks people signed out
   await expect(withoutAccess.getByRole("radio", { name: "Inherit from Basics" })).toBeChecked();
   await expect(withoutAccess).toContainText("Hidden (the default)");
   await withoutAccess.getByRole("radio", { name: "Show with a lock" }).check();
-  await expect(withoutAccess.getByRole("link", { name: "Preview as a reader" })).toHaveAttribute("href", `${portalUrl(slug)}/docs/pricing?preview=signed-out`);
+  await expect(withoutAccess.getByRole("link", { name: "Preview as a reader" })).toHaveAttribute("href", `${portalUrl(slug)}/help/pricing?preview=signed-out`);
   await withoutAccess.scrollIntoViewIfNeeded();
   await checkpoint(owner, "team-docs-article-people-without-access", { fullPage: false });
   await articleSettings.getByRole("button", { name: "Save changes" }).click();
@@ -550,11 +552,11 @@ test("people without access: an article shown with a lock asks people signed out
   // Signed out: listed with a lock; its page has its title and asks them to sign in, never its text.
   const visitor = await newPerson(browser, portalUrl(slug));
   // On the docs' home a card counts only what they may open: Basics its one article, Enterprise (nothing) no count.
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   const cards = visitor.getByRole("main").getByRole("list", { name: "Collections" }).getByRole("link");
   await expect(cards).toHaveText([/^Basics.*1 article$/, /^Enterprise/]);
   await expect(cards.filter({ hasText: /^Enterprise/ })).not.toContainText(/\d+ articles?/);
-  await visitor.goto("/docs/basics");
+  await visitor.goto("/help/basics");
   // The collection's list (the tree, in the page too, comes first).
   const locked = visitor.getByRole("main").getByRole("link", { name: "Pricing Locked" }).last();
   await expect(locked).toBeVisible();
@@ -563,23 +565,23 @@ test("people without access: an article shown with a lock asks people signed out
   await locked.click();
   await expect(visitor.getByRole("heading", { level: 1, name: "Pricing" })).toBeVisible();
   await expect(visitor.getByText("Sign in to read this.")).toBeVisible();
-  await expect(visitor.getByRole("main").getByRole("link", { name: "Sign in" })).toHaveAttribute("href", /\/sign-in\?next=%2Fdocs%2Fpricing$/);
+  await expect(visitor.getByRole("main").getByRole("link", { name: "Sign in" })).toHaveAttribute("href", /\/sign-in\?next=%2Fhelp%2Fpricing$/);
   await expect(visitor.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await checkpoint(visitor, "portal-docs-locked-page");
-  const page = await visitor.request.get("/docs/pricing");
+  const page = await visitor.request.get("/help/pricing");
   expect(page.status()).toBe(200);
   expect(await page.text()).not.toContain("zebra");
-  expect((await visitor.request.get("/docs/pricing.md")).status()).toBe(404);
+  expect((await visitor.request.get("/help/pricing.md")).status()).toBe(404);
   // Search finds it by its title, with nothing of its text.
-  await visitor.goto("/docs?q=pricing");
+  await visitor.goto("/help?q=pricing");
   await expect(visitor.getByRole("list", { name: "Search results" }).getByRole("link", { name: "Pricing Locked" })).toBeVisible();
   // Words only in its text find nothing.
-  await visitor.goto("/docs?q=zebra");
+  await visitor.goto("/help?q=zebra");
   await expect(visitor.getByText("No articles match “zebra”")).toBeVisible();
 
   // Signed in, but not in the group: they don't have access.
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
-  await reader.goto("/docs/pricing");
+  await reader.goto("/help/pricing");
   await expect(reader.getByText("You don't have access to this.")).toBeVisible();
   await expect(reader.getByText("zebra")).toHaveCount(0);
   await checkpoint(reader, "portal-docs-locked-signed-in");
@@ -596,7 +598,7 @@ test("a group from conditions: readers whose properties match read its collectio
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
   const api = await apiFor(owner, slug);
@@ -604,16 +606,16 @@ test("a group from conditions: readers whose properties match read its collectio
   // The app has signed in two people: one on the Pro plan, one on Free.
   const signIn = async (sub: string, name: string, properties: Record<string, unknown>) => {
     const person = await newPerson(browser, portalUrl(slug));
-    await person.goto(`/sso?token=${ssoToken(secret, { sub, name, properties })}&redirect=${encodeURIComponent("/docs")}`);
-    await expect(person).toHaveURL(/\/docs$/);
+    await person.goto(`/sso?token=${ssoToken(secret, { sub, name, properties })}&redirect=${encodeURIComponent("/help")}`);
+    await expect(person).toHaveURL(/\/help$/);
     return person;
   };
   await signIn("user-1", "Ada from Acme", { plan: "pro", seats: 12 });
   await signIn("user-2", "Bea from Acme", { plan: "free" });
 
   // A group by condition, with who matches now as it's written.
-  await owner.goto(`/app/${slug}/settings/groups`);
-  const groups = owner.getByRole("region", { name: "Groups" });
+  await owner.goto(`/app/${slug}/settings/user-data`);
+  const groups = owner.locator("#groups");
   await groups.getByRole("button", { name: "New group" }).click();
   const dialog = owner.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("Pro customers");
@@ -674,6 +676,43 @@ test("a group from conditions: readers whose properties match read its collectio
   await expect(groups).not.toContainText("Ada from Acme");
   await checkpoint(owner, "team-settings-groups-with-conditions", { fullPage: false });
 
+  // A collection for it, with an article.
+  await api("/collections", { name: "Pro guides", groups: ["pro-customers"] });
+  const article = await api("/articles", { title: "Bulk export", body: "Export everything at once.", collection: "pro-guides" });
+  await api(`/articles/${article.slug}/publish`, {});
+
+  // Bea (Free) doesn't see it; Ada (Pro) reads it.
+  const bea = await signIn("user-2", "Bea from Acme", { plan: "free" });
+  await expect(bea.getByRole("link", { name: /Pro guides/ })).toHaveCount(0);
+  expect((await bea.request.get("/help/bulk-export")).status()).toBe(404);
+  const ada = await signIn("user-1", "Ada from Acme", { plan: "pro", seats: 12 });
+  await ada.getByRole("main").getByRole("link", { name: /^Pro guides/ }).click();
+  await ada.getByRole("main").getByRole("list", { name: "Articles" }).getByRole("link", { name: "Bulk export" }).click();
+  await expect(ada.getByRole("heading", { level: 1, name: "Bulk export" })).toBeVisible();
+  await checkpoint(ada, "portal-docs-condition-group-reader");
+});
+
+test("a group from conditions where any can match: saved, listed with \"or\", still \"any\" when edited, then deleted", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
+  await owner.getByRole("switch", { name: "Single sign-on" }).click();
+  const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
+  // Ada is on Pro; Bea is on Free with no seats.
+  for (const [sub, name, properties] of [
+    ["user-1", "Ada from Acme", { plan: "pro", seats: 12 }],
+    ["user-2", "Bea from Acme", { plan: "free" }],
+  ] as const) {
+    const person = await newPerson(browser, portalUrl(slug));
+    await person.goto(`/sso?token=${ssoToken(secret, { sub, name, properties })}&redirect=${encodeURIComponent("/help")}`);
+    await expect(person).toHaveURL(/\/help$/);
+  }
+  await owner.goto(`/app/${slug}/settings/user-data`);
+  const groups = owner.locator("#groups");
+  const dialog = owner.getByRole("dialog");
+  const preview = dialog.getByRole("status");
+
   // Any one of its conditions: saved, listed with "or", and still "any" when it's opened and saved again.
   await groups.getByRole("button", { name: "New group" }).click();
   await dialog.getByLabel("Name", { exact: true }).fill("Pro or seatless");
@@ -702,19 +741,4 @@ test("a group from conditions: readers whose properties match read its collectio
   await owner.getByRole("alertdialog", { name: "Delete Pro or seatless?" }).getByRole("button", { name: "Delete" }).click();
   await expect(owner.getByText("Pro or seatless deleted")).toBeVisible();
   await expect(groups.getByRole("button", { name: "Actions for Pro or seatless" })).toHaveCount(0);
-
-  // A collection for it, with an article.
-  await api("/collections", { name: "Pro guides", groups: ["pro-customers"] });
-  const article = await api("/articles", { title: "Bulk export", body: "Export everything at once.", collection: "pro-guides" });
-  await api(`/articles/${article.slug}/publish`, {});
-
-  // Bea (Free) doesn't see it; Ada (Pro) reads it.
-  const bea = await signIn("user-2", "Bea from Acme", { plan: "free" });
-  await expect(bea.getByRole("link", { name: /Pro guides/ })).toHaveCount(0);
-  expect((await bea.request.get("/docs/bulk-export")).status()).toBe(404);
-  const ada = await signIn("user-1", "Ada from Acme", { plan: "pro", seats: 12 });
-  await ada.getByRole("main").getByRole("link", { name: /^Pro guides/ }).click();
-  await ada.getByRole("main").getByRole("list", { name: "Articles" }).getByRole("link", { name: "Bulk export" }).click();
-  await expect(ada.getByRole("heading", { level: 1, name: "Bulk export" })).toBeVisible();
-  await checkpoint(ada, "portal-docs-condition-group-reader");
 });
