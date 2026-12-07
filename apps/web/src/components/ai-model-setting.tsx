@@ -46,8 +46,9 @@ export function AiModelSetting({
 }) {
   const [, startTransition] = useTransition();
   const [optimistic, setShown] = useOptimistic(used);
-  // The one level's Custom, opened without saving: a group's level or model saves it.
-  const [opened, setOpened] = useState(false);
+  // The one level's Custom, open until a level is chosen: chosen without saving, or the groups differing as the page
+  // loads. Never closed by a group's edit that makes them match, which would take away the row being used, focus with it.
+  const [opened, setOpened] = useState(!group && used === "custom");
   const shown = opened ? "custom" : optimistic;
   // A level being saved: the segments take no second choice until it's over. A role's model being saved doesn't hold
   // them (leaving its box to click a level starts that save): saves run in order, so the level chosen after it wins.

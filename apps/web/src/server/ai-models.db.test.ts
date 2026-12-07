@@ -300,6 +300,17 @@ test("one level: every group on one level is on it, any mix is Custom; setting i
   expect((await saved() as Record<string, string>).changelog).toBe("balanced");
 });
 
+test("Tuti AI › General's one level counts the groups this server has: without Code changes, its group on another level leaves it at the rest's", async () => {
+  actAs(owner);
+  await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "best", support: "best", changelog: "best", code_changes: "balanced", translation: "best" } } });
+  const one = async () => (await (await callerNow()).aiModels.setting({ project: project.slug })).level;
+  // With Code changes (the fake is OpenRouter's, with its Decisions API), its group counts: a mix, so Custom.
+  expect(await one()).toMatchObject({ saved: "custom", used: "custom" });
+  // Through a provider without the Decisions API, Code changes can't run, and its row isn't shown: the rest are on Best.
+  vi.stubEnv("OPENAI_API_KEY", "sk-test-not-openrouter");
+  expect(await one()).toMatchObject({ saved: "best", used: "best" });
+});
+
 test("a settings page's AI model: every level the server offers, with the upgrade prompt on those the plan lacks; the models in use by name; a saved level that isn't used is said; it saves a level or a pick", async () => {
   vi.stubEnv("BILLING_CONFIG", billingFile());
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fake");

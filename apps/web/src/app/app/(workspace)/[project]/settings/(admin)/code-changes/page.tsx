@@ -49,7 +49,8 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
           .
         </p>
       )}
-      {!owner && <p className="text-sm text-muted-foreground">Only owners change Autopilot&apos;s settings. Admins can change Checks.</p>}
+      {/* Checks' switch is the one thing here admins change, where there is one. */}
+      {!owner && <p className="text-sm text-muted-foreground">Only owners change Autopilot&apos;s settings.{checks && " Admins can change Checks."}</p>}
       {!settings.codeChangesPlan && (
         <PlanNotice feature="codeChanges" projectSlug={slug} admin>
           Merged pull requests still go into the changelog&apos;s running draft.
@@ -70,7 +71,15 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
           <AdvancedTuningLink href={tuning} upgrade={tunable ? null : upgradePrompt("aiTuning", slug, true)} />
         </SettingsCard>
         {/* No switch: Checks has no model on this level, so every article edit waits (docs/plan.md, E5). */}
-        {!checks && <p className="text-sm text-muted-foreground">{CHECKS_UNAVAILABLE}</p>}
+        {!checks && (
+          <p className="text-sm text-muted-foreground">
+            {CHECKS_UNAVAILABLE} Pick a level or a model for Checks on{" "}
+            <Link href={`/app/${slug}/settings/tuti-ai#level`} className="underline underline-offset-4">
+              Tuti AI › General
+            </Link>
+            .
+          </p>
+        )}
         {kept && (
           <p className="text-sm text-muted-foreground">
             <Link href={tuning} className="underline underline-offset-4">

@@ -4,7 +4,7 @@ import type { CodeChangeDetail } from "@/server/operations/code-changes";
 export { plural };
 
 /** Settings → Code changes, where the AI model level in use has no model for Checks (so no switch): every article edit waits. */
-export const CHECKS_UNAVAILABLE = "Checks doesn't run on this AI model level, so every article edit waits for your team. Pick a level or a model for Checks above.";
+export const CHECKS_UNAVAILABLE = "Checks doesn't run on this AI level, so every article edit waits for your team.";
 
 /** What an update is, as the review page names it. */
 export function updateKind(update: { kind: string; problem?: string }): string {

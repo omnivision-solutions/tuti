@@ -7,6 +7,7 @@ import {
   type AiLevel,
   type AiModelListing,
   type AiRole,
+  codeChangesEnabled,
   creditsEnabled,
   creditsPerUsageDollar,
   listModels,
@@ -64,7 +65,14 @@ export const getAiModelSetting = defineOperation({
     const groups = Object.fromEntries(
       await Promise.all(AI_GROUP_NAMES.map(async (group) => [group, await aiModelSetting({ ...project, plan }, group, ROLE_LABELS[group] as never, listing)] as const)),
     ) as Record<AiGroup, AiModelSettingProps>;
-    const { level: one } = listing.models;
+    // The one level of the groups this server has (Code changes' only where it can run): a hidden group left on another
+    // level would keep it Custom while every row shown matches. Choosing a level still puts every group on it.
+    const shown = AI_GROUP_NAMES.filter((group) => group !== "code_changes" || codeChangesEnabled());
+    const same = (of: "level" | "used"): AiLevel => {
+      const [first, ...rest] = shown.map((group) => listing.models.levels[group][of]);
+      return rest.every((each) => each === first) ? first! : "custom";
+    };
+    const one = { level: same("level"), used: same("used") };
     // Custom is any mix of the groups' levels: shown, never saved as the one level, so it opens only where models can be picked.
     const offered = offeredLevels().filter((each) => overCap(each, modelMaxPrice() === null ? null : listing.byId) === null);
     return {

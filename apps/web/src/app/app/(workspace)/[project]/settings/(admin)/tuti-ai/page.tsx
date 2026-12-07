@@ -66,15 +66,14 @@ export default async function TutiAiSettingsPage(props: PageProps<"/app/[project
               <li>Spam and duplicates: new messages and posts.</li>
               <li>Changelog: the merged pull requests and entries it drafts and edits.</li>
               <li>Help center edits and imports: the article or file being worked on.</li>
-              <li>AI images: what the image should show.</li>
+              <li>AI images: what the image should show, and the images picked to work from.</li>
               {codeChangesEnabled() && (
                 <li>
                   Code changes: each merged pull request&apos;s title, description, commits and diff, the repository files it reads, and your help center&apos;s
-                  articles. Verify sends the files it checks an article against.
+                  articles. Verify sends the files it checks an article against. Files that hold secrets (like .env and keys) are left out, and secret-looking strings are masked.
                 </li>
               )}
             </ul>
-            {codeChangesEnabled() && <p>Files that hold secrets (like .env and keys) are left out, and secret-looking strings are masked.</p>}
             {throughOpenRouter(chatEndpoint()) && <p>Every request asks for providers that neither train on it nor keep it.</p>}
           </SettingBlock>
         </SettingsCard>

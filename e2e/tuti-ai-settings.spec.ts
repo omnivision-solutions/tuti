@@ -79,6 +79,24 @@ test("an owner sets Tuti AI's one level on Tuti AI › General; Custom shows eac
   await expect(owner.getByRole("radiogroup", { name: "Answers" })).toHaveCount(0);
   expect(await levels()).toEqual(every("balanced"));
 
+  // Opened on groups that differ, Custom stays open while a group's level makes them match: the rows and focus stay.
+  await query(`UPDATE project SET "aiLevels" = $2 WHERE slug = $1`, [slug, JSON.stringify({ ...every("balanced"), answers: "best" })]);
+  await owner.reload();
+  await expect(level("AI level", "Custom")).toBeChecked();
+  await level("Answers", "Balanced").focus();
+  await owner.keyboard.press("Enter");
+  await expect(owner.getByText("AI model saved")).toBeVisible();
+  await expect(level("Answers", "Balanced")).toBeChecked();
+  expect(await levels()).toEqual(every("balanced"));
+  // Once the page has the save (its line names Balanced's models), the rows and focus are still there.
+  await expect(owner.getByRole("radiogroup", { name: "Answers", exact: true })).toHaveAccessibleDescription("Answers Claude Haiku 5.5 · Summaries Claude Haiku 5.5");
+  await expect(level("Answers", "Balanced")).toBeFocused();
+  await expect(level("Inbox", "Balanced")).toBeVisible();
+  await expect(level("AI level", "Custom")).toBeChecked();
+  // Choosing a level closes it.
+  await level("AI level", "Balanced").click();
+  await expect(owner.getByRole("radiogroup", { name: "Answers" })).toHaveCount(0);
+
   // What's sent to the AI provider, said here once; and this month's use, every month's on Billing.
   const sent = owner.locator("#sent");
   await expect(sent.getByRole("heading", { name: "What's sent" })).toBeVisible();
