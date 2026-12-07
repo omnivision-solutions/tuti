@@ -436,7 +436,7 @@ the list picks none to approve at once.
   inset); it opens on General. A search field tops its menu ("Search settings", the drawer's too): typing cuts the menu to
   the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
-  User properties, Groups), Portal & widget (Branding, SEO, Custom code, Navigation, Widget, Address, Access, Single
+  User data), Portal & widget (Branding, SEO, Custom code, Navigation, Widget, Address, Access, Single
   sign-on), Inbox (Inbox and email, Workflows, Spam), Feedback (Feedback, Tags), Changelog (Changelog), Help center
   (Docs home, Article page), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
@@ -989,7 +989,7 @@ widths, in light and dark (in development only).
   - A choice of two to five short options is a `Segmented` (`components/ui/segmented.tsx`); more, or long ones, a
     `Select`. No radios with a sentence each, no native `<select>`. A choice that saves as it's picked and changes
     who can see something (Access's Public or Private) stays a `Select`: in a `Segmented`, an arrow key would pick it.
-    A list's rows that each hold the choice beside other things (User properties' format, beside the key and a
+    A list's rows that each hold the choice beside other things (User data's property format, beside the key and a
     currency) use a `Select` whatever the count, so they fit a phone.
   - A choice that is best seen, not named (cover designs), is a grid of pictures, one radio each with its name under
     it, in one `SettingBlock`: two a row on phones, three wider, and one muted line under it at most. An upload that

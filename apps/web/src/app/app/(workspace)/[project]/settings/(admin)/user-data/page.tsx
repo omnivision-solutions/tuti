@@ -20,7 +20,7 @@ export default async function UserDataSettingsPage(props: PageProps<"/app/[proje
   ]);
   return (
     <SettingsPane title="User data" description="How your users' properties show, and the groups they put people in.">
-      <SettingsCard id="properties" title="Properties" count={listed.length}>
+      <SettingsCard id="properties" title="Properties">
         {listed.length > 0 ? (
           <PropertyFormatsList projectSlug={slug} properties={listed} numbers={numbers} formats={formats} />
         ) : (
