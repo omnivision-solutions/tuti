@@ -117,6 +117,8 @@ test("an owner adds block rules of a few kinds in Settings → Workflows' Spam f
   await expect(owner.getByText("Guidance saved")).toBeVisible();
   await step.getByRole("button", { name: "Done with spam filter settings" }).click();
   await expect(check).toBeHidden();
+  // Folded, its line: the rules as saved, and the AI check now on.
+  await expect(step).toContainText("3 block rules · AI check on");
   await owner.reload();
   await expect(card("AI spam check").getByLabel("Describe your spam")).toHaveValue("Agencies offering SEO work are spam");
   await expect(card("AI spam check").getByRole("heading", { level: 3 })).toHaveText("AI spam check On");
