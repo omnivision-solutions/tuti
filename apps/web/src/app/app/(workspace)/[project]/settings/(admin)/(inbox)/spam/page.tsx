@@ -20,7 +20,8 @@ export default async function SpamSettingsPage(props: PageProps<"/app/[project]/
         settings={settings}
         maxValue={MAX_SPAM_RULE_VALUE}
         maxGuidance={MAX_SPAM_GUIDANCE}
-        supportAddress={support.email?.address ?? ""}
+        // The team's own address where it has one: email forwarded from it comes addressed to it, so rules on who it was sent to see that.
+        supportAddress={support.email?.ownDomain?.address ?? support.email?.address ?? ""}
         groups={Object.fromEntries(groups.map((group) => [group.key, group.name]))}
       />
     </SettingsPane>

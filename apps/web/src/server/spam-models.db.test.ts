@@ -2,6 +2,7 @@ import { prisma } from "@tuti/db";
 import { creditBalance, inboxDue, inboxDueToken } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { configFile, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
+import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 // What the path leaves to `after`: kept here to run by hand, as Next.js would once the request has answered.
@@ -576,6 +577,24 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
   }
   return null;
 }
+
+test("Try a message's To starts as the team's own address where it has one, else the support address", async () => {
+  const sesFake = await startSesFake();
+  onTestFinished(() => sesFake.close());
+  for (const [name, value] of Object.entries(sesFake.env)) {
+    vi.stubEnv(name, value);
+  }
+  const { owner, projectId } = await setup();
+  const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
+  actAs(owner);
+  const to = async () => {
+    const page = await SpamSettingsPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/spam">);
+    return find(page, SpamSettings)!.props.supportAddress;
+  };
+  expect(await to()).toBe(supportAddress(await mailSubdomain(projectId), DOMAIN));
+  await prisma.emailDomain.create({ data: { projectId, domain: `${slug}.example.com`, address: `e2e-help@${slug}.example.com`, dkimTokens: [] } });
+  expect(await to()).toBe(`e2e-help@${slug}.example.com`);
+});
 
 test("the guidance is there (Settings → Spam's card, spam.get) only where the server has the model for the filter", async () => {
   const { owner, admin } = await setup();
