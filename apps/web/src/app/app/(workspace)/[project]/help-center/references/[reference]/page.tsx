@@ -9,7 +9,7 @@ import { timeAgo } from "@/lib/format";
 
 import { loadReference } from "./load";
 
-export const metadata: Metadata = { title: "API reference · Docs" };
+export const metadata: Metadata = { title: "API reference · Help center" };
 
 /**
  * An API reference's page in the app: Endpoints, its groups and operations with a switch each for the help center.

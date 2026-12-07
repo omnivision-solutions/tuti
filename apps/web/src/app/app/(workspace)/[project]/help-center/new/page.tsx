@@ -11,7 +11,7 @@ import { DocsPageHeader } from "@/components/docs-page-header";
 import { MAX_ARTICLE_TITLE } from "@/server/operations/docs";
 import { serverCaller } from "@/server/trpc/server";
 
-export const metadata: Metadata = { title: "New article · Docs" };
+export const metadata: Metadata = { title: "New article · Help center" };
 
 /** A new article; `?title=` starts it with that title (a gap's "Write an article"), `?collection=` in that collection (a "+" in the tree). */
 export default async function NewArticlePage(

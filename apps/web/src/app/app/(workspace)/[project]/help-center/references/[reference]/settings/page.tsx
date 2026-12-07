@@ -9,7 +9,7 @@ import { timeAgo } from "@/lib/format";
 
 import { loadReference, loadRepositories } from "../load";
 
-export const metadata: Metadata = { title: "API reference settings · Docs" };
+export const metadata: Metadata = { title: "API reference settings · Help center" };
 
 /** An API reference's Settings (docs/plan.md, A9): its name and address, where it's read from, what couldn't be read, and how it shows on the help center. */
 export default async function ApiReferenceSettingsPage(props: PageProps<"/app/[project]/help-center/references/[reference]/settings">) {

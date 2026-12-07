@@ -7,7 +7,7 @@ import { CollectionHeader } from "@/components/docs-article-rows";
 import { SettingRow, SettingsCard } from "@/components/settings-card";
 import { serverCaller } from "@/server/trpc/server";
 
-export const metadata: Metadata = { title: "Collection settings · Docs" };
+export const metadata: Metadata = { title: "Collection settings · Help center" };
 
 /** A collection's settings, on one page: its name, icon, description and place, then who can read it, with one Save. */
 export default async function CollectionSettingsPage(props: PageProps<"/app/[project]/help-center/collections/[collection]/settings">) {

@@ -182,7 +182,7 @@ export async function AutopilotTargetPage({
               projectSlug={slug}
               updates={all}
               href={post ? `/app/${slug}/p/${post.number}` : article ? `/app/${slug}/help-center/${article.slug}` : `/app/${slug}/help-center`}
-              label={post ? "Open the post" : article ? "Open the article" : "Open Docs"}
+              label={post ? "Open the post" : article ? "Open the article" : "Open the help center"}
               status={post?.status}
             />
           )}
