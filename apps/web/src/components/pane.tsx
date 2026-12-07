@@ -231,8 +231,10 @@ export function PaperPaneHeader({
 /**
  * Whether what scrolls the header's page is scrolled off its top: its pane's body, Portal settings' column (or, narrower,
  * what holds it and its preview), or the window on phones; not a field or a preview scrolling inside it.
- * Only where it would still scroll with the header shrunk: one that only just overflows would lose its overflow as the
- * header shrinks, scroll back to the top and grow it again, over and over.
+ * It shrinks only once the page is scrolled past the header's height, and the page doesn't move as it does: where the
+ * header sits above what scrolls, that scrolls back by what the header lost (the browser does it where the window scrolls,
+ * scroll anchoring). A click on what was just scrolled to lands on it, and the page never scrolls back to the top, which
+ * would grow the header again.
  */
 const PAGE_SCROLLERS = "[data-slot=pane-body], [data-slot=portal-settings]";
 // What holds one of them directly (Portal settings' column and preview, narrower): not the pane, which `scrollIntoView` can scroll too.
@@ -240,6 +242,8 @@ const PAGE_SCROLLER_HOLDERS = ":scope > [data-slot=pane-body], :scope > [data-sl
 
 function useScrolled(header: { current: HTMLElement | null }) {
   const [scrolled, setScrolled] = useState(false);
+  // What scrolled the header into shrinking, and its height then: to scroll it back once the header has shrunk.
+  const shrinking = useRef<{ box: HTMLElement; height: number } | null>(null);
   useLayoutEffect(() => {
     const element = header.current!;
     const pane = element.closest("[data-slot=pane]");
@@ -248,15 +252,21 @@ function useScrolled(header: { current: HTMLElement | null }) {
       if (!(box instanceof HTMLElement)) return;
       const page = box === document.scrollingElement || (pane?.contains(box) && (box.matches(PAGE_SCROLLERS) || box.querySelector(PAGE_SCROLLER_HOLDERS)));
       if (!page) return;
-      // Where the window scrolls (phones), the header's in the page's flow: shrinking it moves the page up, and the
-      // browser keeps the content in place by scrolling up as much (scroll anchoring). So only past the header's height,
-      // or that would land back at the top and grow it again.
-      const past = box === document.scrollingElement ? element.offsetHeight : 0;
-      setScrolled((was) => (box.scrollTop <= 0 ? false : was || (box.scrollTop > past && box.scrollHeight - box.clientHeight > element.offsetHeight)));
+      if (box.scrollTop <= 0) {
+        setScrolled(false);
+      } else if (box.scrollTop > element.offsetHeight && !element.hasAttribute("data-compact")) {
+        if (box !== document.scrollingElement) shrinking.current = { box, height: element.offsetHeight };
+        setScrolled(true);
+      }
     };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
     return () => document.removeEventListener("scroll", onScroll, { capture: true });
   }, [header]);
+  useLayoutEffect(() => {
+    const was = shrinking.current;
+    shrinking.current = null;
+    if (scrolled && was) was.box.scrollTop -= was.height - header.current!.offsetHeight;
+  }, [scrolled, header]);
   return scrolled;
 }
 

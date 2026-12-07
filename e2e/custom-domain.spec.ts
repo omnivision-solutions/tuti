@@ -38,38 +38,36 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   for (const option of [domainOption, owner.getByRole("radio", { name: /Sub-folder/ })]) {
     expect(await option.locator(".truncate").evaluateAll((spans) => spans.filter((span) => span.scrollWidth > span.clientWidth).length)).toBe(0);
   }
-  // Scrolled, the header shrinks to the title alone; back at the top, the group's over it again.
-  await owner.setViewportSize({ width: 1440, height: 500 });
+  // Scrolled past its height, the header shrinks to the title alone, and what's on the page stays where the scroll put
+  // it (a click on what was just scrolled to lands there); a shorter scroll keeps the header. Back at the top, the
+  // group's over the title again.
+  await owner.setViewportSize({ width: 1440, height: 360 });
   const header = owner.getByRole("region", { name: "Address" }).locator('[data-slot="pane-header"]');
   const tall = (await header.boundingBox())!.height;
-  await body.evaluate((box) => box.scrollTo(0, 80));
-  await expect(header).toHaveAttribute("data-compact", "true");
-  // The group's still there for screen readers, taking no room.
-  expect((await header.getByText("Portal & widget").boundingBox())!.height).toBeLessThanOrEqual(1);
-  await expect(header.getByRole("heading", { level: 1, name: "Address" })).toBeVisible();
-  expect((await header.boundingBox())!.height).toBeLessThan(tall - 30);
-  await checkpoint(owner, "settings-header-compact");
-  await body.evaluate((box) => box.scrollTo(0, 0));
-  await expect.poll(async () => (await header.getByText("Portal & widget").boundingBox())!.height).toBeGreaterThan(1);
-  // A page that only just overflows keeps its header: shrunk, it would fit, scroll back up and grow it again, over and
-  // over. Where the page is scrolled each time the header shrinks: first at a further scroll with room for it, not at its 20px.
+  // Where the page is scrolled each time the header shrinks.
   await header.evaluate((element) => {
     const body = element.parentElement!.querySelector('[data-slot="pane-body"]')!;
     const shrunk: number[] = ((window as unknown as { shrunk: number[] }).shrunk = []);
     new MutationObserver(() => element.hasAttribute("data-compact") && shrunk.push(body.scrollTop)).observe(element, { attributes: true, attributeFilter: ["data-compact"] });
   });
-  const overflow = await body.evaluate((box) => box.scrollHeight - box.clientHeight);
-  await owner.setViewportSize({ width: 1440, height: 500 + overflow - 20 });
-  // Its scroll event handled before the window grows (the header's listener came first).
-  await body.evaluate((box) => new Promise((done) => {
+  // Each scroll's event handled before the next step (the header's listener came first).
+  const scrollBody = (top: number) => body.evaluate((box, y) => new Promise((done) => {
     document.addEventListener("scroll", done, { capture: true, once: true });
-    box.scrollTo(0, box.scrollHeight);
-  }));
-  expect(await body.evaluate((box) => box.scrollTop)).toBe(20);
-  await owner.setViewportSize({ width: 1440, height: 500 });
-  await body.evaluate((box) => box.scrollTo(0, 80));
+    box.scrollTo(0, y);
+  }), top);
+  const top = (await address.boundingBox())!.y;
+  await scrollBody(50);
+  await scrollBody(150);
   await expect(header).toHaveAttribute("data-compact", "true");
-  expect(await owner.evaluate(() => (window as unknown as { shrunk: number[] }).shrunk[0])).toBeGreaterThan(20);
+  expect(await owner.evaluate(() => (window as unknown as { shrunk: number[] }).shrunk[0])).toBeGreaterThan(50);
+  expect(Math.abs((await address.boundingBox())!.y - (top - 150))).toBeLessThanOrEqual(1);
+  // The group's still there for screen readers, taking no room.
+  expect((await header.getByText("Portal & widget").boundingBox())!.height).toBeLessThanOrEqual(1);
+  await expect(header.getByRole("heading", { level: 1, name: "Address" })).toBeVisible();
+  expect((await header.boundingBox())!.height).toBeLessThan(tall - 30);
+  await checkpoint(owner, "settings-header-compact");
+  await scrollBody(0);
+  await expect.poll(async () => (await header.getByText("Portal & widget").boundingBox())!.height).toBeGreaterThan(1);
   await owner.setViewportSize({ width: 1440, height: 900 });
   // On a phone the options go one under another and the address under its label; nothing runs off the side.
   await owner.setViewportSize({ width: 390, height: 844 });
