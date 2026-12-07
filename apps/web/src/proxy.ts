@@ -121,10 +121,19 @@ export async function proxy(request: NextRequest) {
   }
 
   if (target.kind === "app") {
-    // Tuti's own portal, under its path (tuti.so/help/…; see lib/app-portal.ts): like a team's site.
+    // Tuti's own portal, under its path (tuti.so/support/…; see lib/app-portal.ts): like a team's site.
     const own = appPortalMount();
     if (own && (pathname === own.path || pathname.startsWith(`${own.path}/`))) {
       return mounted(request, own.slug, own, pathname.slice(own.path.length) || "/");
+    }
+    // Its old path (tuti.so/help/…, before ST35) goes on to the same page at its path, for good. And while it's still there
+    // (the slug renamed after this deploys), its new path's links go back to it, for now.
+    const moved = own?.path === OWN_PORTAL_PATH ? OWN_PORTAL_OLD_PATH : own?.path === OWN_PORTAL_OLD_PATH ? OWN_PORTAL_PATH : null;
+    if (own && moved && (pathname === moved || pathname.startsWith(`${moved}/`))) {
+      const response = NextResponse.redirect(new URL(`${own.path}${pathname.slice(moved.length)}${request.nextUrl.search}`, own.origin), moved === OWN_PORTAL_OLD_PATH ? 308 : 307);
+      // Not kept by browsers: the config file decides where the portal is.
+      response.headers.set("cache-control", "no-store");
+      return response;
     }
     if (pathname === "/portal" || pathname.startsWith("/portal/")) {
       return new NextResponse(null, { status: 404 });
@@ -145,6 +154,10 @@ export async function proxy(request: NextRequest) {
   // Unknown host: nothing (custom domains are portals once verified).
   return new NextResponse(null, { status: 404 });
 }
+
+/** Tuti's own portal's path on tuti.so (ownPortal.project), and the one it had before (docs/plan.md, ST35). */
+const OWN_PORTAL_PATH = "/support";
+const OWN_PORTAL_OLD_PATH = "/help";
 
 /** The API, on every host: but not its reference (/api/docs), a page of the app's own. */
 const isSharedApi = (path: string) => path.startsWith("/api/") && path !== "/api/docs";
@@ -205,7 +218,7 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   const languages = await portalLanguages(slug);
   const inLanguage = splitLanguage(address);
   const live = !!inLanguage && !!languages?.live.includes(inLanguage.code);
-  // The team's redirects (Settings → Domain → Redirects) first: an old address goes on, whoever's asking. Under a live
+  // The team's redirects (Settings → Address → Redirects) first: an old address goes on, whoever's asking. Under a live
   // language's prefix a rule can't hide the portal's own addresses (/de/docs/<slug>), and a path with no rule of its own
   // takes the rule of the path without the prefix, in the language (/de/docs/billing → /de/docs/payments). The exact rules
   // come first under any other prefix too (an imported /fr/articles/… while French is offline).

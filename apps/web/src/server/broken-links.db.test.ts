@@ -363,7 +363,7 @@ test("a run's results are written all or nothing: one that fails partway leaves 
 /** Reporting → Broken links as whoever actAs() signed in, as HTML. */
 const brokenLinksPage = async () => renderToStaticMarkup(await ReportingBrokenLinksPage({ params: Promise.resolve({ project: project.slug }) } as never));
 
-test("Reporting's Broken links offers a missing page's redirect to owners and admins only: Settings → Domain refuses the rest", async () => {
+test("Reporting's Broken links offers a missing page's redirect to owners and admins only: Settings → Address refuses the rest", async () => {
   await article("guide", [portal("/docs/nowhere")]);
   await check();
   const page = async () => (await brokenLinksPage()).replace(/<[^>]+>/g, "|");

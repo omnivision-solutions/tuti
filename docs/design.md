@@ -432,12 +432,13 @@ the list picks none to approve at once.
   never wraps, except a portal board's pills on phones (one with more than fits puts the rest under More): too narrow, it scrolls sideways, with the active tab scrolled
   into view, faded at the end that has more (`useScrollingRow`; the portal's
   parts and their rows too). Settings has a section pane of its own (Panes), in groups (a drawer from the page's header below 48rem of sidebar
-  inset); it opens on General. A setting lives under the product it changes, named as in the sidebar; what several
-  products share sits in the shared groups. The groups and their pages, in order: Project (General, Team & roles,
-  Billing, Import), Users and access (Access, Single sign-on, User properties, Groups), Portal and widget (Branding,
-  Navigation, Widget, Domain, SEO, Languages, Custom code), Inbox (Inbox and email, AI replies, Workflows, Spam),
-  Feedback and changelog (Feedback, Tags, Changelog), Docs (Docs home, Article page, AI answers), AI
-  (Autopilot, Screenshots), Developers (Integrations, API keys and webhooks). Each of its pages is a `SettingsPane`: a
+  inset); it opens on General. A setting lives under the product it changes; what several products share sits in
+  Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
+  User properties, Groups), Portal & widget (Branding, SEO, Custom code, Navigation, Widget, Address, Access, Single
+  sign-on), Inbox (Inbox and email, Workflows, Spam), Feedback (Feedback, Tags), Changelog (Changelog), Help center
+  (Docs home, Article page), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
+  MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
+  sits beside it until it does. Each of its pages is a `SettingsPane`: a
   pane titled by the page (the title stands alone), then its `SettingsCard`s (a form that isn't a row in a
   `SettingBlock`); the pages about how the portal looks (`PORTAL_PAGES`: Branding, Navigation, Widget, SEO, Custom
   code, and Docs' Docs home and Article page) are `PortalSettingsPane`s instead, their settings beside a preview
@@ -480,7 +481,7 @@ the list picks none to approve at once.
   that change how the portal looks go here. A page's forms use `useCustomizeForm`: "Save changes" saves every one with
   a change (enabled once something changed), and `toDraft` shows a change in the frame as it's made (the portal's
   `PortalLookProvider` takes it); leaving with changes not saved asks first. Tuti's own chat launcher stays off these
-  pages: their previews show the project's widget. Domain and Languages, in Portal and widget with no preview, aren't
+  pages: their previews show the project's widget. Address and Languages, with no preview, aren't
   among them (`PORTAL_PAGES`): each is a `SettingsPane`, and the launcher shows there as on other settings pages.
 - **Portals** (the public portal's own look: one page header, rows on the paper, a plain rail, a calm shell):
   - **Look.** Inter for headings and text by default (preloaded; headings 650, tracked −0.022em; body 15–17px); a project's own
@@ -811,7 +812,7 @@ Use these instead of hand-rolling layout:
   - A list is read first: a row shows values, changed on click (a badge that
     opens a menu, like `PostStatusMenu`), in a preview pane or in bulk; no
     form controls (selects, checkboxes for settings) in rows, on phones too.
-    Settings → Team & roles is the exception: a role is a dropdown on its row, for whoever may change it (a badge
+    Settings → Team is the exception: a role is a dropdown on its row, for whoever may change it (a badge
     for everyone else), saved as it's picked. So is Settings → Workflows: a workflow's on/off switch is on its row,
     saved as it's turned, as each one is a setting of its own.
   - A list that's triaged (Feedback) opens a row in a pane beside it, the whole
@@ -989,7 +990,7 @@ widths, in light and dark (in development only).
     button at the title's right (`action`) opening a dialog, and each row's actions under one ⋯ menu. An empty list
     is one muted line in the card, not an `EmptyState`. A page that is one list (Groups) has no card title, which would
     repeat the page's, and so no count: its "New" button is in the pane's header (`SettingsPane`'s `actions`).
-    What can't be done says why when it's tried, not in a line that's always there (Team & roles' "Leave project"
+    What can't be done says why when it's tried, not in a line that's always there (Team's "Leave project"
     for the only owner).
   - A page that shows an order things happen in (Workflows' path) is a rail of stops instead of cards: each stop a dot
     on a line (grey for a built-in step, its settings behind a chevron; green with a ring where the team's own go,

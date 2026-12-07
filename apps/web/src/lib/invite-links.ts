@@ -2,7 +2,7 @@
 export type InviteLink = { email: string; url: string };
 
 /**
- * The links Team & roles shows to copy, with a send's new ones added: every one stays till the page is left (each is
+ * The links Team shows to copy, with a send's new ones added: every one stays till the page is left (each is
  * shown this once, and its invite is live), a newer link for an address taking its older one's place; a send that
  * brought none (it failed, or email went out) leaves them as they are.
  */

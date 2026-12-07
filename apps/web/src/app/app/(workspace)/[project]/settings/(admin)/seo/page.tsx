@@ -7,7 +7,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "SEO · Settings" };
 
-/** Settings → Portal and widget → SEO: the portal's search listing and share image, beside how they show in a search result and a shared link. */
+/** Settings → Portal & widget → SEO: the portal's search listing and share image, beside how they show in a search result and a shared link. */
 export default async function SeoPage(props: PageProps<"/app/[project]/settings/seo">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();

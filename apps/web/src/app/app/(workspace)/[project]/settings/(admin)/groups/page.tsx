@@ -7,7 +7,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Groups · Settings" };
 
-/** Settings → Users and access → Groups: the groups single sign-on puts readers in, by their properties (was in Access). */
+/** Settings → Project → Groups: the groups single sign-on puts readers in, by their properties (was in Access). */
 export default async function GroupsSettingsPage(props: PageProps<"/app/[project]/settings/groups">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();

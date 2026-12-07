@@ -2,7 +2,7 @@
 const SITE_FIELD_MAX = 600;
 
 /**
- * Settings → Domain → Sub-folder's two fields as one address for site.set (which adds https:// to
+ * Settings → Address → Sub-folder's two fields as one address for site.set (which adds https:// to
  * a site typed without it), or an error without a site. Each is cut to SITE_FIELD_MAX first: trimming
  * slashes backtracks on a long run of them. Pure: the form puts them together in the browser.
  */

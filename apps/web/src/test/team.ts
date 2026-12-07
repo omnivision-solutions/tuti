@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { callerNow } from "./helpers";
 
 /**
- * Settings → Team & roles' saves (team.*, invitations.*), through tRPC as the page makes them, as the person acting
+ * Settings → Team' saves (team.*, invitations.*), through tRPC as the page makes them, as the person acting
  * (actAs): what they answer, or `{ error }` with the refusal's message. Anything else (the database down) is thrown.
  */
 export const said = <T,>(answer: Promise<T>): Promise<Partial<T> & { error?: string }> =>

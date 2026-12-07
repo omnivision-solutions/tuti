@@ -16,7 +16,7 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await postFeedback(ada, "Dark mode");
 
   // The key is shown once, with a command to try it.
-  await owner.goto(`/app/${slug}/settings/developers`);
+  await owner.goto(`/app/${slug}/settings/mcp-api`);
   await expect(owner.getByText("No API keys yet")).toBeVisible();
   // An empty list has no count beside its title.
   await expect(owner.getByRole("heading", { name: "API keys", exact: true })).toBeVisible();
@@ -109,7 +109,7 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await owner.setViewportSize({ width: 1280, height: 720 });
 
   // The API is how a team takes its data out: there's no separate export.
-  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Export" })).toHaveCount(0);
+  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Export", exact: true })).toHaveCount(0);
   expect((await owner.request.get(`/app/${slug}/settings/export/zip`)).status()).toBe(404);
 
   // The docs list every endpoint, generated from the same operations.

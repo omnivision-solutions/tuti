@@ -4,7 +4,7 @@ import { callerNow } from "./helpers";
 import { said } from "./team";
 
 /**
- * Settings → API keys and webhooks' saves (apiKeys.*, webhooks.*), through tRPC as the page makes them, as the person acting
+ * Settings → MCP & API' saves (apiKeys.*, webhooks.*), through tRPC as the page makes them, as the person acting
  * (actAs): what they answer, or `{ error }` with the refusal's message.
  */
 export const createApiKey = async (project: string, name: string, scope: string) =>

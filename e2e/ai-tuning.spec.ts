@@ -48,7 +48,7 @@ async function query(sql: string, values: unknown[]) {
 }
 
 // On Tuti's cloud, which sells plans: Advanced tuning is on Business.
-test("an owner finds Advanced tuning on Settings → Autopilot, where it opens the upgrade prompt until Business, then changes values on its page and resets them", async ({ browser }, testInfo) => {
+test("an owner finds Advanced tuning on Settings → Code changes, where it opens the upgrade prompt until Business, then changes values on its page and resets them", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
@@ -56,7 +56,7 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
 
   // Advanced tuning is a page of its own, reached from Autopilot's settings. On Free the row looks like any other, says
   // which plan it needs to a screen reader, and opens the upgrade prompt instead of the page.
-  await owner.goto(`/app/${slug}/settings/autopilot`);
+  await owner.goto(`/app/${slug}/settings/code-changes`);
   const locked = owner.getByRole("button", { name: "Advanced tuning" });
   await expect(locked).toHaveAccessibleDescription("Advanced tuning needs the Business plan.");
   await expect(owner.getByText("Available on Business")).toHaveCount(0);
@@ -67,19 +67,19 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   await expect(prompt.getByRole("link", { name: "See plans" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
   await prompt.getByRole("button", { name: "Not now" }).click();
   await expect(prompt).toBeHidden();
-  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/settings/autopilot$`));
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/settings/code-changes$`));
   // With no values saved, nothing more is offered there.
   await expect(owner.getByRole("link", { name: "See saved tuning values" })).toHaveCount(0);
   // The page is still at its address (an analysis that ran with tuning links to it): on Free it's shown, not changed.
   // Its address under Settings → AI models, from before it moved, opens it too.
   await owner.goto(`/app/${slug}/settings/ai-models/tuning`);
-  await owner.waitForURL(`**/app/${slug}/settings/autopilot/tuning`);
+  await owner.waitForURL(`**/app/${slug}/settings/code-changes/tuning`);
   // The page's title is its only "Advanced tuning": the values are two titled cards of rows.
   await expect(owner.getByRole("heading", { name: "Advanced tuning" })).toHaveCount(1);
   await expect(owner.getByRole("heading", { name: "How sure it must be", level: 2 })).toBeVisible();
   await expect(owner.getByRole("heading", { name: "How much it reads", level: 2 })).toBeVisible();
   // One way back, in the pane's header.
-  await expect(owner.getByRole("region", { name: "Advanced tuning" }).getByRole("link", { name: /Autopilot/ })).toHaveAttribute("href", `/app/${slug}/settings/autopilot`);
+  await expect(owner.getByRole("region", { name: "Advanced tuning" }).getByRole("link", { name: /Code changes/ })).toHaveAttribute("href", `/app/${slug}/settings/code-changes`);
   await expect(owner.getByText("Advanced tuning needs the Business plan.")).toBeVisible();
   await expect(owner.getByRole("link", { name: "See Billing" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
   await expect(owner.getByRole("spinbutton", { name: "To fix an article" })).toBeDisabled();
@@ -99,10 +99,10 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   await owner.waitForURL(`**/app/${slug}/settings/billing?subscribed=1`);
 
   // On Business the row is a link to the page: the owner lowers "To fix an article", within the server's range, and sees it changed from the server's.
-  await owner.goto(`/app/${slug}/settings/autopilot`);
+  await owner.goto(`/app/${slug}/settings/code-changes`);
   await expect(locked).toHaveCount(0);
   await owner.getByRole("link", { name: "Advanced tuning" }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/autopilot/tuning`);
+  await owner.waitForURL(`**/app/${slug}/settings/code-changes/tuning`);
   const fix = owner.getByRole("spinbutton", { name: "To fix an article" });
   const deciding = owner.getByRole("spinbutton", { name: "Lookups before deciding" });
   const writing = owner.getByRole("spinbutton", { name: "Lookups before writing" });
@@ -155,7 +155,7 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   // The header keeps the way back whole there: "Reset to defaults" shows as "Reset".
   await expect(resetAll.getByText("Reset to defaults")).toBeHidden();
   await expect(resetAll.getByText("Reset", { exact: true })).toBeVisible();
-  expect(await owner.getByRole("region", { name: "Advanced tuning" }).getByRole("link", { name: /Autopilot/ }).locator("span").evaluate((label) => label.scrollWidth - label.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await owner.getByRole("region", { name: "Advanced tuning" }).getByRole("link", { name: /Code changes/ }).locator("span").evaluate((label) => label.scrollWidth - label.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await checkpoint(owner, "team-settings-ai-tuning-phone");
@@ -164,11 +164,11 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   // Back on a plan without tuning, the values are kept and not used. The row opens the upgrade prompt again, so a link
   // under it leads to the values: shown, not changed.
   await query(`UPDATE project SET "planKey" = NULL WHERE slug = $1`, [slug]);
-  await owner.goto(`/app/${slug}/settings/autopilot`);
+  await owner.goto(`/app/${slug}/settings/code-changes`);
   await expect(locked).toHaveAccessibleDescription("Advanced tuning needs the Business plan.");
   await checkpoint(owner, "team-settings-autopilot-tuning-kept");
   await owner.getByRole("link", { name: "See saved tuning values" }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/autopilot/tuning`);
+  await owner.waitForURL(`**/app/${slug}/settings/code-changes/tuning`);
   await expect(owner.getByText("This project's values are kept but not used; on a plan with Advanced tuning, they're used again.")).toBeVisible();
   await expect(fix).toHaveValue("30");
   await expect(fix).toBeDisabled();
@@ -180,7 +180,7 @@ test("an owner resets Advanced tuning's values one by one and all at once; a sav
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/autopilot/tuning`);
+  await owner.goto(`/app/${slug}/settings/code-changes/tuning`);
   const fix = owner.getByRole("spinbutton", { name: "To fix an article" });
   const deciding = owner.getByRole("spinbutton", { name: "Lookups before deciding" });
   const writing = owner.getByRole("spinbutton", { name: "Lookups before writing" });
@@ -274,7 +274,7 @@ test("an owner resets Advanced tuning's values one by one and all at once; a sav
   // commits the two together.)
   const [streamRendered, streamLands, saveRefreshAsked, saveRefreshGoes] = [gate(), gate(), gate(), gate()];
   let refreshes = 0;
-  const refresh = (url: URL) => url.pathname.endsWith(`/${slug}/settings/autopilot/tuning`) && url.searchParams.has("_rsc");
+  const refresh = (url: URL) => url.pathname.endsWith(`/${slug}/settings/code-changes/tuning`) && url.searchParams.has("_rsc");
   const holdRefreshes = async (route: Route) => {
     if (route.request().headers()["next-router-prefetch"]) {
       return route.fallback();
@@ -369,7 +369,7 @@ test("a save of Advanced tuning that fails while another owner's change lands ke
     await streamOpens.opened;
     await route.fallback();
   });
-  const refresh = (url: URL) => url.pathname.endsWith(`/${slug}/settings/autopilot/tuning`) && url.searchParams.has("_rsc");
+  const refresh = (url: URL) => url.pathname.endsWith(`/${slug}/settings/code-changes/tuning`) && url.searchParams.has("_rsc");
   const holdRefresh = async (route: Route) => {
     if (route.request().headers()["next-router-prefetch"]) {
       return route.fallback();
@@ -389,7 +389,7 @@ test("a save of Advanced tuning that fails while another owner's change lands ke
   // A value saved through the API that only rounds to the server's (0.495 shows as 50%): its Reset is a change to save.
   await stored(slug, { "propose.edit.maybe": 0.495 });
   await owner.route(refresh, holdRefresh);
-  await owner.goto(`/app/${slug}/settings/autopilot/tuning`);
+  await owner.goto(`/app/${slug}/settings/code-changes/tuning`);
   await expect(writing).toHaveValue("10");
   await stored(slug, { "write.rounds": 3, "decide.reasoning": "low" });
   streamOpens.open();
@@ -437,12 +437,12 @@ async function heldTuningPage(owner: Page, slug: string, via: "goto" | "link" = 
   });
   const failSave = (route: Route) => (isSave(route.request()) ? route.abort() : route.fallback());
   if (via === "goto") {
-    await owner.goto(`/app/${slug}/settings/autopilot/tuning`);
+    await owner.goto(`/app/${slug}/settings/code-changes/tuning`);
   } else {
     // A client navigation: React mounts the fields itself, rather than hydrating the server's.
-    await owner.goto(`/app/${slug}/settings/autopilot`);
+    await owner.goto(`/app/${slug}/settings/code-changes`);
     await owner.getByRole("link", { name: "Advanced tuning" }).click();
-    await owner.waitForURL(`**/app/${slug}/settings/autopilot/tuning`);
+    await owner.waitForURL(`**/app/${slug}/settings/code-changes/tuning`);
   }
   await expect(owner.getByRole("spinbutton", { name: "Lookups before writing" })).toBeVisible();
   return {
@@ -514,7 +514,7 @@ test("what's typed in Advanced tuning before the page's scripts load stays a cha
     await loaded;
     await route.fallback();
   });
-  await owner.goto(`/app/${slug}/settings/autopilot/tuning`, { waitUntil: "commit" });
+  await owner.goto(`/app/${slug}/settings/code-changes/tuning`, { waitUntil: "commit" });
   await deciding.fill("11");
   await owner.getByRole("radiogroup", { name: "Thinking" }).getByText("High", { exact: true }).click();
   load();
@@ -536,7 +536,7 @@ for (const save of ["failed", "still saving"] as const) {
     let land!: () => void;
     const landed = new Promise<void>((resolve) => (land = resolve));
     await owner.route(
-      (url) => url.pathname.endsWith(`/${slug}/settings/autopilot/tuning`) && url.searchParams.has("_rsc"),
+      (url) => url.pathname.endsWith(`/${slug}/settings/code-changes/tuning`) && url.searchParams.has("_rsc"),
       async (route) => {
         if (route.request().headers()["next-router-prefetch"]) {
           return route.fallback();
@@ -684,7 +684,7 @@ test("an analysis that ran with the project's tuning says so on its activity pag
 
   await owner.goto(activity);
   await expect(owner.getByText("Ran with this project's tuning: To fix an article")).toBeVisible();
-  await expect(owner.getByRole("link", { name: "Ran with this project's tuning" })).toHaveAttribute("href", `/app/${slug}/settings/autopilot/tuning`);
+  await expect(owner.getByRole("link", { name: "Ran with this project's tuning" })).toHaveAttribute("href", `/app/${slug}/settings/code-changes/tuning`);
 
   // A member reads which values, with no link (Settings is for owners and admins).
   const member = await signUp(browser, APP_URL, "Mo Member");
@@ -702,7 +702,7 @@ test("an analysis that ran with the project's tuning says so on its activity pag
     `INSERT INTO team_member (id, "projectId", "userId", role) SELECT gen_random_uuid()::text, p.id, u.id, 'ADMIN' FROM project p, "user" u WHERE p.slug = $1 AND u.email = $2`,
     [slug, admin.email],
   );
-  await admin.goto(`/app/${slug}/settings/autopilot/tuning`);
+  await admin.goto(`/app/${slug}/settings/code-changes/tuning`);
   await expect(admin.getByText("Only owners change these.").filter({ visible: true })).toHaveCount(1);
   await expect(admin.getByRole("spinbutton", { name: "To fix an article" })).toHaveValue("30");
   await expect(admin.getByRole("spinbutton", { name: "To fix an article" })).toBeDisabled();

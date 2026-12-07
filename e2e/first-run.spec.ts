@@ -128,7 +128,7 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await owner.waitForURL(`**/app/${slug}`);
   const setup = owner.getByRole("region", { name: "Get set up" });
   await expect(setup.getByRole("button", { name: /\((to do|done|skipped)\)$/ })).toHaveText([
-    // Starting fresh skipped the import: Settings → Import is still there.
+    // Starting fresh skipped the import: Settings → Import & export is still there.
     "Import your data(skipped)Skipped",
     "Add your logo(done)",
     "Connect GitHub(to do)",

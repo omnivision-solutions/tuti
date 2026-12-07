@@ -15,7 +15,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Widget · Settings" };
 
-/** Settings → Portal and widget → Widget: the launcher on the team's site and the panel's Home, beside the widget open on a stand-in for it. */
+/** Settings → Portal & widget → Widget: the launcher on the team's site and the panel's Home, beside the widget open on a stand-in for it. */
 export default async function WidgetPage(props: PageProps<"/app/[project]/settings/widget">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();

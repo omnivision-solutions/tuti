@@ -330,7 +330,7 @@ function ImageRow({
 const MAX_LINKS = 5;
 
 /**
- * Settings → Portal and widget → Navigation (see branding.update): the links in the header, above the docs' tree and in the
+ * Settings → Portal & widget → Navigation (see branding.update): the links in the header, above the docs' tree and in the
  * footer, a row each in one card, saved with the pane's "Save changes".
  */
 export function NavigationSettings({

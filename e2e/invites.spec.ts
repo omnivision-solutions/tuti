@@ -68,10 +68,10 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await invitee.waitForURL(`**/app/${slug}`);
   await checkpoint(invitee, "invitee-joined");
 
-  // Team is in Settings now, as Team & roles; its old address still lands there.
+  // Team is in Settings now; its old address still lands there.
   await owner.goto(`/app/${slug}/team`);
   await owner.waitForURL(`**/app/${slug}/settings/team`);
-  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Team & roles" })).toHaveAttribute("aria-current", "page");
+  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Team", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(owner.getByText(inviteeEmail)).toBeVisible();
   await expect(owner.getByText(`${inviteeEmail} · Member`)).toHaveCount(0);
   // A role is a dropdown on the member's row, saved as it's picked; the owner's own is a badge. Removing is in the ⋯ menu.
@@ -118,7 +118,7 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await owner.getByRole("alertdialog").getByRole("button", { name: "OK" }).click();
   await expect(owner.getByRole("alertdialog")).toHaveCount(0);
 
-  // The new admin sees all of Settings; made a member again, only Team & roles (Access is the owners' and admins').
+  // The new admin sees all of Settings; made a member again, only Team (Access is the owners' and admins').
   // By keyboard this time: focus stays on the dropdown once the role is saved.
   await role.focus();
   await owner.keyboard.press("Enter");
@@ -132,7 +132,7 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await expect(role).toBeFocused();
   await invitee.goto(`/app/${slug}/settings`);
   await invitee.waitForURL(`**/app/${slug}/settings/team`);
-  await expect(invitee.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveText(["Team & roles"]);
+  await expect(invitee.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveText(["Team"]);
   const access = await invitee.goto(`/app/${slug}/settings/access`);
   expect(access?.status()).toBe(404);
   await expect(invitee.getByRole("button", { name: "Actions for Ivy Invitee" })).toHaveCount(0); // not on a 404
