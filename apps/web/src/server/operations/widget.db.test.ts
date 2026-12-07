@@ -21,7 +21,7 @@ const team = () => ({ actor: { kind: "user" as const, userId: owner.id }, projec
 const update = (input: z.input<typeof updateWidgetSettings.input>) =>
   call(updateWidgetSettings, team(), input);
 
-const DEFAULTS = { label: "Feedback", color: null, position: "bottom-right", links: [], icon: "chat", iconImage: null, title: "", greeting: "", hidden: [], onPortal: true, popup: false, messages: false };
+const DEFAULTS = { label: "Feedback", color: null, position: "bottom-right", links: [], icon: "chat", iconImage: null, title: "", greeting: "", hidden: [], onPortal: true, popup: false, messages: false, updatedAt: expect.any(String) };
 
 test("the launcher starts as the green chat bubble named Feedback, bottom right, without links; Home shows every part, in its own words", async () => {
   expect(await call(getWidgetSettings, team(), {})).toEqual(DEFAULTS);
@@ -32,7 +32,12 @@ test("the team sets the label, colour, corner and up to 5 https links; each chan
     { label: " Status ", url: " https://status.example.com " },
     { label: "Docs", url: "https://docs.example.com/start?from=widget" },
   ];
-  expect(await update({ label: "  Help & ideas ", color: "#5B21B6", position: "bottom-left", links })).toEqual({
+  // Its answer is from after a read before it (Settings → Widget's form keeps what a save left until the page's is later).
+  await prisma.project.update({ where: { id: project.id }, data: { updatedAt: new Date("2020-01-01T00:00:00Z") } });
+  const read = await call(getWidgetSettings, team(), {});
+  const saved = await update({ label: "  Help & ideas ", color: "#5B21B6", position: "bottom-left", links });
+  expect(saved.updatedAt > read.updatedAt).toBe(true);
+  expect(saved).toEqual({
     label: "Help & ideas",
     color: "#5b21b6",
     position: "bottom-left",
@@ -48,6 +53,7 @@ test("the team sets the label, colour, corner and up to 5 https links; each chan
     onPortal: true,
     popup: false,
     messages: false,
+    updatedAt: saved.updatedAt,
   });
   expect(await update({ label: "Ideas" })).toMatchObject({ label: "Ideas", color: "#5b21b6", position: "bottom-left", links: [{ label: "Status" }, { label: "Docs" }] });
   // Picking the brand green (or null) is the default again, with its dark-mode shade.

@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { call } from "@/test/call";
 import { callerAs, createProject, signUp } from "@/test/helpers";
 
+import { getInboxList } from "./inbox";
 import { mergePost } from "./manage";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -121,4 +122,17 @@ test("inbox.conversation's panel says which of their other conversations are in 
   expect(await inView({ view: "closed" })).toEqual({ 2: true, 3: false });
   // A search's results, whatever the view: closed ones too.
   expect(await inView({ q: "refund" })).toEqual({ 2: true, 3: false });
+});
+
+// The list's "Messages is off" note (messages-off.tsx) goes by Messages as the widget has it (messagesOn): the support inbox
+// on with Messages' tab hidden is off.
+test("inbox.list's messages is on only where the support inbox is on and Messages' tab is shown", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  const messages = async (widgetHidden: string[]) => {
+    await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true, widgetHidden } });
+    return (await call(getInboxList, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, {})).messages;
+  };
+  expect(await messages(["messages"])).toBe(false);
+  expect(await messages([])).toBe(true);
 });

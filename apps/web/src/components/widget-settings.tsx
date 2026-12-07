@@ -1,7 +1,7 @@
 "use client";
 
 import { ImageIcon, PlusIcon, UploadIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useImageUpload } from "@/components/branding-settings";
@@ -101,6 +101,7 @@ export function WidgetSettings({
   hidden,
   messages,
   onPortal,
+  updatedAt,
 }: {
   projectSlug: string;
   label: string;
@@ -123,6 +124,8 @@ export function WidgetSettings({
   /** Messages is on (messagesOn): its switch, whatever `hidden` says of it. */
   messages: boolean;
   onPortal: boolean;
+  /** When the project's settings were read (widget.get's updatedAt). */
+  updatedAt: string;
 }) {
   const [icon, setIcon] = useState(initialIcon);
   // A save refreshes the page with the icon as stored (a teammate's, perhaps): the picker follows it. Not to the one this
@@ -148,36 +151,30 @@ export function WidgetSettings({
   // Messages as this form last loaded or saved it (widgetInput): not the prop, which a refresh brings a teammate's change to
   // while the switch, as left, still shows this form's.
   const messagesSaved = useRef(messages);
-  // Messages' tab as this form's last save left it, sent in place of `hidden`'s while a save's refresh is still to land
-  // (`refreshes`: each save asks for one, and Next applies them in order): until the last one has, `hidden` is from before
-  // it, and a save would put the tab back as that had it. Counted as the page shows each refresh's `hidden` (`seen`).
-  const tab = useRef({ hidden: hidden.includes("messages"), refreshes: 0, seen: hidden });
-  useLayoutEffect(() => {
-    if (tab.current.seen !== hidden) {
-      tab.current = { ...tab.current, seen: hidden, refreshes: Math.max(0, tab.current.refreshes - 1) };
-    }
-  });
+  // Messages' tab as the last save's answer has it, sent in place of `hidden`'s while that answer is the later of the two
+  // (by `updatedAt`): until a refresh from after it shows, `hidden` is from before that save, and would put the tab back.
+  const tabSaved = useRef<{ hidden: boolean; at: string } | null>(null);
   const [uploading, setUploading] = useState(0);
   const preview = usePreview();
   const trpc = useTRPCClient();
   const { state, form } = useCustomizeForm({
     save: async (_prev, formData) => {
       setSent(pendingAfterSave<FormDataEntryValue | null>(formData.get("icon"), initialIcon));
-      const tabHidden = tab.current.refreshes > 0 ? tab.current.hidden : tab.current.seen.includes("messages");
+      const saved = tabSaved.current;
+      const tabHidden = saved && saved.at > updatedAt ? saved.hidden : hidden.includes("messages");
       const input = widgetInput(formData, messagesSaved.current, tabHidden);
       const result: { error?: string } = await trpc.widget.update.mutate({ project: projectSlug, ...input }).then(
-        () => ({}),
+        (stored) => {
+          tabSaved.current = { hidden: stored.hidden.includes("messages"), at: stored.updatedAt };
+          return {};
+        },
         (error: unknown) => ({ error: errorMessage(error) }),
       );
       // Not saved: no refresh of its own is coming, so the next one (a teammate's) is followed.
       if (result.error) {
         setSent(null);
-      } else {
-        if (input.messages !== undefined) {
-          messagesSaved.current = input.messages;
-        }
-        // Its refresh comes with "Widget saved" (onSaved).
-        tab.current = { ...tab.current, hidden: input.messages === undefined ? tabHidden : !input.messages, refreshes: tab.current.refreshes + 1 };
+      } else if (input.messages !== undefined) {
+        messagesSaved.current = input.messages;
       }
       return result;
     },

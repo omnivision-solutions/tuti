@@ -94,6 +94,8 @@ export type WidgetSettings = {
   popup: boolean;
   /** Messages in the widget, chat with the team (messagesOn). */
   messages: boolean;
+  /** When anything about the project last changed (a new post or conversation too), ISO 8601: which of two reads is the later. */
+  updatedAt: string;
 };
 
 /** The project's launcher settings (the public part is served to the loader by /api/widget/latest). */
@@ -113,6 +115,7 @@ export async function widgetSettings(where: { id: string } | { slug: string }): 
       widgetOnPortal: true,
       widgetPopup: true,
       supportInbox: true,
+      updatedAt: true,
     },
   });
   if (!project) {
@@ -132,6 +135,7 @@ export async function widgetSettings(where: { id: string } | { slug: string }): 
     onPortal: project.widgetOnPortal,
     popup: project.widgetPopup,
     messages: messagesOn(project),
+    updatedAt: project.updatedAt.toISOString(),
   };
 }
 
@@ -175,6 +179,7 @@ const widgetOutput = z
     onPortal: z.boolean().describe(ON_PORTAL_LINE).meta({ examples: [true] }),
     popup: z.boolean().describe(POPUP_LINE).meta({ examples: [false] }),
     messages: z.boolean().describe(`${MESSAGES_LINE} (false for new projects)`).meta({ examples: [true] }),
+    updatedAt: z.iso.datetime().describe("When anything about the project last changed, a new post or conversation too (not only these settings): which of two reads is the later").meta({ examples: ["2026-05-04T09:30:00.000Z"] }),
   })
   .meta({ id: "WidgetSettings", description: "The widget's launcher and its panel's Home" });
 
