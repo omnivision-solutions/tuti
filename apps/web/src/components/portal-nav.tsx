@@ -163,12 +163,11 @@ export function PortalTop({ children }: { children: React.ReactNode }) {
  */
 export function PortalMain({ children }: { children: React.ReactNode }) {
   const path = usePortalPath();
-  const notFound = usePortalNotFound();
   return (
     <main
       className={cn(
         "mx-auto flex w-full flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10",
-        within(path, "/roadmap") ? "max-w-6xl" : (notFound || !within(path, "/help")) && "max-w-3xl",
+        within(path, "/roadmap") ? "max-w-6xl" : !within(path, "/help") ? "max-w-3xl" : "[:root:has([data-portal-not-found])_&]:max-w-3xl",
         (onBoard(path) || onPost(path) || onChangelogList(path)) && "lg:max-w-6xl",
         // Account: its section list beside the sections, the pages' full width (from where the list is a rail).
         within(path, "/account") && "md:max-w-6xl",

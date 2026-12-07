@@ -7,7 +7,6 @@ import { useTheme } from "next-themes";
 import { createContext, useContext, useId, useSyncExternalStore } from "react";
 
 import { usePortalPath } from "@/components/portal-base";
-import { usePortalNotFound } from "@/components/portal-menu";
 import { TutiMark, TutiWordmark } from "@tuti/ui/tuti-logo";
 import { type ColorScheme, DEFAULT_LOOK, type LookImage, type PortalLook, PREVIEW_FRAME, THEME_DEFAULT_KEY } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
@@ -197,14 +196,21 @@ export function PortalFooter({ docs = false }: { docs?: boolean }) {
   const lang = useLocale();
   const team = useTeamLanguage();
   // Docs pages have it under the page, beside the tree (DocsLayout): under the tree's column it would push the tree up as it scrolls into view.
-  // The page not found at a /help address isn't drawn in DocsLayout, so it gets the usual one.
-  const onDocs = !usePortalNotFound() && (path === "/help" || path.startsWith("/help/"));
-  if ((footerLinks.length === 0 && !poweredBy && !themeSwitch) || onDocs !== docs) {
+  const onDocs = path === "/help" || path.startsWith("/help/");
+  if ((footerLinks.length === 0 && !poweredBy && !themeSwitch) || (docs && !onDocs)) {
     return null;
   }
   return (
-    // Inside <main> on Docs, where a footer isn't the page's footer landmark unless it says so.
-    <footer role={docs ? "contentinfo" : undefined} className={cn("portal-footer flex flex-col items-center gap-3", docs ? "mt-auto pt-10" : "border-t px-6 py-6")}>
+    // Inside <main> on Docs, where a footer isn't the page's footer landmark unless it says so. The usual one at a /help
+    // address shows only on its page not found (not drawn in DocsLayout), from the first paint (data-portal-not-found).
+    <footer
+      role={docs ? "contentinfo" : undefined}
+      className={cn(
+        "portal-footer flex flex-col items-center gap-3",
+        docs ? "mt-auto pt-10" : "border-t px-6 py-6",
+        !docs && onDocs && "hidden [:root:has([data-portal-not-found])_&]:flex",
+      )}
+    >
       {footerLinks.length > 0 && (
         <nav lang={lang} aria-label={t("label")} className="flex flex-wrap justify-center gap-x-4 gap-y-1">
           {footerLinks.map((link, i) => (
