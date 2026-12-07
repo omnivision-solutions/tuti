@@ -1597,7 +1597,7 @@ Pages, each on the redesign with its line and its rows' words:
 - [ ] ST28. Integrations: no "Soon" tiles; no environment variable names
 - [ ] ST29. MCP & API: keys, connecting Claude, ChatGPT and Cursor, and webhooks
 - [x] ST30. Export (server): the zip, built in the background, emailed as a 7-day link to the app; downloading needs the requester signed in as an owner or admin of the project at that moment (the router's middleware, with rows in the authorization matrix, a removed member's among them); it leaves out secrets, tokens, password hashes, sessions and sealed credentials, with a test that the zip holds none of the SSO secret, webhook secrets or unsubscribe tokens. After ST9: deleting a project deletes its export files and cancels an export still running, with a test that no export file is left
-- [ ] ST31. Import & export: Import, and Export with its last export's status
+- [x] ST31. Import & export: Import, and Export with its last export's status. Done (2026-12-07): the page on the redesign with its line under the title; Import's cards as they were; Export's card says what the zip holds beside Export (Try again once one failed), and its last export below: building, ready with Download and until when, expired, or failed with its error, read again every 3 seconds while it builds (journey `e2e/export.spec.ts`)
 - [ ] ST32. Account › Notifications: each person's emails and push in one list (new conversations per project, Code changes), the Inbox's and Code changes' ⋯ menus linking there
 - [ ] ST33. Billing: words and look only
 - [ ] ST36. Navigation: words and look only
