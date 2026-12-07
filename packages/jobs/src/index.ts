@@ -30,7 +30,7 @@ export { claimKnowledgeRead, firecrawlRead, KNOWLEDGE_FILE_TYPES, knowledgeRead,
 import { failStaleImports, importStep, resumeImports } from "./imports";
 import { postCreated } from "./post-created";
 import { buildExport, expireExports, exportEmailed } from "./project-export";
-export { EXPORT_DAYS, exportKey, exportPath } from "./project-export";
+export { EXPORT_DAYS, exportKey, exportPath, failLostExports } from "./project-export";
 import { translateMessage } from "./conversation-translation";
 import { retryArticleTranslations, translateArticle, translateChangelogEntry } from "./article-translation";
 import { translateLabels } from "./label-translation";

@@ -24,7 +24,9 @@ export async function register() {
   // (Journeys turn it off, AUTOPILOT_TIMER=off, and run the minute by hand at /api/autopilot/due.)
   if (process.env.NEXT_RUNTIME === "nodejs" && process.env.JOBS_DRIVER === "inline" && process.env.AUTOPILOT_TIMER !== "off") {
     const { runDueAutopilot } = await import("@/server/operations/code-changes");
-    const { handlers, sendAutopilotDigests, sendAutopilotEmails } = await import("@tuti/jobs");
+    const { failLostExports, handlers, sendAutopilotDigests, sendAutopilotEmails } = await import("@tuti/jobs");
+    // Exports this server was building when it stopped: failed, so Export starts again at once.
+    void failLostExports().catch((error) => log.error("Failing lost exports failed", { error }));
     const minute = async () => {
       await runDueAutopilot();
       await sendAutopilotEmails();

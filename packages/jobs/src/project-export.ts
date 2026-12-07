@@ -94,6 +94,15 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
   }
 }
 
+/**
+ * With jobs inline (no Hatchet), a build is the server's own work, gone when it stops: on start, an export still running
+ * failed with it (a new one can start at once, not hours on).
+ */
+export async function failLostExports(): Promise<number> {
+  const { count } = await prisma.projectExport.updateMany({ where: { state: "RUNNING" }, data: { state: "FAILED", error: "The export stopped. Try again." } });
+  return count;
+}
+
 /** Emails a ready export's link to whoever asked for it (a failure throws, for the job's retries). */
 export async function exportEmailed({ exportId }: JobInput<"exportEmailed">): Promise<JobResult> {
   const found = await prisma.projectExport.findUnique({
@@ -121,8 +130,12 @@ export async function expireExports(_input: JobInput<"expireExports">, log: JobL
   if (!storage) {
     return { skipped: true };
   }
-  const expired = await prisma.projectExport.findMany({ where: { state: "READY", expiresAt: { lt: new Date() }, key: { not: null } }, select: { id: true, key: true } });
-  await storage.deleteMany(expired.map((row) => row.key!));
+  const expired = await prisma.projectExport.findMany({ where: { state: "READY", expiresAt: { lt: new Date() }, key: { not: null } }, select: { id: true, projectId: true, key: true } });
+  for (const row of expired) {
+    // Its file, and any a try cut short between storing and marking it ready left (each try's own key).
+    const tries = await storage.list(`attachments/${row.projectId}/exports/${row.id}-`);
+    await storage.deleteMany([...new Set([row.key!, ...tries])]);
+  }
   await prisma.projectExport.updateMany({ where: { id: { in: expired.map((row) => row.id) } }, data: { key: null } });
   log.info(`deleted ${expired.length} expired export(s)`);
   return { deleted: expired.length };

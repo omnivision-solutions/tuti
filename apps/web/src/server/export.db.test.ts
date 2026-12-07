@@ -1,5 +1,6 @@
 import { prisma } from "@tuti/db";
-import { handlers } from "@tuti/jobs";
+import { failLostExports, handlers } from "@tuti/jobs";
+import { mediaStorage } from "@tuti/shared/storage";
 import { billingFile, type S3Fake, startS3Fake } from "@tuti/testkit";
 import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
@@ -219,8 +220,10 @@ test("the emailed link downloads for an owner or admin while its 7 days last, re
   expect(await open(owner, project.slug, id)).toBe(`/app/${project.slug}/settings/import-export`);
   expect((await call(getExport, as(owner, project.id), {})).export?.state).toBe("expired");
   expect(s3.objects.has(key)).toBe(true);
+  // A try cut short between storing and marking it ready left its own file: deleted with it.
+  await mediaStorage()!.put(`attachments/${project.id}/exports/${id}-cut-short.zip`, new Uint8Array([1]), "application/zip");
   await handlers.expireExports({}, quiet);
-  expect(s3.objects.has(key)).toBe(false);
+  expect(filesOf(project.id, id)).toEqual([]);
 });
 
 test("a try of the build overlapping one that finished first leaves that one's zip and deletes its own", async () => {
@@ -331,4 +334,12 @@ test("a ready export whose email the queue refuses is emailed from the build", a
   }
   expect(mailbox.emails.length).toBe(sent + 1);
   expect((await mailbox.latestTo(owner.email)).subject).toBe(`Your export of ${project.name} is ready`);
+});
+
+test("with jobs inline, an export running when the server stopped is failed as it starts, and Export starts a new one", async () => {
+  const { owner, project } = await teamProject();
+  const lost = await prisma.projectExport.create({ data: { projectId: project.id, requestedById: owner.id } });
+  expect(await failLostExports()).toBeGreaterThanOrEqual(1);
+  expect((await call(getExport, as(owner, project.id), {})).export).toMatchObject({ id: lost.id, state: "failed", error: "The export stopped. Try again." });
+  expect((await exported(owner, project.id)).id).not.toBe(lost.id);
 });

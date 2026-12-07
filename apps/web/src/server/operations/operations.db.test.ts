@@ -6,6 +6,7 @@ import { billingFile, type BrowserUseFake, configFile, type DnsFake, FAKE_FEATUR
 import { type ApiDoc, readSpec, settle } from "@tuti/shared/api-reference";
 import { type SesFake, startSesFake } from "@tuti/testkit/ses";
 import { hashInvitationToken, importsSettled, knowledgeReadsSettled, languageTranslationsDone, releasePlanLicense, translationSource } from "@tuti/jobs";
+import { exportsSettled } from "./exports";
 import { contentHash } from "@tuti/shared";
 import { afterAll, afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 
@@ -283,7 +284,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "duplicates.dismiss": (f) => ({ id: f.suggestionId }),
   "duplicates.list": () => ({}),
   "emailPreferences.update": () => ({ followedPosts: false, author: { id: "matrix-reader" } }),
-  // Internal (tRPC only): the export built inline, emailed to the owner; the fixture's ready one, downloaded.
+  // Internal (tRPC only): the export built inline after it answers (waited for below), emailed to the owner; the fixture's ready one, downloaded.
   "exports.download": (f) => ({ id: f.exportId }),
   "exports.get": () => ({}),
   "exports.start": () => ({}),
@@ -1182,6 +1183,9 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   await caller[group]![name]!({ project: project.slug, ...cases[operation.name as OperationName](fixture) });
   if (operation.name === "imports.start") {
     await importsSettled();
+  }
+  if (operation.name === "exports.start") {
+    await exportsSettled();
   }
   if (untouched) {
     expect(await everyTable()).toEqual(untouched);

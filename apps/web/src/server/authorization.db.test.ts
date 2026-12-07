@@ -2,6 +2,7 @@
 import { fileKey, imageKey, imageWidths } from "@tuti/content/media";
 import { Prisma, type TeamRole, prisma } from "@tuti/db";
 import { importsSettled, knowledgeReadsSettled, languageTranslationsDone, translationSource } from "@tuti/jobs";
+import { exportsSettled } from "./operations/exports";
 import { contentHash } from "@tuti/shared";
 import sharp from "sharp";
 import { billingFile, type BrowserUseFake, configFile, startBrowserUseFake, type DnsFake, FAKE_FEATUREBASE_KEY, type FeaturebaseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startFeaturebaseFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, startWebhookReceiver, type StripeFake, type WebhookReceiver } from "@tuti/testkit";
@@ -1258,7 +1259,17 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   // and isn't signed in to download), an owner or admin at that moment (a removed admin: its own test below).
   "exports.download": { allowed: "ADMIN", scope: "read", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.exports.download({ project: slug, id: f.exportId }) },
   "exports.get": { allowed: "ADMIN", scope: "read", peopleOnly: true, call: (caller, slug) => caller.exports.get({ project: slug }) },
-  "exports.start": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.exports.start({ project: slug }) },
+  // Its build runs inline after it answers: waited for, so the next case starts clean.
+  "exports.start": {
+    allowed: "ADMIN",
+    scope: "write",
+    peopleOnly: true,
+    call: async (caller, slug) => {
+      const started = await caller.exports.start({ project: slug });
+      await exportsSettled();
+      return started;
+    },
+  },
   // Feedback's list, the team's.
   "feedback.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.feedback.list({ project: slug }) },
   // Feedback's menu, beside its list, the Roadmap, Boards and a post.
