@@ -14,7 +14,7 @@ import { actingUserId, defineOperation } from "./define";
 /** Internal: Settings → Code changes' page beyond its AI model: its settings, the team past its owners and the GitHub connection. */
 export const getAutopilotSettings = defineOperation({
   name: "settings.autopilot",
-  title: "Get Autopilot's settings",
+  title: "Get Code changes' settings",
   summary: "Settings → Code changes: whether the caller is an owner (who change it), its switches, limits and email recipients, the plan and the GitHub connection.",
   method: "GET",
   internal: true,
@@ -89,8 +89,8 @@ const whole = (min: number, max: number) => z.number({ error: LIMITS }).int({ er
  */
 export const updateAutopilotSettings = defineOperation({
   name: "autopilot.update",
-  title: "Update Autopilot's settings",
-  summary: "Change Autopilot's settings (owners): reading merged pull requests, what it does by itself, what waits for the team and who's told.",
+  title: "Update Code changes' settings",
+  summary: "Change Code changes' settings (owners): reading merged pull requests, what it does by itself, what waits for the team and who's told.",
   method: "PATCH",
   internal: true,
   scope: "write",

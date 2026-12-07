@@ -66,7 +66,7 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
   const slackNotice = slack && typeof slackResult === "string" ? SLACK_RESULTS[slackResult] : undefined;
 
   // As GitHub's own page: Autopilot reads pull requests only while the project has it on.
-  const githubFor = codeChangesEnabled() && analyseCodeChanges ? "Pull requests for the changelog and Autopilot" : "Pull requests for the changelog";
+  const githubFor = codeChangesEnabled() && analyseCodeChanges ? "Pull requests for the changelog and Code changes" : "Pull requests for the changelog";
 
   return (
     <SettingsPane title="Integrations" description="What reaches this project from GitHub and Slack.">

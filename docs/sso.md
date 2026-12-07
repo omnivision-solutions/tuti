@@ -182,7 +182,7 @@ collection's dialog, the article's editor; `access` on `tabs.*`, `collections.*`
 A page is for whoever every level above it lets in: its tab, each collection it's in, then the
 page itself, so a collection or article can only narrow what's above it (an article in no
 collection is under the first tab). Your team reads everything. Everyone else doesn't see what
-isn't for them at all: in the docs, the tabs, article pages and their `.md`, search, AI answers and
+isn't for them at all: in the docs, the tabs, article pages and their `.md`, search, Tuti AI and
 the widget. `llms.txt` and the sitemap only list what's for everyone. In the API, `groups` without
 `access` still works as it did for collections: some groups mean `groups`, none `inherit`.
 
@@ -194,7 +194,7 @@ level that says (the page, each collection it's in, then its tab):
 - **Show with a lock** (`lock`): its title is listed with a lock (in the docs, the tabs, the tree,
   search results and the widget; search matches its title only), and its page shows the title and
   "Sign in to read this." (signed out) or "You don't have access to this.", never its text. Its
-  `.md`, AI answers, `llms.txt` and the sitemap stay closed, and the page is `noindex`. A locked
+  `.md`, Tuti AI, `llms.txt` and the sitemap stay closed, and the page is `noindex`. A locked
   tab or collection shows nothing inside it.
 - **Inherit** (`inherit`, the default).
 

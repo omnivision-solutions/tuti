@@ -591,13 +591,13 @@ const reportsOutput = z
         daily: z
           .object({
             created: counts("New conversations", 8),
-            fromAi: counts("New conversations started by “Ask a person” after an AI answer", 1),
+            fromAi: counts("New conversations started by “Ask a person” after a Tuti AI answer", 1),
           })
           .describe("Each count by day, one value for each of `days`"),
         totals: z
           .object({
             conversations: n("New conversations", 240),
-            fromAi: n("Started by “Ask a person” after an AI answer", 60),
+            fromAi: n("Started by “Ask a person” after a Tuti AI answer", 60),
             replied: n("Of those, how many the team replied to", 230),
             medianFirstReply: z
               .number()

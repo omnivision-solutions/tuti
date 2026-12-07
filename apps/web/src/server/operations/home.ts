@@ -60,12 +60,12 @@ export type HomeNumbers = NonNullable<Awaited<ReturnType<typeof homeNumbers>>>;
 
 /**
  * A project's Home (the app's page): its numbers over the last 30 days, Get set up, what needs the team and trending feedback (homeOverview),
- * Autopilot's paused merges, its sample content, and an import's progress for owners and admins. The team's; internal.
+ * Code changes' paused merges, its sample content, and an import's progress for owners and admins. The team's; internal.
  */
 export const getHome = defineOperation({
   name: "home.page",
   title: "Read Home",
-  summary: "A project's Home: its numbers, Get set up, what needs the team, trending feedback, Autopilot's paused merges and an import's progress.",
+  summary: "A project's Home: its numbers, Get set up, what needs the team, trending feedback, Code changes' paused merges and an import's progress.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -80,7 +80,7 @@ export const getHome = defineOperation({
     overview: z.unknown(),
     /** The last 30 days against the 30 before (homeNumbers); null with no tile that applies. */
     numbers: z.unknown(),
-    /** Merged pull requests Autopilot paused (for want of credits, or a plan without it), and how many in all. */
+    /** Merged pull requests Tuti AI paused (for want of credits, or a plan without it), and how many in all. */
     paused: z.array(z.unknown()),
     pausedCount: z.number().int(),
     /** Whether the plan includes Autopilot: else paused ones wait for it (codeChanges.resume refuses until then). */

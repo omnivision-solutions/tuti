@@ -33,11 +33,11 @@ export const ai = z
     model: model("Every AI feature's model (an OpenRouter model id, or one your endpoint serves), where its own isn't set; Tuti's default without"),
     features: z
       .strictObject({
-        answers: model("AI answers' model, instead of `ai.model`"),
+        answers: model("Tuti AI answers' model, instead of `ai.model`"),
         escalations: model("Escalation summaries' model, instead of `ai.model`"),
         support: model("The inbox's drafted replies and summaries' model, instead of `ai.model`"),
         changelog: model("Changelog drafts' model, instead of `ai.model`"),
-        codeChanges: model("Autopilot's articles' model, instead of `ai.model` (without either, Autopilot's write model)"),
+        codeChanges: model("Code changes' articles' model, instead of `ai.model` (without either, Code changes' write model)"),
         translation: model("Translating conversations' model, instead of `ai.model` (without either, openai/gpt-6.1-terra)"),
       })
       .prefault({}),

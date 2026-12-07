@@ -233,7 +233,7 @@ export const groups = [
   },
   {
     name: "Docs",
-    description: "The help center: articles in collections and tabs, search, and the AI answers drawn from them and from websites and files.",
+    description: "The help center: articles in collections and tabs, search, and Tuti AI's answers drawn from them and from websites and files.",
     prefixes: ["articles", "collections", "tabs", "docs", "docsHome", "assistant", "knowledge"],
   },
   {
@@ -248,7 +248,7 @@ export const groups = [
   },
   {
     name: "Autopilot",
-    description: "Merged pull requests and the updates Autopilot proposes from them to posts and articles, and how it's tuned.",
+    description: "Merged pull requests and the updates Tuti AI proposes from them to posts and articles, and how it's tuned.",
     prefixes: ["codeChanges", "codeChangeActions", "codeChangesTuning"],
   },
   {
@@ -278,7 +278,7 @@ export const groupOf = (operation: { name: string }) =>
   groups.find((group) => (group.prefixes as readonly string[]).includes(operation.name.split(".")[0]!))?.name;
 
 /** The spec's overview (`info.description`): what a reader needs before the first request. Help centers show it first. */
-const overview = `Read and change a Tuti project from code: its feedback, changelog, docs, inbox, Autopilot, users and portal. Each request acts on the project its key belongs to.
+const overview = `Read and change a Tuti project from code: its feedback, changelog, docs, inbox, Code changes, users and portal. Each request acts on the project its key belongs to.
 
 ## Getting a key
 
