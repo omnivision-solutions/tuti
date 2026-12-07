@@ -694,7 +694,8 @@ function Bubble({ message, person, runs, colors }: { message: Message; person: s
   const tone = message.note ? colors.text : fromTeam ? colors.onPrimary : colors.text;
   // The other side of a translated message: the original, or for a reply the translation the customer got.
   const [other, setOther] = useState(false);
-  const translated = message.teamText !== null;
+  // `!= null`: an older server, or a conversation kept from before, has no teamText at all.
+  const translated = message.teamText != null;
   const failed = !fromTeam && !translated && message.translationError;
   const name = message.language && nativeLanguageName(message.language);
   return (

@@ -599,13 +599,16 @@ describe("a translated conversation", () => {
     const translated = message({ id: "m1", body: "¿Puedo exportar más filas?", teamText: "Can I export more rows?", language: "es" });
     const failed = message({ id: "m2", body: "Hola", language: "es", translationError: "the provider timed out" });
     const unqueued = message({ id: "m3", body: "Gracias", translationError: "Couldn't queue its translation" });
-    mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(conversation([translated, failed, unqueued])) : Promise.resolve({})));
+    // An older server's answer, or a conversation kept on the phone from before: no teamText at all, shown as written.
+    const { teamText: _, ...kept } = message({ id: "m4", body: "Hi from before" });
+    mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(conversation([translated, failed, unqueued, kept as Message])) : Promise.resolve({})));
     await render(<ConversationRoute />);
 
     expect(await screen.findByText("Can I export more rows?")).toBeTruthy();
     expect(screen.getByText("Translated from Español ·")).toBeTruthy();
     expect(screen.getByText("Couldn't translate it: the provider timed out")).toBeTruthy();
     expect(screen.getByText("Couldn't queue its translation")).toBeTruthy();
+    expect(screen.getByText("Hi from before")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "Show original" }));
 
