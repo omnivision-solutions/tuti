@@ -46,8 +46,13 @@ const UPDATED_PRODUCT: Record<CodeChangeActionKind, Product> = {
 /** Why an update of `kind` waits while its product is among `off`, as that product's operations refuse then; null while it's on. */
 export function productOffReason(kind: CodeChangeActionKind, off: Product[]): string | null {
   const product = UPDATED_PRODUCT[kind];
-  return off.includes(product) ? `${PRODUCT_NAMES[product]} is off in this project` : null;
+  return off.includes(product) ? offReason(product) : null;
 }
+
+const offReason = (product: Product) => `${PRODUCT_NAMES[product]} is off in this project`;
+
+/** The reasons an update was held for while its product was off: it keeps waiting for the team once it's back on. */
+const OFF_REASONS = new Set((Object.keys(PRODUCT_NAMES) as Product[]).map(offReason));
 
 /** Drafts only the team sees go out at once; the rest wait for the hold. */
 const AT_ONCE = new Set<CodeChangeActionKind>(["NEW_ARTICLE"]);
@@ -313,8 +318,13 @@ export async function scheduleTogether(
   if (leaveClaimed && updates.some((update) => update.status === "PENDING" && update.decidedById !== null && !stopped(update))) {
     return 0;
   }
-  // Each one's own why (`held` holds back those that would otherwise go).
-  const reasons = await Promise.all(updates.map((update) => (stopped(update) ? update.waitReason! : waitsBecause(update, project, tx))));
+  // Each one's own why (`held` holds back those that would otherwise go). One held while its product was off keeps
+  // waiting for the team, saying so, once it's back on: it never goes out by itself.
+  const reasons = await Promise.all(
+    updates.map(async (update) =>
+      stopped(update) ? update.waitReason! : ((await waitsBecause(update, project, tx)) ?? (update.status === "PENDING" && OFF_REASONS.has(update.waitReason ?? "") ? update.waitReason : null)),
+    ),
+  );
   if (held === null && reasons.every((reason) => reason === null)) {
     await tx.codeChangeAction.updateMany({
       where: { id: { in: updates.map((update) => update.id) } },
