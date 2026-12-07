@@ -238,6 +238,8 @@ test("Settings → Integrations: an integration the server has no app for says i
   const page = await integrationsPage(project.slug);
   expect(page).toMatchObject({ slackAction: { projectSlug: project.slug, workspace: null } });
   expect(notSetUp(page)).toBe(1);
+  // Nothing listed as coming: only what the server can connect.
+  expect(page.texts).not.toContain("Coming soon");
   expect(page.texts.join(" ")).not.toMatch(variable);
   for (const name of ["SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "SLACK_SIGNING_SECRET"]) {
     vi.stubEnv(name, "");

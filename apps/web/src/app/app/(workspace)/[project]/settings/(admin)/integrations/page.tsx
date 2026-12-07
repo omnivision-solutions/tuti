@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Integrations · Settings" };
 const ROW = "flex items-center gap-3 px-4 py-3.75 @min-[34rem]/settings:px-5";
 
 /** Where a self-hoster finds what to set up (its variables are in `.env.example`), so the page names none. */
-const SELF_HOSTING_DOCS = "https://github.com/omnivision-solutions/tuti/blob/main/docs/self-hosting.md#self-hosting";
+const SELF_HOSTING_DOCS = "https://github.com/omnivision-solutions/tuti/blob/main/docs/self-hosting.md#github-and-slack";
 
 /** Under an integration this server has no app for, in place of its Connect. */
 const NOT_SET_UP = (
@@ -69,7 +69,7 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
   const githubFor = codeChangesEnabled() && analyseCodeChanges ? "Pull requests for the changelog and Autopilot" : "Pull requests for the changelog";
 
   return (
-    <SettingsPane title="Integrations" description="Connect GitHub and Slack to this project.">
+    <SettingsPane title="Integrations" description="What reaches this project from GitHub and Slack.">
       {typeof githubResult === "string" && GITHUB_RESULTS[githubResult] && (
         <Alert variant={githubResult === "disconnected" ? "default" : "destructive"}>
           <AlertDescription>{GITHUB_RESULTS[githubResult]}</AlertDescription>
