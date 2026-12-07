@@ -43,8 +43,10 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   // The page; the inbox's AI settings are AI replies, with the settings' icon.
   await expect(icon("Inbox")).toHaveClass(/lucide-inbox/);
   await expect(icon("AI replies")).toHaveClass(/lucide-settings/);
-  // Feedback twice: the page, then its settings.
-  await expect(icon("Feedback")).toHaveClass([/lucide-lightbulb/, /lucide-settings/]);
+  // Feedback, then its settings' General, named by its group (Project has a General too).
+  await expect(icon("Feedback")).toHaveClass(/lucide-lightbulb/);
+  await expect(icon("Feedback › General")).toHaveClass(/lucide-settings/);
+  await expect(icon("Project › General")).toHaveClass(/lucide-settings/);
   await expect(icon("Roadmap")).toHaveClass(/lucide-map/);
   await expect(icon("Users")).toHaveClass(/lucide-contact-round/);
   await expect(icon("Access & sign-in")).toHaveClass(/lucide-settings/);
