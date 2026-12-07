@@ -62,7 +62,7 @@ export async function startS3Fake(bucket = "tuti-media-test"): Promise<S3Fake> {
       }
     }
     const path = decodeURIComponent(url.pathname);
-    // The bucket's own: listing keys (ListObjectsV2, one page of them all) and deleting many (DeleteObjects).
+    // The bucket's own: listing keys (ListObjectsV2, a thousand a page, as S3) and deleting many (DeleteObjects, at most a thousand, as S3).
     if (path === `/${bucket}`) {
       const chunks: Buffer[] = [];
       req.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -70,12 +70,20 @@ export async function startS3Fake(bucket = "tuti-media-test"): Promise<S3Fake> {
         const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         if (req.method === "GET" && url.searchParams.get("list-type") === "2") {
           const under = url.searchParams.get("prefix") ?? "";
-          const found = [...objects.keys()].filter((key) => key.startsWith(under)).sort();
-          res.writeHead(200, { "Content-Type": "application/xml" }).end(`<ListBucketResult><IsTruncated>false</IsTruncated>${found.map((key) => `<Contents><Key>${xml(key)}</Key></Contents>`).join("")}</ListBucketResult>`);
+          // The page after the token's key (the last key of the page before).
+          const after = url.searchParams.get("continuation-token") ?? "";
+          const found = [...objects.keys()].filter((key) => key.startsWith(under) && key > after).sort();
+          const page = found.slice(0, 1000);
+          const next = found.length > page.length ? `<NextContinuationToken>${xml(page.at(-1)!)}</NextContinuationToken>` : "";
+          res.writeHead(200, { "Content-Type": "application/xml" }).end(`<ListBucketResult><IsTruncated>${!!next}</IsTruncated>${page.map((key) => `<Contents><Key>${xml(key)}</Key></Contents>`).join("")}${next}</ListBucketResult>`);
           return;
         }
         if (req.method === "POST" && url.searchParams.has("delete")) {
           const keys = [...Buffer.concat(chunks).toString().matchAll(/<Key>([^<]*)<\/Key>/g)].map(([, key]) => key!.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
+          if (keys.length > 1000) {
+            res.writeHead(400, { "Content-Type": "application/xml" }).end("<Error><Code>MalformedXML</Code></Error>");
+            return;
+          }
           const failed = keys.filter((key) => failDeletes.has(key));
           for (const key of keys.filter((key) => !failDeletes.has(key))) {
             objects.delete(key);
