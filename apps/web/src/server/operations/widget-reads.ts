@@ -365,11 +365,14 @@ export const getWidgetDocs = defineOperation({
               uncollected: z.array(articleLink),
               locked: z.literal(true).optional(),
               lang: z.string().optional(),
+              // Its most read lately (as `popular`, for its articles).
+              popular: z.array(articleLink),
             }),
           ),
           signedIn: z.boolean(),
         }),
-        // The most read lately that this reader may open (the docs home's Popular articles).
+        // The most read lately that this reader may open (the docs home's Popular articles), where the team shows them;
+        // with tabs, each tab's own instead.
         popular: z.array(articleLink),
       }),
     ]),
@@ -402,15 +405,21 @@ export const getWidgetDocs = defineOperation({
     const docs = await docsContents(slug);
     // Each collection once: a tab's are the same objects as the top level's, which is how findCollection finds its tab.
     const shown = new Map(docs.collections.map((collection) => [collection, listed(collection)]));
-    const tabs = articleTabs(docs).map(({ slug, name, collections, uncollected, locked, lang }) => ({
-      slug,
-      name,
-      collections: collections.map((collection) => shown.get(collection) ?? listed(collection)),
-      uncollected,
-      locked,
-      lang,
-    }));
-    const popular = await popularArticles(slug, docs);
+    // Popular articles where the team shows them (Settings → Help center), per tab as on the portal: none in a locked one.
+    const { docsPopular } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { docsPopular: true } });
+    const popularIn = async (view: Parameters<typeof popularArticles>[1]) => (docsPopular ? popularArticles(slug, view) : []);
+    const tabs = await Promise.all(
+      articleTabs(docs).map(async ({ slug, name, collections, uncollected, locked, lang }) => ({
+        slug,
+        name,
+        collections: collections.map((collection) => shown.get(collection) ?? listed(collection)),
+        uncollected,
+        locked,
+        lang,
+        popular: await popularIn({ collections, uncollected }),
+      })),
+    );
+    const popular = tabs.length > 0 ? [] : await popularIn(docs);
     return { view: { kind: "list" as const, docs: { collections: [...shown.values()], uncollected: docs.uncollected, tabs, signedIn: docs.signedIn }, popular } };
   },
 });

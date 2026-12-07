@@ -299,6 +299,8 @@ async function Collections({
     );
   }
   const { collections, uncollected } = tab ?? docs;
+  // The open tab's own, as on the portal.
+  const mostRead = tab ? tab.popular : popular;
   return (
     <>
       {tabs}
@@ -311,17 +313,17 @@ async function Collections({
           <CollectionLinks collections={collections} label={t("collections")} href={(c) => link(docsHref({ ...at, collection: c }))} />
         </section>
       )}
-      {popular.length > 0 && (
+      {mostRead.length > 0 && (
         <section aria-labelledby="popular-articles" className="flex flex-col gap-2">
           <h2 id="popular-articles" className={WIDGET_LABEL}>
             {t("popular")}
           </h2>
-          <ArticleLinks articles={popular} lang={team} href={(article) => link(docsHref({ ...at, article }))} />
+          <ArticleLinks articles={mostRead} lang={team} href={(article) => link(docsHref({ ...at, article }))} />
         </section>
       )}
       {uncollected.length > 0 && (
-        <section aria-labelledby={collections.length > 0 || popular.length > 0 ? "more-articles" : undefined} className="flex flex-col gap-2">
-          {(collections.length > 0 || popular.length > 0) && (
+        <section aria-labelledby={collections.length > 0 || mostRead.length > 0 ? "more-articles" : undefined} className="flex flex-col gap-2">
+          {(collections.length > 0 || mostRead.length > 0) && (
             <h2 id="more-articles" className={WIDGET_LABEL}>
               {t("moreArticles")}
             </h2>
