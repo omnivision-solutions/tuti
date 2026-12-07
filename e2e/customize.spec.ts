@@ -329,6 +329,13 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   // One line, in the column beside the preview too: the placeholders and the arrow name the fields; their labels are for screen readers there.
   await expect(owner.getByText("Old address", { exact: true })).toHaveCSS("position", "absolute");
   expect((await newAddress.boundingBox())!.y).toBe((await oldAddress.boundingBox())!.y);
+  // Where that column is narrower (a smaller laptop's), one under another, each under its label.
+  await owner.setViewportSize({ width: 1100, height: 720 });
+  await expect(owner.getByText("Old address", { exact: true })).toHaveCSS("position", "static");
+  await expect(owner.getByText("New address", { exact: true })).toBeVisible();
+  expect((await newAddress.boundingBox())!.y).toBeGreaterThan((await oldAddress.boundingBox())!.y);
+  await owner.setViewportSize({ width: 1280, height: 720 });
+  await expect(owner.getByText("Old address", { exact: true })).toHaveCSS("position", "absolute");
   await expect(owner.getByRole("button", { name: "Add redirect" })).toHaveText("Add");
   // Pasted from the old site: its path is what's matched.
   await owner.getByLabel("Old address").fill("https://help.acme.example/hc/en-us/articles/123-Billing");

@@ -101,10 +101,11 @@ export function RedirectsSettings({
       }
     >
       <SettingBlock className="gap-2">
-        {/* One line: old → new → Add, the fields shrinking to fit beside a preview. One under another on phones. */}
-        <form ref={form} {...keepingFields(action)} className="flex flex-col gap-2 @min-[48rem]/app:flex-row @min-[48rem]/app:items-center">
+        {/* One line: old → new → Add, in a card as wide as Help center's beside its preview at 1280px (351px) or wider.
+            One under another, each under its label, in a narrower card (a phone's, or that column on a smaller laptop). */}
+        <form ref={form} {...keepingFields(action)} className="flex flex-col gap-2 @min-[21.75rem]/settings:flex-row @min-[21.75rem]/settings:items-center">
           {/* Their labels show where the fields are one under another (no arrow between them there); on one line the placeholders and the arrow say it. */}
-          <label htmlFor={OLD_ADDRESS} className="text-sm font-medium @min-[48rem]/app:sr-only">
+          <label htmlFor={OLD_ADDRESS} className="text-sm font-medium @min-[21.75rem]/settings:sr-only">
             Old address
           </label>
           <Input
@@ -116,10 +117,10 @@ export function RedirectsSettings({
             autoComplete="off"
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? "redirect-error" : undefined}
-            className="min-w-0 @min-[48rem]/app:flex-1"
+            className="min-w-0 @min-[21.75rem]/settings:flex-1"
           />
-          <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground @max-[48rem]/app:hidden" />
-          <label htmlFor={NEW_ADDRESS} className="text-sm font-medium @min-[48rem]/app:sr-only">
+          <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground @max-[21.75rem]/settings:hidden" />
+          <label htmlFor={NEW_ADDRESS} className="text-sm font-medium @min-[21.75rem]/settings:sr-only">
             New address
           </label>
           <Input
@@ -131,7 +132,7 @@ export function RedirectsSettings({
             autoComplete="off"
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? "redirect-error" : undefined}
-            className="min-w-0 @min-[48rem]/app:flex-1"
+            className="min-w-0 @min-[21.75rem]/settings:flex-1"
           />
           <Button type="submit" variant="outline" disabled={pending} focusableWhenDisabled aria-label={pending ? undefined : "Add redirect"}>
             {pending ? "Adding…" : "Add"}
