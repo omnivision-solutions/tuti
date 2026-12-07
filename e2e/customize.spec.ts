@@ -638,7 +638,7 @@ test("a broken link's \"Add redirect\" opens Redirects with its old address fill
   await api(`/articles/${article.slug}/publish`, {});
 
   // The link's shape (redirectLink): the old address, and the Redirects card.
-  await owner.goto(`/app/${slug}/settings/address?redirect=/docs/old-article#redirects`);
+  await owner.goto(`/app/${slug}/settings/address?redirect=/help/old-article#redirects`);
   await expect(owner.getByLabel("Old address")).toHaveValue("/help/old-article");
   await expect(owner.getByLabel("New address")).toBeFocused();
   await owner.keyboard.type(`/help/${article.slug}`);
@@ -650,7 +650,7 @@ test("a broken link's \"Add redirect\" opens Redirects with its old address fill
   await expect(owner.getByLabel("Old address")).toHaveValue("");
   // On a phone too.
   await owner.setViewportSize({ width: 390, height: 844 });
-  await owner.goto(`/app/${slug}/settings/address?redirect=/docs/another-one#redirects`);
+  await owner.goto(`/app/${slug}/settings/address?redirect=/help/another-one#redirects`);
   await expect(owner.getByLabel("Old address")).toHaveValue("/help/another-one");
   await expect(owner.getByLabel("New address")).toBeFocused();
   await expect(owner.getByLabel("New address")).toBeInViewport();

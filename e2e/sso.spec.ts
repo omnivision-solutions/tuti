@@ -563,7 +563,7 @@ test("people without access: an article shown with a lock asks people signed out
   await locked.click();
   await expect(visitor.getByRole("heading", { level: 1, name: "Pricing" })).toBeVisible();
   await expect(visitor.getByText("Sign in to read this.")).toBeVisible();
-  await expect(visitor.getByRole("main").getByRole("link", { name: "Sign in" })).toHaveAttribute("href", /\/sign-in\?next=%2Fdocs%2Fpricing$/);
+  await expect(visitor.getByRole("main").getByRole("link", { name: "Sign in" })).toHaveAttribute("href", /\/sign-in\?next=%2Fhelp%2Fpricing$/);
   await expect(visitor.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await checkpoint(visitor, "portal-docs-locked-page");
   const page = await visitor.request.get("/help/pricing");

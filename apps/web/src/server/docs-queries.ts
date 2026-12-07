@@ -797,17 +797,26 @@ export async function isArticleSlug(projectSlug: string, slug: string): Promise<
   return Boolean(article ?? moved ?? version ?? old);
 }
 
+const holding = { articles: { some: servedArticle } } satisfies Prisma.CollectionWhereInput;
+/** A collection with a page: a served article in it or under it. ponytail: two levels down, as broken-links.ts counts them. */
+const filledCollection = { OR: [holding, { children: { some: { OR: [holding, { children: { some: holding } }] } } }] } satisfies Prisma.CollectionWhereInput;
+const publishedReference = { publishedAt: { not: null } } satisfies Prisma.ApiReferenceWhereInput;
+/** A tab with such a collection, a served article as its page, or a published API reference. */
+const filledTab = {
+  OR: [{ collections: { some: filledCollection } }, { landingArticle: servedArticle }, { apiReferences: { some: publishedReference } }],
+} satisfies Prisma.DocsTabWhereInput;
+
 /**
- * Whether `/help/<slug>` is one of the help center's pages: an article's (as isArticleSlug says), a tab's, a collection's or an
- * API reference's.
+ * Whether `/help/<slug>` is one of the help center's pages: an article's (as isArticleSlug says), or a tab's, collection's or
+ * API reference's with something to read (an empty one, or a draft reference, has none).
  */
 export async function isHelpCenterSlug(projectSlug: string, slug: string): Promise<boolean> {
   const project = { slug: projectSlug };
   const [article, tab, collection, reference] = await Promise.all([
     isArticleSlug(projectSlug, slug),
-    prisma.docsTab.findFirst({ where: { project, slug }, select: { id: true } }),
-    prisma.collection.findFirst({ where: { project, slug }, select: { id: true } }),
-    prisma.apiReference.findFirst({ where: { project, slug }, select: { id: true } }),
+    prisma.docsTab.findFirst({ where: { project, slug, ...filledTab }, select: { id: true } }),
+    prisma.collection.findFirst({ where: { project, slug, ...filledCollection }, select: { id: true } }),
+    prisma.apiReference.findFirst({ where: { project, slug, ...publishedReference }, select: { id: true } }),
   ]);
   return article || Boolean(tab ?? collection ?? reference);
 }

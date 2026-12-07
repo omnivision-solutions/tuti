@@ -2640,7 +2640,7 @@ test("an article ends with the previous and next in reading order, after “Was 
 
   // Next goes on; the first article has no previous, the last no next.
   await steps.getByRole("link", { name: /Next/ }).click();
-  await visitor.waitForURL("**/docs/plans");
+  await visitor.waitForURL("**/help/plans");
   await expect(steps.getByRole("link")).toHaveText([/Installing\s*Previous/, /Paying invoices\s*Next/]);
   await visitor.goto("/help/welcome");
   await expect(steps.getByRole("link")).toHaveText([/Installing\s*Next/]);

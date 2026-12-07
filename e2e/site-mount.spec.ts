@@ -117,7 +117,7 @@ test("the team puts the portal under a path of its own site: its site forwards i
   await expect(visitor.getByRole("heading", { name: "Roadmap" })).toBeVisible();
   await visitor.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Documentation" }).click();
   await expect(visitor).toHaveURL(`${siteUrl()}/portal/help`);
-  await expect(visitor.getByRole("banner").getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/portal/sign-in?next=%2Fdocs");
+  await expect(visitor.getByRole("banner").getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/portal/sign-in?next=%2Fhelp");
   await checkpoint(visitor, "portal-on-site");
 
   // With the readers' theme switch off, the team's default doesn't replace a theme the site itself keeps (the portal shares
@@ -168,10 +168,10 @@ test("the team puts the portal under a path of its own site: its site forwards i
   // Signing up, posting and signing out there, all under the path (the panel closed: it's over the header's corner).
   await visitor.reload();
   await visitor.getByRole("banner").getByRole("link", { name: "Sign in" }).click();
-  await expect(visitor).toHaveURL(`${siteUrl()}/portal/sign-in?next=%2Fdocs`);
+  await expect(visitor).toHaveURL(`${siteUrl()}/portal/sign-in?next=%2Fhelp`);
   // The account is made on the app (a password is never typed on the team's site), and back under the path.
   await visitor.getByRole("link", { name: "Create an account" }).click();
-  await expect(visitor).toHaveURL(`${siteUrl()}/portal/sign-up?next=%2Fdocs`);
+  await expect(visitor).toHaveURL(`${siteUrl()}/portal/sign-up?next=%2Fhelp`);
   await visitor.getByRole("link", { name: "Use a password instead" }).click();
   await expect(visitor).toHaveURL(new RegExp(`^${APP_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/app/auth/sign-up\\?`));
   const email = `e2e-${randomUUID()}@example.com`;

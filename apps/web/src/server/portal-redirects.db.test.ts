@@ -6,7 +6,7 @@ import { proxy } from "@/proxy";
 import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
-import { createArticle, publishArticle } from "./operations/docs";
+import { createArticle, createCollection, publishArticle } from "./operations/docs";
 import { createRedirect, deleteRedirect, listRedirects } from "./operations/redirects";
 
 /** Settings → Address → Redirects: old addresses on a portal sent on to new ones, by proxy.ts. */
@@ -48,11 +48,15 @@ test("an old address goes to its new one: a path of the portal (with the request
 test("the help center at /help (docs/plan.md ST6): its pages win over a rule from their address, which Redirects marks; /docs goes on after its own rules", async () => {
   await call(createArticle, as(), { title: "Billing" });
   await call(publishArticle, as(), { slug: "billing" });
-  // An old help center's addresses under /help, saved before the help center was there: the article's, and one no page has.
+  // A collection with nothing to read has no page: its address keeps its rule.
+  await call(createCollection, as(), { name: "Guides" });
+  // An old help center's addresses under /help, saved before the help center was there: the article's, and ones no page has.
   await call(createRedirect, as(), { from: "/help/billing", to: "/help/payments" });
+  await call(createRedirect, as(), { from: "/help/guides", to: "/feedback" });
   await call(createRedirect, as(), { from: "/help/articles/42-refunds", to: "/docs/refunds" });
   await call(createRedirect, as(), { from: "/docs/plans", to: "/help/pricing" });
   expect(await where("/help/billing")).toBe("served");
+  expect(await where("/help/guides")).toBe(`308 http://${host()}/feedback`);
   // A target at /docs is saved at its /help address.
   expect(await where("/help/articles/42-refunds")).toBe(`308 http://${host()}/help/refunds`);
   expect(await where("/docs/plans")).toBe(`308 http://${host()}/help/pricing`);
@@ -60,6 +64,7 @@ test("the help center at /help (docs/plan.md ST6): its pages win over a rule fro
   expect((await call(listRedirects, as(), {})).redirects.map((r) => [r.from, r.to, "hidden" in r])).toEqual([
     ["/docs/plans", "/help/pricing", false],
     ["/help/articles/42-refunds", "/help/refunds", false],
+    ["/help/guides", "/feedback", false],
     ["/help/billing", "/help/payments", true],
   ]);
 });

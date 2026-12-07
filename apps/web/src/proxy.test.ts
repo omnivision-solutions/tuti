@@ -7,11 +7,15 @@ import type { PortalLanguages } from "./server/language-addresses";
 
 // The team's redirects and the portal's languages, as a test sets them (with the database: portal-redirects.db.test.ts,
 // language-addresses.db.test.ts); the team's preview is a request with the preview cookie set to "team".
-const portal = vi.hoisted(() => ({ rules: new Map<string, string>(), languages: null as PortalLanguages | null, visitor: "public", pages: new Set<string>() }));
+const portal = vi.hoisted(() => ({ rules: new Map<string, string>(), languages: null as PortalLanguages | null, visitor: "public", pages: new Set<string>(), imported: new Map<string, string>() }));
 vi.mock("@/server/portal-redirects", async () => {
   const { redirectKey } = await import("@/lib/portal-redirects");
-  // An import's (imported-redirects.db.test.ts): none here.
-  return { redirectFor: async (_slug: string, path: string) => portal.rules.get(redirectKey(path)) ?? null, importedRedirect: async () => null, hasImportedRedirects: async () => false };
+  // An import's (imported-redirects.db.test.ts): only the help center's tests below set any.
+  return {
+    redirectFor: async (_slug: string, path: string) => portal.rules.get(redirectKey(path)) ?? null,
+    importedRedirect: async (_slug: string, path: string) => portal.imported.get(redirectKey(path)) ?? null,
+    hasImportedRedirects: async () => portal.imported.size > 0,
+  };
 });
 // /help/api/<operation> is an API operation's page (with the database: language-addresses.db.test.ts).
 // An offline language's article found by its own slug: with the database (language-addresses.db.test.ts); here, the same path.
@@ -281,6 +285,28 @@ describe("the help center at /help, and its old address, /docs (docs/plan.md ST6
     expect(await where("/help/old")).toBe("/help/old");
     expect(await where("/docs/old")).toBe("308 https://acme.tuti.example/help/old");
   });
+
+  test("an import's /help/<slug>, and a live language's rule under /help, apply where the help center has no page", async () => {
+    portal.languages = { default: "en", live: ["de"], stored: ["de"], sendVisitors: false };
+    portal.pages.add("billing");
+    portal.imported.set("/help/billing-faq", "/docs/billing");
+    portal.imported.set("/help/billing", "/help/payments");
+    portal.rules.set("/de/help/rechnung-alt", "/de/help/abrechnung");
+    portal.rules.set("/de/help/billing", "/de/help/payments");
+    try {
+      expect(await where("/help/billing-faq")).toBe("308 https://acme.tuti.example/help/billing");
+      expect(await where("/help/billing")).toBe("/help/billing");
+      expect(await where("/de/help/rechnung-alt")).toBe("308 https://acme.tuti.example/de/help/abrechnung");
+      expect(await where("/de/help/billing")).toBe("/help/billing");
+    } finally {
+      portal.imported.clear();
+    }
+  });
+
+  test("the blanket redirect isn't kept by browsers: a rule the team saves from a /docs address later still applies", async () => {
+    const response = await proxy(new NextRequest("http://acme.tuti.example/docs/plans", { headers: { host: "acme.tuti.example" } }));
+    expect([response.status, response.headers.get("cache-control")]).toEqual([308, "no-store"]);
+  });
 });
 
 test("Next.js's files are served under /_tuti on every host (a team's site forwards that with its portal)", async () => {
@@ -334,6 +360,8 @@ describe("language addresses (docs/plan.md, Languages: L3)", () => {
   });
 
   test("the team's redirects under a live language's prefix are skipped only where the path without it is the portal's own", async () => {
+    // A help center page (under /help, only one that's there is the portal's own).
+    portal.pages.add("billing");
     portal.rules.set("/de", "/feedback");
     portal.rules.set("/de/help/billing", "/help/payments");
     portal.rules.set("/de/llms.txt", "/help");

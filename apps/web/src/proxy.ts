@@ -241,6 +241,9 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
         (name) => isHelpCenterSlug(slug, name),
         async (reference) => (await (references ??= apiReferenceSlugs(slug))).has(reference),
       );
+    // A portal page's own address, which no rule takes: under /help only one of the help center's pages, so a rule saved or
+    // imported from an old help center's /help/<slug> before it was the portal's still applies where no page is.
+    const pageAt = async (path: string) => ownAddress(path) && (!/^\/help\//.test(redirectKey(path)) || (await isHelpPage(path)));
     // A team rule's target, one at /docs at its /help address.
     const teamRule = async (path: string) => {
       const to = await redirectFor(slug, path);
@@ -254,7 +257,7 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
         return rule && !split && (await isHelpPage(path)) ? null : rule;
       }
       const own = await teamRule(path);
-      if (own && !ownAddress(split.path) && !(await isOperation(split.path))) {
+      if (own && !(await pageAt(split.path)) && !(await isOperation(split.path))) {
         return own;
       }
       // The path's own rule in the language, but not one that lands on the path itself (/help/billing → /de/help/billing,
@@ -280,7 +283,7 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
         return null;
       }
       const bare = splitLanguage(path)?.path ?? path;
-      if (ownAddress(bare)) {
+      if (await pageAt(bare)) {
         return null;
       }
       // The indexed lookup first: the API references are read only for a path that has a rule (an operation's page wins).
@@ -317,7 +320,10 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   // after the team's and an import's rules from it (above), so an old address saved there still goes where it was sent.
   const moved = atHelp(address);
   if (moved !== address) {
-    return framedByApp(NextResponse.redirect(redirectLocation(moved, origin, request.nextUrl.search), 308));
+    const response = NextResponse.redirect(redirectLocation(moved, origin, request.nextUrl.search), 308);
+    // Not kept by browsers either: a rule the team saves from it later must still apply.
+    response.headers.set("cache-control", "no-store");
+    return framedByApp(response);
   }
   // A language that isn't live (offline, removed, never added, or the default's own code): the same page in the default
   // language, a temporary redirect (it may come back), never a 404. Except for the team's preview of one they have
