@@ -177,6 +177,18 @@ test("Autopilot's limits read as sentences with their unit in the field and save
   // The page's line, then the cards: what it does by itself, when it waits, who gets its emails. How it's doing is on
   // the Code changes screen (autopilot.spec.ts).
   await expect(pane.getByText("What Tuti AI does with your merged pull requests, and what waits for your team.")).toBeVisible();
+  // Its header a little shrunk as the page scrolls, a narrower window wraps that line in two: the header measures it
+  // afresh, not cut to the one line it had.
+  const line = pane.locator('[data-slot="pane-header"]').getByText("What Tuti AI does with your merged pull requests");
+  const viewport = owner.viewportSize()!;
+  await owner.setViewportSize({ width: 1100, height: 800 });
+  const oneLine = (await line.boundingBox())!.height;
+  await pane.locator('[data-slot="pane-body"]').evaluate((box) => box.scrollTo(0, 3));
+  await expect(pane.locator('[data-slot="pane-header"]')).toHaveCSS("--p", /^0\.\d/);
+  await owner.setViewportSize({ width: 1000, height: 800 });
+  await expect.poll(async () => (await line.boundingBox())!.height).toBeGreaterThan(oneLine * 1.5);
+  await pane.locator('[data-slot="pane-body"]').evaluate((box) => box.scrollTo(0, 0));
+  await owner.setViewportSize(viewport);
   await expect(pane.getByRole("heading", { level: 2 })).toHaveText(["Does by itself", "Waits for your team when", "Emails"]);
   // Each limit is a sentence: its label, then the number with its unit in the field (read out with it).
   const limits = [

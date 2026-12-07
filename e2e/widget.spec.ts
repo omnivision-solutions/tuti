@@ -1951,6 +1951,8 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   const tabs = widget.getByRole("navigation", { name: "Widget" });
   await expect(tabs.getByRole("link")).toHaveText(["Home", "Feedback"]);
+  // The panel widens for one item and narrows back, moving what's in it: a click waits for it to get there.
+  const panelWidth = async () => (await visitor.locator("#tuti-widget").boundingBox())?.width;
 
   // The team publishes two articles, one in a collection.
   const collection = await api("/collections", { name: "Getting started", description: "The basics, in five minutes.", icon: "rocket" });
@@ -1988,8 +1990,10 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await collections.getByRole("link", { name: "Getting started" }).click();
   await expect(widget.getByRole("heading", { name: "Getting started", level: 2 })).toBeVisible();
   await widget.getByRole("link", { name: "Inviting your team" }).click();
+  await expect.poll(panelWidth).toBe(560);
   // Back from an article: to the collection it was opened from.
   await widget.getByRole("article", { name: "Inviting your team" }).getByRole("link", { name: "Getting started" }).click();
+  await expect.poll(panelWidth).toBe(400);
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect(collections).toBeVisible();
 
@@ -2051,7 +2055,6 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect.poll(panelUrl).toContain("q=billing");
   await expect(search).toHaveValue("invite");
   // Read a result, and go back to the results: the panel widens for the article, and narrows again.
-  const panelWidth = async () => (await visitor.locator("#tuti-widget").boundingBox())?.width;
   expect(await panelWidth()).toBe(400);
   await results.getByRole("link", { name: "Inviting your team" }).click();
   const article = widget.getByRole("article", { name: "Inviting your team" });
@@ -2091,6 +2094,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(widget.getByRole("heading", { name: "Exporting your data", level: 1 })).toBeVisible();
   await expect(widget.getByText("Download a CSV of every post from the board's menu.")).toBeVisible();
   await checkpoint(visitor, "widget-docs-opened-at-article");
+  await expect.poll(panelWidth).toBe(560);
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect(widget.getByRole("list", { name: "Collections" }).getByRole("link", { name: "Getting started" })).toBeVisible();
 
@@ -2115,11 +2119,13 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(widget.getByText("Every post on the board, newest first.")).toHaveCount(0);
   await expect(widget.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", "/help/partner-api/list-posts");
   await checkpoint(visitor, "widget-docs-api-operation-locked");
+  await expect.poll(panelWidth).toBe(560);
   await widget.getByRole("link", { name: "All articles" }).click();
   // One without its reference (or an operation that isn't there) is a missing article, not an error.
   for (const missing of ["/list-posts", "acme-api/delete-everything"]) {
     await visitor.evaluate((article) => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article }), missing);
     await expect(widget.getByText("Article not found")).toBeVisible();
+    await expect.poll(panelWidth).toBe(560);
     await widget.getByRole("link", { name: "All articles" }).click();
     await expect(widget.getByText("Article not found")).toBeHidden();
   }

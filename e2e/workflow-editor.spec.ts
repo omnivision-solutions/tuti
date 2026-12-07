@@ -217,13 +217,16 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   // A workflow whose group is gone (deleted through the release before, which didn't refuse it): its editor says so, and
   // Save waits for another choice.
   await query(
-    `INSERT INTO workflow (id, "projectId", name, trigger, position, conditions, actions, "updatedAt") SELECT $2, id, 'Old group', 'user_replied', 0, '[{"kind":"in_group","group":"gone"}]', '[{"kind":"mark_priority"}]', NOW() FROM project WHERE slug = $1`,
+    `INSERT INTO workflow (id, "projectId", name, trigger, position, conditions, actions, "updatedAt") SELECT $2, id, 'Old group, a workflow from before the move', 'user_replied', 0, '[{"kind":"in_group","group":"gone"}]', '[{"kind":"mark_priority"}]', NOW() FROM project WHERE slug = $1`,
     [slug, `e2e-${randomUUID()}`],
   );
   await owner.goto(`/app/${slug}/settings/workflows`);
   await main.getByRole("list", { name: "When a user replies" }).getByRole("link", { name: "Old group" }).click();
   await expect(ifGroup).toContainText("“gone” (deleted)");
   await expect(main.getByText("This group was deleted: pick another")).toBeVisible();
+  // Its name, longer than a phone is wide, keeps the header's title to one line, cut short.
+  const title = owner.getByRole("heading", { level: 1, name: "Old group, a workflow from before the move" });
+  expect(await title.evaluate((heading) => heading.scrollWidth > heading.clientWidth && heading.getClientRects()[0]!.height < 40)).toBe(true);
   await owner.getByRole("textbox", { name: "Name" }).fill("Old group, renamed");
   await save.click();
   await expect(main.getByText("This group was deleted: pick another")).toBeVisible();

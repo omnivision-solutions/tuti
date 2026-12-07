@@ -38,9 +38,9 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   for (const option of [domainOption, owner.getByRole("radio", { name: /Sub-folder/ })]) {
     expect(await option.locator(".truncate").evaluateAll((spans) => spans.filter((span) => span.scrollWidth > span.clientWidth).length)).toBe(0);
   }
-  // Scrolled past its height, the header shrinks to the title alone, and what's on the page stays where the scroll put
-  // it (a click on what was just scrolled to lands there); a shorter scroll keeps the header. Back at the top, the
-  // group's over the title again.
+  // As the page scrolls the header shrinks with it, step by step, to the title alone, and what's on the page stays
+  // where the scroll put it (a click on what was just scrolled to lands there). Back at the top, the group's over the
+  // title again.
   await owner.setViewportSize({ width: 1440, height: 320 });
   // Room to scroll past the header, and further, however tall the page's own content is.
   await body.evaluate((box) => {
@@ -52,12 +52,6 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   await expect.poll(() => body.evaluate((box) => box.scrollHeight - box.clientHeight)).toBeGreaterThan(200);
   const header = owner.getByRole("region", { name: "Address" }).locator('[data-slot="pane-header"]');
   const tall = (await header.boundingBox())!.height;
-  // Where the page is scrolled each time the header shrinks.
-  await header.evaluate((element) => {
-    const body = element.parentElement!.querySelector('[data-slot="pane-body"]')!;
-    const shrunk: number[] = ((window as unknown as { shrunk: number[] }).shrunk = []);
-    new MutationObserver(() => element.hasAttribute("data-compact") && shrunk.push(body.scrollTop)).observe(element, { attributes: true, attributeFilter: ["data-compact"] });
-  });
   // Each scroll's event handled before the next step (the header's listener came first).
   const scrollBody = (top: number) => body.evaluate((box, y) => new Promise((done) => {
     document.addEventListener("scroll", done, { capture: true, once: true });
@@ -67,10 +61,15 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
     if (box.scrollTop === from) done(undefined);
   }), top);
   const top = (await address.boundingBox())!.y;
-  await scrollBody(50);
+  // A little way down, a little smaller: neither its full height nor shrunk.
+  await scrollBody(15);
+  await expect(header).not.toHaveAttribute("data-compact");
+  const part = (await header.boundingBox())!.height;
+  expect(part).toBeLessThan(tall - 5);
+  expect(part).toBeGreaterThan(tall - 30);
+  expect(Math.abs((await address.boundingBox())!.y - (top - 15))).toBeLessThanOrEqual(1);
   await scrollBody(150);
   await expect(header).toHaveAttribute("data-compact", "true");
-  expect(await owner.evaluate(() => (window as unknown as { shrunk: number[] }).shrunk[0])).toBeGreaterThan(50);
   expect(Math.abs((await address.boundingBox())!.y - (top - 150))).toBeLessThanOrEqual(1);
   // The group's still there for screen readers, taking no room.
   expect((await header.getByText("Portal & widget").boundingBox())!.height).toBeLessThanOrEqual(1);
