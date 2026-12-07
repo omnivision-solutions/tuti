@@ -11,7 +11,8 @@ export const LEVEL_NAMES: Record<AiLevel, string> = { affordable: "Affordable", 
  */
 export type AiModelSettingProps = {
   projectSlug: string;
-  group: AiGroup;
+  /** Null: the project's one level (docs/plan.md, ST22), whose Custom shows each group's setting, with no roles of its own. */
+  group: AiGroup | null;
   /** The level saved, and the one the group's work runs on (Balanced where the plan or server doesn't have the saved one). */
   saved: AiLevel;
   used: AiLevel;

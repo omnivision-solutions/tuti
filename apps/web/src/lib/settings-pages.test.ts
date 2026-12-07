@@ -21,7 +21,7 @@ test("Settings' menu: Project, each product, Tuti AI and Connections, pages to m
     ["Feedback", "General", "Boards & tags"],
     ["Changelog", "Changelog"],
     ["Help center", "Help center"],
-    ["Tuti AI", "AI replies", "AI answers", "Code changes", "Screenshots"],
+    ["Tuti AI", "General", "AI replies", "AI answers", "Code changes", "Screenshots"],
     ["Connections", "Integrations", "MCP & API", "Import & export"],
   ]);
   expect(menu(false)).toEqual([["Project", "Team"]]);
@@ -38,7 +38,7 @@ test("a server that takes no email has no Email page in the Inbox's group", () =
 test("without AI on the server, AI replies and Code changes leave the menu; AI answers, Changelog and Screenshots stay", () => {
   vi.stubEnv("OPENAI_API_KEY", "");
   const groups = Object.fromEntries(menu(true).map(([title, ...pages]) => [title, pages]));
-  expect(groups["Tuti AI"]).toEqual(["AI answers", "Screenshots"]);
+  expect(groups["Tuti AI"]).toEqual(["General", "AI answers", "Screenshots"]);
   // Its covers need no AI.
   expect(groups.Changelog).toEqual(["Changelog"]);
 });
@@ -47,7 +47,7 @@ test("an off product's group goes from the menu, with its pages elsewhere (Inbox
   vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
   vi.stubEnv("OPENAI_BASE_URL", "");
   expect(menu(true, ["INBOX", "FEEDBACK", "CHANGELOG", "HELP_CENTER"]).map(([title]) => title)).toEqual(["Project", "Portal & widget", "Tuti AI", "Connections"]);
-  expect(Object.fromEntries(menu(true, ["INBOX"]).map(([title, ...pages]) => [title, pages]))["Tuti AI"]).toEqual(["AI answers", "Code changes", "Screenshots"]);
+  expect(Object.fromEntries(menu(true, ["INBOX"]).map(([title, ...pages]) => [title, pages]))["Tuti AI"]).toEqual(["General", "AI answers", "Code changes", "Screenshots"]);
   // Languages stays, its search without the Inbox card's settings.
   const languages = (off: Product[]) => settingsGroups("acme", true, off)[0]!.pages.find((page) => page.title === "Languages")!.settings.map((setting) => setting.name);
   expect(languages([])).toContain("Team language");
