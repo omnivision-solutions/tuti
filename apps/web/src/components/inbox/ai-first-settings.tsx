@@ -1,7 +1,5 @@
 "use client";
 
-import { ChevronRightIcon } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -21,9 +19,9 @@ export const OFF_FOR: Record<Settings["offFor"][number], string> = {
 };
 
 /**
- * Settings → AI replies' "AI answers first" (docs/plan.md, Inbox automation, W14): what keeps it off right now, then its
- * switches for the widget and email and the name its emails come from, saved with the page's "Save changes", and the
- * way to Settings → AI answers, whose length, instructions and off-limits topics its replies follow.
+ * Settings → Tuti AI → Answers' Where it answers (docs/plan.md, Inbox automation, W14; ST25): what keeps it off right now,
+ * then its switches for answering first in the widget and by email and the name its emails come from, saved with the
+ * page's "Save changes". Its replies follow How it writes, on the same page.
  */
 export function AiFirstSettings({ projectSlug, projectName, settings, maxName }: { projectSlug: string; projectName: string; settings: Settings; maxName: number }) {
   const trpc = useTRPCClient();
@@ -38,17 +36,18 @@ export function AiFirstSettings({ projectSlug, projectName, settings, maxName }:
         toast.error(said);
         return { error: said };
       }
-      toast.success("AI answers first saved");
+      toast.success("Where it answers saved");
       router.refresh();
       return {};
     },
   });
   return (
     <form {...form} inert={pending} className="flex flex-col gap-2">
-      {/* Under its own heading, as Settings → Workflows' step says it: the page's drafts aren't what's off. */}
+      {/* Workflows' step "Tuti AI answers first" opens it here. */}
       <SettingsCard
-        title="AI answers first"
-        description={settings.offFor.length > 0 && <span role="status">Off for now: {settings.offFor.map((reason) => OFF_FOR[reason]).join(" · ")}</span>}
+        id="where"
+        title="Where it answers"
+        description={settings.offFor.length > 0 ? <span role="status">Off for now: {settings.offFor.map((reason) => OFF_FOR[reason]).join(" · ")}</span> : "Before your team, in new conversations."}
       >
         <SettingRow label="Widget" htmlFor="ai-first-widget" inline>
           <Switch id="ai-first-widget" name="widget" defaultChecked={settings.widget} />
@@ -59,16 +58,6 @@ export function AiFirstSettings({ projectSlug, projectName, settings, maxName }:
         <SettingRow label="Name on emails" htmlFor="ai-first-name" inline>
           <Input id="ai-first-name" name="name" defaultValue={settings.name ?? ""} maxLength={maxName} placeholder={projectName} autoComplete="off" className="w-28 @min-[20rem]/settings:w-40" />
         </SettingRow>
-        <Link
-          href={`/app/${projectSlug}/settings/ai-answers`}
-          className="flex w-full items-center gap-3 rounded-b-xl px-4 py-3.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @min-[34rem]/settings:px-5"
-        >
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="font-medium">How it answers</span>
-            <span className="text-sm text-muted-foreground">Length, instructions and off-limits topics, shared with your docs.</span>
-          </span>
-          <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        </Link>
       </SettingsCard>
       {state.error && <FieldError>{state.error}</FieldError>}
     </form>

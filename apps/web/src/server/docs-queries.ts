@@ -801,7 +801,7 @@ const holding = { articles: { some: servedArticle } } satisfies Prisma.Collectio
 /** A collection with a page: a served article in it or under it. ponytail: two levels down, as broken-links.ts counts them. */
 const filledCollection = { OR: [holding, { children: { some: { OR: [holding, { children: { some: holding } }] } } }] } satisfies Prisma.CollectionWhereInput;
 /** An API reference with a page: published, with an operation shown. */
-const shownReference = { publishedAt: { not: null }, shownCount: { gt: 0 } } satisfies Prisma.ApiReferenceWhereInput;
+export const shownReference = { publishedAt: { not: null }, shownCount: { gt: 0 } } satisfies Prisma.ApiReferenceWhereInput;
 /** A tab with such a collection, a served article as its page, or such a reference. */
 const filledTab = {
   OR: [{ collections: { some: filledCollection } }, { landingArticle: servedArticle }, { apiReferences: { some: shownReference } }],

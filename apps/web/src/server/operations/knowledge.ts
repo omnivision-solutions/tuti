@@ -5,6 +5,7 @@ import { log } from "@tuti/shared";
 import { checkWebhookUrl, HOST_NOT_FOUND } from "@tuti/shared/webhook-url";
 import { z } from "zod";
 
+import { answerableArticle, shownReference } from "@/server/docs-queries";
 import { defineOperation, OperationError } from "./define";
 
 /**
@@ -104,16 +105,28 @@ const sourceId = z.string().max(100).describe("The source's id, from knowledge.l
 export const listKnowledge = defineOperation({
   name: "knowledge.list",
   title: "List knowledge sources",
-  summary: "The websites and files the AI answers from, oldest first, each with its state.",
+  summary: "The websites and files the AI answers from, oldest first, each with its state; and how many of the help center's articles and API references it answers from too.",
   method: "GET",
   path: "/knowledge",
   scope: "read",
   access: "admin",
   input: z.object({}),
-  output: z.object({ sources: z.array(sourceOutput).describe("Every source, oldest first") }).describe("The knowledge sources"),
-  run: async ({ projectId }) => ({
-    sources: (await prisma.knowledgeSource.findMany({ where: { projectId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: sourceSelect })).map(toOutput),
-  }),
+  output: z
+    .object({
+      sources: z.array(sourceOutput).describe("Every source, oldest first"),
+      articles: z.number().int().describe("The help center's published articles that aren't hidden or sample content, which it answers from while the help center is on").meta({ examples: [12] }),
+      apiReferences: z.number().int().describe("The help center's published API references with an operation shown, which it answers from while the help center is on").meta({ examples: [1] }),
+    })
+    .describe("The knowledge sources"),
+  run: async ({ projectId }) => {
+    const [sources, articles, apiReferences] = await Promise.all([
+      prisma.knowledgeSource.findMany({ where: { projectId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: sourceSelect }),
+      // As answers read them: published, and articles not hidden or sample content.
+      prisma.article.count({ where: { projectId, ...answerableArticle } }),
+      prisma.apiReference.count({ where: { projectId, ...shownReference } }),
+    ]);
+    return { sources: sources.map(toOutput), articles, apiReferences };
+  },
 });
 
 export const addKnowledgeWebsite = defineOperation({

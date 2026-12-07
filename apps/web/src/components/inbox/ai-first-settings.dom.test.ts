@@ -18,7 +18,7 @@ const { AiFirstSettings } = await import("./ai-first-settings");
 
 afterEach(() => document.body.replaceChildren());
 
-// Settings → AI replies saves this card and the drafts' with one "Save changes": the other's "saved" toast mustn't be
+// Settings → Tuti AI → Answers saves this card and the others with one "Save changes": the other's "saved" toast mustn't be
 // all that's said when this one fails, its card perhaps off the screen.
 test("a save that's refused says why in a toast and under the card, and the switch stays as it was turned", async () => {
   const reason = "Keep the name under 50 characters";

@@ -78,6 +78,7 @@ export const APP_ROUTES = [
   "[project]/settings/ai-answers",
   "[project]/settings/ai-models",
   "[project]/settings/ai-models/tuning",
+  "[project]/settings/answers",
   "[project]/settings/ask-a-person",
   "[project]/settings/asking",
   "[project]/settings/autopilot",

@@ -31,12 +31,12 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await expect(sidebar.getByRole("link", { name: "Changelog", exact: true })).toBeVisible();
   await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toHaveCount(0);
   await expect(sidebar.getByRole("link", { name: "Help center", exact: true })).toHaveCount(0);
-  // Settings: the other products' groups, not theirs, nor Inbox's AI replies under Tuti AI.
+  // Settings: the other products' groups, not theirs; Tuti AI's Answers stays.
   const settings = team.getByRole("navigation", { name: "Settings" });
   await expect(settings.getByRole("group", { name: "Feedback" })).toBeVisible();
   await expect(settings.getByRole("group", { name: "Inbox" })).toHaveCount(0);
   await expect(settings.getByRole("group", { name: "Help center" })).toHaveCount(0);
-  await expect(settings.getByRole("link", { name: "AI replies" })).toHaveCount(0);
+  await expect(settings.getByRole("link", { name: "Answers", exact: true })).toBeVisible();
   await checkpoint(team, "products-off-sidebar-and-settings");
   await settings.evaluate((menu) => (menu.scrollTop = menu.scrollHeight));
   await checkpoint(team, "products-off-settings-menu-end");
@@ -61,6 +61,10 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await team.goto(`/app/${slug}/settings/languages`);
   await expect(team.getByRole("combobox", { name: "Default language" })).toBeVisible();
   await expect(team.getByRole("switch", { name: "Translate conversations" })).toHaveCount(0);
+  // Tuti AI › Answers stays, without Where it answers (the widget's and email's, the inbox's).
+  await team.goto(`/app/${slug}/settings/answers`);
+  await expect(team.locator("#writing")).toBeVisible();
+  await expect(team.locator("#where")).toHaveCount(0);
   // A language's labels, without the help center home's.
   await team.goto(`/app/${slug}/settings/languages/de`);
   await expect(team.getByRole("region", { name: "Deutsch" }).getByText("No labels of your own yet")).toBeVisible();
@@ -85,7 +89,6 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await team.goto(`/app/${slug}/settings/support`);
   await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toBeVisible();
   await expect(settings.getByRole("group", { name: "Inbox" })).toBeVisible();
-  await expect(settings.getByRole("link", { name: "AI replies" })).toBeVisible();
   await team.goto(`/app/${slug}/settings/languages`);
   await expect(team.getByRole("switch", { name: "Translate conversations" })).toBeVisible();
   await team.goto(`/app/${slug}/settings/languages/de`);

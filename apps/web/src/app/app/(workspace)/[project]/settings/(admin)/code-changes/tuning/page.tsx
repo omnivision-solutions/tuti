@@ -28,7 +28,7 @@ export default async function CodeChangesTuningPage(props: PageProps<"/app/[proj
       tuning={tuning}
       labels={Object.fromEntries(TUNING_KEYS.map((key) => [key, TUNING[key].label])) as Record<(typeof TUNING_KEYS)[number], string>}
       // Back to Code changes' settings; where the server has AI but can't run Autopilot (that page isn't there), to the first of the AI pages.
-      back={codeChangesEnabled() ? { href: `/app/${slug}/settings/code-changes`, label: "Code changes" } : { href: `/app/${slug}/settings/ai-answers`, label: "AI answers" }}
+      back={codeChangesEnabled() ? { href: `/app/${slug}/settings/code-changes`, label: "Code changes" } : { href: `/app/${slug}/settings/answers`, label: "Answers" }}
       owner={owner}
       lastChanged={tuning.updatedAt && `${tuning.updatedBy ? `by ${tuning.updatedBy} ` : ""}${timeAgo(new Date(tuning.updatedAt))}`}
       notice={
