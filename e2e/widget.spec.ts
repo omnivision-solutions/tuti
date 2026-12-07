@@ -3575,6 +3575,34 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   );
 });
 
+test("what's written in Home's message box goes with Home when another tab opens before Messages has loaded", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/support", { inbox: true }, "PATCH");
+  const visitor = await newPerson(browser, portalUrl(slug));
+  // Messages' page held on its way (its router request, never answered until let go): Home stays until another tab opens.
+  const held: Route[] = [];
+  const messagesPage = (url: URL) => url.pathname.endsWith("/widget") && url.searchParams.get("tab") === "messages";
+  const hold = (route: Route) => (route.request().headers().rsc === "1" ? void held.push(route) : route.fallback());
+  await visitor.route(messagesPage, hold);
+  await visitor.goto("/widget");
+  const tabs = visitor.getByRole("navigation", { name: "Widget" });
+  await visitor.getByRole("textbox", { name: "Message" }).fill("Can I export to CSV?");
+  await visitor.getByRole("button", { name: "Continue in Messages" }).click();
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  await tabs.getByRole("link", { name: "Feedback" }).click();
+  await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
+  await visitor.unroute(messagesPage, hold);
+  await Promise.all(held.map((route) => route.fallback()));
+  // Messages, opened later from the tab bar: a new message, empty.
+  await tabs.getByRole("link", { name: "Messages" }).click();
+  await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
+  await expect(visitor.getByRole("textbox", { name: "Your email" })).toBeVisible();
+  await expect(visitor.getByRole("textbox", { name: "Message" })).toHaveValue("");
+});
+
 test("the widget's Home: help first with suggested articles, a message to the team with when it usually replies, and news of a signed-in visitor's ideas", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
