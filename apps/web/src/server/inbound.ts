@@ -323,9 +323,16 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
     const userId = await userWithAddress(projectId, sender);
     const answer = await prisma.$transaction(async (tx) => {
       await lockProject(tx, projectId);
-      const today = { projectId, reason: "inbox_off_answered", createdAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) } };
-      const [mine, all] = await Promise.all([tx.inboundEmail.count({ where: { ...today, sender } }), tx.inboundEmail.count({ where: today })]);
+      const dayAgo = new Date(Date.now() - 24 * 60 * 60_000);
+      const today = { projectId, reason: "inbox_off_answered", createdAt: { gt: dayAgo } };
+      // Counted by when each email came: one retried a day after it came isn't answered, so no answer escapes the counts.
+      const [mine, all, received] = await Promise.all([
+        tx.inboundEmail.count({ where: { ...today, sender } }),
+        tx.inboundEmail.count({ where: today }),
+        tx.inboundEmail.findUniqueOrThrow({ where: { id }, select: { createdAt: true } }),
+      ]);
       const answer =
+        received.createdAt > dayAgo &&
         mine === 0 &&
         all < INBOX_OFF_ANSWERS_PER_DAY &&
         !(

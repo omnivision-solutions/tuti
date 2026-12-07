@@ -403,6 +403,17 @@ test("mail to an Inbox that's off is kept as ignored, never a conversation; a pr
   expect(reply!.text).toContain("doesn't read email sent here at the moment");
   expect(to("e2e-off-lee@example.com")).toEqual([]);
 
+  // An email retried a day after it came (its first try failed) isn't answered: it would escape the day's counts.
+  const late = rawEmail({ from: "e2e-off-retried@example.com", to: address, subject: "Refund" });
+  await postEmail(late, { recipient: address });
+  expect(to("e2e-off-retried@example.com")).toHaveLength(1);
+  await prisma.inboundEmail.updateMany({
+    where: { projectId: project.id, sender: "e2e-off-retried@example.com" },
+    data: { status: "FAILED", reason: "processing_failed", createdAt: new Date(Date.now() - 25 * 60 * 60_000) },
+  });
+  await postEmail(late, { recipient: address });
+  expect(to("e2e-off-retried@example.com")).toHaveLength(1);
+
   // A day after the last answer, they're told again.
   await prisma.inboundEmail.updateMany({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 25 * 60 * 60_000) } });
   await post("e2e-off-kim@example.com");
