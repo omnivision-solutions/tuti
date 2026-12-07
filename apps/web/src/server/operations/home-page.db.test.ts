@@ -34,9 +34,9 @@ test("an owner's Home has the latest import; a member's has none", async () => {
   expect(await home(await addMember(project.id, "MEMBER"))).toMatchObject({ admin: false, imported: null });
 });
 
-/** Home's numbers: the last 30 days against the 30 before, the first four tiles that apply to what the team uses and the server can do. */
+/** Home's numbers: the last 30 days against the 30 before, the first four tiles for products that are on and the server can do. */
 const numbers = async () => (await home(owner)).numbers as HomeNumbers | null;
-const uses = (picked: string[]) => prisma.project.update({ where: { id: project.id }, data: { uses: picked } });
+const switchOff = (products: Product[]) => prisma.project.update({ where: { id: project.id }, data: { productsOff: products } });
 
 test("a team using everything: conversations, the AI's share, first reply and searches that found nothing; article views where the AI can't answer", async () => {
   vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
@@ -52,8 +52,8 @@ test("a team using everything: conversations, the AI's share, first reply and se
   expect(await numbers()).toMatchObject({ tiles: ["conversations", "firstReply", "searches", "views"], ai: null });
 });
 
-test("a team using only Feedback: new posts and votes, counted by day with the 30 days before", async () => {
-  await uses(["feedback"]);
+test("a team with only Feedback on: new posts and votes, counted by day with the 30 days before", async () => {
+  await switchOff(["INBOX", "HELP_CENTER", "CHANGELOG"]);
   const post = await prisma.post.create({ data: { projectId: project.id, boardId: (await prisma.board.findFirstOrThrow({ where: { projectId: project.id } })).id, number: 100, title: "Dark mode", authorId: owner.id } });
   await prisma.vote.create({ data: { projectId: project.id, postId: post.id, userId: owner.id } });
   // One from 40 days ago: the days before's.
@@ -66,8 +66,8 @@ test("a team using only Feedback: new posts and votes, counted by day with the 3
   expect(read.feedback!.before).toEqual({ posts: 1, votes: 0 });
 });
 
-test("a team using only Changelog has no numbers", async () => {
-  await uses(["changelog"]);
+test("a team with only Changelog on has no numbers", async () => {
+  await switchOff(["FEEDBACK", "INBOX", "HELP_CENTER"]);
   expect(await numbers()).toBeNull();
 });
 

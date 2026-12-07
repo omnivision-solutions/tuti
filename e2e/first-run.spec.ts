@@ -6,7 +6,7 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
 import { createProject, png, signUp } from "./helpers";
 
-test("after Create project, the team starts fresh, picks what it will use (all four to begin with), and makes the portal its own with a logo and colour; Finish opens Home, whose Get set up follows", async ({ browser }, testInfo) => {
+test("after Create project, the team starts fresh, picks what it will use (all four to begin with), and makes the portal its own with a logo and colour; Finish opens Home, whose Get set up has every product that's on", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
 
@@ -124,28 +124,32 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   // The logo too: the upload's id.
   expect(sent).toMatch(/"logo":"[^"]+"/);
 
-  // Home's Get set up follows the picks, in the order a team does them: the changelog's step, no article's (Docs wasn't picked), the logo and colour done.
+  // Home's Get set up has every product that's on, in the order a team does them, whatever was picked (the picks steer only sample
+  // content: docs/plan.md ST42): the article's and the inbox's steps too, though Docs and Support weren't picked; the logo and colour done.
   await owner.waitForURL(`**/app/${slug}`);
   const setup = owner.getByRole("region", { name: "Get set up" });
   await expect(setup.getByRole("button", { name: /\((to do|done|skipped)\)$/ })).toHaveText([
     // Starting fresh skipped the import: Settings → Import & export is still there.
     "Import your data(skipped)Skipped",
     "Add your logo(done)",
+    "Publish an article(to do)",
+    "Ask the AI(to do)",
     "Connect GitHub(to do)",
     "Publish an update(to do)",
     "Add the widget(to do)",
+    "Set up the inbox(to do)",
     "Set up SSO(to do)",
     "Invite your team(to do)",
   ]);
   // The next step is the first neither done nor skipped; a skipped one isn't counted as done.
-  await expect(setup.getByRole("heading", { level: 3 })).toHaveText("Connect GitHub");
-  await expect(setup.getByText("1 of 7 done")).toBeVisible();
+  await expect(setup.getByRole("heading", { level: 3 })).toHaveText("Publish an article");
+  await expect(setup.getByText("1 of 10 done")).toBeVisible();
   await checkpoint(owner, "home-get-set-up");
   // Saved as Settings → Branding saves them: the logo is there.
   await owner.goto(`/app/${slug}/settings/branding`);
   await expect(owner.getByRole("img", { name: "Logo preview" })).toBeVisible();
 
-  // Back in setup, the picks are kept, and unticking them all can still be saved (all of Get set up again); Skip setup goes straight to Home.
+  // Back in setup, the picks are kept, and unticking them all can still be saved; Skip setup goes straight to Home.
   await owner.goto(`/app/${slug}/setup?step=use`);
   await expect(owner.getByRole("checkbox", { name: /^Changelog/ })).toBeChecked();
   await expect(owner.getByRole("checkbox", { name: /^Docs/ })).not.toBeChecked();

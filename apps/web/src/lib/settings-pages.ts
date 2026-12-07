@@ -14,7 +14,7 @@ export type SettingsGroup = { title: string; pages: SettingsPage[] };
  * Every page in the menu has an entry (settings-pages.test.ts).
  */
 const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: string[] }> = {
-  general: { settings: ["Project name", "What you use", "Portal address"], words: ["name", "rename", "products"] },
+  general: { settings: ["Project name", "Portal address"], words: ["name", "rename"] },
   team: { words: ["members", "invites", "roles", "admins", "owners", "people", "leave"] },
   billing: { settings: [{ name: "Usage", id: "usage" }], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
   languages: { settings: ["Default language", "Other languages"], words: ["translating", "translations", "translate", "locale", "glossary", "terms"] },

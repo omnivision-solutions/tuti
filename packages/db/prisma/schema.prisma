@@ -233,7 +233,7 @@ model Project {
   /// How the team shows its users' properties, by name: a name of its own and a format (lib/property-formats.ts).
   propertyFormats                Json         @default("{}")
   /// What the team said it will use, after "Create project" ("feedback", "docs", "changelog", "support"; project.update's
-  /// `uses`): Home's "Get set up" follows it. Empty until picked, and then every step shows.
+  /// `uses`, kept for released clients): sample content follows it until ST41; Home follows productsOff. Empty until picked.
   uses                           String[]     @default([])
   /// Home's "Get set up" steps the team skipped (lib/project-uses.ts SETUP_STEP_KEYS; project.update's `skipSetupStep`
   /// adds one): each stays in the list, and counts as done. Projects from before it have the steps new with it skipped.
