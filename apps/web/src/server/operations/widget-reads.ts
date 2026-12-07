@@ -1,11 +1,11 @@
 import { toPlainText } from "@tuti/content";
-import { ChangelogTag, PostStatus, prisma } from "@tuti/db";
+import { ChangelogTag, PostStatus, type Product, prisma } from "@tuti/db";
 import { textIn } from "@tuti/jobs";
 import { answersEnabled } from "@tuti/shared";
 import { z } from "zod";
 
 import { initial } from "@/lib/format";
-import { WIDGET_PARTS } from "@/lib/portal-look";
+import { WIDGET_PARTS, type WidgetPart } from "@/lib/portal-look";
 import { visibleEntry } from "@/lib/reader-groups";
 
 import { aiAvailable } from "../ai-turn";
@@ -71,6 +71,9 @@ async function portalPerson(projectId: string) {
   return session && (await canActIn(session.user.id, projectId)) ? session : null;
 }
 
+/** The panel's part each product is: an off product's part goes from the panel (docs/plan.md ST38). */
+const PART_OF: Record<Product, WidgetPart> = { FEEDBACK: "feedback", HELP_CENTER: "docs", INBOX: "messages", CHANGELOG: "whatsNew" };
+
 /** The team's faces as the panel shows them: a picture, else an initial, never whose they are (no id, no name). */
 const faces = async (projectId: string) => (await teamFaces(projectId)).map(({ name, image }) => ({ initial: initial(name), image }));
 
@@ -80,6 +83,8 @@ const faces = async (projectId: string) => (await teamFaces(projectId)).map(({ n
  * panel (its links, title, greeting and the parts it turned off), the docs' assistant (where the server has AI answers),
  * whoever's signed in on the portal itself (voting, posting, their uploads), and who's on the team (faces, how soon they
  * usually reply: on `tab`s that show Home or Messages). Never anyone's id but the signed-in person's own, the assistant's key for their conversation.
+ * An off product's part (Project.productsOff) is `off`, and its board, docs or Messages read as none: it goes from the panel,
+ * its tab, Home's way into it and an address opening it alike, where a part the team only hid can still be opened by the page.
  */
 export const getWidgetFrame = defineOperation({
   name: "widget.frame",
@@ -95,6 +100,7 @@ export const getWidgetFrame = defineOperation({
     board: z.object({ slug: z.string(), postButton: z.string().nullable(), titlePlaceholder: z.string().nullable(), detailsPlaceholder: z.string().nullable() }).nullable(),
     docs: z.boolean(),
     messages: z.boolean(),
+    off: z.array(z.enum(WIDGET_PARTS)),
     aiFirst: z.boolean(),
     settings: z
       .object({
@@ -129,11 +135,20 @@ export const getWidgetFrame = defineOperation({
         supportInbox: true,
         widgetAiFirst: true,
         widgetTranslations: true,
+        productsOff: true,
       },
     });
+    const off = WIDGET_PARTS.filter((part) => project.productsOff.some((product) => PART_OF[product] === part));
+    const docs = project.articles.length > 0 && !off.includes("docs");
+    const messages = project.supportInbox && !off.includes("messages");
     // Who's on the team (faces, how soon they reply) only where it shows: Home and Messages. Not a tab that never shows
-    // Home (Feedback, What's new, the Help center when there are docs); an unknown one falls back to Home, so it counts.
-    const showsTeam = project.supportInbox && tab !== "feedback" && tab !== "whats-new" && !(tab === "docs" && project.articles.length > 0);
+    // Home (Feedback, What's new, the Help center when there are docs); an unknown one, or an off product's, falls back to
+    // Home, so it counts.
+    const showsTeam =
+      messages &&
+      !(tab === "feedback" && !off.includes("feedback")) &&
+      !(tab === "whats-new" && !off.includes("whatsNew")) &&
+      !(tab === "docs" && docs);
     const [settings, person, session, ask, team, replyMs, away, aiFirst, { language }] = await Promise.all([
       widgetSettings({ id: projectId }),
       portalPerson(projectId),
@@ -143,16 +158,17 @@ export const getWidgetFrame = defineOperation({
       showsTeam ? usualReplyMs(projectId) : null,
       showsTeam ? backAt(projectId) : null,
       // Messages' AI first where the AI can answer a new conversation now (aiAvailable): only on Messages, the one tab that uses it.
-      tab === "messages" && project.widgetAiFirst ? aiAvailable(projectId) : false,
+      tab === "messages" && messages && project.widgetAiFirst ? aiAvailable(projectId) : false,
       panelOf(context),
     ]);
     // The team's words in the panel's language where they're translated (docs/plan.md L15), each marked with it.
     const inPanel = (text: string) => textIn(project.widgetTranslations, language, text);
     return {
       name: project.name,
-      board: project.boards[0] ?? null,
-      docs: project.articles.length > 0,
-      messages: project.supportInbox,
+      board: off.includes("feedback") ? null : (project.boards[0] ?? null),
+      docs,
+      messages,
+      off,
       aiFirst,
       settings: settings && {
         links: linksIn(settings.links, project.widgetTranslations, language),

@@ -121,10 +121,11 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   }
   // Docs once an article is listed, or when asked for one (Tuti.open({ article }) may open an unlisted one).
   const settings = frame.settings!;
-  const hasDocs = frame.docs || (tabParam === "docs" && typeof article === "string");
-  const tabs = TABS.filter(({ tab }) => (tab !== "docs" || hasDocs) && (tab !== "messages" || frame.messages));
+  // An off product's part (widget.frame's `off`) never opens, not even by its address.
+  const hasDocs = frame.docs || (tabParam === "docs" && typeof article === "string" && !frame.off.includes("docs"));
+  const tabs = TABS.filter(({ tab }) => (tab !== "docs" || hasDocs) && (tab !== "messages" || frame.messages) && (tab !== "feedback" || !frame.off.includes("feedback")));
   // What's new isn't a tab: Home opens it (so does `?tab=whats-new`, from Tuti.open and inline mounts), with Home lit in the bar.
-  const whatsNew = tabParam === "whats-new";
+  const whatsNew = tabParam === "whats-new" && !frame.off.includes("whatsNew");
   const tab = tabs.find(({ tab }) => tab === tabParam)?.tab ?? "home";
   // The docs' assistant, in the panel, when the server has AI answers (asked from the Help center, Messages, and the page
   // around the panel: the portal's Ask AI).

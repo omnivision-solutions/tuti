@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { type Product, prisma } from "@tuti/db";
 import { isValidElement, type ReactNode } from "react";
 import { expect, onTestFinished, test, vi } from "vitest";
 
@@ -126,6 +126,48 @@ test("an open widget's Home leaves out what an off product would show: the lates
   expect(await home()).toMatchObject({ latest: null, seen: { fresh: [] }, suggested: [] });
 });
 
+test("an off product goes from the panel: its tab, Home's way into it and its address (which opens Home), the others staying", async () => {
+  const { project } = await widget();
+  // The panel at `searchParams`, its server components rendered: its links and the components in it, as text.
+  const open = async (searchParams: Record<string, string>) => {
+    const found: string[] = [];
+    const seenObjects = new WeakSet<object>();
+    const page = await WidgetPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve(searchParams) } as never);
+    JSON.stringify(await tree(page as ReactNode), (key, value: unknown) => {
+      if (typeof value === "object" && value !== null) {
+        // Props loop back to objects: each once.
+        return seenObjects.has(value) ? undefined : (seenObjects.add(value), value);
+      }
+      if ((key === "href" || key === "component") && typeof value === "string") {
+        found.push(value);
+      }
+      return value;
+    });
+    return found.join(" ");
+  };
+  const tabs: Record<Product, string> = { FEEDBACK: "feedback", HELP_CENTER: "docs", INBOX: "messages", CHANGELOG: "whats-new" };
+  const off = async (...products: Product[]) => prisma.project.update({ where: { id: project.id }, data: { productsOff: products } });
+  for (const [product, tab] of Object.entries(tabs) as [Product, string][]) {
+    await off(product);
+    // Its tab's address; the Help center's naming an article, as Tuti.open({ article }) does (it opens an unlisted one too).
+    for (const page of [await open({}), await open({ tab, ...(tab === "docs" && { article: "getting-started" }) })]) {
+      // Home (its greeting), never the off part.
+      expect(page).toContain("WidgetGreeting");
+      expect(page).not.toContain(`tab=${tab}`);
+      for (const other of Object.values(tabs).filter((name) => name !== tab)) {
+        expect(page).toContain(`tab=${other}`);
+      }
+    }
+  }
+  // Every product off: Home alone, with the team's greeting and quick links.
+  await off("FEEDBACK", "HELP_CENTER", "INBOX", "CHANGELOG");
+  const page = await open({ tab: "messages" });
+  expect(page).toContain("WidgetGreeting");
+  for (const tab of Object.values(tabs)) {
+    expect(page).not.toContain(`tab=${tab}`);
+  }
+});
+
 test("a malformed widget address is the panel's own answer, never a server error: an article no page could name, a search or update that can't be one", async () => {
   const { project } = await widget();
   // The panel at `searchParams`, its tab's server components rendered (WidgetDocs, WhatsNew, WhatsNewEntry and theirs).
@@ -192,6 +234,10 @@ test("the panel's frame works out the team's faces and reply time only where the
   }
   for (const tab of ["feedback", "whats-new", "docs"]) {
     expect(await team(tab), tab).toEqual({ faces: [], replyMs: null, backAt: null });
+  }  // An off product's tab opens Home: the team shows there.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK", "CHANGELOG", "HELP_CENTER"] } });
+  for (const tab of ["feedback", "whats-new", "docs"]) {
+    expect((await team(tab)).faces.length, tab).toBeGreaterThan(0);
   }
 });
 
