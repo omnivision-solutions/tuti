@@ -46,6 +46,11 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   await search.press("Enter");
   await owner.waitForURL(`**/app/${slug}/settings/mcp-api`);
   expect(opened.filter((path) => path.endsWith("/settings/spam"))).toEqual([]);
+  // A setting with a card of its own opens at that card.
+  await search.fill("webhooks");
+  await menu.getByRole("link", { name: "Webhooks" }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/mcp-api#webhooks`);
+  await expect(owner.locator("#webhooks")).toBeInViewport();
 
   // Nothing found says so; Escape brings the whole menu back.
   await search.fill("zzqx");
