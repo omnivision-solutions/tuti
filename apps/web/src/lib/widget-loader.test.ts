@@ -943,6 +943,32 @@ test("by default the panel opens above the launcher; on a phone it's the whole s
   expect(page.panel.hasAttribute("data-covering")).toBe(false);
 });
 
+test("the panel widens, animated, while its page shows one item, and narrows as it goes; a phone's stays the whole screen", async () => {
+  const page = loadWidget({ motion: "full" });
+  await settled();
+  page.button!.click();
+  const panel = () => page.frame!.contentWindow;
+  expect(page.panel.style.width).toBe("min(400px, calc(100vw - 40px))");
+  page.message(panel(), { type: "tuti:wide", wide: true });
+  expect(page.panel.style).toMatchObject({ width: "min(800px, calc(100vw - 40px))", transition: "width 0.25s ease" });
+  // Only the floating panel's own page says so.
+  page.message({}, { type: "tuti:wide", wide: false });
+  expect(page.panel.style.width).toBe("min(800px, calc(100vw - 40px))");
+  page.message(panel(), { type: "tuti:wide", wide: false });
+  expect(page.panel.style.width).toBe("min(400px, calc(100vw - 40px))");
+
+  const sidebar = loadWidget({ motion: "reduced", attributes: { "data-display": "sidebar" } });
+  sidebar.Tuti.open();
+  sidebar.message(sidebar.frame!.contentWindow, { type: "tuti:wide", wide: true });
+  expect(sidebar.panel.style).toMatchObject({ width: "min(800px, 100vw)", transition: "" });
+
+  const phone = loadWidget({ narrow: true });
+  await settled();
+  phone.button!.click();
+  phone.message(phone.frame!.contentWindow, { type: "tuti:wide", wide: true });
+  expect(phone.panel.style).toMatchObject({ top: "0", left: "0", width: "auto" });
+});
+
 test("data-display or TutiSettings.display picks the mode, the attribute first; an unknown one is reported and it's the launcher", async () => {
   const sidebar = (page: FakePage) => page.panel.style.top === "0";
   expect(sidebar(loadWidget({ attributes: { "data-display": "sidebar" } }))).toBe(true);

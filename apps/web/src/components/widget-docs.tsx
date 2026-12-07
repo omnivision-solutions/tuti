@@ -3,6 +3,7 @@ import { ChevronRightIcon, ExternalLinkIcon, LanguagesIcon } from "lucide-react"
 import Link from "next/link";
 
 import { articleLinkRenderer } from "@/components/article-links";
+import { ApiOperationBody } from "@/components/portal-api-operation";
 import { BackLink } from "@/components/back-link";
 import { CollectionIcon } from "@/components/collection-icon";
 import { EmptyState } from "@/components/empty-state";
@@ -15,7 +16,7 @@ import { WIDGET_LABEL, WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsHref } from "@/lib/widget-docs";
 import { articleCount, findCollection } from "@/lib/docs-tree";
-import { docsName } from "@/lib/portal-docs-reads";
+import { docsName, portalDocsOperation } from "@/lib/portal-docs-reads";
 import { DocsSearchLog } from "@/components/docs-search-log";
 import type { DocsCollection } from "@/server/docs-queries";
 import { serverCaller } from "@/server/trpc/server";
@@ -57,6 +58,18 @@ export async function WidgetDocs({
 }) {
   // What the Help center shows this reader (widget.docs): an article, a search's results, or the docs a level at a time.
   const read = (input: { q?: string; article?: string }) => serverCaller().then((caller) => caller.widget.docs({ project: projectSlug, ...input }));
+  // An API reference's operation ("<reference>/<operation>", as AI answers cite it and Tuti.open({ article }) takes it).
+  const [reference, operation, ...rest] = article?.split("/") ?? [];
+  if (operation && rest.length === 0) {
+    const link = await portalLinks();
+    return (
+      <WidgetOperation
+        found={await portalDocsOperation(projectSlug, reference, operation)}
+        back={link(docsHref(query ? { q: query } : { docsTab, collection }))}
+        backLabel={(await pageTranslator("helpCenter")).t(query ? "searchResults" : "allArticles")}
+      />
+    );
+  }
   if (article) {
     const link = await portalLinks();
     return (
@@ -87,6 +100,47 @@ export async function WidgetDocs({
           <Collections docs={await read({}).then(({ view }) => (view.kind === "list" ? view.docs : null))} docsTab={docsTab} collection={collection} />
         )}
       </WidgetDocsSearch>
+    </div>
+  );
+}
+
+/**
+ * An API reference's operation in the panel (which widens for it, as for an article): the way back and its page on
+ * the help center in a new tab, over the operation's page without the help center's frame. One this reader may not
+ * read says so, as a locked article does; one that isn't there, as a missing article.
+ */
+async function WidgetOperation({ found, back, backLabel }: { found: Awaited<ReturnType<typeof portalDocsOperation>>; back: string; backLabel: string }) {
+  const { t: w } = await pageTranslator("widget");
+  if (!found || (found.reference.kind !== "locked" && !found.operation)) {
+    return (
+      <EmptyState
+        title={w("articleNotFound")}
+        description={w("articleNotFoundLine")}
+        action={
+          <Link href={back} className={buttonVariants({ variant: "outline" })}>
+            {backLabel}
+          </Link>
+        }
+      />
+    );
+  }
+  const { site, reference, operation } = found;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <BackLink href={back}>{backLabel}</BackLink>
+        {operation && (
+          <Link
+            href={await portalHref(`/help/${reference.reference.slug}/${operation.slug}`)}
+            target="_blank"
+            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4"
+          >
+            {w("openInNewTab")}
+            <ExternalLinkIcon aria-hidden />
+          </Link>
+        )}
+      </div>
+      {reference.kind === "locked" ? <LockedMessage signedIn={reference.signedIn} /> : <ApiOperationBody site={site} page={reference} operation={operation!} />}
     </div>
   );
 }

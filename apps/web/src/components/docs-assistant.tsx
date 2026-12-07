@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useWidgetSignIn } from "@/components/widget-feedback";
 import { somethingOpen, typing, useShortcutLabel } from "@/lib/shortcut-keys";
-import { MAX_QUESTION, widgetSourceHref } from "@/lib/widget-docs";
+import { docsHref, MAX_QUESTION } from "@/lib/widget-docs";
 import { WIDGET_ASK_MESSAGE, WIDGET_ASK_READY_MESSAGE } from "@/lib/widget-messages";
 import { useAskAi } from "@/components/ask-ai-calls";
 import type { DocsAnswer } from "@/server/operations/docs-ask";
@@ -425,11 +425,8 @@ function AssistantReply({
       onLeave={onLeave}
     />
   );
-  // An article opens in the panel's Help center, an API reference's operation on its page (widgetSourceHref).
-  const sourceHref = (slug: string) => {
-    const href = widgetSourceHref(slug);
-    return href === null ? null : at(href);
-  };
+  // An article, or an API reference's operation ("<reference>/<operation>"), opens in the panel's Help center.
+  const sourceHref = (slug: string) => at(docsHref({ article: slug }));
   if (answer.status === "failed") {
     return (
       <div className="flex flex-col items-start gap-2 text-sm">

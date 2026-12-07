@@ -536,10 +536,19 @@ function tabTree(docs: PortalDocs, page: Reference) {
  * examples. GraphQL's: its arguments and the type it returns, and beside them the query, its variables and an answer.
  */
 export async function ApiOperationPage({ docs, site, page, operation }: { docs: PortalDocs; site: { address: string }; page: Reference; operation: ApiOperation }) {
+  const tree = tabTree(docs, page);
+  return (
+    <DocsLayout tree={tree} current={null} wide extra={<ReferenceTree page={page} references={tree.references} current={operation.slug} />}>
+      <ApiOperationBody site={site} page={page} operation={operation} />
+    </DocsLayout>
+  );
+}
+
+/** An operation's page without the help center's frame: on its page, and in the widget's panel (WidgetDocs). */
+export async function ApiOperationBody({ site, page, operation }: { site: { address: string }; page: Reference; operation: ApiOperation }) {
   // Its Markdown at the page's own address (/de/help/…/<operation>.md, in the words it shows), as an article's is.
   const { prefix } = await portalLanguage();
   const { t } = await pageTranslator("apiReference");
-  const tree = tabTree(docs, page);
   const group = page.groups.find((g) => g.key === operation.group);
   const openapi = page.doc.format === "openapi";
   /** GraphQL: the type the field returns. */
@@ -555,7 +564,6 @@ export async function ApiOperationPage({ docs, site, page, operation }: { docs: 
     />
   );
   return (
-    <DocsLayout tree={tree} current={null} wide extra={<ReferenceTree page={page} references={tree.references} current={operation.slug} />}>
       <div className="grid min-w-0 gap-8 xl:grid-cols-[minmax(0,1fr)_26rem] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_minmax(26rem,0.75fr)]">
         <article className="flex min-w-0 flex-col gap-8" aria-labelledby={ARTICLE_TITLE_ID} aria-describedby={described?.lead ? ARTICLE_SUMMARY_ID : undefined}>
           <div className="flex flex-col gap-3">
@@ -648,7 +656,6 @@ export async function ApiOperationPage({ docs, site, page, operation }: { docs: 
           <Examples page={page} operation={operation} />
         </div>
       </div>
-    </DocsLayout>
   );
 }
 

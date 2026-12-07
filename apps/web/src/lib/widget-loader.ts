@@ -19,6 +19,7 @@ import {
   WIDGET_THEME_ASK_MESSAGE,
   WIDGET_THEME_MESSAGE,
   WIDGET_UNSEEN_MESSAGES,
+  WIDGET_WIDE_MESSAGE,
 } from "./widget-messages";
 
 /**
@@ -703,8 +704,21 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   function showBackdrop() {
     backdrop.style.display = narrow && narrow.matches && opened && !held ? "block" : "none";
   }
+  // Wider while it shows one item (an article, an API operation, a changelog entry: WIDGET_WIDE_MESSAGE), back as it goes.
+  var wide = false;
+  function panelWidth(room) {
+    return "min(" + (wide ? "800px" : "400px") + ", " + room + ")";
+  }
+  function widen(to) {
+    if (to === wide) return;
+    wide = to;
+    // Growing or shrinking from the side it's pinned to, not jumping (unless the visitor asks for less motion).
+    panel.style.transition = moves() ? "width 0.25s ease" : "";
+    if (sidebar) panel.style.width = panelWidth("100vw");
+    else layoutPanel();
+  }
   if (sidebar) {
-    css(panel, { right: "0", top: "0", bottom: "0", zIndex: "2147483001", width: "min(400px, 100vw)" });
+    css(panel, { right: "0", top: "0", bottom: "0", zIndex: "2147483001", width: panelWidth("100vw") });
     css(backdrop, { position: "fixed", top: "0", right: "0", bottom: "0", left: "0", zIndex: "2147483001", display: "none", background: "rgba(0, 0, 0, 0.4)" });
     backdrop.addEventListener("click", function () { close(); });
     if (narrow) narrow.onchange = function () { showBackdrop(); showStandIn(); coverPage(); };
@@ -735,7 +749,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     css(panel, {
       paddingTop: "0", paddingRight: "0", paddingBottom: "0", paddingLeft: "0",
       top: "auto", bottom: hideLauncher ? "20px" : "88px", right: onLeft ? "auto" : "20px", left: onLeft ? "20px" : "auto",
-      borderRadius: "14px", zIndex: "2147483000", width: "min(400px, calc(100vw - 40px))", height: "min(600px, max(min(360px, calc(100vh - 112px)), calc(100vh - 112px - var(--portal-header-height, 0px))))",
+      borderRadius: "14px", zIndex: "2147483000", width: panelWidth("calc(100vw - 40px)"), height: "min(600px, max(min(360px, calc(100vh - 112px)), calc(100vh - 112px - var(--portal-header-height, 0px))))",
       transformOrigin: onLeft ? "bottom left" : "bottom right"
     });
     // The screen's height without the browser's bars, where it's known (iOS counts them in 100vh). On a Tuti portal, less
@@ -1351,6 +1365,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     }
     else if (event.data && event.data.type === ${JSON.stringify(WIDGET_THEME_ASK_MESSAGE)}) {
       if (themeSet) tellTheme(from);
+    }
+    else if (event.data && event.data.type === ${JSON.stringify(WIDGET_WIDE_MESSAGE)}) {
+      if (from === frame) widen(event.data.wide === true);
     }
     else if (event.data && event.data.type === ${JSON.stringify(WIDGET_UNSEEN_MESSAGES)} && typeof event.data.count === "number") {
       unseenMessages = event.data.count;
