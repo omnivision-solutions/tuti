@@ -6,11 +6,15 @@ export const ROLE_LABELS: Record<TeamRole, string> = {
   MEMBER: "Member",
 };
 
-/** What each role may do (the router's middleware: `access` "team", "admin" or "owner"), on Team's Roles card and in the invite. */
+/**
+ * What each role may do (the router's middleware: `access` "team", "admin" or "owner"), on Team's Roles card and in the
+ * invite. Naming no product, as one may be off or, as Code changes, not on this server; Code changes' own page says
+ * its settings are the owners'.
+ */
 export const ROLE_DESCRIPTIONS: Record<TeamRole, string> = {
-  OWNER: "Everything, Code changes' settings and other owners included",
-  ADMIN: "Everything a member can, plus settings, billing, boards and the team",
-  MEMBER: "Feedback, the inbox, the help center, the changelog and Code changes",
+  OWNER: "Everything, other owners included",
+  ADMIN: "Everything a member can, plus Settings and boards",
+  MEMBER: "Everything but Settings and boards",
 };
 
 export function isAdminRole(role: TeamRole): boolean {
