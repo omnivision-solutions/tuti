@@ -40,20 +40,11 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
     const form = new FormData(formRef.current!);
     setTicked(form.has("products") || form.has("sample"));
   };
-  // The switches as stored. A step that fails refreshes the page too (its switches may have saved, or not), and a switch
-  // whose stored value changed, here or elsewhere, gets its tick moved to match: a retry sends only what differs.
-  const shown = useRef(products);
-  useEffect(() => {
-    for (const [product] of PRODUCTS) {
-      if (products[product] !== shown.current[product]) {
-        const box = formRef.current?.querySelector<HTMLInputElement>(`input[name="products"][value="${product}"]`);
-        if (box) box.checked = products[product];
-      }
-    }
-    shown.current = products;
-    // Boxes ticked before the page came alive count too.
-    recount();
-  }, [products]);
+  // Boxes ticked before the page came alive count too.
+  useEffect(recount, []);
+  // After a failed step the switches may have saved or not (the samples failed, or the answer was lost), so a retry
+  // sends the whole pick again rather than what differs from the page's switches.
+  const failed = useRef(false);
   return (
     <form
       ref={formRef}
@@ -70,7 +61,7 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
             const picked = PRODUCTS.map(([product]) => [product, ticked.length === 0 || ticked.includes(product)] as const);
             await trpc.project.update.mutate({
               project: projectSlug,
-              products: Object.fromEntries(picked.filter(([product, on]) => on !== products[product])),
+              products: Object.fromEntries(failed.current ? picked : picked.filter(([product, on]) => on !== products[product])),
               // For the previous release's sample content during a deploy; goes with the `uses` column (docs/plan.md).
               uses: ticked.map((product) => USES[product as Product]),
             });
@@ -79,6 +70,7 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
             }
           } catch (error) {
             toast.error(errorMessage(error));
+            failed.current = true;
             router.refresh();
             return;
           }
