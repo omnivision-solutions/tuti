@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { aiProvider, codeChangesEnabled } from "@tuti/shared";
 import { cn } from "cn";
-import { ChevronRightIcon, GitMergeIcon, HashIcon, SquareKanbanIcon, TicketIcon } from "lucide-react";
+import { ChevronRightIcon, HashIcon } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 
@@ -18,17 +18,23 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Integrations · Settings" };
 
-/** What's on the way (docs/plan.md, Later), so a team sees it's coming. */
-const comingSoon = () => [
-  { name: "GitLab", icon: GitMergeIcon },
-  { name: "Linear", icon: SquareKanbanIcon },
-  { name: "Jira", icon: TicketIcon },
-  // Slack's own card replaces its tile where the server has a Slack app.
-  ...(slackConfig() ? [] : [{ name: "Slack", icon: HashIcon }]),
-];
+/** An integration's row, padded as a `SettingRow`. */
+const ROW = "flex items-center gap-3 px-4 py-3.75 @min-[34rem]/settings:px-5";
 
-/** GitHub's row, padded as a `SettingRow`. */
-const ROW = "flex items-center gap-3 px-4 py-3.5 @min-[34rem]/settings:px-5";
+/** Where a self-hoster finds what to set up (its variables are in `.env.example`), so the page names none. */
+const SELF_HOSTING_DOCS = "https://github.com/omnivision-solutions/tuti/blob/main/docs/self-hosting.md#github-and-slack";
+
+/** Under an integration this server has no app for, in place of its Connect. */
+const NOT_SET_UP = (
+  <SettingBlock className="text-sm text-muted-foreground">
+    <p>
+      Not set up on this server.{" "}
+      <a href={SELF_HOSTING_DOCS} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+        Self-hosting guide
+      </a>
+    </p>
+  </SettingBlock>
+);
 
 const GITHUB_RESULTS: Record<string, string> = {
   disconnected: "GitHub disconnected.",
@@ -43,7 +49,7 @@ const SLACK_RESULTS: Record<string, string> = {
   otherWorkspace: "Slack is already added from another workspace. Remove it first.",
 };
 
-/** Settings → Integrations: GitHub (a row to connect it, or to its settings once connected), Slack (where the server has its app), and the tools on the way as a line of tiles. */
+/** Settings → Integrations: GitHub (a row to connect it, or to its settings once connected) and Slack, each saying so where the server has no app for it. */
 export default async function IntegrationsSettingsPage(props: PageProps<"/app/[project]/settings/integrations">) {
   const { project: slug } = await props.params;
   const { github: githubResult, slack: slackResult } = await props.searchParams;
@@ -55,7 +61,7 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
     project: slug,
     ...(githubResult === "choose" && { accounts: (await cookies()).get(ACCOUNTS_COOKIE)?.value ?? "" }),
   });
-  // Shown only where the server has a Slack app, as GitHub's Connect.
+  // Read only where the server has a Slack app, as GitHub's Connect.
   const slack = slackConfig() && (await trpc.slack.status({ project: slug }));
   const slackNotice = slack && typeof slackResult === "string" ? SLACK_RESULTS[slackResult] : undefined;
 
@@ -63,7 +69,7 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
   const githubFor = codeChangesEnabled() && analyseCodeChanges ? "Pull requests for the changelog and Autopilot" : "Pull requests for the changelog";
 
   return (
-    <SettingsPane title="Integrations">
+    <SettingsPane title="Integrations" description="What reaches this project from GitHub and Slack.">
       {typeof githubResult === "string" && GITHUB_RESULTS[githubResult] && (
         <Alert variant={githubResult === "disconnected" ? "default" : "destructive"}>
           <AlertDescription>{GITHUB_RESULTS[githubResult]}</AlertDescription>
@@ -79,8 +85,8 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
           <Link href={`/app/${slug}/settings/integrations/github`} className={cn(ROW, "rounded-xl transition-colors hover:bg-muted/50")}>
             <GithubMark className="size-6 shrink-0" />
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-medium wrap-anywhere">GitHub · {installation.accountLogin}</span>
-              <span className="text-sm text-muted-foreground">{githubFor}</span>
+              <span className="text-sm font-semibold wrap-anywhere">GitHub · {installation.accountLogin}</span>
+              <span className="text-xs text-muted-foreground">{githubFor}</span>
             </span>
             <Badge>Connected</Badge>
             <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -89,9 +95,9 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
           <>
             <div className={ROW}>
               <GithubMark className="size-6 shrink-0" />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <h2 className="font-medium">GitHub</h2>
-                <p className="text-sm text-muted-foreground">{githubFor}</p>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <h2 className="text-sm font-semibold">GitHub</h2>
+                <p className="text-xs text-muted-foreground">{githubFor}</p>
               </div>
               {github && accounts.length === 0 && (
                 <a
@@ -105,9 +111,7 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
               )}
             </div>
             {!github ? (
-              <SettingBlock className="text-sm text-muted-foreground">
-                <p>GitHub isn&apos;t set up on this server (see GITHUB_APP_* in .env.example).</p>
-              </SettingBlock>
+              NOT_SET_UP
             ) : (
               (accounts.length > 0 || codeChangesEnabled()) && (
                 <SettingBlock className="text-sm">
@@ -125,33 +129,18 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
           </>
         )}
       </SettingsCard>
-      {slack && (
-        <SettingsCard>
-          <div className={ROW}>
-            <HashIcon aria-hidden className="size-6 shrink-0" />
-            <div className="flex min-w-0 flex-1 flex-col">
-              <h2 className="font-medium wrap-anywhere">{slack.workspace ? `Slack · ${slack.workspace}` : "Slack"}</h2>
-              {/* Moved by a Slack admin: said here until Slack is added again. */}
-              <p className="text-sm text-muted-foreground">{slack.disconnected ? "Slack was disconnected: a Slack admin added it to another project" : "Turn messages into posts"}</p>
-            </div>
-            <SlackAction projectSlug={slug} workspace={slack.workspace} />
+      <SettingsCard>
+        <div className={ROW}>
+          <HashIcon aria-hidden className="size-6 shrink-0" />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <h2 className="text-sm font-semibold wrap-anywhere">{slack && slack.workspace ? `Slack · ${slack.workspace}` : "Slack"}</h2>
+            {/* Moved by a Slack admin: said here until Slack is added again. */}
+            <p className="text-xs text-muted-foreground">{slack && slack.disconnected ? "Slack was disconnected: a Slack admin added it to another project" : "Turn messages into posts"}</p>
           </div>
-        </SettingsCard>
-      )}
-      <section aria-labelledby="soon-heading" className="@container flex flex-col gap-2">
-        <h2 id="soon-heading" className="text-base font-semibold">
-          Coming soon
-        </h2>
-        <ul className="grid grid-cols-2 gap-2 @min-[34rem]:grid-cols-4">
-          {comingSoon().map(({ name, icon: Icon }) => (
-            <li key={name} className="flex min-w-0 items-center gap-2.5 rounded-xl border bg-card px-3 py-2.5 font-medium">
-              <Icon aria-hidden className="size-4 shrink-0" />
-              <span className="min-w-0 flex-1 truncate">{name}</span>
-              <Badge variant="secondary">Soon</Badge>
-            </li>
-          ))}
-        </ul>
-      </section>
+          {slack && <SlackAction projectSlug={slug} workspace={slack.workspace} />}
+        </div>
+        {!slack && NOT_SET_UP}
+      </SettingsCard>
     </SettingsPane>
   );
 }

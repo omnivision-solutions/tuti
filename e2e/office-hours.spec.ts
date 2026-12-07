@@ -120,8 +120,8 @@ test("an owner sets office hours on Settings → Inbox and email, sees them afte
   // Their support address too, which the refresh shows: once it's there, the refresh has landed.
   await api("/office-hours", { hours: { timeZone: "Europe/Berlin", days: { mon: [{ start: "09:00", end: "17:00" }] } } }, "PATCH");
   await api("/support", { email: true }, "PATCH");
-  await owner.getByRole("switch", { name: "Translate conversations" }).click();
-  await expect(owner.getByText("Translation off")).toBeVisible();
+  await owner.getByRole("switch", { name: "Messages in the widget" }).click();
+  await expect(owner.getByText(/^Messages (on|off)$/)).toBeVisible();
   await expect(owner.getByRole("button", { name: "Get a support address" })).toHaveCount(0);
   await expect(officeHours).toBeChecked();
   await expect(zone).toContainText("Europe/Berlin");

@@ -23,13 +23,8 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   // Before connecting, it says what leaves: merged pull requests' diffs, to the AI provider.
   await owner.goto(`/app/${web}/settings/integrations`);
   await expect(owner.getByText("Tuti sends each merged pull request's diff, without secrets, to", { exact: false })).toBeVisible();
-  // What's on the way is listed too, so a team sees it's coming (Slack has its own card: the journeys' servers have its app).
-  const soon = owner.getByRole("region", { name: "Coming soon" });
-  await expect(soon.getByRole("listitem")).toHaveText(["GitLabSoon", "LinearSoon", "JiraSoon"]);
-  await expect(soon.getByRole("link")).toHaveCount(0);
-  await expect(soon.getByRole("button")).toHaveCount(0);
   await checkpoint(owner, "settings-integrations");
-  // On a phone the tiles go two to a row, and nothing reaches past the screen.
+  // On a phone nothing reaches past the screen.
   await owner.setViewportSize({ width: 390, height: 844 });
   // The pane's body scrolls what's too wide for it, so it's the one to measure.
   await expect.poll(() => owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);

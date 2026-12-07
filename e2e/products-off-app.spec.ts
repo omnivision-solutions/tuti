@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL } from "./env";
-import { createProject, signUp } from "./helpers";
+import { apiFor, createProject, signUp } from "./helpers";
 
 // docs/plan.md, ST39: an off product leaves the team's app, its sidebar section, ⌘K and Settings group with it, and its
 // pages answer as not found; switched back on, it's all back.
@@ -16,6 +16,11 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await createProject(team, "Acme", slug);
   // Inbox and Help center switched off (Project.productsOff; Project › General's switches come later).
   const switchOff = (products: string[]) => query(`UPDATE project SET "productsOff" = $2::"Product"[] WHERE slug = $1`, [slug, products]);
+  // A language, and a title of the team's on the help center home (German's the team's own first, so nothing asks the model).
+  const api = await apiFor(team, slug);
+  await api("/languages", { languages: [{ code: "de", newPages: "manual" }] }, "PATCH");
+  await api("/docs-home/translations/de", { keepUpToDate: false, title: "Hilfe" }, "PATCH");
+  await api("/branding", { docsHome: { title: "Help", subtitle: "" } }, "PATCH");
   await switchOff(["INBOX", "HELP_CENTER"]);
 
   await team.goto(`/app/${slug}/settings/general`);
@@ -49,6 +54,13 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
     await team.goto(`/app/${slug}/${path}`);
     await expect(team.getByRole("heading", { name: "This page could not be found." }), path).toBeVisible();
   }
+  // Languages stays, without the inbox's translation.
+  await team.goto(`/app/${slug}/settings/languages`);
+  await expect(team.getByRole("combobox", { name: "Default language" })).toBeVisible();
+  await expect(team.getByRole("switch", { name: "Translate conversations" })).toHaveCount(0);
+  // A language's labels, without the help center home's.
+  await team.goto(`/app/${slug}/settings/languages/de`);
+  await expect(team.getByRole("region", { name: "Deutsch" }).getByText("No labels of your own yet")).toBeVisible();
 
   // Feedback and Changelog off instead: Inbox and Docs are back, and theirs go (Roadmap and Boards with Feedback).
   await switchOff(["FEEDBACK", "CHANGELOG"]);
@@ -71,4 +83,8 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toBeVisible();
   await expect(settings.getByRole("group", { name: "Inbox" })).toBeVisible();
   await expect(settings.getByRole("link", { name: "AI replies" })).toBeVisible();
+  await team.goto(`/app/${slug}/settings/languages`);
+  await expect(team.getByRole("switch", { name: "Translate conversations" })).toBeVisible();
+  await team.goto(`/app/${slug}/settings/languages/de`);
+  await expect(team.getByRole("list", { name: "Labels" }).getByRole("listitem").filter({ hasText: "Help center home" })).toBeVisible();
 });

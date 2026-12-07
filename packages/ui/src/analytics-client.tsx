@@ -101,6 +101,7 @@ export const APP_ROUTES = [
   "[project]/settings/integrations",
   "[project]/settings/integrations/github",
   "[project]/settings/languages",
+  "[project]/settings/languages/[language]",
   "[project]/settings/languages/glossary",
   "[project]/settings/mcp-api",
   "[project]/settings/navigation",

@@ -26,7 +26,7 @@ const fields = (kind: Kind) => (kind === "docsHome" ? { name: "Title", descripti
  * What of the default language's readers see where it's not translated: a label's name; the docs home's title, subtitle,
  * or both, as the team wrote them (`own`: which; where it wrote none, the portal's own words are already in the reader's).
  */
-const shownWord = (kind: Kind, own?: { title: boolean; subtitle: boolean }) =>
+export const shownWord = (kind: Kind, own?: { title: boolean; subtitle: boolean }) =>
   kind === "docsHome" && own ? (own.title && own.subtitle ? "title and subtitle" : own.subtitle ? "subtitle" : "title") : fields(kind).word;
 
 /**
@@ -40,9 +40,8 @@ export function LabelTranslations({
   defaultName,
   translations,
   ai,
-  own,
 }: {
-  kind: Kind;
+  kind: Exclude<Kind, "docsHome">;
   projectSlug: string;
   slug: string;
   /** The default language's own name ("English"). */
@@ -50,14 +49,12 @@ export function LabelTranslations({
   translations: LabelTranslationRow[];
   /** AI is on on this server: Keep up to date is offered. */
   ai: boolean;
-  /** The docs home's: whether the team wrote a title and a subtitle (what readers see where it's not translated). */
-  own?: { title: boolean; subtitle: boolean };
 }) {
   return (
     <SettingsCard title="Translations">
       <ul aria-label="Translations" className="flex flex-col divide-y">
         {translations.map((row) => (
-          <TranslationRow key={row.language} kind={kind} projectSlug={projectSlug} slug={slug} defaultName={defaultName} row={row} ai={ai} word={shownWord(kind, own)} />
+          <TranslationRow key={row.language} kind={kind} projectSlug={projectSlug} slug={slug} defaultName={defaultName} row={row} ai={ai} word={shownWord(kind)} />
         ))}
       </ul>
     </SettingsCard>
@@ -108,18 +105,22 @@ function TranslationRow({ kind, projectSlug, slug, defaultName, row, ai, word }:
       <Button variant="outline" size="sm" aria-label={`${translated ? "Edit" : "Add"} ${row.native}`} onClick={() => setOpen(true)}>
         {translated ? "Edit" : "Add"}
       </Button>
-      <TranslationDialog kind={kind} projectSlug={projectSlug} slug={slug} row={row} ai={ai} open={open} onOpenChange={setOpen} />
+      <LabelTranslationDialog kind={kind} projectSlug={projectSlug} slug={slug} row={row} ai={ai} open={open} onOpenChange={setOpen} />
     </li>
   );
 }
 
-/** A language's name and description, the team's own or kept up to date (typing turns that off, as on an article's version). */
-function TranslationDialog({
+/**
+ * A language's name and description (the help center home's title and subtitle: Settings → Languages → a language's
+ * Labels), the team's own or kept up to date (typing turns that off, as on an article's version). `title`: the dialog's.
+ */
+export function LabelTranslationDialog({
   kind,
   projectSlug,
   slug,
   row,
   ai,
+  title = `In ${row.native}`,
   open,
   onOpenChange,
 }: {
@@ -128,6 +129,7 @@ function TranslationDialog({
   slug: string;
   row: LabelTranslationRow;
   ai: boolean;
+  title?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -179,7 +181,7 @@ function TranslationDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>In {row.native}</DialogTitle>
+            <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-2">
             <label htmlFor={`${id}-name`} className="text-sm font-medium">
