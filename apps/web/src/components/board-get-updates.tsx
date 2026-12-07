@@ -36,7 +36,12 @@ export async function boardGetUpdates({
   const [at, { t }] = await Promise.all([portalLinks(), pageTranslator("feedback")]);
   // Nothing of the changelog's while it's off (docs/plan.md ST37): its pages are missing, its reads refuse.
   const byEmail = changelog ? await changelogByEmail(project, true) : null;
+  // A line of where they stand (below), else with the changelog off nothing to say: no bell (the team, say).
+  const standing = !session || !voter || ["emailed", "unconfirmed", "optedOut", "turnedOff"].includes(reach?.status ?? "");
   return function getUpdates(round: boolean) {
+    if (!changelog && !standing) {
+      return null;
+    }
     return (
     <Popover>
       <PopoverTrigger

@@ -65,9 +65,13 @@ test("while one product is off, the others' pages link nothing of it: a shipped 
   expect((await call(getPortalPost, as, { number: 1 })).shippedIn).toBeNull();
   expect(await copy()).not.toContain("Shipped in");
   expect((await call(getPortalRoadmap, as, {})).shipped).toEqual({});
+  // The team has no line of its own there, so no bell at all; someone signed out still has theirs, with no changelog.
+  expect(await board()).not.toContain("Get updates");
+  actAs(null);
   const withoutChangelog = await board();
   expect(withoutChangelog).toContain("Get updates");
   expect(withoutChangelog).not.toContain("/changelog");
+  actAs(owner);
 
   // Feedback off: an entry lists none of its ideas, the Account none of the posts and votes, and the docs' search no board.
   await off("FEEDBACK");
