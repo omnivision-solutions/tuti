@@ -38,7 +38,7 @@ test("An API reference read from GitHub: added from a repository's file, synced 
   /** The add dialog's GitHub panel, from the docs, its repositories read. */
   const openGithubPanel = async () => {
     await team.goto(`/app/${slug}/help-center`);
-    await team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("button", { name: "Add to your docs" }).click();
+    await team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("button", { name: "Add to the help center" }).click();
     await team.getByRole("menuitem", { name: "API reference" }).click();
     await dialog.getByText("From GitHub", { exact: true }).click();
     await expect(dialog.locator("form")).not.toHaveAttribute("data-reading");

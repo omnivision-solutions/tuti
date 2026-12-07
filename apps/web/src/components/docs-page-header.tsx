@@ -36,8 +36,8 @@ function DocsBrowseButton() {
   const docs = useContext(DocsBrowse);
   if (!docs) return null;
   return (
-    <IconTooltip label="Browse docs">
-      <Button type="button" variant="outline" size="icon-sm" aria-label="Browse docs" aria-expanded={docs.open} onClick={docs.browse} className="@min-[61rem]/app:hidden">
+    <IconTooltip label="Browse the help center">
+      <Button type="button" variant="outline" size="icon-sm" aria-label="Browse the help center" aria-expanded={docs.open} onClick={docs.browse} className="@min-[61rem]/app:hidden">
         <BookOpenIcon />
       </Button>
     </IconTooltip>

@@ -220,7 +220,7 @@ test("Docs surfaces in laptop light, laptop dark and phone layouts", async ({ br
       }
       if (width === 1440) {
         await expect(team.getByRole("button", { name: "Developers", exact: true })).toBeVisible();
-        await expect(team.getByRole("button", { name: "Add to your docs" })).toBeVisible();
+        await expect(team.getByRole("button", { name: "Add to the help center" })).toBeVisible();
         await expect(team.locator(".docs-tree-footer").getByText("New article", { exact: true })).toHaveCount(0);
         await expect(team.locator(".docs-tree-heading").getByRole("link", { name: "Open on help center", exact: true })).toBeVisible();
       }
@@ -230,7 +230,7 @@ test("Docs surfaces in laptop light, laptop dark and phone layouts", async ({ br
     }
     if (width === 390) {
       await team.goto(`/app/${slug}/help-center`);
-      await team.getByRole("button", { name: "Browse docs" }).click();
+      await team.getByRole("button", { name: "Browse the help center" }).click();
       await expect(team.getByRole("dialog", { name: "Help center navigation" })).toBeVisible();
       await checkpoint(team, `tree-sheet-phone-${theme}`, { fullPage: false });
       await team.keyboard.press("Escape");

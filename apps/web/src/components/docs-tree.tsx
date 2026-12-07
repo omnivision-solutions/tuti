@@ -247,7 +247,7 @@ const rowLink =
  * a screen reader as they are. Rows are dragged into place, or moved from their handle's menu (up,
  * down, "Move to…"), which works from the keyboard. A drop or a menu item is one move, applied at
  * once on the server under the project's lock. "+" on a tab or a collection adds an article or a
- * collection there. On phones it's a "Browse docs" disclosure above the page.
+ * collection there. On phones it's a "Browse the help center" button above the page.
  */
 export function DocsWorkspace({
   projectSlug,
@@ -725,7 +725,7 @@ export function DocsWorkspace({
   const navigation = <>
     <div className="docs-tree-heading flex h-15 shrink-0 items-center gap-1 border-b pr-2 pl-4.5">
       <h2 className="min-w-0 flex-1 truncate text-[1.0625rem] font-semibold tracking-[-0.01em]">Help center</h2>
-      <Button variant="ghost" size="icon-sm" aria-label="Search docs" className="rounded-full text-muted-foreground" onClick={() => { if (browsing) { openingSearch.current = true; setBrowsing(false); } else window.dispatchEvent(new Event(OPEN_COMMAND_MENU)); }}><SearchIcon /></Button>
+      <Button variant="ghost" size="icon-sm" aria-label="Search the help center" className="rounded-full text-muted-foreground" onClick={() => { if (browsing) { openingSearch.current = true; setBrowsing(false); } else window.dispatchEvent(new Event(OPEN_COMMAND_MENU)); }}><SearchIcon /></Button>
       <a href={`${portal}/help`} target="_blank" rel="noreferrer" aria-label="Open on help center" className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><ExternalLinkIcon className="size-4" /></a>
       {desktop && <DocsTreeFold open={false} />}
     </div>
@@ -757,7 +757,7 @@ export function DocsWorkspace({
             </div>
             <nav aria-label="Help center" aria-busy={pending} className="flex flex-col">
               <div className="flex flex-col gap-0.5">
-                <Row draggable={false} drop={undefined} handlers={{}} className="[&>div]:opacity-100" actions={<AddContentMenu label="Add to your docs" parent={null} tab={activeTab?.slug} article={false} />}>
+                <Row draggable={false} drop={undefined} handlers={{}} className="[&>div]:opacity-100" actions={<AddContentMenu label="Add to the help center" parent={null} tab={activeTab?.slug} article={false} />}>
                   <span className={sectionHeader}>Collections</span>
                 </Row>
                 {collectionRows(childrenOf(null).filter((c) => !activeTab || c.tab === activeTab.slug), activeTab ? `Collections in ${activeTab.name}` : "Collections")}

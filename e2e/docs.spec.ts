@@ -946,11 +946,11 @@ test("the team arranges the docs: collections three levels deep, moves with the 
     /^Inviting your team/,
   ]);
   await checkpoint(team, "team-docs-structure");
-  // On a phone the move's toast slides over "Browse docs"; a click that lands on it hovers it, and hovered it stays, so
+  // On a phone the move's toast slides over "Browse the help center"; a click that lands on it hovers it, and hovered it stays, so
   // it's gone first.
   await expect(team.getByText("Your first board moved")).toHaveCount(0);
   await team.setViewportSize({ width: 390, height: 844 });
-  await team.getByRole("button", { name: "Browse docs" }).click();
+  await team.getByRole("button", { name: "Browse the help center" }).click();
   await checkpoint(team, "team-docs-structure-phone");
   await team.setViewportSize({ width: 1280, height: 720 });
   await expect(team.getByRole("dialog", { name: "Help center navigation" })).toBeHidden();
@@ -1169,12 +1169,12 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   await expect(visitor.getByText("Sign in to read this.")).toBeVisible();
   await expect(visitor.getByText("Every invoice is a PDF")).toHaveCount(0);
 
-  // On a phone the tree is a "Browse docs" menu above the page. The save's toast would sit over that button (and,
+  // On a phone the tree is a "Browse the help center" menu above the page. The save's toast would sit over that button (and,
   // hovered by the click, stay), so it's gone first.
   await expect(team.getByText("Collection saved")).toHaveCount(0);
   await team.setViewportSize({ width: 390, height: 844 });
   await expect(tree).toBeHidden();
-  await team.getByRole("button", { name: "Browse docs" }).click();
+  await team.getByRole("button", { name: "Browse the help center" }).click();
   await expect(team.locator(".docs-tab-switcher").last()).toHaveText("Guides");
   await checkpoint(team, "team-docs-tree-phone");
   await tree.getByRole("link", { name: "Getting started", exact: true }).click();
@@ -1241,7 +1241,7 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await team.getByRole("link", { name: "API", exact: true }).click();
   await team.waitForURL(`**/app/${slug}/help-center/tabs/api`);
   await expect(rows("Collections in API")).toHaveText([/^Endpoints/, /^Webhooks/]);
-  await structure.getByRole("button", { name: "Add to your docs" }).click();
+  await structure.getByRole("button", { name: "Add to the help center" }).click();
   await team.getByRole("menuitem", { name: "New collection" }).click();
   await dialog.getByLabel("Name").fill("Errors");
   await expect(dialog.getByRole("combobox", { name: "Tab" })).toContainText("API");
@@ -1282,7 +1282,7 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await team.getByRole("navigation", { name: "Tab", exact: true }).getByRole("link", { name: "Settings", exact: true }).click();
   await expect(team.getByRole("region", { name: "Settings", exact: true }).getByLabel("Name")).toHaveValue("API reference");
   await team.setViewportSize({ width: 390, height: 844 });
-  await expect(team.getByRole("button", { name: "Browse docs" })).toBeVisible();
+  await expect(team.getByRole("button", { name: "Browse the help center" })).toBeVisible();
   await checkpoint(team, "team-docs-home-phone", { fullPage: false });
   await team.setViewportSize({ width: 1280, height: 720 });
   await team.goto(`/app/${slug}/help-center/tabs/api-reference`);

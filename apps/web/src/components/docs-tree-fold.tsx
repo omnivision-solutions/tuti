@@ -26,7 +26,7 @@ export function DocsTreeFold({ open, className }: { /** The rail's button (it op
       // Storage blocked: folded for this visit only.
     }
   };
-  const label = open ? "Show the docs tree" : "Hide the docs tree";
+  const label = open ? "Show the help center tree" : "Hide the help center tree";
   return (
     <Tooltip>
       <TooltipTrigger

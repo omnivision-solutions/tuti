@@ -121,7 +121,7 @@ test("App navigation in the Docs sheet persists the sidebar choice at non-phone 
   const cookie = async () => (await team.context().cookies()).find((cookie) => cookie.name === "sidebar_state")?.value;
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   expect(await cookie()).toBeUndefined();
-  await team.getByRole("button", { name: "Browse docs", exact: true }).click();
+  await team.getByRole("button", { name: "Browse the help center", exact: true }).click();
   const sheet = team.getByRole("dialog", { name: "Help center navigation", exact: true });
   await expect(sheet).toBeVisible();
   await sheet.getByRole("button", { name: "App navigation", exact: true }).click();
@@ -181,7 +181,7 @@ test("the Docs sheet stays closed after sidebar toggles move its tree inline", a
   const sidebar = team.locator('[data-slot="sidebar"][data-state]');
   await sidebar.locator('[data-slot="sidebar-trigger"]').click();
   await team.goto(`/app/${slug}/help-center`);
-  const browse = team.getByRole("button", { name: "Browse docs", exact: true });
+  const browse = team.getByRole("button", { name: "Browse the help center", exact: true });
   await browse.click();
   const sheet = team.getByRole("dialog", { name: "Help center navigation", exact: true });
   await expect(sheet).toBeVisible();
@@ -190,7 +190,7 @@ test("the Docs sheet stays closed after sidebar toggles move its tree inline", a
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   await expect(team.getByRole("navigation", { name: "Help center", exact: true })).toBeVisible();
   await expect(sheet).toHaveCount(0);
-  await team.getByRole("button", { name: "Search docs", exact: true }).click();
+  await team.getByRole("button", { name: "Search the help center", exact: true }).click();
   const command = team.getByRole("dialog", { name: "Go to or do", exact: true });
   await expect(command).toBeVisible();
   await expect(command.getByRole("combobox")).toBeFocused();

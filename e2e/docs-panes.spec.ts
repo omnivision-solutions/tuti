@@ -23,7 +23,7 @@ test("Docs pages are panes: the tree as the area's pane, views as pills, the edi
   await expect(team.locator(".docs-tree-pane").getByRole("heading", { name: "Help center", level: 2, exact: true })).toBeVisible();
   const header = team.locator('[data-slot="docs-page-header"] [data-slot="pane-header"]');
   await expect(header.getByRole("heading", { name: "Overview", level: 1, exact: true })).toBeVisible();
-  await expect(team.getByRole("button", { name: "Browse docs", exact: true })).toBeHidden();
+  await expect(team.getByRole("button", { name: "Browse the help center", exact: true })).toBeHidden();
   await checkpoint(team, "docs-overview", { fullPage: false });
 
   // A tab's views are pills in its header, each its own address.
@@ -54,7 +54,7 @@ test("Docs pages are panes: the tree as the area's pane, views as pills, the edi
   await team.goto(`/app/${slug}/help-center/contact-support`);
   await expect(editorHeader.getByRole("link", { name: "Help center", exact: true })).toHaveAttribute("href", `/app/${slug}/help-center`);
 
-  // On a phone the header's Browse docs opens the tree; a page of one article shows only its way back.
+  // On a phone the header's Browse the help center opens the tree; a page of one article shows only its way back.
   await team.setViewportSize({ width: 390, height: 844 });
   await team.goto(`/app/${slug}/help-center`);
   await checkpoint(team, "docs-overview-phone", { fullPage: false });
@@ -67,7 +67,7 @@ test("Docs pages are panes: the tree as the area's pane, views as pills, the edi
   await expect(moreActions).toHaveAttribute("aria-expanded", "true");
   await expect(team.getByRole("menuitem", { name: "View on help center", exact: true })).toHaveText("View on help center");
   await moreActions.click();
-  await header.getByRole("button", { name: "Browse docs", exact: true }).click();
+  await header.getByRole("button", { name: "Browse the help center", exact: true }).click();
   const tree = team.getByRole("dialog", { name: "Help center navigation", exact: true });
   await expect(tree.getByRole("link", { name: "Getting started", exact: true })).toBeVisible();
   await checkpoint(team, "docs-tree-phone", { fullPage: false });

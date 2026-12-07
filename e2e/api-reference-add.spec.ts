@@ -83,7 +83,7 @@ test("the team adds an API reference from a spec file: its name from the spec, a
   await expect(content.getByText("Nothing in this tab yet")).toBeVisible();
 
   // From the tree's "+", beside a new collection.
-  await tree.getByRole("button", { name: "Add to your docs" }).click();
+  await tree.getByRole("button", { name: "Add to the help center" }).click();
   await team.getByRole("menuitem", { name: "API reference" }).click();
   const dialog = team.getByRole("dialog", { name: "Add API reference" });
   const add = dialog.getByRole("button", { name: "Add reference" });
@@ -240,7 +240,7 @@ test("the team adds an API reference from a spec file: its name from the spec, a
 
   // Not in the first tab's.
   await team.goto(`/app/${slug}/help-center`);
-  await expect(tree.getByRole("button", { name: "Add to your docs" })).toBeVisible();
+  await expect(tree.getByRole("button", { name: "Add to the help center" })).toBeVisible();
   await expect(tree.getByRole("link", { name: "Public API" })).toHaveCount(0);
 });
 
@@ -252,7 +252,7 @@ for (const where of ["on Tab", "typing in Name"] as const) {
     const api = await apiFor(team, slug);
     await api("/tabs", { name: "Guides" });
     await team.goto(`/app/${slug}/help-center`);
-    await team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("button", { name: "Add to your docs" }).click();
+    await team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("button", { name: "Add to the help center" }).click();
     await team.getByRole("menuitem", { name: "API reference" }).click();
     const dialog = team.getByRole("dialog", { name: "Add API reference" });
     await dialog.getByText("Upload a file", { exact: true }).click();

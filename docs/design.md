@@ -193,8 +193,8 @@ the list picks none to approve at once.
   cookie, kept for seven days). Phones keep their off-canvas sheet, which closes on navigation.
   Inset thresholds translated from viewport breakpoints subtract the 3rem rail: 64rem becomes 61rem,
   and 80rem becomes 77rem, preserving the layout at the default rail width.
-  The docs' tree folds independently, when the sidebar inset has at least 61rem, on its own button at its top ("Hide the docs
-  tree"; a rail with "Show the docs tree" in its place), remembered per browser on every Docs page (`DocsTreeFold`:
+  The docs' tree folds independently, when the sidebar inset has at least 61rem, on its own button at its top ("Hide the help
+  center tree"; a rail with "Show the help center tree" in its place), remembered per browser on every Docs page (`DocsTreeFold`:
   `data-docs-tree-folded` on `<html>`, set before the page shows by the app layout's script). A pane's column is
   the page's height with a border beside it (`data-slot="pane-layout"`).
   The Inbox is panes (`PaneLayout`, under Panes): its views in a section pane titled "Inbox" (Needs reply, Mine,
@@ -381,8 +381,8 @@ the list picks none to approve at once.
   The team Docs workspace is panes (`PaneLayout`, 8px apart) on the canvas: the tree, styled as a section pane, then the
   page, and beside an article's editor its tools; no breadcrumb bar or embedded preview. Its tree defaults to 274px and
   owns the "Help center" title row (search, open on help center, fold) and navigation; below 61rem of sidebar inset width each
-  page header's round "Browse docs" button opens it as a sheet, including App navigation. Moving back to an inline tree
-  closes and resets the sheet; Search docs opens the command menu in either layout. Each page's `PaneHeader` stays at
+  page header's round "Browse the help center" button opens it as a sheet, including App navigation. Moving back to an inline tree
+  closes and resets the sheet; Search the help center opens the command menu in either layout. Each page's `PaneHeader` stays at
   the top of its pane as it scrolls; a tab's and a collection's views are pills (a tab's in `?view=`) on a row of their
   own under it, and a page's way back ("Help center ›", or the collection's name) precedes its title. The header follows its
   pane's width (`@container/docs-page`, so the tree's width counts), not the window's: "View on help center" is an

@@ -13,7 +13,7 @@ async function listHeaderOverflow(page: Page) {
 }
 
 for (const pane of [
-  { name: "docs tree", label: "Resize docs tree", selector: ".docs-tree-pane", path: "help-center/collections/getting-started", min: 240, max: 440, default: 274 },
+  { name: "docs tree", label: "Resize help center tree", selector: ".docs-tree-pane", path: "help-center/collections/getting-started", min: 240, max: 440, default: 274 },
   { name: "conversation list", label: "Resize conversation list", selector: ".inbox-list-body", path: "inbox/1", min: 352, max: 520, default: 352 },
 ]) {
   test(`${pane.name} resizes with the mouse and keyboard and restores before hydration`, async ({ browser }, testInfo) => {
@@ -240,9 +240,9 @@ for (const pane of [
     await team.reload();
     expect(await width()).toBe(pane.default);
     if (pane.name === "docs tree") {
-      await team.getByRole("button", { name: "Hide the docs tree" }).click();
+      await team.getByRole("button", { name: "Hide the help center tree" }).click();
       await expect(handle).toBeHidden();
-      await team.getByRole("button", { name: "Show the docs tree" }).click();
+      await team.getByRole("button", { name: "Show the help center tree" }).click();
       expect(await width()).toBe(pane.default);
     }
     await team.goto(`/app/${slug}/${pane.path}`);
@@ -392,7 +392,7 @@ for (const pane of [
       await team.locator('[data-slot="sidebar"][data-state] [data-slot="sidebar-trigger"]').click();
       await expect(column).toBeHidden();
       await expect(handle).toBeHidden();
-      await expect(team.getByRole("button", { name: "Browse docs", exact: true })).toBeVisible();
+      await expect(team.getByRole("button", { name: "Browse the help center", exact: true })).toBeVisible();
       await team.locator('[data-slot="sidebar"][data-state] [data-slot="sidebar-trigger"]').click();
       await expect(handle).toBeVisible();
       await handle.focus();

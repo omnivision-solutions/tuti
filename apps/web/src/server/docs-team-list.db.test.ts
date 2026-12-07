@@ -111,7 +111,7 @@ test("Docs' list: in reading order, each article's publishing state, views and h
   expect(list.replaceAll("|", "")).toContain("2 found it helpful");
   expect(list).toContain("|–|");
   // The docs' tree beside it, as on every Docs page.
-  expect(html).toContain("Browse docs");
+  expect(html).toContain("Browse the help center");
   // No tabs over it: what readers did is in Reporting.
   expect(html).not.toContain('aria-label="Docs sections"');
 });

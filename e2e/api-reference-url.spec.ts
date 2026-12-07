@@ -33,7 +33,7 @@ test("An API reference read from a URL: added from its address, Sync now brings 
   await team.setViewportSize({ width: 1280, height: 900 });
   await team.goto(`/app/${slug}/help-center`);
 
-  await team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("button", { name: "Add to your docs" }).click();
+  await team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("button", { name: "Add to the help center" }).click();
   await team.getByRole("menuitem", { name: "API reference" }).click();
   const dialog = team.getByRole("dialog", { name: "Add API reference" });
   await expect(dialog.getByRole("radio", { name: /From a URL/ })).toBeChecked();

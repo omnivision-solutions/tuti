@@ -186,7 +186,7 @@ test("a collapsed rail preserves the Docs tree and the Portal settings' columns 
   await team.goto(`/app/${slug}/help-center`);
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   await expect(team.getByRole("navigation", { name: "Help center", exact: true })).toBeVisible();
-  await expect(team.getByRole("button", { name: "Browse docs", exact: true })).toBeHidden();
+  await expect(team.getByRole("button", { name: "Browse the help center", exact: true })).toBeHidden();
   await checkpoint(team, "docs-collapsed-sidebar-1024", { fullPage: false });
   await team.goto(`/app/${slug}/settings/branding`);
   const menu = team.getByRole("navigation", { name: "Settings", exact: true }).first();
@@ -327,7 +327,7 @@ test("Docs keeps a readable editor with the sidebar and an article tool open", a
   await sheet.getByRole("button", { name: "Collapse article tools", exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
-  await team.getByRole("button", { name: "Browse docs", exact: true }).click();
+  await team.getByRole("button", { name: "Browse the help center", exact: true }).click();
   const tree = team.getByRole("dialog", { name: "Help center navigation", exact: true });
   await expect(tree.getByRole("link", { name: /^Invite your team/ })).toBeVisible();
   await tree.getByRole("button", { name: "Close", exact: true }).click();

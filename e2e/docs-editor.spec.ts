@@ -157,11 +157,11 @@ test("the article text matches the portal's width at 1440px, with and without se
     await expect.poll(async () => Math.round((await text.boundingBox())!.width)).toBe(rem * 16);
     await checkpoint(team, `docs-editor-${article}`);
   }
-  await team.getByRole("button", { name: "Hide the docs tree" }).click();
+  await team.getByRole("button", { name: "Hide the help center tree" }).click();
   await expect.poll(async () => Math.round((await text.boundingBox())!.width)).toBe(46 * 16);
   await checkpoint(team, "docs-editor-tree-folded");
 
-  await team.getByRole("button", { name: "Show the docs tree" }).click();
+  await team.getByRole("button", { name: "Show the help center tree" }).click();
   const tree = team.getByRole("navigation", { name: "Help center", exact: true });
   await team.goto(`/app/${slug}/help-center/invite-your-team`);
   await expect(text).toHaveText("Owners send invites from Settings.");
@@ -211,8 +211,8 @@ test("the article text matches the portal's width at 1440px, with and without se
 test("the docs tree remembers its fold across reloads and app pages and unfolds again", async ({ browser }) => {
   const { team, slug } = await editor(browser);
   const tree = team.getByRole("navigation", { name: "Help center", exact: true });
-  const hide = team.getByRole("button", { name: "Hide the docs tree" });
-  const show = team.getByRole("button", { name: "Show the docs tree" });
+  const hide = team.getByRole("button", { name: "Hide the help center tree" });
+  const show = team.getByRole("button", { name: "Show the help center tree" });
   await team.goto(`/app/${slug}/help-center/invite-your-team`);
   // By keyboard, the focus stays on the button that reverses it.
   await hide.focus();
@@ -279,7 +279,7 @@ test("article tools collapse into the pinned toolbar and restore without a previ
   await expect(sheet).toBeVisible();
   await sheet.getByRole("button", { name: "Collapse article tools" }).click();
   await expect(sheet).toBeHidden();
-  await team.getByRole("button", { name: "Browse docs", exact: true }).click();
+  await team.getByRole("button", { name: "Browse the help center", exact: true }).click();
   const navigation = team.getByRole("dialog", { name: "Help center navigation" });
   await expect(navigation.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
   await navigation.getByRole("link", { name: "Overview", exact: true }).click();
@@ -437,9 +437,9 @@ test("the phone Docs sheet keeps app navigation reachable without a breadcrumb b
   await team.setViewportSize({ width: 390, height: 844 });
   await team.goto(`/app/${slug}/help-center`);
   await expect(team.locator("main > header")).toHaveCount(0);
-  await team.getByRole("button", { name: "Browse docs" }).click();
+  await team.getByRole("button", { name: "Browse the help center" }).click();
   const docs = team.getByRole("dialog", { name: "Help center navigation" });
-  const search = docs.getByRole("button", { name: "Search docs" });
+  const search = docs.getByRole("button", { name: "Search the help center" });
   const close = docs.getByRole("button", { name: "Close", exact: true });
   await expect(search).toBeInViewport();
   await expect(close).toBeInViewport();
@@ -562,7 +562,7 @@ test("phone tabs have one switcher popover, restore visible focus, and tablet na
   await team.setViewportSize({ width: 390, height: 844 });
   await team.goto(`/app/${slug}/help-center/tabs/guides`);
   await expect(team.locator('[data-slot="docs-page-header"]')).toBeVisible();
-  await team.getByRole("button", { name: "Browse docs" }).click();
+  await team.getByRole("button", { name: "Browse the help center" }).click();
   const tree = team.getByRole("dialog", { name: "Help center navigation" });
   await tree.locator(".docs-tab-switcher").click();
   await expect(team.getByRole("list", { name: "Tabs", exact: true })).toHaveCount(1);
@@ -575,7 +575,7 @@ test("phone tabs have one switcher popover, restore visible focus, and tablet na
   // The tree closes as the page changes: open it again once there.
   await team.waitForURL(`**/app/${slug}/help-center`);
   await team.setViewportSize({ width: 850, height: 900 });
-  await team.getByRole("button", { name: "Browse docs" }).click();
+  await team.getByRole("button", { name: "Browse the help center" }).click();
   await tree.getByRole("button", { name: "App navigation", exact: true }).click();
   await expect(tree).toBeHidden();
   await expect(team.locator('[data-slot="sidebar"][data-state]')).toHaveAttribute("data-state", "expanded");
