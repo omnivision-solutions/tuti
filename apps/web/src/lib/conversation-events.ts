@@ -89,7 +89,7 @@ export type NewEvent = { [Kind in EventKind]: { kind: Kind; details: EventDetail
 export type ToldEvent = { who: string | null; text: string; detail: string | null; lines: { name: string; what: string }[] };
 
 /** Why the spam filter's AI check filed or let through a conversation it held (W4), by how sure the model was it's spam. */
-const modelWhy = (probability = 0) => `the AI check was ${Math.floor(probability * 100)}% sure it's spam`;
+export const modelWhy = (probability = 0) => `the AI check was ${Math.floor(probability * 100)}% sure it's spam`;
 
 const STATUS_TEXT = { open: "reopened it", waiting: "set it waiting on the user", closed: "closed it" } as const;
 

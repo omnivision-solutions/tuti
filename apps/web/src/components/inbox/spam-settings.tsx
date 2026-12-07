@@ -59,7 +59,7 @@ function useSpamUpdate(projectSlug: string, inOrder: InOrder) {
 }
 
 /** What Try a message says: the filter's verdict, or why it couldn't try. */
-type SpamTry = { error?: string; spam?: boolean; aiCheck?: boolean; why?: string };
+type SpamTry = { error?: string; spam?: boolean; why?: string };
 
 const SENDER = "kim@acme.example or acme.example";
 const aboutSender = (entry: string) => (entry.includes("@") ? null : "and its subdomains");
@@ -484,7 +484,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
     const to = String(formData.get("to") ?? "").trim();
     try {
       // In the screen's queue: tried against the rules once the changes made before it are saved.
-      const { spam, aiCheck, why } = await inOrder(() =>
+      const { spam, why } = await inOrder(() =>
         trpc.spam.try.mutate({
           project: projectSlug,
           ...parseFrom(String(formData.get("from") ?? "")),
@@ -493,7 +493,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
           text: String(formData.get("text") ?? ""),
         }),
       );
-      return { spam, aiCheck, why };
+      return { spam, why };
     } catch (error) {
       return { error: errorMessage(error) };
     }
@@ -528,7 +528,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                 {/* The result and any error on the left; the dialog's one (primary) button at its right. */}
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <p role="status" className="text-sm wrap-anywhere">
-                    {!pending && state.why && (state.aiCheck ? "The AI spam check would decide this one." : state.spam ? `This would go to Spam: ${state.why}.` : `This would reach the Inbox: ${state.why}.`)}
+                    {!pending && state.why && (state.spam ? `This would go to Spam: ${state.why}.` : `This would reach the Inbox: ${state.why}.`)}
                   </p>
                   {!pending && state.error && <FieldError>{state.error}</FieldError>}
                 </div>

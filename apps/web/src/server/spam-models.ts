@@ -196,30 +196,36 @@ async function markedExamples(projectId: string, except?: string): Promise<SpamI
 export const WRITING_SHARE = 0.5;
 
 /**
- * Check 6 on a post or comment someone outside the team writes (docs/plan.md, Guest posting and voting): asked while it's
- * written, as it's held then or never (server/moderation.ts), where spamVerdict left it to the models. Spam at SPAM_AT or
- * more; fails open like a conversation's check (a model down, the day's cap reached: not spam).
+ * Check 6 on what someone wrote, outside a conversation: a post or comment while it's written (judgeWriting), or a
+ * message the team tries on Settings → Spam (spam.try). Null: no model here, or no answer (fails open, as a
+ * conversation's check). `share`: the part of the day's cap it may use (reserveFor).
  */
-export async function judgeWriting(projectId: string, writing: { name: string | null; subject: string; text: string }): Promise<boolean> {
+export async function judgeMessage(projectId: string, message: { sender: string | null; name: string | null; subject: string; text: string }, share = 1): Promise<SpamJudgement> {
   const model = spamModel();
   if (!model) {
-    return false;
+    return null;
   }
   const [project, examples] = await Promise.all([
     prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { spamGuidance: true } }),
     markedExamples(projectId),
   ]);
   const input: SpamInput = {
-    sender: null,
-    name: writing.name,
-    subject: writing.subject,
-    text: writing.text.slice(0, MESSAGE_CHARS),
-    signals: spamSignals({ name: writing.name, sender: null, text: writing.text }),
+    ...message,
+    text: message.text.slice(0, MESSAGE_CHARS),
+    signals: spamSignals(message),
     guidance: project.spamGuidance,
     examples,
   };
-  return (await judgeSpam(input, model, reserveFor(projectId, WRITING_SHARE)))?.spam ?? false;
+  return judgeSpam(input, model, reserveFor(projectId, share));
 }
+
+/**
+ * Check 6 on a post or comment someone outside the team writes (docs/plan.md, Guest posting and voting): asked while it's
+ * written, as it's held then or never (server/moderation.ts), where spamVerdict left it to the models. Spam at SPAM_AT or
+ * more; fails open like a conversation's check (a model down, the day's cap reached: not spam).
+ */
+export const judgeWriting = async (projectId: string, writing: { name: string | null; subject: string; text: string }) =>
+  (await judgeMessage(projectId, { sender: null, ...writing }, WRITING_SHARE))?.spam ?? false;
 
 /**
  * The day's cap (UTC), per project: a request is recorded (`spam`, never charged) before it's sent, under a lock of the

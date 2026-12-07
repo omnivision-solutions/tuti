@@ -260,11 +260,18 @@ test("nothing is held without the team's guidance, without a decision model (the
   expect(later).toEqual([]);
 });
 
-test("trying a message nothing else decides says the AI spam check would decide it, asking no model; without guidance, that nothing filed it", async () => {
+test("trying a message nothing else decides asks the AI check, as a held email's would be; failing, it says the email would get through; without guidance, nothing is asked", async () => {
   const { admin } = await setup();
   const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@strangers.example", subject: "Hi", text: "Can I export to CSV?" });
+  model.decide({ spam: 0.98 });
+  expect(await attempt()).toEqual({ spam: true, aiCheck: true, reason: "model", why: "the AI check was 98% sure it's spam" });
+  expect(model.decisions[0]!.model).toBe("acme/decider");
+  model.decide({ spam: 0.12 });
+  expect(await attempt()).toEqual({ spam: false, aiCheck: true, reason: null, why: "the AI check was 12% sure it's spam" });
+  // Its answer isn't a probability: it failed.
+  model.decide({ spam: 2 });
+  expect(await attempt()).toEqual({ spam: false, aiCheck: true, reason: null, why: "the AI check didn't answer, so it wasn't held any longer" });
   // No answer scripted: a model asked would fail the test.
-  expect(await attempt()).toEqual({ spam: false, aiCheck: true, reason: null, why: "the AI spam check would decide it" });
   await prisma.project.update({ where: { id: admin.projectId }, data: { spamGuidance: "" } });
   expect(await attempt()).toEqual({ spam: false, aiCheck: false, reason: null, why: "no check filed it" });
 });

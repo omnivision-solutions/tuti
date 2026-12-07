@@ -6,6 +6,7 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, SUPPORT_EMAIL_DOMAIN } from "./env";
 import { apiFor, createProject, expectMoreView, moreView, signUp, trpcRequest } from "./helpers";
 import { rawEmail, receive } from "./inbound";
+import { nextDecision } from "./model";
 
 // Wide enough for the Inbox's four panes: its views, the list, the conversation and its details.
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -142,11 +143,13 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await owner.setViewportSize({ width: 1440, height: 1300 });
   await checkpoint(owner, "spam-settings", { fullPage: false });
   await owner.setViewportSize({ width: 1440, height: 900 });
-  // With the guidance written, a stranger's message no rule decides is the AI check's to judge (not asked here).
-  await attempt.getByLabel("From").fill("e2e-kim@strangers.example");
+  // With the guidance written, a stranger's message no rule decides is the AI check's to judge: it's asked.
+  const stranger = `e2e-kim@${slug}.example`;
+  await nextDecision({ spam: 0.12 }, stranger);
+  await attempt.getByLabel("From").fill(stranger);
   await attempt.getByLabel("Message").fill("Can I export to CSV?");
   await attempt.getByRole("button", { name: "Try it" }).click();
-  await expect(attempt.getByRole("status")).toHaveText("The AI spam check would decide this one.");
+  await expect(attempt.getByRole("status")).toHaveText("This would reach the Inbox: the AI check was 12% sure it's spam.");
   // On a phone nothing is wider than the screen.
   const desktop = owner.viewportSize()!;
   await owner.setViewportSize({ width: 390, height: 844 });
@@ -164,8 +167,8 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await checkpoint(owner, "spam-settings-phone-closed");
   await owner.setViewportSize(desktop);
   await open.click();
-  await expect(attempt.getByRole("status")).toHaveText("The AI spam check would decide this one.");
-  await expect(attempt.getByLabel("From")).toHaveValue("e2e-kim@strangers.example");
+  await expect(attempt.getByRole("status")).toHaveText("This would reach the Inbox: the AI check was 12% sure it's spam.");
+  await expect(attempt.getByLabel("From")).toHaveValue(stranger);
   await expect(attempt.getByLabel("Message")).toHaveValue("Can I export to CSV?");
   await owner.keyboard.press("Escape");
   await expect(attempt).toBeHidden();
