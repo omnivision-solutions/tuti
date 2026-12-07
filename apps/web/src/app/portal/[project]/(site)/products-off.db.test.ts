@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
 import { getPortalChangelogEntry } from "@/server/operations/changelog-portal";
+import { getPortalDocsSearch } from "@/server/operations/docs-portal";
 import { getPortalPost } from "@/server/operations/portal-post";
 import { getPortalRoadmap } from "@/server/operations/portal-roadmap";
 import { call } from "@/test/call";
@@ -29,7 +30,7 @@ vi.mock("@/components/ui/popover", () => ({
   PopoverContent: ({ children }: { children: ReactNode }) => createElement("div", null, children),
 }));
 
-test("while one product is off, the others' pages link nothing of it: a shipped idea's entry, an entry's ideas, Get updates' changelog, the Account's posts and votes", async () => {
+test("while one product is off, the others' pages link nothing of it: a shipped idea's entry, an entry's ideas, Get updates' changelog, the Account's posts and votes, the docs' feedback", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
   onPortalHost(project.slug);
@@ -51,6 +52,8 @@ test("while one product is off, the others' pages link nothing of it: a shipped 
   expect((await call(getPortalChangelogEntry, as, { number: 1 })).entry.posts).toMatchObject([{ number: 1, title: "Dark mode" }]);
   expect(await board()).toContain("Read the changelog");
   expect(await account()).toContain("Your posts");
+  const search = () => call(getPortalDocsSearch, as, { q: "Quantum flux" });
+  expect((await search()).feedbackPath).toBe("/feedback/feature-requests");
 
   // The changelog off: Feedback's pages name no entry, and Get updates offers no changelog (its reads would refuse).
   await off("CHANGELOG");
@@ -60,11 +63,12 @@ test("while one product is off, the others' pages link nothing of it: a shipped 
   expect(withoutChangelog).toContain("Get updates");
   expect(withoutChangelog).not.toContain("/changelog");
 
-  // Feedback off: an entry lists none of its ideas, and the Account none of the posts and votes.
+  // Feedback off: an entry lists none of its ideas, the Account none of the posts and votes, and the docs' search no board.
   await off("FEEDBACK");
   expect((await call(getPortalChangelogEntry, as, { number: 1 })).entry.posts).toEqual([]);
   const withoutFeedback = await account();
   expect(withoutFeedback).toContain("Emails");
   expect(withoutFeedback).not.toContain("Your posts");
   expect(withoutFeedback).not.toContain("Your votes");
+  expect((await search()).feedbackPath).toBeNull();
 });
