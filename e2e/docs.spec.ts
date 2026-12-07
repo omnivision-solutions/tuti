@@ -2321,7 +2321,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   await expect(details.getByRole("heading", { name: "Details", level: 2 })).toHaveCSS("font-size", "16px");
   // Who can read it is one dropdown, with a line on what the choice picked means; no radios.
   const whoCanRead = access.getByRole("combobox", { name: "Who can read" });
-  await expect(whoCanRead).toContainText("Inherit from your docs");
+  await expect(whoCanRead).toContainText("Inherit from your help center");
   await expect(whoCanRead).toHaveAccessibleDescription("Anyone can read it");
   await expect(team.getByRole("radio")).toHaveCount(0);
   // One Save for both, in the page's heading.
