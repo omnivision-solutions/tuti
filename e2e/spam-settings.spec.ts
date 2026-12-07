@@ -18,7 +18,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;

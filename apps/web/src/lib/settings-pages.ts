@@ -83,8 +83,12 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
       { name: "Messages in the widget", id: "chat" },
       { name: "Office hours", id: "office-hours" },
     ],
-    // The Email card only where the server takes email: words.
-    words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "opening hours", "away", "support"],
+    words: ["time zone", "chat", "business hours", "opening hours", "away", "support", "status", "set up"],
+  },
+  // Only where the server receives email (its page is): its own address only with Amazon SES, a word.
+  email: {
+    settings: [{ name: "Support address", id: "address" }],
+    words: ["send from your own address", "own address", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "replies", "paused"],
   },
   workflows: { words: ["rules", "automation", "assign", "routing", "triggers", "auto close"] },
   spam: { settings: ["Block rules", "Try a message"], words: ["junk", "block", "filter", "blocklist", "allowed"] },
@@ -168,7 +172,7 @@ const INBOX_LANGUAGES: SearchSetting[] = [
  */
 export const PRODUCT_SETTINGS: Record<Product, string[]> = {
   // AI replies: the AI's answers and drafts in the inbox, its model and instructions for them.
-  INBOX: ["support", "workflows", "spam", "inbox-ai"],
+  INBOX: ["support", "email", "workflows", "spam", "inbox-ai"],
   FEEDBACK: ["feedback", "boards-tags"],
   CHANGELOG: ["changelog"],
   HELP_CENTER: ["help-center"],
@@ -224,6 +228,8 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
       title: "Inbox",
       pages: [
         page("General", "support"),
+        // Only where the server receives email.
+        ...(process.env.SUPPORT_EMAIL_DOMAIN?.trim() ? [page("Email", "email")] : []),
         page("Workflows", "workflows"),
         page("Spam", "spam"),
       ],

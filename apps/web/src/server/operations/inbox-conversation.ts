@@ -269,9 +269,9 @@ export const getInboxConversation = defineOperation({
     const wait = waitsForPause
       ? {
           status: "Not emailed yet",
-          why: "Not emailed while your project's email is paused (Settings → Inbox › General)",
+          why: "Not emailed while your project's email is paused (Settings → Inbox › Email)",
           warning: "Your project's email is paused: replies are emailed once it's on again.",
-          ...(admin && { link: { label: "Settings", href: `/app/${slug}/settings/support` } }),
+          ...(admin && { link: { label: "Settings", href: `/app/${slug}/settings/email` } }),
         }
       : monthFull && month?.perEmail != null
         ? // Past the included ones, credits pay for more (claimProjectEmail): it's credits that are missing, and buying them sends it now.

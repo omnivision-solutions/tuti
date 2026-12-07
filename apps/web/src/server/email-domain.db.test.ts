@@ -14,7 +14,7 @@ import { mailSubdomain, supportAddress } from "./inbound";
 import { replyToConversation } from "./operations/conversations";
 import { checkEmailDomainOperation, getSupportSettings, removeEmailDomain, setEmailDomain } from "./operations/support";
 
-/** Settings → Inbox › General's "Send a test email" (support.testEmailDomain), as the person acting. */
+/** Settings → Inbox › Email's "Send a test email" (support.testEmailDomain), as the person acting. */
 const sendEmailDomainTest = async (slug: string) => said((await callerNow()).support.testEmailDomain({ project: slug }));
 
 /** Replies by email from the team's own domain (docs/plan.md, Support inbox, item 11; Pro), verified by Amazon SES. */

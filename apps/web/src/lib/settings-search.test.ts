@@ -32,7 +32,9 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(search("seo")).toEqual([["Portal & widget", ["Branding"]]]);
   expect(search("css")).toEqual([["Portal & widget", ["Branding"]]]);
   // Words a team might use: the page alone.
-  expect(search("smtp")).toEqual([["Inbox", ["General"]]]);
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email.example");
+  expect(search("smtp")).toEqual([["Inbox", ["Email"]]]);
+  expect(searchSettings(settingsGroups("acme", true), "support address")[0]!.pages[0]!.settings).toEqual([{ name: "Support address", id: "address" }]);
   // Delete project is owners' alone, so a word: General.
   expect(search("delete project")).toEqual([["Project", ["General"]]]);
   // Links are Navigation's (the portal's header, Docs sidebar and footer links), not Branding's.

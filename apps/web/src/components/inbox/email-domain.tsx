@@ -68,7 +68,7 @@ function ownStatus(own: OwnDomain): { label: string; variant: "soft" | "outline"
 }
 
 /**
- * Settings → Inbox › General → Send from your own address (support.setEmailDomain): the team's own address, both
+ * Settings → Inbox › Email → Send from your own address (support.setEmailDomain): the team's own address, both
  * ways. One row with "Set up" until there's an address; its steps show once started, and stay while one is set, the
  * row saying where it stands.
  * In steps: the address, then sending emails: they put the 3 CNAMEs it shows in their DNS (each part
