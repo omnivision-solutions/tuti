@@ -91,7 +91,7 @@ export function SettingsSearchResults({ children }: { children: ReactNode }) {
           {page.settings.map((setting) => (
             <Link
               key={setting.name}
-              href={setting.id ? `${page.href}#${setting.id}` : page.href}
+              href={setting.href ?? (setting.id ? `${page.href}#${setting.id}` : page.href)}
               className="rounded-lg py-1 pr-2.5 pl-5 text-sm text-muted-foreground transition-colors hover:bg-foreground/[0.045] hover:text-foreground"
             >
               {setting.name}

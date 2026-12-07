@@ -72,14 +72,14 @@ export function WidgetTitle() {
   const team = useTeamLanguage();
   // The team's own heading is their words (its `lang`); the default, the widget's.
   return (
-    <p lang={title ? (titleLang ?? team) : undefined} className="font-heading text-2xl font-bold break-words">
+    <p lang={title ? (titleLang ?? team) : undefined} className="font-heading text-2xl font-bold tracking-[-0.02em] break-words text-muted-foreground">
       {title || t("howCanWeHelp")}
     </p>
   );
 }
 
-/** Home's quick links (Customize → Widget), each opening in a new tab: rows in Home's last list. */
-export function WidgetQuickLinks() {
+/** Home's quick links (Customize → Widget), each opening in a new tab: rows in Home's last card (`className`). */
+export function WidgetQuickLinks({ className }: { className?: string }) {
   const { links } = useWidgetLook();
   const t = useTranslations("widget");
   // The links' names are the team's words.
@@ -88,7 +88,7 @@ export function WidgetQuickLinks() {
     return null;
   }
   return (
-    <nav aria-label={t("quickLinks")}>
+    <nav aria-label={t("quickLinks")} className={className}>
       <ul className="flex flex-col divide-y">
         {links.map((link, i) => (
           <li key={i}>

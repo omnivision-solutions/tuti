@@ -1,6 +1,6 @@
 import { type Doc, fromPlainText, keyed, sections, segmentsOf, termMatcher, toPlainText, translateDoc, untagged } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
-import { aiEnabled, complete, contentHash, embeddingsEnabled, isLanguage, type JobInput, LANGUAGES, log as serverLog } from "@tuti/shared";
+import { aiEnabled, complete, contentHash, embeddingsEnabled, isLanguage, type JobInput, LANGUAGES, log as serverLog, providerRefused } from "@tuti/shared";
 import type { ApiReferenceTranslations } from "@tuti/shared/api-reference";
 
 import { aiFor } from "./ai-usage";
@@ -495,12 +495,14 @@ async function translateOne(kind: Kind, parentId: string, language: string, log:
   if (stale) {
     return { skipped: STALE };
   }
-  if (result.providerError && !lastTry) {
+  // A refusal (its terms, a budget) would come again: it waits, with what the provider said, not retried now.
+  const refused = result.providerError && providerRefused(result.providerError);
+  if (result.providerError && !refused && !lastTry) {
     // Hatchet tries again; the last try keeps the reason, and the page is tried again later on its own.
     throw new Error(`The translation provider didn't answer: ${result.providerError}`);
   }
   if (result.providerError) {
-    return waits(TRANSLATION_WAITS.provider);
+    return waits(refused || TRANSLATION_WAITS.provider);
   }
   if (result.problems.length > 0) {
     // Never a page with some sections left in the source language: it waits, the source's version shown meanwhile.

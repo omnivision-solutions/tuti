@@ -39,9 +39,9 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email.example");
   expect(search("smtp")).toEqual([["Inbox", ["Email"]]]);
   expect(searchSettings(settingsGroups("acme", true), "support address")[0]!.pages[0]!.settings).toEqual([{ name: "Support address", id: "address" }]);
-  // Spam is Workflows' first step: its settings go to it.
+  // Spam is Workflows' first step: its settings go to its page, under Workflows.
   expect(search("spam")).toEqual([["Inbox", ["Workflows", "Spam filter"]]]);
-  expect(searchSettings(settingsGroups("acme", true), "try a message")[0]!.pages[0]!.settings).toEqual([{ name: "Try a message", id: "spam" }]);
+  expect(searchSettings(settingsGroups("acme", true), "try a message")[0]!.pages[0]!.settings).toEqual([{ name: "Try a message", href: "/app/acme/settings/workflows/spam" }]);
   // Delete project is owners' alone, so a word: General.
   expect(search("delete project")).toEqual([["Project", ["General"]]]);
   // Links are Navigation's (the portal's header, Docs sidebar and footer links), not Branding's.

@@ -1,6 +1,6 @@
 import { hasTextToTranslate, translateText } from "@tuti/content";
 import { INBOX_CHANNEL, prisma } from "@tuti/db";
-import { aiEnabled, complete, config, decide, decisionsAvailable, type DecisionQuestion, type JobInput, log as serverLog, providerDidNotAnswer } from "@tuti/shared";
+import { aiEnabled, complete, config, decide, decisionsAvailable, type DecisionQuestion, type JobInput, log as serverLog, providerDidNotAnswer, providerRefused } from "@tuti/shared";
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
@@ -375,12 +375,14 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
     await settle({ language, translationError: null, ...notTheirs }, theirs(language));
     return { skipped: "in the team's language" };
   }
-  if (result.providerError && !lastTry) {
+  // A refusal (its terms, a budget) would come again: kept now, with what the provider said, not retried.
+  const refused = result.providerError && providerRefused(result.providerError);
+  if (result.providerError && !refused && !lastTry) {
     // Hatchet tries again; the last try keeps the reason for Try again (L22b).
     throw new Error(`The translation provider didn't answer: ${result.providerError}`);
   }
   if (result.problem || result.providerError) {
-    const why = result.providerError ? "The translation provider didn't answer" : `The translation failed its checks: ${result.problem!.reason}`;
+    const why = result.providerError ? refused || "The translation provider didn't answer" : `The translation failed its checks: ${result.problem!.reason}`;
     log.warn(`Translating message ${messageId}: ${why}`);
     await settle({ language, translationError: why.slice(0, 500), ...notTheirs }, theirs(language));
     return { failed: why };
@@ -439,7 +441,7 @@ export async function replyTranslation(
   }
   const result = await translateText(text, { from: languageName(teamLanguage), to: languageName(language), about: ABOUT_REPLY, ask });
   if (result.providerError) {
-    return { error: "The translation provider didn't answer. Try again in a moment.", language };
+    return { error: providerRefused(result.providerError) ?? "The translation provider didn't answer. Try again in a moment.", language };
   }
   if (result.problem) {
     return { error: `The translation failed its checks: ${result.problem.reason}`, language };

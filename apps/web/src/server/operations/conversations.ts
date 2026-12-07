@@ -135,7 +135,7 @@ const latestMessageOutput = z
     line: z
       .string()
       .nullable()
-      .describe("Its first line, up to 140 characters, as the Inbox's list shows it under the subject; null when it only says what the subject does")
+      .describe("Its first line, up to 140 characters, as the Inbox's list shows it under the subject: in the team's language where Tuti translated it; null when it only says what the subject does")
       .meta({ examples: ["The export button does nothing on the reports page."] }),
   })
   .meta({ id: "ConversationLatestMessage", description: "A conversation's latest message (never a note), as the Inbox's list shows it" });
@@ -309,20 +309,43 @@ export function messageView(row: MessageRow) {
 
 /**
  * Each conversation's latest message (not a note; by id where two share a time), its start only, with who wrote it
- * (a team member's id and name): one read each, from the newest back along the (conversation, time) index, not its
- * whole history. By conversation id.
+ * (a team member's id and name) and its text in the team's language (teamText: a user's message's translation, or what
+ * the team wrote of a reply sent translated): one read each, from the newest back along the (conversation, time) index,
+ * not its whole history. By conversation id.
  */
 export async function latestMessages(ids: string[]) {
   const rows = ids.length
-    ? await prisma.$queryRaw<{ conversationId: string; body: string; author: MessageAuthor; authorId: string | null; name: string | null; fromAddress: string | null }[]>`
-        SELECT c.id AS "conversationId", m.body, m.author, m."authorId", u.name, m."fromAddress" FROM unnest(${ids}::text[]) AS c(id)
+    ? await prisma.$queryRaw<
+        { conversationId: string; body: string; teamText: string | null; author: MessageAuthor; authorId: string | null; name: string | null; fromAddress: string | null }[]
+      >`
+        SELECT c.id AS "conversationId", m.body, m."teamText", m.author, m."authorId", u.name, m."fromAddress" FROM unnest(${ids}::text[]) AS c(id)
         CROSS JOIN LATERAL (
-          SELECT left(body, 1000) AS body, author, "authorId", "fromAddress" FROM conversation_message
+          SELECT left(body, 1000) AS body, left("teamText", 1000) AS "teamText", author, "authorId", "fromAddress" FROM conversation_message
           WHERE "conversationId" = c.id AND NOT note ORDER BY "createdAt" DESC, id DESC LIMIT 1
         ) m
         LEFT JOIN "user" u ON u.id = m."authorId"`
     : [];
   return new Map(rows.map(({ conversationId, ...message }) => [conversationId, message]));
+}
+
+/**
+ * The subjects the Inbox's lists show the team where Tuti translated them: a subject made from the first message
+ * (subjectFrom, a conversation started without one) is made from its translation instead. Others (an email's own
+ * Subject) as they are. By conversation id, only those it changes.
+ */
+export async function teamSubjects(conversations: { id: string; subject: string }[]) {
+  const ids = conversations.map((c) => c.id);
+  const firsts = ids.length
+    ? await prisma.$queryRaw<{ conversationId: string; body: string; teamText: string }[]>`
+        SELECT c.id AS "conversationId", m.body, m."teamText" FROM unnest(${ids}::text[]) AS c(id)
+        CROSS JOIN LATERAL (
+          SELECT left(body, 1000) AS body, left("teamText", 1000) AS "teamText" FROM conversation_message
+          WHERE "conversationId" = c.id AND NOT note ORDER BY "createdAt", id LIMIT 1
+        ) m
+        WHERE m."teamText" IS NOT NULL`
+    : [];
+  const subjects = new Map(conversations.map((c) => [c.id, c.subject]));
+  return new Map(firsts.filter((m) => subjectFrom(m.body) === subjects.get(m.conversationId)).map((m) => [m.conversationId, subjectFrom(m.teamText)]));
 }
 
 /**
@@ -655,6 +678,10 @@ export const listConversations = defineOperation({
             .object({
               ...conversationFields,
               ...inboxFields,
+              subject: z
+                .string()
+                .describe("Its subject: the one it was started with, or the start of its first message, in the team's language where Tuti translated that message")
+                .meta({ examples: ["Can't export to CSV"] }),
               latestMessage: latestMessageOutput.nullable().describe("Its latest message, as the Inbox's list shows it; null when it has none but notes"),
               match: matchOutput
                 .nullable()
@@ -697,12 +724,19 @@ export const listConversations = defineOperation({
     const slug = await projectSlug(projectId);
     const page = rows.slice(0, input.limit);
     const ids = page.map((row) => row.id);
-    const [matches, latest, details] = await Promise.all([input.q ? matchedMessages(ids, input.q) : null, latestMessages(ids), inboxDetails(projectId, me, ids)]);
+    const [matches, latest, details, subjects] = await Promise.all([
+      input.q ? matchedMessages(ids, input.q) : null,
+      latestMessages(ids),
+      inboxDetails(projectId, me, ids),
+      teamSubjects(page),
+    ]);
     return {
       conversations: page.map((row) => {
         const message = latest.get(row.id);
+        const subject = subjects.get(row.id) ?? row.subject;
         return {
           ...view(row, slug),
+          subject,
           ...details.get(row.id)!,
           latestMessage: message
             ? {
@@ -710,7 +744,7 @@ export const listConversations = defineOperation({
                 name: message.author === "TEAM" ? message.name : null,
                 fromYou: message.author === "TEAM" && message.authorId === me,
                 fromAddress: message.fromAddress,
-                line: rowLine(row.subject, message.body) ?? null,
+                line: rowLine(subject, message.teamText ?? message.body) ?? null,
               }
             : null,
           match: matches?.get(row.id) ?? null,
@@ -1704,11 +1738,11 @@ export const updateConversation = defineOperation({
       // report decides, as `marked` has it) keeps the rule its report added for Not spam to undo, and another block is
       // made in Settings.
       if ((input.blockSender || input.blockDomain) && held!.spam && !(held!.spamHeldAt && !held!.spamMarkedAt)) {
-        throw new OperationError(409, "already_spam", "It's in Spam already: block in Settings → Workflows");
+        throw new OperationError(409, "already_spam", "It's in Spam already: block in Settings → Workflows → Spam filter");
       }
       // Removing the rule goes with taking it out of Spam: one a teammate took out meanwhile is said, not passed over.
       if (input.removeRule && !marked) {
-        throw new OperationError(409, "no_rule", "It's out of Spam already: remove the rule in Settings → Workflows");
+        throw new OperationError(409, "no_rule", "It's out of Spam already: remove the rule in Settings → Workflows → Spam filter");
       }
       let markedAt = new Date();
       // The rule a report added ("Report spam and block …"), kept apart from the filter's: Not spam can remove it.

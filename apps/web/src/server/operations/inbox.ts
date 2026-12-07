@@ -19,6 +19,7 @@ import {
   matchedMessages,
   MAX_SEARCH_LENGTH,
   teamMemberId,
+  teamSubjects,
   toApiStatus,
   VIEW_NAMES,
   viewCounts,
@@ -122,7 +123,7 @@ export const getInboxList = defineOperation({
           ? await prisma.conversation.count({ where: { AND: [viewWhere(view, projectId, me), pastConversations(history)] } })
           : 0;
     const ids = rows.map((c) => c.id);
-    const latest = await latestMessages(ids);
+    const [latest, subjects] = await Promise.all([latestMessages(ids), teamSubjects(rows)]);
     const companies = await conversationCompanies(projectId, rows);
     const reads = await conversationReads(ids, me);
     const matches = q ? await matchedMessages(ids, q) : null;
@@ -136,12 +137,13 @@ export const getInboxList = defineOperation({
         const person = conversationPerson(c);
         // The latest message's first line, with who wrote it when it isn't the person (an AI answer isn't their question).
         const message = latest.get(c.id);
-        const text = message && rowLine(c.subject, message.body);
+        const subject = subjects.get(c.id) ?? c.subject;
+        const text = message && rowLine(subject, message.teamText ?? message.body);
         const by = message && rowBy(message, me);
         const match = matches?.get(c.id);
         return {
           number: c.number,
-          subject: c.subject,
+          subject,
           status: toApiStatus(c.status),
           handledBy: c.handledBy === "AI" ? ("ai" as const) : ("team" as const),
           priority: c.priority,

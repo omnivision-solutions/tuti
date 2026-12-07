@@ -17,6 +17,7 @@ import { canActIn } from "../membership";
 import { mediaUrls } from "../media-urls";
 import { currentReader } from "../portal-access";
 import { linksIn } from "../portal-labels";
+import { boardsWithCounts } from "../post-lists";
 import { PORTAL_BOARDS } from "../post-visibility";
 import { getSession } from "../session";
 import { backAt, portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "../widget-home";
@@ -25,11 +26,19 @@ import { productsOff } from "./products";
 import { askAPerson } from "./docs-escalate";
 import { MAX_DOCS_SLUG } from "./docs-portal";
 import { widgetSettings } from "./widget";
+import { widgetViewer } from "./widget-panel";
 
 /** Signed links to the images and files shown, by their storage key (mediaUrls); null where the server has no uploads. */
 const media = z.record(z.string(), z.string()).nullable();
 /** What may be new to them in What's new (whatsNewSeen): the announcements they may not have seen, and up to when they have. */
 const seen = z.object({ fresh: z.array(z.object({ number: z.number().int(), at: z.iso.datetime() })), seen: z.iso.datetime().nullable() });
+/** An update's cover image, as a document of that one image (publishedEntries). */
+const cover = z
+  .object({
+    type: z.literal("doc"),
+    content: z.array(z.object({ type: z.literal("image"), attrs: z.object({ mediaId: z.string(), w: z.number(), h: z.number(), alt: z.string() }) })),
+  })
+  .nullable();
 /** The language a text is in where it's a translation into the panel's; null: the team's. */
 const lang = z.string().nullable();
 /** A docs article as a link: its slug and title, or its title alone with a lock. */
@@ -79,7 +88,7 @@ const faces = async (projectId: string) => (await teamFaces(projectId)).map(({ n
 
 /**
  * The widget's panel for whoever may read the portal: the project's name, its first board on the portal (its words for
- * posting), whether there are docs to list, Messages and its AI-first line (on `messages`), the team's settings for the
+ * posting) and every board they see (Feedback's switcher: each with its count and words), whether there are docs to list, Messages and its AI-first line (on `messages`), the team's settings for the
  * panel (its links, title, greeting and the parts it turned off), the docs' assistant (where the server has AI answers),
  * whoever's signed in on the portal itself (voting, posting, their uploads), and who's on the team (faces, how soon they
  * usually reply: on `tab`s that show Home or Messages). Never anyone's id but the signed-in person's own, the assistant's key for their conversation.
@@ -98,6 +107,22 @@ export const getWidgetFrame = defineOperation({
   output: z.object({
     name: z.string(),
     board: z.object({ slug: z.string(), postButton: z.string().nullable(), titlePlaceholder: z.string().nullable(), detailsPlaceholder: z.string().nullable() }).nullable(),
+    /**
+     * Every board the reader sees, oldest first: its name (in the panel's language where it's translated, `lang`), how many
+     * of its ideas they see aren't done yet, and its own words for posting (null: the defaults). None where Feedback is off.
+     */
+    boards: z
+      .array(
+        z.object({
+          slug: z.string(),
+          name: z.string(),
+          lang: z.string().optional(),
+          count: z.number().int(),
+          postButton: z.string().nullable(),
+          titlePlaceholder: z.string().nullable(),
+          detailsPlaceholder: z.string().nullable(),
+        }),
+      ),
     docs: z.boolean(),
     messages: z.boolean(),
     off: z.array(z.enum(WIDGET_PARTS)),
@@ -137,6 +162,7 @@ export const getWidgetFrame = defineOperation({
         widgetAiFirst: true,
         widgetTranslations: true,
         productsOff: true,
+        language: true,
       },
     });
     const off = WIDGET_PARTS.filter((part) => project.productsOff.some((product) => PART_OF[product] === part));
@@ -150,7 +176,7 @@ export const getWidgetFrame = defineOperation({
       !(tab === "feedback" && !off.includes("feedback")) &&
       !(tab === "whats-new" && !off.includes("whatsNew")) &&
       !(tab === "docs" && docs);
-    const [settings, person, session, ask, team, replyMs, away, aiFirst, { language }] = await Promise.all([
+    const [settings, person, session, ask, team, replyMs, away, aiFirst, { language }, boards] = await Promise.all([
       widgetSettings({ id: projectId }),
       portalPerson(projectId),
       answersEnabled() ? getSession() : null,
@@ -161,12 +187,27 @@ export const getWidgetFrame = defineOperation({
       // Messages' AI first where the AI can answer a new conversation now (aiAvailable): only on Messages, the one tab that uses it.
       tab === "messages" && messages && project.widgetAiFirst ? aiAvailable(projectId) : false,
       panelOf(context),
+      // The boards only where they show: Feedback.
+      tab !== "feedback" || off.includes("feedback")
+        ? []
+        : widgetViewer(context.actor, projectId).then((viewer) =>
+            boardsWithCounts(projectId, viewer, { language: context.pageLanguage ?? project.language, defaultLanguage: project.language }),
+          ),
     ]);
     // The team's words in the panel's language where they're translated (docs/plan.md L15), each marked with it.
     const inPanel = (text: string) => textIn(project.widgetTranslations, language, text);
     return {
       name: project.name,
       board: off.includes("feedback") ? null : (project.boards[0] ?? null),
+      boards: boards.map(({ slug, name, lang, _count, postButton, titlePlaceholder, detailsPlaceholder }) => ({
+        slug,
+        name,
+        lang,
+        count: _count.posts,
+        postButton,
+        titlePlaceholder,
+        detailsPlaceholder,
+      })),
       docs,
       messages,
       off,
@@ -204,7 +245,9 @@ export const getWidgetHome = defineOperation({
   access: "reader",
   input: z.object({ docs: z.boolean() }),
   output: z.object({
-    latest: z.object({ title: z.string(), publishedAt: z.iso.datetime(), lang }).nullable(),
+    // Its cover too (as What's new's card has it), with `media`'s links to it.
+    latest: z.object({ title: z.string(), publishedAt: z.iso.datetime(), lang, cover }).nullable(),
+    media,
     // `lang`: its title's language where it's translated into the page's.
     suggested: z.array(z.object({ slug: z.string(), title: z.string(), lang: z.string().optional() })),
     seen,
@@ -223,13 +266,15 @@ export const getWidgetHome = defineOperation({
       // None yet: null (the read says every part, filled or not).
       off.includes("CHANGELOG")
         ? null
-        : publishedEntries(slug, reader, { take: 1, language }).then(([entry]) => (entry ? { title: entry.title, publishedAt: entry.publishedAt, lang: entry.lang ?? null } : null)),
+        : publishedEntries(slug, reader, { take: 1, language }).then(([entry]) =>
+            entry ? { title: entry.title, publishedAt: entry.publishedAt, lang: entry.lang ?? null, cover: entry.cover } : null,
+          ),
       docs && !off.includes("HELP_CENTER") ? suggestedArticles(slug).then((articles) => articles.map(({ slug, title, lang }) => ({ slug, title, ...(lang && { lang }) }))) : [],
       // The portal's signed-in reader's, on its own site (see widget.whatsNew).
       whatsNewSeen(projectId, session?.user.id ?? null, reader),
       portalReaderHome(projectId),
     ]);
-    return { latest, suggested, seen, portalReader };
+    return { latest, suggested, seen, portalReader, media: latest?.cover ? await mediaUrls(latest.cover) : null };
   },
 });
 
@@ -254,13 +299,7 @@ export const getWidgetWhatsNew = defineOperation({
         number: z.number().int(),
         title: z.string(),
         summary: z.string(),
-        // Its cover image, as a document of that one image (publishedEntries).
-        cover: z
-          .object({
-            type: z.literal("doc"),
-            content: z.array(z.object({ type: z.literal("image"), attrs: z.object({ mediaId: z.string(), w: z.number(), h: z.number(), alt: z.string() }) })),
-          })
-          .nullable(),
+        cover,
         tags: z.array(z.enum(ChangelogTag)),
         sample: z.boolean(),
         publishedAt: z.iso.datetime(),

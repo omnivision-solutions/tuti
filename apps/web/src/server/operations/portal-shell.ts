@@ -53,6 +53,10 @@ export const getPortalShell = defineOperation({
         poweredBy: z.boolean(),
         seo: z.object({ description: z.string() }),
         seoImage: shownImage,
+        // The widget's Home header: the logo (and its dark one) and the text beside it.
+        logo: shownImage,
+        logoDark: shownImage,
+        logoText: z.string(),
         docsHome: z.object({ subtitle: z.string() }).nullable(),
       })
       .nullable(),
@@ -83,6 +87,9 @@ export const getPortalShell = defineOperation({
         poweredBy: brand.poweredBy,
         seo: { description: brand.seo.description },
         seoImage: shown(brand.seoImage),
+        logo: shown(brand.logo),
+        logoDark: shown(brand.logoDark),
+        logoText: brand.logoText,
         docsHome: readable ? { subtitle: docsHomeIn(brand.docsHome, project.docsHomeTranslations, pageLanguage).subtitle } : null,
       },
       address,

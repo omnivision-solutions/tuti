@@ -1113,7 +1113,7 @@
             },
             "subject": {
               "type": "string",
-              "description": "Its subject: the one it was started with, or the start of its first message",
+              "description": "Its subject: the one it was started with, or the start of its first message, in the team's language where Tuti translated that message",
               "examples": [
                 "Can't export to CSV"
               ]
@@ -1437,7 +1437,7 @@
               ]
             },
             "line": {
-              "description": "Its first line, up to 140 characters, as the Inbox's list shows it under the subject; null when it only says what the subject does",
+              "description": "Its first line, up to 140 characters, as the Inbox's list shows it under the subject: in the team's language where Tuti translated it; null when it only says what the subject does",
               "examples": [
                 "The export button does nothing on the reports page."
               ],

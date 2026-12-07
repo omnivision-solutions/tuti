@@ -1242,7 +1242,7 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await api("/languages", { languages: [{ code: "de", live: true, newPages: "manual" }] }, "PATCH");
   const darkMode = await api("/posts", { board: "feature-requests", title: "Dark mode" });
   await api("/posts", { board: "feature-requests", title: "Offline mode" });
-  // An update (the team's words, in the default language): on Home's What's new row, and in What's new. It completes Dark mode.
+  // An update (the team's words, in the default language): on Home's latest update card, and in What's new. It completes Dark mode.
   await api("/changelog", { title: "CSV export is here", posts: [darkMode.number] });
   await api("/changelog/1/publish", {});
 
@@ -1256,7 +1256,8 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("href", "/de/widget?tab=feedback");
   await expect(visitor.getByText("Hallo 👋")).toBeVisible();
   await expect(visitor.getByText("Wie können wir helfen?")).toBeVisible();
-  await expect(visitor.getByRole("link", { name: /Teile eine Idee/ })).toBeVisible();
+  await expect(visitor.getByRole("link", { name: /^Feedback geben/ })).toBeVisible();
+  await expect(visitor.getByRole("link", { name: /^Neuestes Update/ })).toContainText("Alle ansehen");
   await expect(visitor.getByText("Schlag eine Funktion vor oder melde ein Problem")).toBeVisible();
   await expect(visitor.getByRole("button", { name: "Schließen" })).toBeAttached();
   await expect(visitor.getByRole("link", { name: /Bereitgestellt von/ })).toBeVisible();
@@ -1273,6 +1274,7 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await expect(visitor.getByRole("navigation", { name: "Schnelllinks" }).getByText("Status")).toHaveAttribute("lang", "en");
   await expect(tabs.getByRole("link")).toHaveText(["Start", "Feedback", "Nachrichten"]);
   await expect(visitor.getByRole("link", { name: /Schreib uns eine Nachricht/ })).toBeVisible();
+  await expect(visitor.getByRole("textbox", { name: "Nachricht" })).toHaveAttribute("placeholder", "Nachricht…");
   await tabs.getByRole("link", { name: "Nachrichten" }).click();
   await expect(visitor.getByRole("region", { name: "Das Team" })).toContainText("Das Team von Acme");
   await visitor.goto("/de/widget");
@@ -1280,16 +1282,18 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   // Feedback: suggesting an idea, and the ideas (the post's title the team's words).
   await tabs.getByRole("link", { name: "Feedback" }).click();
   await expect(visitor).toHaveURL(/\/de\/widget\?tab=feedback$/);
-  await expect(visitor.getByRole("heading", { name: "Schlag eine Idee vor" })).toBeVisible();
-  await expect(visitor.getByRole("heading", { name: "Beliebt" })).toBeVisible();
-  // The board's words for posting, the team hasn't set its own: the page's language's.
-  await expect(visitor.getByPlaceholder("Kurzer, aussagekräftiger Titel")).toBeVisible();
+  await expect(visitor.getByRole("group", { name: "Anzeigen" }).getByRole("button")).toHaveText(["Im Trend", "Top", "Neu"]);
   await expect(visitor.getByRole("region", { name: "Ideen" }).getByRole("link", { name: "Offline mode" })).toHaveAttribute("lang", "en");
   await checkpoint(visitor, "widget-feedback-in-german-phone", { fullPage: false });
-  // Signed in on the portal: Trending or theirs.
+  // The board's words for posting, the team hasn't set its own: the page's language's.
+  await visitor.getByRole("button", { name: "Neuer Beitrag" }).click();
+  await expect(visitor.getByRole("heading", { name: "Neuer Beitrag" })).toBeVisible();
+  await expect(visitor.getByPlaceholder("Kurzer, aussagekräftiger Titel")).toBeVisible();
+  await expect(visitor.getByRole("button", { name: "Abbrechen" })).toBeVisible();
+  // Signed in on the portal: the orders, or theirs.
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
   await reader.goto("/de/widget?tab=feedback");
-  await expect(reader.getByRole("group", { name: "Anzeigen" }).getByRole("button")).toHaveText(["Beliebt", "Meine"]);
+  await expect(reader.getByRole("group", { name: "Anzeigen" }).getByRole("button")).toHaveText(["Im Trend", "Top", "Neu", "Meine"]);
 
   // What's new: the update, its title the team's words, Read more in German.
   await visitor.goto("/de/widget?tab=whats-new");

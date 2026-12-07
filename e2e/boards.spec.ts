@@ -309,6 +309,8 @@ test("a board's own words for posting: the team sees them in a preview as they t
   await ada.keyboard.press("Escape");
   // The widget's Feedback tab uses the same words (signed in on the portal, it posts as them).
   await ada.goto("/widget?tab=feedback");
+  await ada.getByRole("button", { name: "Request a feature" }).click();
+  await expect(ada.getByRole("heading", { name: "Request a feature" })).toBeVisible();
   await expect(ada.getByLabel("Title")).toHaveAttribute("placeholder", "What should it do?");
   await expect(ada.getByRole("button", { name: "Request a feature" })).toBeVisible();
 });

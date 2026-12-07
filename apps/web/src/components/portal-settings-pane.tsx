@@ -68,7 +68,6 @@ export function PortalSettingsPane({
           title={title}
           eyebrow={group}
           description={description}
-          oneLine
           actions={
             hasForms && (
               <Button type="button" disabled={!dirty || pending} focusableWhenDisabled onClick={save}>

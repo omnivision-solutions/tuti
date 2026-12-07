@@ -738,12 +738,15 @@ the list picks none to approve at once.
   row's icon on a neutral tile (`WIDGET_TILE`), no card around a list or a link; the accent only on the header, the
   launcher, the tab's one primary (Post, New message), links and a vote cast. Vote boxes are the portal's (`VoteButton`'s
   `compact` shape: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs and Trending/Mine
-  the portal's pills. On
-  Home the header holds the greeting too ("Hi <first name>" for someone the page
-  signs in), then help first (the docs search box, with three suggested articles
-  as rows under it), "Send us a message" (the team's faces and when they usually
-  reply), "Your ideas" (status news, each a row with its status's dot) for someone
-  signed in, then one list of Feedback, the latest update ("2 new" when some are unread) and the quick links.
+  the portal's pills. Home is
+  the exception: a white header (the portal's logo, else a square of the name's first letter, and the name; Close) with
+  the greeting ("Hi <first name>" for someone the page signs in) over the muted heading, then stacked white cards
+  (`shadow-card`, `ring-card-edge`) on the page's colour (`background`): "Send us a message" (when they usually reply, the
+  team's faces, and a message box, 8px corners, "Message…", a square send button in the project's colour, that opens
+  Messages with what they wrote), search for help (three suggested articles as rows under it), "Share feedback", the latest
+  update (its cover edge to edge under a "Latest update" badge in the text's colour, then its title, "2 new" when some are unread, and
+  "See all"), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
+  quick links.
   What's new is a section per update between lines (cover, date and tags, title, two lines, Read more
   opening it in the panel), unread ones with the orange dot Messages uses.
   It grows out of the launcher's corner as it opens (a sidebar slides in from
@@ -958,8 +961,8 @@ widths, in light and dark (in development only).
   Settings' is `paper`, the redesign's menu column: on the canvas, not a panel (264px; 248px while the app is under 80rem wide, so Portal settings keep their preview), titled "Settings" in the serif at
   30px, its groups under `accent-label`s, its links words alone (14px, muted), the open one the page's white with a faint
   shadow, lifted off the canvas; its page is a sheet (`SettingsPane`: `rounded-3xl`, ~18px corners, a soft shadow) with its group over
-  its title (`PaperPaneHeader`: the title in the serif at 28px, its line 14px muted under it; once the page scrolls it
-  shrinks to one row, the title at 20px and the Save), its cards in an 800px column centred in the sheet, the header's row
+  its title (`PaperPaneHeader`: the title in the serif at 28px on one line, its line 14px muted under it; as the page
+  scrolls it shrinks with it, step by step, to one row, the title at 20px and the Save), its cards in an 800px column centred in the sheet, the header's row
   lined up with it. The drawer on phones is the canvas too.
 - **`FilterPills`** (`pillClass` for a pill that isn't a link): a page's views as rounded pills with counts, the open
   one filled; one row that scrolls sideways when it doesn't fit (`useScrollingRow`). A portal board's sorts wrap below
@@ -1010,8 +1013,8 @@ widths, in light and dark (in development only).
     What can't be done says why when it's tried, not in a line that's always there (Team's "Leave project"
     for the only owner).
   - A page that shows an order things happen in (Workflows' path) is a rail of stops instead of cards: each stop a dot
-    on a line (grey for a built-in step, its settings under it (the spam filter's cards, their titles h3s) or "Open" to
-    their page (Tuti AI's); green with a ring where the team's own go,
+    on a line (grey for a built-in step, "Edit" or "Open" to its settings' page (the spam filter's, its rules counted
+    beside its name; Tuti AI's); green with a ring where the team's own go,
     "Add" dashed at its right; filled for the end), its name as the heading with an ⓘ saying what it does, at most a
     few words of status beside it, and what it holds as rows in one card under it. An empty stop shows no line and no
     count: the rail going on says it, and screen readers hear "No workflows".
@@ -1069,7 +1072,9 @@ widths, in light and dark (in development only).
   (`ItemRow wideActions`), never the other way round.
 - Long user content (titles, emails, URLs) wraps (`break-words` / `break-all`;
   `wrap-anywhere` where it sits in a grid that sizes to it, such as a dialog's
-  title, which `break-words` doesn't shrink).
+  title, which `break-words` doesn't shrink). One exception: a Settings page's
+  header keeps its title to one line, cut short, since it shrinks as the page
+  scrolls (a workflow's full name is in its Name field).
 - Filters wrap onto more lines; they don't scroll sideways. A pane header's views (`FilterPills`) are one row that scrolls.
 
 ## Interaction
