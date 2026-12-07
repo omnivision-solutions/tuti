@@ -75,7 +75,7 @@ test("Report spam, and block the sender or the domain, files their next emails, 
   await more.click();
   await owner.getByRole("menuitem", { name: /^Report spam and block sender/ }).click();
   await expect(owner.getByText("Marked as spam, and blocked e2e-pat@gmail.com")).toBeVisible();
-  await owner.goto(`/app/${slug}/settings/workflows`);
+  await owner.goto(`/app/${slug}/settings/workflows#spam`);
   await expect(owner.getByRole("list", { name: "Block rules" }).getByRole("listitem")).toHaveText([
     "Sender address · is · e2e-pat@gmail.com · from a report",
     "Sender domain · is · spam-corp.example · from a report",
