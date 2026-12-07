@@ -476,8 +476,8 @@ the list picks none to approve at once.
   nothing louder than the form's own primary. Their header (the account pages' layout, under `/app/auth`)
   is Tuti's logo alone, no Sign in or Start free: the form is the way in. On phones no keyboard hints (`Ctrl K`).
 - **Portal settings** (Settings' pages with a preview: `/app/<project>/settings/<page>`, `lib/portal-pages.ts`; Customize's
-  old addresses send people on to them). `PortalSettingsPane`: one pane, the page's title alone in its
-  header with "Save changes"; its settings in a column (cards inside) and beside it, from 61rem of the shell up, the
+  old addresses send people on to them). `PortalSettingsPane`: one pane, the page's title and the line
+  under it (as `SettingsPane`'s) in its header with "Save changes"; its settings in a column (cards inside) and beside it, from 61rem of the shell up, the
   portal it changes in a browser frame at desktop or phone width, light or dark (or the page's own preview: the
   widget, a search result), each scrolling on its own; with less room the preview comes after the settings. Settings
   that change how the portal looks go here. A page's forms use `useCustomizeForm`: "Save changes" saves every one with

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { portalPage } from "@/lib/portal-pages";
 
 /**
- * A Portal page of Settings (lib/portal-pages.ts): one pane, titled by the page (under its menu group, as `SettingsPane`) with "Save changes" in its header, its
+ * A Portal page of Settings (lib/portal-pages.ts): one pane, titled by the page (under its menu group, with its line under it, as `SettingsPane`) with "Save changes" in its header, its
  * settings in a column and beside it the portal they change, live in a frame (PortalPreview: as a
  * desktop or a phone shows it, in light or dark mode, changes showing as they're made), or a preview of its own
  * (`custom`). From 61rem of the shell each side scrolls on its own; with less room the preview comes after the
@@ -19,12 +19,15 @@ import { portalPage } from "@/lib/portal-pages";
 export function PortalSettingsPane({
   page,
   preview,
+  description,
   children,
 }: {
   /** The page's slug (lib/portal-pages.ts). */
   page: string;
   /** The portal page to show (`portalPreview`): `origin`, its Tuti address; `path`, the page; `address`, where readers find it, for the address bar. Or something of its own to show. */
   preview: { origin: string; path: string; address: string; token?: string } | { custom: ReactNode };
+  /** One line under the title on what the page decides. */
+  description?: ReactNode;
   children: ReactNode;
 }) {
   const { title } = portalPage(page);
@@ -37,6 +40,7 @@ export function PortalSettingsPane({
         <PaperPaneHeader
           title={title}
           eyebrow={group}
+          description={description}
           oneLine
           actions={
             hasForms && (

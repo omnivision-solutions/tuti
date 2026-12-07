@@ -1600,7 +1600,7 @@ Pages, each on the redesign with its line and its rows' words:
 - [ ] ST31. Import & export: Import, and Export with its last export's status
 - [ ] ST32. Account › Notifications: each person's emails and push in one list (new conversations per project, Code changes), the Inbox's and Code changes' ⋯ menus linking there
 - [ ] ST33. Billing: words and look only
-- [ ] ST36. Navigation: words and look only
+- [x] ST36. Navigation: words and look only. Done (2026-12-07): the page's line ("What your portal opens on, and the links around its pages."; `PortalSettingsPane` takes a `description`), Home page's "Documentation" and the Docs sidebar row say Help center, and search opens the Home page and Links cards (`#home-page`, `#links`)
 
 Outside the app:
 

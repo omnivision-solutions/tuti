@@ -141,7 +141,7 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   const header = links.getByRole("group", { name: "Header links" });
   const addHeader = header.getByRole("button", { name: "Add header link" });
   await expect(header).toContainText("Header 0/5");
-  await expect(links.getByRole("group", { name: "Docs sidebar links" })).toContainText("Docs sidebar 0/5");
+  await expect(links.getByRole("group", { name: "Help center sidebar links" })).toContainText("Help center sidebar 0/5");
   await expect(links.getByRole("group", { name: "Footer links" })).toContainText("Footer 0/5");
   await expect(addHeader).toHaveText("Add");
   // A new link's label takes the focus.
