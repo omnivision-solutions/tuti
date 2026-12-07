@@ -202,20 +202,19 @@ export function PaperPaneHeader({
       <div className={cn("px-3 @min-[48rem]/app:px-8", compact ? "py-2.5" : "pt-4 pb-3.5 @min-[48rem]/app:pt-5.5 @min-[48rem]/app:pb-5")}>
         <div className={cn("flex min-w-0 items-center gap-2 @min-[48rem]/app:gap-5", column)}>
           <MenuButton />
-          {compact && back && (
-            <Link href={back.href} className="-ml-1.5 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-              <ChevronLeftIcon aria-hidden className="size-4.5" />
-              <span className="sr-only">{back.label}</span>
-            </Link>
-          )}
-          <div className="min-w-0 flex-1">
+          {/* One way back in both sizes, only its look changing: focus on it stays as the header changes size. */}
+          <div className={cn("min-w-0 flex-1", compact && "flex items-center gap-1")}>
             {back ? (
-              !compact && (
-                <Link href={back.href} className="mb-1 flex w-fit max-w-full items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground">
-                  <ChevronLeftIcon aria-hidden className="size-4 shrink-0" />
-                  <span className="truncate">{back.label}</span>
-                </Link>
-              )
+              <Link
+                href={back.href}
+                className={cn(
+                  "flex w-fit max-w-full shrink-0 items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground",
+                  compact ? "-ml-1.5 size-8 justify-center rounded-full hover:bg-muted" : "mb-1",
+                )}
+              >
+                <ChevronLeftIcon aria-hidden className={cn("shrink-0", compact ? "size-4.5" : "size-4")} />
+                <span className={cn(compact ? "sr-only" : "truncate")}>{back.label}</span>
+              </Link>
             ) : (
               eyebrow && <p className={cn("mb-1 accent-label", compact && "sr-only")}>{eyebrow}</p>
             )}

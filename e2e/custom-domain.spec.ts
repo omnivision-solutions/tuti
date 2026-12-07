@@ -51,14 +51,21 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   await checkpoint(owner, "settings-header-compact");
   await body.evaluate((box) => box.scrollTo(0, 0));
   await expect.poll(async () => (await header.getByText("Portal & widget").boundingBox())!.height).toBeGreaterThan(1);
-  // A page that only just overflows keeps its header: shrunk, it would fit, scroll back up and grow it again, over and over.
+  // A page that only just overflows keeps its header: shrunk, it would fit, scroll back up and grow it again, over and
+  // over. Where the page is scrolled each time the header shrinks: first at a further scroll with room for it, not at its 20px.
+  await header.evaluate((element) => {
+    const body = element.parentElement!.querySelector('[data-slot="pane-body"]')!;
+    const shrunk: number[] = ((window as unknown as { shrunk: number[] }).shrunk = []);
+    new MutationObserver(() => element.hasAttribute("data-compact") && shrunk.push(body.scrollTop)).observe(element, { attributes: true, attributeFilter: ["data-compact"] });
+  });
   const overflow = await body.evaluate((box) => box.scrollHeight - box.clientHeight);
   await owner.setViewportSize({ width: 1440, height: 500 + overflow - 20 });
   await body.evaluate((box) => box.scrollTo(0, box.scrollHeight));
-  await expect.poll(() => body.evaluate((box) => box.scrollTop)).toBeGreaterThan(0);
-  // Its scroll handled (the next frames).
-  await owner.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await expect(header).not.toHaveAttribute("data-compact");
+  await expect.poll(() => body.evaluate((box) => box.scrollTop)).toBe(20);
+  await owner.setViewportSize({ width: 1440, height: 500 });
+  await body.evaluate((box) => box.scrollTo(0, 80));
+  await expect(header).toHaveAttribute("data-compact", "true");
+  expect(await owner.evaluate(() => (window as unknown as { shrunk: number[] }).shrunk[0])).toBeGreaterThan(20);
   await owner.setViewportSize({ width: 1440, height: 900 });
   // On a phone the options go one under another and the address under its label; nothing runs off the side.
   await owner.setViewportSize({ width: 390, height: 844 });
