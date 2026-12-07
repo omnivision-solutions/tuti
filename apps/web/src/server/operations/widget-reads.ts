@@ -142,8 +142,13 @@ export const getWidgetFrame = defineOperation({
     const docs = project.articles.length > 0 && !off.includes("docs");
     const messages = project.supportInbox && !off.includes("messages");
     // Who's on the team (faces, how soon they reply) only where it shows: Home and Messages. Not a tab that never shows
-    // Home (Feedback, What's new, the Help center when there are docs); an unknown one falls back to Home, so it counts.
-    const showsTeam = messages && tab !== "feedback" && tab !== "whats-new" && !(tab === "docs" && docs);
+    // Home (Feedback, What's new, the Help center when there are docs); an unknown one, or an off product's, falls back to
+    // Home, so it counts.
+    const showsTeam =
+      messages &&
+      !(tab === "feedback" && !off.includes("feedback")) &&
+      !(tab === "whats-new" && !off.includes("whatsNew")) &&
+      !(tab === "docs" && docs);
     const [settings, person, session, ask, team, replyMs, away, aiFirst, { language }] = await Promise.all([
       widgetSettings({ id: projectId }),
       portalPerson(projectId),
