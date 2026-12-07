@@ -283,8 +283,8 @@ test("tries are asked only while the day's AI checks are under a tenth of the ca
   const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@strangers.example", subject: "Hi", text: "Can I export to CSV?" });
   model.decide({ spam: 0.1 });
   expect((await attempt()).why).toBe("the AI check was 10% sure it's spam");
-  // A tenth of the cap used: the next try isn't asked (no answer scripted), and an email still is.
-  expect((await attempt()).why).toBe("the AI check didn't answer, so it would get through");
+  // A tenth of the cap used: the next try isn't asked (no answer scripted) and gives no verdict, and an email still is.
+  await expect(attempt()).rejects.toMatchObject({ status: 429, message: "Today's AI checks for trying messages are used up. Try again tomorrow." });
   const number = await mail();
   model.decide({ spam: 0.98 });
   await check(number);

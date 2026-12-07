@@ -204,9 +204,9 @@ export const TRY_SHARE = 0.1;
 /**
  * Check 6 on what someone wrote, outside a conversation: a post or comment while it's written (judgeWriting), or a
  * message the team tries on Settings → Spam (spam.try). Null: no model here, or no answer (fails open, as a
- * conversation's check). `share`: the part of the day's cap it may use (reserveFor).
+ * conversation's check). "capped": not asked, its share of the day's cap used (`share`, reserveFor).
  */
-export async function judgeMessage(projectId: string, message: { sender: string | null; name: string | null; subject: string; text: string }, share = 1): Promise<SpamJudgement> {
+export async function judgeMessage(projectId: string, message: { sender: string | null; name: string | null; subject: string; text: string }, share = 1): Promise<SpamJudgement | "capped"> {
   const model = spamModel();
   if (!model) {
     return null;
@@ -222,7 +222,14 @@ export async function judgeMessage(projectId: string, message: { sender: string 
     guidance: project.spamGuidance,
     examples,
   };
-  return judgeSpam(input, model, reserveFor(projectId, share));
+  let capped = false;
+  const reserve = reserveFor(projectId, share);
+  const judgement = await judgeSpam(input, model, async (name) => {
+    const reserved = await reserve(name);
+    capped = !reserved;
+    return reserved;
+  });
+  return capped ? "capped" : judgement;
 }
 
 /**
@@ -230,8 +237,10 @@ export async function judgeMessage(projectId: string, message: { sender: string 
  * written, as it's held then or never (server/moderation.ts), where spamVerdict left it to the models. Spam at SPAM_AT or
  * more; fails open like a conversation's check (a model down, the day's cap reached: not spam).
  */
-export const judgeWriting = async (projectId: string, writing: { name: string | null; subject: string; text: string }) =>
-  (await judgeMessage(projectId, { sender: null, ...writing }, WRITING_SHARE))?.spam ?? false;
+export async function judgeWriting(projectId: string, writing: { name: string | null; subject: string; text: string }): Promise<boolean> {
+  const judgement = await judgeMessage(projectId, { sender: null, ...writing }, WRITING_SHARE);
+  return judgement !== "capped" && !!judgement?.spam;
+}
 
 /**
  * The day's cap (UTC), per project: a request is recorded (`spam`, never charged) before it's sent, under a lock of the

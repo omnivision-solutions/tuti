@@ -249,6 +249,7 @@ export const trySpamFilter = defineOperation({
   path: "/spam/try",
   scope: "read",
   access: "admin",
+  errors: [429],
   input: z.object({
     sender: emailAddress.describe("The address it would come from").meta({ examples: ["e2e-kim@spam.example"] }),
     subject: z.string().trim().max(200).default("").describe("Its subject"),
@@ -273,6 +274,10 @@ export const trySpamFilter = defineOperation({
     if (verdict.askModels) {
       // Asked as a held email's check would be; one that doesn't answer is let through, as the email would be.
       const judgement = await judgeMessage(projectId, { sender: address, name: name || null, subject, text }, TRY_SHARE);
+      if (judgement === "capped") {
+        // An email would still be checked (the Inbox has the rest of the cap): no verdict to give.
+        throw new OperationError(429, "rate_limited", "Today's AI checks for trying messages are used up. Try again tomorrow.");
+      }
       return {
         spam: !!judgement?.spam,
         aiCheck: true,
