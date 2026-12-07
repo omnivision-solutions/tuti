@@ -226,6 +226,29 @@ test("Languages: a language opens its labels, the help center home's title and s
     await expect(owner.getByRole("heading", { name: "This page could not be found." }), code).toBeVisible();
   }
   await owner.goto(`/app/${slug}/settings/languages/de`);
+  // Scrolled with focus on its way back, the header shrinks and the way back is an arrow: the same link, still focused
+  // and named; the page's line is still there for screen readers.
+  const deutsch = owner.getByRole("region", { name: "Deutsch" });
+  const header = deutsch.locator('[data-slot="pane-header"]');
+  const back = header.getByRole("link", { name: "Languages" });
+  await back.focus();
+  const body = deutsch.locator('[data-slot="pane-body"]');
+  await body.evaluate((box) => {
+    const room = document.createElement("div");
+    room.dataset.testRoom = "";
+    room.style.height = "1200px";
+    box.append(room);
+    box.scrollTo(0, 400);
+  });
+  await expect(header).toHaveAttribute("data-compact", "true");
+  await expect(back).toBeFocused();
+  await expect(back).toBeInViewport();
+  await expect(header).toContainText("Your labels in Deutsch.");
+  await body.evaluate((box) => {
+    box.querySelector("[data-test-room]")!.remove();
+    box.scrollTo(0, 0);
+  });
+  await expect(header).not.toHaveAttribute("data-compact");
 
   // The team's title and subtitle: German translated in the background.
   await nextModelReply(JSON.stringify({ segments: { "0.n": `Hilfe ${token}`, "0.d": "Anleitungen und Antworten." } }), token);
