@@ -7,6 +7,9 @@ const saves = vi.hoisted(() => vi.fn());
 const refreshes = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshes }) }));
 vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({ assistant: { update: { mutate: saves } } }), errorMessage: () => "Couldn't save that." }));
+// Answers' one "Save changes" saves every card that changed: a refusal is said in a toast too, its card perhaps off the screen.
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 
 const { AssistantSettings, ChatVotesSettings, OffLimitsTopics } = await import("./assistant-settings");
 
@@ -38,6 +41,7 @@ async function render(saved: string[], max = 20) {
 beforeEach(() => {
   saves.mockReset();
   refreshes.mockReset();
+  toast.error.mockReset();
 });
 afterEach(() => document.body.replaceChildren());
 
@@ -179,6 +183,7 @@ test("the form as assistant.update gets it: line breaks as the box shows them, t
   expect(saves).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ offLimits: ["refund", "legal advice"] }));
   expect(refreshes).not.toHaveBeenCalled();
   expect(root.textContent).toContain("Couldn't save that.");
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("Couldn't save that.");
 });
 
 test("Add votes from chat: its switch saved on or off, alone; without the Decisions API it's off, disabled and says why", async () => {
@@ -196,6 +201,14 @@ test("Add votes from chat: its switch saved on or off, alone; without the Decisi
   on.toggle.checked = false;
   await submit(on.root);
   expect(saves).toHaveBeenLastCalledWith({ project: "acme", chatVotes: false });
+  // Refused: said in a toast and under the card, and the switch stays as it was turned.
+  const refused = await show(true);
+  saves.mockRejectedValue(new Error("refused"));
+  refused.toggle.checked = false;
+  await submit(refused.root);
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("Couldn't save that.");
+  expect(refused.root.textContent).toContain("Couldn't save that.");
+  expect(refused.toggle.checked).toBe(false);
 
   const off = await show(false);
   expect([off.toggle.checked, off.toggle.disabled]).toEqual([false, true]);
