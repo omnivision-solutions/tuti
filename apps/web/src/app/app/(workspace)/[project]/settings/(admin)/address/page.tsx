@@ -27,7 +27,8 @@ export default async function AddressSettingsPage(props: PageProps<"/app/[projec
   const redirectsHere = shell?.productsOff.includes("HELP_CENTER") ?? false;
   // Broken links' "Add redirect" from before Redirects moved (its `?redirect=`): Help center's Old addresses now.
   if (query.redirect !== undefined && !redirectsHere) {
-    return settingsMoved(props, "help-center", "redirects");
+    // For now only: while Help center is off they're here.
+    return settingsMoved(props, "help-center", "redirects", true);
   }
   const trpc = await serverCaller();
   // Owners and admins only (settings.domain): anyone else gets a 404.
