@@ -9,6 +9,7 @@ import { PRODUCT_SETTINGS } from "@/lib/settings-pages";
 import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { createApiReference } from "@/server/operations/api-references";
+import { updateLanguages } from "@/server/operations/languages";
 
 import FeedbackPage from "./[project]/feedback/page";
 import AdminSettingsLayout from "./[project]/settings/(admin)/layout";
@@ -77,6 +78,8 @@ beforeAll(async () => {
     { name: "API", spec: JSON.stringify({ openapi: "3.1.0", info: { title: "API", version: "1" }, paths: { "/posts": { get: { summary: "List posts", responses: { 200: { description: "OK" } } } } } }) },
   );
   const workflow = await prisma.workflow.create({ data: { projectId, name: "Enterprise first", trigger: "conversation_started", position: 0, actions: [{ kind: "mark_priority" }] } });
+  // Another language, for its page in Settings → Languages.
+  await call(updateLanguages, { actor: { kind: "user", userId: owner.id }, projectId }, { languages: [{ code: "de", newPages: "manual" }] });
   records = { post, article, change, workflow, entry: 1, conversation: 1, collection: collection.slug, tab: tab.slug, reference: reference.slug, user: "user-1", company: "Acme" };
 });
 
@@ -89,7 +92,7 @@ function props(file: string) {
   const id = file.includes("/feedback/[id]/") ? post.id : file.includes("/articles/[id]/") ? article.id : file.includes("/workflows/[id]/") ? workflow.id : change.id;
   const number = file.includes("/changelog/") ? records.entry : file.includes("/inbox/") ? records.conversation : post.number;
   return {
-    params: Promise.resolve({ project: project.slug, id, number: String(number), slug: article.slug, collection: records.collection, tab: records.tab, reference: records.reference, user: records.user, company: records.company }),
+    params: Promise.resolve({ project: project.slug, id, number: String(number), slug: article.slug, collection: records.collection, tab: records.tab, reference: records.reference, user: records.user, company: records.company, language: "de" }),
     searchParams: Promise.resolve({}),
   };
 }

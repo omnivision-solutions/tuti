@@ -17,7 +17,11 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   general: { settings: ["Project name", "What you use", "Portal address"], words: ["name", "rename", "products"] },
   team: { words: ["members", "invites", "roles", "admins", "owners", "people", "leave"] },
   billing: { settings: [{ name: "Usage", id: "usage" }], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
-  languages: { settings: ["Default language", "Other languages"], words: ["translating", "translations", "translate", "locale", "glossary", "terms"] },
+  languages: {
+    settings: ["Default language", "Other languages"],
+    // The Inbox card only while the project has an inbox; each language's labels on its own page.
+    words: ["translating", "translations", "translate", "locale", "glossary", "terms", "translate conversations", "team language", "translation model", "labels"],
+  },
   properties: { words: ["attributes", "custom fields", "user data", "traits", "formats"] },
   groups: { words: ["segments", "audiences", "user data", "readers"] },
   branding: {
@@ -26,7 +30,7 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   },
   seo: { settings: ["Page title", "Share image"], words: ["search engines", "google", "meta", "social", "sharing", "og image"] },
   "custom-code": { words: ["css", "javascript", "script", "html", "analytics", "tracking", "styles"] },
-  navigation: { settings: ["Home page", "Links"], words: ["translations", "menu", "tabs", "header", "footer", "docs sidebar", "nav"] },
+  navigation: { settings: ["Home page", "Links"], words: ["menu", "tabs", "header", "footer", "docs sidebar", "nav"] },
   widget: {
     settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Announcement popup", "Panel", "Greeting", "Heading", "Install"],
     words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble", "popup"],
@@ -38,7 +42,7 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   access: { settings: ["Who can see your portal"], words: ["readers", "private", "public", "visibility", "permissions", "sign in", "login"] },
   sso: { settings: ["Single sign-on"], words: ["return address", "secret key", "sign-in page", "sso", "jwt", "login", "sign in", "authentication", "identify users"] },
   support: {
-    settings: ["Messages in the widget", "Translate conversations", "Team language", "Office hours"],
+    settings: ["Messages in the widget", "Office hours"],
     words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "support"],
   },
   workflows: { words: ["rules", "automation", "assign", "routing", "triggers", "auto close"] },
@@ -49,7 +53,7 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   },
   tags: { words: ["labels", "categories"] },
   changelog: { settings: ["Cover"], words: ["drafting with ai", "screenshots", "release notes", "updates", "announcements", "covers", "style"] },
-  "docs-home": { settings: ["Title", "Subtitle", "Popular articles"], words: ["translations", "docs", "knowledge base", "articles", "home page"] },
+  "docs-home": { settings: ["Title", "Subtitle", "Popular articles"], words: ["docs", "knowledge base", "articles", "home page"] },
   "content-actions": {
     settings: ["Page actions menu", "Copy as Markdown", "Open in ChatGPT", "Open in Claude", "Last updated date"],
     words: ["docs", "articles", "markdown"],

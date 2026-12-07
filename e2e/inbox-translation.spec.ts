@@ -22,8 +22,8 @@ test("a German conversation: the customer's message read in English, the reply p
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
 
-  // Settings → Inbox and email: on by default, turned off and on again there; the team language is English.
-  await owner.goto(`/app/${slug}/settings/support`);
+  // Settings → Languages: on by default, turned off and on again there; the team language is English.
+  await owner.goto(`/app/${slug}/settings/languages`);
   const translate = owner.getByRole("switch", { name: "Translate conversations" });
   await expect(translate).toBeChecked();
   await expect(owner.getByRole("combobox", { name: "Team language" })).toContainText("English");
