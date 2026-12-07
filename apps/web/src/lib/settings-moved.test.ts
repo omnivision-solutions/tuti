@@ -4,6 +4,7 @@ import Access from "@/app/app/(workspace)/[project]/settings/(admin)/access/page
 import ArticlePage from "@/app/app/(workspace)/[project]/settings/(admin)/(help-center)/content-actions/page";
 import DocsHome from "@/app/app/(workspace)/[project]/settings/(admin)/(help-center)/docs-home/page";
 import Address from "@/app/app/(workspace)/[project]/settings/(admin)/domain/page";
+import AddressNow from "@/app/app/(workspace)/[project]/settings/(admin)/address/page";
 import CustomizeRedirects from "@/app/app/(workspace)/[project]/customize/redirects/page";
 import CodeChanges from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/page";
 import Tuning from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/tuning/page";
@@ -14,10 +15,14 @@ import ImportExport from "@/app/app/(workspace)/[project]/settings/(admin)/impor
 import Properties from "@/app/app/(workspace)/[project]/settings/(admin)/properties/page";
 import Seo from "@/app/app/(workspace)/[project]/settings/(admin)/seo/page";
 import Sso from "@/app/app/(workspace)/[project]/settings/(admin)/sso/page";
-import { settingsMoved } from "@/lib/settings-moved";
 
-// Help center on or off, as the test says (Old addresses are on Address while it's off).
-const shell = vi.hoisted(() => ({ productsOff: [] as string[] }));
+// Help center on or off, as the test says (Old addresses are on Address while it's off). Address's page reads the
+// portal's address when it loads, though it redirects first.
+const shell = vi.hoisted(() => {
+  process.env.APP_URL ??= "https://tuti.example";
+  process.env.PORTAL_URL_TEMPLATE ??= "https://{project}.tuti.example";
+  return { productsOff: [] as string[] };
+});
 vi.mock("@/lib/product-sections", () => ({ projectShell: async () => shell }));
 
 /** Where an old address sends the browser and how (Next.js's redirect error: 308 is for good). */
@@ -56,5 +61,6 @@ test("Old addresses' old Customize link goes where Help center's switch says, fo
   shell.productsOff = ["HELP_CENTER"];
   expect(await redirected(CustomizeRedirects)).toEqual(["/app/acme/settings/address#redirects", "307"]);
   // Address's old `?redirect=` links, sent on while Help center is on.
-  expect(await redirected((props) => settingsMoved(props, "help-center", "redirects", true), { redirect: "/help/a" })).toEqual(["/app/acme/settings/help-center?redirect=%2Fhelp%2Fa#redirects", "307"]);
+  shell.productsOff = [];
+  expect(await redirected(AddressNow, { redirect: "/help/a" })).toEqual(["/app/acme/settings/help-center?redirect=%2Fhelp%2Fa#redirects", "307"]);
 });
