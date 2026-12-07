@@ -31,21 +31,29 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
   const trpc = useTRPCClient();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  // The switches as this step last knew them: as the page loaded them, then as a save here sent them (the page refreshes
-  // only once the whole step is saved, so not after samples that failed). Never the server's answer: a switch changed
-  // elsewhere meanwhile would then differ from its tick, and a retry would send it back.
-  const [saved, setSaved] = useState(products);
   // Nothing ticked with every product on, Continue would do only what Skip does: it waits for a tick. (With one off,
   // unticking them all still saves: every product on.)
-  const allOn = PRODUCTS.every(([product]) => saved[product]);
+  const allOn = PRODUCTS.every(([product]) => products[product]);
   const formRef = useRef<HTMLFormElement>(null);
   const [ticked, setTicked] = useState(true);
   const recount = () => {
     const form = new FormData(formRef.current!);
     setTicked(form.has("products") || form.has("sample"));
   };
-  // Boxes ticked before the page came alive count too.
-  useEffect(recount, []);
+  // The switches as stored. A step that fails refreshes the page too (its switches may have saved, or not), and a switch
+  // whose stored value changed, here or elsewhere, gets its tick moved to match: a retry sends only what differs.
+  const shown = useRef(products);
+  useEffect(() => {
+    for (const [product] of PRODUCTS) {
+      if (products[product] !== shown.current[product]) {
+        const box = formRef.current?.querySelector<HTMLInputElement>(`input[name="products"][value="${product}"]`);
+        if (box) box.checked = products[product];
+      }
+    }
+    shown.current = products;
+    // Boxes ticked before the page came alive count too.
+    recount();
+  }, [products]);
   return (
     <form
       ref={formRef}
@@ -62,16 +70,16 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
             const picked = PRODUCTS.map(([product]) => [product, ticked.length === 0 || ticked.includes(product)] as const);
             await trpc.project.update.mutate({
               project: projectSlug,
-              products: Object.fromEntries(picked.filter(([product, on]) => on !== saved[product])),
+              products: Object.fromEntries(picked.filter(([product, on]) => on !== products[product])),
               // For the previous release's sample content during a deploy; goes with the `uses` column (docs/plan.md).
               uses: ticked.map((product) => USES[product as Product]),
             });
-            setSaved(Object.fromEntries(picked) as Record<Product, boolean>);
             if (form.has("sample")) {
               await trpc.sampleContent.add.mutate({ project: projectSlug });
             }
           } catch (error) {
             toast.error(errorMessage(error));
+            router.refresh();
             return;
           }
           // The step as saved, should Back bring it again (the picks ticked, no second offer of samples); then on.

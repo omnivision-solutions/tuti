@@ -168,7 +168,8 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await expect(owner.getByRole("checkbox", { name: /^Changelog/ })).toBeChecked();
   await expect(owner.getByRole("checkbox", { name: /^Help center/ })).not.toBeChecked();
   // Samples that fail once the switches are saved: Changelog unticked is off, so ticked again, Continue switches it back on.
-  // Inbox, switched on in another tab meanwhile, is sent neither time, so it stays on.
+  // Inbox, switched on in another tab meanwhile, is sent neither time, so it stays on: the failed step reads the page
+  // again, which ticks it.
   const elsewhere = await owner.context().newPage();
   await elsewhere.goto(`/app/${slug}/settings/general`);
   const inboxOn = elsewhere.waitForResponse((response) => callsTrpc(response.request(), "project.update"));
@@ -183,6 +184,7 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await next.click();
   expect((await first).postData()).toContain('"products":{"CHANGELOG":false}');
   await failed;
+  await expect(owner.getByRole("checkbox", { name: /^Inbox/ })).toBeChecked();
   await expect(next).toHaveText("Continue");
   expect(owner.url()).toContain("setup?step=use");
   await owner.getByRole("checkbox", { name: /^Changelog/ }).check();
