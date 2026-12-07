@@ -6,6 +6,7 @@ import { type Reader, SIGNED_OUT } from "@/lib/read-access";
 import { visibleArticleSql, visibleReferenceSql } from "@/lib/reader-groups";
 
 import { docsContents, everyCollection } from "./docs-queries";
+import { productsOff } from "./operations/products";
 import { currentReader, readerOf } from "./portal-access";
 import { canReadPortal } from "@/server/auth/portal-readers";
 import { portalLanguage } from "@/lib/portal-request";
@@ -386,9 +387,11 @@ export async function answerSections(
   // embedded there yet, or whose translation's sections aren't close enough) from the default language's. Those answering
   // from their translation are left out of the English's sections in the query, before its limit, so their English can't
   // crowd the others out.
-  const translated = language ? await translatedSections(projectId, language, vector, limit * 2, reader) : [];
+  // While the help center is off (Project.productsOff), its articles and API references aren't Tuti AI's knowledge: only the team's websites and files are.
+  const helpCenter = !(await productsOff(projectId)).includes("HELP_CENTER");
+  const translated = helpCenter && language ? await translatedSections(projectId, language, vector, limit * 2, reader) : [];
   const there = new Set(translated.map((section) => section.articleId));
-  const sections = prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
+  const sections = !helpCenter ? [] : prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", a.slug, a.title, a.listing, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance
     FROM article_chunk c
     JOIN article a ON a.id = c."articleId"
@@ -400,7 +403,7 @@ export async function answerSections(
     LIMIT ${limit}`;
   const [articles, operations, knowledge] = await Promise.all([
     sections,
-    operationsByMeaning(projectId, vector, ANSWER_MIN_SIMILARITY, limit, reader),
+    helpCenter ? operationsByMeaning(projectId, vector, ANSWER_MIN_SIMILARITY, limit, reader) : [],
     knowledgeSections(projectId, vector, limit),
   ]);
   // Up to SOURCE_SLOTS for the sources' closest sections, the rest for articles (and operations), closest first; either

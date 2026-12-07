@@ -1,5 +1,5 @@
 import { type Doc, fromPlainText, sameDoc, toPlainText } from "@tuti/content";
-import { type CodeChangeActionKind, type CodeChangeActionStatus, type CodeChangeState, type PostStatus, Prisma, prisma } from "@tuti/db";
+import { type CodeChangeActionKind, type CodeChangeActionStatus, type CodeChangeState, type PostStatus, Prisma, prisma, type Product } from "@tuti/db";
 import { statusMoveEmails } from "@tuti/shared/status-emails";
 import {
   type ArticlePlace,
@@ -55,6 +55,7 @@ import { collectionNamed, createArticle, indexArticle, keepText, publishArticle,
 import { actingUserId, type Actor, defineOperation, OperationError, runOperation } from "./define";
 import { updatePost } from "./manage";
 import { requirePlan } from "./plan";
+import { PRODUCT_NAMES, productsOff } from "./products";
 import { postSummarySelect, projectPortal, STATUSES, summary, toApiStatus } from "./read";
 
 /**
@@ -173,6 +174,16 @@ async function emailedOnMoveTo<S extends EmailedMove>(projectId: string, postIds
 }
 
 const APPLICABLE = new Set<CodeChangeActionKind>(["LINKS", "RESOLVES", "MOVES_FORWARD", "ARTICLE_EDIT", "NEW_ARTICLE", "CHANGELOG_LINE"]);
+
+/** The product each kind of action changes: none applies while it's off (Project.productsOff). */
+const ACTION_PRODUCT: Record<CodeChangeActionKind, Product> = {
+  LINKS: "FEEDBACK",
+  RESOLVES: "FEEDBACK",
+  MOVES_FORWARD: "FEEDBACK",
+  ARTICLE_EDIT: "HELP_CENTER",
+  NEW_ARTICLE: "HELP_CENTER",
+  CHANGELOG_LINE: "CHANGELOG",
+};
 
 type DocsPayload = {
   problem?: "wrong" | "missing";
@@ -1779,6 +1790,11 @@ export const applyCodeChangeAction = defineOperation({
     }
     if (!APPLICABLE.has(action.kind)) {
       throw new OperationError(409, "not_applicable", "This kind of action can't be applied yet");
+    }
+    // One made before its product went off: it waits (Autopilot's runner puts it back, saying why) and never goes out by itself.
+    const product = ACTION_PRODUCT[action.kind];
+    if ((await productsOff(projectId)).includes(product)) {
+      throw new OperationError(403, "product_off", `${PRODUCT_NAMES[product]} is off in this project`);
     }
     if (action.kind === "ARTICLE_EDIT") {
       return approveArticle(context, action, input.revision, input.reviewedAs);

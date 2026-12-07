@@ -453,6 +453,34 @@ test("a progress update going out by itself leaves nothing due with its status: 
   expect(mailbox.emails.filter((email) => email.to.includes(voter.email) && /^(In progress|Planned):/.test(email.subject))).toEqual([]);
 });
 
+test("an update made before its product went off doesn't go out while it's off, nor by itself once it's back on: nothing applied, nobody emailed", async () => {
+  await prisma.project.update({ where: { id: project.id }, data: { autopilotComplete: true, autopilotMaxReach: 100 } });
+  const voter = await signUp("Vera Voter");
+  await prisma.user.update({ where: { id: voter.id }, data: { emailVerified: true } });
+  const completes = await update("RESOLVES");
+  const { number: post } = await prisma.post.findUniqueOrThrow({ where: { id: completes.postId! } });
+  await call(setVote, { actor: { kind: "user", userId: voter.id }, projectId: project.id }, { number: post, voted: true });
+  const edit = await articleEdit();
+  for (const { codeChangeId } of [completes, edit]) {
+    await scheduleByItself(project.id, codeChangeId!);
+  }
+  const ids = [completes.action.id, edit.action.id];
+  expect((await prisma.codeChangeAction.findMany({ where: { id: { in: ids } } })).map((action) => action.status)).toEqual(["SCHEDULED", "SCHEDULED"]);
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK", "HELP_CENTER"] } });
+  await prisma.codeChangeAction.updateMany({ where: { id: { in: ids } }, data: { dueAt: new Date(Date.now() - 1000) } });
+
+  expect(await runDueAutopilot()).toEqual({ applied: 0, waiting: 2 });
+  expect(await statusOf(completes.action.id)).toMatchObject({ status: "PENDING", dueAt: null, waitReason: "Feedback is off in this project" });
+  expect(await statusOf(edit.action.id)).toMatchObject({ status: "PENDING", dueAt: null, waitReason: "Help center is off in this project" });
+  // Back on: still nothing goes out by itself.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
+  expect(await runDueAutopilot()).toEqual({ applied: 0, waiting: 0 });
+  expect((await prisma.post.findUniqueOrThrow({ where: { id: completes.postId! } })).status).toBe("OPEN");
+  expect(await prisma.article.findUniqueOrThrow({ where: { id: edit.article.id }, select: { body: true } })).toEqual({ body: "Pick Light in Settings." });
+  expect(mailbox.emails.filter((email) => email.to.includes(voter.email))).toEqual([]);
+  expect(await prisma.autopilotNotice.count({ where: { codeChangeId: { in: [completes.codeChangeId, edit.codeChangeId!] } } })).toBe(0);
+});
+
 test("the worker's minute reaches the runner only with the server's token", async () => {
   const request = (token?: string) => new Request("http://tuti.localhost/api/autopilot/due", { method: "POST", headers: token ? { authorization: `Bearer ${token}` } : {} });
   expect((await due(request())).status).toBe(401);
