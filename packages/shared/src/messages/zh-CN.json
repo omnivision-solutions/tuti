@@ -740,6 +740,7 @@
     "signInPast": "<link>登录</link>后可查看以往的对话。",
     "message": "消息",
     "messagePlaceholder": "消息…",
+    "continueInMessages": "在消息中继续",
     "ai": "AI",
     "you": "你",
     "askPerson": "找真人",

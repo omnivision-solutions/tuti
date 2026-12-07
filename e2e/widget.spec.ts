@@ -3651,7 +3651,7 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await tabs.getByRole("link", { name: "Home" }).click();
   // What they write in Home's message box opens Messages with it, for them to give their email first and send.
   await widget.getByRole("textbox", { name: "Message" }).fill("Can I export to CSV?");
-  await widget.getByRole("textbox", { name: "Message" }).press("Enter");
+  await widget.getByRole("button", { name: "Continue in Messages" }).click();
   await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
   await expect(widget.getByRole("textbox", { name: "Message" })).toHaveValue("Can I export to CSV?");
   await expect(widget.getByRole("textbox", { name: "Your email" })).toBeFocused();
@@ -3729,13 +3729,11 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await checkpoint(sam, "widget-feedback-status", { toasts: false });
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(news).toBeVisible();
-  // Sam writes in Home's message box: a new message opens with it, ready to send; the next new message starts empty.
+  // Sam writes in Home's message box: a new message opens with it, ready to send; left, the next new message starts empty.
   await samWidget.getByRole("textbox", { name: "Message" }).fill("Is there an API?");
-  await samWidget.getByRole("button", { name: "Send" }).click();
+  await samWidget.getByRole("textbox", { name: "Message" }).press("Enter");
   await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("Is there an API?");
   await expect(samWidget.getByRole("textbox", { name: "Message" })).toBeFocused();
-  await samWidget.getByRole("button", { name: "Send" }).click();
-  await expect(samWidget.getByRole("list", { name: "Messages" }).getByRole("listitem")).toHaveCount(1);
   await samWidget.getByRole("button", { name: "Messages" }).click();
   await samWidget.getByRole("button", { name: "New message" }).click();
   await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("");
@@ -3773,6 +3771,17 @@ test("the widget's Home: help first with suggested articles, a message to the te
   letGo();
   // Signed in again, on Home.
   await signSamIn();
+  await expect(greeting).toBeVisible();
+  await expect(ideas).toBeVisible();
+  // What Sam writes on Home is Sam's: the page signing Sam out before it's sent leaves the next person's message empty.
+  await samWidget.getByRole("textbox", { name: "Message" }).fill("Refund for order 1234");
+  await samWidget.getByRole("button", { name: "Continue in Messages" }).click();
+  await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("Refund for order 1234");
+  await sam.evaluate(() => (window as unknown as Identify).Tuti.identify(() => null));
+  await expect(samWidget.getByRole("textbox", { name: "Your email" })).toBeVisible();
+  await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("");
+  await signSamIn();
+  await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(greeting).toBeVisible();
   await expect(ideas).toBeVisible();
   // While another tab is open the page signs Sam out, then its app is slow to say who's here: back on

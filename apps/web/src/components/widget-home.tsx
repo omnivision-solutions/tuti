@@ -120,7 +120,7 @@ export function WidgetHomeMessage({ href }: { href: string }) {
         onChange={(event) => setText(event.target.value)}
         className="min-w-0 flex-1 bg-transparent py-1.5 outline-none placeholder:text-muted-foreground"
       />
-      <button type="submit" aria-label={t("send")} className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90">
+      <button type="submit" aria-label={t("continueInMessages")} className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90">
         <ArrowUpIcon aria-hidden className="size-4" />
       </button>
     </form>

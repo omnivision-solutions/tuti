@@ -153,6 +153,17 @@ export function WidgetMessages({ projectSlug, portalSignedIn, team, aiFirst = fa
   const waiting = !known && !pageAnswered;
   // A sign-in that came later, still being traded: what's on screen stays (with anything typed), but can't be sent.
   const signingIn = !known && pageSigningIn;
+  // Who's here (Messages' own key below; "first" for someone new writing their first message), once that's settled.
+  const person = waiting || signingIn ? null : !known && !visitor ? "first" : auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal");
+  // The draft is for whoever it first opens for: the page signing someone else in (or out) drops it before they see it.
+  const [draftFor, setDraftFor] = useState<string | null>(null);
+  if (draft && person !== null) {
+    if (draftFor === null) {
+      setDraftFor(person);
+    } else if (draftFor !== person) {
+      setDraft("");
+    }
+  }
   // The page signing someone in or out swaps what's here for another person's (or disables it while it's
   // traded): if that took the focus from something here, it stays with Messages, not lost to the panel's
   // body. Only while the panel has the focus: someone working on the customer's page keeps it there.

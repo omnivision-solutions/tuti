@@ -740,6 +740,7 @@
     "signInPast": "<link>ログイン</link>すると過去の会話を見られます。",
     "message": "メッセージ",
     "messagePlaceholder": "メッセージ…",
+    "continueInMessages": "メッセージで続ける",
     "ai": "AI",
     "you": "あなた",
     "askPerson": "担当者に聞く",
