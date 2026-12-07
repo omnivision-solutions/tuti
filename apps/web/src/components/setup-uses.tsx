@@ -53,10 +53,12 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
         const ticked = form.getAll("products");
         startTransition(async () => {
           try {
-            // The picks as the switches (nothing ticked: all on); then the samples for those on, if asked for.
+            // The picks as the switches (nothing ticked: all on), sending only those the team changed here, so a switch
+            // changed elsewhere since the page loaded stays as it is; then the samples for those on, if asked for.
+            const picked = PRODUCTS.map(([product]) => [product, ticked.length === 0 || ticked.includes(product)] as const);
             await trpc.project.update.mutate({
               project: projectSlug,
-              products: Object.fromEntries(PRODUCTS.map(([product]) => [product, ticked.length === 0 || ticked.includes(product)])),
+              products: Object.fromEntries(picked.filter(([product, on]) => on !== products[product])),
               // For the previous release's sample content during a deploy; goes with the `uses` column (docs/plan.md).
               uses: ticked.map((product) => USES[product as Product]),
             });

@@ -36,7 +36,7 @@ test("sample content from the setup, left out of Home's numbers, removed from Ho
   await owner.waitForURL(`**/app/${slug}/setup`);
   await owner.getByRole("button", { name: "Continue" }).click();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
-  for (const name of ["Feedback", "Docs", "Changelog", "Support"]) {
+  for (const name of ["Inbox", "Feedback", "Changelog", "Help center"]) {
     await expect(owner.getByRole("checkbox", { name: new RegExp(`^${name}`) })).toBeChecked();
   }
   await owner.getByRole("checkbox", { name: /^Add sample content/ }).check();

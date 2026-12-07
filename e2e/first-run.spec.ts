@@ -85,10 +85,10 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await checkpoint(owner, "setup-what-you-use-phone-dark");
   await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.emulateMedia({ colorScheme: "light" });
-  // Continue as they start: all four on.
+  // Continue as they start: all four stay on, and no switch is sent (one changed elsewhere meanwhile stays as it is).
   const saved = owner.waitForRequest("**/api/trpc/project.update*");
   await next.click();
-  expect((await saved).postData()).toContain('"products":{"INBOX":true,"FEEDBACK":true,"CHANGELOG":true,"HELP_CENTER":true}');
+  expect((await saved).postData()).toContain('"products":{}');
   // And the old picks, which the previous release's sample content reads while a deploy runs both.
   expect((await saved).postData()).toContain('"uses":["support","feedback","changelog","docs"]');
   await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
@@ -100,7 +100,10 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   }
   await owner.getByRole("checkbox", { name: /^Help center/ }).uncheck();
   await owner.getByRole("checkbox", { name: /^Inbox/ }).uncheck();
+  const switchedOff = owner.waitForRequest("**/api/trpc/project.update*");
   await next.click();
+  // Only the two unticked: Feedback's and Changelog's switches, left as they were, aren't sent.
+  expect((await switchedOff).postData()).toContain('"products":{"INBOX":false,"HELP_CENTER":false}');
 
   // Make it yours: Branding's logo and accent colour, shown in the portal beside them before anything is saved.
   await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
@@ -159,8 +162,8 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await owner.goto(`/app/${slug}/settings/branding`);
   await expect(owner.getByRole("img", { name: "Logo preview" })).toBeVisible();
 
-  // Back in setup, the picks are the switches, and unticking them all can still be saved: every product on. Skip setup goes
-  // straight to Home.
+  // Back in setup, the picks are the switches, and unticking them all can still be saved: every product on (those that
+  // were off switched on). Skip setup goes straight to Home.
   await owner.goto(`/app/${slug}/setup?step=use`);
   await expect(owner.getByRole("checkbox", { name: /^Changelog/ })).toBeChecked();
   await expect(owner.getByRole("checkbox", { name: /^Help center/ })).not.toBeChecked();
@@ -168,7 +171,7 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await owner.getByRole("checkbox", { name: /^Changelog/ }).uncheck();
   const allOn = owner.waitForRequest("**/api/trpc/project.update*");
   await owner.getByRole("button", { name: "Continue" }).click();
-  expect((await allOn).postData()).toContain('"products":{"INBOX":true,"FEEDBACK":true,"CHANGELOG":true,"HELP_CENTER":true}');
+  expect((await allOn).postData()).toContain('"products":{"INBOX":true,"HELP_CENTER":true}');
   await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
   await owner.getByRole("link", { name: "Skip setup" }).click();
   await owner.waitForURL(`**/app/${slug}`);
