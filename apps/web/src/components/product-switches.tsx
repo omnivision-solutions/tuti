@@ -17,6 +17,14 @@ const PRODUCTS: [Product, string][] = [
   ["HELP_CENTER", "Help center"],
 ];
 
+/** Each product's off line: hidden everywhere, and what stops with it. */
+const OFF: Record<Product, string> = {
+  INBOX: "Off: hidden, and new emails and messages aren't received",
+  FEEDBACK: "Off: hidden, and the API refuses its posts",
+  CHANGELOG: "Off: hidden, and the API refuses its entries",
+  HELP_CENTER: "Off: hidden, and Tuti AI stops answering from its articles",
+};
+
 /** Settings → General's Products: each product's switch (project.update's `products`), saved as it changes. */
 export function ProductSwitches({ projectSlug, products }: { projectSlug: string; products: Record<Product, boolean> }) {
   return (
@@ -34,8 +42,7 @@ function ProductSwitch({ projectSlug, product, label, on }: { projectSlug: strin
   const [pending, startTransition] = useTransition();
   const [checked, setChecked] = useState(on);
   const id = `product-${product.toLowerCase().replace("_", "-")}`;
-  // An off Inbox takes nothing in, which hiding alone wouldn't say.
-  const off = product === "INBOX" ? "Off: hidden, and new emails and messages aren't received" : "Off: hidden from your portal, widget and sidebar";
+  const off = OFF[product];
   return (
     <SettingRow label={label} description={checked ? "On" : off} htmlFor={id} inline>
       <Switch
