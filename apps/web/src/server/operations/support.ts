@@ -378,9 +378,9 @@ export const updateSupportSettings = defineOperation({
         .max(MAX_DRAFT_INSTRUCTIONS, "Keep the instructions under 2,000 characters")
         .optional()
         .describe(
-          "Shorten or empty the instructions for replies drafted by AI only (conversations.suggestReply). They take no new text: longer instructions, or any where there are none, are refused (400); drafts follow the shared instructions (assistant.update)",
+          "Shorten or empty the instructions for replies drafted by AI only (conversations.suggestReply). They take no new text: anything but the saved text with parts cut out is refused (400); drafts follow the shared instructions (assistant.update)",
         )
-        .meta({ examples: ["Keep it short and friendly; sign off as the Acme team."] }),
+        .meta({ examples: [""] }),
       teamLanguage: z
         .string()
         .trim()

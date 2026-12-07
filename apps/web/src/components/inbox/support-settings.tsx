@@ -9,7 +9,7 @@ import { useCustomizeForm } from "@/components/customize-shell";
 import { Button } from "@/components/ui/button";
 import { SettingRow } from "@/components/settings-card";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -213,8 +213,9 @@ export function DraftInstructionsForm({ projectSlug, instructions }: { projectSl
           readOnly={pending}
           maxLength={2000}
           aria-invalid={state.error ? true : undefined}
-          aria-describedby={state.error ? "draft-instructions-error" : undefined}
+          aria-describedby={state.error ? "draft-instructions-note draft-instructions-error" : "draft-instructions-note"}
         />
+        <FieldDescription id="draft-instructions-note">Only in drafts. Shorten or empty them; new instructions go in AI answers.</FieldDescription>
         {state.error && <FieldError id="draft-instructions-error">{state.error}</FieldError>}
       </Field>
     </form>

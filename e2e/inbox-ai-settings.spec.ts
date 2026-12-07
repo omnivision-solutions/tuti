@@ -68,6 +68,7 @@ test("an owner sets the Inbox's AI model and instructions for drafts, and Draft 
   const save = owner.getByRole("button", { name: "Save changes" });
   await expect(owner.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   await expect(instructions).toHaveValue(`End by asking whether that helped ${slug}. Sign off as the Acme team.`);
+  await expect(instructions).toHaveAccessibleDescription("Only in drafts. Shorten or empty them; new instructions go in AI answers.");
   await expect(save).toBeDisabled();
   await instructions.fill(`  End by asking whether that helped ${slug}.\n`);
   await expect(save).toBeEnabled();
