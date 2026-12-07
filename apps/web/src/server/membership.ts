@@ -78,8 +78,9 @@ export async function listMyProjects(userId: string) {
     ...project,
     role,
     ...projectMark(brandLogo, brandLogoDark, brandFavicon),
-    openConversations: openCounts.get(id) ?? 0,
-    toTriage: triageCounts.get(id) ?? 0,
+    // None for an off product (docs/plan.md ST39): nothing of it shows, the tab's title included.
+    openConversations: project.productsOff.includes("INBOX") ? 0 : (openCounts.get(id) ?? 0),
+    toTriage: project.productsOff.includes("FEEDBACK") ? 0 : (triageCounts.get(id) ?? 0),
     changesWaiting: waitingCounts.get(id) ?? 0,
   }));
 }
