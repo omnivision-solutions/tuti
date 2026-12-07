@@ -394,6 +394,10 @@ test("on phones the tab bar goes between the main parts and opens the rest under
   // After the page in reading and focus order, as it's at the bottom of the screen.
   expect(await bar.evaluate((nav) => !!(document.querySelector("main")!.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
   await expect(bar.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  // Code changes' tab says "Changes", on one line: its name would wrap there.
+  const changes = bar.getByRole("link", { name: "Code changes" }).locator("[data-short]");
+  await expect(changes).toHaveText("Changes");
+  expect(await changes.evaluate((label) => label.getBoundingClientRect().height / parseFloat(getComputedStyle(label).lineHeight))).toBeLessThan(1.5);
   await checkpoint(team, "home-tab-bar", { fullPage: false });
   await bar.getByRole("link", { name: "Feedback" }).click();
   await team.waitForURL(`**/app/${slug}/feedback`);

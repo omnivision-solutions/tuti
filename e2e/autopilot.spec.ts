@@ -135,7 +135,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(owner.getByText("Pick a post or an article to review")).toBeVisible();
   // (Once the page has settled: an opening by itself would have fetched the post's review by now.)
   await owner.waitForLoadState("networkidle");
-  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/autopilot\\?gone=post$`));
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/code-changes\\?gone=post$`));
   // An opening by itself that another page beat (the article picked before the post's page came) is over too: the
   // post reached from a pull request's page shows the post's tab. A tab with nothing in it opens nothing.
   let letGo = () => {};

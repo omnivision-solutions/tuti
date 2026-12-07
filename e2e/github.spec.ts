@@ -192,7 +192,9 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await owner.reload();
   await expect(complete).not.toBeChecked();
   // Each person picks when they hear, in Code changes' options: a daily digest, in the morning where their browser says they are.
-  await owner.goto(`/app/${web}/code-changes?emails`);
+  // An email sent before the rename links to Autopilot's address (`?emails`): it opens Code changes', its query kept.
+  await owner.goto(`/app/${web}/autopilot?emails`);
+  await expect(owner).toHaveURL(new RegExp(`/app/${web}/code-changes\\?emails`));
   // An option is its label (the radio itself is out of sight).
   await owner.getByRole("radiogroup", { name: "Code changes emails" }).locator("label").filter({ hasText: "Daily digest" }).click();
   await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
