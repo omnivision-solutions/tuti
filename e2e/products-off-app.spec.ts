@@ -61,6 +61,8 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await expect(team).toHaveURL(new RegExp(`/app/${slug}/settings/address\\?redirect=`));
   await expect(team.getByRole("heading", { level: 2, name: /^Old addresses 0 of/ })).toBeVisible();
   await expect(team.getByLabel("Old address", { exact: true })).toHaveValue("/help/old");
+  await team.goto(`/app/${slug}/customize/redirects`);
+  await team.waitForURL((url) => `${url.pathname}${url.hash}` === `/app/${slug}/settings/address#redirects`);
   // Languages stays, without the inbox's translation.
   await team.goto(`/app/${slug}/settings/languages`);
   await expect(team.getByRole("combobox", { name: "Default language" })).toBeVisible();

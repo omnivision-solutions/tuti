@@ -337,8 +337,9 @@ export function usePreviewPage(title: string) {
 }
 
 /**
- * Opens the portal's page `path` in the preview while focus is in `children` (from outside them): a card about one of
- * the portal's pages beside others (Help center's Article page beside its Home).
+ * Opens the portal's page `path` in the preview once focus comes into `children` from outside them, or on a press in
+ * them (Safari doesn't focus a switch that's clicked): a card about one of the portal's pages beside others (Help
+ * center's Article page beside its Home).
  */
 export function PreviewShows({ path, children }: { path: string; children: ReactNode }) {
   const { show } = usePreview();
@@ -350,6 +351,7 @@ export function PreviewShows({ path, children }: { path: string; children: React
           show(path);
         }
       }}
+      onPointerDown={() => show(path)}
     >
       {children}
     </div>

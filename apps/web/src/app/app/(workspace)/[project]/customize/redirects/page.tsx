@@ -1,6 +1,10 @@
 import { permanentRedirect } from "next/navigation";
 
-/** Moved to Settings → Help center, its Old addresses card. */
+import { projectShell } from "@/lib/product-sections";
+
+/** Moved to Settings → Help center, its Old addresses card; while Help center is off they're on Address. */
 export default async function Moved(props: PageProps<"/app/[project]/customize/redirects">) {
-  permanentRedirect(`/app/${(await props.params).project}/settings/help-center#redirects`);
+  const { project } = await props.params;
+  const off = (await projectShell(project))?.productsOff.includes("HELP_CENTER");
+  permanentRedirect(`/app/${project}/settings/${off ? "address" : "help-center"}#redirects`);
 }
