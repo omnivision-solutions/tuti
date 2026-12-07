@@ -210,6 +210,9 @@ const subscribeAddress = (changed: () => void) => {
     window.removeEventListener(ADDRESS_CHANGED, changed);
   };
 };
+/** No store: what useSyncExternalStore reads is only whether the page's script has run (hydrated). */
+const noStore = () => () => {};
+
 /** The address's board and order, as one string (a snapshot useSyncExternalStore can compare). */
 const addressOf = (search: string) => {
   const params = new URLSearchParams(search);
@@ -317,6 +320,7 @@ export function WidgetFeedback({
   const sort = mine ? "mine" : (WIDGET_SORTS.find((name) => name === asked) ?? "trending");
   // A new entry in the panel's history (Back goes to the board or order before), without `title`: that post was started.
   const go = (changes: Record<string, string | null>) => {
+    setStartTitle(undefined);
     const url = new URL(window.location.href);
     url.searchParams.delete("title");
     for (const [name, value] of Object.entries(changes)) {
@@ -344,8 +348,9 @@ export function WidgetFeedback({
   const latest = useRef(0);
   // What the page's list was read as: nobody's guest (the server has no guest token), so a guest's is asked for again.
   const listed = useRef(`${listKey}:${null}:0`);
-  // The board whose form is open (its slug), if any: a title from Docs opens it.
+  // The board whose form is open (its slug), if any: a title from Docs opens it, and starts that one post only.
   const [posting, setPosting] = useState(defaultTitle ? (board ?? boards[0]!).slug : null);
+  const [startTitle, setStartTitle] = useState(defaultTitle);
   const postingTo = boards.find(({ slug }) => slug === posting);
   const opened = useRef(false);
   const bar = useRef<HTMLDivElement>(null);
@@ -365,6 +370,7 @@ export function WidgetFeedback({
   const close = () => {
     opened.current = true;
     setPosting(null);
+    setStartTitle(undefined);
     const url = new URL(window.location.href);
     if (url.searchParams.has("title")) {
       url.searchParams.delete("title");
@@ -434,6 +440,8 @@ export function WidgetFeedback({
     );
   };
 
+  // Its button does nothing until the page's script runs: shown as such, so an early click isn't lost.
+  const hydrated = useSyncExternalStore(noStore, () => true, () => false);
   const total = boards.reduce((sum, one) => sum + one.count, 0);
   const only = board ?? (boards.length === 1 ? boards[0] : undefined);
   return (
@@ -463,12 +471,15 @@ export function WidgetFeedback({
             widgetGuest={widgetGuest}
             widgetGuestToken={sentGuest}
             // The list again, with the post on it (the form emptied for the next one).
-            onPosted={() => setPosted((n) => n + 1)}
+            onPosted={() => {
+              setPosted((n) => n + 1);
+              setStartTitle(undefined);
+            }}
             similarVote={(post) => voteFor({ ...post, board: { slug: post.boardSlug } })}
             widgetToken={token}
             screenshots={screenshots}
             onSimilar={(posts, sent) => answered(identity, posts, sent)}
-            defaultTitle={defaultTitle}
+            defaultTitle={startTitle}
             postButton={postingTo.postButton}
             titlePlaceholder={postingTo.titlePlaceholder}
             detailsPlaceholder={postingTo.detailsPlaceholder}
@@ -588,13 +599,13 @@ export function WidgetFeedback({
       {/* The tab's one primary, kept in view at the bottom: the board's own words, else a menu of every board's. Not while a form's open. */}
       {!postingTo && <div ref={bar} className="sticky bottom-0 -mx-4 -mb-4 mt-auto bg-card px-4 pt-2 pb-4">
         {only ? (
-          <Button className="w-full font-semibold" onClick={() => open(only.slug)}>
+          <Button className="w-full font-semibold" disabled={!hydrated} onClick={() => open(only.slug)}>
             <PlusIcon aria-hidden data-icon="inline-start" />
             {only.button}
           </Button>
         ) : (
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button className="w-full font-semibold" />}>
+            <DropdownMenuTrigger disabled={!hydrated} render={<Button className="w-full font-semibold" />}>
               <PlusIcon aria-hidden data-icon="inline-start" />
               {feedback("newPost")}
               <ChevronDownIcon aria-hidden data-icon="inline-end" />

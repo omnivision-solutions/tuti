@@ -90,6 +90,16 @@ test("similar posts through /api/trpc name their boards in the page's language, 
   expect(await similar()).toEqual([{ boardName: "Feature requests", boardLang: "en" }]);
 });
 
+test("the widget's frame names its boards in the panel's language from the client's header", async () => {
+  const frame = async (language?: string) => {
+    const headers = new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", ...(language && { [PAGE_LANGUAGE_HEADER]: language }) });
+    const { boards } = await createCaller(await requestContext(headers)).widget.frame({ project: project.slug, tab: "feedback" });
+    return boards.map(({ name, lang }) => ({ name, lang }));
+  };
+  expect(await frame("de")).toEqual([{ name: "Funktionswünsche", lang: "de" }]);
+  expect(await frame()).toEqual([{ name: "Feature requests", lang: "en" }]);
+});
+
 test("the portal's frame names its boards in the page's language from the client's header, as a call to /api/trpc makes it (no page headers there)", async () => {
   const frame = async (language?: string) => {
     const headers = new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", ...(language && { [PAGE_LANGUAGE_HEADER]: language }) });

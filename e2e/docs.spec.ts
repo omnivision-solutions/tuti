@@ -1909,6 +1909,10 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await checkpoint(visitor, "portal-docs-ai-post-as-feedback");
   await panel.getByRole("button", { name: "Submit post" }).click();
   await expect(panel.getByText("Feedback posted")).toBeVisible();
+  // The question started that one post: the next starts empty.
+  await panel.getByRole("button", { name: "Cancel" }).click();
+  await panel.getByRole("button", { name: "New post" }).click();
+  await expect(panel.getByLabel("Title")).toHaveValue("");
   await visitor.goto("/feedback/feature-requests");
   await expect(visitor.getByRole("link", { name: unrelated })).toBeVisible();
 
