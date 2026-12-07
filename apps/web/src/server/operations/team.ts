@@ -12,7 +12,7 @@ import { teamRoleIn } from "../membership";
 import { type Actor, defineOperation, OperationError } from "./define";
 
 /**
- * Settings → Team & roles (docs/plan.md): the team, roles, removing someone and leaving. Internal: the page's own reads
+ * Settings → Team (docs/plan.md): the team, roles, removing someone and leaving. Internal: the page's own reads
  * and saves, by a signed-in person (a key's creator doesn't manage the team through it).
  */
 
@@ -26,7 +26,7 @@ export function person(actor: Actor, doing: string): string {
   return actor.userId;
 }
 
-/** Internal: Settings' own role, for where Settings opens (General for owners and admins, Team & roles for the rest). */
+/** Internal: Settings' own role, for where Settings opens (General for owners and admins, Team for the rest). */
 export const getSettingsRole = defineOperation({
   name: "settings.role",
   title: "Get your role",
@@ -89,14 +89,14 @@ export const getProjectShell = defineOperation({
 });
 
 /**
- * Internal: Settings → Team & roles: the team (each member's name, email and picture: the team sees each other), the
+ * Internal: Settings → Team: the team (each member's name, email and picture: the team sees each other), the
  * caller's role and the roles they may give; for owners and admins, the invites still pending (sent, and an import's
  * unsent ones), the tool those came from and the plan's room.
  */
 export const getTeamSettings = defineOperation({
   name: "settings.team",
   title: "Get the team",
-  summary: "Settings → Team & roles: the team, the caller's role, and for owners and admins the pending invites and the plan's room.",
+  summary: "Settings → Team: the team, the caller's role, and for owners and admins the pending invites and the plan's room.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -121,7 +121,7 @@ export const getTeamSettings = defineOperation({
     limit: z.number().nullable(),
   }),
   run: async ({ actor, projectId }) => {
-    const userId = person(actor, "opens Team & roles");
+    const userId = person(actor, "opens Team");
     const [role, members, project] = await Promise.all([
       teamRoleIn(prisma, projectId, userId),
       prisma.teamMember.findMany({
@@ -200,7 +200,7 @@ async function teamMember(projectId: string, memberId: string) {
 }
 
 /**
- * Internal: Team & roles' role dropdown. The invites the member sent for roles they can't give any more go with it:
+ * Internal: Team' role dropdown. The invites the member sent for roles they can't give any more go with it:
  * nobody joins on the strength of a role they've lost (`cancelledInvites`: how many, for the toast to say so).
  */
 export const changeTeamRole = defineOperation({
@@ -239,7 +239,7 @@ export const changeTeamRole = defineOperation({
 /**
  * Takes `userId` off the team, if `actorId` (them, leaving, or whoever removes them) still may; the conversations
  * assigned to them become unassigned, the posts they owned have no owner, and the API keys they created are revoked
- * (they'd stop working anyway, without a role; revoked, they come off Settings → API keys and webhooks and stay dead if the person
+ * (they'd stop working anyway, without a role; revoked, they come off Settings → MCP & API and stay dead if the person
  * is invited back), as are the invites they sent. `refused` says why it may not.
  */
 async function removeFromTeam(
@@ -277,7 +277,7 @@ async function removeFromTeam(
   });
 }
 
-/** Internal: Team & roles' Remove on a teammate's row. */
+/** Internal: Team' Remove on a teammate's row. */
 export const removeTeamMember = defineOperation({
   name: "team.remove",
   title: "Remove a teammate",
@@ -309,7 +309,7 @@ export const removeTeamMember = defineOperation({
   },
 });
 
-/** Internal: Team & roles' Leave project, on your own row. */
+/** Internal: Team' Leave project, on your own row. */
 export const leaveTeam = defineOperation({
   name: "team.leave",
   title: "Leave the project",

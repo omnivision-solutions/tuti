@@ -8,7 +8,7 @@ import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createRedirect, deleteRedirect, listRedirects } from "./operations/redirects";
 
-/** Settings → Domain → Redirects: old addresses on a portal sent on to new ones, by proxy.ts. */
+/** Settings → Address → Redirects: old addresses on a portal sent on to new ones, by proxy.ts. */
 
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;

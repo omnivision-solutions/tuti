@@ -205,7 +205,7 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   const languages = await portalLanguages(slug);
   const inLanguage = splitLanguage(address);
   const live = !!inLanguage && !!languages?.live.includes(inLanguage.code);
-  // The team's redirects (Settings → Domain → Redirects) first: an old address goes on, whoever's asking. Under a live
+  // The team's redirects (Settings → Address → Redirects) first: an old address goes on, whoever's asking. Under a live
   // language's prefix a rule can't hide the portal's own addresses (/de/docs/<slug>), and a path with no rule of its own
   // takes the rule of the path without the prefix, in the language (/de/docs/billing → /de/docs/payments). The exact rules
   // come first under any other prefix too (an imported /fr/articles/… while French is offline).

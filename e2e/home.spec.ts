@@ -119,7 +119,7 @@ test("Home: what waits on the team as one list, the most recent across kinds, ol
   await expect(change).toContainText(/(just now|ago) · 1 update goes out (today|tomorrow) at/);
   // Under way with posts of its own: Get set up for what's left, but no sample content offered.
   const step = owner.getByRole("region", { name: "Get set up" }).getByRole("link", { name: "Import", exact: true });
-  await expect(step).toHaveAttribute("href", `/app/${slug}/settings/import`);
+  await expect(step).toHaveAttribute("href", `/app/${slug}/settings/import-export`);
   // With no Add sample content on the page, the step's button is the filled primary.
   await expect(step).toHaveClass(/\bbg-primary\b/);
   // Get set up comes first on Home, above the numbers.
@@ -319,7 +319,7 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(shown).toHaveText("Import your data");
   await expect(setup.getByText("Next up")).toBeVisible();
   await expect(rows.first()).toHaveAttribute("aria-current", "step");
-  await expect(setup.getByRole("link", { name: "Import", exact: true })).toHaveAttribute("href", `/app/${slug}/settings/import`);
+  await expect(setup.getByRole("link", { name: "Import", exact: true })).toHaveAttribute("href", `/app/${slug}/settings/import-export`);
   // An outline while Add sample content is the page's one primary.
   await expect(owner.getByRole("region", { name: "Home" }).locator(".bg-primary").and(owner.locator("a, button"))).toHaveText(["Add sample content"]);
   // Any step opens from the list, out of order.
@@ -366,7 +366,7 @@ test("a new project: Home leads with sample content and each setup step's action
     await expect(importing).toHaveCount(0);
     await owner.setViewportSize({ width: 1280, height: 720 });
     await expect(setup.getByText("In progress", { exact: true })).toBeVisible();
-    await expect(setup.getByRole("link", { name: "View progress" })).toHaveAttribute("href", `/app/${slug}/settings/import`);
+    await expect(setup.getByRole("link", { name: "View progress" })).toHaveAttribute("href", `/app/${slug}/settings/import-export`);
     await expect(setup.getByRole("link", { name: "Import", exact: true })).toHaveCount(0);
     await expect(setup.getByRole("button", { name: "Skip", exact: true })).toHaveCount(0);
     await checkpoint(owner, "home-import-running");
@@ -390,7 +390,7 @@ test("a new project: Home leads with sample content and each setup step's action
     await expect(shown).toHaveText("Import your data");
     await expect(setup.getByText("Import stopped")).toBeVisible();
     await expect(setup.getByText("What came across so far is kept.")).toBeVisible();
-    await expect(setup.getByRole("link", { name: "Try again" })).toHaveAttribute("href", `/app/${slug}/settings/import`);
+    await expect(setup.getByRole("link", { name: "Try again" })).toHaveAttribute("href", `/app/${slug}/settings/import-export`);
     await checkpoint(owner, "home-import-stopped");
   } finally {
     await imports.end();

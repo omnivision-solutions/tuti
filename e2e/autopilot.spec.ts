@@ -861,7 +861,7 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   await api(`/articles/${articleSlug}/publish`, {});
   const installationId = await connectGithub(owner, slug);
   // Article edits go out by themselves for a new project (Settings → Autopilot).
-  await owner.goto(`/app/${slug}/settings/autopilot`);
+  await owner.goto(`/app/${slug}/settings/code-changes`);
   await expect(owner.getByRole("switch", { name: "Publish article edits" })).toBeChecked();
 
   const pr = `Add a dark theme ${id}`;
@@ -1650,7 +1650,7 @@ test("pull requests' progress updates on one post are one update: its status cha
 
   // Its post reaches the team's setting (its author and Ada: 2): the next part waits for its followers, and the card
   // says how many on its status line.
-  await owner.goto(`/app/${slug}/settings/autopilot`);
+  await owner.goto(`/app/${slug}/settings/code-changes`);
   const reach = owner.getByRole("spinbutton", { name: "A post has at least", exact: true });
   await reach.fill("2");
   await reach.press("Enter");

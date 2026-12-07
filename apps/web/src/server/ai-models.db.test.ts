@@ -6,7 +6,7 @@ import { billingFile, configFile, type ModelFake, type OpenAIFake, startModelFak
 import { Children, isValidElement, type ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import AutopilotSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/page";
+import AutopilotSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/code-changes/page";
 
 import { SIGNED_OUT } from "@/lib/read-access";
 import { checksSwitch } from "@/lib/ai-model-setting";
@@ -64,7 +64,7 @@ afterEach(() => {
 async function pageSays(text: string) {
   const has = (node: ReactNode): boolean =>
     node === text || (isValidElement<{ children?: ReactNode }>(node) && Children.toArray(node.props.children).some(has));
-  return has(await AutopilotSettingsPage({ params: Promise.resolve({ project: project.slug }) } as PageProps<"/app/[project]/settings/autopilot">));
+  return has(await AutopilotSettingsPage({ params: Promise.resolve({ project: project.slug }) } as PageProps<"/app/[project]/settings/code-changes">));
 }
 
 const QUESTION = "How do I add a colleague?";

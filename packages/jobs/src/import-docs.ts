@@ -329,7 +329,7 @@ async function makeArticles(tx: Tx, job: ImportJob, articles: FeaturebaseArticle
 
 /**
  * A crawled help center's article's old path (a source whose ids are its pages' addresses), redirected to its new page
- * (Settings → Domain → Redirects), so once the old domain points at the portal, links to it still land. Up to the
+ * (Settings → Address → Redirects), so once the old domain points at the portal, links to it still land. Up to the
  * portal's MAX_REDIRECTS; never a path that has a rule, is a rule's destination, or may be one of the portal's own pages.
  */
 async function keepOldAddress(tx: Tx, job: ImportJob, address: string, slug: string) {

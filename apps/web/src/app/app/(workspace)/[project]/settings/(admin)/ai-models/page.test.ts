@@ -12,8 +12,8 @@ async function redirected(): Promise<[string, string]> {
   return [url!, status!];
 }
 
-test("Settings → AI models' old address opens Autopilot's settings for good; where the server can't run Autopilot, AI answers for now", async () => {
-  expect(await redirected()).toEqual(["/app/acme/settings/autopilot", "308"]);
+test("Settings → AI models' old address opens Code changes' settings for good; where the server can't run Autopilot, AI answers for now", async () => {
+  expect(await redirected()).toEqual(["/app/acme/settings/code-changes", "308"]);
   codeChangesEnabled.mockReturnValue(false);
   expect(await redirected()).toEqual(["/app/acme/settings/ai-answers", "307"]);
 });

@@ -3,7 +3,7 @@ import { prisma } from "@tuti/db";
 import { redirectFrom, redirectKey } from "@/lib/portal-redirects";
 
 /**
- * A portal's redirects (Settings → Domain → Redirects), for proxy.ts on every portal request: kept for a
+ * A portal's redirects (Settings → Address → Redirects), for proxy.ts on every portal request: kept for a
  * few seconds per portal. On globalThis, not the module: Next.js bundles the proxy apart from the routes
  * that change them (tRPC's), each with its own copy of this module, so forgetting them reaches the
  * proxy's copy too on the server that made the change (others catch up within CACHE_MS).

@@ -131,7 +131,7 @@ email, once their address is verified.
 
 ## Reader groups
 
-Add your groups in **Settings → Users and access → Groups** (owners and admins; or `groups.create`): a name, a
+Add your groups in **Settings → Project → Groups** (owners and admins; or `groups.create`): a name, a
 description, and who's in it: **conditions** on your users' [properties](#properties) (at least one,
 up to 10). By default all of them must match; pick **Any can match** (`match: "any"` in the API) for a
 group that needs only one. Each is a property, an operator and a value, e.g. `plan` is any of

@@ -16,7 +16,7 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await postFeedback(ada, "Dark mode");
 
   // The key is shown once, with a command to try it.
-  await owner.goto(`/app/${slug}/settings/developers`);
+  await owner.goto(`/app/${slug}/settings/mcp-api`);
   await expect(owner.getByText("No API keys yet")).toBeVisible();
   // An empty list has no count beside its title.
   await expect(owner.getByRole("heading", { name: "API keys", exact: true })).toBeVisible();

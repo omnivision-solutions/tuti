@@ -36,7 +36,7 @@ const SITE_PATH_DOCS = "https://github.com/omnivision-solutions/tuti/blob/main/d
 type Site = { url: string; status: "pending" | "verified"; forward: { from: string; to: string }[] };
 
 /**
- * Settings → Domain → Sub-folder (see the site.* operations): the portal under a path of the
+ * Settings → Address → Sub-folder (see the site.* operations): the portal under a path of the
  * team's own site (yourcompany.com/help). They set the site and the path, make their site forward
  * two paths to Tuti (a prompt for their coding agent, or the rules by hand), and check it.
  */

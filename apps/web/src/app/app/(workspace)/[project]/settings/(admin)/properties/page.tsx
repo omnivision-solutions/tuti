@@ -6,7 +6,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "User properties · Settings" };
 
-/** Settings → Users and access → User properties: how each of the users' properties shows (was in Access). */
+/** Settings → Project → User properties: how each of the users' properties shows (was in Access). */
 export default async function PropertiesSettingsPage(props: PageProps<"/app/[project]/settings/properties">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();

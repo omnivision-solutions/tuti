@@ -29,7 +29,7 @@ import { type InviteLink, keepLinks, nextRow } from "@/lib/invite-links";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/roles";
 
 /**
- * Team & roles' "Invite people": the invite form in a dialog. It stays open on the result, which has the link to copy
+ * Team' "Invite people": the invite form in a dialog. It stays open on the result, which has the link to copy
  * (shown once). `note`: what to know first (invites go as links until the email is verified; the plan's team limit).
  */
 export function InviteDialog({ projectSlug, roles, note }: { projectSlug: string; roles: TeamRole[]; note?: ReactNode }) {
@@ -201,11 +201,11 @@ export function RevokeInvitationButton({
   );
 }
 
-/** An invite an import made, not sent yet, as Team & roles lists it. */
+/** An invite an import made, not sent yet, as Team lists it. */
 export type UnsentInvitation = { id: string; email: string; title: string; meta: string; manageable: boolean };
 
 /**
- * Team & roles' "From Featurebase, not sent yet" (`tool`: the one they came from; null: from more than one; `counted`:
+ * Team' "From Featurebase, not sent yet" (`tool`: the one they came from; null: from more than one; `counted`:
  * they count toward the plan's team members): each invite with Send and Remove (named for its address), and Send all.
  * After a Send, focus goes on to the next row's Send, else the card's heading, else (all sent) the pending invites
  * (#pending-invites). On a server without email nothing is emailed: the links are shown to pass on, as inviting does.

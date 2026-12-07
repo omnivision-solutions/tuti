@@ -83,11 +83,11 @@ test("in the first run the team comes from Frill: a bad key is refused, a good o
   await expect(owner.getByRole("region", { name: "Comments" }).getByRole("listitem").getByText("Internal note", { exact: true })).toBeVisible();
 });
 
-test("in Settings → Import from Frill, each part says what Frill has, a bad key is refused on the key's row, and ideas go onto the board picked: Private to begin with, Public once picked", async ({ browser }) => {
+test("in Settings → Import & export from Frill, each part says what Frill has, a bad key is refused on the key's row, and ideas go onto the board picked: Private to begin with, Public once picked", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/import`);
+  await owner.goto(`/app/${slug}/settings/import-export`);
   await owner.getByRole("radio", { name: "Frill", exact: true }).check();
   // What each part brings, behind its ⓘ, is Frill's: one board of ideas.
   const feedbackRow = owner.locator('[data-slot="setting-row"]').filter({ has: owner.getByRole("checkbox", { name: "Feedback", exact: true }) });

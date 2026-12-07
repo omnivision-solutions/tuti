@@ -85,7 +85,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await owner.setViewportSize({ width: 1280, height: 720 });
 
   // Autopilot is on, and its owner can turn it off (and on again), in Settings → Autopilot.
-  await owner.goto(`/app/${web}/settings/autopilot`);
+  await owner.goto(`/app/${web}/settings/code-changes`);
   await expect(owner.getByText("Nothing has gone out yet.", { exact: false })).toBeVisible();
   await checkpoint(owner, "settings-autopilot");
   const analysis = owner.getByRole("switch", { name: "Analyse merged pull requests" });
@@ -105,7 +105,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await owner.goto(`/app/${web}/autopilot`);
   await expect(owner.getByText("Autopilot is off for this project. Turn it on in its settings.")).toBeVisible();
   await owner.getByRole("link", { name: "Autopilot settings" }).click();
-  await owner.waitForURL("**/settings/autopilot");
+  await owner.waitForURL("**/settings/code-changes");
   await analysis.click();
   await expect(owner.getByText("Autopilot on")).toBeVisible();
   // It doesn't promise that nothing changes until the team approves: some updates go out by themselves.

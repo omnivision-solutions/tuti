@@ -51,7 +51,7 @@ export default async function CodeChangesPage(props: PageProps<"/app/[project]/a
           action={
             // Connecting GitHub is for owners and admins; turning Autopilot on, for owners.
             codeChangesEnabled() && included && (on !== null ? !on && role === "OWNER" : role !== "MEMBER") ? (
-              <Link href={`/app/${slug}/settings/${on !== null ? "autopilot" : "integrations"}`} className={buttonVariants({ variant: "outline" })}>
+              <Link href={`/app/${slug}/settings/${on !== null ? "code-changes" : "integrations"}`} className={buttonVariants({ variant: "outline" })}>
                 {on !== null ? "Autopilot settings" : "Connect GitHub"}
               </Link>
             ) : undefined
