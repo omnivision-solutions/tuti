@@ -26,6 +26,8 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await owner.locator(`a[href="/app/${slug}/settings/spam"]`).click();
   await owner.waitForURL(`**/app/${slug}/settings/spam`);
   await expect(owner.getByRole("heading", { name: "Spam", level: 1 })).toBeVisible();
+  // Its menu group over its title.
+  await expect(owner.locator('[data-slot="pane-header"]').getByText("Inbox", { exact: true })).toBeVisible();
   await expect(owner).toHaveTitle(/Spam · Settings · Acme/);
   const card = (title: string) => owner.locator("section:not([data-slot])").filter({ has: owner.getByRole("heading", { name: new RegExp(`^${title}`), level: 2 }) });
   const rules = card("Block rules");

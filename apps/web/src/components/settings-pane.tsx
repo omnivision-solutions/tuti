@@ -27,7 +27,7 @@ export const SETTINGS_SHEET = "rounded-[1.125rem] shadow-[0_20px_50px_rgb(8_8_8/
 /**
  * A settings page (Settings', beside its section pane): a pane titled by the page under its menu group, with one line
  * under the title on what the page decides (`description`), then its cards in one column lined up under the title,
- * a line between each.
+ * a line between cards.
  * `back`: the page it's a part of (Advanced tuning's Code changes), in place of the group.
  * A page with forms (useCustomizeForm) gets "Save changes" in its header, the one Save on the page: enabled once
  * something differs from what's saved, and leaving with changes not saved asks first, as on the pages with a preview. Its saves
@@ -70,8 +70,7 @@ export function SettingsPane({
         }
       />
       <PaneBody className="px-4 pt-5 pb-8 @min-[48rem]/app:px-8 @min-[48rem]/app:pt-7 @min-[48rem]/app:pb-11">
-        {/* A line across the column between its cards (and what holds one: a page's own component). */}
-        <div className="flex max-w-160 flex-col gap-8 [&>*+*]:border-t [&>*+*]:pt-8">
+        <div className="settings-cards flex max-w-160 flex-col gap-8">
           {children}
         </div>
       </PaneBody>

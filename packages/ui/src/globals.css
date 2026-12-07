@@ -354,6 +354,15 @@
   @apply text-[0.75rem] leading-4 font-semibold tracking-[0.06em] text-muted-foreground uppercase;
 }
 
+/* Settings' page column (SettingsPane): a line between its cards (and what holds one, a page's own form), not between
+   notices or a line of text. */
+@utility settings-cards {
+  & > :is(section, :has(> section)) + :is(section, :has(> section)) {
+    border-top-width: 1px;
+    padding-top: 2rem;
+  }
+}
+
 /* Settings' group labels (its menu's and its cards'; docs/design.md → Type): the redesign's small capitals in the accent. */
 @utility accent-label {
   @apply text-[0.6875rem] leading-4 font-bold tracking-[0.1em] text-primary uppercase;

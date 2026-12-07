@@ -40,6 +40,10 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await owner.waitForURL(`**/settings/workflows/new?trigger=conversation_started`);
   await expect(owner).toHaveTitle(/New workflow · Workflows · Settings/);
   const main = owner.getByRole("main");
+  // A page inside Workflows: the way back to it over the title, in place of the menu group.
+  const header = main.locator('[data-slot="pane-header"]');
+  await expect(header.getByRole("link", { name: "Workflows" })).toBeVisible();
+  await expect(header.getByText("Inbox", { exact: true })).toHaveCount(0);
   const when = owner.getByRole("combobox", { name: "When" });
   await expect(when).toContainText("A conversation starts");
   // When's ⓘ says when the trigger picked fires.
