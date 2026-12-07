@@ -9,7 +9,7 @@ import { call } from "@/test/call";
 import { actAs, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 import { updateAutopilotSettings } from "@/server/operations/autopilot";
 import { addChangelogPullRequests, addedPullRequestsAnalysed, removeChangelogPullRequest } from "@/server/operations/changelog";
-import { analyseCodeChange, codeChangeDetail, codeChangeList, dismissCodeChangeAction, getCodeChangeTarget, resumeCodeChanges } from "@/server/operations/code-changes";
+import { analyseCodeChange, codeChangeDetail, codeChangeList, dismissCodeChangeAction, getCodeChangeTarget, resumeCodeChanges, runDueAutopilot } from "@/server/operations/code-changes";
 
 import { POST as webhook } from "./webhook/route";
 
@@ -338,7 +338,7 @@ describe("deciding", () => {
       undefined,
       '"problem"',
     );
-    // The project picked its own model for code changes (Settings → Autopilot, Custom).
+    // The project picked its own model for code changes (Settings → Code changes, Custom).
     await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { code_changes: "custom" }, aiModels: { code_changes: "acme/tiny" } } });
     expect(await merge(10)).toBe(200);
 
@@ -437,6 +437,36 @@ describe("deciding", () => {
     expect(model.requests[0]!.user).toContain('"merge_commit": "merge-10"');
     expect(model.requests[1]!.user).toContain("Dark mode 10");
     expect(openai.inputs.at(-1)).toBe(SUMMARY);
+  });
+
+  test("a product that's off gets nothing from a merged pull request, nor once it's back on: no post's update, help center edit or changelog line", async () => {
+    await prisma.project.update({
+      where: { id: project.id },
+      data: { productsOff: ["FEEDBACK", "HELP_CENTER", "CHANGELOG"], autoApplyLinks: true, autopilotDrafts: true, autopilotArticleEdits: true, autopilotProgress: true, autopilotComplete: true },
+    });
+    github.pullRequest(repo, pullRequest(11, { body: "Adds a theme switch. Also tuti#6." }));
+    model.decide(USERS);
+    // Neither the docs agent nor any post's decision is asked (model.done): only the summary and the reasons.
+    model.reply(SUMMARY);
+    model.reply(JSON.stringify({ why: "It ships the dark theme.", changelog: "A dark theme, in Settings", proposals: {} }), undefined, '"proposals"');
+    expect(await merge(11)).toBe(200);
+
+    const nothing = async () => {
+      expect(await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id }, select: { state: true, actions: true } })).toEqual({ state: "READY", actions: [] });
+      expect(await prisma.post.findMany({ where: { projectId: project.id, id: { in: [posts.darkMode!.id, posts.named!.id] } }, orderBy: { number: "asc" }, select: { status: true, links: true, comments: true } })).toEqual([
+        { status: "PLANNED", links: [], comments: [] },
+        { status: "OPEN", links: [], comments: [] },
+      ]);
+      expect(await prisma.article.findUniqueOrThrow({ where: { id: article.id }, select: { changes: true } })).toEqual({ changes: null });
+      expect(await prisma.changelogEntryPullRequest.count({ where: { entry: { projectId: project.id } } })).toBe(0);
+      expect(await prisma.autopilotNotice.count({ where: { userId: owner.id } })).toBe(0);
+    };
+    await nothing();
+    // Back on, Autopilot's runner and the retry sweep run: nothing was kept to go out.
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
+    expect(await runDueAutopilot()).toEqual({ applied: 0, waiting: 0 });
+    await retryCodeChanges();
+    await nothing();
   });
 
   test('nothing to do, then "Analyse anyway": past the gate, there\'s its changelog line, and the webhooks hear it\'s ready', async () => {

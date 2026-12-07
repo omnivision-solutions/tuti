@@ -104,12 +104,13 @@ export function videoPageUrl({ provider, id }: Video): string {
 /** `sandbox` for embed iframes: enough for the players to run, nothing that reaches our page. */
 export const VIDEO_SANDBOX = "allow-scripts allow-same-origin allow-presentation allow-popups";
 
-/** An article's slug, as /docs/<slug> has it. */
+/** An article's slug, as /help/<slug> has it. */
 const ARTICLE_SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
 /**
  * The portal's own docs page a link points to, at any of the portal's `addresses` (its Tuti address, its domain, its site and
- * path): the slug in /docs/<slug> and the link's #heading, or null for any other link (another site, another page, a query).
+ * path): the slug in /help/<slug> (or /docs/<slug>, its address before: docs/plan.md ST6) and the link's #heading, or null for
+ * any other link (another site, another page, a query).
  */
 export function portalDocsLink(href: string, addresses: string[]): { slug: string; hash: string } | null {
   let url: URL;
@@ -123,8 +124,9 @@ export function portalDocsLink(href: string, addresses: string[]): { slug: strin
   }
   for (const address of addresses) {
     const at = new URL(address);
-    const docs = `${at.pathname.replace(/\/$/, "")}/docs/`;
-    const slug = url.pathname.startsWith(docs) ? url.pathname.slice(docs.length) : "";
+    const base = at.pathname.replace(/\/$/, "");
+    const docs = [`${base}/help/`, `${base}/docs/`].find((path) => url.pathname.startsWith(path));
+    const slug = docs ? url.pathname.slice(docs.length) : "";
     if (url.origin === at.origin && ARTICLE_SLUG.test(slug)) {
       return { slug, hash: url.hash };
     }

@@ -56,6 +56,11 @@ test("⌘K finds the project's posts, conversations, articles and collections by
   expect((await searchApp(project.slug, "#3")).results!.map((r) => r.href)).toEqual([`${base}/inbox/3`]);
   expect((await searchApp(project.slug, "#4")).results).toEqual([]);
   expect((await searchApp(project.slug, "#9")).results).toEqual([]);
+  // An off product's content isn't found: its pages would only refuse (operations/products.ts).
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK", "INBOX", "HELP_CENTER"] } });
+  expect((await searchApp(project.slug, "dark")).results!.map((r) => r.kind)).toEqual(["user"]);
+  expect((await searchApp(project.slug, "#7")).results).toEqual([]);
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
   // "_" and "%" are themselves, not LIKE's wildcards.
   expect((await searchApp(project.slug, "__")).results).toEqual([]);
   expect((await searchApp(project.slug, "%%")).results).toEqual([]);

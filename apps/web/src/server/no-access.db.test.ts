@@ -4,9 +4,9 @@ import { FAKE_OPENAI_KEY, type OpenAIFake, startOpenAIFake } from "@tuti/testkit
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
-import DocsSlugPage, { generateMetadata } from "@/app/portal/[project]/(site)/docs/[slug]/page";
-import DocsHomePage, { generateMetadata as docsHomeMetadata } from "@/app/portal/[project]/(site)/docs/page";
+import { GET as markdown } from "@/app/portal/[project]/(site)/help/[slug]/md/route";
+import DocsSlugPage, { generateMetadata } from "@/app/portal/[project]/(site)/help/[slug]/page";
+import DocsHomePage, { generateMetadata as docsHomeMetadata } from "@/app/portal/[project]/(site)/help/page";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
@@ -199,7 +199,7 @@ describe("an article shown with a lock", () => {
     expect(await generateMetadata(params("endpoints") as never)).toMatchObject({
       title: "Endpoints · Documentation",
       robots: { index: false },
-      alternates: { canonical: expect.stringMatching(/\/docs\/endpoints$/) },
+      alternates: { canonical: expect.stringMatching(/\/help\/endpoints$/) },
     });
     expect((await generateMetadata(params("endpoints") as never)).description).toBeUndefined();
     // Its .md and AI answers stay closed.
@@ -263,7 +263,7 @@ describe("an article shown with a lock", () => {
     const map = await (await sitemap(new Request("http://x"), params() as never)).text();
     const text = await (await llms(new Request("http://x"), params() as never)).text();
     for (const listing of [map, text]) {
-      expect(listing).not.toContain("/docs/endpoints");
+      expect(listing).not.toContain("/help/endpoints");
     }
   });
 });
@@ -330,7 +330,7 @@ test("a tab shown with a lock: listed with a lock, and its page the message", as
     expect(page).not.toContain(text);
   }
   expect(await generateMetadata(params("api") as never)).toMatchObject({ title: "API · Documentation", robots: { index: false } });
-  // The first tab locked: /docs is its message, under the docs' own name.
+  // The first tab locked: /help is its message, under the docs' own name.
   await set("tab", "guides", "SIGNED_IN", "LOCK");
   expect((await docsHome(project.slug)).tab).toMatchObject({ slug: "guides", locked: true });
   const home = { ...params(), searchParams: Promise.resolve({}) };
@@ -338,7 +338,7 @@ test("a tab shown with a lock: listed with a lock, and its page the message", as
   expect(json(await rendered(await DocsHomePage(home as never)))).toContain("Documentation");
   // Search engines get none of it.
   const map = await (await sitemap(new Request("http://x"), params() as never)).text();
-  for (const path of ["/docs/api", "/docs/reference", "/docs/endpoints"]) {
+  for (const path of ["/help/api", "/help/reference", "/help/endpoints"]) {
     expect(map).not.toContain(path);
   }
 });

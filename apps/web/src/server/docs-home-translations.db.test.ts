@@ -3,7 +3,7 @@ import { handlers, labelSource, languageTranslationsDone, queueStaleLabels } fro
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { generateMetadata as docsMetadata } from "@/app/portal/[project]/(site)/docs/page";
+import { generateMetadata as docsMetadata } from "@/app/portal/[project]/(site)/help/page";
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";

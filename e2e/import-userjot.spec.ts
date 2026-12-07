@@ -7,12 +7,12 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { createProject, signUp } from "./helpers";
 
-test("in Settings → Import from UserJot, a bad token is refused on its row, and a good one brings the team as invitations, the users with their traits and their companies, the feedback, the changelog, the help center and the inbox", async ({ browser }, testInfo) => {
+test("in Settings → Import & export from UserJot, a bad token is refused on its row, and a good one brings the team as invitations, the users with their traits and their companies, the feedback, the changelog, the help center and the inbox", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Pat Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/import`);
+  await owner.goto(`/app/${slug}/settings/import-export`);
   await owner.getByRole("radio", { name: "UserJot", exact: true }).check();
   await expect(owner.getByRole("link", { name: /^Get your API key.*opens in a new tab/ })).toHaveAttribute("href", "https://feedback.userjot.com/help/articles/rest-api");
   // Only what this import brings so far.
@@ -62,11 +62,11 @@ test("in Settings → Import from UserJot, a bad token is refused on its row, an
   await checkpoint(visitor, "portal-userjot-changelog");
 
   // The help center: the article with its note and image, its link to another article pointing here.
-  await visitor.goto("/docs/welcome");
+  await visitor.goto("/help/welcome");
   const welcome = visitor.getByRole("article", { name: "Welcome" });
   await expect(welcome.getByText("Read this first.")).toBeVisible();
   await expect(welcome.getByRole("img", { name: "The dashboard" })).toBeVisible();
-  await expect(welcome.getByRole("link", { name: "setup" })).toHaveAttribute("href", "/docs/setup");
+  await expect(welcome.getByRole("link", { name: "setup" })).toHaveAttribute("href", "/help/setup");
   await checkpoint(visitor, "portal-userjot-article");
   // The inbox: Mira's conversation with the AI agent's reply as the AI's, the team's note and reply; spam left out.
   await owner.goto(`/app/${slug}/inbox`);

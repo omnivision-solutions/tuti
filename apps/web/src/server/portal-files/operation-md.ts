@@ -8,7 +8,7 @@ import { portalAddress } from "@/server/custom-domains";
 import { pageLanguages } from "@/server/language-addresses";
 
 /**
- * An API reference's operation as Markdown, at /docs/<reference>/<operation>.md (proxy.ts sends it here), for AI tools:
+ * An API reference's operation as Markdown, at /help/<reference>/<operation>.md (proxy.ts sends it here), for AI tools:
  * for whoever may read its page (apiReferencePage), and a 404 wherever the page is one or shows it locked.
  */
 export async function operationFile(project: string, slug: string, operationSlug: string): Promise<PortalFile | null> {
@@ -25,7 +25,7 @@ export async function operationFile(project: string, slug: string, operationSlug
       "cache-control": page.restricted ? "private, no-store" : "private, max-age=300",
       // Search engines index its page, not this copy of it: at a live language's address that language's page (its words
       // there, docs/plan.md L18), as an article's .md; the team's preview of another is canonical to the default's.
-      link: `<${await portalAddress(project)}${prefix && language && languages?.live.includes(language) ? prefix : ""}/docs/${slug}/${operationSlug}>; rel="canonical"`,
+      link: `<${await portalAddress(project)}${prefix && language && languages?.live.includes(language) ? prefix : ""}/help/${slug}/${operationSlug}>; rel="canonical"`,
     },
   };
 }

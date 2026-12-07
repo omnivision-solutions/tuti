@@ -123,8 +123,8 @@ test("the help center comes across, asked to come as published: sections and col
   // Links to another article (later in the list) and to a collection, by their public addresses, point at their new
   // pages; others stay as they are.
   expect(linksIn(welcome.content)).toEqual([
-    { text: "Paying by card", href: `${portal}/docs/paying-by-card` },
-    { text: "Billing", href: `${portal}/docs/billing` },
+    { text: "Paying by card", href: `${portal}/help/paying-by-card` },
+    { text: "Billing", href: `${portal}/help/billing` },
     { text: "our blog", href: "https://example.com/a-blog-post" },
   ]);
   const image = nodesOf(welcome.content as Node).find((node) => node.type === "image")!;
@@ -139,7 +139,7 @@ test("the help center comes across, asked to come as published: sections and col
     changes: { body: "Cards are charged on the 1st. Amex is coming soon.\nAmex" },
     _count: { revisions: 2 },
   });
-  expect(linksIn((await article("Paying by card")).content)).toEqual([{ text: "Welcome to Acme", href: `${portal}/docs/welcome-to-acme` }]);
+  expect(linksIn((await article("Paying by card")).content)).toEqual([{ text: "Welcome to Acme", href: `${portal}/help/welcome-to-acme` }]);
   // A draft stays one; one in no collection goes in its section's.
   expect(await article("Roadmap notes")).toMatchObject({ slug: "2027-roadmap-notes", publishedAt: null, body: "Not ready yet.", collection: { name: "Getting started" } });
   expect(await article("API keys")).toMatchObject({ publishedAt: expect.any(Date), collection: { name: "API" } });

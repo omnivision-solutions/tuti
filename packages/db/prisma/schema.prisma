@@ -179,6 +179,14 @@ model Verification {
 // Every domain table carries projectId so a single deployment can host many
 // projects (and so self-hosters with one project pay nothing extra).
 
+/// What a project uses (Project.productsOff): Help center is the docs.
+enum Product {
+  FEEDBACK
+  INBOX
+  HELP_CENTER
+  CHANGELOG
+}
+
 enum TeamRole {
   OWNER
   ADMIN
@@ -229,6 +237,9 @@ model Project {
   /// Home's "Get set up" steps the team skipped (lib/project-uses.ts SETUP_STEP_KEYS; project.update's `skipSetupStep`
   /// adds one): each stays in the list, and counts as done. Projects from before it have the steps new with it skipped.
   setupSkipped                   String[]     @default([])
+  /// The products switched off (docs/plan.md, "Products on and off for real"): each is on until it's switched off, so a
+  /// project from before has every one on. An off product's operations refuse (operations/products.ts).
+  productsOff                    Product[]    @default([])
   /// Last post number handed out; posts are numbered #1, #2, … per project.
   postCount                      Int          @default(0)
   /// Last changelog entry number handed out, like postCount.
@@ -1734,6 +1745,18 @@ enum InboundStatus {
   FAILED
   /// Over a limit: refused before its body was stored.
   REFUSED
+}
+
+/// A deleted project's stored files (project.delete): its uploads' keys, saved in the deletion's transaction (none is
+/// fine: the row is saved all the same). For a day the hourly `deleted-projects-sweep` deletes them and everything under
+/// `attachments/<id>/` (what an upload, import or inbound email still running stores there), then this row.
+model DeletedProject {
+  /// The project's id (ids are never reused).
+  id        String   @id
+  keys      String[]
+  deletedAt DateTime @default(now())
+
+  @@map("deleted_project")
 }
 
 /// A project's support address's subdomain (<subdomain>.<SUPPORT_EMAIL_DOMAIN>), its for good: never

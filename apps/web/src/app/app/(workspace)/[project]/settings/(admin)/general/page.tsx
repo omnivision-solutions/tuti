@@ -29,7 +29,7 @@ export default async function GeneralSettingsPage(props: PageProps<"/app/[projec
           }
           inline
         >
-          <Link href={`/app/${slug}/settings/domain`} aria-label="Change the portal address in Domain" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <Link href={`/app/${slug}/settings/address`} aria-label="Change the portal address" className={buttonVariants({ variant: "outline", size: "sm" })}>
             Change
           </Link>
         </SettingRow>

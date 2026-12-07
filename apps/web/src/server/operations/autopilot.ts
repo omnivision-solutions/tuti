@@ -7,16 +7,16 @@ import { codeChangesTuning } from "./code-changes-tuning";
 import { actingUserId, defineOperation } from "./define";
 
 /**
- * Settings → Autopilot (docs/plan.md, Autopilot): whether it reads merged pull requests, what it does by itself, what
+ * Settings → Code changes (docs/plan.md, Autopilot): whether it reads merged pull requests, what it does by itself, what
  * always waits for the team and who hears of it. Owners change them; admins see them. Internal: the page's own reads and
  * saves, not the API's.
  */
 
-/** Internal: Settings → Autopilot's page beyond its AI model: its settings, the team past its owners, the GitHub connection and how it's doing. */
+/** Internal: Settings → Code changes' page beyond its AI model: its settings, the team past its owners, the GitHub connection and how it's doing. */
 export const getAutopilotSettings = defineOperation({
   name: "settings.autopilot",
   title: "Get Autopilot's settings",
-  summary: "Settings → Autopilot: whether the caller is an owner (who change it), its switches, limits and email recipients, the plan, the GitHub connection and its record.",
+  summary: "Settings → Code changes: whether the caller is an owner (who change it), its switches, limits and email recipients, the plan, the GitHub connection and its record.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -87,7 +87,7 @@ const LIMITS = "How sure is 50 to 100%, people and views at least 1, and the hol
 const whole = (min: number, max: number) => z.number({ error: LIMITS }).int({ error: LIMITS }).min(min, { error: LIMITS }).max(max, { error: LIMITS });
 
 /**
- * Internal: Settings → Autopilot's saves (owners): whether it reads merged pull requests (`analyse`) and links posts by
+ * Internal: Settings → Code changes' saves (owners): whether it reads merged pull requests (`analyse`) and links posts by
  * itself (`autoLinks`), what else goes out by itself (`switches`), what always waits for someone and the hold (`limits`),
  * and who's told (`tellAdmins`, and `told`: the team members picked, by user id). Left out stays as it is.
  */

@@ -1,5 +1,7 @@
+import { LANGUAGE_CODES } from "./languages";
+
 /**
- * Settings → Domain → Redirects: old addresses on a portal (an old help center's, say) sent on to new ones.
+ * Settings → Address → Redirects: old addresses on a portal (an old help center's, say) sent on to new ones.
  * A rule's `from` is a path of the portal, kept lowercase without a trailing slash and matched that
  * way (whatever the query); its `to` is a path of the portal or a whole https address.
  */
@@ -58,19 +60,49 @@ export function redirectFrom(input: string): { from: string } | { error: string 
 }
 
 /**
- * A path that's one of the portal's own pages, or may be one (`/docs/<slug>`, `/changelog/…`, `/feedback/…`, …): a
- * rule an import makes on its own never takes one, so it can't hide the portal's pages. A deeper path under /docs
- * (an old help center's `/docs/billing/refunds`) isn't one.
+ * A path that's one of the portal's own pages, or may be one (`/help/<slug>`, `/changelog/…`, `/feedback/…`, …): a
+ * rule an import makes on its own never takes one, so it can't hide the portal's pages. A deeper path under /help
+ * (an old help center's `/help/articles/refunds`) isn't one. `/docs`, the help center's address before `/help`
+ * (docs/plan.md ST6), counts as it did.
  */
 export function portalPage(from: string): boolean {
   const [section, ...rest] = from.split("/").slice(1);
-  if (section === "docs") {
+  if (section === "help" || section === "docs") {
     return rest.length <= 1 || (rest.length === 2 && rest[1] === "md");
   }
   return ["account", "changelog", "feedback", "roadmap"].includes(section ?? "");
 }
 
-/** Where a rule sends people: a path of the portal ("/docs/billing") or a whole https address. */
+const OLD_HELP_CENTER = new RegExp(`^((?:/(?:${LANGUAGE_CODES.map((code) => code.toLowerCase()).join("|")}))?)/docs(?=[/?#]|$)`);
+
+/**
+ * A path of the portal at the help center's old address, `/docs`, at its `/help` one (docs/plan.md ST6), a language's
+ * prefix kept (/de/docs/billing → /de/help/billing); anything else as it is. Every `/docs` address goes on to its `/help`
+ * one, so a rule's target there is sent straight to it, and one saved from `/help/<x>` to `/docs/<x>` can't go round.
+ */
+export const atHelp = (to: string) => to.replace(OLD_HELP_CENTER, "$1/help");
+
+/**
+ * Whether a path (as rules match it) is one of the help center's pages, by the project's lookups: its home, a page's address
+ * (`isPage`: an article's, tab's, collection's or API reference's slug) or an API operation's (`/help/<reference>/<operation>`,
+ * `isReference`), or one's Markdown. Such a page wins over a team's rule saved from its address (docs/plan.md ST6).
+ */
+export async function helpCenterPage(path: string, isPage: (slug: string) => Promise<boolean>, isReference: (slug: string) => Promise<boolean>): Promise<boolean> {
+  const key = path.replace(/\.md$/, "");
+  if (key === "/help") {
+    return true;
+  }
+  const [, name, operation] = /^\/help\/([^/]+)(?:\/([^/]+))?$/.exec(key) ?? [];
+  let slug = "";
+  try {
+    slug = decodeURIComponent(name ?? "");
+  } catch {
+    // A stray % (/help/50%off): no page's.
+  }
+  return !!slug && (operation === undefined ? isPage(slug) : isReference(slug));
+}
+
+/** Where a rule sends people: a path of the portal ("/help/billing") or a whole https address. */
 export function redirectTo(input: string): { to: string } | { error: string } {
   const to = input.trim();
   if (to.length > MAX_LENGTH * 2) {
@@ -86,7 +118,7 @@ export function redirectTo(input: string): { to: string } | { error: string } {
   } catch {
     // Neither: said below.
   }
-  return { error: "Send it to a path of your portal, like /docs/billing, or a full https:// address" };
+  return { error: "Send it to a path of your portal, like /help/billing, or a full https:// address" };
 }
 
 /**

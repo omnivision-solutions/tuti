@@ -40,7 +40,7 @@ test("a symbol none of the fonts has (an AI-written \"⋯\") falls back to the b
   expect(ranges.some(([from, to = from]) => from! <= 0x25b6 && 0x25b6 <= to!)).toBe(false);
   expect(layout).toContain("${symbols.variable}");
   const css = readFileSync(join(ui, "globals.css"), "utf8");
-  for (const font of ["sans", "mono", "heading"]) {
+  for (const font of ["sans", "mono", "heading", "serif"]) {
     expect(css).toMatch(new RegExp(`--font-${font}: var\\([^)]+\\), var\\(--font-symbols\\);`));
   }
   // The portals' own fonts too: the default Inter and a team's pick (Customize → Branding), heading and text.

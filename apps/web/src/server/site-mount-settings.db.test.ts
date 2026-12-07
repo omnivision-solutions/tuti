@@ -112,16 +112,16 @@ test("the check: only for this project's path, and a site that isn't there fails
 test("an address changed while it was checked isn't verified with the old one's check", async () => {
   await call(setSite, as(), { url: `${site.origin}/portal` });
   await forwardCheck();
-  site.during(() => call(setSite, as(), { url: `${site.origin}/help` }));
+  site.during(() => call(setSite, as(), { url: `${site.origin}/support` }));
   await expect(call(verifySite, as(), {})).rejects.toMatchObject({ status: 409 });
-  expect((await call(getSite, as(), {})).site).toMatchObject({ url: `${site.origin}/help`, status: "pending" });
+  expect((await call(getSite, as(), {})).site).toMatchObject({ url: `${site.origin}/support`, status: "pending" });
 });
 
 test("only an address with a path of its own, on a site of the team's own", async () => {
   for (const [url, message] of [
     ["not a url at all", "Enter your site's address with the path"],
     [site.origin, "Add the path the portal goes under"],
-    [`${site.origin}/docs`, "The path can't start with /docs: it's one of the portal's own pages"],
+    [`${site.origin}/help/center`, "The path can't start with /help: it's one of the portal's own pages"],
     [`${site.origin}/help_center`, "The path can have lowercase letters, digits and dashes"],
     [`${site.origin}/portal?x=1`, "Enter just the address and path"],
     ["https://tuti.localhost/portal", "Pick a site of your own, not one under tuti.localhost"],
@@ -130,7 +130,7 @@ test("only an address with a path of its own, on a site of the team's own", asyn
   }
   vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "");
   await expect(call(setSite, as(), { url: "http://acme.example/portal" })).rejects.toMatchObject({ message: "Your site's address must start with https://" });
-  expect((await call(setSite, as(), { url: "acme.example/help/center" })).site.url).toBe("https://acme.example/help/center");
+  expect((await call(setSite, as(), { url: "acme.example/support/center" })).site.url).toBe("https://acme.example/support/center");
   await prisma.siteMount.deleteMany({ where: { projectId: project.id } });
 });
 

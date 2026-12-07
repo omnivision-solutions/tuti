@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { type Product, prisma } from "@tuti/db";
 
 import { PAGE_SIZE } from "@/server/operations/changelog-portal";
 import { STATUS_LABELS } from "@/components/post-status-badge";
@@ -16,7 +16,7 @@ import { canSeePost, PUBLISHED, seesBoard, visiblePosts } from "@/server/post-vi
 import { type ShareCard, shareCard } from "@/server/share-card";
 
 /**
- * A portal page's link card (server/share-card.tsx), for /og<the page's path>, e.g. /og/docs/billing. The page's own
+ * A portal page's link card (server/share-card.tsx), for /og<the page's path>, e.g. /og/help/billing. The page's own
  * rules decide what it shows (as its metadata does): a page this reader can't open has no card (and on a private portal
  * only its readers get one: portalFiles.card's access). Shared caches may keep only what anyone signed out sees.
  */
@@ -44,12 +44,24 @@ export async function cardImage(slug: string, { card, cacheControl }: { card: Sh
 
 type Site = NonNullable<Awaited<ReturnType<typeof portalSite>>>;
 
+/** Each page's product: an off one's pages have no card (operations/products.ts). */
+const PRODUCT_OF_PAGE: Record<string, Product> = { docs: "HELP_CENTER", feedback: "FEEDBACK", roadmap: "FEEDBACK", changelog: "CHANGELOG" };
+
 async function cardFor(slug: string, site: Site, path: string[]): Promise<ShareCard | null> {
   const [part, ...rest] = path;
+  const product = part === undefined ? undefined : PRODUCT_OF_PAGE[part];
+  if (product) {
+    const { productsOff } = await prisma.project.findUniqueOrThrow({ where: { id: site.project.id }, select: { productsOff: true } });
+    if (productsOff.includes(product)) {
+      return null;
+    }
+  }
   switch (part) {
     case undefined:
       // The portal itself: its search listing's description under its title, else its title.
       return site.brand.seo.description ? { eyebrow: site.name, title: site.brand.seo.description, picture: "page" } : { eyebrow: "", title: site.name, picture: "page" };
+    // The help center's, and its address before /help (a card already shared keeps working).
+    case "help":
     case "docs":
       return rest.length === 0
         ? docsCard(site, await docsHome(slug))
@@ -69,7 +81,7 @@ async function cardFor(slug: string, site: Site, path: string[]): Promise<ShareC
   }
 }
 
-/** /docs: what it shows (the first tab's article or collection in its place, else the docs' home). */
+/** /help: what it shows (the first tab's article or collection in its place, else the docs' home). */
 function docsCard(site: Site, home: Awaited<ReturnType<typeof docsHome>>): ShareCard {
   return landingCard(home.landing) ?? { eyebrow: "Documentation", title: site.brand.docsHome.title || DOCS_HEADING.title, picture: "page" };
 }

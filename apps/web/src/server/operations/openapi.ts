@@ -3,6 +3,7 @@ import { z } from "zod";
 import { API_RATE_LIMIT } from "@/lib/api-keys";
 
 import { operations } from "./index";
+import { productsOf } from "./products";
 
 type JsonSchema = { properties?: Record<string, JsonSchema>; required?: string[]; description?: string; [key: string]: unknown };
 
@@ -106,7 +107,7 @@ const ERRORS = {
   },
   403: {
     name: "Forbidden",
-    description: "It isn't allowed: the key is read-only, its creator isn't a project owner or admin where only they may, only a person can do it in the app, a setting is off, or someone's address isn't confirmed. The code says which.",
+    description: "It isn't allowed: the key is read-only, its creator isn't a project owner or admin where only they may, only a person can do it in the app, a setting is off, the product it belongs to (Feedback, Inbox, Help center, Changelog) is off in the project, or someone's address isn't confirmed. The code says which.",
     brief: "not allowed",
     example: { code: "forbidden", message: "This key can only read. Create a read + write key to change things." },
   },
@@ -146,15 +147,16 @@ const ERRORS = {
 
 /**
  * The error statuses an operation answers with: 401 and 429 always, 400 when it takes input (anything but a GET reads
- * a JSON body it's sent), 403 when it writes or is for owners and admins, 404 when its path names something, and what it
- * declares (`errors`: a 404 too where its input, not its path, names what may not be there).
+ * a JSON body it's sent), 403 when it writes, is for owners and admins or belongs to a product (products.ts: it refuses
+ * while one is off), 404 when its path names something, and what it declares (`errors`: a 404 too where its input, not
+ * its path, names what may not be there).
  */
 export function errorStatuses(operation: (typeof operations)[number]): Exclude<keyof typeof ERRORS, 500>[] {
   const takesInput = Object.keys(inputSchema(operation).properties ?? {}).length > 0 || operation.method !== "GET";
   return [
     ...(takesInput ? [400 as const] : []),
     401 as const,
-    ...(operation.scope === "write" || operation.access === "admin" || operation.access === "owner" ? [403 as const] : []),
+    ...(operation.scope === "write" || operation.access === "admin" || operation.access === "owner" || productsOf(operation.name).length > 0 ? [403 as const] : []),
     ...(pathParams(operation.path).length > 0 ? [404 as const] : []),
     429 as const,
     ...(operation.errors ?? []),
@@ -280,7 +282,7 @@ const overview = `Read and change a Tuti project from code: its feedback, change
 
 ## Getting a key
 
-Project owners and admins create keys in the app, in Settings → API keys and webhooks. A **Read only** key runs the operations that read; a **Read and write** key runs the rest too, except the few that only a person can run, in the app (their description says so). The key is shown once, when it's created.
+Project owners and admins create keys in the app, in Settings → MCP & API. A **Read only** key runs the operations that read; a **Read and write** key runs the rest too, except the few that only a person can run, in the app (their description says so). The key is shown once, when it's created.
 
 ## Authentication
 

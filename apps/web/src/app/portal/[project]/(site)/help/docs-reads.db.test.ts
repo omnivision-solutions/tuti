@@ -77,7 +77,7 @@ async function docs() {
     await call(publishArticle, as, { slug });
   }
   // One that links to another.
-  const link = { type: "text", text: "Getting started", marks: [{ type: "link", attrs: { href: `${portalUrl(project.slug)}/docs/getting-started` } }] };
+  const link = { type: "text", text: "Getting started", marks: [{ type: "link", attrs: { href: `${portalUrl(project.slug)}/help/getting-started` } }] };
   const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "After " }, link, { type: "text", text: ", invite your team." }] }] };
   await call(publishArticle, as, { slug: (await call(createArticle, as, { title: "Next steps", content, collection: "basics" })).slug });
   await prisma.article.updateMany({
@@ -201,7 +201,7 @@ function propsOf<P>(node: ReactNode, type: (props: P) => ReactNode): P | undefin
   return node.type === type ? (node.props as P) : propsOf(node.props.children, type);
 }
 
-test("a search on /docs is counted from the browser (DocsSearchLog) with the results the page shows; rendering it writes nothing", async () => {
+test("a search on /help is counted from the browser (DocsSearchLog) with the results the page shows; rendering it writes nothing", async () => {
   const { project } = await docs();
   const searched = async (q: string) => {
     const page = await DocsPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({ q }) } as never);

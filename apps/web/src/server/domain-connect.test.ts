@@ -12,7 +12,7 @@ vi.mock("@tuti/jobs", () => ({ fetchSiteCheck: async (url: string) => web.get(ur
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const variables = { target: "customers.tuti.so", token: "abc" };
-const returnTo = "https://tuti.so/app/acme/settings/domain";
+const returnTo = "https://tuti.so/app/acme/settings/address";
 
 beforeEach(() => {
   vi.stubEnv("DOMAIN_CONNECT_KEY", privateKey.export({ format: "der", type: "pkcs8" }).toString("base64"));

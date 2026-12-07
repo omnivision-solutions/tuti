@@ -462,7 +462,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(list.getByRole("link", { name: title })).toHaveAttribute("aria-current", "page");
   await checkpoint(owner, "autopilot-reviewed");
   const portalArticle = await owner.context().newPage();
-  await portalArticle.goto(`${portalUrl(slug)}/docs/${articleSlug}`);
+  await portalArticle.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(portalArticle.getByText("Pick Light, Dark or System in Settings.")).toBeVisible();
   await portalArticle.close();
 
@@ -860,8 +860,8 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   const { slug: articleSlug } = await api("/articles", { title: article, body: "Pick Light in Settings." });
   await api(`/articles/${articleSlug}/publish`, {});
   const installationId = await connectGithub(owner, slug);
-  // Article edits go out by themselves for a new project (Settings → Autopilot).
-  await owner.goto(`/app/${slug}/settings/autopilot`);
+  // Article edits go out by themselves for a new project (Settings → Code changes).
+  await owner.goto(`/app/${slug}/settings/code-changes`);
   await expect(owner.getByRole("switch", { name: "Publish article edits" })).toBeChecked();
 
   const pr = `Add a dark theme ${id}`;
@@ -943,7 +943,7 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   await chip.click();
   await expect(part).toContainText("Published by Autopilot");
   const portalArticle = await owner.context().newPage();
-  await portalArticle.goto(`${portalUrl(slug)}/docs/${articleSlug}`);
+  await portalArticle.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(portalArticle.getByText("Pick Light, Dark or System in Settings.")).toBeVisible();
   await portalArticle.close();
 });
@@ -1427,7 +1427,7 @@ test("in Autopilot's options, a member picks when they hear from Autopilot; a ch
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  // A member: Settings → Autopilot isn't theirs to open, and they can be sent these emails.
+  // A member: Settings → Code changes isn't theirs to open, and they can be sent these emails.
   const member = await signUp(browser, APP_URL, "Max Member");
   await joinTeam(slug, member.email, "MEMBER");
   // It's no longer on their account, whose page has no Notifications.
@@ -1584,7 +1584,7 @@ test("the email's Approve, clicked signed out: sign in, and it's done; the post 
   await elsewhere.goto(`/app/${slug}/p/1`);
   await expect(elsewhere.getByRole("combobox", { name: "Status" })).toContainText("In progress");
   await expect(elsewhere.getByText("Dark mode is on its way: the theme is in Settings now.")).toBeVisible();
-  await elsewhere.goto(`${portalUrl(slug)}/docs/${articleSlug}`);
+  await elsewhere.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(elsewhere.getByText("Pick Light, Dark or System in Settings.")).toBeVisible();
 });
 
@@ -1650,7 +1650,7 @@ test("pull requests' progress updates on one post are one update: its status cha
 
   // Its post reaches the team's setting (its author and Ada: 2): the next part waits for its followers, and the card
   // says how many on its status line.
-  await owner.goto(`/app/${slug}/settings/autopilot`);
+  await owner.goto(`/app/${slug}/settings/code-changes`);
   const reach = owner.getByRole("spinbutton", { name: "A post has at least", exact: true });
   await reach.fill("2");
   await reach.press("Enter");

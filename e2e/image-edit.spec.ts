@@ -90,7 +90,7 @@ test("the team edits an image in an article's text with AI, replaces it and publ
   await expect(team.getByRole("button", { name: "More actions" })).toBeVisible();
 
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs/exporting-reports");
+  await visitor.goto("/help/exporting-reports");
   const shown = visitor.getByRole("article", { name: "Exporting reports" }).locator(`figure.rich-image img[src*="/m/${edited}/"]`);
   await expect(shown).toHaveCount(1);
   await expect(visitor.locator(`img[src*="/m/${original}/"]`)).toHaveCount(0);

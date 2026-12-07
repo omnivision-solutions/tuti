@@ -61,6 +61,7 @@ import { imageOutput } from "./widget";
 import { author, authorId, saving } from "./create";
 import { aiOrRefuse } from "./credits";
 import { actingUserId, type Actor, defineOperation, OperationError } from "./define";
+import { PRODUCT_NAMES, productsOff } from "./products";
 import { postNumber, projectPortal, projectSlug } from "./read";
 import { actorOnTeam } from "../session";
 import { actorReader } from "../portal-access";
@@ -302,9 +303,16 @@ export async function teamEntry(projectId: string, number: number) {
   return entry;
 }
 
-/** The ids of these posts in the project (not merged away); a 400 naming any that aren't there. */
-async function postIds(projectId: string, numbers: number[]): Promise<string[]> {
+/**
+ * The ids of these posts in the project (not merged away); a 400 naming any that aren't there. `linked`: those the entry
+ * completes already. Linking another refuses while Feedback is off (Project.productsOff): publishing would complete it
+ * and email its voters, an off product's content and emails. Keeping or dropping linked ones is fine.
+ */
+async function postIds(projectId: string, numbers: number[], linked: number[] = []): Promise<string[]> {
   const unique = [...new Set(numbers)];
+  if (unique.some((n) => !linked.includes(n)) && (await productsOff(projectId)).includes("FEEDBACK")) {
+    throw new OperationError(403, "product_off", `${PRODUCT_NAMES.FEEDBACK} is off in this project`);
+  }
   const posts = await prisma.post.findMany({
     where: { projectId, number: { in: unique }, duplicateOfId: null },
     select: { id: true, number: true },
@@ -772,7 +780,7 @@ async function saveEntry({ actor, projectId }: { actor: Actor; projectId: string
     const whole = displayDoc(entry).content ?? [];
     const place = (added: Blocks): Doc => (part ? part.place(keepingMedia(whole, part.replaced, added)) : { type: "doc", content: keepingMedia(whole, whole, added) });
     // (Checked again under the lock below; above first, so Markdown's images and a cover's URL aren't copied for an edit refused anyway.)
-    const posts = input.posts && (await postIds(projectId, input.posts));
+    const posts = input.posts && (await postIds(projectId, input.posts, entry.posts.map(({ post }) => post.number)));
     if (input.markdown !== undefined || isCoverUrl(input.cover)) {
       await refusedBeforeCopying(projectId, { cover: input.cover, postIds: posts, sample: entry.sample });
     }
@@ -1711,8 +1719,10 @@ export const publishChangelogEntry = defineOperation({
       // Its posts as they are now: each locked and read in this transaction, so a status
       // the team changed a moment ago is the one that counts.
       // Locked in id order, so two entries sharing posts can't deadlock publishing at once.
+      // None while Feedback is off (Project.productsOff): its posts stay as they are, and nobody's emailed about them.
+      const { productsOff: off } = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { productsOff: true } });
       const linked = await tx.changelogEntryPost.findMany({
-        where: { entryId: entry.id },
+        where: { entryId: entry.id, ...(off.includes("FEEDBACK") && { postId: { in: [] } }) },
         orderBy: { postId: "asc" },
         select: { postId: true },
       });

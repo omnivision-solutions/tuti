@@ -110,14 +110,14 @@ test("a help center's pages come across as drafts, in collections from its folde
   expect(await prisma.media.findUniqueOrThrow({ where: { id: image.attrs!.mediaId as string }, select: { status: true, width: true } })).toEqual({ status: "READY", width: 96 });
   // A relative link to another article goes to its new page.
   const portal = await portalAddress(project.slug);
-  expect(nodes.flatMap((node) => node.marks ?? []).find((mark) => mark.type === "link")?.attrs?.href).toBe(`${portal}/docs/first-project`);
+  expect(nodes.flatMap((node) => node.marks ?? []).find((mark) => mark.type === "link")?.attrs?.href).toBe(`${portal}/help/first-project`);
 
   // Old paths redirect to the new pages (one that's the same address already needs none).
   expect(await prisma.portalRedirect.findMany({ where: { projectId: project.id }, orderBy: { from: "asc" }, select: { from: true, to: true } })).toEqual([
-    { from: "/docs/billing/plans", to: "/docs/plans" },
-    { from: "/docs/billing/refunds", to: "/docs/refunds" },
-    { from: "/docs/getting-started/first-project", to: "/docs/first-project" },
-    { from: "/docs/getting-started/install", to: "/docs/install" },
+    { from: "/docs/billing/plans", to: "/help/plans" },
+    { from: "/docs/billing/refunds", to: "/help/refunds" },
+    { from: "/docs/getting-started/first-project", to: "/help/first-project" },
+    { from: "/docs/getting-started/install", to: "/help/install" },
   ]);
   // robots.txt's closed folder, and pages outside the address, aren't read.
   expect(site.requests).not.toContain("/docs/private/secret");
@@ -159,6 +159,12 @@ test("old paths never take a redirect the portal has, nor one past its 200", asy
   });
   expect(await prisma.portalRedirect.findUniqueOrThrow({ where: { projectId_from: { projectId: project.id, from: "/docs/billing/plans" } }, select: { to: true } })).toEqual({ to: "/docs" });
   expect(await prisma.portalRedirect.count({ where: { projectId: project.id } })).toBe(200);
+});
+
+test("a rule at an imported article's own address doesn't stop its old path: the article's page hides that rule", async () => {
+  await prisma.portalRedirect.create({ data: { projectId: project.id, from: "/help/refunds", to: "/changelog" } });
+  await importSite();
+  expect(await prisma.portalRedirect.findUnique({ where: { projectId_from: { projectId: project.id, from: "/docs/billing/refunds" } }, select: { to: true } })).toEqual({ to: "/help/refunds" });
 });
 
 test("importing again brings nothing twice", async () => {

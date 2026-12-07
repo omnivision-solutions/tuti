@@ -24,7 +24,7 @@ export function isReservedSlug(slug: string): boolean {
 }
 
 /**
- * A slug in use: not reserved, or the one Tuti's own portal has (ownPortal.project in the config file, e.g. "help";
+ * A slug in use: not reserved, or the one Tuti's own portal has (ownPortal.project in the config file, e.g. "support";
  * see lib/app-portal.ts), which stays reserved for creating projects (only ownPortal.owner may).
  */
 export function isUsableSlug(slug: string): boolean {

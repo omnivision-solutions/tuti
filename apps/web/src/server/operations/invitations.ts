@@ -11,7 +11,7 @@ import { teamRoleIn } from "../membership";
 import { defineOperation, OperationError } from "./define";
 import { person, underLock } from "./team";
 
-/** Settings → Team & roles' invites (docs/plan.md). Internal: the page's own saves, by a signed-in person. */
+/** Settings → Team' invites (docs/plan.md). Internal: the page's own saves, by a signed-in person. */
 
 const ROLES = ["OWNER", "ADMIN", "MEMBER"] as const;
 
@@ -57,7 +57,7 @@ const inviterAndProject = (userId: string, projectId: string) =>
   ]);
 
 /**
- * Internal: Team & roles' Invite people: they get an email with a single-use link, which only an account with that
+ * Internal: Team' Invite people: they get an email with a single-use link, which only an account with that
  * email can accept. The link is also returned (once) to copy, for installs without email. A new invite to the same
  * address replaces the pending one.
  */
@@ -214,7 +214,7 @@ const sentOutput = z.object({
   links: z.array(z.object({ email: z.string(), url: z.string() })).optional(),
 });
 
-/** Internal: Team & roles' Send on an invite an import made: emails it. */
+/** Internal: Team' Send on an invite an import made: emails it. */
 export const sendInvitation = defineOperation({
   name: "invitations.send",
   title: "Send an imported invite",
@@ -228,7 +228,7 @@ export const sendInvitation = defineOperation({
   run: ({ actor, projectId }, { id }) => sendUnsent(person(actor, "sends invites"), projectId, [id]),
 });
 
-/** Internal: Team & roles' Send all: emails every invite an import made, up to the day's cap. */
+/** Internal: Team' Send all: emails every invite an import made, up to the day's cap. */
 export const sendAllInvitations = defineOperation({
   name: "invitations.sendAll",
   title: "Send all imported invites",
@@ -242,7 +242,7 @@ export const sendAllInvitations = defineOperation({
   run: ({ actor, projectId }) => sendUnsent(person(actor, "sends invites"), projectId, null),
 });
 
-/** Internal: Team & roles' Revoke on a pending invite. */
+/** Internal: Team' Revoke on a pending invite. */
 export const revokeInvitation = defineOperation({
   name: "invitations.revoke",
   title: "Revoke an invite",

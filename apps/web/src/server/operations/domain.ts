@@ -40,7 +40,7 @@ const domainView = (domain: Domain) => {
 };
 const domainSelect = { hostname: true, verificationToken: true, verifiedAt: true, cloudflareId: true, certificate: true } as const;
 
-/** The project's custom domain (Settings → Domain, and domain.get), or null; a certificate on its way is asked about again. */
+/** The project's custom domain (Settings → Address, and domain.get), or null; a certificate on its way is asked about again. */
 export async function customDomain(projectId: string) {
   let domain = await prisma.customDomain.findUnique({ where: { projectId }, select: domainSelect });
   if (domain?.cloudflareId && domain.certificate !== "ACTIVE" && cloudflareConfigured()) {
@@ -71,7 +71,7 @@ export async function customDomain(projectId: string) {
  * domain may have just verified it with this one). A failure is only logged: the hostname then
  * routes to Tuti, which answers 404 for it, and adding the domain again uses it.
  */
-async function releaseCustomHostname(cloudflareId: string | null) {
+export async function releaseCustomHostname(cloudflareId: string | null) {
   if (!cloudflareId || !cloudflareConfigured() || (await prisma.customDomain.count({ where: { cloudflareId } })) > 0) {
     return;
   }
@@ -118,11 +118,11 @@ export const getDomain = defineOperation({
   run: async ({ projectId }) => ({ domain: await customDomain(projectId) }),
 });
 
-/** Internal: Settings → Domain's plan: whether it includes a domain of the team's own, and a path of its site. */
+/** Internal: Settings → Address's plan: whether it includes a domain of the team's own, and a path of its site. */
 export const getDomainPlan = defineOperation({
   name: "settings.domain",
   title: "Get the domain settings' plan",
-  summary: "Settings → Domain: whether the project's plan includes a custom domain, and a path of its own site.",
+  summary: "Settings → Address: whether the project's plan includes a custom domain, and a path of its own site.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -136,14 +136,14 @@ export const getDomainPlan = defineOperation({
 });
 
 /**
- * Internal: Settings → Domain's one-click DNS: while the custom domain waits for its records, its DNS provider's link
+ * Internal: Settings → Address's one-click DNS: while the custom domain waits for its records, its DNS provider's link
  * that adds them (Domain Connect), coming back to the page; null where there's none. Read on its own, so the page
  * doesn't wait for its lookups.
  */
 export const getDomainConnect = defineOperation({
   name: "settings.domainConnect",
   title: "Get the one-click DNS link",
-  summary: "Settings → Domain: the custom domain's DNS provider's link that adds its records in one click, while it waits for them; null where there's none.",
+  summary: "Settings → Address: the custom domain's DNS provider's link that adds its records in one click, while it waits for them; null where there's none.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -157,7 +157,7 @@ export const getDomainConnect = defineOperation({
     if (domain?.status !== "pending" || !target || !token) {
       return { oneClick: null };
     }
-    return { oneClick: await oneClickDns(domain.hostname, "custom-domain", { target, token }, new URL(`/app/${slug}/settings/domain`, appUrl()).href) };
+    return { oneClick: await oneClickDns(domain.hostname, "custom-domain", { target, token }, new URL(`/app/${slug}/settings/address`, appUrl()).href) };
   },
 });
 

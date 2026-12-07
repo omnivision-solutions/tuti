@@ -155,6 +155,14 @@ test("the web app's cookie stream names the conversation too, and still answers 
   expect((await open({ query: `?project=${project.slug}`, slug: null })).status).toBe(404);
 });
 
+test("the web app's stream stays open with Inbox off: every project page listens to it, and a refused one would poll the page instead", async () => {
+  actAs(owner);
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  const stream = await open({ query: `?project=${project.slug}`, slug: null });
+  expect(stream.status).toBe(200);
+  expect(await stream.next()).toBe(ready);
+});
+
 test("the web app behind a self-hoster's sign-in proxy keeps its cookie stream: the proxy's Authorization isn't the app's", async () => {
   actAs(owner);
   for (const token of ["Basic b3duZXI6cGFzc3dvcmQ=", "Bearer eyJhbGciOiJSUzI1NiJ9.e30.c2lnbmF0dXJl"]) {

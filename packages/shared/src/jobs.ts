@@ -353,6 +353,12 @@ export const jobs = {
     input: z.object({}),
     cron: "17 * * * *",
   },
+  /** Deletes deleted projects' stored files for a day after each went (DeletedProject), then forgets them. */
+  sweepDeletedProjects: {
+    name: "deleted-projects-sweep",
+    input: z.object({}),
+    cron: "37 * * * *",
+  },
   /** Marks uploads no content uses any more as unused, so `cleanup-media` deletes them and the quota frees. */
   releaseMedia: {
     name: "release-media",

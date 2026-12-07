@@ -7,7 +7,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Branding · Settings" };
 
-/** Settings → Portal and widget → Branding: the colour scheme and accent colour, the logos and their text and link, the favicon, and "Powered by tuti". */
+/** Settings → Portal & widget → Branding: the colour scheme and accent colour, the logos and their text and link, the favicon, and "Powered by tuti". */
 export default async function BrandingPage(props: PageProps<"/app/[project]/settings/branding">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();

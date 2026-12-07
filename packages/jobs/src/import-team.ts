@@ -8,7 +8,7 @@ import { generateInvitationToken, hashInvitationToken, pendingInvitation, teamPl
 /**
  * Team (docs/plan.md, Switching from Featurebase, I6): every Featurebase admin with an email becomes an invitation to the
  * project, as a member (Featurebase's roles are its own names, which can't be mapped), not sent: an owner or admin
- * reviews and sends them from Team & roles (`sentAt` null; its token is one nobody has, and it "expired" long ago for the
+ * reviews and sends them from Team (`sentAt` null; its token is one nobody has, and it "expired" long ago for the
  * release before, so it can't be accepted till then: UNSENT_EXPIRY). Unsent, it waits till it's sent or removed. Left out, and counted: whoever started the import, people already on the team (by verified address) or
  * already invited, those no longer on the team there (`removed`), admins without an address, and those past the plan's room for the team. An admin is remembered
  * (ImportedRecord "invite"), so another import never invites them again, even once the team removed the invitation.
@@ -52,7 +52,7 @@ async function inviteAdmins(tx: Tx, job: ImportJob, admins: FeaturebaseAdmin[]) 
       })
     ).map((member) => member.user.email.toLowerCase()),
   );
-  // Pending invites, sent or not, as Team & roles lists them; addresses the same email twice in Featurebase join them.
+  // Pending invites, sent or not, as Team lists them; addresses the same email twice in Featurebase join them.
   const invited = new Set(
     (await tx.invitation.findMany({ where: { projectId, ...pendingInvitation(), email: { not: null } }, select: { email: true } })).map((invitation) => invitation.email!),
   );

@@ -129,22 +129,11 @@ export function PaneHeader({
   actions?: ReactNode;
   className?: string;
 }) {
-  const menu = useContext(SectionMenuContext);
   const Heading = level === 1 ? "h1" : "h2";
   return (
     <header data-slot="pane-header" data-title-in-form={titleInForm || undefined} className={cn("shrink-0 border-b", STICKY_PANE_HEADER)}>
       <div className={cn("flex min-h-15 min-w-0 items-center gap-2 px-3 py-2 @min-[48rem]/app:px-4 @min-[48rem]/app:pl-5", className)}>
-        {menu && (
-          // Shown with a section pane on the page (hidden from tablet width up, where the pane is beside it).
-          <button
-            type="button"
-            aria-label="Open the menu"
-            onClick={() => menu.setOpen(true)}
-            className="-ml-1 hidden size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground group-has-data-[slot=section-pane]/panes:grid @min-[48rem]/app:group-has-data-[slot=section-pane]/panes:hidden"
-          >
-            <PanelLeftIcon aria-hidden className="size-4.5" />
-          </button>
-        )}
+        <MenuButton />
         {back && (
           <Link href={back.href} className={cn("flex min-w-0 shrink items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4 [&>svg]:shrink-0", back.className)}>
             <ChevronLeftIcon aria-hidden className={cn(!titleInForm && "@min-[48rem]/app:hidden")} />
@@ -164,6 +153,66 @@ export function PaneHeader({
   );
 }
 
+/** On phones, with a `SectionPane` on the page, the button that opens it (hidden from tablet width up, where it's beside the page). */
+function MenuButton() {
+  const menu = useContext(SectionMenuContext);
+  if (!menu) return null;
+  return (
+    <button
+      type="button"
+      aria-label="Open the menu"
+      onClick={() => menu.setOpen(true)}
+      className="-ml-1 hidden size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground group-has-data-[slot=section-pane]/panes:grid @min-[48rem]/app:group-has-data-[slot=section-pane]/panes:hidden"
+    >
+      <PanelLeftIcon aria-hidden className="size-4.5" />
+    </button>
+  );
+}
+
+/**
+ * A Settings page's header, in the redesign's look (docs/design.md → Settings rows): the page's group over its title
+ * (`eyebrow`, small capitals in the accent), the way back there instead on a page inside another (`back`), the title in
+ * the serif, and under it one line on what the page decides (`description`); `actions` at the right (its one Save).
+ * On phones the menu's button comes first, as in `PaneHeader`.
+ */
+export function PaperPaneHeader({
+  title,
+  eyebrow,
+  back,
+  description,
+  actions,
+  oneLine = false,
+}: {
+  title: ReactNode;
+  /** The title cut to one line: where the page's scroll padding allows for one line (Portal settings). */
+  oneLine?: boolean;
+  eyebrow?: ReactNode;
+  back?: { href: string; label: ReactNode };
+  description?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <header data-slot="pane-header" className={cn("shrink-0 border-b", STICKY_PANE_HEADER, "rounded-t-3xl")}>
+      <div className="flex min-w-0 items-center gap-2 px-3 pt-4 pb-3.5 @min-[48rem]/app:gap-5 @min-[48rem]/app:px-8 @min-[48rem]/app:pt-5.5 @min-[48rem]/app:pb-5">
+        <MenuButton />
+        <div className="min-w-0 flex-1">
+          {back ? (
+            <Link href={back.href} className="mb-1 flex w-fit max-w-full items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground">
+              <ChevronLeftIcon aria-hidden className="size-4 shrink-0" />
+              <span className="truncate">{back.label}</span>
+            </Link>
+          ) : (
+            eyebrow && <p className="mb-1 accent-label">{eyebrow}</p>
+          )}
+          <h1 className={cn("font-serif text-[1.75rem] leading-[1.18] font-normal tracking-[-0.025em]", oneLine ? "truncate" : "[overflow-wrap:anywhere]", back && !oneLine && "@max-[48rem]/app:line-clamp-2")}>{title}</h1>
+          {description && <p className="mt-1 text-[0.875rem] text-muted-foreground">{description}</p>}
+        </div>
+        {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
+      </div>
+    </header>
+  );
+}
+
 /**
  * An area's own menu (Feedback's views, boards and statuses; Settings' pages): a 248px pane titled by the area, its
  * links in `SectionGroup`s; one of them is open: the one the URL is on (`activeView`, views in the query string too),
@@ -172,7 +221,24 @@ export function PaneHeader({
  * Its links are found in its children (in groups, fragments and arrays, and what server components render): a client
  * component that renders SectionLinks hides them, so pass them in as elements, or give them `active`.
  */
-export function SectionPane({ title, actions, className, children }: { title: ReactNode; actions?: ReactNode; /** The pane's own (not the drawer's). */ className?: string; children: ReactNode }) {
+export function SectionPane({
+  title,
+  actions,
+  search,
+  paper = false,
+  className,
+  children,
+}: {
+  title: ReactNode;
+  actions?: ReactNode;
+  /** A search over the menu, between its title and its links (Settings'): in the drawer too. */
+  search?: ReactNode;
+  /** The redesign's menu column (Settings'): on the canvas, not a panel; a serif title, group labels in the accent. */
+  paper?: boolean;
+  /** The pane's own (not the drawer's). */
+  className?: string;
+  children: ReactNode;
+}) {
   const menu = useContext(SectionMenuContext);
   // The drawer closes as this pane shows beside the page (the shell's 48rem, a container query: watched as it renders),
   // whenever it mounts (a page of its own, streamed in).
@@ -189,24 +255,39 @@ export function SectionPane({ title, actions, className, children }: { title: Re
   const current = activeView(usePathname(), useSearchParams().toString(), linkHrefs(children));
   const content = (close?: ReactNode) => (
     <SectionCurrentContext value={current}>
-      <div className="flex h-15 shrink-0 items-center gap-1 border-b pr-2 pl-4.5">
-        <h2 className="min-w-0 flex-1 truncate text-[1.0625rem] font-semibold tracking-[-0.01em]">{title}</h2>
-        {actions}
-        {close}
-      </div>
-      <nav aria-label={typeof title === "string" ? title : undefined} className="relative min-h-0 flex-1 overflow-y-auto p-2.5">
-        {children}
-      </nav>
+      <SectionPaperContext value={paper}>
+        {paper ? (
+          <div className="flex shrink-0 items-center gap-1 pr-1 pb-3 pl-2.5">
+            <h2 className="min-w-0 flex-1 truncate font-serif text-[1.875rem] leading-[1.1] font-normal tracking-[-0.03em]">{title}</h2>
+            {actions}
+            {close}
+          </div>
+        ) : (
+          <div className="flex h-15 shrink-0 items-center gap-1 border-b pr-2 pl-4.5">
+            <h2 className="min-w-0 flex-1 truncate text-[1.0625rem] font-semibold tracking-[-0.01em]">{title}</h2>
+            {actions}
+            {close}
+          </div>
+        )}
+        {search && <div className="shrink-0 px-1 pb-3.5">{search}</div>}
+        <nav aria-label={typeof title === "string" ? title : undefined} className={cn("relative min-h-0 flex-1 overflow-y-auto", paper ? "flex flex-col gap-4.5 px-1 pt-0.5 pb-5" : "p-2.5")}>
+          {children}
+        </nav>
+      </SectionPaperContext>
     </SectionCurrentContext>
   );
   return (
     <>
-      <aside ref={watch} data-slot="section-pane" className={cn("hidden w-62 shrink-0 flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-border @min-[48rem]/app:flex", className)}>
+      <aside
+        ref={watch}
+        data-slot="section-pane"
+        className={cn("hidden w-62 shrink-0 flex-col overflow-hidden @min-[48rem]/app:flex", paper ? "pt-5 pr-3 pb-4 pl-3.5 @min-[80rem]/app:w-66" : "rounded-2xl bg-card ring-1 ring-border", className)}
+      >
         {content()}
       </aside>
       {menu && (
         <Sheet open={menu.open} onOpenChange={menu.setOpen}>
-          <SheetContent data-pill-buttons side="left" showCloseButton={false} className="w-[19.5rem] gap-0 border-0 bg-card p-0" onClick={(event) => !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) && (event.target as HTMLElement).closest("a") && menu.setOpen(false)}>
+          <SheetContent data-pill-buttons side="left" showCloseButton={false} className={cn("w-[19.5rem] gap-0 border-0 p-0", paper ? "bg-background pt-5 pr-3 pb-4 pl-3.5" : "bg-card")} onClick={(event) => !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) && (event.target as HTMLElement).closest("a") && menu.setOpen(false)}>
             <SheetTitle className="sr-only">{title}</SheetTitle>
             {content(
               <SheetClose aria-label="Close the menu" className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground">
@@ -222,6 +303,8 @@ export function SectionPane({ title, actions, className, children }: { title: Re
 
 /** The open link's href in a section pane (SectionPane works it out for its links). */
 const SectionCurrentContext = createContext<string | undefined>(undefined);
+/** Whether a section pane is in the redesign's look (`paper`), for its groups and links. */
+const SectionPaperContext = createContext(false);
 
 /** The hrefs of the links in a section pane's tree (SectionLinks, in SectionGroups or not). */
 function linkHrefs(node: ReactNode): string[] {
@@ -231,12 +314,16 @@ function linkHrefs(node: ReactNode): string[] {
   });
 }
 
-/** A group of a section pane's links, under a quiet sentence-case label; `action` at its right (a + to add a board). */
+/**
+ * A group of a section pane's links, under a quiet sentence-case label (in a `paper` pane, small capitals in the accent);
+ * `action` at its right (a + to add a board).
+ */
 export function SectionGroup({ label, action, children }: { label?: ReactNode; action?: ReactNode; children: ReactNode }) {
+  const paper = useContext(SectionPaperContext);
   return (
-    <div role="group" aria-label={typeof label === "string" ? label : undefined} className="flex flex-col gap-0.5 not-first:mt-3">
+    <div role="group" aria-label={typeof label === "string" ? label : undefined} className={cn("flex flex-col gap-0.5", !paper && "not-first:mt-3")}>
       {label && (
-        <div className="flex h-7 items-center justify-between px-2.5 text-xs font-medium text-muted-foreground">
+        <div className={cn("flex items-center justify-between px-2.5", paper ? "pb-1 accent-label" : "h-7 text-xs font-medium text-muted-foreground")}>
           {label}
           {action}
         </div>
@@ -269,12 +356,19 @@ export function SectionLink({
   children: ReactNode;
 }) {
   const current = useContext(SectionCurrentContext);
+  const paper = useContext(SectionPaperContext);
   const open = active ?? current === href;
   return (
     <Link
       href={href}
       aria-current={open ? currentIs : undefined}
-      className="flex h-8.5 min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors hover:bg-muted [&[aria-current]]:bg-accent [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground [&[aria-current]>svg]:text-foreground"
+      className={cn(
+        "flex min-w-0 items-center gap-2.5 px-2.5 font-medium transition-colors [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
+        paper
+          ? // The open one is the page's own white, lifted off the canvas.
+            "rounded-xl py-[0.4375rem] text-[0.875rem] leading-[1.5] text-muted-foreground hover:bg-foreground/[0.045] hover:text-foreground [&[aria-current]]:bg-card [&[aria-current]]:font-semibold [&[aria-current]]:text-foreground [&[aria-current]]:shadow-lift [&[aria-current]>svg]:text-primary"
+          : "h-8.5 rounded-lg text-sm hover:bg-muted [&[aria-current]]:bg-accent [&[aria-current]>svg]:text-foreground",
+      )}
     >
       {icon}
       {dot && <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: dot }} />}

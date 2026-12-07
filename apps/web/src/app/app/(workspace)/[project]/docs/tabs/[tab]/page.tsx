@@ -52,7 +52,7 @@ export default async function TabPage(props: PageProps<"/app/[project]/docs/tabs
             <AccessForm
               projectSlug={slug}
               slug={tab.slug}
-              path={first ? "/docs" : `/docs/${tab.slug}`}
+              path={first ? "/help" : `/help/${tab.slug}`}
               access={page.access}
               above=""
               level={tab}

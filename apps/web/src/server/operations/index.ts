@@ -369,6 +369,7 @@ import {
   updatePost,
 } from "./manage";
 import {
+  deleteProject,
   dismissDuplicate,
   getPortalAccess,
   getProject,
@@ -647,6 +648,7 @@ export const all = [
   getSettingsAccess,
   getPortalAccess,
   updateProject,
+  deleteProject,
   updatePropertyFormats,
   listTeam,
   getProjectShell,

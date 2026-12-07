@@ -59,7 +59,7 @@ test("a reader opens the portal's German addresses while German is live; an offl
   expect(await langOf(reader.getByRole("main").locator("[aria-label*=\"Abstimmen\"]").first())).toBe("de");
   // Posting signed out comes back to the board in German after signing in, and so does the account page.
   await expect(reader.locator('input[type="hidden"][name="next"]').first()).toHaveValue("/de/feedback/feature-requests");
-  await reader.goto("/de/docs");
+  await reader.goto("/de/help");
   expect(await langOf(reader.getByRole("main").getByRole("link", { name: "Invite your team" }).first().locator("span[lang], [lang]").first())).toBe("en");
   // The docs' search box (its name German now: "Suchen oder KI fragen").
   const search = reader.locator("[data-docs-hero] [role=search]").first();

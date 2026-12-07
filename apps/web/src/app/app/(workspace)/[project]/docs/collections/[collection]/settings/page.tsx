@@ -40,7 +40,7 @@ export default async function CollectionSettingsPage(props: PageProps<"/app/[pro
           }}
           parents={collection.parents}
           access={collection.access}
-          path={`/docs/${collection.slug}`}
+          path={`/help/${collection.slug}`}
           tab={collection.tab}
           tabName={collection.tabName}
           backHref={`/app/${slug}/docs/collections/${collection.slug}`}

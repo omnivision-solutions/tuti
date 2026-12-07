@@ -410,6 +410,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "posts.similar": () => ({ title: "Dark mode please" }),
   "posts.team": () => ({ number: 1 }),
   "posts.update": () => ({ number: 1, status: "planned" }),
+  // Internal (tRPC only): its own project, the owner's, typing its name (the next cases need the matrix's).
+  "project.delete": () => ({ project: doomed.slug, name: doomed.name }),
   "project.get": () => ({}),
   "project.shell": () => ({}),
   "project.update": () => ({ name: "Renamed by the matrix" }),
@@ -426,7 +428,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // The portal's language switcher, to its default.
   "readerLanguage.choose": () => ({ code: "en" }),
   // Like the rest of Customize: admins only in the app.
-  "redirects.create": () => ({ from: "/hc/en-us/articles/1", to: "/docs" }),
+  "redirects.create": () => ({ from: "/hc/en-us/articles/1", to: "/help" }),
   "redirects.delete": (f) => ({ id: f.redirectId }),
   "redirects.list": () => ({}),
   "redirects.removeImported": () => ({}),
@@ -477,7 +479,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "site.get": () => ({}),
   "site.remove": () => ({}),
   // Like domain.set: admins only in the app.
-  "site.set": () => ({ url: `${site.origin}/help` }),
+  "site.set": () => ({ url: `${site.origin}/support` }),
   "site.verify": () => ({}),
   "slack.connect": () => ({}),
   "slack.finish": () => ({ state: "not-a-state" }),
@@ -577,7 +579,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
 let owner: TestUser;
 /** The fixture's waiting upload (createFixture), replaced by each new one. */
 let fixtureUpload = "";
-/** A member of the team, for Team & roles' changes (team.leave leaves as them: the owner is the only one). */
+/** A member of the team, for Team' changes (team.leave leaves as them: the owner is the only one). */
 let teammate: TestUser;
 let model: ModelFake;
 let dns: DnsFake;
@@ -591,6 +593,8 @@ let featurebase: FeaturebaseFake;
 let receiver: WebhookReceiver;
 let keys: { read: string; write: string; otherWrite: string };
 let project: Awaited<ReturnType<typeof createProject>>;
+/** A project of the owner's for project.delete to delete. */
+let doomed: Awaited<ReturnType<typeof createProject>>;
 
 beforeAll(async () => {
   model = await startModelFake();
@@ -626,6 +630,7 @@ beforeAll(async () => {
   teammate = await signUp("Tess Teammate");
   actAs(owner);
   project = await createProject(owner);
+  doomed = await createProject(owner);
   // A Stripe customer (it had a plan once), for plan.manage.
   await prisma.project.update({ where: { id: project.id }, data: { stripeCustomerId: "cus_matrix" } });
   const other = await createProject(owner);
@@ -852,7 +857,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
   });
   // A redirect, to delete (redirects.create adds another, from its own address).
   await prisma.portalRedirect.deleteMany({ where: { projectId: project.id } });
-  const redirect = await prisma.portalRedirect.create({ data: { projectId: project.id, from: "/old/matrix", to: "/docs" } });
+  const redirect = await prisma.portalRedirect.create({ data: { projectId: project.id, from: "/old/matrix", to: "/help" } });
   // A GitHub repository, for Verify (articles.verify) to read.
   const installation = await prisma.githubInstallation.upsert({
     where: { projectId: project.id },

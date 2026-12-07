@@ -73,7 +73,7 @@ test("the team adds a collapsible block to an article; readers open it on the po
 
   // On the portal it's closed: its summary opens it.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs/exporting-your-data");
+  await visitor.goto("/help/exporting-your-data");
   const article = visitor.getByRole("article", { name: "Exporting your data" });
   const answer = article.getByText("Yes, as a CSV file from Settings.");
   await expect(article.getByText("Can I export my votes?")).toBeVisible();
@@ -83,7 +83,7 @@ test("the team adds a collapsible block to an article; readers open it on the po
   await expect(answer).toBeVisible();
   await checkpoint(visitor, "portal-article-collapsible-open");
   // AI tools read it all: the summary in bold, then its body.
-  const markdown = await (await visitor.request.get(`${portalUrl(slug)}/docs/exporting-your-data.md`)).text();
+  const markdown = await (await visitor.request.get(`${portalUrl(slug)}/help/exporting-your-data.md`)).text();
   expect(markdown).toContain("**Can I export my votes?**\n\nYes, as a CSV file from Settings.\n\nStill stuck? Write to us.");
 
   // The widget's help pane too.

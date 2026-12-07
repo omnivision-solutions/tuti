@@ -15,13 +15,13 @@ const columns = (options: string[], fields: string[]) =>
 const PEOPLE = ["email", "name", "company", "property"];
 const POSTS = ["id", "title", "details", "board", "status", "createdAt", "authorEmail", "voters", "tags"];
 
-test("Settings → Import brings CSV files: each mapped by the AI and corrected, a file with a bad row refused under it, then people, posts and voters across", async ({ browser }, testInfo) => {
+test("Settings → Import & export brings CSV files: each mapped by the AI and corrected, a file with a bad row refused under it, then people, posts and voters across", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const tag = randomUUID().slice(0, 8);
   const slug = `e2e-${tag}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/import`);
+  await owner.goto(`/app/${slug}/settings/import-export`);
   await owner.getByRole("radio", { name: "CSV files", exact: true }).check();
   const start = owner.getByRole("button", { name: "Start import" });
   await expect(start).toBeDisabled();

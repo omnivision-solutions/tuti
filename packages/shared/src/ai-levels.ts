@@ -91,6 +91,16 @@ export function projectLevels(project: Pick<Project, "aiModels" | "aiLevels">): 
   ) as Record<AiGroup, AiLevel>;
 }
 
+/**
+ * The project's one level (docs/plan.md, Settings, ST22): the one every group is on, else Custom, where each group keeps
+ * its own. Worked out from the groups' levels, never saved: the release before it saves only those, and a single group's
+ * pick moves it too, so it can't disagree with what the work runs on, and a project needs no migration to get it.
+ */
+export function oneLevel(levels: Record<AiGroup, AiLevel>): AiLevel {
+  const [first, ...rest] = AI_GROUP_NAMES.map((group) => levels[group]);
+  return rest.every((level) => level === first) ? first! : "custom";
+}
+
 /** The level a group runs on: the one saved, or Balanced when the plan doesn't include it or the server no longer offers it (the saved one is kept, not used). */
 export function usedLevel(project: Project, group: AiGroup): AiLevel {
   const saved = projectLevels(project)[group];

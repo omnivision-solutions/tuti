@@ -20,7 +20,7 @@ export default async function DocsHomePage(props: PageProps<"/app/[project]/sett
   const [, brand, preview, languages, { translations }] = await Promise.all([
     trpc.settings.access({ project: slug }),
     trpc.branding.get({ project: slug }),
-    trpc.customize.preview({ project: slug, path: "/docs" }),
+    trpc.customize.preview({ project: slug, path: "/help" }),
     trpc.languages.get({ project: slug }),
     trpc.docsHome.getTranslations({ project: slug }),
   ]);

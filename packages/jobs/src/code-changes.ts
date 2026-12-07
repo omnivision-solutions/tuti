@@ -525,9 +525,11 @@ async function analyse(
   // Users see it: the changelog hears about it, and its posts are decided. (A team's pick made while this runs is the
   // pick's own run's, past the gate, once this one is done: see claimCodeChange.)
   const seen = !gate || gate.users >= thresholds().gate;
+  // Nothing for a product that's off (Project.productsOff): not proposed, so there's nothing to go out once it's back on.
+  const { productsOff: off } = await prisma.project.findUniqueOrThrow({ where: { id: change.projectId }, select: { productsOff: true } });
   const tools: ToolContext = { projectId: change.projectId, repository };
   try {
-    const docs = await decideDocs(pr, tools, use.meter, { codeChangeId: change.id, signal });
+    const docs = off.includes("HELP_CENTER") ? { summary: "", edits: [], newArticles: [] } : await decideDocs(pr, tools, use.meter, { codeChangeId: change.id, signal });
     const proposals: Proposal[] = [
       ...docs.edits
         .filter((edit) => edit.probability >= thresholds().ARTICLE_EDIT.maybe)
@@ -551,10 +553,10 @@ async function analyse(
       vector = toVectorLiteral(embedding!);
       const portals = [...new Set([portalOrigin(change.slug), await portalAddress(change.slug)])];
       const named = namedPosts([pr.title, pr.body, ...pr.commits].join("\n"), portals);
-      posts = await postCandidates(change.projectId, vector, named);
+      posts = off.includes("FEEDBACK") ? [] : await postCandidates(change.projectId, vector, named);
     }
     // With Screenshots set up, the writers may mark where a picture belongs (SC3): the team fills it in the editor.
-    const screenshots = screenshotsEnabled() && (await prisma.screenshotSettings.count({ where: { projectId: change.projectId } })) > 0;
+    const screenshots = !off.includes("HELP_CENTER") && screenshotsEnabled() && (await prisma.screenshotSettings.count({ where: { projectId: change.projectId } })) > 0;
 
     // A link is only applied by itself (sure enough, where the team lets it): it changes nothing customers see, so one
     // that would wait isn't proposed (Autopilot's review leaves links out). Read again under the lock as it's saved.
@@ -615,8 +617,10 @@ async function analyse(
     }
     const { waiting, linked, scheduled, landed } = saved;
     if (seen) {
-      // Users see it, so the changelog says it: the pull request's bullet in the running draft, rewritten.
-      await writeChangelogLine(change.projectId, change.id, change.pullRequest, line || change.pullRequest.title);
+      // Users see it, so the changelog says it: the pull request's bullet in the running draft, rewritten. Not while it's off.
+      if (!off.includes("CHANGELOG")) {
+        await writeChangelogLine(change.projectId, change.id, change.pullRequest, line || change.pullRequest.title);
+      }
     } else {
       // Docs to fix, though the gate says users don't see it: the changelog doesn't hear about it.
       await leaveChangelog(change);

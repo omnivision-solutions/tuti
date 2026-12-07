@@ -291,7 +291,7 @@ export function CollectionHeader({
         back={{ href: `/app/${projectSlug}/docs`, label: "Docs" }}
         title={collection.name}
         icon={collection.knownIcon && collection.icon ? <CollectionIcon name={collection.icon} /> : <FolderIcon />}
-        helpCenter={portal && `${portal}/docs/${collection.slug}`}
+        helpCenter={portal && `${portal}/help/${collection.slug}`}
         actions={settings ? <div id="collection-actions" className="flex items-center gap-[8px]" /> : <AddContentMenu parent={collection.slug} article={collection.slug} />}
         more={settings ? undefined : <DeleteCollectionButton projectSlug={projectSlug} slug={collection.slug} name={collection.name} hasChildren={hasChildren} />}
         filters={

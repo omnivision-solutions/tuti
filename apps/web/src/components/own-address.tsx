@@ -18,7 +18,7 @@ type Site = ComponentProps<typeof SiteMountSettings>["site"];
 type Choice = "tuti" | "domain" | "site";
 
 /**
- * Settings → Domain: where the portal goes live. Its Tuti address (every portal has one), a domain
+ * Settings → Address: where the portal goes live. Its Tuti address (every portal has one), a domain
  * of the team's own, or a path of their site: one of the last two at most (domain.set and site.set
  * each refuse while the other is set). Once one is connected, it's picked and the others say to
  * remove it first.
@@ -79,7 +79,7 @@ export function OwnAddressSettings({
       needs: domainsOn ? (notIncluded.domain ?? undefined) : undefined,
       prompt: upgrade?.domain,
     },
-    { value: "site", title: "Sub-folder", example: "yourcompany.com/help", icon: FolderIcon, needs: notIncluded.site ?? undefined, prompt: upgrade?.site },
+    { value: "site", title: "Sub-folder", example: "yourcompany.com/support", icon: FolderIcon, needs: notIncluded.site ?? undefined, prompt: upgrade?.site },
   ];
   const needsId = useId();
   const [prompt, setPrompt] = useState<UpgradePrompt | null>(null);

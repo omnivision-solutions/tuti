@@ -87,14 +87,14 @@ test("each sign-in's `properties` set the ones they name and remove the null one
   const properties = async () => (await ssoUsers()).map((identity) => identity.properties);
   const first = await visit(
     await token({ properties: { plan: "pro", seats: 12, admin: true, features: ["sso"], nested: { a: 1 }, mixed: ["a", 1], gone: null } }),
-    { redirect: "/docs" },
+    { redirect: "/help" },
   );
-  expect(first.location).toBe("/docs");
+  expect(first.location).toBe("/help");
   expect(await properties()).toEqual([{ plan: "pro", seats: 12, admin: true, features: ["sso"] }]);
   await visit(await token({ properties: { plan: "free", admin: null } }));
   expect(await properties()).toEqual([{ plan: "free", seats: 12, features: ["sso"] }]);
   // Not an object: no change, and still signed in.
-  expect((await visit(await token({ properties: "pro" }), { redirect: "/docs" })).location).toBe("/docs");
+  expect((await visit(await token({ properties: "pro" }), { redirect: "/help" })).location).toBe("/help");
   // Left out: no change either (the API may have set them).
   await visit(await token());
   expect(await properties()).toEqual([{ plan: "free", seats: 12, features: ["sso"] }]);

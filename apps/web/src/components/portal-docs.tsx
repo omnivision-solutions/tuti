@@ -58,7 +58,7 @@ async function SearchResults({ query, results }: { query: string; results: DocsS
         title={t("noMatchFor", { q: query })}
         description={t("tryOther")}
         action={
-          <Link href={at("/docs")} className={buttonVariants({ variant: "outline" })}>
+          <Link href={at("/help")} className={buttonVariants({ variant: "outline" })}>
             {t("allArticles")}
           </Link>
         }
@@ -70,7 +70,7 @@ async function SearchResults({ query, results }: { query: string; results: DocsS
     <ul aria-label={t("searchResults")} className="flex flex-col">
       {results.map((result) => (
         <li key={result.slug} className="flex flex-col gap-1 border-b py-4 first:pt-0">
-          <Link href={at(`/docs/${result.slug}`)} className="text-[1.0625rem] font-semibold break-words hover:underline">
+          <Link href={at(`/help/${result.slug}`)} className="text-[1.0625rem] font-semibold break-words hover:underline">
             {/* An API reference's operation: its method first, as the reference's cards list them, and a space after it so
                 it's read as a word of its own ("POST Create a post"). */}
             {result.method && (
@@ -89,7 +89,7 @@ async function SearchResults({ query, results }: { query: string; results: DocsS
 }
 
 /**
- * A search over every tab (`?q=` on /docs; the box is in the header and on the overviews): an AI answer, when on, and the
+ * A search over every tab (`?q=` on /help; the box is in the header and on the overviews): an AI answer, when on, and the
  * results (docs.portalSearch's: with the team's address to ask, and the first board's path to send feedback, its form with
  * the question as the title).
  */
@@ -125,7 +125,7 @@ export async function DocsSearchResults({
 }
 
 /**
- * A tab's overview (`tab`; without tabs, all of the docs): its name ("Docs" on /docs), its popular
+ * A tab's overview (`tab`; without tabs, all of the docs): its name ("Docs" on /help), its popular
  * articles, a card per top-level collection with how many articles it has, then (the first tab) the
  * articles in none.
  * Searching and asking are the header's box.
@@ -168,7 +168,7 @@ async function DocsOverview({ docs, tab, view }: { docs: PortalDocs; tab: Portal
             <li key={collection.slug}>
               {/* A card: its icon on a neutral tile beside its name, description and count. */}
               <Link
-                href={at(`/docs/${collection.slug}`)}
+                href={at(`/help/${collection.slug}`)}
                 className="flex h-full gap-4 rounded-xl bg-card p-5 shadow-card ring-1 ring-card-edge transition-shadow hover:shadow-md sm:px-6"
               >
                 {collection.icon && (
@@ -197,7 +197,7 @@ async function DocsOverview({ docs, tab, view }: { docs: PortalDocs; tab: Portal
           {references.map((reference) => (
             <li key={reference.slug}>
               <Link
-                href={at(`/docs/${reference.slug}`)}
+                href={at(`/help/${reference.slug}`)}
                 className="flex h-full flex-col gap-1 rounded-xl bg-card p-5 shadow-card ring-1 ring-card-edge transition-shadow hover:shadow-md sm:px-6"
               >
                 <h2 lang={lang} className="font-sans text-[1.0625rem] font-semibold break-words">{reference.name}</h2>
@@ -215,7 +215,7 @@ async function DocsOverview({ docs, tab, view }: { docs: PortalDocs; tab: Portal
               {t("moreArticles")}
             </h2>
           )}
-          <ArticleLinks articles={uncollected} href={(slug) => at(`/docs/${slug}`)} lang={lang} />
+          <ArticleLinks articles={uncollected} href={(slug) => at(`/help/${slug}`)} lang={lang} />
         </section>
       )}
       {support && <CantFindIt support={support} />}
@@ -246,7 +246,7 @@ export async function LockedMessage({ signedIn }: { signedIn: boolean }) {
 }
 
 /**
- * A tab's path (/docs for the first; `tab` null without tabs): its overview, or the article,
+ * A tab's path (/help for the first; `tab` null without tabs): its overview, or the article,
  * collection or API reference it shows in its place; a locked tab, its name and LockedMessage.
  */
 export async function DocsTabPage({
@@ -257,7 +257,7 @@ export async function DocsTabPage({
   project: string;
   /** docs.portalPage's, for a tab's path. */
   page: PortalDocsPage;
-  /** Its own path (/docs, or /docs/<tab>): the canonical one of the article it shows. */
+  /** Its own path (/help, or /help/<tab>): the canonical one of the article it shows. */
   path: string;
 }) {
   const { docs, tab, view } = page;
@@ -318,15 +318,15 @@ export function docsPageListing(
 }
 
 /**
- * A collection's page: its articles, then the collections in it. `path`: its own (/docs/<slug>, or its tab's showing it in its
+ * A collection's page: its articles, then the collections in it. `path`: its own (/help/<slug>, or its tab's showing it in its
  * place).
  */
-export async function DocsCollectionPage({ page, view, path = `/docs/${view.collection.slug}` }: { page: PortalDocsPage; view: View<"collection">; path?: string }) {
+export async function DocsCollectionPage({ page, view, path = `/help/${view.collection.slug}` }: { page: PortalDocsPage; view: View<"collection">; path?: string }) {
   const [at, { prefix }] = await Promise.all([portalLinks(), portalLanguage()]);
   const { docs, site } = page;
   const { tab, parent, collection } = view;
   // The level above: the collection it's in, else its tab or all of them.
-  const up = parent ? { href: `/docs/${parent.slug}`, label: parent.name } : allCollections(docs, tab, (await pageTranslator("helpCenter")).t("allCollections"));
+  const up = parent ? { href: `/help/${parent.slug}`, label: parent.name } : allCollections(docs, tab, (await pageTranslator("helpCenter")).t("allCollections"));
   // The team's words (its and its parent's names, its description, its articles): in the default language under another's
   // address (teamLanguage), but names and descriptions translated into the page's (their own `lang`, docs/plan.md L9).
   const lang = await teamLanguage();
@@ -337,8 +337,8 @@ export async function DocsCollectionPage({ page, view, path = `/docs/${view.coll
     !collection.sample &&
     breadcrumbJsonLd(
       site,
-      [{ name: (await pageTranslator("header")).t("docs"), path: "/docs" }, { name: up.label, path: up.href }, { name: collection.name, path }]
-        .filter((crumb, i, all) => i === all.length - 1 || ((i === 0 || crumb.path !== "/docs") && crumb.path !== path))
+      [{ name: (await pageTranslator("header")).t("docs"), path: "/help" }, { name: up.label, path: up.href }, { name: collection.name, path }]
+        .filter((crumb, i, all) => i === all.length - 1 || ((i === 0 || crumb.path !== "/help") && crumb.path !== path))
         .map((crumb) => ({ ...crumb, path: `${prefix}${crumb.path}` })),
     );
   return (
@@ -372,8 +372,8 @@ export async function DocsCollectionPage({ page, view, path = `/docs/${view.coll
         ) : (
           <CollectionContents
             collection={collection}
-            href={(s) => at(`/docs/${s}`)}
-            collectionHref={(s) => at(`/docs/${s}`)}
+            href={(s) => at(`/help/${s}`)}
+            collectionHref={(s) => at(`/help/${s}`)}
             lang={lang}
             articlesLabel={(await pageTranslator("helpCenter")).t("articles")}
           />
@@ -391,7 +391,7 @@ export async function DocsArticle({
   project,
   page,
   view,
-  path = `/docs/${view.slug}`,
+  path = `/help/${view.slug}`,
 }: {
   project: string;
   page: PortalDocsPage;
@@ -410,17 +410,17 @@ export async function DocsArticle({
   // with a line in the page's language saying so.
   const textLang = article.language ?? lang;
   // Translated here: its search data is its address here (as its canonical is); a tab showing it keeps the tab's.
-  const ownPath = prefix && !article.untranslated ? `${prefix}${path === `/docs/${slug}` ? `/docs/${own}` : path}` : path;
+  const ownPath = prefix && !article.untranslated ? `${prefix}${path === `/help/${slug}` ? `/help/${own}` : path}` : path;
   const notTranslated = article.untranslated && pageLanguage ? createTranslator({ locale: pageLanguage, messages: MESSAGES[pageLanguage], namespace: "docs" })("notTranslated") : null;
   const readable = view.kind === "article" ? view : null;
   // Its tab and collection have pages for this reader when they have something to read (an unlisted
-  // article may be all there is): the way back is its tab's, or /docs.
+  // article may be all there is): the way back is its tab's, or /help.
   const tab = docs.tabs.find((t) => t.slug === article.tab);
   const collection = article.collection && everyCollection(docs.collections).find((c) => c.slug === article.collection!.slug);
   // The tree: its tab's (the first tab's has the articles in none), its collection's branch open.
   const tree = docsTree(docs, article.tab ?? docs.home, article.collection?.slug ?? null);
   const headings = readable ? docHeadings(readable.article.doc) : [];
-  const up = collection ? { href: `/docs/${collection.slug}`, label: collection.name } : allCollections(docs, tab, (await pageTranslator("helpCenter")).t("allCollections"));
+  const up = collection ? { href: `/help/${collection.slug}`, label: collection.name } : allCollections(docs, tab, (await pageTranslator("helpCenter")).t("allCollections"));
   // The way up's own words, in the page's language.
   const crumbs = { docs: (await pageTranslator("header")).t("docs"), label: (await pageTranslator("helpCenter")).t("breadcrumb") };
   const markdown = readable?.markdown;
@@ -446,8 +446,8 @@ export async function DocsArticle({
       // in the page's language (those pages are there, translated or not, and their names are that language's where they're
       // translated); the article's own at its own (ownPath: the default language's where it isn't translated there).
       breadcrumb: [
-        ...[{ name: crumbs.docs, path: "/docs" }, { name: up.label, path: up.href }]
-          .filter((crumb, i) => (i === 0 || crumb.path !== "/docs") && crumb.path !== path)
+        ...[{ name: crumbs.docs, path: "/help" }, { name: up.label, path: up.href }]
+          .filter((crumb, i) => (i === 0 || crumb.path !== "/help") && crumb.path !== path)
           .map((crumb) => ({ ...crumb, path: `${prefix}${crumb.path}` })),
         { name: readable.article.title, path: ownPath },
       ],
@@ -491,7 +491,7 @@ export async function DocsArticle({
                     <ReadingModeToggle />
                   </span>
                 )}
-                <ArticleActions markdown={markdown} markdownUrl={`${site.address}${prefix}/docs/${own}.md`} />
+                <ArticleActions markdown={markdown} markdownUrl={`${site.address}${prefix}/help/${own}.md`} />
               </div>
             )}
           </div>
@@ -515,7 +515,7 @@ export async function DocsArticle({
           {/* On phones the page's actions under its title and dates, only as wide as their buttons. */}
           {readable && markdown && (
             <div className="w-fit sm:hidden">
-              <ArticleActions markdown={markdown} markdownUrl={`${site.address}${prefix}/docs/${own}.md`} />
+              <ArticleActions markdown={markdown} markdownUrl={`${site.address}${prefix}/help/${own}.md`} />
             </div>
           )}
           {/* Where "On this page" isn't beside it (below wide screens, or in reading mode), a compact menu under the title. */}
@@ -546,7 +546,7 @@ export async function DocsArticle({
               mediaUrls={readable.media}
               headingIds
               // Its links to the portal's other docs pages stay here, under this address, in this tab.
-              link={articleLinkRenderer(readable.article.doc, readable.links, ({ slug, hash }) => `${at(`/docs/${slug}`)}${hash}`)}
+              link={articleLinkRenderer(readable.article.doc, readable.links, ({ slug, hash }) => `${at(`/help/${slug}`)}${hash}`)}
               // On the portal in the soft reading grey; bold, code and headings in the text's colour.
               className="rich-text article-text gap-4 break-words text-reading"
             />
@@ -607,7 +607,7 @@ async function ArticleEnd({ end, lang }: { end: View<"article">["end"]; lang?: s
           <ul className="flex flex-col items-start gap-2.5">
             {end.related.map((article) => (
               <li key={article.slug} className="max-w-full">
-                <Link href={at(`/docs/${article.own ?? article.slug}`)} className="group flex items-center gap-2.5 text-[0.9375rem] break-words transition-colors hover:text-primary">
+                <Link href={at(`/help/${article.own ?? article.slug}`)} className="group flex items-center gap-2.5 text-[0.9375rem] break-words transition-colors hover:text-primary">
                   <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
                   <span className="min-w-0">
                     <span lang={article.lang ?? lang}>{article.title}</span>
@@ -640,7 +640,7 @@ export async function DocsTabsRow({ docs, active }: { docs: PortalDocs; active: 
 /**
  * The tab's collections (docsTree): top-level ones sections (a heading, always open), the ones in them collapsible
  * (`<details>`, so it works without JavaScript), then the articles in none under "More".
- * `current` is the page's slug (one name per page under /docs), marked as the current page.
+ * `current` is the page's slug (one name per page under /help), marked as the current page.
  */
 async function DocsTree({ tree, current, extra, where }: { tree: DocsTree; current: string | null; extra?: React.ReactNode; where: "side" | "menu" }) {
   const at = await portalLinks();
@@ -650,7 +650,7 @@ async function DocsTree({ tree, current, extra, where }: { tree: DocsTree; curre
   // `own`: an article's slug at this address, where it isn't `slug`.
   const link = (slug: string, title: string, name: React.ReactNode, className?: string, own = slug) => (
     <Link
-      href={at(`/docs/${own}`)}
+      href={at(`/help/${own}`)}
       title={title}
       aria-current={slug === current ? "page" : undefined}
       className={cn(

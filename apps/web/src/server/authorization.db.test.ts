@@ -16,6 +16,8 @@ import { testLicensePrivateKey } from "@/test/license";
 import { mailbox } from "@/test/mailbox";
 import { TRPCError } from "@trpc/server";
 import type { OperationName } from "./operations";
+import { OperationError } from "./operations/define";
+import { PRODUCT_NAMES, productsOf } from "./operations/products";
 import { request } from "@/test/next-headers";
 
 import { getTranslation, saveTranslation } from "./operations/translations";
@@ -278,7 +280,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     data: { entry: { connect: { projectId_number: { projectId, number: 1 } } }, author: { connect: { id: users.outsider.id } }, body: "A comment", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A comment" }] }] } },
   });
   await prisma.portalReader.create({ data: { projectId, email: "e2e-reader@example.com" } });
-  const redirect = await prisma.portalRedirect.create({ data: { projectId, from: "/old/matrix", to: "/docs" } });
+  const redirect = await prisma.portalRedirect.create({ data: { projectId, from: "/old/matrix", to: "/help" } });
   // A workflow, to move and delete.
   const spamRule = await prisma.spamRule.create({ data: { projectId, field: "subject", matcher: "contains", value: "matrix" } });
   const workflow = await prisma.workflow.create({ data: { projectId, name: "Matrix workflow", trigger: "conversation_started", position: 0, actions: [{ kind: "mark_priority" }] } });
@@ -527,6 +529,8 @@ type ProcedureCase = Omit<Case, "call" | "takesIds"> & {
   takesIds?: true;
   /** The allowed call comes from the mobile app: their app session's token, which the operation needs (a cookie is refused). */
   fromTheApp?: true;
+  /** The allowed call deletes the fixture's project, and its keys with it: the read and write key is tried before it. */
+  deletesProject?: true;
   call: (caller: Caller, slug: string, fixture: Fixture) => Promise<unknown>;
 };
 
@@ -1507,6 +1511,8 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "posts.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.posts.team({ project: slug, number: 1 }) },
   // A post's page, Feedback's pane and bulk bar, the Roadmap: its status, board, visibility, owner and ETA.
   "posts.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.posts.update({ project: slug, number: 1, eta: "2026-12" }) },
+  // Owners only, in the app: never a key (people only); typing its name.
+  "project.delete": { allowed: "OWNER", scope: "write", peopleOnly: true, deletesProject: true, call: (caller, slug) => caller.project.delete({ project: slug, name: `Project ${slug}` }) },
   "project.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.project.get({ project: slug }) },
   "project.shell": { allowed: "MEMBER", scope: "read", peopleOnly: true, call: (caller, slug) => caller.project.shell({ project: slug }) },
   "project.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.project.update({ project: slug, name: "Renamed by the matrix" }) },
@@ -1562,13 +1568,13 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "readerDocs.view": { allowed: "public", peopleOnly: true, scope: "write", call: (caller, slug) => caller.readerDocs.view({ project: slug, slug: "matrix-article" }) },
 
   // Each caller's own old address: a second for the same one is a conflict.
-  "redirects.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.redirects.create({ project: slug, from: `/hc/${crypto.randomUUID()}`, to: "/docs" }) },
+  "redirects.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.redirects.create({ project: slug, from: `/hc/${crypto.randomUUID()}`, to: "/help" }) },
   // Back for the next caller once one deleted it.
   "redirects.delete": {
     allowed: "ADMIN",
     scope: "write",
     takesIds: true,
-    seed: (f) => prisma.portalRedirect.upsert({ where: { id: f.redirectId }, create: { id: f.redirectId, projectId: f.projectId, from: "/old/matrix", to: "/docs" }, update: {} }),
+    seed: (f) => prisma.portalRedirect.upsert({ where: { id: f.redirectId }, create: { id: f.redirectId, projectId: f.projectId, from: "/old/matrix", to: "/help" }, update: {} }),
     call: (caller, slug, f) => caller.redirects.delete({ project: slug, id: f.redirectId }),
   },
   "redirects.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.redirects.list({ project: slug }) },
@@ -1649,7 +1655,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     seed: (f) => prisma.siteMount.upsert({ where: { projectId: f.projectId }, create: { projectId: f.projectId, origin: site.origin, path: `/${f.slug}`, verificationToken: "matrix" }, update: {} }),
     call: (caller, slug) => caller.site.remove({ project: slug }),
   },
-  "site.set": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.set({ project: slug, url: `${site.origin}/help` }) },
+  "site.set": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.set({ project: slug, url: `${site.origin}/support` }) },
   "site.verify": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.verify({ project: slug }) },
   // Adding Slack (the /api/slack routes): owners and admins, as Settings → Integrations. Slack's authorize page needs the
   // app's settings; a state that isn't ours finishes nothing.
@@ -1705,7 +1711,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     peopleOnly: true,
     call: (caller, slug) => withSes(() => withEnv({ SMTP_HOST: mailbox.host, SMTP_PORT: String(mailbox.port) }, () => caller.support.testEmailDomain({ project: slug }))),
   },
-  "support.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.support.update({ project: slug, draftInstructions: "Keep it short." }) },
+  "support.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.support.update({ project: slug, draftInstructions: "" }) },
   "tabs.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.create({ project: slug, name: `API ${crypto.randomUUID().slice(0, 8)}` }) },
   "tabs.delete": {
     allowed: "MEMBER",
@@ -1979,15 +1985,38 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule })))("p
   }
   request.host = "";
 
-  rule.before?.();
   const allowed = userFor(allowedActor({ ...rule, call: async () => {} }));
   if (rule.fromTheApp) {
     // The web app's cookie, theirs too: refused (app_only), changing nothing.
     expect(await procedureOutcome(rule.call(await callerAs(allowed), fixture.slug, fixture))).toBe("FORBIDDEN");
     expect(await snapshot()).toEqual(asPortal);
   }
-  expect(await procedureOutcome(rule.call(await asPerson(allowed), fixture.slug, fixture))).toBe("ok");
+  // Each of its products switched off in turn (operations/products.ts): refused to whoever may call it, changing nothing;
+  // back on, it works (below).
+  for (const product of productsOf(name)) {
+    await prisma.project.update({ where: { id: fixture.projectId }, data: { productsOff: [product] } });
+    const off = await snapshot();
+    const refusal = await rule.call(await asPerson(allowed), fixture.slug, fixture).then(
+      () => "ok",
+      (error: unknown) => {
+        const cause = error instanceof TRPCError ? error.cause : error;
+        return cause instanceof OperationError ? `${cause.code}: ${cause.message}` : error;
+      },
+    );
+    expect(refusal).toBe(`product_off: ${PRODUCT_NAMES[product]} is off in this project`);
+    expect(await snapshot()).toEqual(off);
+    await prisma.project.update({ where: { id: fixture.projectId }, data: { productsOff: [] } });
+  }
+  rule.before?.();
   const byKey = rule.peopleOnly ? "FORBIDDEN" : "ok";
+  if (rule.deletesProject) {
+    expect(await procedureOutcome(rule.call(await callerAs(writeKey), fixture.slug, fixture))).toBe(byKey);
+    expect(await snapshot()).toEqual(asPortal);
+  }
+  expect(await procedureOutcome(rule.call(await asPerson(allowed), fixture.slug, fixture))).toBe("ok");
+  if (rule.deletesProject) {
+    return;
+  }
   if (rule.scope === "read") {
     expect(await procedureOutcome(rule.call(await callerAs(readKey), fixture.slug, fixture))).toBe(byKey);
   }

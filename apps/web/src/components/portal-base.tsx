@@ -27,7 +27,7 @@ export function usePortalSlug() {
   return useContext(PortalBase).slug;
 }
 
-/** Makes root-relative portal paths right for where the portal is and the page's language (/docs → /portal/de/docs). */
+/** Makes root-relative portal paths right for where the portal is and the page's language (/help → /portal/de/help). */
 export function usePortalHref() {
   const { base, prefix } = useContext(PortalBase);
   return useCallback((path: string) => withBase(base, withLanguage(prefix, path)), [base, prefix]);

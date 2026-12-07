@@ -73,7 +73,7 @@ test("a reader reads a GraphQL operation and tries it: the answer's data, then i
 
   const reader = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
   await reader.setViewportSize({ width: 1440, height: 900 });
-  await reader.goto("/docs/reference/post");
+  await reader.goto("/help/reference/post");
   await expect(reader.getByRole("heading", { name: "post", level: 1 })).toBeVisible();
   // The tree labels each operation by its kind.
   const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
@@ -139,14 +139,14 @@ test("a reader reads a GraphQL operation and tries it: the answer's data, then i
 
   // A subscription has its page, and no Try it.
   await reader.keyboard.press("Escape");
-  await reader.goto("/docs/reference/posted");
+  await reader.goto("/help/reference/posted");
   await expect(reader.getByRole("heading", { name: "posted", level: 1 })).toBeVisible();
   await expect(reader.getByText("A subscription stays open over a websocket, so it can't be tried here.")).toBeVisible();
   await expect(reader.getByRole("button", { name: "Try it" })).toHaveCount(0);
 
   // On a phone: the page and the console fit the width.
   await reader.setViewportSize({ width: 390, height: 844 });
-  await reader.goto("/docs/reference/create-post");
+  await reader.goto("/help/reference/create-post");
   await expect(reader.getByRole("heading", { name: "createPost", level: 1 })).toBeVisible();
   expect(await reader.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await checkpoint(reader, "mutation-phone");
@@ -157,11 +157,11 @@ test("a reader reads a GraphQL operation and tries it: the answer's data, then i
 
   // Try it switched off for the reference: no console on GraphQL's pages either.
   await api("/api-references/reference", { tryIt: false }, "PATCH");
-  await reader.goto("/docs/reference/post");
+  await reader.goto("/help/reference/post");
   await expect(reader.getByRole("heading", { name: "post", level: 1 })).toBeVisible();
   await expect(reader.getByRole("button", { name: "Try it" })).toHaveCount(0);
   // Nothing can be tried, so a subscription isn't singled out as the one that can't.
-  await reader.goto("/docs/reference/posted");
+  await reader.goto("/help/reference/posted");
   await expect(reader.getByRole("heading", { name: "posted", level: 1 })).toBeVisible();
   await expect(reader.getByText(/can't be tried here/)).toHaveCount(0);
 });

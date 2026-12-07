@@ -71,7 +71,7 @@ export function CustomCodeSettings({
             ) : (
               <>
                 Runs only on your own domain.{" "}
-                <Link href={`/app/${projectSlug}/settings/domain`} className="text-primary underline underline-offset-4">
+                <Link href={`/app/${projectSlug}/settings/address`} className="text-primary underline underline-offset-4">
                   Add a domain
                 </Link>
               </>

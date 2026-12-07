@@ -55,6 +55,8 @@ test("a team member switches projects, edits their account, signs out and back i
   // One pane, its settings in cards of rows, and one Save in its header: off until something differs from what's saved.
   const account = olive.getByRole("region", { name: "Account settings" });
   await expect(account.getByRole("heading", { level: 1, name: "Account settings" })).toBeVisible();
+  // Not a page of Settings' menu: nothing over its title.
+  await expect(account.locator('[data-slot="pane-header"] h1').locator("xpath=preceding-sibling::*")).toHaveCount(0);
   await expect(account.getByRole("heading", { name: "Profile" })).toBeVisible();
   await expect(account.getByText(olive.email)).toBeVisible();
   const save = account.getByRole("button", { name: /^(Save changes|Saving…)$/ });
@@ -346,7 +348,7 @@ test("an owner renames the project in Settings → General, and the app and its 
   await expect(olive.getByRole("button", { name: "Save changes" })).toBeDisabled();
   await olive.getByLabel("Project name").fill("A");
   // Leaving with the change not saved asks first.
-  await olive.getByRole("link", { name: "Change the portal address in Domain" }).click();
+  await olive.getByRole("link", { name: "Change the portal address" }).click();
   await expect(olive.getByRole("alertdialog", { name: "Leave without saving?" })).toBeVisible();
   await olive.getByRole("button", { name: "Keep editing" }).click();
   await expect(olive.getByLabel("Project name")).toHaveValue("A");

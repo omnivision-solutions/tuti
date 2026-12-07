@@ -208,7 +208,7 @@ export function sourcesOf(sections: AnswerSection[], portal: string): DocsAnswer
         : {
             slug: section.slug,
             title: section.title,
-            url: section.listing === "AI_ONLY" ? null : `${portal}/docs/${section.slug}`,
+            url: section.listing === "AI_ONLY" ? null : `${portal}/help/${section.slug}`,
             ...(section.language && { language: section.language }),
           },
     );
@@ -486,10 +486,10 @@ export async function rateAnswer(projectId: string, questionId: string, helpful:
 export const answerSource = z.object({
   slug: z
     .string()
-    .describe("The article's slug (an API reference's operation: its path under /docs); one the answer cites in its translation (marked with its `language`), its slug in that language (the end of `url`)")
+    .describe("The article's slug (an API reference's operation: its path under /help); one the answer cites in its translation (marked with its `language`), its slug in that language (the end of `url`)")
     .meta({ examples: ["invite-your-team"] }),
   title: z.string().describe("Its title").meta({ examples: ["Invite your team"] }),
-  url: z.string().nullable().describe("Its page; null for an AI-only article, which has none, so the answer names it without a link").meta({ examples: ["https://help.example.com/docs/invite-your-team"] }),
+  url: z.string().nullable().describe("Its page; null for an AI-only article, which has none, so the answer names it without a link").meta({ examples: ["https://help.example.com/help/invite-your-team"] }),
   language: z.string().optional().describe("The language its title is in, where it's a translation; none for the default language's").meta({ examples: ["de"] }),
   kind: z
     .enum(["website", "file"])

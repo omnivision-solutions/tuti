@@ -168,7 +168,7 @@ export const getDocsArticle = defineOperation({
         changes: article.changes && { savedAt: article.changes.updatedAt.toISOString(), published: shown(article) },
         newest: newest && { id: newest.id, savedAt: newest.createdAt.toISOString() },
         autopilotEdits,
-        url: `${access.portal}/docs/${article.slug}`,
+        url: `${access.portal}/help/${article.slug}`,
         // Who reads it once published: everything above it, and its own "Who can read".
         readers: publishReaders([...(access.levels[parent?.slug ?? ""] ?? access.levels[""]!), namedLevel(article, new Map(access.groups.map((g) => [g.key, g.name])))], {
           privatePortal: project.portalAccess === "PRIVATE",
@@ -199,7 +199,7 @@ export const getDocsArticle = defineOperation({
             description: access.inherits[parent?.slug ?? ""] ?? access.inherits[""]!,
             shows: access.shows[parent?.slug ?? ""] ?? ("hide" as const),
           },
-          preview: article.publishedAt ? previewUrl(access, `/docs/${article.slug}`) : undefined,
+          preview: article.publishedAt ? previewUrl(access, `/help/${article.slug}`) : undefined,
         },
         languages,
         mediaUrls: media,

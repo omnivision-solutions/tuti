@@ -24,13 +24,13 @@ import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { keepingFields } from "@/lib/forms";
 import type { FormState } from "@/server/form-state";
 
-type Redirect = { id: string; from: string; to: string };
+type Redirect = { id: string; from: string; to: string; hidden?: true };
 
 const OLD_ADDRESS = "redirect-from";
 const NEW_ADDRESS = "redirect-to";
 
 /**
- * Settings → Domain → Redirects (see the redirects.* operations): old addresses on the portal, and where they now go.
+ * Settings → Address → Redirects (see the redirects.* operations): old addresses on the portal, and where they now go.
  * `prefill`: an old address to fill in (redirectLink's), with focus on the new one.
  */
 export function RedirectsSettings({
@@ -127,7 +127,7 @@ export function RedirectsSettings({
             name="to"
             required
             maxLength={2000}
-            placeholder="New address: /docs/billing"
+            placeholder="New address: /help/billing"
             autoComplete="off"
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? "redirect-error" : undefined}
@@ -223,6 +223,8 @@ function RedirectRow({ projectSlug, redirect }: { projectSlug: string; redirect:
           <ArrowRightIcon aria-label="goes to" className="mt-1 size-3.5 shrink-0" />
           <code className="break-all">{redirect.to}</code>
         </span>
+        {/* A help center page is at its old address now (/help): the page shows there (docs/plan.md ST6). */}
+        {redirect.hidden && <span className="font-sans text-muted-foreground">Hidden by a help center page</span>}
       </span>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={pending} focusableWhenDisabled aria-label={`Actions for the redirect from ${redirect.from}`} />}>

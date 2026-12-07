@@ -58,8 +58,8 @@ test("in the first run the team comes from Ferndesk: a bad key is refused, a goo
   await owner.getByText("1 invitation ready to send.").scrollIntoViewIfNeeded();
   await expect(owner.getByText("1 invitation ready to send.")).toBeInViewport();
   await checkpoint(owner, "setup-ferndesk-imported");
-  // Team & roles says where they came from, and what removing one means.
-  await owner.getByRole("link", { name: "Send them in Team & roles" }).click();
+  // Team says where they came from, and what removing one means.
+  await owner.getByRole("link", { name: "Send them in Team" }).click();
   const fromFerndesk = owner.getByRole("heading", { name: "From Ferndesk, not sent yet" });
   await expect(fromFerndesk).toBeVisible();
   await expect(owner.getByText(/^Your team in Ferndesk, invited as members\./)).toBeVisible();
@@ -70,21 +70,21 @@ test("in the first run the team comes from Ferndesk: a bad key is refused, a goo
 
   // On the portal: its sections as collections, an article with its image and its link to another, which goes there.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/docs");
+  await visitor.goto("/help");
   const cards = visitor.getByRole("list", { name: "Collections" });
   await expect(cards.getByRole("link", { name: /^Guides/ })).toBeVisible();
   await expect(cards.getByRole("link", { name: /^API/ })).toBeVisible();
   // Its changelog isn't a section of the help center: it's the changelog.
   await expect(cards.getByRole("link", { name: /^Changelog/ })).toHaveCount(0);
-  await visitor.goto("/docs/welcome-to-acme");
+  await visitor.goto("/help/welcome-to-acme");
   const welcome = visitor.getByRole("article", { name: "Welcome to Acme" });
   await expect(welcome.getByRole("heading", { name: "Start here", level: 2 })).toBeVisible();
   await expect(welcome.getByRole("img", { name: "The dashboard" })).toBeVisible();
   await checkpoint(visitor, "portal-ferndesk-article");
   const link = welcome.getByRole("paragraph").getByRole("link", { name: "Paying by card" });
-  await expect(link).toHaveAttribute("href", "/docs/paying-by-card");
+  await expect(link).toHaveAttribute("href", "/help/paying-by-card");
   await link.click();
-  await visitor.waitForURL(`${portalUrl(slug)}/docs/paying-by-card`);
+  await visitor.waitForURL(`${portalUrl(slug)}/help/paying-by-card`);
   await expect(visitor.getByRole("article", { name: "Paying by card" })).toContainText("Cards are charged on the 1st.");
 
   // The changelog: published entries, the draft not on the portal.
@@ -166,11 +166,11 @@ test("changelog entries published in Ferndesk come as drafts by default; publish
   await expect(owner.getByText("Published 2 April 2024", { exact: true })).toBeVisible();
 });
 
-test("in Settings → Import, Ferndesk's published changelog entries come as drafts to begin with, as published once picked", async ({ browser }) => {
+test("in Settings → Import & export, Ferndesk's published changelog entries come as drafts to begin with, as published once picked", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/import`);
+  await owner.goto(`/app/${slug}/settings/import-export`);
   await owner.getByRole("radio", { name: "Ferndesk", exact: true }).check();
   await owner.getByRole("checkbox", { name: "Team", exact: true }).uncheck();
   await owner.getByRole("checkbox", { name: "Contacts", exact: true }).uncheck();
