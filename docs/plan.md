@@ -1594,7 +1594,7 @@ Pages, each on the redesign with its line and its rows' words:
 - [ ] ST25. Tuti AI › Answers: where it answers, how it writes, Knowledge (articles, API reference, websites and files), votes from chat
 - [ ] ST26. Tuti AI › Code changes: the page that was Autopilot; "How it's doing" moves to the Code changes screen
 - [ ] ST27. Tuti AI › Screenshots: words and look only
-- [ ] ST28. Integrations: no "Soon" tiles; no environment variable names
+- [x] ST28. Integrations: no "Soon" tiles; no environment variable names. Done (2026-12-07): the Coming soon tiles are gone; Slack always has its card; an integration the server has no app for says "Not set up on this server." with a link to the self-hosting guide (which gains a GitHub and Slack section); GitHub's page names no variable either and links there; the page has its line under the title
 - [ ] ST29. MCP & API: keys, connecting Claude, ChatGPT and Cursor, and webhooks
 - [x] ST30. Export (server): the zip, built in the background, emailed as a 7-day link to the app; downloading needs the requester signed in as an owner or admin of the project at that moment (the router's middleware, with rows in the authorization matrix, a removed member's among them); it leaves out secrets, tokens, password hashes, sessions and sealed credentials, with a test that the zip holds none of the SSO secret, webhook secrets or unsubscribe tokens. After ST9: deleting a project deletes its export files and cancels an export still running, with a test that no export file is left
 - [ ] ST31. Import & export: Import, and Export with its last export's status
