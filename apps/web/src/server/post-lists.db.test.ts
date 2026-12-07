@@ -1,7 +1,8 @@
 import { prisma } from "@tuti/db";
+import { billingFile } from "@tuti/testkit";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { PostShipped, PostsLike, PostVoters, VOTERS_NAMED } from "@/components/post-sidebar";
 
@@ -274,7 +275,10 @@ test("Who's asking: each post's voters' total of the number property the team pi
   await caller.project.update({ project: project.slug, askingProperty: "mrr" });
   await expect(caller.project.update({ project: project.slug, askingProperty: " " })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Pick one of your users' properties" });
   // And the page reads it back, with the users' number properties.
-  expect(await caller.settings.asking({ project: project.slug })).toMatchObject({ property: "mrr", properties: ["mrr"], boards: project.boards.length });
+  expect(await caller.settings.asking({ project: project.slug })).toMatchObject({ property: "mrr", properties: ["mrr"], boards: project.boards.length, setup: { widget: false, sso: false } });
+  // Its setup steps (Feedback › General's) are done as Home's are: the widget seen on a site, single sign-on's secret made.
+  await prisma.project.update({ where: { id: project.id }, data: { widgetSeenAt: new Date(), ssoSecret: "secret" } });
+  expect((await caller.settings.asking({ project: project.slug })).setup).toMatchObject({ widget: true, sso: true });
   expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).askingProperty).toBe("mrr");
   const totals = await voterTotals(project.id, "mrr", [sso.id, exports.id, quiet.id]);
   expect(new Map(totals)).toEqual(new Map([[sso.id, 1500.5], [quiet.id, 99]]));
@@ -289,6 +293,35 @@ test("Who's asking: each post's voters' total of the number property the team pi
   expect(await titles([{ property: "plan", op: "is", value: "enterprise" }, { property: "plan", op: "is", value: "free" }], "any")).toEqual(["Exports", "SSO"]);
   expect((await teamPosts(project.id, parsePostFilters({ sort: "trending" }, TEAM_SORTS), { group: { match: "all", conditions: [{ property: "plan", op: "is", value: "free" }] } })).posts.map((p) => p.title)).toEqual(["Exports"]);
   expect((await teamPostCounts(project.id, { group: { match: "all", conditions: [{ property: "plan", op: "is", value: "free" }] } })).all).toBe(1);
+});
+
+test("Feedback › General's Connect GitHub step: only where the server has GitHub and Code changes and the plan has Code changes; done once connected", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  const github = async () => (await (await callerNow()).settings.asking({ project: project.slug })).setup.github;
+  try {
+    vi.stubEnv("GITHUB_APP_ID", "");
+    expect(await github()).toBeNull();
+    // A GitHub App but no AI, so no Code changes: nothing would update a post.
+    vi.stubEnv("OPENAI_API_KEY", "");
+    for (const name of ["GITHUB_APP_SLUG", "GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_WEBHOOK_SECRET", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY"]) {
+      vi.stubEnv(name, "test");
+    }
+    expect(await github()).toBeNull();
+    // With AI (Code changes) too.
+    vi.stubEnv("OPENAI_API_KEY", "sk-or-placeholder");
+    vi.stubEnv("OPENAI_BASE_URL", "");
+    expect(await github()).toBe(false);
+    // On a server selling plans, a plan without Code changes: connecting GitHub would update no post.
+    vi.stubEnv("BILLING_CONFIG", billingFile((_, plans) => (plans.free.features = [])));
+    expect(await github()).toBeNull();
+    vi.stubEnv("BILLING_CONFIG", "");
+    await prisma.githubInstallation.create({ data: { projectId: project.id, installationId: 700, accountLogin: "acme", createdById: owner.id } });
+    expect(await github()).toBe(true);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 test("a post's voters: their company and number from the project's app, the biggest first, then the latest; the team as itself", async () => {

@@ -28,15 +28,16 @@ export function SetupSteps({ steps }: { steps: SetupStep[] }) {
   const done = steps.filter((step) => step.done).length;
   return (
     <SettingsCard id="set-up" title="Set up" action={<span className="text-sm text-muted-foreground">{`${done} of ${steps.length} done`}</span>}>
-      {steps.map((step) => (
-        <SettingRow key={step.title} label={step.title} description={step.description} inline>
+      {steps.map((step, index) => (
+        // The step's title describes its button, which alone says only "Set up" or "Connect".
+        <SettingRow key={step.title} label={<span id={`set-up-${index}`}>{step.title}</span>} description={step.description} inline>
           {step.done ? (
             <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <CheckIcon aria-hidden className="size-4 text-primary" />
               Done
             </span>
           ) : (
-            <Link href={step.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <Link href={step.href} aria-describedby={`set-up-${index}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
               {step.action}
             </Link>
           )}

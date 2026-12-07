@@ -14,7 +14,7 @@ const NONE = "none";
 const valueOf = (name: string) => `property:${name}`;
 
 /**
- * Settings → Feedback → Feedback's "Value of a post": the property Feedback totals over each post's voters, saved as it's picked. While
+ * Settings → Feedback › General's "A post's value": the property Feedback totals over each post's voters, saved as it's picked. While
  * it's None, the first of the users' amounts (a number or money as the team set it, else not an id or a time:
  * suggestedAsking) is the first property in the list, marked Suggested; it's the team's to pick, so it isn't set.
  */
@@ -62,7 +62,7 @@ export function AskingPropertySelect({
     });
   };
   return (
-    <SettingRow label="Value of a post" description="Totals a property over each post's voters." info="Only your team sees it." htmlFor={id}>
+    <SettingRow label="Property" description="Totalled over each post's voters." info="Only your team sees it." htmlFor={id}>
       <Select
         items={items}
         value={property === null ? NONE : valueOf(property)}

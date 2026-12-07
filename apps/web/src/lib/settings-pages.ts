@@ -85,8 +85,14 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   workflows: { words: ["rules", "automation", "assign", "routing", "triggers", "auto close"] },
   spam: { settings: ["Block rules", "Try a message"], words: ["junk", "block", "filter", "blocklist", "allowed"] },
   feedback: {
-    settings: ["Guests and approval", "Guests can post and vote", "Hold for approval", "Value of a post"],
-    words: ["comments", "posts", "ideas", "voting", "votes", "moderation", "anonymous", "boards", "roadmap"],
+    settings: [
+      { name: "Posting and voting", id: "posting-and-voting" },
+      { name: "Guests can post and vote", id: "posting-and-voting" },
+      { name: "Moderation", id: "moderation" },
+      { name: "Hold for approval", id: "moderation" },
+      { name: "A post's value", id: "value" },
+    ],
+    words: ["comments", "posts", "ideas", "voting", "votes", "approval", "anonymous", "guests", "boards", "roadmap", "value", "who's asking", "mrr"],
   },
   tags: { words: ["labels", "categories"] },
   changelog: {
@@ -214,7 +220,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
     {
       title: "Feedback",
       pages: [
-        page("Feedback", "feedback"),
+        page("General", "feedback"),
         page("Tags", "tags"),
       ],
     },

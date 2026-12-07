@@ -283,7 +283,7 @@ test("an admin picks the changelog's style examples: published entries from a se
 
   // Leaving with a change not saved asks first.
   await team.getByLabel("Instructions").fill("Short and plain.");
-  await team.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "General" }).click();
+  await team.getByRole("navigation", { name: "Settings" }).getByRole("group", { name: "Project", exact: true }).getByRole("link", { name: "General" }).click();
   const leave = team.getByRole("alertdialog", { name: "Leave without saving?" });
   await leave.getByRole("button", { name: "Keep editing" }).click();
   await expect(team.getByLabel("Instructions")).toHaveValue("Short and plain.");

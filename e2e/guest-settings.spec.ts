@@ -6,12 +6,28 @@ import { APP_URL } from "./env";
 import { expect, test } from "./fixtures";
 import { createProject, signUp, trpcRequest } from "./helpers";
 
-test("an owner turns guests on and holds everyone outside the team's posts and comments in Settings → Feedback", async ({ browser }, testInfo) => {
+test("an owner turns guests on and holds everyone outside the team's posts and comments in Settings → Feedback › General", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/settings/feedback`);
+
+  // It opens on Feedback's status and its setup steps, each not done yet a way to where it's done.
+  await expect(owner.getByRole("region", { name: "Feedback status" })).toContainText("Feedback is on");
+  const setUp = owner.locator("#set-up");
+  await expect(setUp).toContainText(/0 of \d done/);
+  await expect(setUp.getByRole("link", { name: "Get snippet" })).toHaveAttribute("href", `/app/${slug}/settings/widget`);
+  await expect(setUp.getByRole("link", { name: "Set up" })).toHaveAttribute("href", `/app/${slug}/settings/access-sign-in#sso`);
+  // Its title describes it: the button alone says only "Set up".
+  await expect(setUp.getByRole("link", { name: "Set up" })).toHaveAccessibleDescription("Set up SSO");
+  // Single sign-on set up: its step is done, counted, its button gone; the widget's still waits.
+  await query(`UPDATE project SET "ssoSecret" = 'e2e-secret' WHERE slug = $1`, [slug]);
+  await owner.reload();
+  await expect(setUp).toContainText(/1 of \d done/);
+  await expect(setUp.locator('[data-slot="setting-row"]').filter({ hasText: "Set up SSO" })).toContainText("Done");
+  await expect(setUp.getByRole("link", { name: "Set up" })).toHaveCount(0);
+  await expect(setUp.getByRole("link", { name: "Get snippet" })).toBeVisible();
 
   // Off by default, guests' posts held.
   const guests = owner.getByRole("switch", { name: "Guests can post and vote" });
@@ -60,5 +76,7 @@ test("on a phone, a private portal's guests switch is off and disabled, saying w
   await expect(guests).toBeDisabled();
   await expect(guests).not.toBeChecked();
   await expect(guests).toHaveAccessibleDescription("Your portal is private.");
+  // Nothing wider than the phone: the status, the steps' buttons and the cards fit.
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await checkpoint(owner, "private-portal-phone");
 });
