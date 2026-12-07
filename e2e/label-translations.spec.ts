@@ -232,8 +232,15 @@ test("Languages: a language opens its labels, the help center home's title and s
     room.dataset.testRoom = "";
     room.style.height = "1200px";
     box.append(room);
-    box.scrollTo(0, 400);
   });
+  // Past halfway but not shrunk yet, the way back is already only its arrow: a click on the title beside it isn't one on
+  // the faded label.
+  const tall = (await header.boundingBox())!.height;
+  await body.evaluate((box, y) => box.scrollTo(0, y), Math.round((tall - 57) * 0.75));
+  await expect.poll(async () => (await header.boundingBox())!.height).toBeLessThan(tall - 20);
+  await expect(header).not.toHaveAttribute("data-compact");
+  expect((await back.boundingBox())!.width).toBeLessThanOrEqual(40);
+  await body.evaluate((box) => box.scrollTo(0, 400));
   await expect(header).toHaveAttribute("data-compact", "true");
   await expect(back).toBeFocused();
   await expect(back).toBeInViewport();
