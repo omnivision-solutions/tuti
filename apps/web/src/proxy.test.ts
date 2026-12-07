@@ -37,6 +37,7 @@ vi.mock("@/server/auth/portal-readers", () => ({
 vi.mock("@/server/docs-queries", () => ({
   isArticleSlug: async (_project: string, slug: string) => slug === "billing",
   isHelpCenterSlug: async (_project: string, slug: string) => portal.pages.has(slug),
+  isShownReference: async (_project: string, slug: string) => slug === "api",
 }));
 // Nobody's signed in either (loading sessions loads the auth config, which needs a server's settings).
 vi.mock("@/server/session", () => ({}));

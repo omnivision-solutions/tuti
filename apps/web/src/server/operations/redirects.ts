@@ -5,9 +5,11 @@ import { z } from "zod";
 import { atHelp, destinationKey, helpCenterPage, MAX_REDIRECTS, redirectFrom, redirectTo } from "@/lib/portal-redirects";
 
 import { portalUrl } from "@/lib/hosts";
+import { splitLanguage } from "@/lib/language-addresses";
 
 import { portalAddress } from "../custom-domains";
-import { isHelpCenterSlug } from "../docs-queries";
+import { isHelpCenterSlug, isShownReference } from "../docs-queries";
+import { portalLanguages } from "../portal-language";
 import { forgetRedirects } from "../portal-redirects";
 import { projectSlug } from "./read";
 import { defineOperation, OperationError } from "./define";
@@ -65,15 +67,19 @@ export const listRedirects = defineOperation({
     })
     .describe("The portal's redirects"),
   run: async ({ projectId }) => {
-    const [rows, imported, slug] = await Promise.all([
+    const [rows, imported, slug, languages] = await Promise.all([
       prisma.portalRedirect.findMany({ where: { projectId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: view }),
       prisma.importedRedirect.count({ where: { projectId } }),
       projectSlug(projectId),
+      portalLanguages(projectId),
     ]);
-    const isReference = async (reference: string) => Boolean(await prisma.apiReference.findFirst({ where: { projectId, slug: reference }, select: { id: true } }));
-    const redirects = await Promise.all(
-      rows.map(async (redirect) => ((await helpCenterPage(redirect.from, (name) => isHelpCenterSlug(slug, name), isReference)) ? { ...redirect, hidden: true as const } : redirect)),
-    );
+    // As the proxy reads them: under a live language's prefix, the path without it (/de/help/billing: /help/billing's page).
+    const page = (from: string) => {
+      const split = splitLanguage(from);
+      const path = split && languages.live.includes(split.code) ? split.path : from;
+      return helpCenterPage(path, (name) => isHelpCenterSlug(slug, name), (reference) => isShownReference(slug, reference));
+    };
+    const redirects = await Promise.all(rows.map(async (redirect) => ((await page(redirect.from)) ? { ...redirect, hidden: true as const } : redirect)));
     return { redirects, imported };
   },
 });

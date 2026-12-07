@@ -6,7 +6,9 @@ import { proxy } from "@/proxy";
 import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
+import { createApiReference, updateApiReference } from "./operations/api-references";
 import { createArticle, createCollection, publishArticle } from "./operations/docs";
+import { updateLanguages } from "./operations/languages";
 import { createRedirect, deleteRedirect, listRedirects } from "./operations/redirects";
 
 /** Settings → Address → Redirects: old addresses on a portal sent on to new ones, by proxy.ts. */
@@ -66,6 +68,30 @@ test("the help center at /help (docs/plan.md ST6): its pages win over a rule fro
     ["/help/articles/42-refunds", "/help/refunds", false],
     ["/help/guides", "/feedback", false],
     ["/help/billing", "/help/payments", true],
+  ]);
+});
+
+test("an API reference's pages hide a rule only once it's published, and a live language's rule is read without its prefix", async () => {
+  const spec = "openapi: 3.1.0\ninfo: { title: Acme API, version: '1' }\npaths:\n  /posts:\n    post:\n      summary: Create a post\n      responses: { '201': { description: Created } }\n";
+  await call(createApiReference, as(), { name: "API", spec });
+  await call(createApiReference, as(), { name: "Drafts", spec });
+  await call(updateApiReference, as(), { slug: "drafts", published: false });
+  await call(createArticle, as(), { title: "Billing" });
+  await call(publishArticle, as(), { slug: "billing" });
+  await call(updateLanguages, as(), { languages: [{ code: "de", live: true }] });
+  await call(createRedirect, as(), { from: "/help/api/create-a-post", to: "/feedback" });
+  await call(createRedirect, as(), { from: "/help/drafts", to: "/changelog" });
+  await call(createRedirect, as(), { from: "/help/drafts/create-a-post", to: "/roadmap" });
+  await call(createRedirect, as(), { from: "/de/help/billing", to: "/de/help/payments" });
+  expect(await where("/help/api/create-a-post")).toBe("served");
+  expect(await where("/help/drafts")).toBe(`308 http://${host()}/changelog`);
+  expect(await where("/help/drafts/create-a-post")).toBe(`308 http://${host()}/roadmap`);
+  expect(await where("/de/help/billing")).toBe("served");
+  expect((await call(listRedirects, as(), {})).redirects.map((r) => [r.from, "hidden" in r])).toEqual([
+    ["/de/help/billing", true],
+    ["/help/drafts/create-a-post", false],
+    ["/help/drafts", false],
+    ["/help/api/create-a-post", true],
   ]);
 });
 

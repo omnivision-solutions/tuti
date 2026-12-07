@@ -7,7 +7,7 @@ import { LAST_PROJECT_COOKIE } from "@/lib/last-project";
 import { READER_COOKIE, READER_ID, readerCookieOptions } from "@/lib/reader-cookie";
 import { isUsableSlug, SLUG_PATTERN } from "@/lib/project-slugs";
 import { CHECK_PATH, portalAddress, requestTarget, siteCheckToken, siteMount } from "@/server/custom-domains";
-import { isArticleSlug, isHelpCenterSlug } from "@/server/docs-queries";
+import { isArticleSlug, isHelpCenterSlug, isShownReference } from "@/server/docs-queries";
 import { atHelp, destinationKey, helpCenterPage, redirectKey, redirectLocation } from "@/lib/portal-redirects";
 import { PREVIEW_TOKEN_PARAM, PREVIEW_TTL_SECONDS } from "@/server/auth/preview-session";
 import { PREVIEW_READER_COOKIE, portalVisitor, previewTokenFor, teamPreview, WIDGET_READER_COOKIE } from "@/server/auth/portal-readers";
@@ -239,7 +239,7 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
       helpCenterPage(
         redirectKey(path),
         (name) => isHelpCenterSlug(slug, name),
-        async (reference) => (await (references ??= apiReferenceSlugs(slug))).has(reference),
+        (reference) => isShownReference(slug, reference),
       );
     // A portal page's own address, which no rule takes: under /help only one of the help center's pages, so a rule saved or
     // imported from an old help center's /help/<slug> before it was the portal's still applies where no page is.
@@ -283,12 +283,12 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
         return null;
       }
       const bare = splitLanguage(path)?.path ?? path;
-      if (await pageAt(bare)) {
+      if (ownAddress(bare) && !/^\/help\//.test(redirectKey(bare))) {
         return null;
       }
-      // The indexed lookup first: the API references are read only for a path that has a rule (an operation's page wins).
+      // The indexed lookup first: the help center's pages are looked up only for a path that has a rule (they win).
       const rule = await importedRedirect(slug, path);
-      return rule && !(await isOperation(bare)) ? atHelp(rule) : null;
+      return rule && !(await pageAt(bare)) && !(await isOperation(bare)) ? atHelp(rule) : null;
     };
     const own = await ruleFor(address);
     let to = own ?? (await importedFor(address));
