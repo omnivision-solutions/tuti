@@ -35,6 +35,8 @@ export function ExportSettings({ projectSlug, latest, mediaStorage }: { projectS
     ) : (
       latest?.error
     );
+  // Read out on a change only: no date, which fills in after the page loads (ViewerDate) and would read as a change.
+  const liveStatus = latest?.state === "ready" ? "Ready" : latest?.state === "expired" ? "Expired" : running ? "Building…" : latest?.error;
   const start = () =>
     startTransition(async () => {
       try {
@@ -43,6 +45,8 @@ export function ExportSettings({ projectSlug, latest, mediaStorage }: { projectS
         router.refresh();
       } catch (caught) {
         setError(errorMessage(caught));
+        // The start may have saved an export before failing (its job refused): the card shows the one that now exists.
+        router.refresh();
       }
     });
   return (
@@ -91,7 +95,7 @@ export function ExportSettings({ projectSlug, latest, mediaStorage }: { projectS
       {/* Outside the card, so its lines and corners stay; on the page before there's an export, so screen readers hear
           the first one start, and each change after. */}
       <p role="status" className="sr-only">
-        {status}
+        {liveStatus}
       </p>
     </>
   );

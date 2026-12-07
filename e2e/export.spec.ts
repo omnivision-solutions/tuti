@@ -38,9 +38,17 @@ test("Settings → Import & export's Export: a build's state updates without a r
   await expect(card.getByRole("alert")).toHaveText("Something went wrong. Try again.");
   await expect(card.getByRole("button", { name: "Try again" })).toBeEnabled();
 
-  // Trying again builds a new one, which ends ready to download for 7 days (a date in the viewer's time zone).
+  // One whose answer is lost after the server started it: the card shows the export that now exists, not the failed one.
+  // It ends ready to download for 7 days (a date in the viewer's time zone); heard as "Ready", the date not read out.
+  await owner.route("**/api/trpc/exports.start**", async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
   await card.getByRole("button", { name: "Try again" }).click();
+  await expect(card.getByRole("alert")).toHaveText("Something went wrong. Try again.");
+  await expect(card.getByText("Storage refused the file. Try again.")).toHaveCount(0);
   await expect(card.getByText(/^Ready until \d{1,2} [A-Z][a-z]+$/)).toBeVisible({ timeout: 10_000 });
+  await expect(status).toHaveText("Ready");
   await checkpoint(owner, "ready");
   const download = owner.waitForEvent("download");
   await card.getByRole("link", { name: "Download" }).click();
@@ -53,6 +61,7 @@ test("Settings → Import & export's Export: a build's state updates without a r
   await query(`UPDATE project_export SET "expiresAt" = now() - interval '1 day' WHERE "projectId" = $1 AND state = 'READY'`, [projectId]);
   await owner.reload();
   await expect(card.getByText(/^Expired on \d{1,2} [A-Z][a-z]+$/)).toBeVisible();
+  await expect(status).toHaveText("Expired");
   await expect(card.getByRole("link", { name: "Download" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Export" })).toBeEnabled();
 });
