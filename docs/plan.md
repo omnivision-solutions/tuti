@@ -1533,6 +1533,73 @@ Feedback is spoken in Slack first. Turning a message into a post should be one a
 - [x] SL3. Status changes posted in the thread. Done (2026-12-05): the `slack-status-posted` job, queued after the change commits (posts.update, and publishing a changelog entry), replies "Planned: <post>" (In progress, Completed) with the post's portal link; every move there is said, backward ones too, while it's still the post's latest (its generation; one job at a time per post); claimed per change and Slack thread (`SlackStatusPost`: workspace, channel, thread) before posting, so a retry never posts twice: Slack unreached, a 5xx or a transient refusal is retried, any other refusal (not_in_channel) or no answer is logged and let go; `chat:write.public` lets it post in public channels without joining (existing installs re-authorize), and Posted from a private channel asks to add the app there (nothing from a DM or group DM); posts merged into it get it in their threads too, unless it's private (then only its own thread); nothing for Autopilot's moves going out by itself, sample, held or Team only posts, without the project's install, or in a thread of another workspace; the worker needs the Slack env vars
 - Tests: database tests with the fake (a request with a bad signature or an old time refused; a Slack user not on the team refused; a request from another workspace refused; a second project's install from one workspace refused, without naming the other project, and a workspace admin's moving it, after which "Send to Tuti" goes to the new project and the old one's token is gone; a message becomes a post on the picked board, once; a status change posts in its thread; removing stops both); the integrations journey connects Slack against the fake
 
+## Settings, renamed and regrouped (asked 2026-12-06)
+
+Settings grew a page at a time, so it's hard to find a setting and the same thing goes by several names. The inbox is also "Support", "Support inbox" and "Messages"; the help center is also "Docs" and "Documentation"; the AI that answers is "AI replies", "AI answers first", "AI answers" and "Drafts", and its pull-request work "Autopilot". Settings for one product sit under another (the changelog's announcement popup on Widget, the inbox's AI on Docs). Five pages each pick an AI model, four have their own translations card, and two switches turn the widget's chat on. Nobody has one place for their own notifications. Competitors (UserJot, Featurebase, Intercom) group settings by product, start each product with its status, and say under every title what the page decides.
+
+Decided (2026-12-07), from a before-and-after map of the menu and a vote of four models on the names:
+
+- **Names.** The help center is **Help center** everywhere the team reads it. The AI is **Tuti AI**, one name for answering people and for working from merged pull requests; "Autopilot" is retired (Canny uses it for its own AI), and that work is the feature **Code changes**. Where the AI acts it says so ("Tuti AI updated 3 articles from #123"), so its actions never read as the system's. Developer access is **MCP & API**; the group holding it is **Connections**. Domain is **Address**. A project's own name for its AI on emails and the widget stays its own.
+- **The menu, eight groups:** Project (General, Team, Billing, Languages, User data) · Portal & widget (Branding, Navigation, Widget, Address, Access & sign-in) · Inbox (General, Email, Workflows) · Feedback (General, Boards & tags) · Changelog · Help center · Tuti AI (General, Answers, Code changes, Screenshots) · Connections (Integrations, MCP & API, Import & export). A search box at its top. Account stays its own page, and gains Notifications.
+- **Each page has one line under its title** saying what it decides, and each product's first page opens on its status ("Inbox is on…") and a short list of setup steps. This reverses the sixth screen review's "a pane's title stands alone" (C1) for Settings: the line is what tells pages apart in a menu this size. A row still has one short line at most; an ⓘ that repeats it goes. One way of saving per page.
+- **Products on and off for real.** General's "What you use" turns a product off everywhere: its portal pages (which answer as missing), its widget tab, its sidebar section and its Settings group. Turning it back on brings everything back as it was.
+- **One AI level** (Affordable, Balanced, Best) for everything the AI does, in place of five model pickers; Custom still picks a model per job.
+- **One set of instructions** for the AI's answers and its drafts for the team. The changelog keeps its own.
+- **The widget's Messages switch is the only switch** for chat with the team, "Ask a person" included.
+- **Boards are managed in Settings** (Boards & tags); Feedback's screen links there.
+- **Export and Delete project.** Export (owners and admins) builds a zip in the background, with Markdown for articles and changelog entries and CSV and JSON for the rest, and emails a link that works for 7 days. Delete project (owners) asks for the project's name typed out, offers an export first, ends its plan or unassigns its license, and deletes everything at once.
+- **The help center's address is `/help`** (as Featurebase's and UserJot's portals), its pages flat under it as now (`/help/billing`, `/help/api/create-post`). Every `/docs` address answers with a permanent redirect to its `/help` one, for good. Tuti's own portal moves from `tuti.so/help` to `tuti.so/support`, so ours isn't `tuti.so/help/help`; `tuti.so/help/…` redirects there.
+- **Built in the redesign that won the vote** ("X": the mocks in the app redesign's round 3, settings with its small green group labels), one screen per PR.
+- **Not doing:** a "You" group in Settings (Account has its own page); a page of its own for the AI's knowledge (a section of Answers).
+
+The menu and the look:
+
+- [ ] ST1. The menu: the eight groups in that order, pages under their new names (Team, Address, MCP & API, Import & export, Code changes), today's pages placed in the new groups until their merge lands; every old settings address redirects to its new one
+- [ ] ST2. Settings' look from the redesign: the menu column, the pane's title with its line, cards and rows (`SettingsPane`, `SettingsCard`, `SettingRow`); the group label in the accent at 11px, a rule of its own in `docs/design.md`; the line under a Settings title back in `docs/design.md`
+- [ ] ST3. Search in the menu: pages and the settings on them, by name and by the words a team might use ("logo", "SMTP")
+
+Names across the app:
+
+- [ ] ST4. Help center: every "Docs", "Documentation" and "Support inbox"/"Help center" mix the team reads says "Help center" or "Inbox" (sidebar, Home's picks, Navigation's home page, the widget's tab, plan cards, Usage, Import); the app's `/app/<project>/docs` is `/app/<project>/help-center`, the old addresses redirecting
+- [ ] ST5. Tuti AI: "Autopilot", "AI answers", "AI replies" and "AI answers first" become Tuti AI and Code changes (the sidebar's screen, one at `/app/<project>/code-changes` with `/autopilot` redirecting; plan cards, Usage, emails, the webhook event's label, activity and approvals "Tuti AI …"). Operation, API, MCP and webhook names stay
+- [ ] ST6. The portal's help center at `/help`: pages, Markdown copies and Try it; permanent redirects from every `/docs` address (each language, sites under a path); the sitemap, canonical links, `llms.txt`, and links in the widget, emails, answers and the MCP tools; `help` becomes a reserved slug. Address's example path is `/support`
+
+Pages, each on the redesign with its line and its rows' words:
+
+- [ ] ST7. Products on and off (server and everywhere a product shows), as decided
+- [ ] ST8. Project › General: the products as switches with their status, the portal's address, Delete project
+- [ ] ST9. Delete project (server): the operation, owners only, with its plan or license ended
+- [ ] ST10. Team: what each role can do, beside the roles
+- [ ] ST11. Languages: the inbox's translation and team language, and every label translation (Navigation's, Widget's, Help center home's) in one list per language
+- [ ] ST12. User data: properties and groups on one page
+- [ ] ST13. Branding: Search & sharing (was SEO) and Custom code join it; "Powered by tuti" switched here only, Billing listing its charge
+- [ ] ST14. Widget: one switch per tab, Messages the only switch for chat ("Messages in the widget" goes from the Inbox); the announcement popup leaves for Changelog
+- [ ] ST15. Access & sign-in: who can see the portal, readers, and single sign-on as a way to sign in
+- [ ] ST16. Inbox › General and Inbox › Email: the status, setup steps and office hours; email on its own page
+- [ ] ST17. Inbox › Workflows: Spam as the rail's first step (rules, the AI's check, Try a message) and Tuti AI's step opening its settings there; the Spam page goes, and with it the Allowed list
+- [ ] ST18. Feedback › General: status, posting and voting, moderation, a post's value
+- [ ] ST19. Boards & tags: boards managed here, beside tags; Feedback's Boards screen links here
+- [ ] ST20. Changelog: status, drafting, covers, and the announcement popup
+- [ ] ST21. Help center: status, its home, the article page and old addresses (redirects, from Address)
+- [ ] ST22. One AI level (server): one level for every job, Custom per job; a project's picks today fold into it
+- [ ] ST23. Tuti AI › General: the level, what's sent to the AI provider (said once, not on Integrations too), usage
+- [ ] ST24. One set of instructions (server): the drafts' instructions fold into the answers'
+- [ ] ST25. Tuti AI › Answers: where it answers, how it writes, Knowledge (articles, API reference, websites and files), votes from chat
+- [ ] ST26. Tuti AI › Code changes: the page that was Autopilot; "How it's doing" moves to the Code changes screen
+- [ ] ST27. Tuti AI › Screenshots: words and look only
+- [ ] ST28. Integrations: no "Soon" tiles; no environment variable names
+- [ ] ST29. MCP & API: keys, connecting Claude, ChatGPT and Cursor, and webhooks
+- [ ] ST30. Export (server): the zip, built in the background, emailed as a 7-day link
+- [ ] ST31. Import & export: Import, and Export with its last export's status
+- [ ] ST32. Account › Notifications: each person's emails and push in one list (new conversations per project, Code changes), the Inbox's and Code changes' ⋯ menus linking there
+- [ ] ST33. Billing and Navigation: words and look only
+
+Outside the app:
+
+- [ ] ST34. tuti.so: "AI answers" and "Autopilot" become one Tuti AI feature page (`/features/ai-answers` and `/features/autopilot` redirect to `/features/tuti-ai`), the home page's section, window and questions, pricing's rows, Privacy and Terms
+- [ ] ST35. Tuti's own portal at `tuti.so/support` (its project's slug and `APP_PORTAL_PROJECT`), `tuti.so/help/…` redirecting; our help center's articles on Autopilot and AI answers renamed, their old addresses redirecting
+- Tests: each PR updates the journeys and tests that name what it renames or moves, and adds one where behaviour changes (products off, one AI level, Export, Delete project, the `/docs` redirects)
+
 ## Later
 
 - [ ] The app host's hourly limit on emailed links (`SIGN_IN_LINKS_PER_PORTAL_PER_HOUR`, shared by password resets) is one count for the whole server: on a server with many teams it wants a limit of its own, or none beside the per-address and per-visitor ones
