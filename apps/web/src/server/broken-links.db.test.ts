@@ -226,13 +226,13 @@ test("pages over a run's cap wait for the next, which goes on from where it stop
 });
 
 test("on a portal under a path of the team's site, the rest of that site is another site's", async () => {
-  await prisma.siteMount.create({ data: { projectId: project.id, origin: site.origin, path: "/help", verificationToken: "token", verifiedAt: new Date() } });
-  await article("guide", [`${site.origin}/old-pricing`, `${site.origin}/help/roadmap`, `${site.origin}/help/help/nowhere`]);
+  await prisma.siteMount.create({ data: { projectId: project.id, origin: site.origin, path: "/support", verificationToken: "token", verifiedAt: new Date() } });
+  await article("guide", [`${site.origin}/old-pricing`, `${site.origin}/support/roadmap`, `${site.origin}/support/help/nowhere`]);
   await check();
   await check();
   expect(await listed()).toEqual([
-    { url: `${site.origin}/help/help/nowhere`, kind: "internal", status: 404, article: "guide" },
     { url: `${site.origin}/old-pricing`, kind: "external", status: 404, article: "guide" },
+    { url: `${site.origin}/support/help/nowhere`, kind: "internal", status: 404, article: "guide" },
   ]);
 });
 

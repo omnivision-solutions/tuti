@@ -1651,7 +1651,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     seed: (f) => prisma.siteMount.upsert({ where: { projectId: f.projectId }, create: { projectId: f.projectId, origin: site.origin, path: `/${f.slug}`, verificationToken: "matrix" }, update: {} }),
     call: (caller, slug) => caller.site.remove({ project: slug }),
   },
-  "site.set": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.set({ project: slug, url: `${site.origin}/help` }) },
+  "site.set": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.set({ project: slug, url: `${site.origin}/support` }) },
   "site.verify": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.verify({ project: slug }) },
   // Adding Slack (the /api/slack routes): owners and admins, as Settings → Integrations. Slack's authorize page needs the
   // app's settings; a state that isn't ours finishes nothing.

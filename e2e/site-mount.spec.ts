@@ -263,7 +263,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
     content: [
       {
         type: "paragraph",
-        content: [text("Start with "), text("inviting people", `${portalUrl(slug)}/help/${inviting.slug}`), text(", then "), text("roles", `${siteUrl()}/help/help/${roles.slug}`)],
+        content: [text("Start with "), text("inviting people", `${portalUrl(slug)}/help/${inviting.slug}`), text(", then "), text("roles", `${siteUrl()}/support/help/${roles.slug}`)],
       },
     ],
   };
@@ -284,14 +284,14 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await owner.getByRole("switch", { name: "Messages in the widget" }).click();
   await expect(owner.getByText("Messages on")).toBeVisible();
 
-  // The portal under /help on the team's site.
+  // The portal under /support on the team's site.
   await owner.goto(`/app/${slug}/customize/address`);
   await owner.getByRole("radio", { name: /Sub-folder/ }).click();
   await owner.getByRole("textbox", { name: "Your site" }).fill(siteUrl());
-  await owner.getByRole("textbox", { name: "Path" }).fill("/help");
+  await owner.getByRole("textbox", { name: "Path" }).fill("/support");
   await owner.getByRole("button", { name: "Set up sub-folder" }).click();
   await expect(owner.getByText("Waiting for your site")).toBeVisible();
-  await forwardToPortal("/help", portalUrl(slug));
+  await forwardToPortal("/support", portalUrl(slug));
   await forwardToPortal("/_tuti", portalUrl(slug));
   await owner.getByRole("button", { name: "Check setup" }).click();
   await expect(owner.getByText("Verified", { exact: true })).toBeVisible();
@@ -300,21 +300,21 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   const visitor = await newPerson(browser, siteUrl());
   const tabs = visitor.getByRole("navigation", { name: "Widget" });
   await expect(async () => {
-    await visitor.goto("/help/widget");
+    await visitor.goto("/support/widget");
     await expect(tabs).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 20_000 });
 
-  const at = (path: string) => `${siteUrl()}/help/widget${path}`;
+  const at = (path: string) => `${siteUrl()}/support/widget${path}`;
   // The panel's page under the path, with these in its query (the Help center may add its docs tab).
   const under = (params: Record<string, string>) => (url: URL) =>
-    url.origin === siteUrl() && url.pathname === "/help/widget" && Object.entries(params).every(([key, value]) => url.searchParams.get(key) === value);
+    url.origin === siteUrl() && url.pathname === "/support/widget" && Object.entries(params).every(([key, value]) => url.searchParams.get(key) === value);
 
   // Home's cards and suggested article.
-  await expect(visitor.getByRole("link", { name: /^Send us a message/ })).toHaveAttribute("href", "/help/widget?tab=messages");
-  await expect(visitor.getByRole("link", { name: /^Share an idea/ })).toHaveAttribute("href", "/help/widget?tab=feedback");
+  await expect(visitor.getByRole("link", { name: /^Send us a message/ })).toHaveAttribute("href", "/support/widget?tab=messages");
+  await expect(visitor.getByRole("link", { name: /^Share an idea/ })).toHaveAttribute("href", "/support/widget?tab=feedback");
   await expect(visitor.getByRole("list", { name: "Suggested articles" }).getByRole("link", { name: "Exporting your data" })).toHaveAttribute(
     "href",
-    `/help/widget?tab=docs&article=${exporting.slug}`,
+    `/support/widget?tab=docs&article=${exporting.slug}`,
   );
 
   // What's new, an update and back.
@@ -322,7 +322,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await expect(visitor).toHaveURL(at("?tab=whats-new"));
   await visitor.getByRole("link", { name: /^Read more/ }).click();
   await expect(visitor).toHaveURL(at("?tab=whats-new&entry=1"));
-  await expect(visitor.getByRole("link", { name: "CSV export", exact: true })).toHaveAttribute("href", "/help/feedback/feature-requests/csv-export-2");
+  await expect(visitor.getByRole("link", { name: "CSV export", exact: true })).toHaveAttribute("href", "/support/feedback/feature-requests/csv-export-2");
   await visitor.getByRole("link", { name: "What's new" }).click();
   await expect(visitor).toHaveURL(at("?tab=whats-new"));
   await visitor.getByRole("link", { name: "Home" }).first().click();
@@ -334,12 +334,12 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await expect(visitor).toHaveURL(at("?tab=docs&q=export"));
   await expect(visitor.getByRole("list", { name: "Search results" }).getByRole("link", { name: "Exporting your data" })).toHaveAttribute(
     "href",
-    `/help/widget?tab=docs&q=export&article=${exporting.slug}`,
+    `/support/widget?tab=docs&q=export&article=${exporting.slug}`,
   );
   // Once the page's script runs (its Search button goes), the box searches in the page; nothing found, it offers all
   // articles; cleared, it's back to them.
   const docsSearch = visitor.getByRole("searchbox", { name: "Search the docs" });
-  await expect(visitor.getByRole("search").filter({ has: docsSearch })).toHaveAttribute("action", "/help/widget");
+  await expect(visitor.getByRole("search").filter({ has: docsSearch })).toHaveAttribute("action", "/support/widget");
   await expect(visitor.getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
   await docsSearch.fill("invite");
   await docsSearch.press("Enter");
@@ -347,22 +347,22 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await docsSearch.fill("qwxyz");
   await docsSearch.press("Enter");
   await expect(visitor).toHaveURL(at("?tab=docs&q=qwxyz"));
-  await expect(visitor.getByRole("link", { name: "All articles" })).toHaveAttribute("href", "/help/widget?tab=docs");
+  await expect(visitor.getByRole("link", { name: "All articles" })).toHaveAttribute("href", "/support/widget?tab=docs");
   await docsSearch.fill("");
   await expect(visitor).toHaveURL(at("?tab=docs"));
 
   // The tabs, a collection, an article and the ways back.
   await tabs.getByRole("link", { name: "Help center" }).click();
   await expect(visitor).toHaveURL(at("?tab=docs"));
-  await expect(visitor.getByRole("navigation", { name: "Docs tabs" }).getByRole("link", { name: "API" })).toHaveAttribute("href", "/help/widget?tab=docs&docsTab=api");
-  await expect(visitor.getByRole("link", { name: "Exporting your data" })).toHaveAttribute("href", `/help/widget?tab=docs&docsTab=guides&article=${exporting.slug}`);
+  await expect(visitor.getByRole("navigation", { name: "Docs tabs" }).getByRole("link", { name: "API" })).toHaveAttribute("href", "/support/widget?tab=docs&docsTab=api");
+  await expect(visitor.getByRole("link", { name: "Exporting your data" })).toHaveAttribute("href", `/support/widget?tab=docs&docsTab=guides&article=${exporting.slug}`);
   await visitor.getByRole("link", { name: /^Getting started/ }).click();
   await expect(visitor).toHaveURL(under({ tab: "docs", collection: collection.slug }));
-  await expect(visitor.getByRole("link", { name: /^Advanced/ })).toHaveAttribute("href", `/help/widget?tab=docs&docsTab=guides&collection=${advanced.slug}`);
+  await expect(visitor.getByRole("link", { name: /^Advanced/ })).toHaveAttribute("href", `/support/widget?tab=docs&docsTab=guides&collection=${advanced.slug}`);
   await visitor.getByRole("link", { name: "Inviting your team" }).click();
   await expect(visitor).toHaveURL(under({ tab: "docs", collection: collection.slug, article: inviting.slug }));
   await expect(visitor.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
-  await expect(visitor.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", `/help/help/${inviting.slug}`);
+  await expect(visitor.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", `/support/help/${inviting.slug}`);
   await checkpoint(visitor, "widget-under-path-article");
   await visitor.getByRole("link", { name: "Getting started" }).click();
   await expect(visitor).toHaveURL((url) => under({ tab: "docs", collection: collection.slug })(url) && !url.searchParams.has("article"));
@@ -371,11 +371,11 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await tabs.getByRole("link", { name: "Feedback" }).click();
   await expect(visitor).toHaveURL(at("?tab=feedback"));
   // Ideas and signing in to vote open the portal there, in a new tab.
-  await expect(visitor.getByRole("link", { name: "Dark mode" })).toHaveAttribute("href", /^\/help\/feedback\/feature-requests\//);
-  await expect(visitor.getByRole("link", { name: /^Sign in to vote/ })).toHaveAttribute("href", /^\/help\/sign-in\?next=%2Ffeedback%2Ffeature-requests%2F/);
+  await expect(visitor.getByRole("link", { name: "Dark mode" })).toHaveAttribute("href", /^\/support\/feedback\/feature-requests\//);
+  await expect(visitor.getByRole("link", { name: /^Sign in to vote/ })).toHaveAttribute("href", /^\/support\/sign-in\?next=%2Ffeedback%2Ffeature-requests%2F/);
   await tabs.getByRole("link", { name: "Messages" }).click();
   await expect(visitor).toHaveURL(at("?tab=messages"));
-  await expect(visitor.getByRole("region", { name: "Messages" }).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/help/sign-in");
+  await expect(visitor.getByRole("region", { name: "Messages" }).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/support/sign-in");
   await tabs.getByRole("link", { name: "Home" }).click();
   await expect(visitor).toHaveURL(at(""));
 
@@ -389,7 +389,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await expect(ai.getByText("Owners send invites from the Team page.")).toBeVisible();
   await expect(ai.getByRole("list", { name: "Sources" }).getByRole("link", { name: "Inviting your team" })).toHaveAttribute(
     "href",
-    `/help/widget?tab=docs&article=${inviting.slug}`,
+    `/support/widget?tab=docs&article=${inviting.slug}`,
   );
   await ai.getByRole("button", { name: "Not helpful" }).click();
   await ai.getByRole("button", { name: "Ask a person" }).click();
@@ -397,32 +397,32 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await askAPerson.getByLabel("Your email").fill(`e2e-ask-${slug}@example.com`);
   await nextModelReply("They want to add a colleague.", question);
   await askAPerson.getByRole("button", { name: "Send to the team" }).click();
-  await expect(ai.getByRole("link", { name: "Open Messages" })).toHaveAttribute("href", "/help/widget?tab=messages");
+  await expect(ai.getByRole("link", { name: "Open Messages" })).toHaveAttribute("href", "/support/widget?tab=messages");
   await checkpoint(visitor, "widget-under-path-ai");
 
   // Signed in there, Messages listens for changes through the site too.
-  await visitor.goto("/help/continue?sign-up=1");
+  await visitor.goto("/support/continue?sign-up=1");
   await fillSignUp(visitor, "Ada", `e2e-${randomUUID()}@example.com`);
   await visitor.waitForURL((url) => url.pathname === "/app/auth/continue");
   await backToPortal(visitor);
   await expect(visitor.getByRole("button", { name: "Account" })).toBeVisible();
   const live = visitor.waitForRequest((request) => request.url().includes("/api/widget/live"));
-  await visitor.goto("/help/widget?tab=messages");
-  expect(new URL((await live).url()).pathname).toBe("/help/api/widget/live");
+  await visitor.goto("/support/widget?tab=messages");
+  expect(new URL((await live).url()).pathname).toBe("/support/api/widget/live");
   await checkpoint(visitor, "widget-under-path-messages");
 
   // Their idea's news on Home opens it on the portal there. Home shows the portal's reader once the page around the
   // panel says it signs nobody in, as the portal's own launcher does: here, a page of the site framing the panel.
-  await visitor.goto("/help/feedback/feature-requests/dark-mode-1");
+  await visitor.goto("/support/feedback/feature-requests/dark-mode-1");
   // Saved through the site's own path: <base>/api/trpc, which the site forwards with the rest.
-  const voted = visitor.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/help/api/trpc/votes.set");
+  const voted = visitor.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/support/api/trpc/votes.set");
   await visitor.getByRole("button", { name: /^Upvote/ }).click();
   expect((await voted).ok()).toBe(true);
   await api("/posts/1", { status: "planned" }, "PATCH");
   await visitor.route(`${siteUrl()}/our-app`, (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: `<iframe title="Panel" src="/help/widget" style="width:400px;height:700px"></iframe>
+      body: `<iframe title="Panel" src="/support/widget" style="width:400px;height:700px"></iframe>
         <script>addEventListener("message", (event) => event.data?.type === "tuti:ready" && event.source.postMessage({ type: "tuti:identify", token: null }, "*"));</script>`,
     }),
   );
@@ -431,19 +431,19 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await expect(panel.getByText("Hi Ada")).toBeVisible();
   await expect(panel.getByRole("region", { name: "Your ideas" }).getByRole("link", { name: /Dark mode is now Planned/ })).toHaveAttribute(
     "href",
-    "/help/feedback/feature-requests/dark-mode-1",
+    "/support/feedback/feature-requests/dark-mode-1",
   );
 
   // An article's links to others, at either address, stay under the path: on its page, and in the panel.
   const linkReader = await newPerson(browser, siteUrl());
-  await linkReader.goto(`/help/help/${setup.slug}`);
+  await linkReader.goto(`/support/help/${setup.slug}`);
   const page = linkReader.getByRole("article");
   for (const [name, article] of [["inviting people", inviting.slug], ["roles", roles.slug]]) {
-    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/help/help/${article}`);
+    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/support/help/${article}`);
     await expect(page.getByRole("link", { name, exact: true })).not.toHaveAttribute("target", /.*/);
   }
-  await linkReader.goto(`/help/widget?tab=docs&article=${setup.slug}`);
-  await expect(linkReader.getByRole("article").getByRole("link", { name: "roles", exact: true })).toHaveAttribute("href", `/help/widget?tab=docs&article=${roles.slug}`);
+  await linkReader.goto(`/support/widget?tab=docs&article=${setup.slug}`);
+  await expect(linkReader.getByRole("article").getByRole("link", { name: "roles", exact: true })).toHaveAttribute("href", `/support/widget?tab=docs&article=${roles.slug}`);
 
   // Private, the panel asks people to sign in there.
   await owner.goto(`/app/${slug}/settings/access`);
@@ -451,7 +451,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();
   const stranger = await newPerson(browser, siteUrl());
-  await stranger.goto("/help/widget");
+  await stranger.goto("/support/widget");
   await expect(stranger.getByText("Sign in to see this.", { exact: false })).toBeVisible();
-  await expect(stranger.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/help/sign-in");
+  await expect(stranger.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/support/sign-in");
 });

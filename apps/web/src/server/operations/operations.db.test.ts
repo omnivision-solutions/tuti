@@ -477,7 +477,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "site.get": () => ({}),
   "site.remove": () => ({}),
   // Like domain.set: admins only in the app.
-  "site.set": () => ({ url: `${site.origin}/help` }),
+  "site.set": () => ({ url: `${site.origin}/support` }),
   "site.verify": () => ({}),
   "slack.connect": () => ({}),
   "slack.finish": () => ({ state: "not-a-state" }),
