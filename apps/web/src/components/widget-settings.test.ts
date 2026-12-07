@@ -114,12 +114,62 @@ test("Messages is sent only where its switch differs from what the form last loa
   await act(async () => messages().click());
   await save();
   expect(saves.mock.calls[2]![0]).toMatchObject({ messages: false });
-  // A teammate turned it on meanwhile (the refresh brings it; this switch, as left, still shows off): a save without
-  // flipping it again leaves it on.
+  // A teammate turned it on meanwhile (the last save's refresh brings it, after the first two saves'; this switch, as left,
+  // still shows off): a save without flipping it again leaves it on.
+  await refresh("chat", { messages: false, hidden: ["messages"] });
+  await refresh("chat", { messages: true, hidden: [] });
   await refresh("chat", { messages: true, hidden: [] });
   await save();
   expect(saves.mock.calls[3]![0]).not.toHaveProperty("messages");
   expect(saves.mock.calls[3]![0]).toMatchObject({ hidden: [] });
+});
+
+test("a save before the last one's refresh keeps Messages' tab as that save left it, not as the page loaded it", async () => {
+  saves.mockResolvedValue({});
+  const messages = () => document.querySelector<HTMLInputElement>("#widget-show-messages")!;
+  // Turned on with its tab hidden, then saved again: the tab stays shown (chat stays on).
+  const { save, refresh } = await page("chat", null, { messages: false, hidden: ["messages"] });
+  await act(async () => messages().click());
+  await save();
+  await save();
+  expect(saves.mock.calls[1]![0]).not.toHaveProperty("messages");
+  expect(saves.mock.calls[1]![0]).toMatchObject({ hidden: [] });
+  // A teammate turned it off again before those saves' refreshes: once they've landed with theirs, the next save keeps it.
+  await refresh("chat", { messages: false, hidden: ["messages"] });
+  await refresh("chat", { messages: false, hidden: ["messages"] });
+  await save();
+  expect(saves.mock.calls[2]![0]).toMatchObject({ hidden: ["messages"] });
+  document.body.replaceChildren();
+
+  // Off, then saved again: the tab stays hidden (chat stays off). Also with a refresh from before it (the tab shown)
+  // landing while the first save was on its way.
+  saves.mockClear();
+  const off = await page("chat", null, { messages: true, hidden: [] });
+  await act(async () => messages().click());
+  let saved!: () => void;
+  saves.mockImplementationOnce(() => new Promise<object>((resolve) => (saved = () => resolve({}))));
+  const first = off.save();
+  await off.refresh("chat", { messages: true, hidden: [] });
+  saved();
+  await first;
+  await off.save();
+  expect(saves.mock.calls[1]![0]).not.toHaveProperty("messages");
+  expect(saves.mock.calls[1]![0]).toMatchObject({ hidden: ["messages"] });
+  document.body.replaceChildren();
+
+  // Off and saved, on and saved, then the first save's refresh (the tab hidden) lands before the second's: a save then
+  // keeps the tab as the second left it.
+  saves.mockClear();
+  const twice = await page("chat", null, { messages: true, hidden: [] });
+  await act(async () => messages().click());
+  await twice.save();
+  await act(async () => messages().click());
+  await twice.save();
+  expect(saves.mock.calls[1]![0]).toMatchObject({ messages: true });
+  await twice.refresh("chat", { messages: false, hidden: ["messages"] });
+  await twice.save();
+  expect(saves.mock.calls[2]![0]).not.toHaveProperty("messages");
+  expect(saves.mock.calls[2]![0]).toMatchObject({ hidden: [] });
 });
 
 test("Messages flipped on and back off, then turned on by a teammate, isn't turned off by the next save", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { ImageIcon, PlusIcon, UploadIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useImageUpload } from "@/components/branding-settings";
@@ -55,10 +55,10 @@ const PARTS: Record<WidgetPart, { label: string; description: string }> = {
  * The form as widget.update's input. Following the default colour (ColorField's `follows`): no colour of its own, so
  * the launcher keeps following the portal's accent. The icon only when it's sent (locked on this plan, it isn't);
  * Home's parts switched on are `show-<part>`, the rest turned off. Messages (both its halves, messagesOn) only where its
- * switch differs from what this form last loaded or saved (`messagesWas`), its tab otherwise left as `hidden` has it: a
+ * switch differs from what this form last loaded or saved (`messagesWas`), its tab otherwise left as `tabHidden` has it: a
  * save changes neither half by itself, whatever a teammate set meanwhile.
  */
-function widgetInput(formData: FormData, messagesWas: boolean, hidden: WidgetPart[]) {
+function widgetInput(formData: FormData, messagesWas: boolean, tabHidden: boolean) {
   const text = (field: FormDataEntryValue | null) => (typeof field === "string" ? field : "");
   return {
     label: text(formData.get("label")),
@@ -70,7 +70,7 @@ function widgetInput(formData: FormData, messagesWas: boolean, hidden: WidgetPar
     ...(formData.has("greeting") && {
       title: text(formData.get("title")),
       greeting: text(formData.get("greeting")),
-      hidden: WIDGET_PARTS.filter((part) => (part === "messages" ? hidden.includes(part) : formData.get(`show-${part}`) !== "on")),
+      hidden: WIDGET_PARTS.filter((part) => (part === "messages" ? tabHidden : formData.get(`show-${part}`) !== "on")),
     }),
     ...(formData.has("greeting") && (formData.get("show-messages") === "on") !== messagesWas && { messages: !messagesWas }),
   };
@@ -148,13 +148,23 @@ export function WidgetSettings({
   // Messages as this form last loaded or saved it (widgetInput): not the prop, which a refresh brings a teammate's change to
   // while the switch, as left, still shows this form's.
   const messagesSaved = useRef(messages);
+  // Messages' tab as this form's last save left it, sent in place of `hidden`'s while a save's refresh is still to land
+  // (`refreshes`: each save asks for one, and Next applies them in order): until the last one has, `hidden` is from before
+  // it, and a save would put the tab back as that had it. Counted as the page shows each refresh's `hidden` (`seen`).
+  const tab = useRef({ hidden: hidden.includes("messages"), refreshes: 0, seen: hidden });
+  useLayoutEffect(() => {
+    if (tab.current.seen !== hidden) {
+      tab.current = { ...tab.current, seen: hidden, refreshes: Math.max(0, tab.current.refreshes - 1) };
+    }
+  });
   const [uploading, setUploading] = useState(0);
   const preview = usePreview();
   const trpc = useTRPCClient();
   const { state, form } = useCustomizeForm({
     save: async (_prev, formData) => {
       setSent(pendingAfterSave<FormDataEntryValue | null>(formData.get("icon"), initialIcon));
-      const input = widgetInput(formData, messagesSaved.current, hidden);
+      const tabHidden = tab.current.refreshes > 0 ? tab.current.hidden : tab.current.seen.includes("messages");
+      const input = widgetInput(formData, messagesSaved.current, tabHidden);
       const result: { error?: string } = await trpc.widget.update.mutate({ project: projectSlug, ...input }).then(
         () => ({}),
         (error: unknown) => ({ error: errorMessage(error) }),
@@ -162,8 +172,12 @@ export function WidgetSettings({
       // Not saved: no refresh of its own is coming, so the next one (a teammate's) is followed.
       if (result.error) {
         setSent(null);
-      } else if (input.messages !== undefined) {
-        messagesSaved.current = input.messages;
+      } else {
+        if (input.messages !== undefined) {
+          messagesSaved.current = input.messages;
+        }
+        // Its refresh comes with "Widget saved" (onSaved).
+        tab.current = { ...tab.current, hidden: input.messages === undefined ? tabHidden : !input.messages, refreshes: tab.current.refreshes + 1 };
       }
       return result;
     },
