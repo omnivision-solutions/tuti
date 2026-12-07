@@ -43,8 +43,11 @@ const SECTION_ICONS = {
 };
 type Section = keyof typeof SECTION_ICONS;
 
-/** A page or an action the menu offers, matched by its title as it's typed. */
-export type CommandItem = { title: string; group: "Actions" | "Pages" | "Settings"; section: Section; href: string; external?: boolean };
+/**
+ * A page or an action the menu offers, matched by its title as it's typed, or by `settings` (a Settings page's settings,
+ * so a page merged into another is still found by its name), those after what the search finds.
+ */
+export type CommandItem = { title: string; group: "Actions" | "Pages" | "Settings"; section: Section; href: string; external?: boolean; settings?: string[] };
 
 const SEARCH_DELAY_MS = 150;
 
@@ -134,11 +137,13 @@ function Menu({ projectSlug, items, onClose }: { projectSlug: string; items: Com
   };
 
   const q = query.trim().toLowerCase();
+  const has = (texts: string[]) => texts.some((text) => text.toLowerCase().includes(q));
+  const option = (item: CommandItem): Option => ({ key: `${item.group}:${item.href}`, group: item.group, title: item.title, href: item.href, external: item.external, section: item.section });
   const options: Option[] = [
-    ...items
-      .filter((item) => !q || item.title.toLowerCase().includes(q) || item.group.toLowerCase().includes(q))
-      .map((item) => ({ key: `${item.group}:${item.href}`, group: item.group, title: item.title, href: item.href, external: item.external, section: item.section })),
+    ...items.filter((item) => !q || has([item.title, item.group])).map(option),
     ...found.map((result) => ({ key: `${result.kind}:${result.href}`, group: KIND[result.kind].group, title: result.title, meta: result.meta, href: result.href, section: KIND[result.kind].section })),
+    // Only once the search has answered: Enter mustn't open one the results would have pushed down.
+    ...items.filter((item) => q && !searching && !has([item.title, item.group]) && has(item.settings ?? [])).map(option),
   ];
   const current = Math.min(active, Math.max(options.length - 1, 0));
   // The arrow keys move past the list's fold, and typing or new results replace the list: keep the active option in sight.

@@ -417,7 +417,7 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
   ssoSecrets.set(slug, secret);
@@ -563,7 +563,7 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
 
@@ -748,14 +748,14 @@ test("a private portal's widget asks visitors to sign in; people the customer's 
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
   // An announcement: new to whoever may read the portal, and nobody else hears of it.
   const api = await apiFor(owner, slug);
   await api("/changelog", { title: "Calendar sync is here", body: "Your events, both ways." });
   await api("/changelog/1/publish", {});
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("combobox", { name: "Who can see your portal" }).click();
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();
@@ -946,7 +946,7 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   await expect(portalPopup).toHaveCount(0);
 
   // A private portal says nothing of its announcements to the script: no popup, nor a dot.
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("combobox", { name: "Who can see your portal" }).click();
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();
@@ -961,7 +961,7 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const key = await createApiKey(owner, slug, "Widget seen test");
@@ -1064,7 +1064,7 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const api = await apiFor(owner, slug);
@@ -1507,7 +1507,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await expect(ada.locator("#tuti-widget")).toBeHidden();
 
   // On a private portal: its sign-in page shows nothing of it to someone who may not read it, the widget included.
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("combobox", { name: "Who can see your portal" }).click();
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();
@@ -1767,7 +1767,7 @@ test("a feature request in the widget's Messages gets the AI's card: someone the
   await api("/posts/1", { visibility: "public" }, "PATCH");
 
   // Someone the customer's page signs in, on a phone: their card, then their vote, and the AI says so.
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const sam = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
@@ -1880,7 +1880,7 @@ test("someone signed in on the portal opens its widget: Home greets them by thei
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
 
@@ -2093,7 +2093,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   // SSO, so the customer's site signs its visitor in to the widget's Feedback tab.
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
@@ -2847,7 +2847,7 @@ test("with the support inbox on, someone the page signs in messages the team fro
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
 
@@ -3436,7 +3436,7 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   await owner.setViewportSize({ width: 1280, height: 900 });
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const question = `How do I add a colleague to Acme ${slug}?`;
@@ -3631,7 +3631,7 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(theTeam).toContainText("Usually replies in under an hour");
 
   // Someone the page signs in posts an idea; the team plans it.
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const sam = await (await browser.newContext()).newPage();
@@ -3770,7 +3770,7 @@ test("someone who emailed the team sees that conversation in the widget's Messag
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   await owner.goto(`/app/${slug}/settings/support`);
@@ -3823,7 +3823,7 @@ test("on a public portal, an announcement for some reader groups lights the laun
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   const key = await createApiKey(owner, slug, "Widget groups test");

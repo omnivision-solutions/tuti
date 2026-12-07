@@ -436,8 +436,8 @@ the list picks none to approve at once.
   inset); it opens on General. A search field tops its menu ("Search settings", the drawer's too): typing cuts the menu to
   the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
-  User data), Portal & widget (Branding, SEO, Custom code, Navigation, Widget, Address, Access, Single
-  sign-on), Inbox (Inbox and email, Workflows, Spam), Feedback (Feedback, Tags), Changelog (Changelog), Help center
+  User data), Portal & widget (Branding, SEO, Custom code, Navigation, Widget, Address, Access & sign-in),
+  Inbox (Inbox and email, Workflows, Spam), Feedback (Feedback, Tags), Changelog (Changelog), Help center
   (Docs home, Article page), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
@@ -973,7 +973,7 @@ widths, in light and dark (in development only).
   - A setting is one row. Under its label, at most one short line; a label that says it needs none. What takes longer
     to explain goes in `info` (an ⓘ beside the label, opening on hover or a press) or behind a link ("See
     details", "Show example"). No intro paragraphs, and no card title repeating the page's title or a field's label.
-  - A page that connects the team's own code to Tuti (Single sign-on): the round trip it makes is behind the switch's
+  - A page that connects the team's own code to Tuti (Access & sign-in's single sign-on): the round trip it makes is behind the switch's
     ⓘ, and a card gives a prompt for the team's coding agent with Copy (no secret in it) and the code as the other
     tab. The rows to fill in by hand follow.
   - A prompt for the team's coding agent (Single sign-on, Sub-folder) is an `AgentPrompt`: "Paste into your coding

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import Access from "@/app/app/(workspace)/[project]/settings/(admin)/access/page";
 import Address from "@/app/app/(workspace)/[project]/settings/(admin)/domain/page";
 import CodeChanges from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/page";
 import Tuning from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/tuning/page";
@@ -7,6 +8,7 @@ import McpApi from "@/app/app/(workspace)/[project]/settings/(admin)/developers/
 import Groups from "@/app/app/(workspace)/[project]/settings/(admin)/groups/page";
 import ImportExport from "@/app/app/(workspace)/[project]/settings/(admin)/import/page";
 import Properties from "@/app/app/(workspace)/[project]/settings/(admin)/properties/page";
+import Sso from "@/app/app/(workspace)/[project]/settings/(admin)/sso/page";
 
 /** Where an old address sends the browser and how (Next.js's redirect error: 308 is for good). */
 async function redirected(page: (props: never) => Promise<never>, searchParams: Record<string, string | string[]> = {}) {
@@ -22,6 +24,9 @@ test("Settings' renamed pages: each old address opens its new one for good, its 
   expect(await redirected(Tuning)).toEqual(["/app/acme/settings/code-changes/tuning", "308"]);
   expect(await redirected(McpApi)).toEqual(["/app/acme/settings/mcp-api", "308"]);
   expect(await redirected(ImportExport)).toEqual(["/app/acme/settings/import-export", "308"]);
+  // Merged into Access & sign-in: each opens at its card, after the query.
+  expect(await redirected(Access)).toEqual(["/app/acme/settings/access-sign-in#access", "308"]);
+  expect(await redirected(Sso, { from: "docs" })).toEqual(["/app/acme/settings/access-sign-in?from=docs#sso", "308"]);
   // Merged into User data: each opens at its card, after the query.
   expect(await redirected(Properties)).toEqual(["/app/acme/settings/user-data#properties", "308"]);
   expect(await redirected(Groups, { from: "docs" })).toEqual(["/app/acme/settings/user-data?from=docs#groups", "308"]);
