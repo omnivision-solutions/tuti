@@ -195,7 +195,7 @@ test("the tool imported records came from, by name: none when they came from mor
   expect(oneTool([])).toBeNull();
 });
 
-test("CSV files are offered only in Settings → Import, and only where files can be uploaded", () => {
+test("CSV files are offered only in Settings → Import & export, and only where files can be uploaded", () => {
   const offers = (firstRun: boolean, mediaStorage: boolean) => offeredSources(firstRun, mediaStorage).some(([key]) => key === "csv");
   expect([offers(false, true), offers(false, false), offers(true, true)]).toEqual([true, false, false]);
   expect(offeredSources(true, true).length).toBe(Object.keys(IMPORT_SOURCES).length - 1);

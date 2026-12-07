@@ -344,7 +344,7 @@ test("who's asking: Feedback totals the property the team picks over each post's
   await api("/posts/1/vote", { voted: true, author: { id: "user-2" } });
   await api("/posts/2/vote", { voted: true, author: { id: "user-2" } });
 
-  // Settings → Users and access → User properties: the synced keys in words, mrr a number as its values are (an id isn't), and nothing the team set yet.
+  // Settings → Project → User properties: the synced keys in words, mrr a number as its values are (an id isn't), and nothing the team set yet.
   await owner.goto(`/app/${slug}/settings/properties`);
   const properties = owner.getByRole("region", { name: "User properties" });
   await expect(properties.getByRole("listitem")).toHaveText([/^Account IDaccount_idText/, /^CompanycompanyText/, /^MRRmrrNumber/, /^PlanplanText/]);

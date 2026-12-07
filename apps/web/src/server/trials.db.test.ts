@@ -141,7 +141,7 @@ test("a plan bought during the trial ends it: the paid plan holds, and once it e
 
 test("during the trial its team and boards have the trial plan's room, under the locks that count them; after it, the default plan's", async () => {
   const project = await newProject();
-  // Team & roles says the room the save counts: the trial's plan's (Pro, no limit) while it runs, then Free's 3.
+  // Team says the room the save counts: the trial's plan's (Pro, no limit) while it runs, then Free's 3.
   const room = async () => (await (await callerNow()).settings.team({ project: project.slug })).limit;
   expect(await room()).toBeNull();
   // Free has 3 team members, Pro no limit: the owner and three invites.

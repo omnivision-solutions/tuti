@@ -197,7 +197,7 @@ export const getAutopilotTarget = defineOperation({
     if (!review) {
       return { ...base, review: null, analysisOff: null, collections: [], board: null, article: null };
     }
-    const analysisOff = codeChangesOff() ?? (!shown.analyseCodeChanges ? "Autopilot is off in Settings → Autopilot" : !shown.included ? "the plan doesn't include Autopilot" : null);
+    const analysisOff = codeChangesOff() ?? (!shown.analyseCodeChanges ? "Autopilot is off in Settings → Code changes" : !shown.included ? "the plan doesn't include Autopilot" : null);
     // A new article's draft waiting for the team: Approve takes a collection picked instead of its place.
     const draft = !review.post && !review.article && review.actions.find((action) => action.kind === "new_article" && WAITS.includes(action.status))?.status === "pending";
     const [collections, board, article] = await Promise.all([

@@ -27,7 +27,7 @@ export const invitationExpiry = (now = Date.now()) => new Date(now + INVITATION_
 export const UNSENT_EXPIRY = new Date(0);
 
 /**
- * Invitations still pending, as Team & roles lists them and the plan's room counts them: sent ones till they expire,
+ * Invitations still pending, as Team lists them and the plan's room counts them: sent ones till they expire,
  * and an import's ones not sent yet till they're sent or removed.
  */
 export const pendingInvitation = (now = new Date()) =>

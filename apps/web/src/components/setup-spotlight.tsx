@@ -98,7 +98,7 @@ export function SetupSpotlight({
           {/* Started, and waiting on something outside the app (the support inbox's first email). */}
           {shown.waiting && !shown.done && <WaitingNotice>{shown.waiting}</WaitingNotice>}
           <div className="mt-2 flex flex-wrap gap-1">
-            {/* An import under way: nothing to do on it but watch it (Settings → Import), or go on to the next step (none when it's the last left). */}
+            {/* An import under way: nothing to do on it but watch it (Settings → Import & export), or go on to the next step (none when it's the last left). */}
             {shown.inProgress ? (
               <>
                 <Link href={shown.href} className={buttonVariants({ variant: "outline" })} aria-describedby="setup-step">

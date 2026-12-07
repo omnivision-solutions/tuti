@@ -860,8 +860,8 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   const { slug: articleSlug } = await api("/articles", { title: article, body: "Pick Light in Settings." });
   await api(`/articles/${articleSlug}/publish`, {});
   const installationId = await connectGithub(owner, slug);
-  // Article edits go out by themselves for a new project (Settings → Autopilot).
-  await owner.goto(`/app/${slug}/settings/autopilot`);
+  // Article edits go out by themselves for a new project (Settings → Code changes).
+  await owner.goto(`/app/${slug}/settings/code-changes`);
   await expect(owner.getByRole("switch", { name: "Publish article edits" })).toBeChecked();
 
   const pr = `Add a dark theme ${id}`;
@@ -1427,7 +1427,7 @@ test("in Autopilot's options, a member picks when they hear from Autopilot; a ch
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  // A member: Settings → Autopilot isn't theirs to open, and they can be sent these emails.
+  // A member: Settings → Code changes isn't theirs to open, and they can be sent these emails.
   const member = await signUp(browser, APP_URL, "Max Member");
   await joinTeam(slug, member.email, "MEMBER");
   // It's no longer on their account, whose page has no Notifications.
@@ -1650,7 +1650,7 @@ test("pull requests' progress updates on one post are one update: its status cha
 
   // Its post reaches the team's setting (its author and Ada: 2): the next part waits for its followers, and the card
   // says how many on its status line.
-  await owner.goto(`/app/${slug}/settings/autopilot`);
+  await owner.goto(`/app/${slug}/settings/code-changes`);
   const reach = owner.getByRole("spinbutton", { name: "A post has at least", exact: true });
   await reach.fill("2");
   await reach.press("Enter");

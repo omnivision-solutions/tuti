@@ -11,7 +11,7 @@ import { serverCaller } from "@/server/trpc/server";
 export const metadata: Metadata = { title: "Feedback · Settings" };
 
 /**
- * Settings → Feedback and changelog → Feedback: the way to its boards (Feedback → Boards), the property Feedback totals over
+ * Settings → Feedback → Feedback: the way to its boards (Feedback → Boards), the property Feedback totals over
  * each post's voters, and guests and the hold for approval.
  */
 export default async function FeedbackSettingsPage(props: PageProps<"/app/[project]/settings/feedback">) {

@@ -6,7 +6,7 @@ import { billingFile, configFile, type ModelFake, type OpenAIFake, startModelFak
 import { Children, isValidElement, type ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import AutopilotSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/page";
+import AutopilotSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/code-changes/page";
 
 import { SIGNED_OUT } from "@/lib/read-access";
 import { checksSwitch } from "@/lib/ai-model-setting";
@@ -60,11 +60,11 @@ afterEach(() => {
   model.done();
 });
 
-/** Whether Settings → Autopilot, as the page returns it (nothing rendered), has this text. */
+/** Whether Settings → Code changes, as the page returns it (nothing rendered), has this text. */
 async function pageSays(text: string) {
   const has = (node: ReactNode): boolean =>
     node === text || (isValidElement<{ children?: ReactNode }>(node) && Children.toArray(node.props.children).some(has));
-  return has(await AutopilotSettingsPage({ params: Promise.resolve({ project: project.slug }) } as PageProps<"/app/[project]/settings/autopilot">));
+  return has(await AutopilotSettingsPage({ params: Promise.resolve({ project: project.slug }) } as PageProps<"/app/[project]/settings/code-changes">));
 }
 
 const QUESTION = "How do I add a colleague?";
@@ -331,7 +331,7 @@ test("Autopilot's Checks switch: off needs no plan and holds on every level and 
   vi.stubEnv("BILLING_CONFIG", billingFile());
   const HAIKU = "anthropic/claude-haiku-5.5";
   const SONNET = "anthropic/claude-sonnet-5.5";
-  /** What Settings → Autopilot shows: the line under AI model, Custom's row for Checks, and the model the checks run on. */
+  /** What Settings → Code changes shows: the line under AI model, Custom's row for Checks, and the model the checks run on. */
   const shown = async () => {
     const setting = await aiModelSetting(await prisma.project.findUniqueOrThrow({ where: { id: project.id } }), "code_changes", { code_changes_decide: "Decides", code_changes_check: "Checks", code_changes: "Writes" });
     // The switch is on exactly when the line above it names a model for Checks.

@@ -10,7 +10,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Navigation · Settings" };
 
-/** Settings → Portal and widget → Navigation: what the portal's address opens, links in its header, footer and docs sidebar, and their labels' Translations. */
+/** Settings → Portal & widget → Navigation: what the portal's address opens, links in its header, footer and docs sidebar, and their labels' Translations. */
 export default async function NavigationPage(props: PageProps<"/app/[project]/settings/navigation">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();

@@ -284,7 +284,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     (typeof SETUP_STEP_KEYS)[number],
     { stage: "see" | "live"; title: string; description: string; action: string; done: boolean; waiting?: string; inProgress?: boolean; failed?: boolean; href: string; shown: boolean }
   > = {
-    import: { stage: "see", title: "Import your data", description: stopped ? "What came across so far is kept." : "Your posts, articles and users come with you.", action: stopped ? "Try again" : "Import", done: imported, inProgress: importing, failed: stopped, href: `${base}/settings/import`, shown: true },
+    import: { stage: "see", title: "Import your data", description: stopped ? "What came across so far is kept." : "Your posts, articles and users come with you.", action: stopped ? "Try again" : "Import", done: imported, inProgress: importing, failed: stopped, href: `${base}/settings/import-export`, shown: true },
     // One of its own: a logo (either theme's) or an accent colour.
     brand: { stage: "see", title: "Add your logo", description: "Your portal, widget and emails look like yours.", action: "Add logo", done: setup.brandLogoId !== null || setup.brandLogoDarkId !== null || setup.brandColor !== null, href: `${base}/settings/branding`, shown: true },
     article: { stage: "see", title: "Publish an article", description: "The start of your help center.", action: "Write", done: setup._count.articles > 0, href: `${base}/docs/new`, shown: uses("docs") },

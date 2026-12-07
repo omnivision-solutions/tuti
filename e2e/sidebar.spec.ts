@@ -101,14 +101,14 @@ test("Settings keeps room for its page with the sidebar open at tablet width, it
   await page.getByRole("button", { name: "Open the menu" }).click();
   const drawer = team.getByRole("dialog", { name: "Settings" });
   await expect(drawer.getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
-  await drawer.getByRole("link", { name: "Team & roles", exact: true }).click();
+  await drawer.getByRole("link", { name: "Team", exact: true }).click();
   await team.waitForURL("**/settings/team");
   await expect(drawer).toBeHidden();
-  await expect(team.getByRole("region", { name: "Team & roles" }).getByRole("heading", { name: "Team & roles", level: 1 })).toBeVisible();
+  await expect(team.getByRole("region", { name: "Team", exact: true }).getByRole("heading", { name: "Team", level: 1, exact: true })).toBeVisible();
   // Wider insets show the menu beside the page, preserving the open sidebar.
   await team.setViewportSize({ width: 1440, height: 900 });
   const menu = team.getByRole("navigation", { name: "Settings", exact: true });
-  await expect(menu.getByRole("link", { name: "Team & roles" })).toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("link", { name: "Team", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(team.getByRole("button", { name: "Open the menu" })).toBeHidden();
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
 });

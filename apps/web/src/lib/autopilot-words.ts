@@ -3,7 +3,7 @@ import type { CodeChangeDetail } from "@/server/operations/code-changes";
 
 export { plural };
 
-/** Settings → Autopilot, where the AI model level in use has no model for Checks (so no switch): every article edit waits. */
+/** Settings → Code changes, where the AI model level in use has no model for Checks (so no switch): every article edit waits. */
 export const CHECKS_UNAVAILABLE = "Checks doesn't run on this AI model level, so every article edit waits for your team. Pick a level or a model for Checks above.";
 
 /** What an update is, as the review page names it. */
@@ -499,7 +499,7 @@ export function partState(update: {
       : `Dismissed${by}${update.dismissReason ? `: ${update.dismissReason}` : ""}`;
 }
 
-/** Settings → Autopilot's How it's doing: how many of its last updates (`of`, up to 50 it can count) went out as written. */
+/** Settings → Code changes' How it's doing: how many of its last updates (`of`, up to 50 it can count) went out as written. */
 export function autopilotRecordText({ kept, of, wentOut }: { kept: number; of: number; wentOut: boolean }): string {
   if (of === 0) {
     return wentOut
