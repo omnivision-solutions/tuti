@@ -242,8 +242,9 @@ const PAGE_SCROLLER_HOLDERS = ":scope > [data-slot=pane-body], :scope > [data-sl
 
 function useScrolled(header: { current: HTMLElement | null }) {
   const [scrolled, setScrolled] = useState(false);
-  // What scrolled the header into shrinking, and its height then: to scroll it back once the header has shrunk.
-  const shrinking = useRef<{ box: HTMLElement; height: number } | null>(null);
+  // What scrolled the header into shrinking, where to, and the header's height then: to scroll it back once the header
+  // has shrunk, from where it was (near the bottom, the box growing has already pulled it back up).
+  const shrinking = useRef<{ box: HTMLElement; top: number; height: number } | null>(null);
   useLayoutEffect(() => {
     const element = header.current!;
     const pane = element.closest("[data-slot=pane]");
@@ -255,7 +256,7 @@ function useScrolled(header: { current: HTMLElement | null }) {
       if (box.scrollTop <= 0) {
         setScrolled(false);
       } else if (box.scrollTop > element.offsetHeight && !element.hasAttribute("data-compact")) {
-        if (box !== document.scrollingElement) shrinking.current = { box, height: element.offsetHeight };
+        if (box !== document.scrollingElement) shrinking.current = { box, top: box.scrollTop, height: element.offsetHeight };
         setScrolled(true);
       }
     };
@@ -265,7 +266,7 @@ function useScrolled(header: { current: HTMLElement | null }) {
   useLayoutEffect(() => {
     const was = shrinking.current;
     shrinking.current = null;
-    if (scrolled && was) was.box.scrollTop -= was.height - header.current!.offsetHeight;
+    if (scrolled && was) was.box.scrollTop = was.top - (was.height - header.current!.offsetHeight);
   }, [scrolled, header]);
   return scrolled;
 }

@@ -68,6 +68,11 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   await checkpoint(owner, "settings-header-compact");
   await scrollBody(0);
   await expect.poll(async () => (await header.getByText("Portal & widget").boundingBox())!.height).toBeGreaterThan(1);
+  // Shrinking at the very bottom leaves the page at its bottom, not pulled up twice.
+  await scrollBody(10_000);
+  await expect(header).toHaveAttribute("data-compact", "true");
+  expect(await body.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop)).toBeLessThanOrEqual(1);
+  await scrollBody(0);
   await owner.setViewportSize({ width: 1440, height: 900 });
   // On a phone the options go one under another and the address under its label; nothing runs off the side.
   await owner.setViewportSize({ width: 390, height: 844 });
