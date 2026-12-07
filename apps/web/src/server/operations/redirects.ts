@@ -148,13 +148,18 @@ export const createRedirect = defineOperation({
       if (rules.length >= MAX_REDIRECTS) {
         throw new OperationError(400, "invalid_input", `Up to ${MAX_REDIRECTS} redirects. Delete some you no longer need first`);
       }
-      // No chains: they'd be one rule too many at best, and round in circles at worst. A hidden rule is never followed, so
-      // it makes none: a target at its address is the help center's page there.
-      const chained = rules.filter((rule) => (target && rule.from === target) || destinationKey(atHelp(rule.to)) === from.from);
+      // No chains: they'd be one rule too many at best, and round in circles at worst. A target at a hidden rule's address
+      // is the help center's page there, which the proxy serves (it never follows that rule). A rule ending at `from` is
+      // refused even when hidden: unpublishing its page would follow it again, into this one.
+      const chain = "That address is already part of another redirect. Point both at where people should end up instead";
+      if (rules.some((rule) => destinationKey(atHelp(rule.to)) === from.from)) {
+        throw new OperationError(400, "invalid_input", chain);
+      }
+      const chained = target ? rules.filter((rule) => rule.from === target) : [];
       const hidden = chained.length > 0 ? await hiddenRules(projectId) : async () => true;
       for (const rule of chained) {
         if (!(await hidden(rule.from))) {
-          throw new OperationError(400, "invalid_input", "That address is already part of another redirect. Point both at where people should end up instead");
+          throw new OperationError(400, "invalid_input", chain);
         }
       }
       return tx.portalRedirect.create({ data: { projectId, from: from.from, to: to.to }, select: view });

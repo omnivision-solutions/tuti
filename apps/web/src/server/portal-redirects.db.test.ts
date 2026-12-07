@@ -67,6 +67,8 @@ test("the help center at /help (docs/plan.md ST6): its pages win over a rule fro
   await call(createRedirect, as(), { from: "/kb/billing", to: "/help/billing" });
   expect(await where("/kb/billing")).toBe(`308 http://${host()}/help/billing`);
   await expect(call(createRedirect, as(), { from: "/kb/guides", to: "/help/guides" })).rejects.toMatchObject({ message: expect.stringContaining("already part of another redirect") });
+  // A hidden rule's reverse is still refused: unpublishing the page would send each address to the other.
+  await expect(call(createRedirect, as(), { from: "/help/payments", to: "/help/billing" })).rejects.toMatchObject({ message: expect.stringContaining("already part of another redirect") });
   expect((await call(listRedirects, as(), {})).redirects.map((r) => [r.from, r.to, "hidden" in r])).toEqual([
     ["/kb/billing", "/help/billing", false],
     ["/docs/plans", "/help/pricing", false],
