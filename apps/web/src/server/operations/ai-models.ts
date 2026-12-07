@@ -43,7 +43,7 @@ import { defineOperation, OperationError } from "./define";
 
 type LevelState = { level: AiLevel; used: AiLevel; available: AiLevel[] };
 export type AiModels = Record<AiRole, { model: string | null; default: string; used: string }> & {
-  /** The project's one level, as each group's below. */
+  /** The project's one level, as each group's below; `available` is what `level` may be set to, so never Custom. */
   level: LevelState;
   /** Each group's level: the one saved, the one its work runs on, and those this plan may pick on this server. */
   levels: Record<AiGroup, LevelState>;
@@ -80,7 +80,8 @@ export async function aiModels(projectId: string, known?: Map<string, AiModelLis
   const used = Object.fromEntries(AI_GROUP_NAMES.map((group) => [group, usedLevel(project, group)])) as Record<AiGroup, AiLevel>;
   return {
     ...Object.fromEntries(AI_ROLE_NAMES.map((role) => [role, { model: picked[role] ?? null, default: roleDefaultModel(role), used: roleModel(project, role) }])),
-    level: { level: oneLevel(saved), used: oneLevel(used), available },
+    // Custom is any mix, set by group, so `level` can't be set to it.
+    level: { level: oneLevel(saved), used: oneLevel(used), available: available.filter((level) => level !== "custom") },
     levels: Object.fromEntries(AI_GROUP_NAMES.map((group) => [group, { level: saved[group], used: used[group], available }])),
   } as AiModels;
 }
@@ -117,7 +118,17 @@ const groupLevelOutput = z
 const aiModelsOutput = z
   .object({
     ...(Object.fromEntries(AI_ROLE_NAMES.map((role) => [role, roleModelOutput.describe(ROLE_LINES[role])])) as Record<AiRole, typeof roleModelOutput>),
-    level: groupLevelOutput.describe("The project's one level for everything the AI does: the level every group is on, or custom where the groups differ (each runs on its own, below)"),
+    level: groupLevelOutput
+      .extend({
+        available: z
+          .array(z.enum(AI_LEVELS))
+          .describe("The levels aiModels.update's `level` may be set to on this plan and server: never custom, which is any mix of the groups' levels")
+          .meta({ examples: [["affordable", "balanced", "best"]] }),
+      })
+      .meta({
+        id: "AiLevel",
+        description: "The project's one level for everything the AI does: the level every group is on, or custom where the groups differ (each runs on its own, below)",
+      }),
     levels: z
       .object(Object.fromEntries(AI_GROUP_NAMES.map((group) => [group, groupLevelOutput])) as Record<AiGroup, typeof groupLevelOutput>)
       .describe("Each group's level (answers, support, changelog, code_changes, translation), which its roles run on"),
@@ -176,7 +187,7 @@ export const updateAiModels = defineOperation({
   }),
   output: aiModelsOutput,
   example: { answers: "anthropic/claude-sonnet-5.5", changelog: "" },
-  run: async ({ projectId }, { level, levels: sent = {}, ...input }) => {
+  run: async ({ projectId }, { level: everyGroup, levels: sent = {}, ...input }) => {
     const picked = Object.entries(input).filter((entry): entry is [AiRole, string] => entry[1] !== undefined);
     const chosen = picked.filter(([, model]) => model !== "");
     for (const [pick, id] of chosen) {
@@ -186,7 +197,7 @@ export const updateAiModels = defineOperation({
     }
     // The one level puts every group on it; a model picked puts its group on Custom; a level sent for the group wins.
     const levels: Partial<Record<AiGroup, AiLevel>> = {
-      ...(level ? Object.fromEntries(AI_GROUP_NAMES.map((group) => [group, level])) : {}),
+      ...(everyGroup ? Object.fromEntries(AI_GROUP_NAMES.map((group) => [group, everyGroup])) : {}),
       ...Object.fromEntries(chosen.filter(([, id]) => id !== "off").map(([role]) => [groupOf(role), "custom"])),
       ...sent,
     };

@@ -262,7 +262,8 @@ test("one level: every group on one level is on it, any mix is Custom; setting i
 
   // Saved before it, by group (or through the release before it): all on one level is that level; a mix, or a model picked before levels, is Custom, the groups kept.
   await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "best", support: "best", changelog: "best", code_changes: "best", translation: "best" } } });
-  expect(await level()).toEqual({ level: "best", used: "best", available: ["affordable", "balanced", "best", "custom"] });
+  // What it may be set to: Custom is any mix, set by group.
+  expect(await level()).toEqual({ level: "best", used: "best", available: ["affordable", "balanced", "best"] });
   await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "best" } } });
   expect((await call(getAiModels, as(), {})).level).toMatchObject({ level: "custom", used: "custom" });
   await prisma.project.update({ where: { id: project.id }, data: { aiLevels: {}, aiModels: { answers: "acme/tiny" } } });
