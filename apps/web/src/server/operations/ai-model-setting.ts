@@ -5,6 +5,7 @@ import {
   AI_LEVELS,
   type AiGroup,
   type AiLevel,
+  type AiModelListing,
   type AiRole,
   creditsEnabled,
   creditsPerUsageDollar,
@@ -22,55 +23,98 @@ import { z } from "zod";
 import { type AiModelSettingProps, LEVEL_NAMES, ROLE_LABELS } from "@/lib/ai-model-setting";
 import { type UpgradePrompt, upgradePrompt } from "@/lib/upgrade-prompt";
 
-import { aiModels, overCap } from "./ai-models";
+import { type AiModels, aiModels, overCap } from "./ai-models";
 import { defineOperation } from "./define";
 
 const level = z.enum(AI_LEVELS);
 
+const setting = z.object({
+  projectSlug: z.string(),
+  group: z.string(),
+  saved: level,
+  used: level,
+  levels: z.array(z.object({ level, name: z.string(), upgrade: z.unknown() })),
+  summary: z.string(),
+  notice: z.string().nullable(),
+  roles: z.array(z.object({ role: z.string(), label: z.string(), model: z.string(), default: z.string(), used: z.string(), agent: z.boolean() })),
+  listed: z.array(z.unknown()),
+  creditsPerDollar: z.number().nullable(),
+});
+
 /**
- * A settings page's "AI model" setting for one group of roles (AiModelSetting, lib/ai-model-setting.ts), page-shaped
- * (internal): the levels and their upgrade prompts, the models in use, and the endpoint's models to pick from.
+ * Settings → Tuti AI → General's AI level (AiModelSetting, lib/ai-model-setting.ts), page-shaped (internal): the project's
+ * one level (docs/plan.md, ST22) with its upgrade prompts, and each group's setting, which Custom shows. The endpoint's
+ * models are listed once for all of them.
  */
 export const getAiModelSetting = defineOperation({
   name: "aiModels.setting",
-  title: "Get an AI model setting",
-  summary: "What a settings page's AI model setting shows for one group of roles: the level saved and in use, each role's model, and the models to pick from.",
+  title: "Get the AI level setting",
+  summary: "What Settings' AI level shows: the project's one level, and each group of roles' level, models and the models to pick from.",
   method: "GET",
   internal: true,
   scope: "read",
   access: "admin",
-  input: z.object({ group: z.enum(AI_GROUP_NAMES as [string, ...string[]]) }),
+  input: z.object({}),
   // ponytail: the upgrade prompts and the endpoint's model list are typed by run (lib/ai-model-setting.ts), not spelled out here.
-  output: z.object({
-    projectSlug: z.string(),
-    group: z.string(),
-    saved: level,
-    used: level,
-    levels: z.array(z.object({ level, name: z.string(), upgrade: z.unknown() })),
-    summary: z.string(),
-    notice: z.string().nullable(),
-    roles: z.array(z.object({ role: z.string(), label: z.string(), model: z.string(), default: z.string(), used: z.string(), agent: z.boolean() })),
-    listed: z.array(z.unknown()),
-    creditsPerDollar: z.number().nullable(),
-  }),
-  run: async ({ projectId }, { group }) => {
+  output: z.object({ level: setting.omit({ group: true }).extend({ group: z.null() }), groups: z.record(z.string(), setting) }),
+  run: async ({ projectId }) => {
     const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { id: true, slug: true, plan: true } });
-    const key = group as keyof typeof ROLE_LABELS;
-    // The group's own labels (ROLE_LABELS is keyed by group, which TypeScript can't follow through a variable key).
-    return aiModelSetting({ ...project, plan: project.plan as PlanKey }, key, ROLE_LABELS[key] as never);
+    const plan = project.plan as PlanKey;
+    const listing = await loadListing(project.id);
+    const groups = Object.fromEntries(
+      await Promise.all(AI_GROUP_NAMES.map(async (group) => [group, await aiModelSetting({ ...project, plan }, group, ROLE_LABELS[group] as never, listing)] as const)),
+    ) as Record<AiGroup, AiModelSettingProps>;
+    const { level: one } = listing.models;
+    // Custom is any mix of the groups' levels: shown, never saved as the one level, so it opens only where models can be picked.
+    const offered = offeredLevels().filter((each) => overCap(each, modelMaxPrice() === null ? null : listing.byId) === null);
+    return {
+      level: {
+        projectSlug: project.slug,
+        group: null,
+        saved: one.level,
+        used: one.used,
+        levels: AI_LEVELS.filter((each) => offered.includes(each) || each === one.used).map((each) => ({
+          level: each,
+          name: LEVEL_NAMES[each],
+          upgrade: planAllowsLevel(plan, each) ? null : levelUpgrade(each, project.slug),
+        })),
+        summary: "",
+        notice: one.level === one.used ? null : `${LEVEL_NAMES[one.level]} isn't available on this ${offered.includes(one.level) ? "plan" : "server"}.`,
+        roles: [],
+        listed: [],
+        creditsPerDollar: null,
+      } satisfies AiModelSettingProps,
+      groups,
+    };
   },
 });
 
-/** `labels`: what the page calls each of the group's roles ("Drafts"), in the group's order. For owners and admins (settings pages). */
-export async function aiModelSetting<G extends AiGroup>(project: { id: string; slug: string; plan: PlanKey }, group: G, labels: Record<(typeof AI_GROUPS)[G][number], string>): Promise<AiModelSettingProps> {
+/** `listed`: those a project may pick, one array for every group, so a page showing them all sends it once. */
+type Listing = { listed: AiModelListing[]; byId: Map<string, AiModelListing>; models: AiModels };
+
+/** The endpoint's models (none when it can't be asked) and the project's, worked out once for every group's setting. */
+async function loadListing(projectId: string): Promise<Listing> {
   const all = await listModels().catch((error: unknown) => {
-    log.warn("Listing the AI models failed", { projectId: project.id, error });
+    log.warn("Listing the AI models failed", { projectId, error });
     return [];
   });
   const byId = new Map(all.map((model) => [model.id, model]));
-  const models = await aiModels(project.id, byId);
+  return { listed: all.filter(withinModelCap), byId, models: await aiModels(projectId, byId) };
+}
+
+/**
+ * `labels`: what the page calls each of the group's roles ("Drafts"), in the group's order. For owners and admins (settings
+ * pages). `known`: the endpoint's and the project's models, where the caller has them for several groups.
+ */
+export async function aiModelSetting<G extends AiGroup>(
+  project: { id: string; slug: string; plan: PlanKey },
+  group: G,
+  labels: Record<(typeof AI_GROUPS)[G][number], string>,
+  known?: Listing,
+): Promise<AiModelSettingProps> {
+  const { listed, byId, models } = known ?? (await loadListing(project.id));
   const { level: saved, used } = models.levels[group];
-  // What this server has, on any plan: the levels it offers whose models are within its price cap (as aiModels works out `available`).
+  // What the server has, on any plan: the levels it offers whose models are within its price cap (as aiModels works out `available`).
   const offered = offeredLevels().filter((level) => overCap(level, modelMaxPrice() === null ? null : byId) === null);
   // The endpoint's names start with the provider ("Anthropic: Claude Sonnet 5.5"); a model it doesn't list goes by its id.
   const name = (id: string) => (id === "off" ? "Off" : (byId.get(id)?.name.replace(/^[^:]+: /, "") ?? id));
@@ -89,7 +133,7 @@ export async function aiModelSetting<G extends AiGroup>(project: { id: string; s
     summary: roles.map(({ role, label }) => `${label} ${name(models[role].used)}`).join(" · "),
     notice: saved === used ? null : `${LEVEL_NAMES[saved]} isn't available on this ${offered.includes(saved) ? "plan" : "server"}.`,
     roles: roles.map(({ role, label }) => ({ role, label, model: models[role].model ?? "", default: models[role].default, used: models[role].used, agent: roleNeedsTools(role) })),
-    listed: all.filter(withinModelCap),
+    listed,
     creditsPerDollar: creditsEnabled() ? creditsPerUsageDollar() : null,
   };
 }

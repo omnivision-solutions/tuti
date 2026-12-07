@@ -109,6 +109,15 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     settings: ["Page actions menu", "Copy as Markdown", "Open in ChatGPT", "Open in Claude", "Last updated date"],
     words: ["docs", "articles", "markdown"],
   },
+  "tuti-ai": {
+    settings: [
+      { name: "AI level", id: "level" },
+      { name: "What's sent", id: "sent" },
+      { name: "Usage", id: "usage" },
+    ],
+    // Its level and what's sent only where the server has AI: the rest are words.
+    words: ["ai model", "models", "affordable", "balanced", "best", "custom", "openrouter", "privacy", "data", "ai provider", "credits", "cost"],
+  },
   "inbox-ai": { settings: ["AI answers first", "Name on emails", "Drafts"], words: ["ai", "bot", "chatbot", "auto reply", "model", "instructions", "agent"] },
   "ai-answers": { settings: ["Answer length", "Add votes from chat"], words: ["sources", "ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
   "code-changes": {
@@ -212,6 +221,8 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
     {
       title: "Tuti AI",
       pages: [
+        // The level for everything it does, what's sent, and its usage (or, without AI on the server, that it isn't set up).
+        page("General", "tuti-ai"),
         // The inbox's AI model and instructions: only where the server has AI.
         ...(aiEnabled() ? [page("AI replies", "inbox-ai")] : []),
         // How it answers can be set before the server has AI (as it could in Customize).

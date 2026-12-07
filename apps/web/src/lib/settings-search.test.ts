@@ -19,8 +19,11 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   // Its settings, named under it; a setting with a card to go to goes there.
   expect(search("LOGO")).toEqual([["Portal & widget", ["Branding", "Logo", "Dark mode logo"]]]);
   expect(searchSettings(settingsGroups("acme", true), "redirects")[0]!.pages[0]!.settings).toEqual([{ name: "Redirects", id: "redirects" }]);
-  // Billing's usage, whatever its cards are called (a month's each once there's usage): the section they're in.
-  expect(searchSettings(settingsGroups("acme", true), "usage").flatMap((group) => group.pages.flatMap((page) => page.settings))).toEqual([{ name: "Usage", id: "usage" }]);
+  // Billing's usage, whatever its cards are called (a month's each once there's usage): the section they're in; and Tuti AI's this month.
+  expect(searchSettings(settingsGroups("acme", true), "usage").flatMap((group) => group.pages.map((page) => [page.href, page.settings]))).toEqual([
+    ["/app/acme/settings/billing", [{ name: "Usage", id: "usage" }]],
+    ["/app/acme/settings/tuti-ai", [{ name: "Usage", id: "usage" }]],
+  ]);
   // SEO's and Custom code's settings are Branding's cards now: their names, and their words, find them there.
   expect(searchSettings(settingsGroups("acme", true), "page title")).toEqual([
     { title: "Portal & widget", pages: [{ title: "Branding", href: "/app/acme/settings/branding", settings: [{ name: "Page title", id: "search-sharing" }] }] },

@@ -20,9 +20,9 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   const id = randomInt(1_000_000, 2_000_000_000);
   const account = { id, account: "acme-e2e", repositories: [{ id, fullName: "acme-e2e/app" }, { id: id + 1, fullName: "acme-e2e/ios" }] };
 
-  // Before connecting, it says what leaves: merged pull requests' diffs, to the AI provider.
+  // What leaves for the AI provider once it's connected is said on Tuti AI › General (tuti-ai-settings.spec.ts).
   await owner.goto(`/app/${web}/settings/integrations`);
-  await expect(owner.getByText("Tuti sends each merged pull request's diff, without secrets, to", { exact: false })).toBeVisible();
+  await expect(owner.getByRole("link", { name: "Connect GitHub" })).toBeVisible();
   await checkpoint(owner, "settings-integrations");
   // On a phone nothing reaches past the screen.
   await owner.setViewportSize({ width: 390, height: 844 });
@@ -85,10 +85,6 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await checkpoint(owner, "settings-autopilot");
   const analysis = owner.getByRole("switch", { name: "Analyse merged pull requests" });
   await expect(analysis).toBeChecked();
-  // What it sends: the docs agent reads the repository and the help center on every merged pull request.
-  await owner.getByRole("button", { name: "See details" }).click();
-  await expect(owner.getByText("the repository files Autopilot reads at its merge commit and your help center's articles and drafts", { exact: false })).toBeVisible();
-  await owner.keyboard.press("Escape");
   await analysis.click();
   await expect(owner.getByText("Autopilot off")).toBeVisible();
   await owner.reload();

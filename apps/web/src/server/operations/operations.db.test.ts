@@ -51,9 +51,9 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "aiFirst.get": () => ({}),
   // Each changed from the fixture's, so a refused write would show.
   "aiFirst.update": () => ({ widget: false, email: true, name: "Ada" }),
-  // Like usage.get: admins only in the app (each feature's AI model, on its own page in Settings).
+  // Like usage.get: admins only in the app (the AI level, on Tuti AI › General).
   "aiModels.get": () => ({}),
-  "aiModels.setting": () => ({ group: "changelog" }),
+  "aiModels.setting": () => ({}),
   "aiModels.update": () => ({ answers: "acme/tiny", changelog: "" }),
   "apiKeys.create": () => ({ name: "Zapier", scope: "READ" }),
   "apiKeys.revoke": (f) => ({ id: f.apiKeyId }),

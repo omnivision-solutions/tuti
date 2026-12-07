@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
-import { aiProvider, codeChangesEnabled } from "@tuti/shared";
+import { codeChangesEnabled } from "@tuti/shared";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { AiModelSetting } from "@/components/ai-model-setting";
 import { AdvancedTuningLink, AutopilotChecksSwitch, AutopilotRecipientsForm, AutopilotSettingsForm, AutopilotSwitches } from "@/components/autopilot-settings";
 import { CodeChangeSwitch } from "@/components/github-connection";
 import { PlanNotice } from "@/components/plan-notice";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SettingBlock, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { checksSwitch } from "@/lib/ai-model-setting";
 import { autopilotRecordText, CHECKS_UNAVAILABLE } from "@/lib/autopilot-words";
@@ -18,9 +16,9 @@ import { serverCaller } from "@/server/trpc/server";
 export const metadata: Metadata = { title: "Code changes · Settings" };
 
 /**
- * Settings → Tuti AI → Code changes (was Autopilot): whether it reads merged pull requests (what's sent where is behind "See details"), which
- * owners change; its AI model (Decides, Checks, Writes), whether Checks run and the way to Advanced tuning, which owners
- * and admins change; then what it does by itself, what waits for the team, who gets its emails and how it's doing,
+ * Settings → Tuti AI → Code changes (was Autopilot): whether it reads merged pull requests (what's sent where is on Tuti AI ›
+ * General, linked under the switch), which owners change; whether Checks run (its level is on General too) and the way to
+ * Advanced tuning, which owners and admins change; then what it does by itself, what waits for the team, who gets its emails and how it's doing,
  * which owners change and admins see. Only where the server has AI.
  */
 export default async function CodeChangesSettingsPage(props: PageProps<"/app/[project]/settings/code-changes">) {
@@ -30,7 +28,8 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
   }
   const trpc = await serverCaller();
   // Owners and admins only (settings.autopilot): anyone else gets a 404. Owners change it; admins see it.
-  const [model, settings] = await Promise.all([trpc.aiModels.setting({ project: slug, group: "code_changes" }), trpc.settings.autopilot({ project: slug })]);
+  const [{ groups }, settings] = await Promise.all([trpc.aiModels.setting({ project: slug }), trpc.settings.autopilot({ project: slug })]);
+  const model = groups.code_changes;
   const { owner, members, record, github, tunable } = settings;
   const checks = checksSwitch(model);
   // The switch says what Checks does (docs/plan.md, E5) and prices a review.
@@ -50,7 +49,7 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
           .
         </p>
       )}
-      {!owner && <p className="text-sm text-muted-foreground">Only owners change Autopilot&apos;s settings. Admins can change its AI model and Checks.</p>}
+      {!owner && <p className="text-sm text-muted-foreground">Only owners change Autopilot&apos;s settings. Admins can change Checks.</p>}
       {!settings.codeChangesPlan && (
         <PlanNotice feature="codeChanges" projectSlug={slug} admin>
           Merged pull requests still go into the changelog&apos;s running draft.
@@ -60,21 +59,13 @@ export default async function CodeChangesSettingsPage(props: PageProps<"/app/[pr
         <SettingsCard>
           <div>
             <CodeChangeSwitch projectSlug={slug} setting="analysis" on={settings.analyse} owner={owner} />
-            {/* What leaves, said where it's switched on (docs/plan.md: the team knows what's sent where), one press away. Under the switch's label, as a row's line is. */}
+            {/* What leaves, one press from where it's switched on (docs/plan.md: the team knows what's sent where), said once on General. Under the switch's label, as a row's line is. */}
             <p className="-mt-3 px-4 pb-3.5 text-sm text-muted-foreground @min-[34rem]/settings:px-5">
-              What&apos;s sent to the AI provider{" "}
-              <Popover>
-                <PopoverTrigger className="rounded-sm font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">See details</PopoverTrigger>
-                <PopoverContent className="w-96 p-3 text-sm">
-                  Sent to {aiProvider()}: each merged pull request&apos;s title, description, commits and diff, the repository files Autopilot reads at its merge
-                  commit and your help center&apos;s articles and drafts (to find what to fix), and the files Verify reads when it checks an article. Lockfiles,
-                  generated files and files that hold secrets (like .env and keys) are left out, and secret-looking strings are masked.
-                </PopoverContent>
-              </Popover>
+              <Link href={`/app/${slug}/settings/tuti-ai#sent`} className="rounded-sm font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                What&apos;s sent to the AI provider
+              </Link>
             </p>
           </div>
-          {/* Without the switch (this server runs no checks), a saved Off is Custom's empty box, where a model can be picked, not a row that only the switch could change. */}
-          <AiModelSetting {...model} roles={checks ? model.roles : model.roles.map((role) => (role.model === "off" ? { ...role, model: "" } : role))} />
           {checks && <AutopilotChecksSwitch projectSlug={slug} on={checks.on} price={price} />}
           <AdvancedTuningLink href={tuning} upgrade={tunable ? null : upgradePrompt("aiTuning", slug, true)} />
         </SettingsCard>
