@@ -487,6 +487,17 @@ test("an update made before its product went off doesn't go out while it's off, 
   expect(await prisma.post.findUniqueOrThrow({ where: { id: completes.postId! }, select: { status: true, comments: true } })).toEqual({ status: "OPEN", comments: [] });
   await expect(call(publishCodeChangeActionNow, team(), { id: later.action.id })).rejects.toMatchObject({ status: 403, code: "product_off" });
   expect(await statusOf(later.action.id)).toMatchObject({ status: "PENDING", dueAt: null, decidedById: null, waitReason: "Help center is off in this project" });
+  // Of several at once (Home's Publish now), one whose product is off waits and the rest still go: here a completion
+  // scheduled before Feedback went off, beside an article edit once Help center is back on.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
+  const onEdit = await articleEdit();
+  await scheduleByItself(project.id, onEdit.codeChangeId!);
+  expect((await statusOf(onEdit.action.id)).status).toBe("SCHEDULED");
+  await prisma.codeChangeAction.update({ where: { id: completes.action.id }, data: { status: "SCHEDULED", dueAt: new Date(Date.now() + 60_000), waitReason: null } });
+  expect(await publishCodeChangesNow(project.slug, [completes.action.id, onEdit.action.id])).toEqual({ error: "An update waits; 1 other update went out now. Feedback is off in this project" });
+  expect(await statusOf(completes.action.id)).toMatchObject({ status: "PENDING", dueAt: null, waitReason: "Feedback is off in this project" });
+  expect((await statusOf(onEdit.action.id)).status).toBe("APPLIED");
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK", "HELP_CENTER"] } });
   // Back on: still nothing goes out by itself, nor with another part of its post's update or edit to its article landing beside it.
   await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
   const part = await partOf(completes.postId!, "MOVES_FORWARD");
