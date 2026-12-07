@@ -235,6 +235,8 @@ export function PaperPaneHeader({
  * header shrinks, scroll back to the top and grow it again, over and over.
  */
 const PAGE_SCROLLERS = "[data-slot=pane-body], [data-slot=portal-settings]";
+// What holds one of them directly (Portal settings' column and preview, narrower): not the pane, which `scrollIntoView` can scroll too.
+const PAGE_SCROLLER_HOLDERS = ":scope > [data-slot=pane-body], :scope > [data-slot=portal-settings]";
 
 function useScrolled(header: { current: HTMLElement | null }) {
   const [scrolled, setScrolled] = useState(false);
@@ -244,7 +246,7 @@ function useScrolled(header: { current: HTMLElement | null }) {
     const onScroll = (event: Event) => {
       const box = event.target instanceof Document ? event.target.scrollingElement : event.target;
       if (!(box instanceof HTMLElement)) return;
-      const page = box === document.scrollingElement || (pane?.contains(box) && (box.matches(PAGE_SCROLLERS) || box.querySelector(`:scope > ${PAGE_SCROLLERS}`)));
+      const page = box === document.scrollingElement || (pane?.contains(box) && (box.matches(PAGE_SCROLLERS) || box.querySelector(PAGE_SCROLLER_HOLDERS)));
       if (!page) return;
       setScrolled((was) => (box.scrollTop <= 0 ? false : was || box.scrollHeight - box.clientHeight > element.offsetHeight));
     };
