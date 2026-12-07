@@ -859,7 +859,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "boards.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.boards.page({ project: slug }) },
   "boards.setOff": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug, f) => caller.boards.setOff({ project: slug, board: f.emptyBoardId, off: true }) },
   "boards.update": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug, f) => caller.boards.update({ project: slug, board: f.boardId, name: "Ideas", slug: "ideas" }) },
-  // Feedback → Boards → a board's Translations (owners and admins, as its settings): German, which the fixture adds.
+  // Settings → Boards & tags → a board's Translations (owners and admins, as its settings): German, which the fixture adds.
   "boards.updateTranslation": {
     allowed: "ADMIN",
     scope: "write",
