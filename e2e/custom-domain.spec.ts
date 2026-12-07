@@ -30,6 +30,27 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   await expect(address).toContainText("Always works, also beside a domain.");
   await expect(address.getByRole("link", { name: portalUrl(slug) })).toHaveAttribute("href", portalUrl(slug));
   await checkpoint(owner, "settings-domain");
+  // The page's column is centred in its sheet, wide enough that the examples of a domain and a sub-folder aren't cut short.
+  const body = owner.locator('[data-slot="pane-body"]').last();
+  const column = (await body.locator(".settings-cards").boundingBox())!;
+  const sheet = (await body.boundingBox())!;
+  expect(Math.abs(column.x - sheet.x - (sheet.x + sheet.width - column.x - column.width))).toBeLessThanOrEqual(2);
+  for (const option of [domainOption, owner.getByRole("radio", { name: /Sub-folder/ })]) {
+    expect(await option.locator(".truncate").evaluateAll((spans) => spans.filter((span) => span.scrollWidth > span.clientWidth).length)).toBe(0);
+  }
+  // Scrolled, the header shrinks to the title alone; back at the top, the group's over it again.
+  await owner.setViewportSize({ width: 1440, height: 500 });
+  const header = owner.getByRole("region", { name: "Address" }).locator('[data-slot="pane-header"]');
+  const tall = (await header.boundingBox())!.height;
+  await body.evaluate((box) => box.scrollTo(0, 80));
+  await expect(header).toHaveAttribute("data-compact", "true");
+  await expect(header.getByText("Portal & widget")).toHaveCount(0);
+  await expect(header.getByRole("heading", { level: 1, name: "Address" })).toBeVisible();
+  expect((await header.boundingBox())!.height).toBeLessThan(tall - 30);
+  await checkpoint(owner, "settings-header-compact");
+  await body.evaluate((box) => box.scrollTo(0, 0));
+  await expect(header.getByText("Portal & widget")).toBeVisible();
+  await owner.setViewportSize({ width: 1440, height: 900 });
   // On a phone the options go one under another and the address under its label; nothing runs off the side.
   await owner.setViewportSize({ width: 390, height: 844 });
   const tutiBox = (await tutiOption.boundingBox())!;
