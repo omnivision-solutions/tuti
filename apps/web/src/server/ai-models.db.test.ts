@@ -163,8 +163,8 @@ test("the migration: picks saved under the old names become their roles' (the In
 test("every role is listed with its default: the Inbox's two share the support feature's", async () => {
   serverAi({ features: { support: "acme/tiny" } });
   const models = await call(getAiModels, as(), {});
-  // Each role, and the groups' levels beside them.
-  expect(Object.keys(models).sort()).toEqual([...AI_ROLE_NAMES, "levels"].sort());
+  // Each role, and the project's and the groups' levels beside them.
+  expect(Object.keys(models).sort()).toEqual([...AI_ROLE_NAMES, "level", "levels"].sort());
   expect(models).toMatchObject({ support_draft: { model: null, default: "acme/tiny" }, support_summary: { model: null, default: "acme/tiny" } });
   expect((await call(updateAiModels, as(), { support_summary: "anthropic/claude-sonnet-5.5" })).support_draft.model).toBeNull();
 });
@@ -253,6 +253,51 @@ test("a model picked before levels, or through the release before them, keeps be
   expect(await answeredWith(project.id)).toBe("acme/tiny");
   // Balanced is saved, so the pick is kept and no longer used.
   expect(await call(updateAiModels, as(), { levels: { answers: "balanced" } })).toMatchObject({ answers: { model: "acme/tiny", used: DEFAULT_AI_MODEL }, levels: { answers: { level: "balanced" } } });
+});
+
+test("one level: every group on one level is on it, any mix is Custom; setting it puts every group on it, and one group's pick makes it Custom again", async () => {
+  const OPUS = "anthropic/claude-opus-5.5";
+  const saved = async () => (await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { aiLevels: true } })).aiLevels;
+  const level = async () => (await call(getAiModels, as(), {})).level;
+
+  // Saved before it, by group (or through the release before it): all on one level is that level; a mix, or a model picked before levels, is Custom, the groups kept.
+  await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "best", support: "best", changelog: "best", code_changes: "best", translation: "best" } } });
+  // What it may be set to: Custom is any mix, set by group.
+  expect(await level()).toEqual({ level: "best", used: "best", available: ["affordable", "balanced", "best"] });
+  // A plan without levels keeps it and runs on Balanced, as each group does.
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  await onPlan("free");
+  expect(await level()).toEqual({ level: "best", used: "balanced", available: ["balanced"] });
+  // And the plan refuses setting a level it lacks for every group, saving nothing.
+  await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "balanced" } } });
+  await expect(call(updateAiModels, as(), { level: "best" })).rejects.toMatchObject({ status: 402, code: "plan_required" });
+  expect(await saved()).toEqual({ answers: "balanced" });
+  await onPlan("business");
+  await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "best" } } });
+  expect((await call(getAiModels, as(), {})).level).toMatchObject({ level: "custom", used: "custom" });
+  await prisma.project.update({ where: { id: project.id }, data: { aiLevels: {}, aiModels: { answers: "acme/tiny" } } });
+  expect(await call(getAiModels, as(), {})).toMatchObject({ level: { level: "custom" }, levels: { answers: { level: "custom" }, changelog: { level: "balanced" } } });
+  expect(await answeredWith(project.id)).toBe("acme/tiny");
+
+  // Setting it saves every group's level, which the release before it reads, and the work runs on it; the model picked is kept, not used.
+  expect(await call(updateAiModels, as(), { level: "best" })).toMatchObject({ level: { level: "best" }, answers: { model: "acme/tiny", used: OPUS } });
+  expect(await saved()).toEqual({ answers: "best", support: "best", changelog: "best", code_changes: "best", translation: "best" });
+  expect(await answeredWith(project.id)).toBe(OPUS);
+
+  // One group's level or model, as today's pickers save them, makes it Custom; the other groups stay on Best.
+  expect((await call(updateAiModels, as(), { levels: { changelog: "balanced" } })).level.level).toBe("custom");
+  expect((await call(updateAiModels, as(), { levels: { changelog: "best" } })).level.level).toBe("best");
+  expect((await call(updateAiModels, as(), { changelog: "acme/tiny" })).level.level).toBe("custom");
+  expect(await answeredWith(project.id)).toBe(OPUS);
+  // A level sent for a group beside the one level wins for that group.
+  expect(await call(updateAiModels, as(), { level: "affordable", levels: { answers: "best" } })).toMatchObject({ level: { level: "custom" }, levels: { answers: { level: "best" }, changelog: { level: "affordable" } } });
+  // And so does a model: the group is Custom with it, used.
+  expect(await call(updateAiModels, as(), { level: "balanced", answers: "acme/tiny" })).toMatchObject({ level: { level: "custom" }, answers: { model: "acme/tiny", used: "acme/tiny" }, levels: { answers: { level: "custom" }, changelog: { level: "balanced" } } });
+
+  // The server's price cap holds: a level with a model over it isn't saved for any group.
+  serverAi({ maxPrice: 5 });
+  await expect(call(updateAiModels, as(), { level: "best" })).rejects.toMatchObject({ status: 400, code: "level_unavailable" });
+  expect((await saved() as Record<string, string>).changelog).toBe("balanced");
 });
 
 test("a settings page's AI model: every level the server offers, with the upgrade prompt on those the plan lacks; the models in use by name; a saved level that isn't used is said; it saves a level or a pick", async () => {
