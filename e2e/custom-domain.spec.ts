@@ -60,8 +60,12 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   });
   const overflow = await body.evaluate((box) => box.scrollHeight - box.clientHeight);
   await owner.setViewportSize({ width: 1440, height: 500 + overflow - 20 });
-  await body.evaluate((box) => box.scrollTo(0, box.scrollHeight));
-  await expect.poll(() => body.evaluate((box) => box.scrollTop)).toBe(20);
+  // Its scroll event handled before the window grows (the header's listener came first).
+  await body.evaluate((box) => new Promise((done) => {
+    document.addEventListener("scroll", done, { capture: true, once: true });
+    box.scrollTo(0, box.scrollHeight);
+  }));
+  expect(await body.evaluate((box) => box.scrollTop)).toBe(20);
   await owner.setViewportSize({ width: 1440, height: 500 });
   await body.evaluate((box) => box.scrollTo(0, 80));
   await expect(header).toHaveAttribute("data-compact", "true");
