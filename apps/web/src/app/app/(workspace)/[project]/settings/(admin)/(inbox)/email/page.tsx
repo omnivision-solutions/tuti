@@ -31,7 +31,8 @@ export default async function EmailSettingsPage(props: PageProps<"/app/[project]
   const receiver = own?.address && !own.receivedAt ? trpc.settings.emailReceiver({ project: slug }).then((found) => found.receiver ?? ("other" as const), () => "other" as const) : null;
   return (
     <SettingsPane title="Email" description="Where people email your team, and the address your replies come from.">
-      <SettingsCard id="address" title="Support address">
+      {/* Untitled: its row says what it is (no card title repeating a row's label). */}
+      <SettingsCard id="address">
         {email.address ? (
           <>
             <SettingRow
@@ -55,7 +56,7 @@ export default async function EmailSettingsPage(props: PageProps<"/app/[project]
       </SettingsCard>
       {/* Sending from the team's own address: where the server has Amazon SES, once the project has its support address. */}
       {email.address && email.ownDomain && (
-        <SettingsCard id="own-address" title="Your own address">
+        <SettingsCard id="own-address">
           <EmailDomainSettings
             projectSlug={slug}
             own={email.ownDomain}
