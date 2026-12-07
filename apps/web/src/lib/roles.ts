@@ -14,7 +14,7 @@ export const ROLE_LABELS: Record<TeamRole, string> = {
 export const ROLE_DESCRIPTIONS: Record<TeamRole, string> = {
   OWNER: "Everything, other owners included",
   ADMIN: "Everything a member can, plus Settings and boards",
-  MEMBER: "Everything but Settings and boards",
+  MEMBER: "Day-to-day work, without Settings or boards",
 };
 
 export function isAdminRole(role: TeamRole): boolean {

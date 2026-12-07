@@ -141,7 +141,7 @@ test("an owner invites someone by email, who signs up from the email and joins",
   // A member sees the team, with roles as badges and nobody to invite, and what each role can do; their own row's menu has
   // Leave project, which asks first.
   await invitee.goto(`/app/${slug}/settings/team`);
-  await expect(invitee.getByRole("main").getByText("Everything but Settings and boards")).toBeVisible();
+  await expect(invitee.getByRole("main").getByText("Day-to-day work, without Settings or boards")).toBeVisible();
   await expect(invitee.getByRole("combobox")).toHaveCount(0);
   await expect(invitee.getByRole("button", { name: "Invite people" })).toHaveCount(0);
   await expect(invitee.getByRole("button", { name: /^Actions for / })).toHaveCount(1);
