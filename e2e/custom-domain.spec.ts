@@ -43,7 +43,7 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   // group's over the title again.
   await owner.setViewportSize({ width: 1440, height: 320 });
   // Room to scroll past the header, and further.
-  expect(await body.evaluate((box) => box.scrollHeight - box.clientHeight)).toBeGreaterThan(200);
+  await expect.poll(() => body.evaluate((box) => box.scrollHeight - box.clientHeight)).toBeGreaterThan(200);
   const header = owner.getByRole("region", { name: "Address" }).locator('[data-slot="pane-header"]');
   const tall = (await header.boundingBox())!.height;
   // Where the page is scrolled each time the header shrinks.

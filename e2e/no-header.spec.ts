@@ -148,9 +148,11 @@ test("an open feedback pane stays in view while the list scrolls", async ({ brow
   await checkpoint(owner, "feedback-pane-below-toolbar", { fullPage: false });
 });
 
-// A page of panes scrolls inside its pane: a section there lands its gap below the pane's header.
+// A page of panes scrolls inside its pane: a section there lands its gap below the pane's header, as tall as it was
+// before the jump (a Settings page's shrinks once scrolled, leaving the page where it was).
 async function expectPaneAnchorGap(page: Page, selector: string, gap: number) {
   const target = page.locator(selector);
+  const tall = (await page.locator('[data-slot="pane-header"]').boundingBox())!.height;
   await target.evaluate((element) => {
     let body = element.parentElement!;
     while (getComputedStyle(body).overflowY !== "auto") body = body.parentElement!;
@@ -161,7 +163,7 @@ async function expectPaneAnchorGap(page: Page, selector: string, gap: number) {
   });
   await expect.soft.poll(async () => {
     const header = (await page.locator('[data-slot="pane-header"]').boundingBox())!;
-    return Math.round((await target.boundingBox())!.y - (header.y + header.height));
+    return Math.round((await target.boundingBox())!.y - (header.y + tall));
   }).toBe(gap);
 }
 
