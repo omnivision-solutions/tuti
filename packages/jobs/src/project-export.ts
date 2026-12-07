@@ -2,6 +2,7 @@ import { createWriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { once } from "node:events";
 import { finished } from "node:stream/promises";
 
 import { type Doc, fromPlainText, toMarkdown } from "@tuti/content";
@@ -61,9 +62,9 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
       data: { state: "READY", key, size, readyAt: now, expiresAt: new Date(now.getTime() + EXPORT_DAYS * 24 * 60 * 60 * 1000) },
     });
     if (count === 0) {
-      // Deleted while it was stored: its file goes now (the project's sweep would too, within the day). Ready already, by
-      // another try of this job (a retry overlapping a run Hatchet timed out): that try's file, the same key, stays.
-      if (!(await prisma.projectExport.findUnique({ where: { id: exportId }, select: { id: true } }))) {
+      // Deleted, or failed as stuck, while it was stored: its file goes now. Ready already, by another try of this job (a
+      // retry overlapping a run Hatchet timed out): that try's file, the same key, stays.
+      if ((await prisma.projectExport.findUnique({ where: { id: exportId }, select: { state: true } }))?.state !== "READY") {
         await storage.delete(key);
       }
       return { cancelled: true };
@@ -89,10 +90,15 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
 export async function exportEmailed({ exportId }: JobInput<"exportEmailed">): Promise<JobResult> {
   const found = await prisma.projectExport.findUnique({
     where: { id: exportId },
-    select: { requestedBy: { select: { email: true } }, project: { select: { name: true, slug: true } } },
+    select: { requestedById: true, requestedBy: { select: { email: true } }, project: { select: { id: true, name: true, slug: true } } },
   });
   // Gone with its project, or who asked left Tuti.
   if (!found?.requestedBy || !emailConfigured()) {
+    return { skipped: true };
+  }
+  // Only to an owner or admin still: one removed or made a member since asking couldn't download it.
+  const member = await prisma.teamMember.findUnique({ where: { projectId_userId: { projectId: found.project.id, userId: found.requestedById! } }, select: { role: true } });
+  if (member?.role !== "OWNER" && member?.role !== "ADMIN") {
     return { skipped: true };
   }
   const { requestedBy, project } = found;
@@ -175,6 +181,10 @@ async function writeZip(projectId: string, path: string): Promise<number> {
     f.push(csvRow(header));
     for await (const row of rows) {
       f.push(csvRow(cells(row)));
+      // The disk behind: wait for it, rather than keep the zip in memory.
+      if (out.writableNeedDrain) {
+        await once(out, "drain");
+      }
     }
     f.end();
   };

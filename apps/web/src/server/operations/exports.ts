@@ -56,7 +56,7 @@ function exportView(row: ExportRow) {
     readyAt: iso(row.readyAt),
     expiresAt: iso(row.expiresAt),
     downloadedAt: iso(row.downloadedAt),
-    size: row.size,
+    size: row.size === null ? null : Number(row.size),
   };
 }
 
@@ -96,6 +96,10 @@ export const startExport = defineOperation({
       const latest = await tx.projectExport.findFirst({ where: { projectId, state: "RUNNING" }, orderBy: { createdAt: "desc" }, select: exportSelect });
       if (latest && !stale(latest)) {
         return { row: latest, started: false };
+      }
+      // Stuck past its hours: failed for good, so a try of it finishing late is neither kept nor emailed.
+      if (latest) {
+        await tx.projectExport.update({ where: { id: latest.id }, data: { state: "FAILED", error: "The export stopped. Try again." } });
       }
       return { row: await tx.projectExport.create({ data: { projectId, requestedById: userId }, select: exportSelect }), started: true };
     });

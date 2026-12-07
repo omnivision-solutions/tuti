@@ -8,7 +8,7 @@ CREATE TABLE "project_export" (
     "requestedById" TEXT,
     "state" "ExportState" NOT NULL DEFAULT 'RUNNING',
     "key" TEXT,
-    "size" INTEGER,
+    "size" BIGINT,
     "error" TEXT,
     "readyAt" TIMESTAMP(3),
     "expiresAt" TIMESTAMP(3),

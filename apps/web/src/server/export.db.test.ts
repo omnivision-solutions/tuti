@@ -67,6 +67,12 @@ test("an export is built in the background, emailed to who asked as a link to th
   const email = await mailbox.latestTo(admin.email);
   expect(email.subject).toBe(`Your export of ${project.name} is ready`);
   expect(email.html).toContain(`https://app.tuti.example/app/${project.slug}/exports/${started.id}`);
+  // Made a member since asking (who couldn't download it): no email, sent again or late.
+  const sent = mailbox.emails.length;
+  await prisma.teamMember.update({ where: { projectId_userId: { projectId, userId: admin.id } }, data: { role: "MEMBER" } });
+  await handlers.exportEmailed({ exportId: started.id }, quiet);
+  expect(mailbox.emails.length).toBe(sent);
+  await prisma.teamMember.update({ where: { projectId_userId: { projectId, userId: admin.id } }, data: { role: "ADMIN" } });
 
   const files = unzipped(exportKey(projectId, started.id));
   expect(Object.keys(files).sort()).toEqual([
@@ -133,6 +139,13 @@ test("asking again while an export runs gives that export; one stuck past its ho
   } finally {
     vi.stubEnv("MEDIA_S3_BUCKET", s3.env.MEDIA_S3_BUCKET);
   }
+  // The stuck one is failed for good: a try of it running late builds nothing, keeps nothing and emails no one.
+  expect(await prisma.projectExport.findUniqueOrThrow({ where: { id: running.id }, select: { state: true } })).toEqual({ state: "FAILED" });
+  expect(await handlers.buildExport({ exportId: running.id }, quiet)).toEqual({ skipped: "not running" });
+
+  // A zip past 2 GB: its size as it is.
+  await prisma.projectExport.create({ data: { projectId: project.id, requestedById: owner.id, state: "READY", size: 3_000_000_000, readyAt: new Date(), expiresAt: new Date(Date.now() + 60_000) } });
+  expect((await call(getExport, as(owner, project.id), {})).export).toMatchObject({ state: "ready", size: 3_000_000_000 });
 });
 
 /** Opens an export's emailed link as the browser would, as `who` (actAs): where it lands, or "404". */
