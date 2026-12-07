@@ -204,7 +204,7 @@ export function PaperPaneHeader({
           ) : (
             eyebrow && <p className="mb-1 accent-label">{eyebrow}</p>
           )}
-          <h1 className={cn("font-serif text-[1.75rem] leading-[1.18] font-normal tracking-[-0.025em]", oneLine ? "truncate" : "[overflow-wrap:anywhere]")}>{title}</h1>
+          <h1 className={cn("font-serif text-[1.75rem] leading-[1.18] font-normal tracking-[-0.025em]", oneLine ? "truncate" : "[overflow-wrap:anywhere]", back && !oneLine && "@max-[48rem]/app:line-clamp-2")}>{title}</h1>
           {description && <p className="mt-1 text-[0.875rem] text-muted-foreground">{description}</p>}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}

@@ -160,7 +160,7 @@ the list picks none to approve at once.
 | Secondary | `text-sm text-muted-foreground` |
 | Meta | `text-xs text-muted-foreground` in rows, parts joined with ` · `; under a post's title in its pane `text-sm` |
 | Group label | `group-label` (a utility in `globals.css`: 12px semibold capitals, tracked 0.06em, muted; capitals read a size up, the one size under 13px): the heading of a group inside a list or card (a pull request's activity page's Help center and Feedback). Quieter than the items under it, never in a colour. A section pane's groups (Panes) are sentence case instead |
-| Settings label | `accent-label` (`globals.css`: 11px bold capitals, tracked 0.1em, in the accent): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows; Account's cards too). The redesign's, and the one exception to the 13px floor and to "never in a colour": capitals read a size up |
+| Settings label | `accent-label` (`globals.css`: 11px bold capitals in the text font, tracked 0.1em, in the accent): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows; Account's cards too). The redesign's, and the one exception to the 13px floor and to "never in a colour": capitals read a size up |
 
 | Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Autopilot's list: Feedback, Help center, a board, a collection) |
 
