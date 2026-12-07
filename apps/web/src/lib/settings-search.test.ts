@@ -38,6 +38,7 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(feedback("hold for approval")).toEqual([{ name: "Hold for approval", id: "moderation" }]);
   expect(feedback("a post's value")).toEqual([{ name: "A post's value", id: "value" }]);
   expect(feedback("guests can post")).toEqual([{ name: "Guests can post and vote", id: "posting-and-voting" }]);
+  expect(search("cursor")).toEqual([["Connections", ["MCP & API"]]]);
   // A setting some projects don't show is a word: its full name finds its page, with nothing under it.
   expect(search("Waits for your team when")).toEqual([[expect.any(String), ["Code changes"]]]);
   // A group's name finds its pages.

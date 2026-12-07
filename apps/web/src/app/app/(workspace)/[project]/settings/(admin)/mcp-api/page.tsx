@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { BookOpenIcon } from "lucide-react";
 
 import { ApiKeys, CreateKeyDialog } from "@/components/api-keys";
+import { ConnectAiTool } from "@/components/connect-ai-tool";
 import { IconTooltip } from "@/components/icon-tooltip";
 import { SettingsCard, SettingsPane } from "@/components/settings-card";
 import { buttonVariants } from "@/components/ui/button";
@@ -11,7 +12,10 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "MCP & API · Settings" };
 
-/** Settings → MCP & API: API keys (REST and MCP) and webhooks, each a list with its count (once it has any) and its "add" dialog. */
+/**
+ * Settings → Connections → MCP & API: API keys (REST and MCP), how to connect an AI tool to the MCP server, and webhooks.
+ * The keys and webhooks are each a list with its count (once it has any) and its "add" dialog.
+ */
 export default async function McpApiSettingsPage(props: PageProps<"/app/[project]/settings/mcp-api">) {
   const { project: slug } = await props.params;
   const { keys, webhooks } = await (await serverCaller()).settings.developers({ project: slug });
@@ -19,6 +23,7 @@ export default async function McpApiSettingsPage(props: PageProps<"/app/[project
   return (
     <SettingsPane
       title="MCP & API"
+      description="Keys for your code and AI tools, and webhooks for your servers."
       actions={
         <IconTooltip label="API docs">
           <a href="/api/docs" aria-label="API docs" className={buttonVariants({ variant: "outline", size: "icon-sm" })}>
@@ -27,11 +32,13 @@ export default async function McpApiSettingsPage(props: PageProps<"/app/[project
         </IconTooltip>
       }
     >
-      <SettingsCard title="API keys" count={keys.length || undefined} action={<CreateKeyDialog projectSlug={slug} apiUrl={`${appUrl().origin}/api/v1`} />}>
+      <SettingsCard id="api-keys" title="API keys" count={keys.length || undefined} action={<CreateKeyDialog projectSlug={slug} apiUrl={`${appUrl().origin}/api/v1`} />}>
         <ApiKeys projectSlug={slug} keys={keys} />
       </SettingsCard>
 
-      <SettingsCard title="Webhooks" count={webhooks.length || undefined} action={<AddWebhookDialog projectSlug={slug} />}>
+      <ConnectAiTool url={`${appUrl().origin}/api/mcp`} />
+
+      <SettingsCard id="webhooks" title="Webhooks" count={webhooks.length || undefined} action={<AddWebhookDialog projectSlug={slug} />}>
         <Webhooks projectSlug={slug} webhooks={webhooks} />
       </SettingsCard>
     </SettingsPane>
