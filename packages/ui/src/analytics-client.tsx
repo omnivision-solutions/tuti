@@ -220,7 +220,7 @@ export const ANALYTICS_CONFIG = {
 
 /**
  * Whether a page is one analytics counts: under `under` ("/app": the app's own pages), or anywhere without it. PostHog
- * keeps listening after its page's layout is gone, so a client navigation from /app to a portal (/help) would count.
+ * keeps listening after its page's layout is gone, so a client navigation from /app to a portal (/support) would count.
  * Not the way a portal's visitor signs in either (/app/auth/continue, and the sign-in pages on their way back there):
  * they're a customer's visitors. Nor a password reset, whose emailed link may be a portal visitor's, with nothing in it
  * to tell: neither its page nor forgot-password, where a failed link lands.

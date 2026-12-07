@@ -1,12 +1,12 @@
 import { z } from "zod";
 
-/** This server's own portal and widget, on the app's domain (Tuti's help center at tuti.so/help, its chat in the team app). */
+/** This server's own portal and widget, on the app's domain (Tuti's help center at tuti.so/support, its chat in the team app). */
 export const ownPortal = z
   .strictObject({
     project: z
       .string()
       .describe(
-        "The project whose portal is under a path of the app's domain, the path being its slug (\"help\": /help/docs). Its slug may be a reserved one, like help (not one of the app's own paths, like api); empty: none",
+        "The project whose portal is under a path of the app's domain, the path being its slug (\"support\": /support/docs). Its slug may be a reserved one, like support (not one of the app's own paths, like api); empty: none",
       )
       .default(""),
     owner: z.string().describe("The only address (verified) that can create `ownPortal.project`'s project; it also gets told when a project's email is paused. Empty: nobody").default(""),
