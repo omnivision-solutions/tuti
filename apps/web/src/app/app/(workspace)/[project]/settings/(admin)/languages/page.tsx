@@ -43,7 +43,8 @@ export default async function LanguagesPage(props: PageProps<"/app/[project]/set
       />
       {!shell?.productsOff.includes("INBOX") && (
         <SettingsCard id="inbox" title="Inbox">
-          <TranslationSettings projectSlug={slug} translate={support.translate} teamLanguage={support.teamLanguage} ai={aiEnabled()} credits={creditsEnabled()} />
+          {/* Remounted on the saved language: with none picked it follows the default language, which this page changes. */}
+          <TranslationSettings key={support.teamLanguage} projectSlug={slug} translate={support.translate} teamLanguage={support.teamLanguage} ai={aiEnabled()} credits={creditsEnabled()} />
           {translation && <AiModelSetting {...translation} label="Translation model" />}
         </SettingsCard>
       )}
