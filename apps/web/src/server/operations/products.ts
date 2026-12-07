@@ -43,6 +43,7 @@ const BY_GROUP: Record<Group, Product | null> = {
   domain: null,
   duplicates: "FEEDBACK",
   emailPreferences: null,
+  exports: null,
   feedback: "FEEDBACK",
   github: null,
   githubConnect: null,
