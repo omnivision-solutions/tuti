@@ -1,6 +1,6 @@
 import { Text } from "@react-email/components";
 
-import { Buttons, colors, Eyebrow, Layout, Title } from "./layout";
+import { Buttons, colors, Eyebrow, FooterLink, Layout, Title } from "./layout";
 
 type ConversationProps = {
   projectName: string;
@@ -17,13 +17,15 @@ type ConversationProps = {
   url: string;
   /** Why they get it: it's assigned to them, or they asked for new conversations. */
   assigned: boolean;
+  /** Where they turn new conversations off: their row on Account's notifications. */
+  settingsUrl: string;
 };
 
 /** Longest message quoted in the email; the rest is in the inbox. */
 const MAX_QUOTED = 2000;
 
 /** To a project's team: someone wrote in the support inbox (docs/plan.md, Support inbox). */
-export function ConversationEmail({ projectName, from, isNew, subject, body, translatedFrom, url, assigned }: ConversationProps) {
+export function ConversationEmail({ projectName, from, isNew, subject, body, translatedFrom, url, assigned, settingsUrl }: ConversationProps) {
   const quoted = body.length > MAX_QUOTED ? `${body.slice(0, MAX_QUOTED - 1)}…` : body;
   return (
     <Layout
@@ -31,9 +33,13 @@ export function ConversationEmail({ projectName, from, isNew, subject, body, tra
       label="Inbox"
       footer={
         <>
-          {assigned
-            ? `You get this because the conversation is assigned to you in ${projectName}.`
-            : `You get this because "Email me new conversations" is on for you in ${projectName}'s inbox.`}
+          {assigned ? (
+            `You get this because the conversation is assigned to you in ${projectName}.`
+          ) : (
+            <>
+              You get this because New conversations is on for you in {projectName}: <FooterLink href={settingsUrl}>notification settings</FooterLink>.
+            </>
+          )}
         </>
       }
     >

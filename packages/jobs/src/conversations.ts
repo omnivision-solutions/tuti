@@ -22,7 +22,7 @@ export const NOTIFY_EVERY_MS = 10 * 60 * 1000;
 
 /**
  * Who hears about a user's message in a conversation, by email and on their phones (push.ts), so the two never disagree:
- * its assignee, or with nobody assigned, every team member with "Email me new conversations" on.
+ * its assignee, or with nobody assigned, every team member with New conversations on (Account's notifications).
  */
 export const teamToTell = (conversation: { projectId: string; assigneeId: string | null }) => ({
   projectId: conversation.projectId,
@@ -45,7 +45,7 @@ export const whoWrote = (
 
 /**
  * A user wrote in the support inbox (docs/plan.md, Support inbox): emails the conversation's
- * assignee, or with nobody assigned, every team member with "Email me new conversations" on. Spam
+ * assignee, or with nobody assigned, every team member with New conversations on (Account's notifications). Spam
  * tells nobody. At most once every NOTIFY_EVERY_MS per conversation (claimed before sending, so two
  * runs at once send once; released if sending fails, so the retry sends).
  */
@@ -94,7 +94,8 @@ export async function conversationMessage({ messageId, only }: JobInput<"convers
   const earlier = await prisma.conversationMessage.count({
     where: { conversationId: conversation.id, author: "USER", createdAt: { lt: message.createdAt } },
   });
-  const url = `${new URL(process.env.APP_URL).origin}/app/${conversation.project.slug}/inbox/${conversation.number}`;
+  const app = new URL(process.env.APP_URL).origin;
+  const url = `${app}/app/${conversation.project.slug}/inbox/${conversation.number}`;
   // Its translation, where it gets one (docs/plan.md L22). Never throws: the text as it is, where it can't be read.
   const emailOf = (told: { text: string; translated: boolean; translatedFrom: string | null }) => conversationEmail({
     projectName: conversation.project.name,
@@ -107,6 +108,8 @@ export async function conversationMessage({ messageId, only }: JobInput<"convers
     ...(told.translated && { translatedFrom: told.translatedFrom ? nativeLanguageName(told.translatedFrom) : "" }),
     url,
     assigned: !!conversation.assigneeId,
+    // Its project's row on Account's notifications.
+    settingsUrl: `${app}/app/account#new-conversations-${conversation.project.slug}`,
   });
   const textOf = (waitMs?: number) => noticeText(messageId, waitMs).catch(() => ({ text: message.body, translated: false, translatedFrom: null }));
   if (only) {
