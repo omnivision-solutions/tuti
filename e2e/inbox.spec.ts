@@ -2032,10 +2032,13 @@ test("with an address for the project, an email to it lands in the inbox without
   await createProject(owner, "Acme", slug);
 
   await owner.goto(`/app/${slug}/settings/support`);
-  // A row a setting, a line each.
+  // A row a setting, a line each: a rule someone may need is behind its ⓘ.
   const row = (label: string) => owner.locator('[data-slot="setting-row"]').filter({ hasText: label });
   await expect(row("Messages in the widget")).toContainText("Users write to your team from the widget.");
   await expect(owner.getByRole("switch", { name: "Messages in the widget" })).toHaveAccessibleDescription("Users write to your team from the widget.");
+  await row("Messages in the widget").getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText("“Ask a person” after an AI answer is off while this is.")).toBeVisible();
+  await owner.keyboard.press("Escape");
   await expect(row("Support address")).toContainText("Your project gets one of its own, for good.");
   await owner.getByRole("button", { name: "Get a support address" }).click();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;

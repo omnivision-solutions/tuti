@@ -38,9 +38,16 @@ export default async function SupportSettingsPage(props: PageProps<"/app/[projec
     ...(setup.email === null ? [] : [{ title: "Forward your support email", description: "Emails land in the Inbox.", action: "Set up", href: "#email", done: setup.email }]),
     { title: "Set up SSO", description: "Messages say who they're from.", action: "Set up", href: at("access-sign-in#sso"), done: setup.sso },
   ];
+  // How people can write in now: Messages in the widget (off on a new project), and the support address once it has one.
+  const email = !!settings.email?.address;
+  const status = settings.inbox
+    ? `People write to your team from the widget${email ? " and by email" : ""}.`
+    : email
+      ? "People write to your team by email."
+      : `Nobody can write in yet: turn on Messages${settings.email ? " or get a support address" : ""}.`;
   return (
     <SettingsPane title="General" description="How people reach your team, and when it's in.">
-      <ProductStatus product="Inbox">{settings.email ? "People write to your team from the widget and by email." : "People write to your team from the widget."}</ProductStatus>
+      <ProductStatus product="Inbox">{status}</ProductStatus>
       <SetupSteps steps={steps} />
       <SettingsCard id="chat" title="Chat">
         <SupportInboxSwitch projectSlug={slug} on={settings.inbox} />

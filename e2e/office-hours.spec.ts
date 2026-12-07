@@ -17,7 +17,10 @@ test("an owner sets office hours on Settings → Inbox › General, sees them af
 
   // It opens on the Inbox's status and its setup steps, each not done yet a way to where it's done.
   await expect(owner.getByRole("heading", { name: "General", level: 1 })).toBeVisible();
-  await expect(owner.getByRole("region", { name: "Inbox status" })).toContainText("Inbox is on");
+  // Messages in the widget is off on a new project, and it has no support address yet: the status says nobody can write in.
+  const status = owner.getByRole("region", { name: "Inbox status" });
+  await expect(status).toContainText("Inbox is on");
+  await expect(status).toContainText("Nobody can write in yet: turn on Messages or get a support address.");
   const setUp = owner.locator("#set-up");
   await expect(setUp).toContainText("0 of 3 done");
   await expect(setUp.getByRole("link", { name: "Get snippet" })).toHaveAttribute("href", `/app/${slug}/settings/widget`);
@@ -141,6 +144,8 @@ test("an owner sets office hours on Settings → Inbox › General, sees them af
   await owner.getByRole("switch", { name: "Messages in the widget" }).click();
   await expect(owner.getByText(/^Messages (on|off)$/)).toBeVisible();
   await expect(owner.getByRole("button", { name: "Get a support address" })).toHaveCount(0);
+  // Messages on and an address: the status says both ways in.
+  await expect(status).toContainText("People write to your team from the widget and by email.");
   await expect(officeHours).toBeChecked();
   await expect(zone).toContainText("Europe/Berlin");
   await expect(monday.getByLabel("From")).toHaveValue("09:00");
