@@ -79,7 +79,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   await checkpoint(owner, "team-changelog-out-of-credits");
 
   // An article's Ask AI on selected text: shown, off, and why.
-  await owner.goto(`/app/${slug}/docs/${article.slug}`);
+  await owner.goto(`/app/${slug}/help-center/${article.slug}`);
   await owner.getByRole("textbox", { name: "Article" }).getByText("Owners and admins").selectText();
   const askAi = owner.getByRole("toolbar", { name: "Text selection" }).getByRole("button", { name: "Ask AI" });
   await expect(askAi).toHaveAttribute("aria-disabled", "true");
@@ -88,7 +88,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   await expect(owner.locator("[data-sonner-toast]").filter({ hasText: "This project is out of credits" })).toBeVisible();
   await expect(owner.getByRole("dialog", { name: "Ask AI" })).toHaveCount(0);
   // A new article's too, before its first save.
-  await owner.goto(`/app/${slug}/docs/new`);
+  await owner.goto(`/app/${slug}/help-center/new`);
   const draft = owner.getByRole("textbox", { name: "Article" });
   await draft.click();
   await owner.keyboard.type("Invites expire after a week.");

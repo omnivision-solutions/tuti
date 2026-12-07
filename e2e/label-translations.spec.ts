@@ -22,7 +22,7 @@ test("a collection's settings show its name in each language: German kept up to 
 
   // With the project's language alone, nothing to translate it into: no Translations.
   await owner.setViewportSize({ width: 1280, height: 800 });
-  await owner.goto(`/app/${slug}/docs/collections/getting-started/settings`);
+  await owner.goto(`/app/${slug}/help-center/collections/getting-started/settings`);
   await expect(owner.getByRole("textbox", { name: "Name" })).toHaveValue("Getting started");
   await expect(owner.getByRole("heading", { name: "Translations" })).toHaveCount(0);
   await expect(owner.getByRole("list", { name: "Translations" })).toHaveCount(0);
@@ -109,7 +109,7 @@ test("a tab's settings show its name in each language: German kept up to date, F
   const tab = (await api("/tabs", { name: `Guides ${token}` })) as { slug: string };
 
   await owner.setViewportSize({ width: 1280, height: 800 });
-  await owner.goto(`/app/${slug}/docs/tabs/${tab.slug}?view=settings`);
+  await owner.goto(`/app/${slug}/help-center/tabs/${tab.slug}?view=settings`);
   const card = owner.getByRole("list", { name: "Translations" });
   const row = (code: string) => card.getByRole("listitem").filter({ has: owner.getByText(code, { exact: true }) });
   await expect(async () => {

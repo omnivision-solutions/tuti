@@ -9,7 +9,7 @@ import { restorePaneWidths } from "@/lib/pane-width";
 import { DOCS_TREE_FOLDED_ATTRIBUTE, DOCS_TREE_FOLDED_KEY } from "@/lib/docs-tree-fold";
 
 /** Docs supplies its own phone navigation instead of the shared header. */
-const DOCS = /^\/app\/[^/]+\/docs(\/|$)/;
+const DOCS = /^\/app\/[^/]+\/help-center(\/|$)/;
 
 /**
  * Every /app page's frame: the sidebar, the header, then the page. Pages sit in a column of max-w-5xl, centred in the

@@ -38,7 +38,7 @@ export async function articleLanguages(projectId: string, slug: string, article:
   if (!article.publishedAt || article.sample) {
     return null;
   }
-  return languagesOf(projectId, `/app/${slug}/docs/${article.slug}`, async (codes) => {
+  return languagesOf(projectId, `/app/${slug}/help-center/${article.slug}`, async (codes) => {
     // ponytail: one read per language (a project has a few); a batched read if projects get many.
     const states = await Promise.all(codes.map(async (code) => [code, (await readArticleVersion(projectId, article.slug, code as (typeof LANGUAGE_CODES)[number])).state] as const));
     return (code) => states.find(([each]) => each === code)![1];

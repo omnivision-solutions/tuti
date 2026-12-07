@@ -5,7 +5,7 @@ import { FAILED_SEARCHES_PER_DAY, handlers } from "@tuti/jobs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, test } from "vitest";
 
-import DocsInsightsPage from "@/app/app/(workspace)/[project]/docs/insights/page";
+import DocsInsightsPage from "@/app/app/(workspace)/[project]/help-center/insights/page";
 import ReportingUnansweredPage from "@/app/app/(workspace)/[project]/reporting/unanswered/page";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { call } from "@/test/call";
@@ -395,7 +395,7 @@ describe("gaps", () => {
     const html = renderToStaticMarkup(await ReportingUnansweredPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({}) } as never));
     expect(html).toContain("Asked after “How do I sync with Google Calendar?”");
     expect(html).toContain("Answer, from “Time zones”: Set the event&#x27;s time zone.");
-    expect(html).toContain(`href="/app/${project.slug}/docs/time-zones"`);
+    expect(html).toContain(`href="/app/${project.slug}/help-center/time-zones"`);
     expect(html).toContain("Improve the article");
     // A deleted article isn't offered: Write an article instead.
     await prisma.article.update({ where: { id: article.id }, data: { deletedAt: new Date(), publishedAt: null } });

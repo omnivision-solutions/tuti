@@ -65,7 +65,7 @@ export default async function ReportingUnansweredPage(props: PageProps<"/app/[pr
                       {/* An unhelpful answer from an article: that article is the one to improve. */}
                       {gap.article ? (
                         <Link
-                          href={`/app/${slug}/docs/${gap.article.slug}`}
+                          href={`/app/${slug}/help-center/${gap.article.slug}`}
                           aria-label={`Improve the article “${gap.article.title}”`}
                           className={buttonVariants({ variant: "ghost", size: "sm" })}
                         >
@@ -73,7 +73,7 @@ export default async function ReportingUnansweredPage(props: PageProps<"/app/[pr
                         </Link>
                       ) : (
                         <Link
-                          href={`/app/${slug}/docs/new?${new URLSearchParams({ title: gap.question })}`}
+                          href={`/app/${slug}/help-center/new?${new URLSearchParams({ title: gap.question })}`}
                           aria-label={`Write an article about “${gap.question}”`}
                           className={buttonVariants({ variant: "ghost", size: "sm" })}
                         >

@@ -19,7 +19,7 @@ beforeEach(async () => {
 });
 
 const ask = (articleSlug: string, slug = project.slug) =>
-  GET(new Request(`http://tuti.localhost:3100/app/${slug}/docs/${articleSlug}/screenshots`), { params: Promise.resolve({ project: slug, slug: articleSlug }) });
+  GET(new Request(`http://tuti.localhost:3100/app/${slug}/help-center/${articleSlug}/screenshots`), { params: Promise.resolve({ project: slug, slug: articleSlug }) });
 
 test("says whether the article's latest run is running and its newest version; nobody off the team, nor an article gone, gets an answer", async () => {
   const { slug } = await call(createArticle, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { title: "Billing", body: "[Screenshot: The billing page]" });

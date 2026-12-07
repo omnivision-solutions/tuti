@@ -423,8 +423,8 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   await owner.locator('[data-slot="sidebar-rail"]').click();
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
-  await sidebar.getByRole("link", { name: "Docs", exact: true }).click();
-  await owner.waitForURL(`**/app/${slug}/docs`);
+  await sidebar.getByRole("link", { name: "Help center", exact: true }).click();
+  await owner.waitForURL(`**/app/${slug}/help-center`);
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
   await owner.setViewportSize({ width: 1100, height: 720 });
   await expect(sidebar).toHaveAttribute("data-state", "expanded");

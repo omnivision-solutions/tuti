@@ -42,10 +42,10 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
   // The docs as a tree, beside every Docs page in the app.
-  const teamTree = team.getByRole("navigation", { name: "Docs", exact: true });
+  const teamTree = team.getByRole("navigation", { name: "Help center", exact: true });
 
   // A collection to put it in.
-  await team.getByRole("link", { name: "Docs", exact: true }).click();
+  await team.getByRole("link", { name: "Help center", exact: true }).click();
   await expect(team.getByText("No articles yet")).toBeVisible();
   // The portal's docs, in words beside the create button.
   await expect(team.getByRole("link", { name: "View on help center", exact: true }).first()).toHaveAttribute("href", `${portalUrl(slug)}/help`);
@@ -103,13 +103,17 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   const treeAtHome = await teamTree.boundingBox();
   await checkpoint(team, "team-docs");
   await teamTree.getByRole("link", { name: "Getting started", exact: true }).click();
-  await team.waitForURL(`**/app/${slug}/docs/collections/getting-started`);
+  await team.waitForURL(`**/app/${slug}/help-center/collections/getting-started`);
   const treeHere = await teamTree.boundingBox();
   expect([treeHere!.x, treeHere!.y, treeHere!.width]).toEqual([treeAtHome!.x, treeAtHome!.y, treeAtHome!.width]);
   await expect(teamTree.getByRole("link", { name: "Getting started" }).locator("svg.lucide-rocket")).toBeVisible();
+  // Its address before the Help center was /docs (a bookmark, a link in an email): it opens the new one, its path and query kept.
+  await team.goto(`/app/${slug}/docs/collections/getting-started?ref=bookmark`);
+  await expect(team).toHaveURL(`${APP_URL}/app/${slug}/help-center/collections/getting-started?ref=bookmark`);
+  await expect(teamTree.getByRole("link", { name: "Getting started" })).toHaveAttribute("aria-current", "page");
 
   // A draft: title, collection, a heading, text and a table.
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
   await team.getByRole("button", { name: "Add content" }).click();
   await team.getByRole("menuitem", { name: "New article" }).click();
   // A refused save keeps what was typed.
@@ -174,13 +178,13 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   }
   await checkpoint(team, "team-docs-article-draft");
   await team.getByRole("button", { name: "Save draft" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/inviting-your-team`);
+  await team.waitForURL(`**/app/${slug}/help-center/inviting-your-team`);
   await expect(team.locator('[data-slot="docs-page-header"]').getByText("Draft", { exact: true })).toBeVisible();
   // The page's heading is its title, for screen readers: the form's title field shows it, once.
   await expect(team.getByRole("heading", { level: 1, name: "Inviting your team" })).toHaveCount(1);
   await expect(team.getByRole("textbox", { name: "Title" })).toHaveValue("Inviting your team");
   // The article is the Docs': the sidebar keeps Docs marked on its page.
-  await expect(team.locator('[data-slot="sidebar"][data-state]').getByRole("link", { name: "Docs", exact: true })).toHaveAttribute("data-active");
+  await expect(team.locator('[data-slot="sidebar"][data-state]').getByRole("link", { name: "Help center", exact: true })).toHaveAttribute("data-active");
 
   // Visitors don't see it yet.
   const visitor = await newPerson(browser, portalUrl(slug));
@@ -437,8 +441,8 @@ test("the team writes a docs article in a collection, publishes it, and a visito
 
   // The team sees it in the docs' insights, with the article's views and the search that found nothing
   // (and the one picked from the search box: what they typed counts once they've picked).
-  await team.getByRole("link", { name: "Docs", exact: true }).first().click();
-  await team.waitForURL(`**/app/${slug}/docs`);
+  await team.getByRole("link", { name: "Help center", exact: true }).first().click();
+  await team.waitForURL(`**/app/${slug}/help-center`);
   // The list says how often each article was read lately; what readers did is in Reporting.
   await expect(team.getByRole("region", { name: "At a glance" })).toContainText("2Views");
   await checkpoint(team, "team-docs-list-views");
@@ -614,15 +618,15 @@ test("the team reviews article history, changes visibility and restores a delete
     ] },
   });
   await api("/articles/inviting-your-team/publish", {});
-  const teamTree = team.getByRole("navigation", { name: "Docs", exact: true });
+  const teamTree = team.getByRole("navigation", { name: "Help center", exact: true });
   const editor = team.getByRole("textbox", { name: "Article" });
   const visitor = await newPerson(browser, portalUrl(slug));
   const article = visitor.getByRole("article", { name: "Inviting your team" });
 
   // Deleting the collection, from its page, keeps its article. While it runs (slowed down here), Delete can't be clicked again.
-  await team.goto(`/app/${slug}/docs`);
-  await team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Getting started", exact: true }).click();
-  await team.waitForURL(`**/app/${slug}/docs/collections/getting-started`);
+  await team.goto(`/app/${slug}/help-center`);
+  await team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "Getting started", exact: true }).click();
+  await team.waitForURL(`**/app/${slug}/help-center/collections/getting-started`);
   await expect(team.getByRole("region", { name: "Getting started" }).getByRole("listitem")).toHaveText([/^Inviting your team/, "New articleNew collection"]);
   // While the delete is on its way (held here until released), Delete and Cancel can't be clicked.
   const release = await holdActions(team);
@@ -637,8 +641,8 @@ test("the team reviews article history, changes visibility and restores a delete
   await release();
   await expect(team.getByText("Getting started deleted")).toBeVisible();
   // Its page is gone: the Docs home instead.
-  await team.waitForURL(`**/app/${slug}/docs`);
-  await expect(team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Inviting your team" })).toBeVisible();
+  await team.waitForURL(`**/app/${slug}/help-center`);
+  await expect(team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "Inviting your team" })).toBeVisible();
   await visitor.goto("/help");
   // In the home's articles in no collection (one article read is too few for Popular articles); no card for the collection.
   await expect(visitor.getByRole("main").getByRole("link", { name: "Inviting your team" })).toHaveCount(1);
@@ -652,11 +656,11 @@ test("the team reviews article history, changes visibility and restores a delete
   await api(`/articles/${unlisted.slug}/publish`, {});
   await visitor.goto(`/help/${unlisted.slug}`);
   await expect(visitor.getByRole("article", { name: "Only by link" }).getByRole("link", { name: "All collections" })).toHaveAttribute("href", "/help");
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
 
   // The team edits it twice. It's published, so the edits wait as unpublished changes until the team publishes them.
-  await team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Inviting your team" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/inviting-your-team`);
+  await team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "Inviting your team" }).click();
+  await team.waitForURL(`**/app/${slug}/help-center/inviting-your-team`);
   const paragraph = editor.locator("p", { hasText: "Owners and admins send invites" });
   for (const sentence of [" Members can ask them.", " Invites last a week."]) {
     // The caret goes to the paragraph's end: a click on its last character's right half (End only
@@ -728,7 +732,7 @@ test("the team reviews article history, changes visibility and restores a delete
 
   // Its history opens in the shared card beside the article and shows what changed since the first version.
   await team.getByRole("button", { name: "History", exact: true }).click();
-  await team.waitForURL(`**/app/${slug}/docs/inviting-your-team?history`);
+  await team.waitForURL(`**/app/${slug}/help-center/inviting-your-team?history`);
   const historyPanel = team.getByRole("complementary", { name: "Article tools" });
   await expect(historyPanel).toHaveCSS("width", "330px");
   const versions = historyPanel.getByRole("link", { name: /^Saved / });
@@ -747,7 +751,7 @@ test("the team reviews article history, changes visibility and restores a delete
   await checkpoint(team, "team-docs-article-restore-confirm", { fullPage: false });
   await restoring.getByRole("button", { name: "Restore" }).click();
   await expect(team.getByText("Version restored")).toBeVisible();
-  await team.waitForURL(`**/app/${slug}/docs/inviting-your-team`);
+  await team.waitForURL(`**/app/${slug}/help-center/inviting-your-team`);
   // From the keyboard: the menu opens in the header's row, where the toasts can cover it (they wait while the pointer is over them).
   await team.getByRole("button", { name: "Manage unpublished changes" }).press("Enter");
   await team.getByRole("menuitem", { name: "Discard changes", exact: true }).press("Enter");
@@ -761,18 +765,18 @@ test("the team reviews article history, changes visibility and restores a delete
   await expect(historyPanel.getByRole("link", { name: /^Saved / })).toHaveCount(5);
   // Closing it leaves the article where it was; its old address opens it too.
   await team.keyboard.press("Escape");
-  await team.waitForURL(`**/app/${slug}/docs/inviting-your-team`);
+  await team.waitForURL(`**/app/${slug}/help-center/inviting-your-team`);
   await expect(historyPanel).toHaveCount(0);
   await expect(editor).toContainText(edited);
-  await team.goto(`/app/${slug}/docs/inviting-your-team/history`);
-  await team.waitForURL(`**/app/${slug}/docs/inviting-your-team?history`);
+  await team.goto(`/app/${slug}/help-center/inviting-your-team/history`);
+  await team.waitForURL(`**/app/${slug}/help-center/inviting-your-team?history`);
   await expect(historyPanel.getByRole("link", { name: /^Saved / })).toHaveCount(5);
   await historyPanel.getByRole("button", { name: "Collapse article tools" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/inviting-your-team`);
+  await team.waitForURL(`**/app/${slug}/help-center/inviting-your-team`);
 
   // Listing: unlisted, it's gone from /help but its link still works; hidden, its page is a 404.
   await teamTree.getByRole("link", { name: "Inviting your team" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/inviting-your-team`);
+  await team.waitForURL(`**/app/${slug}/help-center/inviting-your-team`);
   // The page header's line under the title.
   const header = team.locator('[data-slot="docs-page-header"]');
   // In the article's settings, with what each listing means under it.
@@ -804,7 +808,7 @@ test("the team reviews article history, changes visibility and restores a delete
   expect((await visitor.goto("/help/inviting-your-team"))!.status()).toBe(404);
   expect((await visitor.request.get(`${portalUrl(slug)}/help/inviting-your-team.md`)).status()).toBe(404);
 
-  await setListing("Everywhere", "In your docs, search, the widget and Tuti AI.");
+  await setListing("Everywhere", "In your help center, search, the widget and Tuti AI.");
   await visitor.goto("/help");
   // Listed again: in the articles in no collection.
   await expect(visitor.getByRole("main").getByRole("link", { name: "Inviting your team" })).toHaveCount(1);
@@ -832,7 +836,7 @@ test("the team reviews article history, changes visibility and restores a delete
   const deletingArticle = team.getByRole("alertdialog");
   await expect(deletingArticle).toContainText("You can restore it from Recently deleted for 30 days.");
   await deletingArticle.getByRole("button", { name: "Delete" }).click();
-  await team.waitForURL(`**/app/${slug}/docs`);
+  await team.waitForURL(`**/app/${slug}/help-center`);
   const recentlyDeleted = team.getByRole("region", { name: "Recently deleted" });
   await expect(recentlyDeleted).toBeHidden();
   await team.getByRole("link", { name: /^Recently deleted/ }).click();
@@ -884,8 +888,8 @@ test("the team arranges the docs: collections three levels deep, moves with the 
 
   // The tree beside a collection's page. Billing opened, once the page has hydrated (only then does the header give its pane
   // its height): a click before does nothing.
-  await team.goto(`/app/${slug}/docs/collections/getting-started`);
-  const structure = team.getByRole("navigation", { name: "Docs", exact: true });
+  await team.goto(`/app/${slug}/help-center/collections/getting-started`);
+  const structure = team.getByRole("navigation", { name: "Help center", exact: true });
   await expect(team.locator('[data-slot="docs-page-header"]').locator("..")).toHaveAttribute("style", /--docs-header-height:/);
   await structure.getByRole("button", { name: "Billing", exact: true }).click();
   await expect(structure.getByRole("list", { name: "Collections in Billing" })).toContainText("Invoices");
@@ -942,14 +946,14 @@ test("the team arranges the docs: collections three levels deep, moves with the 
     /^Inviting your team/,
   ]);
   await checkpoint(team, "team-docs-structure");
-  // On a phone the move's toast slides over "Browse docs"; a click that lands on it hovers it, and hovered it stays, so
+  // On a phone the move's toast slides over "Browse the help center"; a click that lands on it hovers it, and hovered it stays, so
   // it's gone first.
   await expect(team.getByText("Your first board moved")).toHaveCount(0);
   await team.setViewportSize({ width: 390, height: 844 });
-  await team.getByRole("button", { name: "Browse docs" }).click();
+  await team.getByRole("button", { name: "Browse the help center" }).click();
   await checkpoint(team, "team-docs-structure-phone");
   await team.setViewportSize({ width: 1280, height: 720 });
-  await expect(team.getByRole("dialog", { name: "Docs navigation" })).toBeHidden();
+  await expect(team.getByRole("dialog", { name: "Help center navigation" })).toBeHidden();
 
   // The portal follows: Billing first with Invoices in it, then Getting started in its new order.
   const visitor = await newPerson(browser, portalUrl(slug));
@@ -1056,8 +1060,8 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   await api(`/articles/${article.slug}/publish`, {});
 
   // Beside a collection's page: the tree. "New tab" in its switcher; the first tab takes the collections.
-  await team.goto(`/app/${slug}/docs/collections/getting-started`);
-  const tree = team.getByRole("navigation", { name: "Docs", exact: true });
+  await team.goto(`/app/${slug}/help-center/collections/getting-started`);
+  const tree = team.getByRole("navigation", { name: "Help center", exact: true });
   /** A list's own rows (not the ones nested in them). */
   const rows = (name: string) => tree.getByRole("list", { name, exact: true }).locator(":scope > li");
   await team.locator(".docs-tab-switcher").click();
@@ -1083,7 +1087,7 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   // An article from Invoices' +: the editor starts it in Invoices.
   await tree.getByRole("button", { name: "Add to Invoices" }).click();
   await team.getByRole("menuitem", { name: "New article" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/new?collection=invoices`);
+  await team.waitForURL(`**/app/${slug}/help-center/new?collection=invoices`);
   await team.getByRole("button", { name: "Settings" }).click();
   await expect(team.getByRole("dialog", { name: "Article settings" }).getByRole("combobox", { name: "Collection" })).toContainText("Billing › Invoices");
   await team.keyboard.press("Escape");
@@ -1091,7 +1095,7 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   await team.getByRole("textbox", { name: "Article" }).click();
   await team.keyboard.type("Every invoice is a PDF on the Billing page.");
   await team.getByRole("button", { name: "Save draft" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/downloading-invoices`);
+  await team.waitForURL(`**/app/${slug}/help-center/downloading-invoices`);
   // In the tree: its branch open, its row marked, a draft.
   const draft = tree.getByRole("link", { name: /^Downloading invoices/ });
   await expect(draft).toHaveAttribute("aria-current", "page");
@@ -1117,7 +1121,7 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   // A tab's page: what's in it, then its Settings: the landing page.
   await team.locator(".docs-tab-switcher").click();
   await team.getByRole("link", { name: "Guides", exact: true }).click();
-  await team.waitForURL(`**/app/${slug}/docs/tabs/guides`);
+  await team.waitForURL(`**/app/${slug}/help-center/tabs/guides`);
   await expect(team.getByRole("heading", { level: 1 })).toHaveText("Guides");
   // Its collections, each a band with what's in it (the first open).
   await expect(team.getByRole("region", { name: "Content", exact: true }).getByRole("heading", { level: 3 })).toHaveText(["Billing", "Getting started"]);
@@ -1137,11 +1141,11 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
 
   // A collection's page, then its settings' Access: for signed-in readers only.
   await tree.getByRole("link", { name: "Billing", exact: true }).click();
-  await team.waitForURL(`**/app/${slug}/docs/collections/billing`);
+  await team.waitForURL(`**/app/${slug}/help-center/collections/billing`);
   await expect(team.getByRole("region", { name: "Billing" }).getByRole("listitem")).toHaveText([/^Invoices.*1 article/, "New articleNew collection"]);
   await checkpoint(team, "team-docs-collection-page");
   await team.getByRole("navigation", { name: "Collection" }).getByRole("link", { name: "Settings" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/collections/billing/settings`);
+  await team.waitForURL(`**/app/${slug}/help-center/collections/billing/settings`);
   const access = team.getByRole("region", { name: "Access" });
   await expect(access.getByRole("combobox", { name: "Who can read" })).toContainText("Inherit from Guides");
   await access.getByRole("combobox", { name: "Who can read" }).click();
@@ -1165,16 +1169,16 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   await expect(visitor.getByText("Sign in to read this.")).toBeVisible();
   await expect(visitor.getByText("Every invoice is a PDF")).toHaveCount(0);
 
-  // On a phone the tree is a "Browse docs" menu above the page. The save's toast would sit over that button (and,
+  // On a phone the tree is a "Browse the help center" menu above the page. The save's toast would sit over that button (and,
   // hovered by the click, stay), so it's gone first.
   await expect(team.getByText("Collection saved")).toHaveCount(0);
   await team.setViewportSize({ width: 390, height: 844 });
   await expect(tree).toBeHidden();
-  await team.getByRole("button", { name: "Browse docs" }).click();
+  await team.getByRole("button", { name: "Browse the help center" }).click();
   await expect(team.locator(".docs-tab-switcher").last()).toHaveText("Guides");
   await checkpoint(team, "team-docs-tree-phone");
   await tree.getByRole("link", { name: "Getting started", exact: true }).click();
-  await team.waitForURL(`**/app/${slug}/docs/collections/getting-started`);
+  await team.waitForURL(`**/app/${slug}/help-center/collections/getting-started`);
   await expect(tree).toBeHidden();
 });
 
@@ -1201,8 +1205,8 @@ test("the team splits the docs into tabs: the first takes the collections, other
   }
 
   // Tabs are managed from the switcher above Overview.
-  await team.goto(`/app/${slug}/docs/collections/getting-started`);
-  const structure = team.getByRole("navigation", { name: "Docs", exact: true });
+  await team.goto(`/app/${slug}/help-center/collections/getting-started`);
+  const structure = team.getByRole("navigation", { name: "Help center", exact: true });
   const rows = (name: string) => (name === "Tabs" ? team : structure).getByRole("list", { name, exact: true }).locator(":scope > li");
   const openTabs = () => team.locator(".docs-tab-switcher").click();
   await openTabs();
@@ -1235,9 +1239,9 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await openTabs();
   await expect(rows("Tabs")).toHaveText([/^Guides/, /^API/]);
   await team.getByRole("link", { name: "API", exact: true }).click();
-  await team.waitForURL(`**/app/${slug}/docs/tabs/api`);
+  await team.waitForURL(`**/app/${slug}/help-center/tabs/api`);
   await expect(rows("Collections in API")).toHaveText([/^Endpoints/, /^Webhooks/]);
-  await structure.getByRole("button", { name: "Add to your docs" }).click();
+  await structure.getByRole("button", { name: "Add to the help center" }).click();
   await team.getByRole("menuitem", { name: "New collection" }).click();
   await dialog.getByLabel("Name").fill("Errors");
   await expect(dialog.getByRole("combobox", { name: "Tab" })).toContainText("API");
@@ -1247,10 +1251,10 @@ test("the team splits the docs into tabs: the first takes the collections, other
 
   // A nested collection keeps the owning tab selected, even while it is second.
   await api("/collections", { name: "Authentication", parent: "endpoints" });
-  await team.goto(`/app/${slug}/docs/collections/authentication`);
+  await team.goto(`/app/${slug}/help-center/collections/authentication`);
   await expect(team.locator(".docs-tab-switcher")).toHaveText("API");
   await expect(structure.getByRole("link", { name: "Endpoints", exact: true })).toBeVisible();
-  await team.goto(`/app/${slug}/docs/tabs/api`);
+  await team.goto(`/app/${slug}/help-center/tabs/api`);
 
   // API first, then renamed in its page's Settings: the page follows.
   await openTabs();
@@ -1260,17 +1264,17 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await expect(rows("Tabs")).toHaveText([/^API/, /^Guides/]);
   await team.getByRole("link", { name: "API", exact: true }).click();
   // Its page first: the collection's page it comes from has a Settings tab too.
-  await team.waitForURL(`**/app/${slug}/docs/tabs/api`);
+  await team.waitForURL(`**/app/${slug}/help-center/tabs/api`);
   await team.getByRole("navigation", { name: "Tab", exact: true }).getByRole("link", { name: "Settings", exact: true }).click();
   const settings = team.getByRole("region", { name: "Settings", exact: true });
   await settings.getByLabel("Name").fill("API reference");
   await settings.getByRole("button", { name: "Save" }).click();
   await expect(team.getByText("Tab saved")).toBeVisible();
-  await team.waitForURL(`**/app/${slug}/docs/tabs/api-reference`);
+  await team.waitForURL(`**/app/${slug}/help-center/tabs/api-reference`);
   await checkpoint(team, "team-docs-tabs");
 
   // Tabs and their settings stay reachable in the tree beside the overview.
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
   await openTabs();
   await expect(rows("Tabs")).toHaveText([/^API reference/, /^Guides/]);
   await checkpoint(team, "team-docs-home");
@@ -1278,10 +1282,10 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await team.getByRole("navigation", { name: "Tab", exact: true }).getByRole("link", { name: "Settings", exact: true }).click();
   await expect(team.getByRole("region", { name: "Settings", exact: true }).getByLabel("Name")).toHaveValue("API reference");
   await team.setViewportSize({ width: 390, height: 844 });
-  await expect(team.getByRole("button", { name: "Browse docs" })).toBeVisible();
+  await expect(team.getByRole("button", { name: "Browse the help center" })).toBeVisible();
   await checkpoint(team, "team-docs-home-phone", { fullPage: false });
   await team.setViewportSize({ width: 1280, height: 720 });
-  await team.goto(`/app/${slug}/docs/tabs/api-reference`);
+  await team.goto(`/app/${slug}/help-center/tabs/api-reference`);
 
   // Readers get a tab for each one with something to read: the first at /help, the others at their own path.
   const visitor = await newPerson(browser, portalUrl(slug));
@@ -1368,7 +1372,7 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await expect(confirm).toContainText("Its collections move to API reference");
   await confirm.getByRole("button", { name: "Delete" }).click();
   await expect(team.getByText("Guides deleted")).toBeVisible();
-  await team.waitForURL(`**/app/${slug}/docs`);
+  await team.waitForURL(`**/app/${slug}/help-center`);
   await team.locator(".docs-tab-switcher").click();
   await team.getByRole("link", { name: "API reference", exact: true }).click();
   await expect(team.getByRole("region", { name: "Content", exact: true }).getByRole("region")).toHaveText([/^Endpoints/, /^Webhooks/, /^Errors/, /^Getting started/, /^Billing/]);
@@ -1499,7 +1503,7 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
 
   // The team makes API's path show an article: the tab's page has its address and what it shows in Settings.
   // From the docs' home, by its heading.
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
   const settings = team.getByRole("region", { name: "Settings", exact: true });
   await team.locator(".docs-tab-switcher").click();
   await team.getByRole("link", { name: "Guides", exact: true }).click();
@@ -1508,7 +1512,7 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   await expect(settings).toContainText("Your docs' home");
   await team.locator(".docs-tab-switcher").click();
   await team.getByRole("link", { name: "API", exact: true }).click();
-  await team.waitForURL(`**/app/${slug}/docs/tabs/api`);
+  await team.waitForURL(`**/app/${slug}/help-center/tabs/api`);
   await team.getByRole("navigation", { name: "Tab", exact: true }).getByRole("link", { name: "Settings", exact: true }).click();
   await expect(settings.getByLabel("Address")).toHaveValue("/help/api");
   await expect(settings.getByRole("radio", { name: /^Overview/ })).toBeChecked();
@@ -1567,7 +1571,7 @@ test("an article's settings: its own address (the old one redirects), keywords r
   const { id } = await api("/articles", { title: "Inviting your team", body: "Owners send invites from the Team page." });
   await api("/articles/inviting-your-team/publish", {});
 
-  await team.goto(`/app/${slug}/docs/inviting-your-team`);
+  await team.goto(`/app/${slug}/help-center/inviting-your-team`);
   // Saved state lives in the title row; Settings is an icon on the pinned formatting row.
   const bar = (name: string) => team.getByRole("button", { name, exact: true });
   await expect(team.locator("#article-toolbar").getByRole("button", { name: "Settings" })).toBeVisible();
@@ -1608,7 +1612,7 @@ test("an article's settings: its own address (the old one redirects), keywords r
   await dialog.getByRole("textbox", { name: "Search description" }).fill("Add teammates to your project, and what they can do.");
   await checkpoint(team, "team-docs-article-settings", { fullPage: false });
   await dialog.getByRole("button", { name: "Save changes" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/invites`);
+  await team.waitForURL(`**/app/${slug}/help-center/invites`);
   // (Under "More actions" in an editor.)
   await expect(team.locator(".docs-editor-state").getByRole("link", { name: "Open on help center", exact: true })).toHaveAttribute("href", `${portalUrl(slug)}/help/invites`);
 
@@ -1655,7 +1659,7 @@ test("article settings keep collection changes unpublished, preserve a typed tit
   await api("/articles", { title: "Inviting your team", body: "Owners send invites from the Team page.", slug: "invites" });
   await api("/articles/invites/publish", {});
   await api("/collections", { name: "Team basics" });
-  await team.goto(`/app/${slug}/docs/invites`);
+  await team.goto(`/app/${slug}/help-center/invites`);
   const dialog = team.getByRole("region", { name: "Article settings" });
   const slugBox = dialog.getByRole("textbox", { name: "Slug" });
   const visitor = await newPerson(browser, portalUrl(slug));
@@ -1690,7 +1694,7 @@ test("article settings keep collection changes unpublished, preserve a typed tit
   await dialog.getByRole("checkbox", { name: /^Custom slug/ }).check();
   await slugBox.fill("team-invites");
   await dialog.getByRole("button", { name: "Save changes" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/team-invites`);
+  await team.waitForURL(`**/app/${slug}/help-center/team-invites`);
   await expect(unpublished).toBeVisible();
   await team.getByRole("button", { name: "Settings" }).click();
   await expect(dialog.getByRole("combobox", { name: "Collection" })).toContainText("No collection");
@@ -2078,13 +2082,13 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(gap(another)).toHaveCount(0);
   // "Write an article" starts one with the question as its title.
   await gap(unrelated).getByRole("link", { name: "Write an article" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/new?title=*`);
+  await team.waitForURL(`**/app/${slug}/help-center/new?title=*`);
   await expect(team.getByLabel("Title")).toHaveValue(unrelated);
   await checkpoint(team, "team-docs-gap-new-article");
   // Improve the article opens it in the editor.
   await team.goto(`/app/${slug}/reporting/unanswered`);
   await gap(followUp).getByRole("link", { name: "Improve the article “Inviting your team”" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/inviting-your-team`);
+  await team.waitForURL(`**/app/${slug}/help-center/inviting-your-team`);
 
   // Reporting's AI conversations: each conversation with the AI, its follow-ups in it, whether it was answered, opened to read it.
   await team.goto(`/app/${slug}/reporting/ai-conversations`);
@@ -2244,7 +2248,7 @@ test("the team's docs lists (Content, a collection's page, a tab's page): in rea
   await visitor.getByRole("region", { name: "Was this page helpful?" }).getByRole("button", { name: "Yes" }).click();
   await expect(visitor.getByText("Thanks for letting us know.")).toBeVisible();
 
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
   // The overview separates live readership from the saved versions waiting to publish.
   await expect(team.getByRole("region", { name: "At a glance" })).toContainText("3Live articles");
   const waiting = team.getByRole("region", { name: /Waiting to publish/ }).getByRole("listitem");
@@ -2260,8 +2264,8 @@ test("the team's docs lists (Content, a collection's page, a tab's page): in rea
   await team.emulateMedia({ colorScheme: "light" });
 
   // The collection's own page lists them the same way, then the collections in it.
-  await team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Getting started", exact: true }).click();
-  await team.waitForURL(`**/app/${slug}/docs/collections/getting-started`);
+  await team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "Getting started", exact: true }).click();
+  await team.waitForURL(`**/app/${slug}/help-center/collections/getting-started`);
   const own = team.getByRole("region", { name: "Getting started" }).getByRole("listitem");
   // Then a row to write another in it.
   await expect(own).toHaveText([/^Inviting your team/, /^Billing basics/, /^Your first board/, /^Workspaces.*0 articles/, "New articleNew collection"]);
@@ -2269,7 +2273,7 @@ test("the team's docs lists (Content, a collection's page, a tab's page): in rea
   await expect(own.nth(2)).toContainText("Unpublished changes");
   await expect(own.nth(0)).toContainText("1 view in 30 days");
   await expect(own.nth(0)).toContainText("1 found it helpful");
-  await expect(own.getByRole("link", { name: "New article" })).toHaveAttribute("href", `/app/${slug}/docs/new?collection=getting-started`);
+  await expect(own.getByRole("link", { name: "New article" })).toHaveAttribute("href", `/app/${slug}/help-center/new?collection=getting-started`);
   await checkpoint(team, "team-docs-collection-statuses");
   // Dragged within the list, an article keeps its new place: saved, it's there after a reload.
   await own.nth(0).dragTo(own.nth(2));
@@ -2283,7 +2287,7 @@ test("the team's docs lists (Content, a collection's page, a tab's page): in rea
   await team.setViewportSize({ width: 1280, height: 720 });
 
   // So does a tab's page, for its articles in no collection.
-  await team.goto(`/app/${slug}/docs/tabs/guides`);
+  await team.goto(`/app/${slug}/help-center/tabs/guides`);
   const loose = team.getByRole("region", { name: "Not in a collection" }).getByRole("listitem");
   await expect(loose).toHaveText([/^Pricing/, /^Refunds/]);
   await expect(loose.nth(1)).toContainText("Draft");
@@ -2306,9 +2310,9 @@ test("a collection's settings are one page: its name, description, icon and plac
   await api("/collections", { name: "Getting started", access: "signed_in" });
   await api("/collections", { name: "Billing" });
 
-  await team.goto(`/app/${slug}/docs/collections/billing`);
+  await team.goto(`/app/${slug}/help-center/collections/billing`);
   await team.getByRole("navigation", { name: "Collection" }).getByRole("link", { name: "Settings" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/collections/billing/settings`);
+  await team.waitForURL(`**/app/${slug}/help-center/collections/billing/settings`);
   await expect(team.getByRole("heading", { level: 1 })).toHaveText("Billing");
   const details = team.getByRole("region", { name: "Details" });
   const access = team.getByRole("region", { name: "Access" });
@@ -2317,7 +2321,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   await expect(details.getByRole("heading", { name: "Details", level: 2 })).toHaveCSS("font-size", "16px");
   // Who can read it is one dropdown, with a line on what the choice picked means; no radios.
   const whoCanRead = access.getByRole("combobox", { name: "Who can read" });
-  await expect(whoCanRead).toContainText("Inherit from your docs");
+  await expect(whoCanRead).toContainText("Inherit from your help center");
   await expect(whoCanRead).toHaveAccessibleDescription("Anyone can read it");
   await expect(team.getByRole("radio")).toHaveCount(0);
   // One Save for both, in the page's heading.
@@ -2368,7 +2372,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   await api("/collections/billing", { access: "signed_in" }, "PATCH");
   await save.click();
   await expect(team.getByText("Collection saved")).toBeVisible();
-  await team.waitForURL(`**/app/${slug}/docs/collections/invoices/settings`);
+  await team.waitForURL(`**/app/${slug}/help-center/collections/invoices/settings`);
   await reload();
   await expect(whoCanRead).toContainText("Signed-in readers");
   await expect(details.getByLabel("Name")).toHaveValue("Invoices");
@@ -2405,7 +2409,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   // changed elsewhere meanwhile: the save sends the description alone, so that change stays too.
   await details.getByLabel("Description").fill("Typed, not saved yet.");
   await api("/collections/invoices", { icon: "wallet" }, "PATCH");
-  const tree = team.getByRole("navigation", { name: "Docs", exact: true });
+  const tree = team.getByRole("navigation", { name: "Help center", exact: true });
   await tree.getByRole("button", { name: "Move Invoices" }).click();
   await team.getByRole("menuitem", { name: "Move up" }).click();
   await expect(team.getByText("Invoices moved")).toBeVisible();
@@ -2476,7 +2480,7 @@ test("a collection's settings are one page: its name, description, icon and plac
 
   // Back to its page, at the top level now.
   await team.getByRole("link", { name: "Invoices" }).first().click();
-  await team.waitForURL(`**/app/${slug}/docs/collections/invoices`);
+  await team.waitForURL(`**/app/${slug}/help-center/collections/invoices`);
   await expect(team.getByRole("heading", { level: 1 })).toHaveText("Invoices");
 });
 
@@ -2489,7 +2493,7 @@ test("on a phone, a page's actions are a menu from the top bar", async ({ browse
   const article = await api("/articles", { title: "Invite your team", body: "Open Team in the sidebar." });
 
   await team.setViewportSize({ width: 390, height: 844 });
-  await team.goto(`/app/${slug}/docs/${article.slug}`);
+  await team.goto(`/app/${slug}/help-center/${article.slug}`);
   // An editor's own actions stay in a bar at the bottom (History, Verify, Save, Publish); the rest (Delete) are the top bar's menu.
   await expect(team.getByRole("button", { name: "History", exact: true })).toBeVisible();
   await expect(team.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
@@ -2513,7 +2517,7 @@ test("on a phone, a page's actions are a menu from the top bar", async ({ browse
   await expect(settings).toBeHidden();
 
   // The overview keeps Add content directly in reach on a phone.
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
   await team.locator('[data-slot="docs-page-header"]').getByRole("button", { name: "Add content" }).click();
   await team.getByRole("menuitem", { name: "New collection" }).click();
   await expect(team.getByRole("dialog", { name: "New collection" })).toBeVisible();
@@ -2531,7 +2535,7 @@ test("a long article's History scrolls in its panel, its changes whole", async (
   const article = await api("/articles", { title: "A long one", body: paragraphs("First") });
   await api(`/articles/${article.slug}`, { body: paragraphs("Second") }, "PATCH");
 
-  await team.goto(`/app/${slug}/docs/${article.slug}?history`);
+  await team.goto(`/app/${slug}/help-center/${article.slug}?history`);
   const panel = team.getByRole("complementary", { name: "Article tools" });
   await panel.getByRole("link", { name: /^Saved / }).last().click();
   const changes = panel.getByRole("region", { name: "Changes since this version" });
@@ -2880,12 +2884,12 @@ test("an article's editor bar: saved state, Publish and the pinned tools fit fro
   const fill = (name: string) => team.getByRole("button", { name, exact: true }).evaluate((button) => getComputedStyle(button).backgroundColor);
 
   // A draft: Publish is the filled one, Save an outline beside it.
-  await team.goto(`/app/${slug}/docs/a-draft`);
+  await team.goto(`/app/${slug}/help-center/a-draft`);
   const primary = await fill("Publish");
   expect(await fill("Saved")).not.toBe(primary);
 
   // Published, as saved: the quiet Saved control becomes Save when typing changes the article.
-  await team.goto(`/app/${slug}/docs/inviting-your-team-to-a-project-with-a-long-title`);
+  await team.goto(`/app/${slug}/help-center/inviting-your-team-to-a-project-with-a-long-title`);
   expect(await fill("Saved")).not.toBe(primary);
   await team.getByRole("textbox", { name: "Article" }).click();
   await team.keyboard.press("ControlOrMeta+End");

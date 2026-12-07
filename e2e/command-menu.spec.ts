@@ -83,11 +83,11 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await team.unroute("**/api/trpc/**");
   await expect(menu.getByRole("option", { name: /Dark mode/ })).toBeVisible();
   await expect(menu.getByRole("option", { name: /Turning on dark mode/ })).toBeVisible();
-  // Found ones have their part's icon too, and their group read out: a post Feedback's, an article Docs'.
+  // Found ones have their part's icon too, and their group read out: a post Feedback's, an article Help center's.
   await expect(menu.getByRole("option", { name: /^Dark mode/ }).locator("svg")).toHaveClass(/lucide-lightbulb/);
   await expect(menu.getByRole("option", { name: /^Dark mode/ })).toHaveAccessibleDescription("Posts");
   await expect(menu.getByRole("option", { name: /Turning on dark mode/ }).locator("svg")).toHaveClass(/lucide-book-open/);
-  await expect(menu.getByRole("option", { name: /Turning on dark mode/ })).toHaveAccessibleDescription("Docs");
+  await expect(menu.getByRole("option", { name: /Turning on dark mode/ })).toHaveAccessibleDescription("Help center");
   // A Settings page found by a setting on it (Branding's Dark mode logo) comes after what the search found.
   await expect(menu.getByRole("option").last()).toHaveText("Branding");
   await checkpoint(team, "command-menu", { fullPage: false });
@@ -99,7 +99,7 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await team.keyboard.press("ControlOrMeta+k");
   await box.fill("turning on");
   await menu.getByRole("option", { name: /Turning on dark mode/ }).click();
-  await team.waitForURL(`**/app/${slug}/docs/turning-on-dark-mode`);
+  await team.waitForURL(`**/app/${slug}/help-center/turning-on-dark-mode`);
 
   // On a phone, a long email wraps rather than squeezing the name out or pushing the list sideways.
   await team.setViewportSize({ width: 390, height: 844 });
@@ -120,7 +120,7 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await team.keyboard.press("ControlOrMeta+k");
   await box.fill("billing and");
   await menu.getByRole("option", { name: /Billing and invoices/ }).click();
-  await team.waitForURL(`**/app/${slug}/docs/collections/billing-and-invoices`);
+  await team.waitForURL(`**/app/${slug}/help-center/collections/billing-and-invoices`);
 
   // A settings page, by a setting on it (Single sign-on is on Access & sign-in), and an action.
   await team.keyboard.press("ControlOrMeta+k");
@@ -135,7 +135,7 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await team.keyboard.press("ControlOrMeta+k");
   await box.fill("new article");
   await box.press("Enter");
-  await team.waitForURL(`**/app/${slug}/docs/new`);
+  await team.waitForURL(`**/app/${slug}/help-center/new`);
   // In the article's editor ⌘K adds a link instead.
   await team.getByRole("textbox", { name: "Article" }).click();
   await team.keyboard.press("ControlOrMeta+k");

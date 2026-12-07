@@ -23,7 +23,7 @@ test("a tab renamed while its Settings load answers where it went, not a 404", a
   expect(await caller.docs.tab({ project: project.slug, slug: "guides", settings: true })).toEqual({ moved: { to: "handbook" }, tab: null });
 });
 
-test("an article's page finds it at its exact slug only: an old slug, or one too long for any article, is a 404, its tab saying Docs", async () => {
+test("an article's page finds it at its exact slug only: an old slug, or one too long for any article, is a 404, its tab saying Help center", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -36,9 +36,9 @@ test("an article's page finds it at its exact slug only: an old slug, or one too
   // As the address has it: with a space after it, or only a space, it's no article's (not trimmed into one, nor refused).
   expect(await caller.docs.article({ project: project.slug, slug: "payments " })).toEqual({ article: null });
   expect(await caller.docs.article({ project: project.slug, slug: " " })).toEqual({ article: null });
-  const { generateMetadata } = await import("@/app/app/(workspace)/[project]/docs/[slug]/page");
+  const { generateMetadata } = await import("@/app/app/(workspace)/[project]/help-center/[slug]/page");
   const title = async (slug: string) => (await generateMetadata({ params: Promise.resolve({ project: project.slug, slug }) } as never)).title;
-  expect(await title("billing")).toBe("Docs");
+  expect(await title("billing")).toBe("Help center");
   expect(await title("payments")).toContain("Payments");
   // ?language= with no version behind it (empty, unknown, long): none, so the page shows the article's own editor.
   for (const language of ["", "xx", "a".repeat(50)]) {
@@ -88,7 +88,7 @@ test("an article's version's read: the way back is the article's own (its collec
 
   // Not written yet: no address on the help center.
   const before = await read();
-  expect(before.back).toEqual({ href: `/app/${project.slug}/docs/collections/payments`, label: "Payments" });
+  expect(before.back).toEqual({ href: `/app/${project.slug}/help-center/collections/payments`, label: "Payments" });
   expect(before.url).toBeNull();
   expect(before.canManageLanguages).toBe(true);
   // A draft saved: still none.
@@ -107,7 +107,7 @@ test("an article's version's read: the way back is the article's own (its collec
   // Unpublished changes moving it to another collection: back to that one, as the English editor's is.
   await caller.collections.create({ project: project.slug, name: "Money" });
   await caller.articles.update({ project: project.slug, slug: "billing", title: "Billing", collection: "money" });
-  expect((await read()).back).toEqual({ href: `/app/${project.slug}/docs/collections/money`, label: "Money" });
+  expect((await read()).back).toEqual({ href: `/app/${project.slug}/help-center/collections/money`, label: "Money" });
   // Its text column is the default language's: wide once its English (here, unsaved changes) has two headings, though
   // this version has none.
   expect((await read()).wide).toBe(false);
@@ -118,7 +118,7 @@ test("an article's version's read: the way back is the article's own (its collec
   // In no collection: back to Docs.
   await caller.articles.create({ project: project.slug, title: "Refunds", body: "A week." });
   await caller.articles.publish({ project: project.slug, slug: "refunds" });
-  expect((await read("refunds")).back).toEqual({ href: `/app/${project.slug}/docs`, label: "Docs" });
+  expect((await read("refunds")).back).toEqual({ href: `/app/${project.slug}/help-center`, label: "Help center" });
   expect((await caller.docs.article({ project: project.slug, slug: "refunds" })).article!.canManageLanguages).toBe(true);
   // A member reads them too, without Manage languages (Settings → Languages is the owners' and admins'), in either language.
   actAs(await addMember(project.id, "MEMBER"));

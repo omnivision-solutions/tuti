@@ -77,7 +77,7 @@ test("sample content from the setup, left out of Home's numbers, removed from Ho
   await owner.goto(`/app/${slug}/feedback?status=all`);
   await expect(owner.getByRole("link", { name: "Single sign-on" })).toBeVisible();
   await expect(owner.getByRole("link", { name: "Dark mode" })).toHaveCount(0);
-  await owner.goto(`/app/${slug}/docs`);
+  await owner.goto(`/app/${slug}/help-center`);
   await expect(owner.getByRole("list", { name: "Articles in Getting started" })).toHaveCount(0);
   await owner.goto(`/app/${slug}/changelog`);
   await expect(owner.getByText("Welcome to our changelog")).toHaveCount(0);
@@ -131,7 +131,7 @@ test("sample articles, updates and conversations are labelled Sample in Docs, th
   const { owner, slug, api } = await sampleProject(browser);
   const row = (text: string) => owner.getByRole("listitem").filter({ hasText: text });
 
-  await owner.goto(`/app/${slug}/docs`);
+  await owner.goto(`/app/${slug}/help-center`);
   const collection = owner.getByRole("list", { name: "Articles in Getting started" });
   await expect(collection.getByText("Sample", { exact: true })).toHaveCount(2);
   await expect(collection.getByRole("link", { name: /Create your account/ })).toBeVisible();

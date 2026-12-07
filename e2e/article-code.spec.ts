@@ -17,7 +17,7 @@ test("the team writes install steps as code tabs and a config file as named code
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
 
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
   await team.getByRole("button", { name: "Add content" }).click();
   await team.getByRole("menuitem", { name: "New article" }).click();
   await team.getByLabel("Title").fill("Installing Acme");
@@ -193,7 +193,7 @@ test("the team writes install steps as code tabs and a config file as named code
   await checkpoint(team, "team-article-code-tabs-editor");
 
   await team.getByRole("button", { name: "Save draft" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/installing-acme`);
+  await team.waitForURL(`**/app/${slug}/help-center/installing-acme`);
   await team.getByRole("button", { name: "Publish" }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish" }).click();
   await expect(team.getByText("Published", { exact: true }).first()).toBeVisible();

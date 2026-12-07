@@ -128,7 +128,7 @@ test("a product switched off: its setup steps, numbers, what waits on the team a
     steps: ["import", "brand", "article", "ask", "github", "changelog", "widget", "support", "sso", "team"],
     tiles: ["conversations", "answered", "firstReply", "searches"],
     waiting: ["replies 1", "review 2", "held 1", "triage 2", "duplicates 1", "docs 1"],
-    links: ["code-changes", "docs", "feedback", "inbox", "p"],
+    links: ["code-changes", "feedback", "help-center", "inbox", "p"],
     trending: 2,
   });
   // Feedback has no step of its own (SSO and GitHub are other products' too) nor a number among the first four.
@@ -136,14 +136,14 @@ test("a product switched off: its setup steps, numbers, what waits on the team a
     steps: ["import", "brand", "article", "ask", "github", "changelog", "widget", "support", "sso", "team"],
     tiles: ["conversations", "answered", "firstReply", "searches"],
     waiting: ["replies 1", "review 1", "docs 1"],
-    links: ["code-changes", "docs", "inbox"],
+    links: ["code-changes", "help-center", "inbox"],
     trending: 0,
   });
   expect(await read(["INBOX"])).toEqual({
     steps: ["import", "brand", "article", "ask", "github", "changelog", "widget", "sso", "team"],
     tiles: ["answered", "searches", "views", "posts"],
     waiting: ["review 2", "held 1", "triage 2", "duplicates 1", "docs 1"],
-    links: ["code-changes", "docs", "feedback", "p"],
+    links: ["code-changes", "feedback", "help-center", "p"],
     trending: 2,
   });
   // Asking the AI is on the portal's help center, so it goes with it, though the Inbox's AI still answers.

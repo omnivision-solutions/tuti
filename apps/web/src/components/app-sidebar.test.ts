@@ -39,20 +39,20 @@ test("a page of one thing, a new one and a setting have the screen to themselves
   expect(open("/app/acme/p/12", { number: "12" })).toBeNull();
   expect(open("/app/acme/inbox/4", { number: "4" })).toBeNull();
   expect(open("/app/acme/code-changes/c1", { id: "c1" })).toBeNull();
-  expect(open("/app/acme/docs/getting-started", { slug: "getting-started" })).toBeNull();
+  expect(open("/app/acme/help-center/getting-started", { slug: "getting-started" })).toBeNull();
   expect(open("/app/acme/changelog/new")).toBeNull();
-  expect(open("/app/acme/docs/new")).toBeNull();
-  expect(open("/app/acme/docs/getting-started/history", { slug: "getting-started" })).toBeNull();
+  expect(open("/app/acme/help-center/new")).toBeNull();
+  expect(open("/app/acme/help-center/getting-started/history", { slug: "getting-started" })).toBeNull();
   expect(open("/app/acme/settings/team")).toBeNull();
-  expect(open("/app/acme/docs/collections/guides/settings", { collection: "guides" })).toBeNull();
+  expect(open("/app/acme/help-center/collections/guides/settings", { collection: "guides" })).toBeNull();
   expect(open("/app/acme/settings/branding")).toBeNull();
 });
 
 test("Docs keeps its own phone navigation: no tab bar on any of its pages", () => {
-  expect(open("/app/acme/docs")).toBeNull();
-  expect(open("/app/acme/docs/collections/guides", { collection: "guides" })).toBeNull();
-  expect(open("/app/acme/docs/tabs/settings", { tab: "settings" })).toBeNull();
-  expect(open("/app/acme/docs/insights")).toBeNull();
+  expect(open("/app/acme/help-center")).toBeNull();
+  expect(open("/app/acme/help-center/collections/guides", { collection: "guides" })).toBeNull();
+  expect(open("/app/acme/help-center/tabs/settings", { tab: "settings" })).toBeNull();
+  expect(open("/app/acme/help-center/insights")).toBeNull();
 });
 
 test("a slug the team picks is never taken for a route", () => {

@@ -44,7 +44,7 @@ export default async function ReportingFeedbackPage(props: PageProps<"/app/[proj
                   title={<span className="font-normal">{comment.comment}</span>}
                   meta={
                     <>
-                      <Link href={`/app/${slug}/docs/${comment.article.slug}`} className="hover:underline">
+                      <Link href={`/app/${slug}/help-center/${comment.article.slug}`} className="hover:underline">
                         {comment.article.title}
                       </Link>
                       {` · ${timeAgo(new Date(comment.at))}`}

@@ -78,14 +78,14 @@ export default async function AnswersSettingsPage(props: PageProps<"/app/[projec
             {/* The help center's, while it's on (docs-search leaves them out while it's off). */}
             <SettingRow label="Articles" description={helpCenter ? published(knowledge.articles, "article", "articles") : "Off with Help center"} inline>
               {helpCenter && (
-                <Link href={`/app/${slug}/docs`} aria-label="Open articles" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <Link href={`/app/${slug}/help-center`} aria-label="Open articles" className={buttonVariants({ variant: "outline", size: "sm" })}>
                   Open
                 </Link>
               )}
             </SettingRow>
             <SettingRow label="API reference" description={helpCenter ? published(knowledge.apiReferences, "reference", "references") : "Off with Help center"} inline>
               {helpCenter && (
-                <Link href={`/app/${slug}/docs`} aria-label="Open API reference" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <Link href={`/app/${slug}/help-center`} aria-label="Open API reference" className={buttonVariants({ variant: "outline", size: "sm" })}>
                   Open
                 </Link>
               )}

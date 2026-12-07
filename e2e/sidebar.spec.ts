@@ -16,7 +16,7 @@ test("the sidebar starts collapsed and remembers the user's choice across pages 
   const sidebar = team.locator('[data-slot="sidebar"][data-state]');
   const rail = team.locator('[data-slot="sidebar-container"]');
   const toggle = sidebar.locator('[data-slot="sidebar-trigger"]');
-  const pages = ["Home", "Inbox", "Feedback", "Docs", "Changelog"];
+  const pages = ["Home", "Inbox", "Feedback", "Help center", "Changelog"];
   const visit = async (name: string, state: "collapsed" | "expanded") => {
     await sidebar.getByRole("link", { name, exact: true }).click();
     await expect(sidebar.getByRole("link", { name, exact: true })).toHaveAttribute("data-active");
@@ -39,7 +39,7 @@ test("the sidebar starts collapsed and remembers the user's choice across pages 
     await reload();
     await expect(sidebar).toHaveAttribute("data-state", "collapsed");
     await expect.poll(async () => (await rail.boundingBox())!.width).toBe(width);
-    if (name === "Docs") {
+    if (name === "Help center") {
       const panes = team.locator('[data-slot="pane-layout"]');
       await expect.poll(async () => (await panes.boundingBox())!.x).toBe(width);
       await checkpoint(team, "docs-collapsed-laptop", { fullPage: false });
@@ -51,7 +51,7 @@ test("the sidebar starts collapsed and remembers the user's choice across pages 
     await visit(name, "expanded");
     await reload();
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
-    if (name === "Docs") await checkpoint(team, "docs-opened-laptop", { fullPage: false });
+    if (name === "Help center") await checkpoint(team, "docs-opened-laptop", { fullPage: false });
   }
 
   // The keyboard shortcut persists the reverse choice too.
@@ -70,8 +70,8 @@ test("the sidebar starts collapsed and remembers the user's choice across pages 
   await visit("Home", "expanded");
   await team.setViewportSize({ width: 390, height: 844 });
   await team.locator("main > header").getByRole("button", { name: "Toggle Sidebar" }).click();
-  await team.getByRole("dialog").getByRole("link", { name: "Docs", exact: true }).click();
-  await team.waitForURL(`**/app/${slug}/docs`);
+  await team.getByRole("dialog").getByRole("link", { name: "Help center", exact: true }).click();
+  await team.waitForURL(`**/app/${slug}/help-center`);
   await expect(team.getByRole("dialog")).toBeHidden();
   await checkpoint(team, "docs-phone", { fullPage: false });
   await team.setViewportSize({ width: 1366, height: 768 });
@@ -183,10 +183,10 @@ test("a collapsed rail preserves the Docs tree and the Portal settings' columns 
   await createProject(team, "Example", slug);
   await team.setViewportSize({ width: 1024, height: 768 });
   const sidebar = team.locator('[data-slot="sidebar"][data-state]');
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
-  await expect(team.getByRole("navigation", { name: "Docs", exact: true })).toBeVisible();
-  await expect(team.getByRole("button", { name: "Browse docs", exact: true })).toBeHidden();
+  await expect(team.getByRole("navigation", { name: "Help center", exact: true })).toBeVisible();
+  await expect(team.getByRole("button", { name: "Browse the help center", exact: true })).toBeHidden();
   await checkpoint(team, "docs-collapsed-sidebar-1024", { fullPage: false });
   await team.goto(`/app/${slug}/settings/branding`);
   const menu = team.getByRole("navigation", { name: "Settings", exact: true }).first();
@@ -210,7 +210,7 @@ test("bolding an article leaves the collapsed sidebar and its cookie alone", asy
   await createProject(team, "Example", slug);
   const api = await apiFor(team, slug);
   await api("/articles", { title: "Invite your team", body: "Owners send invites from Settings." });
-  await team.goto(`/app/${slug}/docs/invite-your-team`);
+  await team.goto(`/app/${slug}/help-center/invite-your-team`);
   const sidebar = team.locator('[data-slot="sidebar"][data-state]');
   const article = team.getByRole("textbox", { name: "Article", exact: true });
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
@@ -313,7 +313,7 @@ test("Docs keeps a readable editor with the sidebar and an article tool open", a
   await team.setViewportSize({ width: 1024, height: 768 });
   const sidebar = team.locator('[data-slot="sidebar"][data-state]');
   await sidebar.locator('[data-slot="sidebar-trigger"]').click();
-  await team.goto(`/app/${slug}/docs/invite-your-team`);
+  await team.goto(`/app/${slug}/help-center/invite-your-team`);
   await expect(team.locator(".docs-tree-pane")).toBeHidden();
   await checkpoint(team, "docs-open-sidebar-small-laptop", { fullPage: false });
   await team.getByRole("toolbar", { name: "Article tools", exact: true }).getByRole("button", { name: "Settings", exact: true }).click();
@@ -327,8 +327,8 @@ test("Docs keeps a readable editor with the sidebar and an article tool open", a
   await sheet.getByRole("button", { name: "Collapse article tools", exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
-  await team.getByRole("button", { name: "Browse docs", exact: true }).click();
-  const tree = team.getByRole("dialog", { name: "Docs navigation", exact: true });
+  await team.getByRole("button", { name: "Browse the help center", exact: true }).click();
+  const tree = team.getByRole("dialog", { name: "Help center navigation", exact: true });
   await expect(tree.getByRole("link", { name: /^Invite your team/ })).toBeVisible();
   await tree.getByRole("button", { name: "Close", exact: true }).click();
   await expect(tree).toBeHidden();
@@ -337,7 +337,7 @@ test("Docs keeps a readable editor with the sidebar and an article tool open", a
   await team.setViewportSize({ width: 1600, height: 900 });
   const tools = team.getByRole("complementary", { name: "Article tools", exact: true });
   await expect(tools).toBeVisible();
-  await expect(team.getByRole("navigation", { name: "Docs", exact: true })).toBeVisible();
+  await expect(team.getByRole("navigation", { name: "Help center", exact: true })).toBeVisible();
   await expect(team.getByRole("dialog")).toBeHidden();
   await expect.poll(async () => (await article.boundingBox())!.width).toBeGreaterThanOrEqual(480);
   await tools.getByRole("button", { name: "Collapse article tools", exact: true }).click();
@@ -418,7 +418,7 @@ test("on phones the tab bar goes between the main parts and opens the rest under
   const inbox = team.locator(".inbox-workspace");
   await expect.poll(async () => (await inbox.boundingBox())!.y + (await inbox.boundingBox())!.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
   // Docs keeps its own phone navigation.
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
   await expect(bar).toBeHidden();
   await team.goto(`/app/${slug}/feedback`);
 

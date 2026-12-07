@@ -54,8 +54,8 @@ const SEARCH_DELAY_MS = 150;
 const KIND: Record<AppSearchResult["kind"], { group: string; section: Section }> = {
   post: { group: "Posts", section: "feedback" },
   conversation: { group: "Conversations", section: "inbox" },
-  article: { group: "Docs", section: "docs" },
-  collection: { group: "Docs", section: "docs" },
+  article: { group: "Help center", section: "docs" },
+  collection: { group: "Help center", section: "docs" },
   user: { group: "Users", section: "users" },
 };
 
@@ -205,10 +205,12 @@ function Menu({ projectSlug, items, onClose }: { projectSlug: string; items: Com
         {options.map((option, i) => {
           // An action (New article…) a plus, so it isn't read as the page it's on.
           const Icon = option.group === "Actions" ? PlusIcon : SECTION_ICONS[option.section];
+          // An id has no spaces ("Help center").
+          const groupId = `${listId}-${option.group.replaceAll(" ", "-")}`;
           return (
             <li key={option.key} role="presentation">
               {(i === 0 || options[i - 1]!.group !== option.group) && (
-                <div id={`${listId}-${option.group}`} role="presentation" className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+                <div id={groupId} role="presentation" className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
                   {option.group}
                 </div>
               )}
@@ -217,7 +219,7 @@ function Menu({ projectSlug, items, onClose }: { projectSlug: string; items: Com
                 role="option"
                 aria-selected={i === current}
                 // Its group's heading (Actions, Posts, Settings…) is read out with it.
-                aria-describedby={`${listId}-${option.group}`}
+                aria-describedby={groupId}
                 onMouseMove={() => setActive(i)}
                 onClick={() => go(option)}
                 className={cn("flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm", i === current && "bg-muted")}

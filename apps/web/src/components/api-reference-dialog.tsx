@@ -528,7 +528,7 @@ export function ApiReferenceDialog({
       if (result.slug) {
         onClose();
         toast.success("API reference added");
-        router.push(`/app/${projectSlug}/docs/references/${result.slug}`);
+        router.push(`/app/${projectSlug}/help-center/references/${result.slug}`);
       } else if (result.error) {
         setError({ field: result.field ?? ("url" in spec ? "url" : "github" in spec ? "github" : "spec"), message: result.error });
         setRefused((count) => count + 1);

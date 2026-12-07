@@ -96,7 +96,7 @@ export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: strin
       notify(`Published ${plural(published.length, "article")}`, {
         description: notices.length ? <ul className="space-y-1">{notices.map(({ article, error, code }) => <li key={article.slug}>
           {article.title}: {code === "edits_required" ? "A Tuti AI edit needs review first." : code === "changed" ? "Changed since you opened this page. Review before publishing." : error}
-          {(code === "edits_required" || code === "changed") && <> <Link className="underline underline-offset-4" href={`/app/${projectSlug}/docs/${article.slug}`}>Review article</Link></>}
+          {(code === "edits_required" || code === "changed") && <> <Link className="underline underline-offset-4" href={`/app/${projectSlug}/help-center/${article.slug}`}>Review article</Link></>}
         </li>)}</ul> : undefined,
       });
     });
@@ -120,13 +120,13 @@ export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: strin
               const failure = failures.get(article.slug);
               return <li key={article.slug}>
                 <div>
-                  <Link data-queue-article={article.slug} href={`/app/${projectSlug}/docs/${article.slug}`}>{article.title}</Link>
+                  <Link data-queue-article={article.slug} href={`/app/${projectSlug}/help-center/${article.slug}`}>{article.title}</Link>
                   <small>
                     {article.collection} · saved {article.saved}
                   </small>
                   {failure && <small>{failure}</small>}
                 </div>
-                <Link href={`/app/${projectSlug}/docs/${article.slug}`} className={`docs-review-link text-muted-foreground text-[13px] ${reason || failure ? "" : "max-sm:hidden"}`}>
+                <Link href={`/app/${projectSlug}/help-center/${article.slug}`} className={`docs-review-link text-muted-foreground text-[13px] ${reason || failure ? "" : "max-sm:hidden"}`}>
                   {reason === "edits_required" ? "Review" : reason === "changed" ? "Review changes" : failure ? "Review article" : "Review"}
                 </Link>
                 {!reason && !failure && <AlertDialogTrigger onClick={(event) => select([article], false, event.currentTarget)} render={<Button size="sm" variant="outline" />}>Publish</AlertDialogTrigger>}

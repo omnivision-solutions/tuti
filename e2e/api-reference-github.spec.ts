@@ -37,8 +37,8 @@ test("An API reference read from GitHub: added from a repository's file, synced 
   const dialog = team.getByRole("dialog", { name: "Add API reference" });
   /** The add dialog's GitHub panel, from the docs, its repositories read. */
   const openGithubPanel = async () => {
-    await team.goto(`/app/${slug}/docs`);
-    await team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("button", { name: "Add to your docs" }).click();
+    await team.goto(`/app/${slug}/help-center`);
+    await team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("button", { name: "Add to the help center" }).click();
     await team.getByRole("menuitem", { name: "API reference" }).click();
     await dialog.getByText("From GitHub", { exact: true }).click();
     await expect(dialog.locator("form")).not.toHaveAttribute("data-reading");
@@ -81,7 +81,7 @@ test("An API reference read from GitHub: added from a repository's file, synced 
   await checkpoint(team, "the dialog's GitHub panel, fetched", { fullPage: false });
   await add.click();
 
-  await expect(team).toHaveURL(new RegExp(`/app/${slug}/docs/references/acme-api$`));
+  await expect(team).toHaveURL(new RegExp(`/app/${slug}/help-center/references/acme-api$`));
   await expect(team.getByRole("heading", { name: "Acme API", level: 1 })).toBeVisible();
   await expect(team.getByText("2 of 2 on the help center", { exact: true })).toBeVisible();
   await expect(team.getByRole("button", { name: "Sync now" })).toBeVisible();
@@ -107,7 +107,7 @@ test("An API reference read from GitHub: added from a repository's file, synced 
 
   // Settings' Source: the repository, file and branch, how its syncs went, and the file changed there.
   await team.getByRole("navigation", { name: "API reference" }).getByRole("link", { name: "Settings" }).click();
-  await team.waitForURL(`**/docs/references/acme-api/settings`);
+  await team.waitForURL(`**/help-center/references/acme-api/settings`);
   const source = team.getByRole("region", { name: "Source" });
   await expect(source).toContainText("GitHub");
   await expect(source).toContainText(repo);

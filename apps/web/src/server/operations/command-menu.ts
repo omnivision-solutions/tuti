@@ -95,13 +95,13 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
         href: `${base}/p/${post.number}`,
       })),
       ...conversations.map((c) => ({ kind: "conversation" as const, title: c.subject, meta: `#${c.number} · ${c.status.toLowerCase()}`, href: `${base}/inbox/${c.number}` })),
-      ...articles.map((a) => ({ kind: "article" as const, title: a.title, meta: a.publishedAt ? "Published" : "Draft", href: `${base}/docs/${a.slug}` })),
+      ...articles.map((a) => ({ kind: "article" as const, title: a.title, meta: a.publishedAt ? "Published" : "Draft", href: `${base}/help-center/${a.slug}` })),
       // Where it is, so two of the same name (in different places) tell apart.
       ...collections.map((c) => ({
         kind: "collection" as const,
         title: c.name,
         meta: c.parent ? `Collection in ${c.parent.name}` : c.tab ? `Collection in ${c.tab.name}` : "Collection",
-        href: `${base}/docs/collections/${c.slug}`,
+        href: `${base}/help-center/collections/${c.slug}`,
       })),
       ...users.map((user) => ({
         kind: "user" as const,

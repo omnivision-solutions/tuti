@@ -13,7 +13,7 @@ test("the team writes an article's how-to as numbered steps, and a visitor follo
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
 
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
   await team.getByRole("button", { name: "Add content" }).click();
   await team.getByRole("menuitem", { name: "New article" }).click();
   await team.getByLabel("Title").fill("Connecting GitHub");
@@ -65,7 +65,7 @@ test("the team writes an article's how-to as numbered steps, and a visitor follo
   await checkpoint(team, "team-article-steps-editor");
 
   await team.getByRole("button", { name: "Save draft" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/connecting-github`);
+  await team.waitForURL(`**/app/${slug}/help-center/connecting-github`);
   await team.getByRole("button", { name: "Publish" }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish" }).click();
   await expect(team.getByText("Published", { exact: true }).first()).toBeVisible();

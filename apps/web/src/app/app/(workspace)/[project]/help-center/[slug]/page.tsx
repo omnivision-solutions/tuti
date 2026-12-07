@@ -33,17 +33,17 @@ import { serverCaller } from "@/server/trpc/server";
 import { ArticleLanguageVersion } from "./language-version";
 
 /** The tab: the article's title. */
-export async function generateMetadata(props: PageProps<"/app/[project]/docs/[slug]">): Promise<Metadata> {
+export async function generateMetadata(props: PageProps<"/app/[project]/help-center/[slug]">): Promise<Metadata> {
   const { project: slug, slug: articleSlug } = await props.params;
-  // As its heading: the title being edited, before it's published. Gone, or not the caller's: "Docs". Found only at this
+  // As its heading: the title being edited, before it's published. Gone, or not the caller's: "Help center". Found only at this
   // exact slug, as the page finds it (articles.get also takes an old slug or the article's id, where the page is a 404).
   const article = await (await serverCaller()).articles.get({ project: slug, slug: articleSlug }).catch(() => null);
   const title = article?.slug === articleSlug ? (article.changes ?? article).title : undefined;
-  return { title: title ? pageTitle(title) : "Docs" };
+  return { title: title ? pageTitle(title) : "Help center" };
 }
 
 export default async function ArticlePage(
-  props: PageProps<"/app/[project]/docs/[slug]">,
+  props: PageProps<"/app/[project]/help-center/[slug]">,
 ) {
   const [{ project: slug, slug: articleSlug }, search] = await Promise.all([
     props.params,
@@ -137,9 +137,9 @@ export default async function ArticlePage(
               href: fromReview
                 ? `/app/${slug}/code-changes/articles/${article.id}`
                 : edited.collection
-                  ? `/app/${slug}/docs/collections/${edited.collection.slug}`
-                  : `/app/${slug}/docs`,
-              label: fromReview ? "Review" : (edited.collection?.name ?? "Docs"),
+                  ? `/app/${slug}/help-center/collections/${edited.collection.slug}`
+                  : `/app/${slug}/help-center`,
+              label: fromReview ? "Review" : (edited.collection?.name ?? "Help center"),
             }}
             title={edited.title}
             titleInForm

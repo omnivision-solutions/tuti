@@ -140,7 +140,7 @@ export function DocsArticleRows({ projectSlug, articles, reorder = false }: { pr
       <li key={article.slug} draggable={reorder} data-article-slug={reorder ? article.slug : undefined} className="flex items-center gap-3 py-2.5 data-[drop-target]:bg-docs-selection">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <Link href={`/app/${projectSlug}/docs/${article.slug}`} className="min-w-0 text-sm break-words hover:underline">
+            <Link href={`/app/${projectSlug}/help-center/${article.slug}`} className="min-w-0 text-sm break-words hover:underline">
               {article.title}
             </Link>
             {article.sample && <SampleBadge />}
@@ -190,7 +190,7 @@ export function ChildCollectionRow({ projectSlug, child }: { projectSlug: string
   return (
     <li className="flex items-center gap-3 py-2.5">
       {child.icon ? <LucideIcon name={child.icon} className="size-4 text-muted-foreground" /> : <FolderIcon aria-hidden className="size-4 text-muted-foreground" />}
-      <Link href={`/app/${projectSlug}/docs/collections/${child.slug}`} className="min-w-0 flex-1 text-sm font-medium break-words hover:underline">
+      <Link href={`/app/${projectSlug}/help-center/collections/${child.slug}`} className="min-w-0 flex-1 text-sm font-medium break-words hover:underline">
         {child.name}
       </Link>
       {child.access && <Badge variant="outline">{child.access}</Badge>}
@@ -220,7 +220,7 @@ export function TabContents({ projectSlug, contents: { groups: top, references, 
           defaultOpen={i === 0}
           waiting={c.waiting}
           name={c.name}
-          href={`/app/${projectSlug}/docs/collections/${c.slug}`}
+          href={`/app/${projectSlug}/help-center/collections/${c.slug}`}
           icon={c.icon}
           count={c.contents}
           badges={
@@ -245,7 +245,7 @@ export function TabContents({ projectSlug, contents: { groups: top, references, 
               <span aria-hidden className="size-4 shrink-0" />
               <BracesIcon aria-hidden className="size-4 text-muted-foreground" />
               <h3 className="min-w-0 text-sm font-semibold">
-                <Link href={`/app/${projectSlug}/docs/references/${r.slug}`} className="hover:underline">
+                <Link href={`/app/${projectSlug}/help-center/references/${r.slug}`} className="hover:underline">
                   {r.name}
                 </Link>
               </h3>
@@ -285,10 +285,10 @@ export function CollectionHeader({
   /** On its Settings tab, whose form has the page's main button (Save): no Add content there. */
   settings?: boolean;
 }) {
-  const base = `/app/${projectSlug}/docs/collections/${collection.slug}`;
+  const base = `/app/${projectSlug}/help-center/collections/${collection.slug}`;
   return (
     <DocsPageHeader
-        back={{ href: `/app/${projectSlug}/docs`, label: "Docs" }}
+        back={{ href: `/app/${projectSlug}/help-center`, label: "Help center" }}
         title={collection.name}
         icon={collection.knownIcon && collection.icon ? <CollectionIcon name={collection.icon} /> : <FolderIcon />}
         helpCenter={portal && `${portal}/help/${collection.slug}`}

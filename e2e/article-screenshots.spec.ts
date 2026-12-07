@@ -15,7 +15,7 @@ const doc = (...blocks: object[]) => ({ type: "doc", content: blocks });
 
 /** The editor's answer that the run is done: it asks every 5 seconds, longer than an assertion waits. */
 const screenshotsDone = (page: Page, slug: string, article: string) =>
-  page.waitForResponse(async (response) => new URL(response.url()).pathname === `/app/${slug}/docs/${article}/screenshots` && (await response.json()).running === false);
+  page.waitForResponse(async (response) => new URL(response.url()).pathname === `/app/${slug}/help-center/${article}/screenshots` && (await response.json()).running === false);
 
 /**
  * Help center articles' "[Screenshot: …]" lines filled with screenshots of the team's app (docs/plan.md, SC3), in the
@@ -38,7 +38,7 @@ test("an article's screenshot lines are filled from the editor; one not taken st
   const text = team.getByRole("textbox", { name: "Article", exact: true });
 
   // Without Screenshots set up: where to set it up.
-  await team.goto(`/app/${slug}/docs/${article}`);
+  await team.goto(`/app/${slug}/help-center/${article}`);
   // Each line highlighted in the text, where it is.
   await expect(text.locator("[data-fill-in]")).toHaveText(["[Screenshot: the billing page]", "[Screenshot: a screen that isn't there, the reports page]"]);
   await expect(section).toContainText("2 lines ask for a screenshot. Tuti can take them: set up your app in Settings → Screenshots.");
@@ -96,7 +96,7 @@ test("screenshots taken while the article editor is open come in once they're do
   // Started from the API (its job runs inline here, so the request ends with the run), the editor shows it running.
   const taking = api(`/articles/${article}/screenshots`, { shots: [{ show: "a screen that takes a while, the dashboard" }] });
   await expect.poll(runs).toBe(1);
-  await team.goto(`/app/${slug}/docs/${article}`);
+  await team.goto(`/app/${slug}/help-center/${article}`);
   await expect(section.getByRole("status")).toHaveText("Taking 1 screenshot. This takes a few minutes; you can leave this page.");
   await expect(section.getByRole("button", { name: "Taking screenshots…" })).toBeDisabled();
   // Typed in another section meanwhile, not saved: once it's done the typing stays, and the editor says it was saved since.

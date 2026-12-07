@@ -46,7 +46,7 @@ test("two pull requests' edits piling up on an article: Autopilot starts Verify,
     await mergePullRequest(installationId, { number: numbers[i]!, title: pr, files: [{ filename: "src/theme.ts", patch: "+'dark'" }] });
   }
 
-  await owner.goto(`/app/${slug}/docs/${articleSlug}?verify`);
+  await owner.goto(`/app/${slug}/help-center/${articleSlug}?verify`);
   const run = owner.getByRole("complementary", { name: "Article tools" }).getByRole("region", { name: /^Checked / });
   await expect(run).toContainText(`Started by Tuti AI: 2 pull requests' edits wait on it, PR #${numbers[1]} rewriting a section an earlier one changed.`);
   await expect(run).toContainText("Still true (1)");

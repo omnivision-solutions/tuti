@@ -152,7 +152,7 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   const sidebar = owner.locator('[data-slot="sidebar"][data-state]');
   await expect(sidebar.getByRole("link", { name: "Changelog", exact: true })).toBeVisible();
   await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toHaveCount(0);
-  await expect(sidebar.getByRole("link", { name: "Docs", exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole("link", { name: "Help center", exact: true })).toHaveCount(0);
   await owner.goto(`/app/${slug}/settings/general`);
   await expect(owner.getByRole("switch", { name: "Inbox" })).not.toBeChecked();
   await expect(owner.getByRole("switch", { name: "Help center" })).not.toBeChecked();

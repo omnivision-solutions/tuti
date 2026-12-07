@@ -128,7 +128,7 @@ export default async function ReportingAiConversationsPage(props: PageProps<"/ap
                         <li key={i} className="flex flex-col gap-1">
                           <p className="font-medium">{turn.question}</p>
                           <p className="whitespace-pre-line text-muted-foreground">
-                            {turn.status === "answered" ? turn.answer : turn.status === "no_answer" ? "“I don't know”: no answer in the docs." : "No answer: the AI failed."}
+                            {turn.status === "answered" ? turn.answer : turn.status === "no_answer" ? "“I don't know”: no answer in the help center." : "No answer: the AI failed."}
                           </p>
                           {(turn.helpful !== null || turn.escalated) && (
                             <p className="text-xs text-muted-foreground">

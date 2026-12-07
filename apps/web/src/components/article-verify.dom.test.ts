@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 const settle = vi.fn(async () => ({ running: true }));
 const client = { articles: { settleVerifications: { mutate: settle } } };
 vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }), usePathname: () => "/app/acme/docs/billing", useSearchParams: () => new URLSearchParams("verify") }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }), usePathname: () => "/app/acme/help-center/billing", useSearchParams: () => new URLSearchParams("verify") }));
 
 const { ArticleVerify } = await import("./article-verify");
 const { VERIFY_POLL_MS } = await import("./verify-poll");

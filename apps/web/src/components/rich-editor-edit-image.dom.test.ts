@@ -438,7 +438,7 @@ test("the project's tries outlive the page's address: an article's new address (
   // As a slug change moves the article: a new path, the editor made again.
   const was = window.location.pathname;
   onTestFinished(() => window.history.replaceState(null, "", was));
-  window.history.pushState(null, "", "/app/acme/docs/renamed");
+  window.history.pushState(null, "", "/app/acme/help-center/renamed");
   const second = await editor();
   await second.pick();
   await second.click("Edit with AI");

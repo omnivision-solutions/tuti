@@ -95,7 +95,7 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
   await expect(owner.getByLabel("New address")).toBeFocused();
   await owner.goBack();
   await row.getByRole("link", { name: "Edit article “Billing guide”" }).click();
-  await owner.waitForURL(`**/app/${slug}/docs/${guide}`);
+  await owner.waitForURL(`**/app/${slug}/help-center/${guide}`);
 
   // Checked again with the same result: the live region still changes (its end time), so the check's end is read out.
   await owner.goto(`/app/${slug}/reporting/broken-links`);

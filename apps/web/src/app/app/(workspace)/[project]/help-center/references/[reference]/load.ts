@@ -9,7 +9,7 @@ export async function loadReference(slug: string, referenceSlug: string) {
   const reference = await unlessRefused((await cookieCaller()).apiReferences.get({ project: slug, slug: referenceSlug }));
   if (!reference) {
     // Deleted (here too, under More), or its address changed: the docs.
-    redirect(`/app/${slug}/docs`);
+    redirect(`/app/${slug}/help-center`);
   }
   return { reference, portal };
 }

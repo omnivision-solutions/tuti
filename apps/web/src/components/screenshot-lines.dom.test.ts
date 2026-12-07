@@ -22,7 +22,7 @@ afterEach(() => {
 const open = async (dirty: boolean, keepsUnsaved = false) => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   const screenshots = { savedAt: "r1", asked: 1, lines: ["The billing page"], available: true as const, running: null, ran: false, failed: [], estimate: null, credits: false, leftover: true };
-  await act(async () => root.render(h(ScreenshotLines, { projectSlug: "acme", poll: "/app/acme/docs/billing/screenshots", take: vi.fn(), screenshots, canTake: true, dirty, keepsUnsaved })));
+  await act(async () => root.render(h(ScreenshotLines, { projectSlug: "acme", poll: "/app/acme/help-center/billing/screenshots", take: vi.fn(), screenshots, canTake: true, dirty, keepsUnsaved })));
   await act(async () => {});
   return root;
 };
@@ -71,7 +71,7 @@ test("a left-over run's screenshots placed here don't move focus on the next Scr
   // The next one opened, with nothing going: focus stays where it is.
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   const screenshots = { savedAt: "r9", asked: 1, lines: ["The reports page"], available: true as const, running: null, ran: true, failed: [], estimate: null, credits: false, leftover: false };
-  await act(async () => root.render(h(ScreenshotLines, { projectSlug: "acme", poll: "/app/acme/docs/reports/screenshots", take: vi.fn(), screenshots, canTake: true, dirty: false })));
+  await act(async () => root.render(h(ScreenshotLines, { projectSlug: "acme", poll: "/app/acme/help-center/reports/screenshots", take: vi.fn(), screenshots, canTake: true, dirty: false })));
   expect(document.activeElement).toBe(document.body);
   await act(async () => root.unmount());
 });

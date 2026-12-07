@@ -186,7 +186,7 @@ export function VerifyChip({
             Checked {verification.repo}@{verification.commit.slice(0, 7)} · <span title={formatDate(at)}>{timeAgo(at)}</span>
           </p>
           <div className={cn(links, "order-last")}>
-            <Link href={`/app/${projectSlug}/docs/${articleSlug}?verify`} className="hover:underline">
+            <Link href={`/app/${projectSlug}/help-center/${articleSlug}?verify`} className="hover:underline">
               Its history
             </Link>
           </div>

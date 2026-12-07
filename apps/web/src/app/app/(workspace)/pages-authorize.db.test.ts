@@ -156,7 +156,7 @@ describe("the records are real: the owner sees each page that opens one", () => 
     expect([
       "shown",
       `redirect /app/${project.slug}/code-changes/activity/${records.change.id}`,
-      `redirect /app/${project.slug}/docs/${records.article.slug}?history`,
+      `redirect /app/${project.slug}/help-center/${records.article.slug}?history`,
       // Autopilot's old addresses (no record: the path is the new one's).
       `redirect /app/${project.slug}/code-changes`,
     ]).toContain(shown);
@@ -206,7 +206,7 @@ const PRODUCT_SECTIONS: Record<Product, string[]> = {
   INBOX: ["inbox", "settings/(admin)/(inbox)"],
   FEEDBACK: ["feedback", "p", "settings/(admin)/(feedback)"],
   CHANGELOG: ["changelog", "settings/(admin)/(changelog)"],
-  HELP_CENTER: ["docs", "settings/(admin)/(help-center)"],
+  HELP_CENTER: ["help-center", "settings/(admin)/(help-center)"],
 };
 
 // docs/plan.md, ST39: an off product's pages, opened by their address, are the app's 404 (not its operations' refusals).

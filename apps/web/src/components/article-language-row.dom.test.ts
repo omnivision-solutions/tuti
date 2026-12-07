@@ -9,8 +9,8 @@ import { ArticleLanguageRow, DefaultLanguageLine } from "./article-language-row"
 
 afterEach(() => document.body.replaceChildren());
 
-const language = (code: string, name: string, state: VersionState) => ({ code, name, state, href: `/app/acme/docs/billing?language=${code}` });
-const english = { code: "en", name: "English", state: "default" as const, href: "/app/acme/docs/billing" };
+const language = (code: string, name: string, state: VersionState) => ({ code, name, state, href: `/app/acme/help-center/billing?language=${code}` });
+const english = { code: "en", name: "English", state: "default" as const, href: "/app/acme/help-center/billing" };
 
 async function line(...others: ReturnType<typeof language>[]) {
   const box = document.createElement("div");
@@ -50,11 +50,11 @@ test("the default language's line is a button that opens it in full: cut short o
 });
 
 test("the picker offers Manage languages… to owners and admins only, linking to Settings → Languages", async () => {
-  const items = async (manage: boolean) => {
+  const items = async (manage: boolean, languages = [english, language("de", "Deutsch", "current")]) => {
     const box = document.createElement("div");
     document.body.append(box);
     const root = createRoot(box);
-    await act(async () => root.render(h(ArticleLanguageRow, { languages: [english, language("de", "Deutsch", "current")], current: "de", manage, children: null })));
+    await act(async () => root.render(h(ArticleLanguageRow, { languages, current: "de", manage, children: null })));
     await act(async () => box.querySelector<HTMLButtonElement>('button[aria-label="Language: Deutsch"]')!.click());
     const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((item) => [item.textContent, item.getAttribute("href") ?? item.querySelector("a")?.getAttribute("href") ?? null]);
     await act(async () => root.unmount());
@@ -62,6 +62,9 @@ test("the picker offers Manage languages… to owners and admins only, linking t
     return found;
   };
   expect((await items(true)).find(([text]) => text === "Manage languages…")).toEqual(["Manage languages…", "/app/acme/settings/languages"]);
+  // A project whose address is help-center itself.
+  const own = [{ ...english, href: "/app/help-center/help-center/billing" }, { ...language("de", "Deutsch", "current"), href: "/app/help-center/help-center/billing?language=de" }];
+  expect((await items(true, own)).find(([text]) => text === "Manage languages…")).toEqual(["Manage languages…", "/app/help-center/settings/languages"]);
   const member = await items(false);
   expect(member.map(([text]) => text)).toContain("EnglishDefault");
   expect(member.map(([text]) => text)).not.toContain("Manage languages…");

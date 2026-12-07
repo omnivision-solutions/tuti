@@ -330,7 +330,7 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(setup.getByText("Next up")).toHaveCount(0);
   await expect(setup.getByText("Make it yours", { exact: true })).toHaveCount(2);
   await expect(setup.getByText("The start of your help center.")).toBeVisible();
-  await expect(setup.getByRole("link", { name: "Write" })).toHaveAttribute("href", `/app/${slug}/docs/new`);
+  await expect(setup.getByRole("link", { name: "Write" })).toHaveAttribute("href", `/app/${slug}/help-center/new`);
   // Picked with the keyboard, focus goes to the step (before the list), so Tab goes on to its button.
   await rows.filter({ hasText: "Publish an article" }).focus();
   await owner.keyboard.press("Enter");
@@ -478,7 +478,7 @@ test("a new project: Home leads with sample content and each setup step's action
   await checkpoint(owner, "home-one-line-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
   // With something waiting, sample content is still offered, in that section's header (so with Get set up done too), while there's nothing of the project's own.
-  await expect(waiting(owner)).toHaveText([/^“pricing”Missing from docs · 1 searchWrite$/]);
+  await expect(waiting(owner)).toHaveText([/^“pricing”Missing from the help center · 1 searchWrite$/]);
   await expect(attention.getByRole("button", { name: "Add sample content" })).toBeVisible();
   await expect(owner.getByRole("button", { name: "Add sample content" })).toHaveCount(1);
   // The last step skipped: Get set up goes, and focus goes to the next part of Home rather than the page.

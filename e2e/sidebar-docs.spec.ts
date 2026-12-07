@@ -15,7 +15,7 @@ test("narrowing the article inset closes its tools without losing the Settings d
   await api("/collections", { name: "Guides" });
   await api("/articles", { title: "Invite your team", body: "Owners send invites from Settings." });
   await team.setViewportSize({ width: 1366, height: 900 });
-  await team.goto(`/app/${slug}/docs/invite-your-team`);
+  await team.goto(`/app/${slug}/help-center/invite-your-team`);
   const sidebar = team.locator('[data-slot="sidebar"][data-state]');
   const buttons = team.getByRole("toolbar", { name: "Article tools", exact: true });
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
@@ -66,7 +66,7 @@ test("narrowing the article inset closes its tools without losing the Settings d
   // A shared tool URL still opens its sheet on a fresh load at a narrow inset.
   await team.setViewportSize({ width: 1366, height: 900 });
   await expect(buttons.getByRole("button", { name: "Settings", exact: true })).toHaveAttribute("aria-expanded", "false");
-  await team.goto(`/app/${slug}/docs/invite-your-team?settings`);
+  await team.goto(`/app/${slug}/help-center/invite-your-team?settings`);
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("checkbox", { name: /^Custom slug/ })).not.toBeChecked();
 });
@@ -78,7 +78,7 @@ test("saved Settings stay current while the tools' closing navigation is pending
   const api = await apiFor(team, slug);
   await api("/articles", { title: "Invite your team", body: "Owners send invites from Settings." });
   await team.setViewportSize({ width: 1366, height: 900 });
-  const articlePath = `/app/${slug}/docs/invite-your-team`;
+  const articlePath = `/app/${slug}/help-center/invite-your-team`;
   const routePattern = `**${articlePath}*`;
   let releaseClose = () => {};
   const closing = new Promise<void>((resolve) => { releaseClose = resolve; });
@@ -116,13 +116,13 @@ test("App navigation in the Docs sheet persists the sidebar choice at non-phone 
   const team = await signUp(browser, APP_URL, "Example Team");
   await createProject(team, "Example", slug);
   await team.setViewportSize({ width: 900, height: 800 });
-  await team.goto(`/app/${slug}/docs`);
+  await team.goto(`/app/${slug}/help-center`);
   const sidebar = team.locator('[data-slot="sidebar"][data-state]');
   const cookie = async () => (await team.context().cookies()).find((cookie) => cookie.name === "sidebar_state")?.value;
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   expect(await cookie()).toBeUndefined();
-  await team.getByRole("button", { name: "Browse docs", exact: true }).click();
-  const sheet = team.getByRole("dialog", { name: "Docs navigation", exact: true });
+  await team.getByRole("button", { name: "Browse the help center", exact: true }).click();
+  const sheet = team.getByRole("dialog", { name: "Help center navigation", exact: true });
   await expect(sheet).toBeVisible();
   await sheet.getByRole("button", { name: "App navigation", exact: true }).click();
   await expect(sheet).toBeHidden();
@@ -152,7 +152,7 @@ test("new and saved articles fit the same room beside the sidebar", async ({ bro
   await sidebar.locator('[data-slot="sidebar-trigger"]').click();
   for (const article of ["new", "invite-your-team"]) {
     await team.setViewportSize({ width: 1280, height: 900 });
-    await team.goto(`/app/${slug}/docs/${article}`);
+    await team.goto(`/app/${slug}/help-center/${article}`);
     const formatting = team.getByRole("toolbar", { name: "Formatting", exact: true });
     await expect(formatting.getByRole("button", { name: "Bold", exact: true })).toBeVisible();
     for (const name of ["Quote", "Code", "Table"]) {
@@ -180,17 +180,17 @@ test("the Docs sheet stays closed after sidebar toggles move its tree inline", a
   await team.setViewportSize({ width: 1024, height: 768 });
   const sidebar = team.locator('[data-slot="sidebar"][data-state]');
   await sidebar.locator('[data-slot="sidebar-trigger"]').click();
-  await team.goto(`/app/${slug}/docs`);
-  const browse = team.getByRole("button", { name: "Browse docs", exact: true });
+  await team.goto(`/app/${slug}/help-center`);
+  const browse = team.getByRole("button", { name: "Browse the help center", exact: true });
   await browse.click();
-  const sheet = team.getByRole("dialog", { name: "Docs navigation", exact: true });
+  const sheet = team.getByRole("dialog", { name: "Help center navigation", exact: true });
   await expect(sheet).toBeVisible();
   await sheet.getByRole("button", { name: "Close", exact: true }).focus();
   await team.keyboard.press("ControlOrMeta+b");
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
-  await expect(team.getByRole("navigation", { name: "Docs", exact: true })).toBeVisible();
+  await expect(team.getByRole("navigation", { name: "Help center", exact: true })).toBeVisible();
   await expect(sheet).toHaveCount(0);
-  await team.getByRole("button", { name: "Search docs", exact: true }).click();
+  await team.getByRole("button", { name: "Search the help center", exact: true }).click();
   const command = team.getByRole("dialog", { name: "Go to or do", exact: true });
   await expect(command).toBeVisible();
   await expect(command.getByRole("combobox")).toBeFocused();

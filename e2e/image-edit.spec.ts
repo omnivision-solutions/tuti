@@ -67,13 +67,13 @@ test("the team edits an image in an article's text with AI, replaces it and publ
   const team = await signUp(browser, APP_URL, "Ines Image");
   await createProject(team, "Acme", slug);
 
-  await team.goto(`/app/${slug}/docs/new`);
+  await team.goto(`/app/${slug}/help-center/new`);
   await team.getByLabel("Title").fill("Exporting reports");
   const text = team.getByRole("textbox", { name: "Article" });
   await text.click();
   await team.keyboard.type("Open Reports, then Export.");
   await team.getByRole("button", { name: "Save draft" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/exporting-reports`);
+  await team.waitForURL(`**/app/${slug}/help-center/exporting-reports`);
 
   const { original, edited } = await editImageInText(team, text, "Text selection", "Exporting reports", checkpoint);
   await team.getByRole("button", { name: "Save", exact: true }).click();

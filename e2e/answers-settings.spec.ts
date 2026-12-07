@@ -38,11 +38,11 @@ test("an owner opens Settings → Tuti AI → Answers by AI answers' old address
   const references = knowledge.locator('[data-slot="setting-row"]').filter({ hasText: "API reference" });
   await expect(articles).toContainText("None published");
   await expect(references).toContainText("None published");
-  await expect(articles.getByRole("link", { name: "Open articles" })).toHaveAttribute("href", `/app/${slug}/docs`);
+  await expect(articles.getByRole("link", { name: "Open articles" })).toHaveAttribute("href", `/app/${slug}/help-center`);
   await expect(knowledge.getByRole("heading", { name: "Websites and files 0 of 5" })).toBeVisible();
   // API references are listed in the help center's tree: Open goes there.
   await references.getByRole("link", { name: "Open API reference" }).click();
-  await expect(owner).toHaveURL(`/app/${slug}/docs`);
+  await expect(owner).toHaveURL(`/app/${slug}/help-center`);
   await expect(owner.locator('[data-slot="docs-page-header"]')).toBeVisible();
   const api = await apiFor(owner, slug);
   const article = await api("/articles", { title: "Exporting", body: "Settings → Export downloads everything as CSV." });

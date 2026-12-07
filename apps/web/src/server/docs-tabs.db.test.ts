@@ -161,7 +161,7 @@ describe("tabs", () => {
     // The first is the docs' home (/help): not while there are others.
     await expect(call(deleteTab, as(), { slug: "guides" })).rejects.toMatchObject({
       status: 409,
-      message: "Move another tab first: the first tab is your docs' home",
+      message: "Move another tab first: the first tab is your help center's home",
     });
     expect(await call(deleteTab, as(), { slug: "sdks" })).toEqual({ deleted: "sdks", movedTo: "guides" });
     expect(await call(deleteTab, as(), { slug: "guides" })).toEqual({ deleted: "guides", movedTo: null });

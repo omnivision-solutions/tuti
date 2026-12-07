@@ -52,7 +52,7 @@ export default async function CodeChangesPage(props: PageProps<"/app/[project]/c
                   ? role === "OWNER"
                     ? "Code changes is off for this project. Turn it on in its settings."
                     : "Code changes is off for this project. An owner can turn it on in Settings → Code changes."
-                  : "Each pull request merged on your repositories shows up here, with the feedback it completes and the docs it changes."
+                  : "Each pull request merged on your repositories shows up here, with the feedback it completes and the help center articles it changes."
           }
           action={
             // Connecting GitHub is for owners and admins; turning Autopilot on, for owners.

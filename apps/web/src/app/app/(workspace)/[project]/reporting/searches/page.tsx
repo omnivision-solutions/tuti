@@ -55,7 +55,7 @@ export default async function ReportingSearchesPage(props: PageProps<"/app/[proj
                   actions={
                     <>
                       <Link
-                        href={`/app/${slug}/docs/new?${new URLSearchParams({ title: search.query })}`}
+                        href={`/app/${slug}/help-center/new?${new URLSearchParams({ title: search.query })}`}
                         aria-label={`Write an article about “${search.query}”`}
                         className={buttonVariants({ variant: "ghost", size: "sm" })}
                       >

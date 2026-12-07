@@ -555,7 +555,7 @@ async function actionViews(projectId: string, actions: ActionRow[]) {
         slug: action.article.slug,
         title: action.article.title,
         collection: action.article.collection?.name ?? null,
-        /** A draft: approving an edit keeps it in the draft, which the team publishes from Docs. */
+        /** A draft: approving an edit keeps it in the draft, which the team publishes from the help center. */
         draft: !action.article.publishedAt,
       },
       /** An article edit's text before and after, and a new article's title and text (plain text). */
@@ -1195,7 +1195,7 @@ const actionFields = {
       slug: z.string().describe("The article's slug").meta({ examples: ["repeating-events"] }),
       title: z.string().describe("The article's title").meta({ examples: ["Repeating events"] }),
       collection: z.string().nullable().describe("Its collection's name; null for none").meta({ examples: ["Events"] }),
-      draft: z.boolean().describe("A draft: approving an edit keeps it in the draft, which the team publishes from Docs").meta({ examples: [false] }),
+      draft: z.boolean().describe("A draft: approving an edit keeps it in the draft, which the team publishes from the help center").meta({ examples: [false] }),
     })
     .nullable()
     .describe("The article it edits (or, for a new article once its draft exists, the draft)")
@@ -1236,7 +1236,7 @@ const actionFields = {
   auto: z.boolean().describe("Applied by Tuti AI itself, nobody approving it").meta({ examples: [false] }),
   unsure: z.boolean().describe("Tuti AI went to apply it by itself and couldn't tell whether it went out: someone should check").meta({ examples: [false] }),
   unpublished: z.boolean().describe("An article edit approved into the article's unpublished changes, not published").meta({ examples: [false] }),
-  publishedNew: z.boolean().describe("A new article published as it was approved (`publishDraft`): no Undo, unpublish or delete it in Docs").meta({ examples: [false] }),
+  publishedNew: z.boolean().describe("A new article published as it was approved (`publishDraft`): no Undo, unpublish or delete it in the help center").meta({ examples: [false] }),
   canUndo: z.boolean().describe("Applied, with what it changed recorded: codeChangeActions.undo can put it back").meta({ examples: [false] }),
   undoRemovesCollection: z.string().optional().describe("A new article's draft: the collection approving made, by name, which Undo removes too").meta({ examples: ["Scheduling"] }),
   putsBackStatus: z.boolean().describe("Undo puts the post's status back (applying moved it)").meta({ examples: [false] }),
@@ -1760,7 +1760,7 @@ export const applyCodeChangeAction = defineOperation({
     publishDraft: z
       .boolean()
       .optional()
-      .describe("For a new article's draft: publish it once it's written (true), instead of leaving it a draft for the team to publish from Docs")
+      .describe("For a new article's draft: publish it once it's written (true), instead of leaving it a draft for the team to publish from the help center")
       .meta({ examples: [true] }),
     publish: noPublish,
   }),
@@ -1812,7 +1812,7 @@ export const applyCodeChangeAction = defineOperation({
           if (!(error instanceof OperationError)) {
             log.error("code change: couldn't publish the new article", { actionId: action.id, error: String(error) });
           }
-          return { ...applied, notPublished: error instanceof OperationError ? error.message : "Something went wrong publishing it: publish it from Docs." };
+          return { ...applied, notPublished: error instanceof OperationError ? error.message : "Something went wrong publishing it: publish it from the help center." };
         }
       }
       // Said as published, not drafted; and no Undo (it deletes a draft, never a published article). Not recorded, it
@@ -2705,7 +2705,7 @@ export const undoCodeChangeAction = defineOperation({
         throw new OperationError(409, "edited", "The article was edited since: change it in the editor instead");
       }
       if (action.kind === "NEW_ARTICLE" && article.publishedAt) {
-        throw new OperationError(409, "published", "The article is published now: unpublish or delete it in Docs");
+        throw new OperationError(409, "published", "The article is published now: unpublish or delete it in the help center");
       }
     }
 
@@ -2759,7 +2759,7 @@ export const undoCodeChangeAction = defineOperation({
           return true;
         });
         if (!deleted) {
-          throw new OperationError(409, "edited", "The draft was edited or published since: change it in Docs");
+          throw new OperationError(409, "edited", "The draft was edited or published since: change it in the help center");
         }
       } else if (action.post) {
         const parts = (

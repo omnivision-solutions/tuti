@@ -55,7 +55,7 @@ test("Add's refusal is shown at the field it's about: the name or the tab when t
 test("Settings saved at a new address go to its Settings there; at the same one, the page is refreshed", async () => {
   update.mockResolvedValueOnce({ slug: "public-api" });
   expect(await saves.saveSettings("api", { newSlug: "public-api" })).toEqual({});
-  expect(push).toHaveBeenCalledWith("/app/acme/docs/references/public-api/settings");
+  expect(push).toHaveBeenCalledWith("/app/acme/help-center/references/public-api/settings");
   // Refreshed after the move, at the new address (the old one would send the page to Docs): the docs' tree, which the
   // navigation keeps, has its new name and address.
   expect(push.mock.invocationCallOrder[0]).toBeLessThan(refresh.mock.invocationCallOrder[0]!);

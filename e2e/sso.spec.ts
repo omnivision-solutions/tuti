@@ -274,7 +274,7 @@ test("a collection for one reader group: people the app signs in with that group
   await api("/collections", { name: "Basics" });
 
   // Without groups, "Specific groups" in the collection dialog points to Settings → User data's groups.
-  await owner.goto(`/app/${slug}/docs`);
+  await owner.goto(`/app/${slug}/help-center`);
   await owner.getByRole("button", { name: "Add content" }).click();
   await owner.getByRole("menuitem", { name: "New collection" }).click();
   const dialog = owner.getByRole("dialog");
@@ -316,7 +316,7 @@ test("a collection for one reader group: people the app signs in with that group
   await expect(groups).toContainText("groups is enterprise");
 
   // "Specific groups" on a new collection: the group, picked from the list.
-  await owner.goto(`/app/${slug}/docs`);
+  await owner.goto(`/app/${slug}/help-center`);
   await owner.getByRole("button", { name: "Add content" }).click();
   await owner.getByRole("menuitem", { name: "New collection" }).click();
   await dialog.getByLabel("Name").fill("Enterprise");
@@ -326,7 +326,7 @@ test("a collection for one reader group: people the app signs in with that group
   await dialog.getByRole("button", { name: "Create collection" }).click();
   await expect(owner.getByText("Collection added")).toBeVisible();
   // Its page's Access says so.
-  await owner.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Enterprise", exact: true }).click();
+  await owner.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "Enterprise", exact: true }).click();
   await owner.getByRole("navigation", { name: "Collection" }).getByRole("link", { name: "Settings" }).click();
   await expect(owner.getByRole("region", { name: "Access" }).getByRole("checkbox", { name: "Enterprise customers" })).toBeChecked();
   await checkpoint(owner, "team-docs-collection-groups");
@@ -403,7 +403,7 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
   }
 
   // In the editor's settings: "Who can read", inheriting from its collection, set to signed-in readers.
-  await owner.goto(`/app/${slug}/docs/pricing`);
+  await owner.goto(`/app/${slug}/help-center/pricing`);
   await owner.getByRole("button", { name: "Settings" }).click();
   const articleSettings = owner.getByRole("region", { name: "Article settings" });
   const whoCanRead = articleSettings.getByRole("group", { name: "Who can read" });
@@ -435,7 +435,7 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
   await publishing.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(owner.getByText("Published", { exact: true }).first()).toBeVisible();
   await expect(owner.getByRole("alertdialog")).toHaveCount(0);
-  await owner.goto(`/app/${slug}/docs/collections/basics`);
+  await owner.goto(`/app/${slug}/help-center/collections/basics`);
   await expect(owner.getByRole("region", { name: "Basics" }).getByRole("listitem").filter({ hasText: "Pricing" }).getByText("Signed-in", { exact: true })).toBeVisible();
 
   // Someone signed out doesn't find it; anyone signed in on the portal reads it.
@@ -450,7 +450,7 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
   await expect(reader.getByRole("heading", { level: 1, name: "Pricing" })).toBeVisible();
 
   // The Enterprise tab, for the group: "Who can read" in its page's Access.
-  const tree = owner.getByRole("navigation", { name: "Docs", exact: true });
+  const tree = owner.getByRole("navigation", { name: "Help center", exact: true });
   const access = owner.getByRole("region", { name: "Access", exact: true });
   await owner.locator(".docs-tab-switcher").click();
   await owner.getByRole("list", { name: "Tabs", exact: true }).getByRole("link", { name: "Enterprise", exact: true }).click();
@@ -464,7 +464,7 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
 
   // A collection in it inherits that, and says so.
   await tree.getByRole("link", { name: "SAML", exact: true }).click();
-  await owner.waitForURL(`**/app/${slug}/docs/collections/saml`);
+  await owner.waitForURL(`**/app/${slug}/help-center/collections/saml`);
   await owner.getByRole("navigation", { name: "Collection" }).getByRole("link", { name: "Settings" }).click();
   const collectionAccess = owner.getByRole("region", { name: "Access" }).getByRole("combobox", { name: "Who can read" });
   await expect(collectionAccess).toContainText("Inherit");
@@ -527,7 +527,7 @@ test("people without access: an article shown with a lock asks people signed out
   }
 
   // In the article's settings, "People without access" shows once some people can't read it: the group only, shown with a lock.
-  await owner.goto(`/app/${slug}/docs/pricing`);
+  await owner.goto(`/app/${slug}/help-center/pricing`);
   await owner.getByRole("button", { name: "Settings" }).click();
   const articleSettings = owner.getByRole("region", { name: "Article settings" });
   const withoutAccess = articleSettings.getByRole("group", { name: "People without access" });

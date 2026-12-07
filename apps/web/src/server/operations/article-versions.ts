@@ -101,8 +101,8 @@ export const getArticleLanguageVersion = defineOperation({
         languages,
         defaultName: languages[0]!.name,
         back: collection
-          ? { href: `/app/${project.slug}/docs/collections/${collection.slug}`, label: collection.name }
-          : { href: `/app/${project.slug}/docs`, label: "Docs" },
+          ? { href: `/app/${project.slug}/help-center/collections/${collection.slug}`, label: collection.name }
+          : { href: `/app/${project.slug}/help-center`, label: "Help center" },
         // Its English address, which the help center sends on to the version's own.
         url: version.published && article.listing !== "HIDDEN" && article.listing !== "AI_ONLY" ? `${await portalAddress(project.slug)}${languagePrefix(code)}/help/${article.slug}` : null,
         behind,

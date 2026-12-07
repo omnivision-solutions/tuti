@@ -44,11 +44,11 @@ test("An API reference's Settings: its name and address, base address, tree, gro
   await team.setViewportSize({ width: 1280, height: 900 });
 
   // Settings is the second tab under the header.
-  await team.goto(`/app/${slug}/docs/references/api-reference`);
+  await team.goto(`/app/${slug}/help-center/references/api-reference`);
   const tabs = team.getByRole("navigation", { name: "API reference" });
   await expect(tabs.getByRole("link", { name: "Endpoints 4" })).toHaveAttribute("aria-current", "page");
   await tabs.getByRole("link", { name: "Settings" }).click();
-  await team.waitForURL(`**/docs/references/api-reference/settings`);
+  await team.waitForURL(`**/help-center/references/api-reference/settings`);
   await expect(tabs.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
 
   // Where it's read from.
@@ -82,7 +82,7 @@ test("An API reference's Settings: its name and address, base address, tree, gro
   const saved = trpcRequest(team, "apiReferences.update");
   await team.getByRole("button", { name: "Save" }).click();
   await saved;
-  await team.waitForURL(`**/docs/references/acme-api/settings`);
+  await team.waitForURL(`**/help-center/references/acme-api/settings`);
   await expect(team.getByRole("heading", { name: "Acme API", level: 1 })).toBeVisible();
   await expect(team.getByRole("textbox", { name: "Base address", exact: true })).toHaveValue("http://api.acme.example");
   // The redirect to the new address is the save working, not failing.
@@ -90,7 +90,7 @@ test("An API reference's Settings: its name and address, base address, tree, gro
   await expect(team.getByText("Couldn't save that")).toBeHidden();
   await expect(team.getByText("unsaved change")).toBeHidden();
   // The docs' tree, which the move to the new address keeps, has its new name and links to its new address.
-  await expect(team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Acme API" })).toHaveAttribute("href", /\/docs\/references\/acme-api$/);
+  await expect(team.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "Acme API" })).toHaveAttribute("href", /\/help-center\/references\/acme-api$/);
 
   // A teammate renames it meanwhile: once another save refreshes the page, the name shows theirs, not as a change of
   // ours, and the next Save doesn't put ours back.
@@ -207,7 +207,7 @@ test("An API reference's Settings: its name and address, base address, tree, gro
 
   // Endpoints lists the groups in that order.
   await tabs.getByRole("link", { name: /^Endpoints/ }).click();
-  await team.waitForURL(`**/docs/references/acme-api`);
+  await team.waitForURL(`**/help-center/references/acme-api`);
   await expect(team.getByRole("region", { name: /^(Admin|Posts|Comments)$/ })).toHaveText([/^Admin/, /^Posts/, /^Comments/]);
 
   // On the help center: groups as headings, in that order, and requests go to the base address.
@@ -222,7 +222,7 @@ test("An API reference's Settings: its name and address, base address, tree, gro
   // Try it is off: the operation's page has no Try it. Switched back on, it's there.
   await expect(reader.getByRole("button", { name: "Try it" })).toHaveCount(0);
   await tabs.getByRole("link", { name: "Settings" }).click();
-  await team.waitForURL(`**/docs/references/acme-api/settings`);
+  await team.waitForURL(`**/help-center/references/acme-api/settings`);
   await tryIt.check();
   await expect(team.getByText("Try it switched on")).toBeVisible();
   await reader.reload();
@@ -233,7 +233,7 @@ test("An API reference's Settings: its name and address, base address, tree, gro
   expect((await reader.goto("/help/api-reference"))?.status()).toBe(404);
 
   // A phone: the sections one under the other, nothing wider than the window.
-  await team.goto(`/app/${slug}/docs/references/acme-api/settings`);
+  await team.goto(`/app/${slug}/help-center/references/acme-api/settings`);
   await team.setViewportSize({ width: 390, height: 844 });
   await expect(team.getByRole("region", { name: "What couldn’t be read" })).toBeVisible();
   expect(await team.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

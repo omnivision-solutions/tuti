@@ -41,9 +41,9 @@ test("Verify checks an article against the repository: its history, and its fix 
   );
 
   // Verify is an icon in the editor's top bar, beside History: a panel whose ⓘ says what it sends where.
-  await owner.goto(`/app/${slug}/docs/${articleSlug}`);
+  await owner.goto(`/app/${slug}/help-center/${articleSlug}`);
   await owner.getByRole("button", { name: "Verify", exact: true }).click();
-  await owner.waitForURL(`**/app/${slug}/docs/${articleSlug}?verify`);
+  await owner.waitForURL(`**/app/${slug}/help-center/${articleSlug}?verify`);
   const panel = owner.getByRole("complementary", { name: "Article tools" });
   const info = panel.getByRole("button", { name: "How Verify works" });
   await info.click();
@@ -118,7 +118,7 @@ test("Verify checks an article against the repository: its history, and its fix 
   const part = owner.getByRole("dialog").filter({ hasText: "Its history" });
   await expect(part).toContainText("Plans have 10 seats now, not 5.");
   await expect(part).toContainText("Waits for you");
-  await expect(part.getByRole("link", { name: "Its history" })).toHaveAttribute("href", `/app/${slug}/docs/${articleSlug}?verify`);
+  await expect(part.getByRole("link", { name: "Its history" })).toHaveAttribute("href", `/app/${slug}/help-center/${articleSlug}?verify`);
   await owner.keyboard.press("Escape");
   await expect(owner.getByRole("insertion").filter({ hasText: "Each plan has 10 seats." })).toBeVisible();
   await checkpoint(owner, "verify-review");
@@ -154,7 +154,7 @@ test("a Verify run under way shows as checking in another tab's panel, and its r
   await heldModelReply(JSON.stringify({ files: ["src/seats.ts"] }), article, `verify-poll-${id}`);
   await nextModelReply(JSON.stringify({ statements: [{ statement: "Each plan has 10 seats", verdict: "current", evidence: ["src/seats.ts"], note: "SEATS_PER_PLAN is 10." }], reason: "", sections: {} }), article);
 
-  await owner.goto(`/app/${slug}/docs/${articleSlug}?verify`);
+  await owner.goto(`/app/${slug}/help-center/${articleSlug}?verify`);
   const panel = owner.getByRole("complementary", { name: "Article tools" });
   await panel.locator(".docs-tools-scroll").getByRole("button", { name: "Verify", exact: true }).click();
   // The run exists and is under way once its pick (held) reaches the model: only then is the other tab opened.
@@ -165,7 +165,7 @@ test("a Verify run under way shows as checking in another tab's panel, and its r
   const other = await (await browser.newContext({ baseURL: APP_URL, storageState: await owner.context().storageState() })).newPage();
   await other.clock.install();
   await other.clock.pauseAt(new Date());
-  await other.goto(`/app/${slug}/docs/${articleSlug}?verify`);
+  await other.goto(`/app/${slug}/help-center/${articleSlug}?verify`);
   const otherPanel = other.getByRole("complementary", { name: "Article tools" });
   await expect(otherPanel.getByRole("region", { name: /^Checking… / })).toBeVisible();
   await releaseModelReply(`verify-poll-${id}`);
@@ -211,7 +211,7 @@ test("Verify all says what it will cost first, then shows its progress, opened a
   await nextModelReply(JSON.stringify({ statements: [{ statement: "Each plan has 5 seats", verdict: "current", evidence: ["src/seats.ts"], note: "" }], reason: "", sections: {} }), billing);
 
   // Docs' "More actions": Verify all, saying what it will cost before anything runs.
-  await owner.goto(`/app/${slug}/docs`);
+  await owner.goto(`/app/${slug}/help-center`);
   await owner.getByRole("button", { name: "Verify all", exact: true }).click();
   const confirm = owner.getByRole("dialog", { name: "Verify all 2 published articles?" });
   await expect(confirm).toContainText("Articles verified at that commit and unchanged since are skipped.");
@@ -243,7 +243,7 @@ test("Verify all says what it will cost first, then shows its progress, opened a
 
   // Opened again elsewhere while it runs: the one running, not a new start.
   const other = await owner.context().newPage();
-  await other.goto(`/app/${slug}/docs`);
+  await other.goto(`/app/${slug}/help-center`);
   await other.getByRole("button", { name: "Verify all", exact: true }).click();
   await expect(other.getByRole("dialog", { name: "Verifying all articles" })).toContainText("Checked 1 of 2 articles.");
   await releaseModelReply(`verify-all-${id}`);

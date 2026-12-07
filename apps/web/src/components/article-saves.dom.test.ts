@@ -77,5 +77,5 @@ test("a refusal keeps its code for the publish queue: the operation's (the forma
 test("Delete opens the docs' home, then refreshes it: the docs' tree, kept by the navigation, loses the article", async () => {
   remove.mockResolvedValueOnce({});
   expect(await saves.delete("billing")).toEqual({});
-  expect(navigated).toEqual(["/app/acme/docs", "refresh"]);
+  expect(navigated).toEqual(["/app/acme/help-center", "refresh"]);
 });
