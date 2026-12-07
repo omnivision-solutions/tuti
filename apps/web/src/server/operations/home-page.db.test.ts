@@ -39,6 +39,8 @@ const numbers = async () => (await home(owner)).numbers as HomeNumbers | null;
 const switchOff = (products: Product[]) => prisma.project.update({ where: { id: project.id }, data: { productsOff: products } });
 
 test("a team using everything: conversations, the AI's share, first reply and searches that found nothing; article views where the AI can't answer", async () => {
+  // Every product on, though only Feedback was picked: the picks steer sample content, not Home (ST42).
+  await prisma.project.update({ where: { id: project.id }, data: { uses: ["feedback"] } });
   vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
   expect(answersEnabled()).toBe(true);
   await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Can't log in", status: "OPEN", origin: "API", lastMessageAt: new Date() } });
