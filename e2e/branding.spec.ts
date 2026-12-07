@@ -55,6 +55,16 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await expect(save).toBeVisible();
   await settingsColumn.evaluate((column) => column.scrollTo(0, 0));
   await expect(brandingHeader).not.toHaveAttribute("data-compact");
+  // Narrower (a tablet, the sidebar open), the preview comes after the settings and what holds both scrolls: the same.
+  const wide = owner.viewportSize()!;
+  await owner.setViewportSize({ width: 900, height: 700 });
+  const holder = settingsColumn.locator("..");
+  await expect.poll(() => holder.evaluate((box) => getComputedStyle(box).overflowY)).toBe("auto");
+  await holder.evaluate((box) => box.scrollTo(0, 200));
+  await expect(brandingHeader).toHaveAttribute("data-compact", "true");
+  await holder.evaluate((box) => box.scrollTo(0, 0));
+  await expect(brandingHeader).not.toHaveAttribute("data-compact");
+  await owner.setViewportSize(wide);
   const card = owner.locator("form").first();
   // Uploads go through the image pipeline (the S3 fake, processed inline); each shows a preview when ready.
   await card.getByLabel("Logo", { exact: true }).setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: light });
