@@ -234,6 +234,18 @@ test("Tuti's own portal under its path on the app's domain (tuti.example/help/â€
   expect((await proxy(request("help.tuti.example", "/widget"))).headers.get("x-middleware-rewrite")).toBe("http://help.tuti.example/portal/help/widget");
 });
 
+test("the app's help center moved from /docs to /help-center (ST4): old addresses go on for good, on the app's host only", async () => {
+  const location = async (host: string, path: string) => {
+    const response = await proxy(request(host, path));
+    return `${response.status} ${response.headers.get("location")}`;
+  };
+  expect(await location("tuti.example", "/app/acme/docs")).toBe("308 https://tuti.example/app/acme/help-center");
+  expect(await location("tuti.example", "/app/acme/docs/references/api/settings?tab=2")).toBe("308 https://tuti.example/app/acme/help-center/references/api/settings?tab=2");
+  expect(await location("tuti.example", "/app/acme/docsx")).not.toMatch(/^30/);
+  // A portal's own /app/<x>/docs (a site whose portal is under /app) is the portal's, never the app's help center.
+  expect(await location("acme.tuti.example", "/app/kb/docs/billing")).not.toContain("help-center");
+});
+
 test("Tuti's own portal moved from /help to /support (ST35): either path goes to wherever the config file puts it", async () => {
   const redirect = async (path: string) => {
     const response = await proxy(request("tuti.example", path));

@@ -25,7 +25,6 @@ const nextConfig = (phase: string): NextConfig => ({
   // email button's link (`…/act?token=`) to the sign-in page without it.
   redirects: async () => [
     { source: "/app/:project/autopilot/:path*", destination: "/app/:project/code-changes/:path*", permanent: true },
-    { source: "/app/:project/docs/:path*", destination: "/app/:project/help-center/:path*", permanent: true },
   ],
   experimental: {
     // Workers that collect page data and prerender: one per core by default, each holding the server's code. On a

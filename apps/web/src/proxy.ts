@@ -140,6 +140,12 @@ export async function proxy(request: NextRequest) {
     if (pathname === "/portal" || pathname.startsWith("/portal/")) {
       return new NextResponse(null, { status: 404 });
     }
+    // The help center was at /docs (ST4): its old addresses go on, for good. Only on the app's host: a site whose
+    // portal is under /app has /app/<x>/docs links of its own, which go on to the portal's /help.
+    const oldDocs = /^\/app\/([^/]+)\/docs(\/.*)?$/.exec(pathname);
+    if (oldDocs) {
+      return NextResponse.redirect(new URL(`/app/${oldDocs[1]}/help-center${oldDocs[2] ?? ""}${request.nextUrl.search}`, appUrl().origin), 308);
+    }
     const response = NextResponse.next({ request: { headers: withoutLanguage(request.headers) } });
     const project = /^\/app\/([^/]+)/.exec(pathname)?.[1];
     if (project && SLUG_PATTERN.test(project) && isUsableSlug(project)) {
