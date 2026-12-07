@@ -12,7 +12,6 @@ import {
   PlusIcon,
   ShieldCheckIcon,
   SparklesIcon,
-  ZapIcon,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -39,7 +38,7 @@ import {
   CellRoadmap,
   CellVerify,
   CellWidget,
-  HeroAutopilot,
+  HeroCodeChanges,
   HeroChangelog,
   HeroFeedback,
   HeroHelp,
@@ -51,7 +50,7 @@ import {
 
 /**
  * The home page (page.tsx; look in landing.css): the promise over a window onto each part of Tuti, the problem,
- * Autopilot's steps, a grid of the rest, switching, open source, pricing and questions. Copy is short and unqualified:
+ * Tuti AI's code changes, a grid of the rest, switching, open source, pricing and questions. Copy is short and unqualified:
  * plan details live on /pricing (docs/design.md, Marketing copy). Pictures are scenes in the product's style (scenes.tsx).
  */
 
@@ -89,13 +88,13 @@ export function Ctas({ secondary }: { secondary?: ReactNode }) {
   );
 }
 
-/** `aiInEveryPlan`: whether every plan runs AI answers and Autopilot (the app's /api/plans); null without the app, then no pricing. */
+/** `aiInEveryPlan`: whether every plan runs Tuti AI (answers and Code changes) (the app's /api/plans); null without the app, then no pricing. */
 export function Landing({ aiInEveryPlan }: { aiInEveryPlan: boolean | null }) {
   return (
     <div data-full className="lp">
       <Hero />
       <Familiar />
-      <Autopilot />
+      <CodeChanges />
       <Bento />
       <Switch />
       <OpenSource />
@@ -109,9 +108,9 @@ export function Landing({ aiInEveryPlan }: { aiInEveryPlan: boolean | null }) {
 const icon = { "aria-hidden": true, size: 16 } as const;
 
 function Hero() {
-  // The window is open on Autopilot first.
+  // The window is open on Code changes first.
   const panels: [string, ReactNode, string, ReactNode][] = [
-    ["Autopilot", <ZapIcon key="i" {...icon} />, "tuti.so/app/lumen/autopilot", <HeroAutopilot key="p" />],
+    ["Code changes", <GitMergeIcon key="i" {...icon} />, "tuti.so/app/lumen/code-changes", <HeroCodeChanges key="p" />],
     ["Help center", <BookOpenIcon key="i" {...icon} />, "help.lumen.app", <HeroHelp key="p" />],
     ["Inbox", <InboxIcon key="i" {...icon} />, "tuti.so/app/lumen/inbox", <HeroInbox key="p" />],
     ["Feedback", <LightbulbIcon key="i" {...icon} />, "help.lumen.app/feedback", <HeroFeedback key="p" />],
@@ -130,7 +129,7 @@ function Hero() {
         <h1>
           Ship code. <em>Your help center keeps&nbsp;up.</em>
         </h1>
-        <p className="lead">Help center, AI answers and feedback board, updated every time you ship.</p>
+        <p className="lead">Help center, feedback board and changelog, kept up to date by Tuti&nbsp;AI.</p>
         <Ctas />
       </div>
       <div className="frame">
@@ -162,7 +161,7 @@ function Step({ n, title, line, children }: { n: ReactNode; title: string; line:
   );
 }
 
-/** The problem Autopilot solves: the product moved on, the help center didn't. */
+/** The problem Code changes solves: the product moved on, the help center didn't. */
 function Familiar() {
   const changes: [string, string][] = [
     ["Renamed “Pro” to “Team”", "3 articles still say Pro"],
@@ -191,13 +190,13 @@ function Familiar() {
   );
 }
 
-function Autopilot() {
+function CodeChanges() {
   return (
-    <section id="autopilot" className="line">
+    <section id="code-changes" className="line">
       <div className="wrap">
         <div className="center">
-          <Eyebrow icon={<ZapIcon {...icon} />}>Autopilot</Eyebrow>
-          <h2>You ship code. Tuti does the rest.</h2>
+          <Eyebrow icon={<GitMergeIcon {...icon} />}>Code changes</Eyebrow>
+          <h2>You ship code. Tuti&nbsp;AI does the rest.</h2>
           <p className="sub">One merge updates everything customers see.</p>
         </div>
         <ol className="steps">
@@ -236,8 +235,8 @@ function Autopilot() {
           </Step>
         </ol>
         <Next>
-          <Link className="tlink" href="/pricing">
-            See pricing <ArrowRightIcon aria-hidden size={16} />
+          <Link className="tlink" href="/features/tuti-ai">
+            See Tuti AI <ArrowRightIcon aria-hidden size={16} />
           </Link>
         </Next>
       </div>
@@ -275,13 +274,13 @@ function Bento() {
           </a>
         </div>
         <div className="bento">
-          <Cell id="help" className="c-help" icon={<BookOpenIcon {...icon} />} label="Help center" title="Answers customers trust." line="Search and AI answers in one box, every answer cited.">
+          <Cell id="help" className="c-help" icon={<BookOpenIcon {...icon} />} label="Help center" title="Answers customers trust." line="Search and Tuti AI in one box, every answer cited.">
             <CellHelp />
           </Cell>
           <Cell className="c-wdg" icon={<MessageCircleIcon {...icon} />} label="Widget" title="All of it, in your app." line="One script tag.">
             <CellWidget />
           </Cell>
-          <Cell id="inbox" className="c-inbox" icon={<InboxIcon {...icon} />} label="Inbox" title="Every conversation, one inbox." line="AI answers first. Your team takes the rest.">
+          <Cell id="inbox" className="c-inbox" icon={<InboxIcon {...icon} />} label="Inbox" title="Every conversation, one inbox." line="Tuti AI answers first. Your team takes the rest.">
             <CellInbox />
           </Cell>
           <Cell id="feedback" className="c-fb" icon={<LightbulbIcon {...icon} />} label="Feedback" title="Customers vote." line="See which feature requests matter most.">
@@ -380,8 +379,8 @@ function OpenSource() {
 }
 
 function Pricing({ ai }: { ai: boolean }) {
-  // AI answers and Autopilot are listed where every plan runs them.
-  const included = ["Help center", ...(ai ? ["AI answers"] : []), "Inbox", "Widget", "Feedback board", "Roadmap", "Changelog", ...(ai ? ["Autopilot"] : [])];
+  // Tuti AI and Code changes are listed where every plan runs them.
+  const included = ["Help center", ...(ai ? ["Tuti AI"] : []), "Inbox", "Widget", "Feedback board", "Roadmap", "Changelog", ...(ai ? ["Code changes"] : [])];
   return (
     <section id="pricing" className="pricing">
       <div className="strip">
@@ -422,11 +421,11 @@ function Pricing({ ai }: { ai: boolean }) {
 function Faq() {
   const questions: [string, string][] = [
     [
-      "How does Autopilot work?",
-      "Connect GitHub and pick your repositories. When a pull request merges, Tuti updates the help articles it changes, closes the feature requests it ships and adds it to your changelog draft.",
+      "How does Tuti AI keep up with my code?",
+      "Connect GitHub and pick your repositories. When a pull request merges, Tuti AI updates the help articles it changes, closes the feature requests it ships and adds it to your changelog draft.",
     ],
     ["Is Tuti open source?", "Yes. Self-host it free, with no plan limits, or let us run it for you."],
-    ["Where do AI answers come from?", "From your help center. Every answer links the articles it used."],
+    ["Where do Tuti AI's answers come from?", "From your help center and the sites and files you add. Every answer links what it used."],
     ["Can I move from another tool?", "Yes. Import from Intercom, Featurebase, Ferndesk, Canny, Frill, Nolt or any help center by URL. Old links can point to the new pages."],
     ["Can the help center use my domain?", "Yes, with your logo, colours and fonts."],
     ["How does the free trial work?", "Your first project gets 7 days free, no card needed. Pick a plan whenever you're ready."],

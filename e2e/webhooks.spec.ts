@@ -53,7 +53,7 @@ test("an admin adds a webhook, sends a test event to it and deletes it", async (
     await expect(secret).toHaveText(/^whsec_/);
     await checkpoint(owner, "settings-webhook-added", { fullPage: false });
     // How to check it: the guide in a new tab, so the dialog (and the secret) stays.
-    const how = dialog.getByRole("link", { name: "how" });
+    const how = dialog.getByRole("link", { name: "how (opens in a new tab)", exact: true });
     await expect(how).toHaveAttribute("href", "https://tuti.so/support/help/webhooks");
     await expect(how).toHaveAttribute("target", "_blank");
     // A tap beside the dialog doesn't close it: the secret isn't shown again.

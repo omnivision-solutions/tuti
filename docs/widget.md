@@ -59,7 +59,7 @@ And the **Panel**, what its Home shows:
 - **Messages** (in Tabs): the one switch for chat with your team, off for a new project. Off, there's
   no Messages anywhere: not on Home, in the bar, by `Tuti.open`, nor "Ask a person" after a Tuti AI
   answer (here or on the portal).
-- **Tuti AI answers first** (on by default; in Settings → AI replies): a new message in Messages starts
+- **Tuti AI answers first** (on by default; in Settings → Tuti AI → Answers): a new message in Messages starts
   a conversation the docs' AI answers first, in the thread, with its sources and thumbs, and
   follow-ups too. **Ask a person** under its answers hands the conversation to your team, with a
   short summary for you. Only where your server has Tuti AI and you've published articles; a

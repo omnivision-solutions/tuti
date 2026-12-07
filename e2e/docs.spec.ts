@@ -1718,11 +1718,11 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await createProject(team, "Acme", slug);
   const api = await apiFor(team, slug);
 
-  // How the AI answers (Settings → AI answers; Customize's old address lands there): short answers, instructions (a tone
+  // How the AI answers (Settings → Tuti AI → Answers' How it writes; Customize's old address lands there): short answers, instructions (a tone
   // saved when it was a field of its own is shown in them), and topics it doesn't touch.
   await query(`UPDATE project SET "assistantTone" = 'Friendly and plain' WHERE slug = $1`, [slug]);
   await team.goto(`/app/${slug}/customize/ai-answers`);
-  await team.waitForURL(`**/app/${slug}/settings/ai-answers`);
+  await team.waitForURL(`**/app/${slug}/settings/answers#writing`);
   await expect(team.getByLabel("Tone", { exact: true })).toHaveCount(0);
   const instructions = team.getByLabel("Instructions");
   await expect(instructions).toHaveValue("Friendly and plain");
@@ -1754,7 +1754,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(team.locator("form", { has: instructions })).toHaveAttribute("inert");
   await expect(team.getByRole("button", { name: "Saving…" })).toBeDisabled();
   await releaseSave();
-  await expect(team.getByText("AI answers saved")).toBeVisible();
+  await expect(team.getByText("How it writes saved")).toBeVisible();
   // The form shows what was saved, and the tone is stored once: in the instructions.
   await expect(topics).toHaveText(["refund", "legal advice"]);
   await expect(team.getByRole("button", { name: "Save changes" })).toBeDisabled();

@@ -143,7 +143,7 @@ export function GetSupportAddressButton({ projectSlug }: { projectSlug: string }
   );
 }
 
-/** Settings → Inbox → AI replies: a project's instructions for drafts alone, from before drafts followed AI answers' (shortened or emptied, never added to), saved by the page's "Save changes". */
+/** Settings → Tuti AI → Answers: a project's instructions for drafts alone, from before drafts followed AI answers' (shortened or emptied, never added to), saved by the page's "Save changes". */
 export function DraftInstructionsForm({ projectSlug, instructions }: { projectSlug: string; instructions: string }) {
   const trpc = useTRPCClient();
   const router = useRouter();
@@ -176,7 +176,7 @@ export function DraftInstructionsForm({ projectSlug, instructions }: { projectSl
           aria-invalid={state.error ? true : undefined}
           aria-describedby={state.error ? "draft-instructions-note draft-instructions-error" : "draft-instructions-note"}
         />
-        <FieldDescription id="draft-instructions-note">Only in drafts. Shorten or empty them; new instructions go in AI answers.</FieldDescription>
+        <FieldDescription id="draft-instructions-note">Only in drafts. Shorten or empty them; new instructions go above.</FieldDescription>
         {state.error && <FieldError id="draft-instructions-error">{state.error}</FieldError>}
       </Field>
     </form>

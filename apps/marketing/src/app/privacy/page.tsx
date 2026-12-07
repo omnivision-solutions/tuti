@@ -7,7 +7,7 @@ export const metadata = pageMetadata("/privacy", "Privacy Policy", "What persona
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="4 December 2026">
+    <LegalPage title="Privacy Policy" updated="7 December 2026">
       <p>
         This policy explains what personal data Tuti&apos;s hosted service at tuti.so (the &quot;Service&quot;) handles,
         why, and your choices. It sits alongside our{" "}
@@ -24,7 +24,7 @@ export default function PrivacyPage() {
           their data is used, as described here.
         </li>
         <li>
-          <strong>Our customers&apos; portals and widgets.</strong> When you post feedback, vote, read docs or message a
+          <strong>Our customers&apos; portals and widgets.</strong> When you post feedback, vote, read a help center or message a
           company through a portal or widget it runs on Tuti, that company decides what&apos;s collected and why. We
           process that data on its behalf and only to run the Service for it. Its own privacy policy applies; please
           contact it with requests about your data, and we&apos;ll help it answer them.
@@ -43,7 +43,7 @@ export default function PrivacyPage() {
       <h2>Why we use it</h2>
       <ul>
         <li>to provide the Service: sign you in, show your projects, send the emails you ask for (sign-in links, invites, notifications, &quot;it shipped&quot; emails);</li>
-        <li>to run AI features you use, such as duplicate detection, AI answers and Autopilot;</li>
+        <li>to run AI features you use, such as duplicate detection, Tuti AI&apos;s answers and Code changes;</li>
         <li>to bill paid plans and credits;</li>
         <li>to keep the Service secure, prevent abuse and fix problems;</li>
         <li>to count which pages of tuti.so and the app are visited, so we know what to improve;</li>

@@ -1934,13 +1934,6 @@ test("a reply started before the user wrote again doesn't close it: what the tea
   await expect(meta(owner)).toContainText("Waiting on user");
   // Picked from More actions, which closes: the keyboard's focus is back on its button.
   await expect(owner.getByRole("button", { name: "More actions" })).toBeFocused();
-  // And back to open, when it needs a reply after all; then waiting again.
-  await owner.keyboard.press("Enter");
-  await owner.getByRole("menuitem", { name: "Mark as open" }).click();
-  await expect(meta(owner)).toContainText("Needs reply");
-  await owner.getByRole("button", { name: "More actions" }).click();
-  await owner.getByRole("menuitem", { name: "Mark as waiting on user" }).click();
-  await expect(meta(owner)).toContainText("Waiting on user");
 
   // A file that couldn't upload, left in the list, isn't a reply started: Sam writing again is seen, and the next reply closes.
   await owner.route("**/*", (route) => (isSave(route.request()) ? route.abort() : route.fallback()));

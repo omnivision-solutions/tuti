@@ -35,20 +35,15 @@ test("an owner sets the Inbox's instructions for drafts, and Draft with AI fills
   await api(`/articles/${article.slug}/publish`, {});
   await api("/conversations", { email: "e2e-asker@example.com", subject: "Invoices", body: question });
 
-  // Instructions for drafts alone, from before drafts followed AI answers' (no screen adds them now): shown until emptied.
+  // Instructions for drafts alone, from before drafts followed the answers' (no screen adds them now): shown until emptied.
   await query(`UPDATE project SET "supportDraftInstructions" = $2 WHERE slug = $1`, [slug, `End by asking whether that helped ${slug}. Sign off as the Acme team.`]);
 
-  // Settings → Inbox → AI replies, from the menu.
-  await owner.goto(`/app/${slug}/settings/ai-answers`);
-  const menu = owner.locator(`a[href^="/app/${slug}/settings/"]`);
-  await menu.and(owner.locator('[href$="/settings/inbox-ai"]')).click();
-  await owner.waitForURL(`**/app/${slug}/settings/inbox-ai`);
-  await expect(owner.getByRole("heading", { name: "AI replies", level: 1 })).toBeVisible();
-  await expect(owner).toHaveTitle(/AI replies · Settings · Acme/);
-
-  // The page's title stands alone: no line on what it's for beside it or above the cards.
+  // They're under How it writes on Settings → Tuti AI → Answers, which AI replies' old address opens (at Where it answers).
+  await owner.goto(`/app/${slug}/settings/inbox-ai`);
+  await owner.waitForURL(`**/app/${slug}/settings/answers#where`);
+  await expect(owner.getByRole("heading", { name: "Answers", level: 1 })).toBeVisible();
+  await expect(owner).toHaveTitle(/Answers · Tuti AI · Settings · Acme/);
   await owner.setViewportSize({ width: 1440, height: 900 });
-  await expect(owner.getByText("AI drafts, summaries and translation in the Inbox")).toHaveCount(0);
   const paneBody = owner.locator('[data-slot="pane-body"]').last();
 
   // Instructions for drafts, shortened, saved by the page's one Save, in its header: nothing to save until they differ.
@@ -56,15 +51,15 @@ test("an owner sets the Inbox's instructions for drafts, and Draft with AI fills
   const save = owner.getByRole("button", { name: "Save changes" });
   await expect(owner.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   await expect(instructions).toHaveValue(`End by asking whether that helped ${slug}. Sign off as the Acme team.`);
-  await expect(instructions).toHaveAccessibleDescription("Only in drafts. Shorten or empty them; new instructions go in AI answers.");
+  await expect(instructions).toHaveAccessibleDescription("Only in drafts. Shorten or empty them; new instructions go above.");
   await expect(save).toBeDisabled();
   await instructions.fill(`  End by asking whether that helped ${slug}.\n`);
   await expect(save).toBeEnabled();
   // Leaving with them not saved asks first.
-  await owner.getByRole("link", { name: "AI answers", exact: true }).click();
+  await owner.getByRole("navigation", { name: "Settings" }).getByRole("group", { name: "Tuti AI", exact: true }).getByRole("link", { name: "General" }).click();
   await expect(owner.getByRole("alertdialog", { name: "Leave without saving?" })).toBeVisible();
   await owner.getByRole("button", { name: "Keep editing" }).click();
-  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/settings/inbox-ai$`));
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/settings/answers#where$`));
   // Saved from the keyboard: while it saves the box can't be edited, and focus stays on Save, then and after.
   // Through tRPC (support.update), not a server action.
   const releaseSave = await holdActions(owner);
@@ -90,7 +85,7 @@ test("an owner sets the Inbox's instructions for drafts, and Draft with AI fills
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await checkpoint(owner, "team-settings-inbox-ai-phone");
   await owner.setViewportSize({ width: 1440, height: 900 });
-  // Emptied, the box goes: drafts follow AI answers' instructions alone.
+  // Emptied, the box goes: drafts follow How it writes' instructions alone.
   await instructions.fill("");
   await save.click();
   await expect(owner.getByText("Instructions saved")).toBeVisible();

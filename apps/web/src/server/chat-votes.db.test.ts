@@ -235,7 +235,7 @@ test("a message that isn't a feature request gets the docs' answer, no card; wit
     ["There's only the light theme for now.", null],
   ]);
 
-  // Off (Settings → AI answers, AV3): the decision is the turn's as before, without the feature question.
+  // Off (Settings → Tuti AI → Answers, AV3): the decision is the turn's as before, without the feature question.
   await prisma.conversation.deleteMany({ where: { projectId: project.id } });
   await prisma.project.update({ where: { id: project.id }, data: { chatVotes: false, conversationCount: 0 } });
   model.decisions.length = 0;

@@ -130,7 +130,7 @@ function AddWebhookForm({ projectSlug, transition: [pending, startTransition], s
               Check the Tuti-Signature header of every request with it (
               {/* A new tab, not the widget: the dialog keeps its once-shown secret, and hides the page (the widget too) from screen readers. */}
               <a href={`${TUTI_HELP}/webhooks`} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                how
+                how<span className="sr-only"> (opens in a new tab)</span>
               </a>
               ).
             </span>
