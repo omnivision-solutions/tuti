@@ -28,7 +28,7 @@ test("the team sets what readers can do with an article and the docs' home, seei
   await owner.goto(`/app/${slug}/customize`);
   await owner.waitForURL(`**/app/${slug}/settings/branding`);
   const rail = owner.getByRole("navigation", { name: "Settings" });
-  await expect(rail.getByRole("group", { name: "Portal & widget", exact: true }).getByRole("link")).toHaveText(["Branding", "SEO", "Custom code", "Navigation", "Widget", "Address", "Access", "Single sign-on"]);
+  await expect(rail.getByRole("group", { name: "Portal & widget", exact: true }).getByRole("link")).toHaveText(["Branding", "SEO", "Custom code", "Navigation", "Widget", "Address", "Access & sign-in"]);
   await expect(rail.getByRole("link", { name: "Branding" })).toHaveAttribute("aria-current", "page");
   await expect(owner.getByRole("region", { name: "Branding" }).getByRole("heading", { name: "Branding", level: 1 })).toBeVisible();
   // Each of Customize's old addresses lands on its page.

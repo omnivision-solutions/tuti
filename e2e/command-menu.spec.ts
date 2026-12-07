@@ -47,11 +47,11 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await expect(icon("Feedback")).toHaveClass([/lucide-lightbulb/, /lucide-settings/]);
   await expect(icon("Roadmap")).toHaveClass(/lucide-map/);
   await expect(icon("Users")).toHaveClass(/lucide-contact-round/);
-  await expect(icon("Single sign-on")).toHaveClass(/lucide-settings/);
+  await expect(icon("Access & sign-in")).toHaveClass(/lucide-settings/);
   // Its group is read out with it.
   await expect(options.nth(0)).toHaveAccessibleDescription("Actions");
   await expect(options.nth(3)).toHaveAccessibleDescription("Pages");
-  await expect(menu.getByRole("option", { name: "Single sign-on" })).toHaveAccessibleDescription("Settings");
+  await expect(menu.getByRole("option", { name: "Access & sign-in" })).toHaveAccessibleDescription("Settings");
   await checkpoint(team, "command-menu-before-typing", { fullPage: false });
   // Scrolled away from the first option, typing filters the list: its first (New post, every action or page matching "p") is in sight.
   await menu.getByRole("listbox").evaluate((list) => (list.scrollTop = list.scrollHeight));
@@ -104,9 +104,9 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await menu.getByRole("option", { name: /Billing and invoices/ }).click();
   await team.waitForURL(`**/app/${slug}/docs/collections/billing-and-invoices`);
 
-  // A settings page, and an action.
+  // A settings page, by a setting on it (Single sign-on is on Access & sign-in), and an action.
   await team.keyboard.press("ControlOrMeta+k");
-  await box.fill("access & sign");
+  await box.fill("single sign");
   await box.press("Enter");
   await team.waitForURL(`**/app/${slug}/settings/access-sign-in`);
   await team.keyboard.press("ControlOrMeta+k");
