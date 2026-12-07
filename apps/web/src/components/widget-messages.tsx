@@ -651,7 +651,7 @@ function Dock({ children }: { children: ReactNode }) {
 }
 
 /** Send us a message's place while the list loads. */
-const NEW_MESSAGE_SKELETON = <Skeleton aria-hidden className="h-10 w-full rounded-full" />;
+const NEW_MESSAGE_SKELETON = <Skeleton aria-hidden className="h-10 w-full rounded-[var(--button-radius,var(--radius))]" />;
 
 /** What the conversations will look like, while they load; ListStatus says so. */
 function ListSkeleton() {

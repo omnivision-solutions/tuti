@@ -762,7 +762,7 @@ the list picks none to approve at once.
   colours and a round Close on it, in the panel's light or dark; it fades up and never takes focus.
   Messages is a chat list, newest first: each conversation a row with a round icon tile, its subject and when on one
   line, its latest line ("You:" before theirs), then "Closed", "Replied" or "Waiting for a reply" (unread: bold, the
-  orange dot), and "Send us a message" docked at the panel's bottom, a pill across it; with none yet, centred, the
+  orange dot), and "Send us a message" docked at the panel's bottom, across it; with none yet, centred, the
   team's faces, "No messages yet", when they usually reply and that button. Someone writing their first message has the
   team on top instead, centred above a line (their faces, and when they usually reply, as on Home). While it loads,
   a skeleton of that list, never "Loading…" (screen readers are told), and if it

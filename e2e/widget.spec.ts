@@ -3180,8 +3180,8 @@ test("with the support inbox on, someone the page signs in messages the team fro
   // they replied, and the new reply's dot. Each its subject and when, then its latest line and its status.
   const row = widget.getByRole("list", { name: "Conversations" }).getByRole("listitem");
   await expect(row).toHaveCount(2);
-  await expect(row.first()).toContainText(/^Billing question.*(just now|ago)Closed$/);
-  await expect(row.last()).toContainText(/^How do I export my data\?(just now|ago)Did that work\?Replied/);
+  await expect(row.first()).toContainText(/^Billing question.*(just now|ago)You: Can I pay yearly\?Closed$/);
+  await expect(row.last()).toContainText(/^How do I export my data\?.*(just now|ago)Did that work\?Replied/);
   await expect(row.last().getByText("New reply")).toBeAttached();
   // Send us a message under them, docked at the panel's bottom.
   const send = widget.getByRole("button", { name: "Send us a message" });
