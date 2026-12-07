@@ -160,6 +160,21 @@ test("start-up: an embeddings failure says what the provider said (out of credit
   ]);
 });
 
+test("start-up: an embeddings refusal (403) says what the provider said, not that the key looks wrong", async () => {
+  const error = vi.spyOn(log, "error").mockImplementation(() => {});
+  vi.spyOn(log, "warn").mockImplementation(() => {});
+  env({ OPENAI_API_KEY: "sk-or-v1-limited" }); // gitleaks:allow (a fake key)
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+    String(url).endsWith("/embeddings")
+      ? new Response('{"error":{"message":"Workspace daily budget exceeded"}}', { status: 403 })
+      : new Response('{"data":[{"id":"anthropic/claude-haiku-5.5"},{"id":"anthropic/claude-sonnet-5.5"},{"id":"openai/gpt-6.1-terra"}]}'),
+  );
+  await checkAiProvider();
+  expect(error.mock.calls.map(([message]) => String(message))).toEqual([
+    "Embedding at https://openrouter.ai failed (403): Workspace daily budget exceeded. Tuti asks for openai/text-embedding-3-small, OpenAI's text-embedding-3-small. Search by meaning and duplicates will fail until it's fixed.",
+  ]);
+});
+
 test("start-up: an address fetch refuses (credentials in it) is never logged as written", async () => {
   const error = vi.spyOn(log, "error").mockImplementation(() => {});
   vi.spyOn(log, "warn").mockImplementation(() => {});

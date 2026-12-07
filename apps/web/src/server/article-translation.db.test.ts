@@ -241,6 +241,11 @@ test("can't run: provider failures are retried, then the page waits with why and
   expect(waiting).toMatchObject({ publishedAt: null, error: "The translation provider didn't answer", tries: 2 });
   expect(waiting.retryAt!.getTime()).toBeGreaterThan(Date.now());
   expect((await call(getLanguages, as(), {})).languages[0]!.articles).toEqual({ translated: 0, waiting: 1, why: "The translation provider didn't answer" });
+  // A refusal (its terms, a budget) would come again: never thrown for a retry, the page waits with what it said.
+  model.fail(403);
+  model.fail(403);
+  expect(await translateArticle({ articleId, language: "de" }, log, { lastTry: false })).toEqual({ failed: "The AI provider refused it: fake failure" });
+  expect(await translation()).toMatchObject({ error: "The AI provider refused it: fake failure", tries: 3 });
 
   // Not due yet: left alone. Due: tried again.
   expect(await handlers.retryArticleTranslations({}, log)).toMatchObject({ queued: 0 });

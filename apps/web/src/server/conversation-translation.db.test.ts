@@ -527,6 +527,27 @@ test("on its last try, any error marks the message as failed; earlier, it's thro
   expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id } })).toMatchObject({ teamText: null, translationError: "Couldn't translate it" });
 });
 
+test("a provider's refusal (its terms, a budget) is kept on the first try with what it said, not retried as no answer", async () => {
+  const { project, team } = await setup({ translate: false });
+  await call(createConversation, team, { email: "e2e-kai@example.com", body: GERMAN });
+  await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
+  const { id } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } });
+  model.fail(403);
+  model.fail(403);
+  expect(await translateMessage({ messageId: id }, { info: () => {}, warn: () => {} }, { lastTry: false })).toEqual({ failed: "The AI provider refused it: fake failure" });
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id } })).toMatchObject({ teamText: null, translationError: "The AI provider refused it: fake failure" });
+});
+
+test("a reply's translation the provider refuses says what it said; one it doesn't answer says to try again", async () => {
+  const { team } = await german();
+  model.fail(403);
+  model.fail(403);
+  expect(await call(translateReply, team, { number: 1, body: "Thanks, we're looking into it." })).toMatchObject({ status: "failed", error: "The AI provider refused it: fake failure" });
+  model.fail(503);
+  model.fail(503);
+  expect(await call(translateReply, team, { number: 1, body: "Thanks, we're looking into it." })).toMatchObject({ status: "failed", error: "The translation provider didn't answer. Try again in a moment." });
+});
+
 test("a translation that can't be queued is marked as failed, not left looking untranslatable", async () => {
   const { project, team } = await setup();
   jobs.failing.add("translateMessage");

@@ -274,7 +274,8 @@ async function checkEmbeddings(endpoint: ReturnType<typeof embeddingsEndpoint>):
   const at = shownAddress(endpoint.baseUrl);
   const after = "Search by meaning and duplicates will fail until it's fixed.";
   log.error(
-    status === 401 || status === 403
+    // A 403 says why (its terms, a budget): what the provider said, below, not the key.
+    status === 401
       ? `The AI provider at ${at} turned down OPENAI_API_KEY for embeddings (${status}): the key looks wrong. ${after}`
       : status === 0
         ? // fetch's own error can quote the whole address, credentials included: never logged.
