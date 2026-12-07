@@ -40,7 +40,13 @@ export function ChangelogPopupSetting({ projectSlug, popup }: { projectSlug: str
   return (
     <SettingsCard id="announcements" title="Announcements">
       <form {...form}>
-        <SettingRow label="Announcement popup" htmlFor="changelog-popup" description="A new entry pops up by the widget's button." inline>
+        <SettingRow
+          label="Announcement popup"
+          htmlFor="changelog-popup"
+          description="A new entry pops up by the widget's button, once."
+          info="For returning visitors who haven't seen it. Public portals only."
+          inline
+        >
           <Switch ref={field} id="changelog-popup" name="popup" autoComplete="off" aria-describedby="changelog-popup-description" defaultChecked={popup} />
         </SettingRow>
         {state.error && <FieldError className="px-4 pb-3.5 @min-[34rem]/settings:px-5">{state.error}</FieldError>}
