@@ -267,7 +267,7 @@ test("llms.txt describes the portal and links each collection's page, each publi
   expect(await response.text()).toBe(
     [
       `# Project ${project.slug}`,
-      `> Docs, changelog and feedback for Project ${project.slug}.`,
+      `> Help center, changelog and feedback for Project ${project.slug}.`,
       `Every help center article's full text: [llms-full.txt](${portal}/llms-full.txt)`,
       `## [Getting started](${portal}/help/getting-started)`,
       "The basics.",
@@ -294,7 +294,7 @@ test("llms.txt describes the portal and links each collection's page, each publi
   expect(noDocs).toContain("## Changelog");
   expect(noDocs).toContain("## Feedback");
   const docsOnly = await withOff("CHANGELOG", "FEEDBACK");
-  expect(docsOnly).toContain(`> Docs for Project ${project.slug}.`);
+  expect(docsOnly).toContain(`> Help center for Project ${project.slug}.`);
   expect(docsOnly).toContain(`${portal}/help/billing.md`);
   expect(docsOnly).not.toMatch(/changelog|feedback|roadmap/i);
 });

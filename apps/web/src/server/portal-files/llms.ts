@@ -166,7 +166,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
       { name: "Roadmap", url: `${portal}/roadmap`, note: "What's planned, being built and done" },
     ]),
   ];
-  const parts = [on("HELP_CENTER") && "docs", on("CHANGELOG") && "changelog", on("FEEDBACK") && "feedback"].filter((part): part is string => !!part);
+  const parts = [on("HELP_CENTER") && "help center", on("CHANGELOG") && "changelog", on("FEEDBACK") && "feedback"].filter((part): part is string => !!part);
   const what = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");
   const content = [
     heading(1, project.name),
