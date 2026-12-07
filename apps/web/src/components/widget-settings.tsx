@@ -64,7 +64,6 @@ function widgetInput(formData: FormData) {
     position: text(formData.get("position")) as (typeof POSITIONS)[number]["value"],
     links: linksFrom(formData, "link"),
     onPortal: formData.get("onPortal") === "on",
-    popup: formData.get("popup") === "on",
     ...(formData.has("icon") && { icon: text(formData.get("icon")) as WidgetIcon, iconImage: text(formData.get("iconImage")) || null }),
     ...(formData.has("greeting") && {
       title: text(formData.get("title")),
@@ -98,7 +97,6 @@ export function WidgetSettings({
   greeting,
   hidden,
   onPortal,
-  popup,
 }: {
   projectSlug: string;
   label: string;
@@ -119,7 +117,6 @@ export function WidgetSettings({
   greeting: string;
   hidden: WidgetPart[];
   onPortal: boolean;
-  popup: boolean;
 }) {
   const [icon, setIcon] = useState(initialIcon);
   // A save refreshes the page with the icon as stored (a teammate's, perhaps): the picker follows it. Not to the one this
@@ -258,9 +255,6 @@ export function WidgetSettings({
         </div>
         <SettingRow label="Show on your portal" htmlFor="widget-on-portal" info="The launcher on every page of your portal too, opening the same panel as on your site." inline>
           <Switch id="widget-on-portal" name="onPortal" defaultChecked={onPortal} />
-        </SettingRow>
-        <SettingRow label="Announcement popup" htmlFor="widget-popup" info="A card by the button for a new announcement, once, for returning visitors who haven't seen it. Public portals only." inline>
-          <Switch id="widget-popup" name="popup" defaultChecked={popup} />
         </SettingRow>
       </SettingsCard>
       <SettingsCard title="Panel">
