@@ -208,7 +208,8 @@ export function PortalFooter({ docs = false }: { docs?: boolean }) {
       className={cn(
         "portal-footer flex flex-col items-center gap-3",
         docs ? "mt-auto pt-10" : "border-t px-6 py-6",
-        !docs && onDocs && "hidden [:root:has([data-portal-not-found])_&]:flex",
+        // Important: the team's Custom code (unlayered, so above Tailwind's utilities) styling the footer can't show it beside DocsLayout's.
+        !docs && onDocs && "hidden! [:root:has([data-portal-not-found])_&]:flex!",
       )}
     >
       {footerLinks.length > 0 && (
