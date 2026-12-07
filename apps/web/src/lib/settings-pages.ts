@@ -16,7 +16,7 @@ export type SettingsGroup = { title: string; pages: SettingsPage[] };
 const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: string[] }> = {
   general: { settings: ["Products", "Project name", "Portal address"], words: ["name", "rename", "switch off", "turn off", "disable", "enable", "delete project", "remove project"] },
   team: { settings: [{ name: "Roles", id: "roles" }], words: ["members", "invites", "admins", "owners", "people", "leave", "permissions"] },
-  billing: { settings: [{ name: "Usage", id: "usage" }], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
+  billing: { settings: [{ name: "Usage", id: "usage" }], words: ["plan", "add-ons", "buy credits", "top up", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "lifetime", "appsumo", "trial", "price"] },
   languages: {
     settings: ["Default language", "Other languages"],
     // Each language's labels on its own page. The Inbox card's settings while the project has an inbox: INBOX_LANGUAGES.
