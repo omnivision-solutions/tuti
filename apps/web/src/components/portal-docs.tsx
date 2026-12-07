@@ -295,7 +295,7 @@ export async function DocsTabPage({
  * An article's or collection's search listing and link card (portalPageMetadata: the caller adds its path). A locked
  * one: its title only, and not for search engines.
  */
-/** A docs page's title, description and whether search engines may list it; `docs`: "Documentation" in the page's language. */
+/** A docs page's title, description and whether search engines may list it; `docs`: "Help center" in the page's language. */
 export function docsPageListing(
   page: { kind: "article"; article: PortalArticle } | { kind: "locked"; article: { title: string } } | { kind: "collection"; collection: DocsCollection },
   docs: string,
@@ -330,7 +330,7 @@ export async function DocsCollectionPage({ page, view, path = `/help/${view.coll
   // The team's words (its and its parent's names, its description, its articles): in the default language under another's
   // address (teamLanguage), but names and descriptions translated into the page's (their own `lang`, docs/plan.md L9).
   const lang = await teamLanguage();
-  // For search engines, when it's for them: its breadcrumb as shown, Documentation first, every step (this page too) at its
+  // For search engines, when it's for them: its breadcrumb as shown, Help center first, every step (this page too) at its
   // address in the page's language, as an article's are. A tab showing it in its place is its own page: no step for it.
   const jsonLd =
     !collection.locked &&
@@ -427,7 +427,7 @@ export async function DocsArticle({
   const summary = readable?.article.summary;
   // How long it takes to read, at about 200 words a minute.
   const minutes = markdown ? Math.max(1, Math.round(markdown.split(/\s+/).filter(Boolean).length / 200)) : null;
-  // For search engines, when it's for them and every signed-out reader: its breadcrumb, Documentation first, then the way up
+  // For search engines, when it's for them and every signed-out reader: its breadcrumb, Help center first, then the way up
   // shown over the title.
   const listing = readable && docsPageListing({ kind: "article", article: readable.article }, crumbs.docs);
   const jsonLd =

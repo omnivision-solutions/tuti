@@ -560,7 +560,7 @@ test("people without access: an article shown with a lock asks people signed out
   // The collection's list (the tree, in the page too, comes first).
   const locked = visitor.getByRole("main").getByRole("link", { name: "Pricing Locked" }).last();
   await expect(locked).toBeVisible();
-  await expect(visitor.getByRole("navigation", { name: "Docs" }).getByRole("link", { name: "Pricing Locked" })).toBeVisible();
+  await expect(visitor.getByRole("navigation", { name: "Help center" }).getByRole("link", { name: "Pricing Locked" })).toBeVisible();
   await checkpoint(visitor, "portal-docs-locked-in-list");
   await locked.click();
   await expect(visitor.getByRole("heading", { level: 1, name: "Pricing" })).toBeVisible();

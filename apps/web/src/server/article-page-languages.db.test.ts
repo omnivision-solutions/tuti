@@ -105,7 +105,7 @@ test("at a language's address an article translated there reads in its version, 
   expect(data[1]).toMatchObject({
     "@type": "BreadcrumbList",
     itemListElement: [
-      { position: 1, name: "Dokumentation", item: `${portal}/de/help` },
+      { position: 1, name: "Hilfe-Center", item: `${portal}/de/help` },
       { position: 2, name: "Payments", item: `${portal}/de/help/payments` },
       { position: 3, name: "Abrechnung", item: `${portal}/de/help/abrechnung` },
     ],
@@ -323,12 +323,12 @@ test("an article's structured breadcrumb names the steps above it in the page's 
   // Translated (German) or not (Spanish), the docs' and the collection's pages are there at the language's address, in its words.
   at("de");
   expect(await breadcrumb("abrechnung")).toEqual([
-    ["Dokumentation", `${portal}/de/help`],
+    ["Hilfe-Center", `${portal}/de/help`],
     ["Payments", `${portal}/de/help/${collection.slug}`],
   ]);
   at("es");
   expect(await breadcrumb("billing")).toEqual([
-    ["Documentación", `${portal}/es/help`],
+    ["Centro de ayuda", `${portal}/es/help`],
     ["Payments", `${portal}/es/help/${collection.slug}`],
   ]);
 });
@@ -348,9 +348,9 @@ test("the docs' tree toggle without JavaScript (its <noscript> summary) is in th
     return found;
   };
   at("de");
-  expect(await summary()).toEqual(["Dokumentation durchstöbern"]);
+  expect(await summary()).toEqual(["Hilfe-Center durchstöbern"]);
   at(null);
-  expect(await summary()).toEqual(["Browse docs"]);
+  expect(await summary()).toEqual(["Browse the help center"]);
 });
 
 test("a collection's page at a language's address: its structured breadcrumb in that language, at its addresses there", async () => {
@@ -372,7 +372,7 @@ test("a collection's page at a language's address: its structured breadcrumb in 
   expect(JSON.parse(found[0]!)).toMatchObject({
     "@type": "BreadcrumbList",
     itemListElement: [
-      { position: 1, name: "Dokumentation", item: `${portal}/de/help` },
+      { position: 1, name: "Hilfe-Center", item: `${portal}/de/help` },
       { position: 2, name: "Payments", item: `${portal}/de/help/${collection.slug}` },
     ],
   });
@@ -383,23 +383,23 @@ test("the docs pages' titles (and the home's default description) are in the pag
   await call(reorderArticle, as(), { slug: "billing", collection: collection.slug });
   const home = (q?: string) => docsHomeMetadata({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve(q ? { q } : {}) } as never);
   at("de");
-  expect((await generateMetadata(params(collection.slug))).title).toBe("Payments · Dokumentation");
-  expect(await home()).toMatchObject({ title: "Dokumentation", description: "Anleitungen und Antworten auf häufige Fragen." });
-  expect((await home("karte")).title).toBe("Ergebnisse für „karte“ · Dokumentation");
+  expect((await generateMetadata(params(collection.slug))).title).toBe("Payments · Hilfe-Center");
+  expect(await home()).toMatchObject({ title: "Hilfe-Center", description: "Anleitungen und Antworten auf häufige Fragen." });
+  expect((await home("karte")).title).toBe("Ergebnisse für „karte“ · Hilfe-Center");
   // A tab's page too.
   await call(createTab, as(), { name: "Guides" });
   await call(createTab, as(), { name: "API" });
   await call(createCollection, as(), { name: "Endpoints", tab: "api" });
   await call(createArticle, as(), { title: "Keys", body: "Use a key.", collection: "endpoints" });
   await call(publishArticle, as(), { slug: "keys" });
-  expect((await generateMetadata(params("api"))).title).toBe("API · Dokumentation");
+  expect((await generateMetadata(params("api"))).title).toBe("API · Hilfe-Center");
   // A locked article's (for signed-in readers only, shown locked to the rest).
   await prisma.article.update({ where: { id: articleId }, data: { access: "SIGNED_IN", noAccess: "LOCK" } });
-  expect((await generateMetadata(params("abrechnung"))).title).toBe("Abrechnung · Dokumentation");
+  expect((await generateMetadata(params("abrechnung"))).title).toBe("Abrechnung · Hilfe-Center");
   await prisma.article.update({ where: { id: articleId }, data: { access: "INHERIT", noAccess: "INHERIT" } });
   // The default language's address: English.
   at(null);
-  expect((await generateMetadata(params(collection.slug))).title).toBe("Payments · Documentation");
+  expect((await generateMetadata(params(collection.slug))).title).toBe("Payments · Help center");
 });
 
 

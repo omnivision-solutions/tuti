@@ -863,7 +863,7 @@ paths:
       for (const docsTab of [undefined, "api"]) {
         const text = await panel(docsTab);
         // One tab left: no pills, and the API tab's address shows Guides'.
-        expect(text).not.toContain('"label":"Docs tabs"');
+        expect(text).not.toContain('"label":"Help center tabs"');
         expect(text).not.toContain("docsTab=api");
         expect(text).toContain("Basics");
       }

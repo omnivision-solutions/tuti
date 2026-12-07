@@ -76,7 +76,7 @@ test("a reader reads a GraphQL operation and tries it: the answer's data, then i
   await reader.goto("/help/reference/post");
   await expect(reader.getByRole("heading", { name: "post", level: 1 })).toBeVisible();
   // The tree labels each operation by its kind.
-  const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
+  const tree = reader.getByRole("navigation", { name: "Help center", exact: true });
   await expect(tree.getByRole("link", { name: "query post", exact: true })).toBeVisible();
   await tree.getByText("Mutations", { exact: true }).click();
   await expect(tree.getByRole("link", { name: "mutation createPost", exact: true })).toBeVisible();
