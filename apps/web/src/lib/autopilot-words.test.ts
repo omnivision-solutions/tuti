@@ -199,8 +199,8 @@ test("an article's review with nothing to show says why, and offers Write again 
     "Nothing to show yet: 2 of its edits were written on an earlier version of the article. Write them again to see what they change, or dismiss them.",
   );
   // Analysis can't run (Autopilot off in Settings, AI not set up, a plan without it): why, and only Dismiss.
-  expect(nothingToShow(1, { ...can, off: "Autopilot is off in Settings → Code changes" })).toBe(
-    "Nothing to show yet: its edit was written on an earlier version of the article. It can't be written again while Autopilot is off in Settings → Code changes: dismiss it.",
+  expect(nothingToShow(1, { ...can, off: "Code changes is off in Settings → Code changes" })).toBe(
+    "Nothing to show yet: its edit was written on an earlier version of the article. It can't be written again while Code changes is off in Settings → Code changes: dismiss it.",
   );
   // Verify's fixes: no pull request to analyse again, only dismissed; with a pull request's, only that one is written again.
   expect(nothingToShow(1, { ...can, rewritable: 0 })).toBe("Nothing to show yet: its edit was written on an earlier version of the article. Dismiss it.");
@@ -329,6 +329,7 @@ test("why an update waits, in plain words: never how sure Autopilot is, nor a se
   // Completing it emails nobody (a sample post, nobody who'd get it): the setting is what holds it.
   expect(plainWhy("Autopilot asks first for these", "resolves", null, 0)).toBe("Code changes' settings ask first for completing posts");
   expect(plainWhy("Autopilot asks first for these", "moves_forward")).toBe("Code changes' settings ask first for progress updates");
+  expect(plainWhy("Autopilot is off", "article_edit")).toBe("Code changes is off");
   // How many now (the stored reason names the setting it passed, which stays true as the number moves), else the setting.
   expect(plainWhy("Its post reaches 25 people or more", "moves_forward", 41)).toBe("41 people follow this post");
   expect(plainWhy("Its post reaches 25 people or more", "moves_forward")).toBe("25 people or more follow this post");
