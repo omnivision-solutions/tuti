@@ -3,7 +3,7 @@ import { z } from "zod";
 import { API_RATE_LIMIT } from "@/lib/api-keys";
 
 import { operations } from "./index";
-import { productOf } from "./products";
+import { productsOf } from "./products";
 
 type JsonSchema = { properties?: Record<string, JsonSchema>; required?: string[]; description?: string; [key: string]: unknown };
 
@@ -148,7 +148,7 @@ const ERRORS = {
 /**
  * The error statuses an operation answers with: 401 and 429 always, 400 when it takes input (anything but a GET reads
  * a JSON body it's sent), 403 when it writes, is for owners and admins or belongs to a product (products.ts: it refuses
- * while that's off), 404 when its path names something, and what it declares (`errors`: a 404 too where its input, not
+ * while one is off), 404 when its path names something, and what it declares (`errors`: a 404 too where its input, not
  * its path, names what may not be there).
  */
 export function errorStatuses(operation: (typeof operations)[number]): Exclude<keyof typeof ERRORS, 500>[] {
@@ -156,7 +156,7 @@ export function errorStatuses(operation: (typeof operations)[number]): Exclude<k
   return [
     ...(takesInput ? [400 as const] : []),
     401 as const,
-    ...(operation.scope === "write" || operation.access === "admin" || operation.access === "owner" || productOf(operation.name) ? [403 as const] : []),
+    ...(operation.scope === "write" || operation.access === "admin" || operation.access === "owner" || productsOf(operation.name).length > 0 ? [403 as const] : []),
     ...(pathParams(operation.path).length > 0 ? [404 as const] : []),
     429 as const,
     ...(operation.errors ?? []),

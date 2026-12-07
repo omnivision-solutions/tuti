@@ -165,6 +165,9 @@ test("with the support inbox on, it also says how many of the team's messages th
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
   expect((await ask(await ssoToken("app-user-1"))).body).toMatchObject({ messages: 1 });
   expect((await ask(await ssoToken("app-user-2"))).body).toMatchObject({ messages: 0 });
+  // The inbox switched off (operations/products.ts): none to point at, as Messages refuses.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  expect((await ask(await ssoToken("app-user-1"))).body).toMatchObject({ messages: 0 });
 });
 
 test("the count has their conversations by email from their address too, as the panel's Messages: a reply that bounced is unseen, one delivered isn't", async () => {
@@ -193,6 +196,10 @@ test("it says when the latest announcement they may read was; on a private porta
   await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, title: "Dark mode", publishedAt, announced: true } });
   // Public: anyone may read it (their groups' entries too, see changelog-groups.db.test.ts).
   expect((await ask(await ssoToken("app-user-1"))).body).toEqual({ seen: null, messages: 0, latest: publishedAt.toISOString() });
+  // The changelog switched off (operations/products.ts): no announcement to light the launcher.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["CHANGELOG"] } });
+  expect((await ask(await ssoToken("app-user-1"))).body).toEqual({ seen: null, messages: 0, latest: null });
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
   // Private on a plan with private portals: people signed in by its SSO may read it.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", plan: "business" } });
   expect((await ask(await ssoToken("app-user-1"))).body).toEqual({ seen: null, messages: 0, latest: publishedAt.toISOString() });

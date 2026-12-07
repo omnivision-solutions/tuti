@@ -106,28 +106,37 @@ const BY_GROUP: Record<Group, Product | null> = {
   workflows: null,
 };
 
-/** Operations whose product isn't their group's. */
-const BY_NAME: Partial<Record<OperationName, Product | null>> = {
+/**
+ * Operations whose products aren't just their group's: another group's, none, or two, where the operation is all about
+ * a second product's content (Insert article searches the help center; Link a post finds and links posts), so it
+ * refuses while either is off.
+ */
+const BY_NAME: Partial<Record<OperationName, Product[]>> = {
+  "changelog.findPosts": ["CHANGELOG", "FEEDBACK"],
+  "conversations.articles": ["INBOX", "HELP_CENTER"],
+  "conversations.linkPost": ["INBOX", "FEEDBACK"],
+  "conversations.unlinkPost": ["INBOX", "FEEDBACK"],
   // "Ask a person" under an answer starts a conversation.
-  "docs.escalate": "INBOX",
-  "feedback.settings": null,
-  "portalFiles.article": "HELP_CENTER",
-  "portalFiles.entry": "CHANGELOG",
-  "portalFiles.llmsFull": "HELP_CENTER",
-  "portalFiles.operation": "HELP_CENTER",
-  "portalFiles.post": "FEEDBACK",
-  "portalFiles.rss": "CHANGELOG",
-  "readerDocs.escalate": "INBOX",
-  "widget.docs": "HELP_CENTER",
-  "widget.whatsNew": "CHANGELOG",
+  "docs.escalate": ["INBOX"],
+  "feedback.settings": [],
+  "inbox.findPosts": ["INBOX", "FEEDBACK"],
+  "portalFiles.article": ["HELP_CENTER"],
+  "portalFiles.entry": ["CHANGELOG"],
+  "portalFiles.llmsFull": ["HELP_CENTER"],
+  "portalFiles.operation": ["HELP_CENTER"],
+  "portalFiles.post": ["FEEDBACK"],
+  "portalFiles.rss": ["CHANGELOG"],
+  "readerDocs.escalate": ["INBOX"],
+  "widget.docs": ["HELP_CENTER"],
+  "widget.whatsNew": ["CHANGELOG"],
 };
 
 type Group = OperationName extends infer N ? (N extends `${infer G}.${string}` ? G : never) : never;
 
-/** The product an operation belongs to, or null. */
-export function productOf(name: string): Product | null {
-  const named = BY_NAME[name as OperationName];
-  return named !== undefined ? named : (BY_GROUP[name.slice(0, name.indexOf(".")) as Group] ?? null);
+/** The products an operation belongs to: it refuses while any of them is off. */
+export function productsOf(name: string): Product[] {
+  const group = BY_GROUP[name.slice(0, name.indexOf(".")) as Group];
+  return BY_NAME[name as OperationName] ?? (group ? [group] : []);
 }
 
 /** How each product reads to the team. */

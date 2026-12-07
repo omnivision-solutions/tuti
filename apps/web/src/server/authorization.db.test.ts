@@ -17,7 +17,7 @@ import { mailbox } from "@/test/mailbox";
 import { TRPCError } from "@trpc/server";
 import type { OperationName } from "./operations";
 import { OperationError } from "./operations/define";
-import { productOf } from "./operations/products";
+import { PRODUCT_NAMES, productsOf } from "./operations/products";
 import { request } from "@/test/next-headers";
 
 import { getTranslation, saveTranslation } from "./operations/translations";
@@ -1987,19 +1987,19 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule })))("p
     expect(await procedureOutcome(rule.call(await callerAs(allowed), fixture.slug, fixture))).toBe("FORBIDDEN");
     expect(await snapshot()).toEqual(asPortal);
   }
-  // Its product switched off (operations/products.ts): refused to whoever may call it, changing nothing; back on, it works (below).
-  const product = productOf(name);
-  if (product) {
+  // Each of its products switched off in turn (operations/products.ts): refused to whoever may call it, changing nothing;
+  // back on, it works (below).
+  for (const product of productsOf(name)) {
     await prisma.project.update({ where: { id: fixture.projectId }, data: { productsOff: [product] } });
     const off = await snapshot();
     const refusal = await rule.call(await asPerson(allowed), fixture.slug, fixture).then(
       () => "ok",
       (error: unknown) => {
         const cause = error instanceof TRPCError ? error.cause : error;
-        return cause instanceof OperationError ? cause.code : error;
+        return cause instanceof OperationError ? `${cause.code}: ${cause.message}` : error;
       },
     );
-    expect(refusal).toBe("product_off");
+    expect(refusal).toBe(`product_off: ${PRODUCT_NAMES[product]} is off in this project`);
     expect(await snapshot()).toEqual(off);
     await prisma.project.update({ where: { id: fixture.projectId }, data: { productsOff: [] } });
   }
