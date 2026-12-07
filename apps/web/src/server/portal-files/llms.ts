@@ -136,7 +136,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
   // Only the products that are on (docs/plan.md ST37): an off one's pages are missing.
   const on = (product: Product) => !project.productsOff.includes(product);
   const docsBlocks = [
-    { type: "paragraph", content: [text("Every docs article's full text: "), text("llms-full.txt", `${portal}/llms-full.txt`)] },
+    { type: "paragraph", content: [text("Every help center article's full text: "), text("llms-full.txt", `${portal}/llms-full.txt`)] },
     ...(tabs.length > 0
       ? // A tab's heading, then its collections a level down; the first has the articles in none.
         tabs.flatMap((tab) => [
@@ -149,7 +149,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
           // Under a heading of their own: llms.txt's links are the lists under one.
           ...(references.length > 0 ? [heading(2, "API references"), ...referenceLinks(references)] : []),
           ...collections.flatMap((collection) => collectionBlocks(collection, 2)),
-          ...(uncollected.length > 0 ? [heading(2, collections.length > 0 ? "More articles" : "Docs"), articleLinks(uncollected)] : []),
+          ...(uncollected.length > 0 ? [heading(2, collections.length > 0 ? "More articles" : "Help center"), articleLinks(uncollected)] : []),
         ]),
   ];
   const changelogBlocks = [
@@ -166,7 +166,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
       { name: "Roadmap", url: `${portal}/roadmap`, note: "What's planned, being built and done" },
     ]),
   ];
-  const parts = [on("HELP_CENTER") && "docs", on("CHANGELOG") && "changelog", on("FEEDBACK") && "feedback"].filter((part): part is string => !!part);
+  const parts = [on("HELP_CENTER") && "help center", on("CHANGELOG") && "changelog", on("FEEDBACK") && "feedback"].filter((part): part is string => !!part);
   const what = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");
   const content = [
     heading(1, project.name),

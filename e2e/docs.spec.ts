@@ -229,7 +229,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   };
   visitor.on("response", recordScript);
   await visitor.goto("/");
-  await visitor.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Documentation" }).click();
+  await visitor.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Help center" }).click();
   const card = visitor.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Getting started/ });
   await expect(card).toContainText("The basics, in five minutes.");
   // With its icon, drawn on the server: no script the portal sends has Lucide's names (the app's picker loads them).
@@ -245,7 +245,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Getting started");
   // Its icon before its name in the muted text colour, not the accent.
   await expect(visitor.getByRole("heading", { level: 1 }).locator("svg.lucide-rocket")).toHaveCSS("color", await token(visitor, "--muted-foreground"));
-  await visitor.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Inviting your team" }).click();
+  await visitor.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "Inviting your team" }).click();
   await visitor.waitForURL(/\/help\/inviting-your-team$/);
   const article = visitor.getByRole("article", { name: "Inviting your team" });
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
@@ -262,7 +262,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // That's from its text: no line under its title, which shows only a description the team wrote.
   await expect(article).toHaveAccessibleDescription("");
   // Beside it, the docs as a tree with the article marked, and its sections ("On this page").
-  const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
+  const tree = visitor.getByRole("navigation", { name: "Help center", exact: true });
   // Each collection a heading without its icon, its articles flush under it; the current one in the accent.
   const heading = tree.getByRole("link", { name: "Getting started" });
   await expect(heading.locator("svg")).toHaveCount(0);
@@ -332,7 +332,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await checkpoint(visitor, "portal-docs-article-phone", { fullPage: false });
   await visitor.getByRole("banner").getByRole("button", { name: "Menu" }).click();
   const menu = visitor.getByRole("dialog", { name: "Menu" });
-  await expect(menu.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Inviting your team" })).toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "Inviting your team" })).toHaveAttribute("aria-current", "page");
   await checkpoint(visitor, "portal-docs-article-phone-menu", { fullPage: false });
   // Opening a page from it closes it.
   await menu.getByRole("link", { name: "Inviting your team" }).click();
@@ -431,7 +431,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await visitor.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Getting started/ }).click();
 
   // The visitor (signed out) says the article didn't help, and what was missing.
-  await visitor.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Inviting your team" }).click();
+  await visitor.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "Inviting your team" }).click();
   const helpful = visitor.getByRole("region", { name: "Was this page helpful?" });
   await helpful.getByRole("button", { name: "No" }).click();
   await helpful.getByLabel("What were you looking for? (optional)").fill("How do I invite by email?");
@@ -808,7 +808,7 @@ test("the team reviews article history, changes visibility and restores a delete
   expect((await visitor.goto("/help/inviting-your-team"))!.status()).toBe(404);
   expect((await visitor.request.get(`${portalUrl(slug)}/help/inviting-your-team.md`)).status()).toBe(404);
 
-  await setListing("Everywhere", "In your docs, search, the widget and Tuti AI.");
+  await setListing("Everywhere", "In your help center, search, the widget and Tuti AI.");
   await visitor.goto("/help");
   // Listed again: in the articles in no collection.
   await expect(visitor.getByRole("main").getByRole("link", { name: "Inviting your team" })).toHaveCount(1);
@@ -974,7 +974,7 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   await invoices.getByRole("link", { name: "Invoices", exact: true }).click();
   await expect(visitor).toHaveURL(/\/help\/invoices$/);
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Taxes"]);
-  const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
+  const tree = visitor.getByRole("navigation", { name: "Help center", exact: true });
   await expect(tree.getByRole("link", { name: "Invoices", exact: true })).toHaveAttribute("aria-current", "page");
   // Taxes (in Invoices) is closed: its articles aren't shown. Top-level collections are sections, always open.
   await expect(tree.getByRole("link")).toHaveText(["Billing", "Card payments", "Invoices", "Downloading invoices", "Taxes", "Getting started", "Your first board", "Inviting your team"]);
@@ -1291,9 +1291,9 @@ test("the team splits the docs into tabs: the first takes the collections, other
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.goto("/help");
   const main = visitor.getByRole("main");
-  // They're the row under the header's Documentation.
-  await expect(visitor.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Documentation" })).toHaveAttribute("aria-current", "page");
-  const docsTabs = visitor.getByRole("navigation", { name: "Docs tabs" });
+  // They're the row under the header's Help center.
+  await expect(visitor.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Help center" })).toHaveAttribute("aria-current", "page");
+  const docsTabs = visitor.getByRole("navigation", { name: "Help center tabs" });
   await expect(docsTabs.getByRole("link")).toHaveText(["API reference", "Guides"]);
   await expect(docsTabs.getByRole("link", { name: "API reference" })).toHaveAttribute("aria-current", "page");
   await expect(docsTabs.getByRole("link", { name: "API reference" })).toHaveAttribute("href", "/help");
@@ -1321,7 +1321,7 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Billing");
   await expect(docsTabs.getByRole("link", { name: "Guides" })).toHaveAttribute("aria-current", "page");
   // Beside a collection's page, its tab's tree: the other tab's collections aren't in it.
-  const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
+  const tree = visitor.getByRole("navigation", { name: "Help center", exact: true });
   // Every collection open, as a section.
   await expect(tree.getByRole("link")).toHaveText(["Getting started", "Inviting your team", "Billing", "Card payments"]);
   await expect(tree.getByRole("link", { name: "Billing" })).toHaveAttribute("aria-current", "page");
@@ -1353,7 +1353,7 @@ test("the team splits the docs into tabs: the first takes the collections, other
 
   // The widget's Docs tab has the same tabs, at panel size.
   await visitor.goto("/widget?tab=docs");
-  const panelTabs = visitor.getByRole("navigation", { name: "Docs tabs" });
+  const panelTabs = visitor.getByRole("navigation", { name: "Help center tabs" });
   await expect(panelTabs.getByRole("link")).toHaveText(["API reference", "Guides"]);
   await panelTabs.getByRole("link", { name: "Guides" }).click();
   await expect(visitor.getByRole("list", { name: "Collections" }).getByRole("link")).toHaveText([/^Getting started/, /^Billing/]);
@@ -1440,7 +1440,7 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   await expect(chip).toHaveCSS("background-color", await token(visitor, "--secondary"));
   await expect(chip).toHaveCSS("border-top-width", "0px");
   await expect(main.getByRole("region", { name: "More articles" }).getByRole("link")).toHaveText(["Contact us"]);
-  await expect(visitor.getByRole("navigation", { name: "Docs", exact: true })).toHaveCount(0);
+  await expect(visitor.getByRole("navigation", { name: "Help center", exact: true })).toHaveCount(0);
   await expect(main.getByRole("search")).toHaveCount(1);
   // The big box searches as the header's does.
   const heroResults = await foundAsTyped(visitor, "invoi", main);
@@ -1474,7 +1474,7 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   await expect(menu.getByRole("list", { name: "Links" }).getByRole("link", { name: "Status page" })).toBeVisible();
   // A size up in the menu, like the tree's links: taps on a phone.
   expect(await menu.getByRole("list", { name: "Links" }).getByRole("link", { name: "Status page" }).evaluate((el) => getComputedStyle(el).fontSize)).toBe("16px");
-  await expect(menu.getByRole("navigation", { name: "Docs", exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("navigation", { name: "Help center", exact: true })).toHaveCount(0);
   await checkpoint(visitor, "portal-docs-overview-phone-menu", { fullPage: false });
   await visitor.keyboard.press("Escape");
   await visitor.setViewportSize({ width: 1280, height: 720 });
@@ -1485,18 +1485,18 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   // Its results page says what it's for, and marks the first tab, whose tree is beside it.
   await visitor.goto("/help?q=listing");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Results for “listing”");
-  await expect(visitor).toHaveTitle(/^Results for “listing” · Documentation/);
+  await expect(visitor).toHaveTitle(/^Results for “listing” · Help center/);
   await expect(main.getByRole("list", { name: "Search results" }).getByRole("link")).toHaveText(["Listing posts"]);
   // Results are rows on the paper: titles in the text colour, a hairline under each.
   const result = main.getByRole("list", { name: "Search results" }).getByRole("listitem").first();
   await expect(result.getByRole("link")).toHaveCSS("color", await token(visitor, "--foreground"));
   await expect(result).toHaveCSS("border-bottom-width", "1px");
-  const docsTabs = visitor.getByRole("navigation", { name: "Docs tabs" });
+  const docsTabs = visitor.getByRole("navigation", { name: "Help center tabs" });
   await expect(docsTabs.getByRole("link", { name: "Guides" })).toHaveAttribute("aria-current", "page");
   await expect(docsTabs.getByRole("link", { name: "API" })).not.toHaveAttribute("aria-current");
-  await expect(visitor.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Getting started" })).toBeVisible();
+  await expect(visitor.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "Getting started" })).toBeVisible();
   // The tree's line runs to the bottom of the window, though the page is short.
-  const tree = visitor.locator("aside").filter({ has: visitor.getByRole("navigation", { name: "Docs", exact: true }) });
+  const tree = visitor.locator("aside").filter({ has: visitor.getByRole("navigation", { name: "Help center", exact: true }) });
   const line = (await tree.boundingBox())!;
   expect(line.y + line.height).toBeGreaterThanOrEqual(720 - 1);
   await checkpoint(visitor, "portal-docs-search-results");
@@ -1528,7 +1528,7 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   await visitor.goto("/help/api");
   await expect(visitor).toHaveURL(/\/help\/api$/);
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Listing posts");
-  await expect(visitor.getByRole("navigation", { name: "Docs tabs" }).getByRole("link", { name: "API" })).toHaveAttribute("aria-current", "page");
+  await expect(visitor.getByRole("navigation", { name: "Help center tabs" }).getByRole("link", { name: "API" })).toHaveAttribute("aria-current", "page");
   await expect(visitor.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portal}/help/api`);
   await checkpoint(visitor, "portal-docs-tab-landing-page");
   await visitor.goto("/help/listing-posts");
@@ -2593,7 +2593,7 @@ test("an article ends with the previous and next in reading order, after “Was 
   // Copy page a grey fill, as the portal's secondaries are.
   const copyPage = main.getByRole("button", { name: "Copy page" });
   await expect(copyPage.locator("..")).toHaveCSS("background-color", await token(visitor, "--secondary"));
-  await expect(visitor.locator("aside").filter({ has: visitor.getByRole("navigation", { name: "Docs", exact: true }) })).toHaveCSS("border-right-width", "0px");
+  await expect(visitor.locator("aside").filter({ has: visitor.getByRole("navigation", { name: "Help center", exact: true }) })).toHaveCSS("border-right-width", "0px");
 
   // Once it answers messages (Messages in the widget, which gives it its support address), "Contact us" at the feedback
   // row's right: an email to that address… (A server that receives no email has no address: the widget's Messages on a page of their own.)

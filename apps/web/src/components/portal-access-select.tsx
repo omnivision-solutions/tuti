@@ -22,7 +22,7 @@ const DESCRIPTIONS: Record<PortalAccess, string> = {
 };
 
 /** Behind the row's ⓘ: what the setting covers, and on a private portal what everyone else gets. */
-const COVERS = "It covers the portal, its docs and changelog, and the widget.";
+const COVERS = "It covers the portal, its help center and changelog, and the widget.";
 const KEPT_OUT = "Everyone else gets the sign-in page; sign-up is off and search engines are kept out.";
 
 /** Settings → Access & sign-in's Access row. `upgrade`: the plan has no private portal, so choosing Private opens the upgrade prompt and the portal stays as it is. */

@@ -197,7 +197,7 @@ describe("an article shown with a lock", () => {
       expect(page).not.toContain(text);
     }
     expect(await generateMetadata(params("endpoints") as never)).toMatchObject({
-      title: "Endpoints · Documentation",
+      title: "Endpoints · Help center",
       robots: { index: false },
       alternates: { canonical: expect.stringMatching(/\/help\/endpoints$/) },
     });
@@ -311,7 +311,7 @@ test("a collection shown with a lock: its name with a lock and nothing in it, an
   for (const text of [SECRET, "Endpoints"]) {
     expect(page).not.toContain(text);
   }
-  expect(await generateMetadata(params("reference") as never)).toMatchObject({ title: "Reference · Documentation", robots: { index: false } });
+  expect(await generateMetadata(params("reference") as never)).toMatchObject({ title: "Reference · Help center", robots: { index: false } });
   // What's in it inherits the lock.
   expect(await docsPage(project.slug, "endpoints")).toMatchObject({ kind: "locked" });
 });
@@ -329,13 +329,13 @@ test("a tab shown with a lock: listed with a lock, and its page the message", as
   for (const text of [SECRET, "Endpoints"]) {
     expect(page).not.toContain(text);
   }
-  expect(await generateMetadata(params("api") as never)).toMatchObject({ title: "API · Documentation", robots: { index: false } });
+  expect(await generateMetadata(params("api") as never)).toMatchObject({ title: "API · Help center", robots: { index: false } });
   // The first tab locked: /help is its message, under the docs' own name.
   await set("tab", "guides", "SIGNED_IN", "LOCK");
   expect((await docsHome(project.slug)).tab).toMatchObject({ slug: "guides", locked: true });
   const home = { ...params(), searchParams: Promise.resolve({}) };
-  expect(await docsHomeMetadata(home as never)).toMatchObject({ title: "Documentation", robots: { index: false } });
-  expect(json(await rendered(await DocsHomePage(home as never)))).toContain("Documentation");
+  expect(await docsHomeMetadata(home as never)).toMatchObject({ title: "Help center", robots: { index: false } });
+  expect(json(await rendered(await DocsHomePage(home as never)))).toContain("Help center");
   // Search engines get none of it.
   const map = await (await sitemap(new Request("http://x"), params() as never)).text();
   for (const path of ["/help/api", "/help/reference", "/help/endpoints"]) {

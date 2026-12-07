@@ -57,7 +57,7 @@ export const THEMES = {
 export type Picture = "page" | "board" | "roadmap" | "changelog" | { votes: number };
 
 export type ShareCard = {
-  /** What it is, above the title: "Documentation · Billing", "Feature requests", "Changelog". */
+  /** What it is, above the title: "Help center · Billing", "Feature requests", "Changelog". */
   eyebrow: string;
   title: string;
   /** Short facts under it, as pills ("Planned", "42 votes", "3 November 2026"). */

@@ -526,7 +526,7 @@ the list picks none to approve at once.
     (`pills`) and the actions on the right (`actions`, the page's one filled primary last); on phones the actions
     beside the title (`phoneActions`: round icon buttons, a round + primary). No rule under it.
   - **Header.** The logo, or without one a square in the brand's colour with the name's first letter, then the name;
-    the four parts (Feedback, Roadmap, Changelog, Documentation (at `/help`); `components/portal-nav.tsx`) in medium weight, the open one
+    the four parts (Feedback, Roadmap, Changelog, Help center (at `/help`); `components/portal-nav.tsx`) in medium weight, the open one
     underlined on the header's bottom edge; Sign in a secondary (grey fill) at the end; 64px tall (56px on phones). Its contents in
     one 82rem container on every page (100rem from 1536px), so the logo never moves between parts; the pages' own containers sit
     centred under it (Docs' tree and "On this page" span the window instead).
@@ -639,7 +639,7 @@ the list picks none to approve at once.
   - **One-message pages** (the changelog's email links, unsubscribe, the SSO error, a page not found):
     one card (`PortalMessage`, max-w-sm) with a tinted icon, a 20px heading-font title, 15px text and
     full-width buttons, centred in the page. The 404 is the portal's (`not-found.tsx`), in its header
-    and footer, no part marked, with links to Roadmap, Changelog and Documentation. Sign-in pages (sign-in,
+    and footer, no part marked, with links to Roadmap, Changelog and Help center. Sign-in pages (sign-in,
     forgot password, the link's page, the SSO error) are the same width at one fixed offset under the
     header, cards without a line inside them, which has no Sign in there; the SSO error says it in plain words first, the technical
     detail as a small footnote, "Try again" its primary.

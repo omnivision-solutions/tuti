@@ -215,7 +215,7 @@ test("An API reference's Settings: its name and address, base address, tree, gro
   await reader.setViewportSize({ width: 1440, height: 900 });
   await reader.goto("/help/acme-api/list-posts");
   await expect(reader.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
-  const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
+  const tree = reader.getByRole("navigation", { name: "Help center", exact: true });
   await expect(tree.getByRole("group")).toHaveText([/^Admin/, /^Posts/, /^Comments/]);
   await expect(reader.getByRole("region", { name: "Request example" }).getByText(/^curl '.*'/)).toHaveText(/^curl 'https:\/\/api\.acme\.example\/v1\//);
 

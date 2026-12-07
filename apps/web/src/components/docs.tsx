@@ -534,7 +534,7 @@ export function ArticleActions({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete “{title}”?</AlertDialogTitle>
             <AlertDialogDescription>
-              {published ? "It's removed from your docs, and links to it stop working. " : ""}
+              {published ? "It's removed from your help center, and links to it stop working. " : ""}
               You can restore it from Recently deleted for 30 days.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -879,7 +879,7 @@ function CollectionFields({ id, error }: { id: string; error?: string }) {
       </Field>
       <Field>
         <FieldLabel htmlFor={`collection-description-${id}`}>Description</FieldLabel>
-        <Textarea id={`collection-description-${id}`} name="description" rows={2} maxLength={300} placeholder="Optional, shown in your docs" />
+        <Textarea id={`collection-description-${id}`} name="description" rows={2} maxLength={300} placeholder="Optional, shown in your help center" />
       </Field>
     </>
   );
@@ -971,7 +971,7 @@ export function CollectionSettingsForm({
   const [parent, setParent] = useState(collection.parent);
   const [reading, setReading] = useState(level);
   // "Inherit" says from where: the parent picked, else its tab, else the docs.
-  const inheritsFrom = (parent ? parents.find((c) => c.slug === parent)?.name : null) ?? tabName ?? "your docs";
+  const inheritsFrom = (parent ? parents.find((c) => c.slug === parent)?.name : null) ?? tabName ?? "your help center";
   const above = parent ?? tab ?? "";
   // The fields the person changed here since the form opened or last saved: a save sends only those (one set back
   // as it was too), never one left alone, so it doesn't undo a change made elsewhere; a refresh keeps what's typed.
@@ -1049,7 +1049,7 @@ export function CollectionSettingsForm({
               maxLength={300}
               onChange={(event) => setDescriptionLength(event.target.value.length)}
               defaultValue={collection.description}
-              placeholder="Optional, shown in your docs"
+              placeholder="Optional, shown in your help center"
             />
           </SettingBlock>
           <ParentField
@@ -1507,7 +1507,7 @@ export function TabDialog({ projectSlug, first = false, open: controlledOpen, on
           <DialogHeader>
             <DialogTitle>New tab</DialogTitle>
             <DialogDescription>
-              Tabs sit at the top of your docs, each with its own collections
+              Tabs sit at the top of your help center, each with its own collections
               {first ? ". Your collections go in this first one, and you can move them to the next ones." : "."}
             </DialogDescription>
           </DialogHeader>
@@ -1555,7 +1555,7 @@ export function DeleteTabButton({
           <AlertDialogDescription>
             {movesTo
               ? `Its collections move to ${movesTo}, with their articles. They keep who can read them.`
-              : "It's the last tab, so your docs go back to one page with all your collections. They keep who can read them."}
+              : "It's the last tab, so your help center goes back to one page with all your collections. They keep who can read them."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

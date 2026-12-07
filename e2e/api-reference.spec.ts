@@ -141,14 +141,14 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await expect(posts.getByRole("link", { name: "GET List posts" })).toBeVisible();
   await expect(posts.getByRole("link", { name: "POST Create a post" })).toBeVisible();
   await expect(overview.getByText("Internal")).toHaveCount(0);
-  await expect(reader.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+  await expect(reader.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
   await checkpoint(reader, "reference-desktop", { fullPage: false });
   await posts.getByRole("link", { name: "GET List posts" }).click();
   await expect(reader).toHaveURL(/\/help\/reference\/list-posts$/);
   await expect(reader.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
   // Its tab is the open one, and the tree has the tab's collection, then the reference's groups with each operation's method.
-  await expect(reader.getByRole("navigation", { name: "Docs tabs" }).getByRole("link", { name: "API", exact: true })).toHaveAttribute("aria-current", "page");
-  const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
+  await expect(reader.getByRole("navigation", { name: "Help center tabs" }).getByRole("link", { name: "API", exact: true })).toHaveAttribute("aria-current", "page");
+  const tree = reader.getByRole("navigation", { name: "Help center", exact: true });
   await expect(tree.getByRole("link", { name: "Introduction" })).toBeVisible();
   await expect(tree.getByRole("link", { name: "GET List posts", exact: true })).toHaveAttribute("aria-current", "page");
   // A deprecated one says so in its name: the line through it isn't read out.
@@ -243,7 +243,7 @@ test("a reader opens an API reference's operation: its method, path and fields, 
         async (element) => (await element.boundingBox())!,
       ),
     );
-    expect((await reader.getByRole("navigation", { name: "Docs", exact: true }).boundingBox())!.x).toBe(24);
+    expect((await reader.getByRole("navigation", { name: "Help center", exact: true }).boundingBox())!.x).toBe(24);
     const room = [tree.x + tree.width + 24, layout.x + layout.width];
     expect(Math.abs(column.x - room[0]! - (room[1]! - column.x - column.width))).toBeLessThanOrEqual(1);
     return column.width;
@@ -336,14 +336,14 @@ test("a tab holding only an API reference is in the tabs' row and shows it, and 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1440, height: 900 });
   await reader.goto(`/help/${article}`);
-  const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
+  const tree = reader.getByRole("navigation", { name: "Help center", exact: true });
   await expect(tree.getByRole("link", { name: "Welcome" })).toHaveAttribute("aria-current", "page");
   await expect(tree.getByRole("link", { name: "Webhooks" })).toHaveAttribute("href", /\/help\/webhooks$/);
   await expect(tree.getByRole("link", { name: "Reference" })).toHaveCount(0);
   // The tab with nothing but the reference is in the row, and its address is the reference's page.
-  await reader.getByRole("navigation", { name: "Docs tabs" }).getByRole("link", { name: "API", exact: true }).click();
+  await reader.getByRole("navigation", { name: "Help center tabs" }).getByRole("link", { name: "API", exact: true }).click();
   await expect(reader).toHaveURL(new RegExp(`/help/${apiTab}$`));
-  await expect(reader.getByRole("navigation", { name: "Docs tabs" }).getByRole("link", { name: "API", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(reader.getByRole("navigation", { name: "Help center tabs" }).getByRole("link", { name: "API", exact: true })).toHaveAttribute("aria-current", "page");
   const overview = reader.getByRole("article", { name: "Reference" });
   await expect(overview.getByRole("region", { name: "Where requests go" })).toBeVisible();
   await checkpoint(reader, "tab-of-a-reference-desktop", { fullPage: false });

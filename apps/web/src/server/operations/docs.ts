@@ -2510,7 +2510,7 @@ export const deleteTab = defineOperation({
       const tabs = await tabsOf(tx, projectId);
       const at = tabs.findIndex((s) => s.id === id);
       if (at === 0 && tabs.length > 1) {
-        throw new OperationError(409, "first_tab", "Move another tab first: the first tab is your docs' home");
+        throw new OperationError(409, "first_tab", "Move another tab first: the first tab is your help center's home");
       }
       const target = tabs[at - 1] ?? null;
       const inTab = (tabId: string | null) =>

@@ -459,7 +459,7 @@ test("the help center comes across from Featurebase: the portal's docs have its 
   await expect(welcome.getByRole("listitem")).toHaveText(["Add your team", "Connect your bank"]);
   await expect(welcome.getByRole("img", { name: "The dashboard" })).toBeVisible();
   await expect(welcome.getByText("setup-guide.pdf")).toBeVisible();
-  const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
+  const tree = visitor.getByRole("navigation", { name: "Help center", exact: true });
   await expect(tree.getByRole("link", { name: "Roadmap notes" })).toHaveCount(0);
   await checkpoint(visitor, "portal-imported-article");
 
