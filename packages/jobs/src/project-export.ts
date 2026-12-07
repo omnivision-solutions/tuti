@@ -164,6 +164,11 @@ async function writeZip(projectId: string, path: string): Promise<number> {
       throw failed;
     }
   };
+  const drained = async () => {
+    if (out.writableNeedDrain) {
+      await once(out, "drain");
+    }
+  };
   const file = (name: string) => {
     check();
     const entry = new ZipDeflate(name, { level: 6 });
@@ -173,13 +178,12 @@ async function writeZip(projectId: string, path: string): Promise<number> {
       push: async (text: string) => {
         check();
         entry.push(strToU8(text));
-        if (out.writableNeedDrain) {
-          await once(out, "drain");
-        }
+        await drained();
       },
-      end: (text = "") => {
+      end: async (text = "") => {
         check();
         entry.push(strToU8(text), true);
+        await drained();
       },
     };
   };
@@ -191,7 +195,7 @@ async function writeZip(projectId: string, path: string): Promise<number> {
     for await (const row of rows) {
       await f.push(csvRow(cells(row)));
     }
-    f.end();
+    await f.end();
   };
 
   try {
@@ -207,8 +211,8 @@ async function writeZip(projectId: string, path: string): Promise<number> {
 }
 
 type Writer = {
-  whole: (name: string, text: string) => void;
-  file: (name: string) => { push: (text: string) => Promise<void>; end: (text?: string) => void };
+  whole: (name: string, text: string) => Promise<void>;
+  file: (name: string) => { push: (text: string) => Promise<void>; end: (text?: string) => Promise<void> };
   csv: <T>(name: string, header: string[], rows: AsyncIterable<T> | T[], cells: (row: T) => unknown[]) => Promise<void>;
 };
 
@@ -236,7 +240,7 @@ const SECRET_NAME = /secret|token|hash|key|password|sealed|credential/i;
 async function writeFiles(projectId: string, { whole, file, csv }: Writer) {
   const where = { projectId };
   const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId } });
-  whole("README.md", readme(project.name));
+  await whole("README.md", readme(project.name));
 
   // Settings that aren't secret (see NOT_SETTINGS), with the project's languages, reader groups and webhooks' addresses.
   const [languages, groups, webhooks] = await Promise.all([
@@ -245,7 +249,7 @@ async function writeFiles(projectId: string, { whole, file, csv }: Writer) {
     prisma.webhook.findMany({ where, select: { url: true, events: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
   ]);
   const settings = Object.fromEntries(Object.entries(project).filter(([name]) => !NOT_SETTINGS.has(name) && !SECRET_NAME.test(name)));
-  whole("settings.json", `${JSON.stringify({ project: settings, languages, readerGroups: groups, webhooks }, null, 2)}\n`);
+  await whole("settings.json", `${JSON.stringify({ project: settings, languages, readerGroups: groups, webhooks }, null, 2)}\n`);
 
   // Help center: tabs and collections as CSV, articles as Markdown in a folder per collection (in its tab's).
   const [tabs, collections] = await Promise.all([
@@ -273,7 +277,7 @@ async function writeFiles(projectId: string, { whole, file, csv }: Writer) {
       select: { id: true, slug: true, title: true, body: true, content: true, publishedAt: true, listing: true, updatedAt: true, order: true, description: true, keywords: true, noindex: true, collection: { select: { name: true } }, collectionId: true },
     }),
   )) {
-    whole(
+    await whole(
       ["help-center", ...folders(article.collectionId), `${article.slug}.md`].join("/"),
       frontMatter({
         title: article.title,
@@ -299,7 +303,7 @@ async function writeFiles(projectId: string, { whole, file, csv }: Writer) {
       select: { id: true, number: true, title: true, body: true, content: true, tags: true, publishedAt: true, posts: { select: { post: { select: { number: true } } } } },
     }),
   )) {
-    whole(
+    await whole(
       `changelog/${entry.number}-${titleSlug(entry.title, "entry")}.md`,
       frontMatter({
         title: entry.title,
@@ -455,7 +459,7 @@ async function writeFiles(projectId: string, { whole, file, csv }: Writer) {
     await conversations.push(`${first ? "" : ","}\n${JSON.stringify(conversation)}`);
     first = false;
   }
-  conversations.end("\n]\n");
+  await conversations.end("\n]\n");
 }
 
 /** The project's votes, a batch at a time, in (post, voter) order: their key, as votes have no id of their own. */
