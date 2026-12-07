@@ -41,7 +41,9 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   // Scrolled past its height, the header shrinks to the title alone, and what's on the page stays where the scroll put
   // it (a click on what was just scrolled to lands there); a shorter scroll keeps the header. Back at the top, the
   // group's over the title again.
-  await owner.setViewportSize({ width: 1440, height: 360 });
+  await owner.setViewportSize({ width: 1440, height: 320 });
+  // Room to scroll past the header, and further.
+  expect(await body.evaluate((box) => box.scrollHeight - box.clientHeight)).toBeGreaterThan(200);
   const header = owner.getByRole("region", { name: "Address" }).locator('[data-slot="pane-header"]');
   const tall = (await header.boundingBox())!.height;
   // Where the page is scrolled each time the header shrinks.
@@ -53,7 +55,10 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   // Each scroll's event handled before the next step (the header's listener came first).
   const scrollBody = (top: number) => body.evaluate((box, y) => new Promise((done) => {
     document.addEventListener("scroll", done, { capture: true, once: true });
+    const from = box.scrollTop;
     box.scrollTo(0, y);
+    // Already there (at the bottom): no scroll, no event.
+    if (box.scrollTop === from) done(undefined);
   }), top);
   const top = (await address.boundingBox())!.y;
   await scrollBody(50);
