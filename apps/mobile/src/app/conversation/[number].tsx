@@ -714,7 +714,8 @@ function Bubble({ message, person, runs, colors }: { message: Message; person: s
             <Text style={[styles.noteByText, { color: colors.onNote }]}>Internal note · {who}</Text>
           </View>
         )}
-        <Body text={translated && !other ? message.teamText! : message.body} color={tone} />
+        {/* `body` is in `language` (the customer's) where it's what's shown: VoiceOver reads it in that voice. */}
+        <Body text={translated && !other ? message.teamText! : message.body} color={tone} language={translated && !other ? undefined : (message.language ?? undefined)} />
         {translated && (
           // The toggle its own control, not a span in the line: screen readers and keyboards reach it.
           <View style={[styles.translation, styles.translationRow]}>
@@ -792,9 +793,9 @@ function nativeLanguageName(code: string): string | null {
 }
 
 /** Plain text, its web addresses tappable. */
-function Body({ text, color }: { text: string; color: string }) {
+function Body({ text, color, language }: { text: string; color: string; language?: string }) {
   return (
-    <Text style={[styles.body, { color }]} selectable>
+    <Text style={[styles.body, { color }]} selectable accessibilityLanguage={language}>
       {linkParts(text).map((part, i) =>
         i % 2 === 1 ? (
           <Text key={i} style={styles.link} onPress={() => void Linking.openURL(part)} accessibilityRole="link">

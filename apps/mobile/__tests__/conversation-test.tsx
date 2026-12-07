@@ -604,7 +604,7 @@ describe("a translated conversation", () => {
     mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(conversation([translated, failed, unqueued, kept as Message])) : Promise.resolve({})));
     await render(<ConversationRoute />);
 
-    expect(await screen.findByText("Can I export more rows?")).toBeTruthy();
+    expect((await screen.findByText("Can I export more rows?")).props.accessibilityLanguage).toBeUndefined();
     expect(screen.getByText("Translated from Español ·")).toBeTruthy();
     expect(screen.getByText("Couldn't translate it: the provider timed out")).toBeTruthy();
     expect(screen.getByText("Couldn't queue its translation")).toBeTruthy();
@@ -612,7 +612,8 @@ describe("a translated conversation", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Show original" }));
 
-    expect(screen.getByText("¿Puedo exportar más filas?")).toBeTruthy();
+    // Read in the customer's language's voice (VoiceOver); the translation was in the phone's.
+    expect(screen.getByText("¿Puedo exportar más filas?").props.accessibilityLanguage).toBe("es");
     expect(screen.queryByText("Can I export more rows?")).toBeNull();
     expect(screen.getByRole("button", { name: "Show translation" })).toBeTruthy();
   });
