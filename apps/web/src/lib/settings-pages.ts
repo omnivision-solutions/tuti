@@ -1,3 +1,4 @@
+import type { Product } from "@tuti/db";
 import { aiEnabled, codeChangesEnabled } from "@tuti/shared";
 
 import { portalPage } from "@/lib/portal-pages";
@@ -5,11 +6,25 @@ import { portalPage } from "@/lib/portal-pages";
 export type SettingsGroup = { title: string; pages: { title: string; href: string }[] };
 
 /**
+ * The Settings pages that are a product's, by their path: they go from the menu (and its search) while the project has it
+ * off, and their addresses answer as not found (each product's route group in settings/(admin)) (docs/plan.md, ST39).
+ * The rest serve the whole project, the portal and widget as a whole and Tuti AI.
+ */
+export const PRODUCT_SETTINGS: Record<Product, string[]> = {
+  // AI replies: the AI's answers and drafts in the inbox, its model and instructions for them.
+  INBOX: ["support", "workflows", "spam", "inbox-ai"],
+  FEEDBACK: ["feedback", "tags"],
+  CHANGELOG: ["changelog"],
+  HELP_CENTER: ["docs-home", "content-actions"],
+};
+
+/**
  * Settings' menu, in groups (docs/plan.md, Settings, renamed and regrouped): Project, then each product (Portal & widget,
  * Inbox, Feedback, Changelog, Help center), then Tuti AI and Connections. A page that will merge into another sits in that
- * page's group until it does. `admin`: owners and admins see every page, other team members Team.
+ * page's group until it does. `admin`: owners and admins see every page, other team members Team. None of the pages of a
+ * product in `productsOff` (PRODUCT_SETTINGS), nor its group.
  */
-export function settingsGroups(slug: string, admin: boolean): SettingsGroup[] {
+export function settingsGroups(slug: string, admin: boolean, productsOff: readonly Product[] = []): SettingsGroup[] {
   const at = (path: string) => `/app/${slug}/settings/${path}`;
   // A page with a preview beside it (PORTAL_PAGES): its title is its own there.
   const portal = (page: string) => ({ title: portalPage(page).title, href: at(page) });
@@ -77,6 +92,8 @@ export function settingsGroups(slug: string, admin: boolean): SettingsGroup[] {
       ],
     },
   ];
-  return (admin ? groups : groups.map((group) => ({ ...group, pages: group.pages.filter((page) => page.href === at("team")) })))
+  const off = new Set(productsOff.flatMap((product) => PRODUCT_SETTINGS[product].map(at)));
+  return groups
+    .map((group) => ({ ...group, pages: group.pages.filter((page) => (admin || page.href === at("team")) && !off.has(page.href)) }))
     .filter((group) => group.pages.length > 0);
 }

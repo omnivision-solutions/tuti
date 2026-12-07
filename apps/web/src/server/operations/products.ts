@@ -141,6 +141,9 @@ export function productsOf(name: string): Product[] {
   return BY_NAME[name as OperationName] ?? (group ? [group] : []);
 }
 
+/** Every product, for an operation's output. */
+export const PRODUCTS = ["FEEDBACK", "INBOX", "HELP_CENTER", "CHANGELOG"] as const satisfies readonly Product[];
+
 /** How each product reads to the team. */
 export const PRODUCT_NAMES: Record<Product, string> = { FEEDBACK: "Feedback", INBOX: "Inbox", HELP_CENTER: "Help center", CHANGELOG: "Changelog" };
 

@@ -10,6 +10,7 @@ import { logEvents } from "../conversation-events";
 import { portalAddress } from "../custom-domains";
 import { teamRoleIn } from "../membership";
 import { type Actor, defineOperation, OperationError } from "./define";
+import { PRODUCTS } from "./products";
 
 /**
  * Settings → Team (docs/plan.md): the team, roles, removing someone and leaving. Internal: the page's own reads
@@ -48,12 +49,13 @@ export const getSettingsRole = defineOperation({
 
 /**
  * Internal: every project page's frame (the project's layout): its name (the tab's title), the caller's role, the portal's
- * address (⌘K's New post), a free trial's days or its end, and what's paused while the project has no credits.
+ * address (⌘K's New post), a free trial's days or its end, what's paused while the project has no credits, and the products
+ * it has off (their pages, sidebar sections and Settings go: docs/plan.md, ST39).
  */
 export const getProjectShell = defineOperation({
   name: "project.shell",
   title: "Get the project's frame",
-  summary: "The project's name and portal address, the caller's role, its trial, and what's paused without credits.",
+  summary: "The project's name and portal address, the caller's role, its trial, what's paused without credits, and the products it has off.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -66,12 +68,13 @@ export const getProjectShell = defineOperation({
     trial: z.object({ endsAt: z.string(), ended: z.boolean() }).nullable(),
     // What's paused ("AI answers, … are paused"), or null.
     paused: z.string().nullable(),
+    productsOff: z.array(z.enum(PRODUCTS)),
   }),
   run: async ({ actor, projectId }) => {
     const [role, project] = await Promise.all([
       teamRoleIn(prisma, projectId, person(actor, "opens the project")),
       // The plan as stored (trialEndsAt selected: see @tuti/db).
-      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, name: true, plan: true, planStatus: true, trialEndsAt: true } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, name: true, plan: true, planStatus: true, trialEndsAt: true, productsOff: true } }),
     ]);
     if (!role) {
       throw new OperationError(403, "forbidden", "You're not on this project's team");
@@ -84,6 +87,7 @@ export const getProjectShell = defineOperation({
       trial: trial && { endsAt: trial.endsAt.toISOString(), ended: trial.ended },
       // A read gives no free credits (aiPausedRead): a project not given them yet isn't paused.
       paused: (await aiPausedRead(projectId)) ? `${creditFeatures(emailsSpendCredits(project.plan))} are paused` : null,
+      productsOff: project.productsOff,
     };
   },
 });

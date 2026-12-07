@@ -2,11 +2,13 @@ import { CollectionIcon } from "@/components/collection-icon";
 import { githubConfig } from "@/lib/github";
 import { DocsWorkspace } from "@/components/docs-tree";
 import { InOrderProvider } from "@/components/trpc";
+import { requireProduct } from "@/lib/product-sections";
 import { serverCaller } from "@/server/trpc/server";
 
-/** Every Docs page in the app: the docs as a tree beside it (see DocsWorkspace). */
+/** Every Docs page in the app: the docs as a tree beside it (see DocsWorkspace); not found while the Help center is off (ST39). */
 export default async function TeamDocsLayout({ children, params }: LayoutProps<"/app/[project]/docs">) {
   const { project: slug } = await params;
+  await requireProduct(slug, "HELP_CENTER");
   // The team's (others get a 404, someone signed out the sign-in page).
   const tree = await (await serverCaller()).docs.tree({ project: slug });
   return (

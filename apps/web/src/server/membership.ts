@@ -60,7 +60,7 @@ const logoImage = { select: { id: true, status: true, width: true, height: true 
 export async function listMyProjects(userId: string) {
   const memberships = await prisma.teamMember.findMany({
     where: { userId },
-    select: { role: true, project: { select: { id: true, slug: true, name: true, brandLogo: logoImage, brandLogoDark: logoImage, brandFavicon: logoImage } } },
+    select: { role: true, project: { select: { id: true, slug: true, name: true, productsOff: true, brandLogo: logoImage, brandLogoDark: logoImage, brandFavicon: logoImage } } },
     orderBy: { createdAt: "asc" },
   });
   const projectIds = memberships.map((m) => m.project.id);

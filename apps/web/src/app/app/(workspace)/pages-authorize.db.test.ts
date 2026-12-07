@@ -1,9 +1,11 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
-import { prisma } from "@tuti/db";
+import { type Product, prisma } from "@tuti/db";
 import { isValidElement } from "react";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { PRODUCT_SETTINGS } from "@/lib/settings-pages";
 import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { createApiReference } from "@/server/operations/api-references";
@@ -191,5 +193,34 @@ test("an Autopilot page opened by a mangled, over-long id is not found, not the 
     );
     // The activity page: not found; a post's review with nothing on it: back to Autopilot's list, saying so.
     expect(thrown).toMatch(/^NEXT_(HTTP_ERROR_FALLBACK;404|REDIRECT;replace;\/app\/[^/]+\/autopilot\?gone=post)/);
+  }
+});
+
+/** Each product's sections in the app, by their layouts' folders: its pages, then its Settings pages' route group. */
+const PRODUCT_SECTIONS: Record<Product, string[]> = {
+  INBOX: ["inbox", "settings/(admin)/(inbox)"],
+  FEEDBACK: ["feedback", "p", "settings/(admin)/(feedback)"],
+  CHANGELOG: ["changelog", "settings/(admin)/(changelog)"],
+  HELP_CENTER: ["docs", "settings/(admin)/(help-center)"],
+};
+
+// docs/plan.md, ST39: an off product's pages, opened by their address, are the app's 404 (not its operations' refusals).
+test.each(Object.entries(PRODUCT_SECTIONS) as [Product, string[]][])("%s off: its pages and Settings pages are not found; on, they show", async (product, sections) => {
+  // Each Settings page that goes from the menu with it (PRODUCT_SETTINGS) is in its route group, under the same check.
+  for (const page of PRODUCT_SETTINGS[product]) {
+    expect(existsSync(join(import.meta.dirname, "[project]", sections.at(-1)!, page, "page.tsx")), page).toBe(true);
+  }
+  const own = await createProject(owner);
+  const switchOff = (off: Product[]) => prisma.project.update({ where: { id: own.id }, data: { productsOff: off } });
+  actAs(owner);
+  for (const section of sections) {
+    const file = `[project]/${section}/layout.tsx`;
+    const { default: layout } = (await import(`./${file}`)) as { default: (props: unknown) => Promise<unknown> };
+    const open = () => layout({ children: "page", params: Promise.resolve({ project: own.slug }) });
+    await switchOff([product]);
+    await expect(open(), section).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    // Only its own: every other product off leaves it.
+    await switchOff((Object.keys(PRODUCT_SECTIONS) as Product[]).filter((other) => other !== product));
+    await expect(open(), section).resolves.toBeTruthy();
   }
 });

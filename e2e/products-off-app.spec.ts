@@ -1,0 +1,59 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, test } from "./fixtures";
+
+import { checkpoints } from "./checkpoint";
+import { query } from "./db";
+import { APP_URL } from "./env";
+import { createProject, signUp } from "./helpers";
+
+// docs/plan.md, ST39: an off product leaves the team's app, its sidebar section, ⌘K and Settings group with it, and its
+// pages answer as not found; switched back on, it's all back.
+test("an off product's sidebar section, ⌘K entries and Settings group go, and its pages are not found", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  // Inbox and Help center switched off (Project.productsOff; Project › General's switches come later).
+  const switchOff = (products: string[]) => query(`UPDATE project SET "productsOff" = $2::"Product"[] WHERE slug = $1`, [slug, products]);
+  await switchOff(["INBOX", "HELP_CENTER"]);
+
+  await team.goto(`/app/${slug}/settings/general`);
+  const sidebar = team.locator('[data-slot="sidebar"][data-state]');
+  await expect(sidebar.getByRole("link", { name: "Feedback", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Changelog", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toHaveCount(0);
+  await expect(sidebar.getByRole("link", { name: "Docs", exact: true })).toHaveCount(0);
+  // Settings: the other products' groups, not theirs, nor Inbox's AI replies under Tuti AI.
+  const settings = team.getByRole("navigation", { name: "Settings" });
+  await expect(settings.getByRole("group", { name: "Feedback" })).toBeVisible();
+  await expect(settings.getByRole("group", { name: "Inbox" })).toHaveCount(0);
+  await expect(settings.getByRole("group", { name: "Help center" })).toHaveCount(0);
+  await expect(settings.getByRole("link", { name: "AI replies" })).toHaveCount(0);
+  await checkpoint(team, "products-off-sidebar-and-settings");
+  await settings.evaluate((menu) => (menu.scrollTop = menu.scrollHeight));
+  await checkpoint(team, "products-off-settings-menu-end");
+
+  // ⌘K offers neither's pages nor actions.
+  await sidebar.getByRole("button", { name: /^Search/ }).click();
+  const menu = team.getByRole("dialog", { name: "Go to or do" });
+  await expect(menu.getByRole("option", { name: "New changelog entry" })).toBeVisible();
+  await expect(menu.getByRole("option", { name: "New article" })).toHaveCount(0);
+  await expect(menu.getByRole("option", { name: "Inbox", exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("option", { name: "Docs", exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("option", { name: "Inbox and email" })).toHaveCount(0);
+  await team.keyboard.press("Escape");
+
+  // Their pages by address, in the app and in Settings: the app's 404.
+  for (const path of ["inbox", "docs", "settings/support", "settings/docs-home"]) {
+    await team.goto(`/app/${slug}/${path}`);
+    await expect(team.getByRole("heading", { name: "This page could not be found." }), path).toBeVisible();
+  }
+
+  // Switched back on, it's back.
+  await switchOff([]);
+  await team.goto(`/app/${slug}/settings/support`);
+  await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toBeVisible();
+  await expect(settings.getByRole("group", { name: "Inbox" })).toBeVisible();
+  await expect(settings.getByRole("link", { name: "AI replies" })).toBeVisible();
+});

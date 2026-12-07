@@ -11,7 +11,7 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import ConversationPage from "@/app/app/(workspace)/[project]/inbox/[number]/page";
-import SpamSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/spam/page";
+import SpamSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/(inbox)/spam/page";
 import { POST as due } from "@/app/api/inbox/due/route";
 import { SpamNotice } from "@/components/inbox/conversation-controls";
 import { SpamSettings } from "@/components/inbox/spam-settings";
