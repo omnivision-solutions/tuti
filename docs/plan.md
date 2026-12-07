@@ -1566,7 +1566,7 @@ Names across the app:
 
 Pages, each on the redesign with its line and its rows' words:
 
-- [ ] ST7. Products on and off (server), as decided: each product's stored switch (none set until switched, each saving only itself), the operations and inbound email refusing an off product, each with a test (unverified mail to an off inbox gets no reply; a product switched off in the first run gets no sample content; an admin's first switch leaves the others on; a product switched off and back on shows on Home); today's picks stay until a later release
+- [ ] ST7. Products on and off (server), as decided: each product's stored switch (none set until switched, each saving only itself), the operations and inbound email refusing an off product, each with a test (unverified mail to an off inbox gets no reply; a product switched off in the first run gets no sample content; an admin's first switch leaves the others on; a product switched off and back on shows on Home); today's picks stay, as Home's fallback for products never switched
 - [ ] ST37. An off product in the portal: its pages answer as missing, its tab and links go
 - [ ] ST38. An off product in the widget: its tab goes
 - [ ] ST39. An off product in the app: its sidebar section and Settings group go
@@ -1612,7 +1612,6 @@ Outside the app:
 - [ ] Remove `support` and `code_changes_redecide` from `project.aiModels` once no released code reads them (R1, AI models by role). Not copied again: a role put back on its default has no pick, like one never picked, so a second copy would undo that choice; a pick saved through the previous release while R1 was deploying is picked again by hand
 - [ ] Link the questions passed to the team that the release before `docs_question.conversationId` passed on while the new one was deploying (its migration links those before it): the same backfill again, for rows still without one
 - [ ] Drop `project.supportEmail`, `supportEmailPending`, `supportEmailTokenHash` and `docs_question.escalatedTo` once no released code reads them (unused since "Ask a person" became a conversation, 2026-11-03)
-- [ ] Drop `project.uses` once no released code reads it (ST7, Settings renamed and regrouped), after a backfill gives Home what it showed: a product unpicked and never switched keeps no steps on Home
 - [ ] Drop `project.supportDraftInstructions` once it's empty on every project and no released code reads it (ST24, Settings renamed and regrouped)
 - [ ] A proper parrot illustration (Phase 3.5 leftover)
 - [ ] More sources: GitLab, Linear, Jira; Slack notifications
