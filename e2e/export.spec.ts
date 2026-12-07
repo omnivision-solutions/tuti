@@ -32,6 +32,12 @@ test("Settings → Import & export's Export: a build's state updates without a r
   await expect(status).toHaveText("Storage refused the file. Try again.");
   await checkpoint(owner, "failed");
 
+  // A start that doesn't get through says so, and can be tried again.
+  await owner.route("**/api/trpc/exports.start**", (route) => route.abort(), { times: 1 });
+  await card.getByRole("button", { name: "Try again" }).click();
+  await expect(card.getByRole("alert")).toHaveText("Something went wrong. Try again.");
+  await expect(card.getByRole("button", { name: "Try again" })).toBeEnabled();
+
   // Trying again builds a new one, which ends ready to download for 7 days (a date in the viewer's time zone).
   await card.getByRole("button", { name: "Try again" }).click();
   await expect(card.getByText(/^Ready until \d{1,2} [A-Z][a-z]+$/)).toBeVisible({ timeout: 10_000 });
