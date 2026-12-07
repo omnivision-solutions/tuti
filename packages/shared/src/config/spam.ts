@@ -31,7 +31,7 @@ export const spam = z
       .int()
       .min(0)
       .max(100_000)
-      .describe("The most model requests the spam filter makes for one project in a day (UTC); past it, new conversations go to the inbox unchecked. 0 turns the model checks off")
+      .describe("The most model requests the spam filter makes for one project in a day (UTC); past it, new conversations go to the inbox unchecked. The team's tries in Settings → Spam get a tenth more (at least one). 0 turns the model checks off")
       .default(200),
   })
   .prefault({});

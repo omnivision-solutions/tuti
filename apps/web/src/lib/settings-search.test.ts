@@ -18,7 +18,10 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(search("spa")).toEqual([["Inbox", ["Spam"]]]);
   // Its settings, named under it; a setting with a card to go to goes there.
   expect(search("LOGO")).toEqual([["Portal & widget", ["Branding", "Logo", "Dark mode logo"]]]);
-  expect(searchSettings(settingsGroups("acme", true), "redirects")[0]!.pages[0]!.settings).toEqual([{ name: "Redirects", id: "redirects" }]);
+  expect(search("redirects")).toEqual([["Help center", ["Help center", "Redirects"]]]);
+  // The help center's home, article page and old addresses are cards of one page.
+  expect(searchSettings(settingsGroups("acme", true), "old addresses")[0]!.pages[0]!.settings).toEqual([{ name: "Old addresses", id: "redirects" }]);
+  expect(searchSettings(settingsGroups("acme", true), "copy as markdown")[0]!.pages[0]!.settings).toEqual([{ name: "Copy as Markdown", id: "article-page" }]);
   // Billing's usage, whatever its cards are called (a month's each once there's usage): the section they're in.
   expect(searchSettings(settingsGroups("acme", true), "usage").flatMap((group) => group.pages.flatMap((page) => page.settings))).toEqual([{ name: "Usage", id: "usage" }]);
   // SEO's and Custom code's settings are Branding's cards now: their names, and their words, find them there.
@@ -51,7 +54,7 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   // Code changes' first card, on every server with it: its settings.
   expect(search("analyse merged")).toEqual([["Tuti AI", ["Code changes", "Analyse merged pull requests"]]]);
   // A group's name finds its pages.
-  expect(search("help center")).toEqual([["Help center", ["Docs home"], ["Article page"]]]);
+  expect(search("help center")).toEqual([["Help center", ["Help center"]]]);
   // Not inside a word: "ai" isn't "email".
   expect(search("ai").flat(2)).not.toContain("Inbox and email");
   expect(search("zzqx")).toEqual([]);

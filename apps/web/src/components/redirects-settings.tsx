@@ -30,7 +30,7 @@ const OLD_ADDRESS = "redirect-from";
 const NEW_ADDRESS = "redirect-to";
 
 /**
- * Settings → Address → Redirects (see the redirects.* operations): old addresses on the portal, and where they now go.
+ * Settings → Help center → Old addresses (see the redirects.* operations): old addresses on the portal, and where they now go.
  * `prefill`: an old address to fill in (redirectLink's), with focus on the new one.
  */
 export function RedirectsSettings({
@@ -83,7 +83,7 @@ export function RedirectsSettings({
       id="redirects"
       title={
         <>
-          Redirects{" "}
+          Old addresses{" "}
           <span className="font-normal text-muted-foreground">
             {redirects.length} of {max}
           </span>{" "}
@@ -101,10 +101,12 @@ export function RedirectsSettings({
       }
     >
       <SettingBlock className="gap-2">
-        {/* One line: old → new → Add. One under another where the card is a phone's width. */}
-        <form ref={form} {...keepingFields(action)} className="flex flex-col gap-2 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center">
+        {/* One line: old → new → Add, in a card 30rem wide or more. Narrower, down to Help center's beside its preview at
+            1280px (351px): old → new on one line, each about half the card, and Add on its own line under them. Narrower
+            still (a phone's, or that column on a smaller laptop): one under another, each under its label. */}
+        <form ref={form} {...keepingFields(action)} className="flex flex-col gap-2 @min-[21.75rem]/settings:flex-row @min-[21.75rem]/settings:flex-wrap @min-[21.75rem]/settings:items-center">
           {/* Their labels show where the fields are one under another (no arrow between them there); on one line the placeholders and the arrow say it. */}
-          <label htmlFor={OLD_ADDRESS} className="text-sm font-medium @min-[34rem]/settings:sr-only">
+          <label htmlFor={OLD_ADDRESS} className="text-sm font-medium @min-[21.75rem]/settings:sr-only">
             Old address
           </label>
           <Input
@@ -116,10 +118,10 @@ export function RedirectsSettings({
             autoComplete="off"
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? "redirect-error" : undefined}
-            className="min-w-0 @min-[34rem]/settings:flex-1"
+            className="min-w-0 @min-[21.75rem]/settings:flex-1"
           />
-          <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground @max-[34rem]/settings:hidden" />
-          <label htmlFor={NEW_ADDRESS} className="text-sm font-medium @min-[34rem]/settings:sr-only">
+          <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground @max-[21.75rem]/settings:hidden" />
+          <label htmlFor={NEW_ADDRESS} className="text-sm font-medium @min-[21.75rem]/settings:sr-only">
             New address
           </label>
           <Input
@@ -131,9 +133,9 @@ export function RedirectsSettings({
             autoComplete="off"
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? "redirect-error" : undefined}
-            className="min-w-0 @min-[34rem]/settings:flex-1"
+            className="min-w-0 @min-[21.75rem]/settings:flex-1"
           />
-          <Button type="submit" variant="outline" disabled={pending} focusableWhenDisabled aria-label={pending ? undefined : "Add redirect"}>
+          <Button type="submit" variant="outline" disabled={pending} focusableWhenDisabled aria-label={pending ? undefined : "Add redirect"} className="@max-[30rem]/settings:w-full">
             {pending ? "Adding…" : "Add"}
           </Button>
         </form>

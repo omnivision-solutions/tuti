@@ -31,7 +31,7 @@ export function PortalSettingsPane({
   children: ReactNode;
 }) {
   const { title } = portalPage(page);
-  const { provider, leaveDialog, version, draft, hasForms, dirty, pending, save } = usePreviewPage(title);
+  const { provider, leaveDialog, version, draft, shown, hasForms, dirty, pending, save } = usePreviewPage(title);
   const group = useSettingsGroup();
   // Where the page scrolls (narrower windows), focus and anchors clear its header, however many lines its title's line
   // takes: where the header ends once stuck (its top and height), for the page's scroll padding (globals.css).
@@ -86,7 +86,7 @@ export function PortalSettingsPane({
         {"custom" in preview ? (
           <div className="flex min-h-[32rem] min-w-0 flex-1 flex-col bg-muted/40 p-4 @min-[61rem]/app:min-h-0 @min-[61rem]/app:overflow-y-auto">{preview.custom}</div>
         ) : (
-          <PortalPreview version={version} draft={draft} {...preview} />
+          <PortalPreview version={version} draft={draft} shown={shown} {...preview} />
         )}
       </div>
       {leaveDialog}

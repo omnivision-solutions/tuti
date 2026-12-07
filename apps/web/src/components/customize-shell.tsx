@@ -48,9 +48,11 @@ type Preview = {
   register: (id: string, form: SaveForm | null) => void;
   /** While "Save changes" is saving one of the page's forms. */
   saving: boolean;
+  /** Opens the portal's page `path` in the preview (a card's own page: PreviewShows). */
+  show: (path: string) => void;
 };
 
-const PreviewContext = createContext<Preview>({ reload: () => {}, version: 0, draft: {}, setDraft: () => {}, register: () => {}, saving: false });
+const PreviewContext = createContext<Preview>({ reload: () => {}, version: 0, draft: {}, setDraft: () => {}, register: () => {}, saving: false, show: () => {} });
 
 /** The preview beside a Customize section's settings (a no-op anywhere else). */
 export const usePreview = () => useContext(PreviewContext);
@@ -234,6 +236,9 @@ export function usePreviewPage(title: string) {
   const [draft, setDraftState] = useState<Draft>({});
   const [forms, setForms] = useState<Record<string, SaveForm>>({});
   const [leaving, setLeaving] = useState<string | null>(null);
+  // A new object each time, so showing a page again after the frame left it opens it again.
+  const [shown, setShown] = useState<{ path: string } | null>(null);
+  const show = useCallback((path: string) => setShown({ path }), []);
   // The draft stays: once saved, it's what's saved (and the new frame gets it again when it opens).
   const reload = useCallback(() => {
     setVersion((v) => v + 1);
@@ -301,7 +306,7 @@ export function usePreviewPage(title: string) {
     };
   }, [dirty]);
 
-  const provider = (children: ReactNode) => <PreviewContext value={{ reload, version, draft, setDraft, register, saving: Object.values(forms).some((form) => form.saving) }}>{children}</PreviewContext>;
+  const provider = (children: ReactNode) => <PreviewContext value={{ reload, version, draft, setDraft, register, saving: Object.values(forms).some((form) => form.saving), show }}>{children}</PreviewContext>;
   const leaveDialog = (
     <AlertDialog open={leaving !== null} onOpenChange={(open) => !open && setLeaving(null)}>
       <AlertDialogContent>
@@ -328,13 +333,58 @@ export function usePreviewPage(title: string) {
       </AlertDialogContent>
     </AlertDialog>
   );
-  return { provider, leaveDialog, version, draft, hasForms: Object.keys(forms).length > 0, dirty, pending, save };
+  return { provider, leaveDialog, version, draft, shown, hasForms: Object.keys(forms).length > 0, dirty, pending, save };
+}
+
+/**
+ * Opens the portal's page `path` in the preview once focus comes into `children` from outside them, on a press in
+ * them (Safari doesn't focus a switch that's clicked), or when the page opens at a card in them or a link on it goes
+ * there (Settings search's): a card about one of the portal's pages beside others (Help center's Article page beside its
+ * Home).
+ */
+export function PreviewShows({ path, children }: { path: string; children: ReactNode }) {
+  const { show } = usePreview();
+  const box = useRef<HTMLDivElement>(null);
+  // Opened on the address of a card in it (`#article-page`): its page from the start. A link on the page to one (Settings
+  // search's, Enter's too) is the client's navigation, with no hashchange and no new mount: its click says so.
+  useEffect(() => {
+    const at = (url: URL) => {
+      const card = url.pathname === window.location.pathname && url.hash && document.getElementById(url.hash.slice(1));
+      if (card && box.current?.contains(card)) {
+        show(path);
+      }
+    };
+    at(new URL(window.location.href));
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (link instanceof HTMLAnchorElement) {
+        at(new URL(link.href));
+      }
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [show, path]);
+  return (
+    <div
+      ref={box}
+      className="flex flex-col gap-4"
+      onFocus={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          show(path);
+        }
+      }}
+      onPointerDown={() => show(path)}
+    >
+      {children}
+    </div>
+  );
 }
 
 /** The portal in a frame: it says which page is open, and takes changes not saved yet and light or dark mode. */
 export function PortalPreview({
   version,
   draft,
+  shown,
   origin,
   path: firstPath,
   address,
@@ -342,6 +392,8 @@ export function PortalPreview({
 }: {
   version: number;
   draft: Draft;
+  /** A page to open (PreviewShows), unless it's open already. */
+  shown?: { path: string } | null;
   origin: string;
   path: string;
   address: string;
@@ -355,9 +407,18 @@ export function PortalPreview({
   // frame reopens with it at its page.
   const router = useRouter();
   const [path, setPath] = useState(firstPath);
-  const [opened, setOpened] = useState({ version, path: firstPath, token });
+  const [opened, setOpened] = useState({ version, path: firstPath, token, shown: 0 });
   if (opened.version !== version) {
-    setOpened({ version, path, token });
+    setOpened((current) => ({ ...current, version, path, token }));
+  }
+  const [wentTo, setWentTo] = useState(shown);
+  if (shown !== wentTo) {
+    setWentTo(shown);
+    if (shown && shown.path !== path) {
+      setPath(shown.path);
+      // A new frame: the frame may still be at that address, left by a link inside it.
+      setOpened((current) => ({ ...current, path: shown.path, shown: current.shown + 1 }));
+    }
   }
   const tokenAt = useRef(0);
   // An Effect Event, so the timer goes by the token alone: the router can be a new object after a refresh,
@@ -443,7 +504,7 @@ export function PortalPreview({
             <iframe
               ref={frame}
               // A new frame for each saved change, so it shows it.
-              key={version}
+              key={`${version}-${opened.shown}`}
               title="Portal preview"
               name={PREVIEW_FRAME}
               src={src}

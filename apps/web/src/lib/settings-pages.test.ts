@@ -19,7 +19,7 @@ test("Settings' menu: Project, each product, Tuti AI and Connections, pages to m
     ["Inbox", "Inbox and email", "Workflows", "Spam"],
     ["Feedback", "General", "Boards & tags"],
     ["Changelog", "Changelog"],
-    ["Help center", "Docs home", "Article page"],
+    ["Help center", "Help center"],
     ["Tuti AI", "AI replies", "AI answers", "Code changes", "Screenshots"],
     ["Connections", "Integrations", "MCP & API", "Import & export"],
   ]);
@@ -46,6 +46,10 @@ test("an off product's group goes from the menu, with its pages elsewhere (Inbox
   const languages = (off: Product[]) => settingsGroups("acme", true, off)[0]!.pages.find((page) => page.title === "Languages")!.settings.map((setting) => setting.name);
   expect(languages([])).toContain("Team language");
   expect(languages(["INBOX"])).not.toContain("Team language");
+  // Help center's Old addresses are on Address while it's off: its search finds them there.
+  const address = (off: Product[]) => settingsGroups("acme", true, off)[1]!.pages.find((page) => page.title === "Address")!.settings;
+  expect(address([])).not.toContainEqual({ name: "Old addresses", id: "redirects" });
+  expect(address(["HELP_CENTER"])).toContainEqual({ name: "Old addresses", id: "redirects" });
 });
 
 test("every page in the menu has words for its search", () => {
