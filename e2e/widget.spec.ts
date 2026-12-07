@@ -3207,7 +3207,8 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await owner.getByRole("switch", { name: "Messages in the widget" }).click();
   await expect(owner.getByText("Messages on")).toBeVisible();
   // Turning Messages on gave the project its support address, so the team's replies can be emailed too.
-  // (Shown on its own row, and as where replies come from.)
+  // (Shown on Inbox › Email: on its own row, and as where replies come from.)
+  await owner.goto(`/app/${slug}/settings/email`);
   await expect(owner.getByText(`support@${slug}.${SUPPORT_EMAIL_DOMAIN}`).first()).toBeVisible();
   await checkpoint(owner, "support-settings-messages-on");
   // Someone the team's app already told Tuti about.
@@ -3777,6 +3778,7 @@ test("someone who emailed the team sees that conversation in the widget's Messag
   await owner.getByRole("switch", { name: "Messages in the widget" }).click();
   await expect(owner.getByText("Messages on")).toBeVisible();
   const supportAddress = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
+  await owner.goto(`/app/${slug}/settings/email`);
   await expect(owner.getByText(supportAddress).first()).toBeVisible();
 
   // Sam emails the team before the customer's app has ever signed them in to the widget, and the team answers.

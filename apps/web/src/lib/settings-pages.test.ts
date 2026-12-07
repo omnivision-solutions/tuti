@@ -13,10 +13,11 @@ test("Settings' menu: Project, each product, Tuti AI and Connections, pages to m
   // AI with Code changes: an OpenRouter key.
   vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
   vi.stubEnv("OPENAI_BASE_URL", "");
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email.example");
   expect(menu(true)).toEqual([
     ["Project", "General", "Team", "Billing", "Languages", "User data"],
     ["Portal & widget", "Branding", "Navigation", "Widget", "Address", "Access & sign-in"],
-    ["Inbox", "General", "Workflows"],
+    ["Inbox", "General", "Email", "Workflows"],
     ["Feedback", "General", "Boards & tags"],
     ["Changelog", "Changelog"],
     ["Help center", "Help center"],
@@ -27,6 +28,11 @@ test("Settings' menu: Project, each product, Tuti AI and Connections, pages to m
   // /settings opens the first page: General, or a member's only one.
   expect(settingsGroups("acme", true)[0]!.pages[0]!.href).toBe("/app/acme/settings/general");
   expect(settingsGroups("acme", false)[0]!.pages[0]!.href).toBe("/app/acme/settings/team");
+});
+
+test("a server that takes no email has no Email page in the Inbox's group", () => {
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "");
+  expect(menu(true).find(([title]) => title === "Inbox")).toEqual(["Inbox", "General", "Workflows"]);
 });
 
 test("without AI on the server, AI replies and Code changes leave the menu; AI answers, Changelog and Screenshots stay", () => {

@@ -182,6 +182,8 @@ test("too many bounces pause the project's email: replies and shipped wait, sign
   expect(toTeam).toMatchObject({ subject: `Email sending for ${project.name} is paused` });
   expect(toTeam!.text).toContain("Email sending is paused because of a high bounce rate. We need to review it before sending can be enabled again.");
   expect(toTeam!.replyTo).toContain(OPERATOR);
+  // Its button opens Inbox › Email, where the pause is.
+  expect(toTeam!.text).toContain(`/app/${project.slug}/settings/email`);
   // Once: another bounce while it's paused tells nobody again.
   await sesEvent(project.id, "Bounce");
   expect(emailsTo(OPERATOR)).toHaveLength(1);

@@ -505,6 +505,7 @@ test("Get set up's support step waits for the inbox's first email once it's on, 
   await owner.goto(`/app/${slug}/settings/support`);
   await owner.getByRole("switch", { name: "Messages in the widget" }).click();
   await expect(owner.getByText("Messages on")).toBeVisible();
+  await owner.goto(`/app/${slug}/settings/email`);
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   await owner.goto(`/app/${slug}`);
   const setup = owner.getByRole("region", { name: "Get set up" });
