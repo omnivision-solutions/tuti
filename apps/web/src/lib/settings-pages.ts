@@ -20,12 +20,12 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   properties: { words: ["attributes", "custom fields", "user data", "traits", "formats"] },
   groups: { words: ["segments", "audiences", "user data", "readers"] },
   branding: {
-    settings: ["Theme", "Default theme", "Accent colour", "Logo", "Dark mode logo", "Favicon", "Fonts", "Header", "Links", "Footer", { name: "Powered by tuti", id: "powered-by" }],
+    settings: ["Theme", "Default theme", "Accent colour", "Logo", "Dark mode logo", "Favicon", "Fonts", "Header", { name: "Powered by tuti", id: "powered-by" }],
     words: ["logo", "colours", "colors", "favicon", "dark mode", "brand", "look", "style"],
   },
   seo: { settings: ["Page title", "Share image"], words: ["search engines", "google", "meta", "social", "sharing", "og image"] },
   "custom-code": { words: ["css", "javascript", "script", "html", "analytics", "tracking", "styles"] },
-  navigation: { settings: ["Home page"], words: ["translations", "menu", "tabs", "links", "header", "nav"] },
+  navigation: { settings: ["Home page", "Links"], words: ["translations", "menu", "tabs", "header", "footer", "docs sidebar", "nav"] },
   widget: {
     settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Announcement popup", "Panel", "Greeting", "Heading", "Install"],
     words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble", "popup"],
