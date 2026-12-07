@@ -142,7 +142,8 @@ function Menu({ projectSlug, items, onClose }: { projectSlug: string; items: Com
   const options: Option[] = [
     ...items.filter((item) => !q || has([item.title, item.group])).map(option),
     ...found.map((result) => ({ key: `${result.kind}:${result.href}`, group: KIND[result.kind].group, title: result.title, meta: result.meta, href: result.href, section: KIND[result.kind].section })),
-    ...items.filter((item) => q && !has([item.title, item.group]) && has(item.settings ?? [])).map(option),
+    // Only once the search has answered: Enter mustn't open one the results would have pushed down.
+    ...items.filter((item) => q && !searching && !has([item.title, item.group]) && has(item.settings ?? [])).map(option),
   ];
   const current = Math.min(active, Math.max(options.length - 1, 0));
   // The arrow keys move past the list's fold, and typing or new results replace the list: keep the active option in sight.

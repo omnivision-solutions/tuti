@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, callsTrpc, createProject, signUp } from "./helpers";
 
 test("⌘K jumps to a post, an article or a settings page by name, and runs an action", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -64,7 +64,21 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await box.press("ArrowUp");
   await expect(menu.getByRole("option").last()).toHaveAttribute("aria-selected", "true");
   await expect(menu.getByRole("option").last()).toBeInViewport();
+  // Before the search answers, Enter opens nothing: not Branding (found by its Dark mode logo), which the results go above.
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await team.route("**/api/trpc/**", async (route) => {
+    if (callsTrpc(route.request(), "commandMenu.search")) await answered;
+    await route.fallback();
+  });
+  const searched = team.waitForRequest((request) => callsTrpc(request, "commandMenu.search"));
   await box.fill("dark");
+  await searched;
+  await box.press("Enter");
+  await expect(menu).toBeVisible();
+  expect(team.url()).not.toContain("/settings/");
+  answer();
+  await team.unroute("**/api/trpc/**");
   await expect(menu.getByRole("option", { name: /Dark mode/ })).toBeVisible();
   await expect(menu.getByRole("option", { name: /Turning on dark mode/ })).toBeVisible();
   // Found ones have their part's icon too, and their group read out: a post Feedback's, an article Docs'.
@@ -109,6 +123,7 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   // A settings page, by a setting on it (Single sign-on is on Access & sign-in), and an action.
   await team.keyboard.press("ControlOrMeta+k");
   await box.fill("single sign");
+  await expect(menu.getByRole("option", { name: "Access & sign-in" })).toBeVisible();
   await box.press("Enter");
   await team.waitForURL(`**/app/${slug}/settings/access-sign-in`);
   await team.keyboard.press("ControlOrMeta+k");
