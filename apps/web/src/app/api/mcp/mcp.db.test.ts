@@ -89,7 +89,7 @@ test("with a read and write key, an assistant can post, triage and answer", asyn
   expect(post).toMatchObject({ title: "Dark mode", status: "PLANNED", commentCount: 1 });
 });
 
-test("bad arguments and missing posts come back as tool errors, not crashes", async () => {
+test("bad arguments, missing posts and a product switched off come back as tool errors, not crashes", async () => {
   const client = await connect("WRITE");
   expect(await client.callTool({ name: "posts_get", arguments: { number: 99 } })).toMatchObject({
     isError: true,
@@ -98,6 +98,13 @@ test("bad arguments and missing posts come back as tool errors, not crashes", as
   expect(await client.callTool({ name: "posts_create", arguments: { board: "feature-requests", title: "x" } })).toMatchObject({
     isError: true,
     content: [{ text: "title: Title is too short" }],
+  });
+  // A product switched off (operations/products.ts): its tools stay listed, and calling one says why it's refused.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
+  expect((await client.listTools()).tools.map((t) => t.name)).toContain("posts_create");
+  expect(await client.callTool({ name: "posts_create", arguments: { board: "feature-requests", title: "Dark mode" } })).toMatchObject({
+    isError: true,
+    content: [{ text: "Feedback is off in this project" }],
   });
 });
 

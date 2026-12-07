@@ -3,7 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { CallToolRequestSchema, type CallToolResult, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { type ApiKey, authenticate } from "@/server/api-auth";
 import { operations, toolName } from "@/server/operations";
-import { authorize } from "@/server/operations/define";
+import { authorize, OperationError } from "@/server/operations/define";
 import { keyContext } from "@/server/trpc/context";
 import { callOperation } from "@/server/trpc/server";
 import { agentOutputSchema, errorsLine, inputSchema } from "@/server/operations/openapi";
@@ -25,9 +25,19 @@ async function handle(request: Request) {
   return transport.handleRequest(request);
 }
 
-/** The operations the key may run, by the check the router applies (authorize, with the key's creator's role). */
+/**
+ * The operations the key may run, by the check the router applies (authorize, with the key's creator's role). One whose
+ * product is off stays (its call says so): a client keeps the list it was given, so calls it makes later hear why.
+ */
 async function allowedTools({ role, ...actor }: ApiKey) {
-  const allowed = await Promise.all(operations.map((operation) => authorize(operation, { actor, projectId: actor.projectId }, role).then(() => true, () => false)));
+  const allowed = await Promise.all(
+    operations.map((operation) =>
+      authorize(operation, { actor, projectId: actor.projectId }, role).then(
+        () => true,
+        (error: unknown) => error instanceof OperationError && error.code === "product_off",
+      ),
+    ),
+  );
   return operations.filter((_, i) => allowed[i]);
 }
 
