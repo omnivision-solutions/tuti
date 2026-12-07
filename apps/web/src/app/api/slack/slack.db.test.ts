@@ -60,7 +60,7 @@ const status = (projectId: string, user: TestUser) => call(getSlackStatus, { act
 
 /**
  * What Settings → Integrations shows for `slug`, as the signed-in person: its text (each element's own strings) and the
- * Slack card's action's props (null: no card).
+ * Slack card's action's props (null: none, where the server has no Slack app).
  */
 async function integrationsPage(slug: string) {
   const texts: string[] = [];
@@ -230,17 +230,23 @@ test("Remove revokes the token with Slack and deletes it, and the workspace is f
   expect(await addSlack(other.slug, ACME)).toBe(integrations(other.slug, "connected"));
 });
 
-test("Settings → Integrations has Slack's card only where the server has a Slack app; elsewhere Slack is coming soon", async () => {
-  // Coming soon: one "Soon" a tile (GitLab, Linear, Jira, and Slack where it has no card).
-  const soon = ({ texts }: { texts: string[] }) => texts.filter((text) => text === "Soon").length;
+test("Settings → Integrations: an integration the server has no app for says it isn't set up, naming no variable", async () => {
+  vi.stubEnv("GITHUB_APP_SLUG", "");
+  const notSetUp = ({ texts }: { texts: string[] }) => texts.filter((text) => text === "Not set up on this server.").length;
+  const variable = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|\.env/;
+  // GitHub has no app here; Slack has, with Add to Slack.
   const page = await integrationsPage(project.slug);
   expect(page).toMatchObject({ slackAction: { projectSlug: project.slug, workspace: null } });
-  expect(soon(page)).toBe(3);
+  expect(notSetUp(page)).toBe(1);
+  // Nothing listed as coming: only what the server can connect.
+  expect(page.texts).not.toContain("Coming soon");
+  expect(page.texts.join(" ")).not.toMatch(variable);
   for (const name of ["SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "SLACK_SIGNING_SECRET"]) {
     vi.stubEnv(name, "");
     const without = await integrationsPage(project.slug);
     expect(without).toMatchObject({ slackAction: null, texts: expect.arrayContaining(["Slack"]) });
-    expect(soon(without)).toBe(4);
+    expect(notSetUp(without)).toBe(2);
+    expect(without.texts.join(" ")).not.toMatch(variable);
     vi.stubEnv(name, slack.env[name as keyof SlackFake["env"]]);
   }
 });

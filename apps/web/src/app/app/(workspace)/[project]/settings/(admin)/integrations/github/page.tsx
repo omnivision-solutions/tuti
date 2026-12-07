@@ -12,6 +12,9 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "GitHub · Settings" };
 
+/** Where a self-hoster finds what to set up, so the page names no variable. */
+const SELF_HOSTING_DOCS = "https://github.com/omnivision-solutions/tuti/blob/main/docs/self-hosting.md#github-and-slack";
+
 const GITHUB_RESULTS: Record<string, string> = {
   connected: "GitHub is connected. Add the repositories that belong to this project.",
 };
@@ -62,8 +65,11 @@ export default async function GithubIntegrationPage(props: PageProps<"/app/[proj
       {!github && (
         <Alert variant="destructive">
           <AlertDescription>
-            GitHub isn&apos;t set up on this server any more (GITHUB_APP_* in .env.example), so nothing reaches this project from it. Set it up
-            again, or disconnect.
+            GitHub isn&apos;t set up on this server any more, so nothing reaches this project from it. Set it up again (
+            <a href={SELF_HOSTING_DOCS} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+              self-hosting guide
+            </a>
+            ), or disconnect.
           </AlertDescription>
         </Alert>
       )}
