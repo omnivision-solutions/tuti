@@ -462,7 +462,7 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   await checkpoint(team, "team-settings-changelog");
   // Where the page was: its old address still opens it.
   await team.goto(`/app/${slug}/settings/writing-style`);
-  await team.waitForURL(`**/app/${slug}/settings/changelog`);
+  await team.waitForURL(`**/app/${slug}/settings/changelog#drafting`);
   await expect(team.getByRole("radiogroup", { name: "AI model" }).getByRole("radio", { name: "Best" })).toBeChecked();
 
   // The next AI draft follows the instructions and examples, written by the level's model.
