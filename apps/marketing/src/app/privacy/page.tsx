@@ -43,7 +43,7 @@ export default function PrivacyPage() {
       <h2>Why we use it</h2>
       <ul>
         <li>to provide the Service: sign you in, show your projects, send the emails you ask for (sign-in links, invites, notifications, &quot;it shipped&quot; emails);</li>
-        <li>to run Tuti AI&apos;s features you use, such as its answers, duplicate detection and Code changes;</li>
+        <li>to run AI features you use, such as duplicate detection, Tuti AI&apos;s answers and Code changes;</li>
         <li>to bill paid plans and credits;</li>
         <li>to keep the Service secure, prevent abuse and fix problems;</li>
         <li>to count which pages of tuti.so and the app are visited, so we know what to improve;</li>

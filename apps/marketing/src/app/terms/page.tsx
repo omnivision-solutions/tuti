@@ -54,8 +54,8 @@ export default function TermsPage() {
 
       <h2>AI features</h2>
       <p>
-        Some features use AI models to suggest, draft, answer or decide, such as Tuti AI&apos;s answers from your help
-        center, duplicate detection and Code changes. AI output can be wrong. Review it before relying on it; you&apos;re responsible for what you
+        Some features use AI models to suggest, draft, answer or decide, such as duplicate detection, Tuti AI&apos;s answers
+        on your help center and Code changes. AI output can be wrong. Review it before relying on it; you&apos;re responsible for what you
         publish or send. We don&apos;t use your content to train AI models, and our AI providers may not either.
       </p>
 

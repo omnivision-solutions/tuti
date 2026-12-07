@@ -108,9 +108,9 @@ export function Landing({ aiInEveryPlan }: { aiInEveryPlan: boolean | null }) {
 const icon = { "aria-hidden": true, size: 16 } as const;
 
 function Hero() {
-  // The window is open on Tuti AI first.
+  // The window is open on Code changes first.
   const panels: [string, ReactNode, string, ReactNode][] = [
-    ["Tuti AI", <SparklesIcon key="i" {...icon} />, "tuti.so/app/lumen/code-changes", <HeroCodeChanges key="p" />],
+    ["Code changes", <GitMergeIcon key="i" {...icon} />, "tuti.so/app/lumen/code-changes", <HeroCodeChanges key="p" />],
     ["Help center", <BookOpenIcon key="i" {...icon} />, "help.lumen.app", <HeroHelp key="p" />],
     ["Inbox", <InboxIcon key="i" {...icon} />, "tuti.so/app/lumen/inbox", <HeroInbox key="p" />],
     ["Feedback", <LightbulbIcon key="i" {...icon} />, "help.lumen.app/feedback", <HeroFeedback key="p" />],
@@ -129,7 +129,7 @@ function Hero() {
         <h1>
           Ship code. <em>Your help center keeps&nbsp;up.</em>
         </h1>
-        <p className="lead">Help center, feedback board and changelog, kept up to date by Tuti AI.</p>
+        <p className="lead">Help center, feedback board and changelog, kept up to date by Tuti&nbsp;AI.</p>
         <Ctas />
       </div>
       <div className="frame">
@@ -196,7 +196,7 @@ function CodeChanges() {
       <div className="wrap">
         <div className="center">
           <Eyebrow icon={<GitMergeIcon {...icon} />}>Code changes</Eyebrow>
-          <h2>You ship code. Tuti AI does the rest.</h2>
+          <h2>You ship code. Tuti&nbsp;AI does the rest.</h2>
           <p className="sub">One merge updates everything customers see.</p>
         </div>
         <ol className="steps">

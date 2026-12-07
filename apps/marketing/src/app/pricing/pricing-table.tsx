@@ -123,7 +123,7 @@ function Card({ plan, previous, interval, credits }: { plan: Plan; previous?: Pl
             {/* The whole product only where the plan has its AI too (Code changes comes with Tuti AI's answers). */}
             <p className="font-semibold">{facts.features.codeChanges ? "The whole product" : "Includes"}</p>
             <p className="text-muted-foreground">
-              {list(["Help center", "inbox", "feedback", ...(facts.features.codeChanges ? ["Tuti AI"] : facts.aiAnswers ? ["Tuti AI's answers"] : [])])}
+              {list(["Help center", "inbox", "feedback", ...(facts.features.codeChanges ? ["Tuti AI", "Code changes"] : facts.aiAnswers ? ["Tuti AI answers"] : [])])}
             </p>
           </>
         )}
@@ -139,7 +139,7 @@ const yesNo = (facts: PlanFacts): [string, boolean][] => [
   ["Your own domain", facts.features.customDomain],
   ["Subpath on your domain", facts.features.sitePath],
   ["Private help center", facts.features.privatePortal],
-  ["Tuti AI's answers", facts.aiAnswers],
+  ["Tuti AI answers", facts.aiAnswers],
   ["Code changes", facts.features.codeChanges],
   ["Fine-tune Code changes", facts.features.aiTuning],
   ["Email from your domain", facts.features.emailDomain],

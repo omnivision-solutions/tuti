@@ -585,6 +585,8 @@
   /* The feature pages' (features/[slug]): two cards a row, a wide one alone; Code changes' steps as a card's picture. */
   .fp .cell { grid-column: span 3; }
   .fp .cell.wide { grid-column: span 6; }
+  /* A page in parts (Tuti AI's): each next part is its own section, spaced as the home page's. */
+  .fp + .fp { padding-top: clamp(72px, 8vw, 112px); }
   .cell > .step-sc { height: auto; margin-top: auto; padding: 24px 0 0; }
   .fp-rel { padding-bottom: 0; }
   .fp-rel h2 { margin: 0 0 40px; }
