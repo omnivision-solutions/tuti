@@ -81,3 +81,17 @@ test("a rule on a deleted group reads as deleted, even one keyed like an object'
   expect(box.textContent).toContain("Abusers");
   expect(box.textContent).not.toContain("native code");
 });
+
+test("the allowed list takes no new entries: those a project has show with their menu (Remove) alone", async () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  await act(async () =>
+    createRoot(box).render(
+      h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: ["e2e-forms@example.com"], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} }),
+    ),
+  );
+  const allowed = box.querySelector("#spam-allowed")!.closest("section")!;
+  expect(allowed.querySelector("h3")?.textContent).toBe("Allowed 1");
+  expect(allowed.querySelectorAll("input, form")).toHaveLength(0);
+  expect([...allowed.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Actions for e2e-forms@example.com"]);
+});

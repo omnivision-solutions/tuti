@@ -45,7 +45,7 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   await search.fill("webhooks");
   await search.press("Enter");
   await owner.waitForURL(`**/app/${slug}/settings/mcp-api`);
-  expect(opened.filter((path) => path.endsWith("/settings/spam"))).toEqual([]);
+  expect(opened.filter((path) => path.endsWith("/settings/workflows"))).toEqual([]);
   // A setting with a card of its own opens at that card.
   await search.fill("webhooks");
   await menu.getByRole("link", { name: "Webhooks" }).click();
@@ -66,7 +66,7 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   await search.press("Enter");
   await search.fill("spam");
   await search.press("Enter");
-  await owner.waitForURL(`**/app/${slug}/settings/spam`);
+  await owner.waitForURL(`**/app/${slug}/settings/workflows`);
   expect(opened.filter((path) => path.endsWith("/settings/general"))).toEqual([]);
 
   // On a phone the same field tops the menu's drawer; Escape empties it before it closes the drawer.

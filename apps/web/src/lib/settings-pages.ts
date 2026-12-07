@@ -86,8 +86,15 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     // The Email card only where the server takes email: words.
     words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "opening hours", "away", "support"],
   },
-  workflows: { words: ["rules", "automation", "assign", "routing", "triggers", "auto close"] },
-  spam: { settings: ["Block rules", "Try a message"], words: ["junk", "block", "filter", "blocklist", "allowed"] },
+  workflows: {
+    settings: [
+      { name: "Spam filter", id: "spam" },
+      { name: "Block rules", id: "spam" },
+      { name: "Try a message", id: "spam" },
+    ],
+    // The AI spam check only where the server has a model for it: words.
+    words: ["rules", "automation", "assign", "routing", "triggers", "auto close", "spam", "junk", "block", "blocklist", "allowed", "spam check", "answers first"],
+  },
   feedback: {
     settings: [
       { name: "Posting and voting", id: "posting-and-voting" },
@@ -169,7 +176,7 @@ const INBOX_LANGUAGES: SearchSetting[] = [
  */
 export const PRODUCT_SETTINGS: Record<Product, string[]> = {
   // AI replies: the AI's answers and drafts in the inbox, its model and instructions for them.
-  INBOX: ["support", "workflows", "spam", "inbox-ai"],
+  INBOX: ["support", "workflows", "inbox-ai"],
   FEEDBACK: ["feedback", "boards-tags"],
   CHANGELOG: ["changelog"],
   HELP_CENTER: ["help-center"],
@@ -226,7 +233,6 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
       pages: [
         page("General", "support"),
         page("Workflows", "workflows"),
-        page("Spam", "spam"),
       ],
     },
     {
