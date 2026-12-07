@@ -56,17 +56,18 @@ export default async function AccountPage() {
             {anyProject && phones && (
               <>
                 <FocusLinked />
+                {/* Its line's id has "--", which no slug has (SLUG_PATTERN), so it never takes a project's switch's. */}
                 <SettingsCard
                   id="new-conversations"
                   title="New conversations"
-                  description={<span id="new-conversations-description">By email and on your phone, while nobody&apos;s assigned.</span>}
+                  description={<span id="new-conversations--description">By email and on your phone, while nobody&apos;s assigned.</span>}
                 >
                   {projects.map((project) => (
                     <NotificationSwitch
                       key={project.slug}
                       id={`new-conversations-${project.slug}`}
                       label={project.name}
-                      describedBy="new-conversations-description"
+                      describedBy="new-conversations--description"
                       setting="newConversations"
                       projectSlug={project.slug}
                       on={project.emailNewConversations}
