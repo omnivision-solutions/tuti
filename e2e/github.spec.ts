@@ -81,16 +81,15 @@ test("an admin connects two projects to one GitHub account, gives each its repos
 
   // Autopilot is on, and its owner can turn it off (and on again), in Settings → Code changes.
   await owner.goto(`/app/${web}/settings/code-changes`);
-  await expect(owner.getByText("Nothing has gone out yet.", { exact: false })).toBeVisible();
-  await checkpoint(owner, "settings-autopilot");
   const analysis = owner.getByRole("switch", { name: "Analyse merged pull requests" });
   await expect(analysis).toBeChecked();
+  await checkpoint(owner, "settings-autopilot");
   // What it sends: the docs agent reads the repository and the help center on every merged pull request.
   await owner.getByRole("button", { name: "See details" }).click();
-  await expect(owner.getByText("the repository files Autopilot reads at its merge commit and your help center's articles and drafts", { exact: false })).toBeVisible();
+  await expect(owner.getByText("the repository files Tuti AI reads at its merge commit and your help center's articles and drafts", { exact: false })).toBeVisible();
   await owner.keyboard.press("Escape");
   await analysis.click();
-  await expect(owner.getByText("Autopilot off")).toBeVisible();
+  await expect(owner.getByText("Code changes off")).toBeVisible();
   await owner.reload();
   await expect(analysis).not.toBeChecked();
   // GitHub's row on Integrations says Autopilot reads its repositories only while it does.
@@ -102,7 +101,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await owner.getByRole("link", { name: "Code changes settings" }).click();
   await owner.waitForURL("**/settings/code-changes");
   await analysis.click();
-  await expect(owner.getByText("Autopilot on")).toBeVisible();
+  await expect(owner.getByText("Code changes on")).toBeVisible();
   // It doesn't promise that nothing changes until the team approves: some updates go out by themselves.
   await expect(owner.getByText(/until your team approves/)).toHaveCount(0);
   // Linking by itself is on for a new project; its owner can turn it off.
@@ -111,7 +110,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   // Flipped from the keyboard, the switch keeps focus while it saves and after.
   await autoLinks.focus();
   await owner.keyboard.press("Space");
-  await expect(owner.getByText("Autopilot doesn't link posts")).toBeVisible();
+  await expect(owner.getByText("Tuti AI doesn't link posts")).toBeVisible();
   await expect(autoLinks).not.toBeChecked();
   await expect(autoLinks).toBeFocused();
   // The page saves one way: switches and who's emailed as they change, the numbers (what always waits, and the hold) with the header's one Save.
@@ -120,7 +119,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await expect(owner.getByText("Complete posts: on")).toBeVisible();
   await owner.getByLabel("Hold before anything goes out").fill("12");
   await owner.getByRole("button", { name: "Save changes" }).click();
-  await expect(owner.getByText("Autopilot's settings saved")).toBeVisible();
+  await expect(owner.getByText("Code changes' settings saved")).toBeVisible();
   // Emails: owners always; the owner adds admins.
   await owner.getByRole("switch", { name: "Admins", exact: true }).click();
   await expect(owner.getByText("Emails saved")).toBeVisible();
@@ -143,8 +142,8 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   const sidebar = owner.locator('[data-slot="sidebar"][data-state]');
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   await complete.click();
-  await expect(owner.getByText("Only project owners can change Autopilot's settings")).toBeVisible();
-  await expect(owner.getByText("Only project owners can change Autopilot's settings")).toBeInViewport();
+  await expect(owner.getByText("Only project owners can change Code changes' settings")).toBeVisible();
+  await expect(owner.getByText("Only project owners can change Code changes' settings")).toBeInViewport();
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   await expect(complete).toBeChecked();
   // The page they're on still lets them flip (it was loaded while they owned the project).

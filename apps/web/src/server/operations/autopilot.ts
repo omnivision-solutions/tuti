@@ -2,7 +2,6 @@ import { prisma } from "@tuti/db";
 import { planIncludes } from "@tuti/shared";
 import { z } from "zod";
 
-import { autopilotRecord } from "./code-changes";
 import { codeChangesTuning } from "./code-changes-tuning";
 import { actingUserId, defineOperation } from "./define";
 
@@ -12,11 +11,11 @@ import { actingUserId, defineOperation } from "./define";
  * saves, not the API's.
  */
 
-/** Internal: Settings → Code changes' page beyond its AI model: its settings, the team past its owners, the GitHub connection and how it's doing. */
+/** Internal: Settings → Code changes' page beyond its AI model: its settings, the team past its owners and the GitHub connection. */
 export const getAutopilotSettings = defineOperation({
   name: "settings.autopilot",
   title: "Get Autopilot's settings",
-  summary: "Settings → Code changes: whether the caller is an owner (who change it), its switches, limits and email recipients, the plan, the GitHub connection and its record.",
+  summary: "Settings → Code changes: whether the caller is an owner (who change it), its switches, limits and email recipients, the plan and the GitHub connection.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -34,10 +33,9 @@ export const getAutopilotSettings = defineOperation({
     codeChangesPlan: z.boolean(),
     tunable: z.boolean(),
     tuningKept: z.boolean(),
-    record: z.object({ kept: z.number(), of: z.number(), wentOut: z.boolean() }),
   }),
   run: async ({ actor, projectId }) => {
-    const [me, team, project, github, record] = await Promise.all([
+    const [me, team, project, github] = await Promise.all([
       prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: actingUserId(actor) } }, select: { role: true } }),
       prisma.teamMember.findMany({
         where: { projectId, role: { not: "OWNER" } },
@@ -62,7 +60,6 @@ export const getAutopilotSettings = defineOperation({
         },
       }),
       prisma.githubInstallation.findUnique({ where: { projectId }, select: { projectId: true } }),
-      autopilotRecord(projectId),
     ]);
     const tunable = planIncludes(project.plan, "aiTuning");
     return {
@@ -78,7 +75,6 @@ export const getAutopilotSettings = defineOperation({
       tunable,
       // Values saved on a plan that had tuning, kept and not used on this one: the page links to them.
       tuningKept: !tunable && Object.values((await codeChangesTuning(projectId)).values).some((value) => value.saved !== null),
-      record,
     };
   },
 });

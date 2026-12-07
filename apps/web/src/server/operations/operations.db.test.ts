@@ -113,6 +113,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "autopilot.activity": (f) => ({ id: f.codeChangeId }),
   "autopilot.list": () => ({}),
   "autopilot.notices": () => ({}),
+  "autopilot.record": () => ({}),
   "autopilot.reviewPath": (f) => ({ change: f.codeChangeId, update: f.linkActionId }),
   "autopilot.target": (f) => ({ type: "feedback", id: f.postId }),
   "autopilot.update": () => ({ switches: { complete: true }, limits: { minSure: 90, maxReach: 30, maxViews: 400, holdHours: 12 } }),
