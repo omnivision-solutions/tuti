@@ -4,11 +4,11 @@ import type { UsageFeature } from "@tuti/shared";
 
 /** Each AI feature's name, and the emails paid with credits. */
 export const AI_FEATURE_NAMES: Record<UsageFeature | "emails", string> = {
-  answers: "AI answers",
+  answers: "Tuti AI answers",
   escalations: "Ask a person (summaries)",
-  support: "Support inbox (drafts and summaries)",
+  support: "Inbox (drafts and summaries)",
   changelog: "Changelog drafts and edits",
-  code_changes: "Autopilot",
+  code_changes: "Code changes",
   translation: "Translation",
   duplicates: "Duplicate detection",
   screenshots: "Screenshots",
