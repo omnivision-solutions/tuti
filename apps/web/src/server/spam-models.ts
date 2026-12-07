@@ -195,9 +195,8 @@ async function markedExamples(projectId: string, except?: string): Promise<SpamI
 /** The part of the day's cap posts' and comments' checks may use: the rest is the Inbox's (reserveFor). */
 export const WRITING_SHARE = 0.5;
 /**
- * The part the team's tries (spam.try) may use: a try is asked only while the day's checks, all of them, are under it,
- * so tries never leave the Inbox's mail or posts' checks without theirs.
- * ponytail: a busy day can leave tries none; an allowance of their own (a usage kind) if teams try late on busy days.
+ * The team's tries a day (spam.try), a part of the cap counted on its own (`spam_tries`), so tries never leave the
+ * Inbox's mail or posts' checks without theirs; at least one.
  */
 export const TRY_SHARE = 0.1;
 
@@ -206,7 +205,12 @@ export const TRY_SHARE = 0.1;
  * message the team tries on Settings → Spam (spam.try). Null: no model here, or no answer (fails open, as a
  * conversation's check). "capped": not asked, its share of the day's cap used (`share`, reserveFor).
  */
-export async function judgeMessage(projectId: string, message: { sender: string | null; name: string | null; subject: string; text: string }, share = 1): Promise<SpamJudgement | "capped"> {
+export async function judgeMessage(
+  projectId: string,
+  message: { sender: string | null; name: string | null; subject: string; text: string },
+  share = 1,
+  feature: SpamFeature = "spam",
+): Promise<SpamJudgement | "capped"> {
   const model = spamModel();
   if (!model) {
     return null;
@@ -223,7 +227,7 @@ export async function judgeMessage(projectId: string, message: { sender: string 
     examples,
   };
   let capped = false;
-  const reserve = reserveFor(projectId, share);
+  const reserve = reserveFor(projectId, share, feature);
   const judgement = await judgeSpam(input, model, async (name) => {
     const reserved = await reserve(name);
     capped = !reserved;
@@ -246,22 +250,25 @@ export async function judgeWriting(projectId: string, writing: { name: string | 
  * The day's cap (UTC), per project: a request is recorded (`spam`, never charged) before it's sent, under a lock of the
  * project's, only while today's are under `spam.requestsPerDay`, so a burst of mail can't all see room at once. Its
  * meter fills the row in once it's answered; one never answered is given back. `share`: the part of the cap a caller may
- * fill (posts' and comments' checks stop at half, so a burst of them never leaves the Inbox's mail unchecked).
+ * fill (posts' and comments' checks stop at half, so a burst of them never leaves the Inbox's mail unchecked). Tries
+ * (`spam_tries`) are counted apart, at least one a day.
  * ponytail: one count for both, so the Inbox may still use it all; a cap of their own if posts' checks need the whole of it.
  */
+type SpamFeature = "spam" | "spam_tries";
 const reserveFor =
-  (projectId: string, share = 1): Reserve =>
+  (projectId: string, share = 1, feature: SpamFeature = "spam"): Reserve =>
   async (model) => {
     const now = new Date();
     const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const id = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(40, hashtext(${projectId}))`;
-      const used = await tx.aiUsage.count({ where: { projectId, feature: "spam", createdAt: { gte: today } } });
-      if (used >= Math.floor(config().spam.requestsPerDay * share)) {
+      const used = await tx.aiUsage.count({ where: { projectId, feature, createdAt: { gte: today } } });
+      const allowed = Math.floor(config().spam.requestsPerDay * share);
+      if (used >= (feature === "spam_tries" ? Math.max(1, allowed) : allowed)) {
         return null;
       }
       const row = await tx.aiUsage.create({
-        data: { projectId, feature: "spam", kind: "decision", model, inputTokens: 0, outputTokens: 0, credits: creditsEnabled() ? 0 : null },
+        data: { projectId, feature, kind: "decision", model, inputTokens: 0, outputTokens: 0, credits: creditsEnabled() ? 0 : null },
         select: { id: true },
       });
       return row.id;
@@ -273,7 +280,7 @@ const reserveFor =
     return {
       meter: async (usage) => {
         answered = true;
-        await prisma.aiUsage.update({ where: { id }, data: usage }).catch((error: unknown) => log.error("Recording AI usage failed", { projectId, feature: "spam", ...usage, error }));
+        await prisma.aiUsage.update({ where: { id }, data: usage }).catch((error: unknown) => log.error("Recording AI usage failed", { projectId, feature, ...usage, error }));
       },
       release: async () => {
         if (!answered) {

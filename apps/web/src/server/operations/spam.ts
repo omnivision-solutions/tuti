@@ -244,7 +244,7 @@ export const trySpamFilter = defineOperation({
   name: "spam.try",
   title: "Try the spam filter",
   summary:
-    "Check a message against the spam filter as an email from this sender that passed DMARC: whether it would go to Spam, and why. Where no rule decides, the AI spam check is asked, while the day's checks are under a tenth of the cap. It changes nothing; only the AI request is stored, never charged",
+    "Check a message against the spam filter as an email from this sender that passed DMARC: whether it would go to Spam, and why. Where no rule decides, the AI spam check is asked: a tenth of the day's cap is for tries. It changes nothing; only the AI request is stored, never charged",
   method: "POST",
   path: "/spam/try",
   scope: "read",
@@ -273,7 +273,7 @@ export const trySpamFilter = defineOperation({
     const verdict = await spamVerdict(prisma, { projectId, address, userId, proven: true, email: { sender: address, dmarc: "pass" }, subject, text, name: name || null, sentTo: to });
     if (verdict.askModels) {
       // Asked as a held email's check would be; one that doesn't answer is let through, as the email would be.
-      const judgement = await judgeMessage(projectId, { sender: address, name: name || null, subject, text }, TRY_SHARE);
+      const judgement = await judgeMessage(projectId, { sender: address, name: name || null, subject, text }, TRY_SHARE, "spam_tries");
       if (judgement === "capped") {
         // An email would still be checked (the Inbox has the rest of the cap): no verdict to give.
         throw new OperationError(429, "rate_limited", "Today's AI checks for trying messages are used up. Try again tomorrow.");

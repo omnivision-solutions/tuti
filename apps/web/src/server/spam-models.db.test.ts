@@ -262,7 +262,7 @@ test("nothing is held without the team's guidance, without a decision model (the
 
 test("trying a message nothing else decides asks the AI check, as a held email's would be; failing, it says the email would get through; without guidance, nothing is asked", async () => {
   const { admin } = await setup();
-  const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@strangers.example", subject: "Hi", text: "Can I export to CSV?" });
+  const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@example.com", subject: "Hi", text: "Can I export to CSV?" });
   model.decide({ spam: 0.98 });
   expect(await attempt()).toEqual({ spam: true, aiCheck: true, reason: "model", why: "the AI check was 98% sure it's spam" });
   expect(model.decisions[0]!.model).toBe("acme/decider");
@@ -276,19 +276,28 @@ test("trying a message nothing else decides asks the AI check, as a held email's
   expect(await attempt()).toEqual({ spam: false, aiCheck: false, reason: null, why: "no check filed it" });
 });
 
-test("tries are asked only while the day's AI checks are under a tenth of the cap, so the Inbox's mail always has the rest", { timeout: 30_000 }, async () => {
-  vi.stubEnv("TUTI_CONFIG", configFile({ spam: { decisions: { model: "acme/decider" }, requestsPerDay: 10 } }));
+test("tries have their own small part of the day's AI checks, at least one: the Inbox's mail neither takes it nor loses any to it", { timeout: 30_000 }, async () => {
+  // A cap under 10: a tenth of it rounds down to none, so tries get one.
+  vi.stubEnv("TUTI_CONFIG", configFile({ spam: { decisions: { model: "acme/decider" }, requestsPerDay: 5 } }));
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-26T12:00:00Z") });
   const { admin, mail, check, state } = await setup();
-  const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@strangers.example", subject: "Hi", text: "Can I export to CSV?" });
+  const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@example.com", subject: "Hi", text: "Can I export to CSV?" });
+  // An email checked first doesn't count against the tries.
+  const first = await mail();
+  model.decide({ spam: 0.98 });
+  await check(first);
   model.decide({ spam: 0.1 });
   expect((await attempt()).why).toBe("the AI check was 10% sure it's spam");
-  // A tenth of the cap used: the next try isn't asked (no answer scripted) and gives no verdict, and an email still is.
+  // The tries' one used: the next isn't asked (no answer scripted) and gives no verdict, and an email still is.
   await expect(attempt()).rejects.toMatchObject({ status: 429, message: "Today's AI checks for trying messages are used up. Try again tomorrow." });
-  const number = await mail();
+  const second = await mail("e2e-other@example.com");
   model.decide({ spam: 0.98 });
-  await check(number);
-  expect(await state(number)).toEqual(filedByModel);
+  await check(second);
+  expect(await state(second)).toEqual(filedByModel);
+  expect(await prisma.aiUsage.groupBy({ by: ["feature"], where: { projectId: admin.projectId }, _count: true, orderBy: { feature: "asc" } })).toEqual([
+    { feature: "spam", _count: 2 },
+    { feature: "spam_tries", _count: 1 },
+  ]);
 });
 
 test("the job reads only holds left to settle: its index leaves out those a teammate marked as spam, and the job's query is the index's", async () => {
