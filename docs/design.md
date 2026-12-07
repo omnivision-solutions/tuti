@@ -999,7 +999,7 @@ widths, in light and dark (in development only).
     Spam's Allowed list, and Spam's block rules' field and matcher selects and value, which wrap to two lines on a phone) has its count beside the
     card's title (`count`), its "Add"
     button at the title's right (`action`) opening a dialog, and each row's actions under one ⋯ menu. An empty list
-    is one muted line in the card, not an `EmptyState`. A page that is one list (Groups) has no card title, which would
+    is one muted line in the card, not an `EmptyState`. A page that is one list has no card title, which would
     repeat the page's, and so no count: its "New" button is in the pane's header (`SettingsPane`'s `actions`).
     What can't be done says why when it's tried, not in a line that's always there (Team's "Leave project"
     for the only owner).
