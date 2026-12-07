@@ -7,7 +7,8 @@ import type { OperationName } from "./index";
  * the operation refuses (define.ts: authorize), however it's reached (the app, the API, MCP, the widget, Slack's "Send
  * to Tuti"). By its group, so a new group doesn't compile until it says; null for what belongs to no single product
  * (the project, its team and billing, the portal and widget as a whole, Tuti AI, Code changes) and for a product's
- * settings, which the team can still set before switching it on.
+ * general settings (feedback.settings, support, officeHours, spam, workflows, changelogStyle), which the team can still
+ * set before switching it on. What's in a product (its boards, tags, collections, notification emails) goes off with it.
  */
 const BY_GROUP: Record<Group, Product | null> = {
   account: null,
