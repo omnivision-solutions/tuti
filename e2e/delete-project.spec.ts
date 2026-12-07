@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import type { Route } from "@playwright/test";
+
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
@@ -51,9 +53,26 @@ test("Settings → General's Delete project: owners only, the name typed out, De
   await trigger.click();
   await expect(name).toHaveValue("Acme");
 
-  // The export builds, is ready to download, and its download lets Delete through.
+  // Export: one already building (a teammate's, set up through the database) is the one it shows.
+  const older = randomUUID();
+  await query(`INSERT INTO project_export (id, "projectId", state) SELECT $1, id, 'RUNNING' FROM project WHERE slug = $2`, [older, slug]);
   await dialog.getByRole("button", { name: "Export" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Building…");
+  // It stops and the teammate starts another on Import & export (the dialog's reads held meanwhile, so it sees only the
+  // end): the dialog follows the newer one to Ready, and its download lets Delete through.
+  const held: Route[] = [];
+  await owner.route("**/api/trpc/exports.get**", (route) => void held.push(route));
+  await query(`UPDATE project_export SET state = 'FAILED' WHERE id = $1`, [older]);
+  const teammate = await owner.context().newPage();
+  await teammate.goto(`/app/${slug}/settings/import-export`);
+  await teammate.locator("#export").getByRole("button", { name: "Try again" }).click();
+  await expect(teammate.locator("#export").getByText(/^Ready until/)).toBeVisible({ timeout: 10_000 });
+  await teammate.close();
+  await owner.unroute("**/api/trpc/exports.get**");
+  await Promise.all(held.map((route) => route.continue()));
   await expect(dialog.getByRole("status")).toHaveText("Ready", { timeout: 10_000 });
+  const [{ id: newer }] = await query(`SELECT id FROM project_export WHERE state = 'READY' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  await expect(dialog.getByRole("link", { name: "Download" })).toHaveAttribute("href", `/app/${slug}/exports/${newer}`);
   // Focus moves from Export to the Download in its place.
   await expect(dialog.getByRole("link", { name: "Download" })).toBeFocused();
   await expect(remove).toBeDisabled();

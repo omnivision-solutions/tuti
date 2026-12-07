@@ -68,7 +68,10 @@ function DeleteProjectDialog({ projectSlug, name }: { projectSlug: string; name:
     }
     const timer = setInterval(async () => {
       const { export: latest } = await trpc.exports.get.query({ project: projectSlug }).catch(() => ({ export: null }));
-      refocus.current = document.activeElement === exportButton.current;
+      // Set only by the read that brings it ready while Export has focus; cleared once Download has it.
+      if (latest?.state === "ready" && exportButton.current && document.activeElement === exportButton.current) {
+        refocus.current = true;
+      }
       // The latest: this one, or a newer one a teammate started meanwhile, as good to download.
       setExported((current) => latest ?? current);
     }, 3_000);

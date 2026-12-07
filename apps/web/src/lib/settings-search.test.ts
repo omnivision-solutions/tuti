@@ -30,6 +30,8 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(search("css")).toEqual([["Portal & widget", ["Branding"]]]);
   // Words a team might use: the page alone.
   expect(search("smtp")).toEqual([["Inbox", ["Inbox and email"]]]);
+  // Delete project is owners' alone, so a word: General.
+  expect(search("delete project")).toEqual([["Project", ["General"]]]);
   // Links are Navigation's (the portal's header, Docs sidebar and footer links), not Branding's.
   expect(search("footer")).toEqual([["Portal & widget", ["Navigation"]]]);
   expect(search("Webhöoks")).toEqual([["Connections", ["MCP & API", "Webhooks"]]]);
