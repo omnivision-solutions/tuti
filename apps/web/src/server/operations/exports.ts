@@ -15,8 +15,11 @@ import { person } from "./team";
  * and the API already reads everything a key may).
  */
 
-/** An export still running after this long went away with its job (three tries of an hour, and their waits): it reads as failed. */
-export const EXPORT_STALE_HOURS = 6;
+/**
+ * An export still running after this long went away with its job: it reads as failed. Past Hatchet's worst case, three
+ * tries each waiting up to 2 hours for a turn and running up to 1 (apps/worker tasks.ts), and the waits between them.
+ */
+export const EXPORT_STALE_HOURS = 12;
 
 const exportSelect = {
   id: true,

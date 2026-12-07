@@ -162,7 +162,10 @@ test("asking again while an export runs gives that export; one stuck past its ho
   const { owner, project } = await teamProject();
   const running = await prisma.projectExport.create({ data: { projectId: project.id, requestedById: owner.id } });
   expect(await call(startExport, as(owner, project.id), {})).toMatchObject({ id: running.id, state: "running" });
-  await prisma.projectExport.update({ where: { id: running.id }, data: { createdAt: new Date(Date.now() - 7 * 60 * 60 * 1000) } });
+  // Hatchet may still be trying it 9 hours on (three tries of 2 hours' wait and an hour's run): running still.
+  await prisma.projectExport.update({ where: { id: running.id }, data: { createdAt: new Date(Date.now() - 10 * 60 * 60 * 1000) } });
+  expect((await call(getExport, as(owner, project.id), {})).export).toMatchObject({ id: running.id, state: "running" });
+  await prisma.projectExport.update({ where: { id: running.id }, data: { createdAt: new Date(Date.now() - 13 * 60 * 60 * 1000) } });
   expect((await call(getExport, as(owner, project.id), {})).export).toMatchObject({ id: running.id, state: "failed" });
 
   // Storage refusing the upload (a bucket that isn't there): the new export fails, saying so, with nothing stored.

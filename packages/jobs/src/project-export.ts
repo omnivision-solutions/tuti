@@ -76,8 +76,10 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
     return { size };
   } catch (error) {
     log.warn(`export ${exportId} failed: ${(error as Error).message}`);
-    // Stored but not the export's file: no expiry would find it, so it goes now.
-    if (stored && (await prisma.projectExport.findUnique({ where: { id: exportId }, select: { key: true } }).catch(() => null))?.key !== key) {
+    // Stored but not the export's file: no expiry would find it, so it goes now. Unknown (the lookup failing too), it's
+    // kept: it may be the ready export's, and deleting the project clears its files.
+    const current = stored ? await prisma.projectExport.findUnique({ where: { id: exportId }, select: { key: true } }).catch(() => undefined) : undefined;
+    if (current !== undefined && current?.key !== key) {
       await storage!.delete(key).catch((cause: unknown) => log.warn(`export ${exportId}'s file wasn't deleted: ${(cause as Error).message}`));
     }
     await prisma.projectExport.updateMany({ where: { id: exportId, state: "RUNNING" }, data: { state: "FAILED", error: "The export couldn't be built. Try again." } });
