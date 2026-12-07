@@ -2,13 +2,14 @@ import { prisma } from "@tuti/db";
 import { getDomain } from "tldts";
 import { z } from "zod";
 
+import { modelWhy } from "@/lib/conversation-events";
 import { matchText } from "@/lib/match-text";
 import { SPAM_REASON_KEYS, spamPassedWhy, spamWhy } from "@/lib/spam-reasons";
 import { SPAM_RULE_FIELD_KEYS, SPAM_RULE_FIELDS, SPAM_RULE_MATCHER_KEYS, SPAM_RULE_MATCHERS, type SpamRuleAudience, type SpamRuleField, type SpamRuleMatcher, MAX_PATTERN, MAX_PATTERN_RULES, MAX_SPAM_RULES, SPAM_RULE_AUDIENCE_KEYS, spamRuleValue } from "@/lib/spam-rules";
 
 import { userWithAddress } from "../inbound";
 import { addSpamRule, allowSender, blockableDomain, lockSpamRules, spamVerdict } from "../spam";
-import { MAX_SPAM_GUIDANCE, spamModelsOn } from "../spam-models";
+import { judgeMessage, MAX_SPAM_GUIDANCE, spamModelsOn, TRY_SHARE } from "../spam-models";
 import { emailAddress } from "./assistant";
 import { defineOperation, OperationError } from "./define";
 
@@ -243,11 +244,12 @@ export const trySpamFilter = defineOperation({
   name: "spam.try",
   title: "Try the spam filter",
   summary:
-    "Check a message against the spam filter as an email from this sender that passed DMARC: whether it would go to Spam, and why. It changes nothing, and nothing is stored",
+    "Check a message against the spam filter as an email from this sender that passed DMARC: whether it would go to Spam, and why. Where no rule decides, the AI spam check is asked: a tenth of the day's cap is for tries. It changes nothing; only the AI request is stored, never charged",
   method: "POST",
   path: "/spam/try",
   scope: "read",
   access: "admin",
+  errors: [429],
   input: z.object({
     sender: emailAddress.describe("The address it would come from").meta({ examples: ["e2e-kim@spam.example"] }),
     subject: z.string().trim().max(200).default("").describe("Its subject"),
@@ -256,8 +258,8 @@ export const trySpamFilter = defineOperation({
     to: z.array(emailAddress).max(10).default([]).describe("The addresses it was sent to (its To and Cc)"),
   }),
   output: z.object({
-    spam: z.boolean().describe("Whether it would go to Spam; false when the AI spam check would decide (`aiCheck`)").meta({ examples: [true] }),
-    aiCheck: z.boolean().describe("No other check decides it: the AI spam check would, holding it for a few minutes. It isn't asked here").meta({ examples: [false] }),
+    spam: z.boolean().describe("Whether it would go to Spam").meta({ examples: [true] }),
+    aiCheck: z.boolean().describe("The AI spam check decided it: no other check did, so it was asked (an email would be held for it a few minutes). Where it didn't answer, the email would reach the Inbox").meta({ examples: [false] }),
     reason: z
       .enum(SPAM_REASON_KEYS)
       .nullable()
@@ -269,18 +271,30 @@ export const trySpamFilter = defineOperation({
   run: async ({ projectId }, { sender: address, subject, text, name, to }) => {
     const userId = await userWithAddress(projectId, address);
     const verdict = await spamVerdict(prisma, { projectId, address, userId, proven: true, email: { sender: address, dmarc: "pass" }, subject, text, name: name || null, sentTo: to });
+    if (verdict.askModels) {
+      // Asked as a held email's check would be; one that doesn't answer is let through, as the email would be.
+      const judgement = await judgeMessage(projectId, { sender: address, name: name || null, subject, text }, TRY_SHARE, "spam_tries");
+      if (judgement === "capped") {
+        // An email would still be checked (the Inbox has the rest of the cap): no verdict to give.
+        throw new OperationError(429, "rate_limited", "Today's AI checks for trying messages are used up. Try again tomorrow.");
+      }
+      return {
+        spam: !!judgement?.spam,
+        aiCheck: true,
+        reason: judgement?.spam ? ("model" as const) : null,
+        why: judgement ? modelWhy(judgement.probability) : "the AI check didn't answer, so it would get through",
+      };
+    }
     return {
       spam: verdict.spam,
-      aiCheck: !!verdict.askModels,
+      aiCheck: false,
       reason: verdict.reason,
       // The rule that matched, where one did, even one a teammate's page names by its address or domain.
       why: verdict.phrase
         ? `your rule “${verdict.phrase.charAt(0).toLowerCase()}${verdict.phrase.slice(1)}”`
         : verdict.spam
           ? spamWhy(verdict.reason)!
-          : verdict.askModels
-            ? "the AI spam check would decide it"
-            : spamPassedWhy(verdict.check),
+          : spamPassedWhy(verdict.check),
     };
   },
 });

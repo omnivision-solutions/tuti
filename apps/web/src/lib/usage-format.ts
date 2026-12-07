@@ -13,6 +13,7 @@ export const AI_FEATURE_NAMES: Record<UsageFeature | "emails", string> = {
   duplicates: "Duplicate detection",
   screenshots: "Screenshots",
   spam: "Spam filter",
+  spam_tries: "Spam filter tries",
   images: "AI images",
   help_center: "Help center edits",
   imports: "Imports (CSV mapping)",
