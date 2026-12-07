@@ -61,6 +61,10 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   const padding = await settingsColumn.evaluate((column) => getComputedStyle(column).paddingTop);
   await settingsColumn.evaluate((column) => column.scrollTo(0, 200));
   await expect(brandingHeader).toHaveAttribute("data-compact", "true");
+  // A shorter window (a keyboard opening) changes nothing: the column still scrolls.
+  await owner.setViewportSize({ width: wide.width, height: wide.height - 100 });
+  await expect.poll(() => settingsColumn.evaluate((column) => column.clientHeight)).toBeLessThan(wide.height - 100);
+  await expect(brandingHeader).toHaveAttribute("data-compact", "true");
   await owner.setViewportSize({ width: 900, height: 700 });
   await expect(brandingHeader).not.toHaveAttribute("data-compact");
   expect(await settingsColumn.evaluate((column) => getComputedStyle(column).paddingTop)).toBe(padding);

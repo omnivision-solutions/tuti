@@ -244,7 +244,15 @@ const PAGE_SCROLLER_HOLDERS = ":scope > [data-slot=pane-body], :scope > [data-sl
 function useScrolled(header: { current: HTMLElement | null }) {
   const [scrolled, setScrolled] = useState(false);
   // What scrolled the header into shrinking and the header's height then; once shrunk, the room it gave that box.
-  const shrinking = useRef<{ box: HTMLElement; padding: number; height: number; given?: boolean } | null>(null);
+  const shrinking = useRef<{ box: HTMLElement; padding: number; height: number; given?: ResizeObserver } | null>(null);
+  // The room taken back off its box, the header growing again: back at the top, or once the box no longer scrolls.
+  const takeBack = useCallback(() => {
+    const was = shrinking.current;
+    shrinking.current = null;
+    if (!was?.given) return;
+    was.given.disconnect();
+    was.box.style.paddingTop = was.box.style.overflowAnchor = "";
+  }, []);
   useLayoutEffect(() => {
     const element = header.current!;
     const pane = element.closest("[data-slot=pane]");
@@ -260,25 +268,13 @@ function useScrolled(header: { current: HTMLElement | null }) {
         setScrolled(true);
       }
     };
-    // A resize can change what scrolls (Portal settings' column at 61rem): the room goes, and the header grows.
-    const onResize = () => {
-      if (!shrinking.current?.given) return;
-      const { style } = shrinking.current.box;
-      style.paddingTop = style.overflowAnchor = "";
-      shrinking.current = null;
-      setScrolled(false);
-    };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("scroll", onScroll, { capture: true });
-      window.removeEventListener("resize", onResize);
       // Leaving the page shrunk: the room goes with it.
-      const was = shrinking.current;
-      if (was?.given) was.box.style.paddingTop = was.box.style.overflowAnchor = "";
-      shrinking.current = null;
+      takeBack();
     };
-  }, [header]);
+  }, [header, takeBack]);
   useLayoutEffect(() => {
     const was = shrinking.current;
     if (!was) return;
@@ -290,12 +286,19 @@ function useScrolled(header: { current: HTMLElement | null }) {
       style.overflowAnchor = "none";
       style.paddingTop = `${was.padding + was.height}px`;
       style.paddingTop = `${was.padding + was.height - header.current!.offsetHeight}px`;
-      was.given = true;
+      // What scrolls can change with the app's width (Portal settings' column from 61rem, the sidebar opened or closed):
+      // a box that no longer scrolls has no room to give.
+      const box = was.box;
+      was.given = new ResizeObserver(() => {
+        if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return;
+        takeBack();
+        setScrolled(false);
+      });
+      was.given.observe(box);
     } else if (!scrolled) {
-      style.paddingTop = style.overflowAnchor = "";
-      shrinking.current = null;
+      takeBack();
     }
-  }, [scrolled, header]);
+  }, [scrolled, header, takeBack]);
   return scrolled;
 }
 
