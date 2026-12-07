@@ -31,8 +31,9 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
   const trpc = useTRPCClient();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  // The switches as last saved: as the page loaded them, then as a save here left them (the page refreshes only once
-  // the whole step is saved, so not after samples that failed).
+  // The switches as this step last knew them: as the page loaded them, then as a save here sent them (the page refreshes
+  // only once the whole step is saved, so not after samples that failed). Never the server's answer: a switch changed
+  // elsewhere meanwhile would then differ from its tick, and a retry would send it back.
   const [saved, setSaved] = useState(products);
   // Nothing ticked with every product on, Continue would do only what Skip does: it waits for a tick. (With one off,
   // unticking them all still saves: every product on.)
@@ -59,13 +60,13 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
             // The picks as the switches (nothing ticked: all on), sending only those the team changed here, so a switch
             // changed elsewhere since the page loaded stays as it is; then the samples for those on, if asked for.
             const picked = PRODUCTS.map(([product]) => [product, ticked.length === 0 || ticked.includes(product)] as const);
-            const updated = await trpc.project.update.mutate({
+            await trpc.project.update.mutate({
               project: projectSlug,
               products: Object.fromEntries(picked.filter(([product, on]) => on !== saved[product])),
               // For the previous release's sample content during a deploy; goes with the `uses` column (docs/plan.md).
               uses: ticked.map((product) => USES[product as Product]),
             });
-            setSaved(updated.products);
+            setSaved(Object.fromEntries(picked) as Record<Product, boolean>);
             if (form.has("sample")) {
               await trpc.sampleContent.add.mutate({ project: projectSlug });
             }
