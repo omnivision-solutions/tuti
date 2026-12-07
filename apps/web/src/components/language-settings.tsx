@@ -210,7 +210,7 @@ function DefaultLanguage({ projectSlug, value, offered, locked }: { projectSlug:
   return (
     <SettingRow
       label="Default language"
-      description={locked ? "What your team writes in. Remove the other languages first to change it." : "What your team writes in."}
+      description={locked ? "What your portal is written in. Remove the other languages first to change it." : "What your portal is written in."}
       htmlFor="default-language"
     >
       <Select
@@ -345,7 +345,7 @@ function AddLanguage({ projectSlug, defaultName, addable, pages, upgrade }: { pr
   );
 }
 
-/** A language: its code, names and mode, Live or Offline, and its ⋯ menu. */
+/** A language: its code, names and mode, Live or Offline, opening its labels; and its ⋯ menu. */
 function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projectSlug: string; language: Language; native: string; upgrade: UpgradePrompt | null; pages: number }) {
   const saves = useLanguageSaves(projectSlug);
   const [pending, startTransition] = useTransition();
@@ -368,22 +368,29 @@ function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projec
       }
     });
   return (
-    <li className="flex items-center gap-3 px-4 py-3 @min-[34rem]/settings:px-5">
-      <span aria-hidden className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-md bg-muted px-1.5 font-mono text-xs font-semibold uppercase">
-        {language.code}
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span lang={language.code} className="font-medium">
-          {native}
+    <li className="flex items-center gap-1 pr-4 first:rounded-t-xl last:rounded-b-xl hover:bg-muted/40 @min-[34rem]/settings:pr-5">
+      {/* Opens the language's labels (docs/plan.md, ST11); its ⋯ menu beside it, apart. */}
+      <Link
+        href={`/app/${projectSlug}/settings/languages/${language.code}`}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-3 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @min-[34rem]/settings:pl-5"
+      >
+        <span aria-hidden className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-md bg-muted px-1.5 font-mono text-xs font-semibold uppercase">
+          {language.code}
         </span>
-        <span className="text-sm text-muted-foreground">
-          {language.name !== native && <>{language.name} · </>}
-          {languageLine(language, pages)}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span lang={language.code} className="font-medium">
+            {native}
+          </span>
+          <span className="text-sm text-muted-foreground">
+            {language.name !== native && <>{language.name} · </>}
+            {languageLine(language, pages)}
+          </span>
         </span>
-      </div>
-      <Badge variant={language.live ? "soft" : "outline"} className={language.live ? undefined : "text-muted-foreground"}>
-        {language.live ? "Live" : "Offline"}
-      </Badge>
+        <Badge variant={language.live ? "soft" : "outline"} className={language.live ? undefined : "text-muted-foreground"}>
+          {language.live ? "Live" : "Offline"}
+        </Badge>
+        <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      </Link>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={pending} focusableWhenDisabled aria-label={`Actions for ${language.name}`} />}>
           <MoreHorizontalIcon />

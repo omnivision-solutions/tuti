@@ -23,7 +23,7 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
 

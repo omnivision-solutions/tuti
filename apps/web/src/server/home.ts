@@ -13,15 +13,14 @@ import { failedSearchesSql, insightsSince } from "@/server/operations/docs-insig
 import { supportDomain } from "@/server/inbound";
 import { hasOwnContent } from "@/server/sample-content";
 
-/** The product each of "What you use"'s picks is. */
+/** The product each of Home's parts is for. */
 const USE_PRODUCTS: Record<ProjectUse, Product> = { feedback: "FEEDBACK", docs: "HELP_CENTER", changelog: "CHANGELOG", support: "INBOX" };
 
 /**
- * Whether Home shows what's for any of `any`: one the team picked (nothing picked, every one) and hasn't switched off
- * (docs/plan.md, ST40: an off product's steps and numbers go whatever the picks say).
+ * Whether Home shows what's for any of `any`: one that isn't switched off (docs/plan.md, ST42: the switches, not the
+ * first run's picks, which only steer sample content until ST41).
  */
-export const homeUses = (picked: string[], off: Product[], any: readonly ProjectUse[]) =>
-  any.some((use) => (picked.length === 0 || picked.includes(use)) && !off.includes(USE_PRODUCTS[use]));
+export const homeUses = (off: Product[], any: readonly ProjectUse[]) => any.some((use) => !off.includes(USE_PRODUCTS[use]));
 
 /** Each kind of "Waiting on you"'s product (To review's rows: their own, a post's or an article's). */
 const KIND_PRODUCTS: Record<Exclude<HomeKind, "review">, Product> = { replies: "INBOX", held: "FEEDBACK", triage: "FEEDBACK", duplicates: "FEEDBACK", docs: "HELP_CENTER" };
@@ -110,7 +109,6 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
         widgetSeenAt: true,
         ssoSecret: true,
         supportInbox: true,
-        uses: true,
         productsOff: true,
         setupSkipped: true,
         brandLogoId: true,
@@ -284,8 +282,8 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     return post ? [{ ...post, thisWeek: v._count.postId }] : [];
   });
 
-  // What the team said it will use after "Create project" picks the steps; nothing picked (projects from before, or skipped), every step.
-  const uses = (...any: ProjectUse[]) => homeUses(setup.uses, setup.productsOff, any);
+  // A product's steps show while it's on.
+  const uses = (...any: ProjectUse[]) => homeUses(setup.productsOff, any);
   // Support is set up once its first email is in (any, a test or a forwarding confirmation too), or once the inbox is on where
   // the server takes no email.
   const supportSet = setup.supportInbox && (firstEmail.found || supportDomain() === null);
@@ -307,14 +305,14 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     article: { stage: "see", title: "Publish an article", description: "The start of your help center.", action: "Write", done: setup._count.articles > 0, href: `${base}/docs/new`, shown: uses("docs") },
     // Only where the server's AI can answer; asked on the portal's help center, where Ask AI is (so not while it's off). Done once it has
     // answered one (kept on the project: the questions go with old history).
-    ask: { stage: "see", title: "Ask the AI", description: "It answers from your articles.", action: "Ask a question", done: setup.aiAnsweredAt !== null, href: `${portal}/help`, shown: answersEnabled() && uses("docs", "support") && on("HELP_CENTER") },
+    ask: { stage: "see", title: "Ask the AI", description: "It answers from your articles.", action: "Ask a question", done: setup.aiAnsweredAt !== null, href: `${portal}/help`, shown: answersEnabled() && on("HELP_CENTER") },
     // Only where the server can connect it; Autopilot updates feedback, docs and the changelog from merges.
     github: { stage: "see", title: "Connect GitHub", description: "Autopilot follows what you ship.", action: "Connect", done: setup.githubInstallation !== null, href: `${base}/settings/integrations`, shown: githubConfig() !== null && uses("feedback", "docs", "changelog") },
     changelog: { stage: "see", title: "Publish an update", description: "Show users what shipped.", action: "New entry", done: setup._count.changelogEntries > 0, href: `${base}/changelog/new`, shown: uses("changelog") },
     widget: { stage: "live", title: "Add the widget", description: `Help, feedback and news inside ${setup.name}.`, action: "Get snippet", done: setup.widgetSeenAt !== null, href: `${base}/settings/widget`, shown: true },
     support: { stage: "live", title: "Set up the inbox", description: "Widget messages and support email, together.", action: "Set up", done: supportSet, waiting: setup.supportInbox && !supportSet ? "Waiting for your first email" : undefined, href: `${base}/settings/support`, shown: uses("support") },
     // Who's posting and who's writing in, signed in from the team's own app.
-    sso: { stage: "live", title: "Set up SSO", description: "Posts and messages say who they're from.", action: "Set up", done: setup.ssoSecret !== null, href: `${base}/settings/sso`, shown: uses("feedback", "support") },
+    sso: { stage: "live", title: "Set up SSO", description: "Posts and messages say who they're from.", action: "Set up", done: setup.ssoSecret !== null, href: `${base}/settings/access-sign-in#sso`, shown: uses("feedback", "support") },
     team: { stage: "live", title: "Invite your team", description: "Share triage and replies.", action: "Invite", done: setup._count.team > 1 || setup._count.invitations > 0, href: `${base}/settings/team`, shown: true },
   };
   // In that order, done or not: the next step is the first neither done nor skipped (nor in progress). A skipped one stays in the list.

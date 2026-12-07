@@ -14,10 +14,14 @@ export type SettingsGroup = { title: string; pages: SettingsPage[] };
  * Every page in the menu has an entry (settings-pages.test.ts).
  */
 const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: string[] }> = {
-  general: { settings: ["Project name", "What you use", "Portal address"], words: ["name", "rename", "products"] },
+  general: { settings: ["Project name", "Portal address"], words: ["name", "rename"] },
   team: { settings: [{ name: "Roles", id: "roles" }], words: ["members", "invites", "admins", "owners", "people", "leave", "permissions"] },
   billing: { settings: [{ name: "Usage", id: "usage" }], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
-  languages: { settings: ["Default language", "Other languages"], words: ["translating", "translations", "translate", "locale", "glossary", "terms"] },
+  languages: {
+    settings: ["Default language", "Other languages"],
+    // Each language's labels on its own page. The Inbox card's settings while the project has an inbox: INBOX_LANGUAGES.
+    words: ["translating", "translations", "translate", "locale", "glossary", "terms", "labels"],
+  },
   "user-data": {
     settings: [
       { name: "Properties", id: "properties" },
@@ -31,7 +35,7 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   },
   seo: { settings: ["Page title", "Share image"], words: ["search engines", "google", "meta", "social", "sharing", "og image"] },
   "custom-code": { words: ["css", "javascript", "script", "html", "analytics", "tracking", "styles"] },
-  navigation: { settings: ["Home page", "Links"], words: ["translations", "menu", "tabs", "header", "footer", "docs sidebar", "nav"] },
+  navigation: { settings: ["Home page", "Links"], words: ["menu", "tabs", "header", "footer", "docs sidebar", "nav"] },
   widget: {
     settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Announcement popup", "Panel", "Greeting", "Heading", "Install"],
     words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble", "popup"],
@@ -40,10 +44,19 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     settings: ["Portal address", { name: "Redirects", id: "redirects" }],
     words: ["tuti address", "your site", "path", "sub-folder", "domain", "custom domain", "dns", "cname", "subdomain", "url", "ssl"],
   },
-  access: { settings: ["Who can see your portal"], words: ["readers", "private", "public", "visibility", "permissions", "sign in", "login"] },
-  sso: { settings: ["Single sign-on"], words: ["return address", "secret key", "sign-in page", "sso", "jwt", "login", "sign in", "authentication", "identify users"] },
+  "access-sign-in": {
+    settings: [
+      { name: "Access", id: "access" },
+      { name: "Who can see your portal", id: "access" },
+      { name: "Sign-in", id: "sso" },
+      { name: "Single sign-on", id: "sso" },
+      "Let your coding agent set it up",
+      "Return address",
+    ],
+    words: ["readers", "private", "public", "visibility", "permissions", "login", "secret key", "sign-in page", "sso", "jwt", "authentication", "identify users"],
+  },
   support: {
-    settings: ["Messages in the widget", "Translate conversations", "Team language", "Office hours"],
+    settings: ["Messages in the widget", "Office hours"],
     words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "support"],
   },
   workflows: { words: ["rules", "automation", "assign", "routing", "triggers", "auto close"] },
@@ -60,7 +73,7 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   },
   tags: { words: ["labels", "categories"] },
   changelog: { settings: ["Cover"], words: ["drafting with ai", "screenshots", "release notes", "updates", "announcements", "covers", "style"] },
-  "docs-home": { settings: ["Title", "Subtitle", "Popular articles"], words: ["translations", "docs", "knowledge base", "articles", "home page"] },
+  "docs-home": { settings: ["Title", "Subtitle", "Popular articles"], words: ["docs", "knowledge base", "articles", "home page"] },
   "content-actions": {
     settings: ["Page actions menu", "Copy as Markdown", "Open in ChatGPT", "Open in Claude", "Last updated date"],
     words: ["docs", "articles", "markdown"],
@@ -76,6 +89,12 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   "mcp-api": { settings: ["API keys", "Webhooks"], words: ["keys", "webhooks", "token", "developers", "rest", "agents"] },
   "import-export": { words: ["from", "files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
 };
+
+/** Languages' Inbox card (docs/plan.md, ST11), shown while the project has an inbox. */
+const INBOX_LANGUAGES: SearchSetting[] = [
+  { name: "Translate conversations", id: "inbox" },
+  { name: "Team language", id: "inbox" },
+];
 
 /**
  * The Settings pages that are a product's, by their path: they go from the menu (and its search) while the project has it
@@ -106,6 +125,10 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
   });
   // A page with a preview beside it (PORTAL_PAGES): its title is its own there.
   const portal = (path: string) => page(portalPage(path).title, path);
+  const languages = page("Languages", "languages");
+  if (!productsOff.includes("INBOX")) {
+    languages.settings.push(...INBOX_LANGUAGES);
+  }
   const groups: SettingsGroup[] = [
     {
       title: "Project",
@@ -113,7 +136,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
         page("General", "general"),
         page("Team", "team"),
         page("Billing", "billing"),
-        page("Languages", "languages"),
+        languages,
         page("User data", "user-data"),
       ],
     },
@@ -126,8 +149,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
         portal("navigation"),
         portal("widget"),
         page("Address", "address"),
-        page("Access", "access"),
-        page("Single sign-on", "sso"),
+        page("Access & sign-in", "access-sign-in"),
       ],
     },
     {

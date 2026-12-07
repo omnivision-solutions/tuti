@@ -446,7 +446,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await expect(linkReader.getByRole("article").getByRole("link", { name: "roles", exact: true })).toHaveAttribute("href", `/support/widget?tab=docs&article=${roles.slug}`);
 
   // Private, the panel asks people to sign in there.
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await owner.getByRole("combobox", { name: "Who can see your portal" }).click();
   await owner.getByRole("option", { name: "Private" }).click();
   await expect(owner.getByText("Portal is now private")).toBeVisible();

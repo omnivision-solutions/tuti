@@ -21,7 +21,7 @@ export function SetupUses({ projectSlug, picked, offerSample, next, skip }: { pr
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   // Nothing ticked and nothing saved before, Continue would do only what Skip does: it waits for a tick. (Unticking
-  // earlier picks still saves, bringing back all of Get set up.)
+  // earlier picks still saves: sample content for everything.)
   const formRef = useRef<HTMLFormElement>(null);
   const [ticked, setTicked] = useState(true);
   const recount = () => {
@@ -41,7 +41,7 @@ export function SetupUses({ projectSlug, picked, offerSample, next, skip }: { pr
         const uses = form.getAll("uses").map(String);
         startTransition(async () => {
           try {
-            // Home's "Get set up" follows the picks (project.update's `uses`); then the samples, if asked for.
+            // The picks steer sample content until ST41 (project.update's `uses`; Home follows the switches); then the samples, if asked for.
             await trpc.project.update.mutate({ project: projectSlug, uses: uses as ProjectUse[] });
             if (form.has("sample")) {
               await trpc.sampleContent.add.mutate({ project: projectSlug });

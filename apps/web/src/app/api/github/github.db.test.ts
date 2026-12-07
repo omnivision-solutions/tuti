@@ -626,7 +626,21 @@ describe("webhook", () => {
     await prisma.githubInstallation.create({ data: { projectId: project.id, installationId: 610, accountLogin: "acme", createdById: owner.id } });
     expect(await page()).toBeTruthy();
     vi.stubEnv("GITHUB_APP_PRIVATE_KEY", "");
-    expect(await page()).toBeTruthy();
+    // It says GitHub isn't set up any more, naming no variable: the self-hosting guide does.
+    const texts: string[] = [];
+    const walk = (node: unknown): void => {
+      if (typeof node === "string") {
+        texts.push(node);
+      } else if (Array.isArray(node)) {
+        node.forEach(walk);
+      } else if (node && typeof node === "object") {
+        walk((node as { props?: { children?: unknown } }).props?.children);
+      }
+    };
+    walk(await page());
+    const text = texts.join(" ");
+    expect(text).toContain("GitHub isn't set up on this server any more");
+    expect(text).not.toMatch(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|\.env/);
   });
 
   test("without the App fully configured, the endpoints don't exist", async () => {

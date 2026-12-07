@@ -140,7 +140,7 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await invitee.goto(`/app/${slug}/settings`);
   await invitee.waitForURL(`**/app/${slug}/settings/team`);
   await expect(invitee.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveText(["Team"]);
-  const access = await invitee.goto(`/app/${slug}/settings/access`);
+  const access = await invitee.goto(`/app/${slug}/settings/access-sign-in`);
   expect(access?.status()).toBe(404);
   await expect(invitee.getByRole("button", { name: "Actions for Ivy Invitee" })).toHaveCount(0); // not on a 404
   // A member sees the team, with roles as badges and nobody to invite, and what each role can do; their own row's menu has
