@@ -1782,12 +1782,16 @@ describe("out of credits", () => {
     expect(await retry()).toMatchObject({ state: "NOTHING_TO_DO" });
   });
 
-  test("“Resume all” is refused with the reason when the project turned code changes off", async () => {
+  test("“Resume all” and Analyse again are refused with the reason when the project turned code changes off", async () => {
     github.pullRequest(repo, pullRequest(51));
     expect(await merge(51)).toBe(200);
     await grantCredits(project.id, "TOPUP", 10, { days: 365 });
     await prisma.project.update({ where: { id: project.id }, data: { analyseCodeChanges: false } });
-    await expect(call(resumeCodeChanges, team(), {})).rejects.toMatchObject({ status: 409, code: "analysis_off" });
+    const off = { status: 409, code: "analysis_off", message: "Code changes is off: an owner turns it on in Settings → Code changes" };
+    await expect(call(resumeCodeChanges, team(), {})).rejects.toMatchObject(off);
+    // Analyse again on one of them says the same.
+    const { id } = await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id } });
+    await expect(call(analyseCodeChange, team(), { id })).rejects.toMatchObject(off);
   });
 
   test("“Resume all” says which analyses stopped (jobs inline), and resumes the rest", async () => {
