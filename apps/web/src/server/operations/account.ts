@@ -7,6 +7,7 @@ import { portalAddress } from "../custom-domains";
 import { listMyProjects } from "../membership";
 import { lastingImage } from "../media-urls";
 import { type Actor, defineOperation, OperationError } from "./define";
+import { PRODUCTS } from "./products";
 
 /**
  * The account's own (`access: "account"`): acting in no project, for someone signed in to the app.
@@ -145,7 +146,8 @@ export const setAutopilotEmails = defineOperation({
 
 /**
  * Internal: every /app page's shell: who's signed in (for the sidebar's account menu, with Licenses when they hold one),
- * and the projects they're on, each with its portal's address, its mark and where work waits.
+ * and the projects they're on, each with its portal's address, its mark, where work waits and the products it has off (their
+ * sidebar sections go).
  */
 export const getAccountShell = defineOperation({
   name: "account.shell",
@@ -169,6 +171,7 @@ export const getAccountShell = defineOperation({
         openConversations: z.number().int(),
         toTriage: z.number().int(),
         changesWaiting: z.number().int(),
+        productsOff: z.array(z.enum(PRODUCTS)),
       }),
     ),
   }),
