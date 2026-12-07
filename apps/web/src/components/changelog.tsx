@@ -1569,7 +1569,7 @@ function EntryPullRequests({
             <AlertDialogDescription>
               Its line leaves the text, with any changes you made to it.
               {/* Only where it can (GitHub connected): Add changes… is the way back. */}
-              {canAdd && " Add changes… puts it back with Autopilot's line or its title."}
+              {canAdd && " Add changes… puts it back with Tuti AI's line or its title."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1716,10 +1716,10 @@ function AddChanges({ projectSlug, addsTo, saved }: { projectSlug: string; addsT
             {cost && (
               <p className="text-sm">
                 {cost.each === null ? (
-                  <>Autopilot analyses each one, which costs credits. You have {credits(cost.balance)}.</>
+                  <>Tuti AI analyses each one, which costs credits. You have {credits(cost.balance)}.</>
                 ) : (
                   <>
-                    Autopilot analyses each one: about <strong>{credits(cost.each * picked.length)} credits</strong>, about {credits(cost.each)} a pull request, what a
+                    Tuti AI analyses each one: about <strong>{credits(cost.each * picked.length)} credits</strong>, about {credits(cost.each)} a pull request, what a
                     typical one costs. You have {credits(cost.balance)}.
                   </>
                 )}
@@ -2417,7 +2417,7 @@ export function ChangelogEntryActions({
                   {unwritten === "titles"
                     ? "Its text is still the pull requests' titles."
                     : unwritten === "lines"
-                      ? "Its text is still Autopilot's lines, one per pull request."
+                      ? "Its text is still Tuti AI's lines, one per pull request."
                       : "It has no text yet, only its pull requests."}
                 </p>
                 {aiFirst && (

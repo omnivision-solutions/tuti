@@ -39,9 +39,9 @@ const props = {
   emailsUrl: "https://app.example.com/app/acme/autopilot?emails",
 };
 
-test("Autopilot's email: from Tuti Autopilot, what needs you first in a short subject, the updates by name under it, an overview's tiles, then each list's cards with how sure, edits as lines", async () => {
+test("Code changes' email: from Tuti AI, what needs you first in a short subject, the updates by name under it, an overview's tiles, then each list's cards with how sure, edits as lines", async () => {
   const email = autopilotEmail(props);
-  expect(email.fromName).toBe("Tuti Autopilot");
+  expect(email.fromName).toBe("Tuti AI");
   expect(email.subject).toBe("1 needs you, 1 goes out in 24 hours · Email voters: the team's reply sent to the post's voters too");
   const [html, text] = await Promise.all([render(email.body), render(email.body, { plainText: true })]);
   // The preview, hidden: the line inboxes show under the subject.
@@ -63,6 +63,9 @@ test("Autopilot's email: from Tuti Autopilot, what needs you first in a short su
   // Each button's link whole in plain text, not run into the next one's label.
   expect(text).toContain("https://app.example.com/act?token=approve Review first https://app.example.com/review?select=edit");
   expect(text).toContain("https://app.example.com/act?token=publish Stop https://app.example.com/act?token=stop");
+  // The part of Tuti it's from, and why they get it: Code changes, as the feature is named.
+  expect(html).toMatch(/>Code changes<\/p>/);
+  expect(text).toContain("You're told about Acme's code changes. Choose when you hear about them");
 });
 
 test("the preview says when each update goes out, not just the first", async () => {
@@ -133,7 +136,7 @@ test("an update's card keeps its one-click buttons: Approve and Review first sid
   // Out of date and missing info in the edit colour; a progress update in the progress colour.
   expect(html).toMatch(/color:#7d5002;background-color:#ebe5d9[^>]*>Missing info</);
   expect(html).toMatch(/color:#155aa7;background-color:#dce6f2[^>]*>Progress update</);
-  // "+N more in Tuti" still links to Autopilot.
+  // "+N more in Tuti" still links to Code changes.
   const more = await render(autopilotEmail({ ...props, more: 3 }).body, { plainText: true });
   expect(more).toContain("+3 more in Tuti https://app.example.com/autopilot");
 });

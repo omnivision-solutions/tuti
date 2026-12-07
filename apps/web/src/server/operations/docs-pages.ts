@@ -342,7 +342,7 @@ export const getDocsCollection = defineOperation({
         portal: access.portal,
         articles: collection.articles.map((a) => rowOf(details, a)),
         inside: docs.collections.filter((c) => c.parentId === collection.id).map((c) => childOf(docs, badge, c)),
-        lastEdited: latest && { at: latest.createdAt.toISOString(), by: latest.author?.name ?? (latest.codeChangeActionId ? "Autopilot" : null) },
+        lastEdited: latest && { at: latest.createdAt.toISOString(), by: latest.author?.name ?? (latest.codeChangeActionId ? "Tuti AI" : null) },
       },
     };
   },

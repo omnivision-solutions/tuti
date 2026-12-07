@@ -197,7 +197,7 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
               {/* The next AI request takes what's owed from the credits there (chargeCredits); with none over, AI is paused (aiPaused). */}
               {owed >= 0.01 && (
                 <p className="text-sm text-muted-foreground">
-                  {balance <= 0 ? `AI is paused: this project owes ${credits(owed)} credits.` : `${credits(owed)} credits owed, taken at the next AI use.`}
+                  {balance <= 0 ? `Tuti AI is paused: this project owes ${credits(owed)} credits.` : `${credits(owed)} credits owed, taken the next time Tuti AI runs.`}
                 </p>
               )}
             </SettingBlock>
@@ -216,7 +216,7 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
               {/* What's owed, as the license's line says it: AI paused (aiPaused: nothing over once it's taken), or taken at the next use. */}
               {monthly.length === 0 && owed >= 0.01 && (
                 <p className="text-sm text-muted-foreground">
-                  {balance <= 0 ? `AI is paused: this project owes ${credits(owed)} credits.` : `${credits(owed)} credits owed, taken at the next AI use.`}
+                  {balance <= 0 ? `Tuti AI is paused: this project owes ${credits(owed)} credits.` : `${credits(owed)} credits owed, taken the next time Tuti AI runs.`}
                 </p>
               )}
               {extra.length > 0 && (

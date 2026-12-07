@@ -95,7 +95,7 @@ export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: strin
       const notify = notices.length ? toast.warning : toast.success;
       notify(`Published ${plural(published.length, "article")}`, {
         description: notices.length ? <ul className="space-y-1">{notices.map(({ article, error, code }) => <li key={article.slug}>
-          {article.title}: {code === "edits_required" ? "An Autopilot edit needs review first." : code === "changed" ? "Changed since you opened this page. Review before publishing." : error}
+          {article.title}: {code === "edits_required" ? "A Tuti AI edit needs review first." : code === "changed" ? "Changed since you opened this page. Review before publishing." : error}
           {(code === "edits_required" || code === "changed") && <> <Link className="underline underline-offset-4" href={`/app/${projectSlug}/docs/${article.slug}`}>Review article</Link></>}
         </li>)}</ul> : undefined,
       });
@@ -145,7 +145,7 @@ export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: strin
         <AlertDialogHeader>
           <AlertDialogTitle>{selection?.all ? `Publish ${plural(selection.articles.length, "article")}?` : `Publish “${selection?.articles[0]?.title}”?`}</AlertDialogTitle>
           <AlertDialogDescription>
-            The saved versions go live on your help center, with each article&apos;s access settings. Articles with waiting Autopilot edits need a review first.
+            The saved versions go live on your help center, with each article&apos;s access settings. Articles with Tuti AI edits waiting need a review first.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

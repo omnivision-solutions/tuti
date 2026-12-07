@@ -16,23 +16,23 @@ test("Credits say what they buy, at the server's credit rate", () => {
   // Without Stripe, no top-ups: the cards list only what credits buy.
   vi.stubEnv("STRIPE_SECRET_KEY", "");
   expect(line("Free", "100 credits")?.more?.points).toEqual([
-    "About 50 AI answers for your customers",
-    "Or about 2 changes you ship, checked by Autopilot against your help center and feedback",
+    "About 50 Tuti AI answers for your customers",
+    "Or about 2 changes you ship, checked by Tuti AI against your help center and feedback",
   ]);
   expect(line("Pro", "1,000 credits a month")?.more?.points).toEqual([
-    "About 500 AI answers for your customers",
-    "Or about 25 changes you ship, checked by Autopilot against your help center and feedback",
+    "About 500 Tuti AI answers for your customers",
+    "Or about 25 changes you ship, checked by Tuti AI against your help center and feedback",
   ]);
   expect(line("Business", "5,000 credits a month")?.more?.points[1]).toMatch(/^Or about 120 changes/);
 
   // Too few credits for one checked change (40 credits each here): no "about 0 changes" line, and "1 change" singular.
   vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 30, perUsageDollar: 500 }));
-  expect(line("Free", "30 credits")?.more?.points).toEqual(["About 15 AI answers for your customers"]);
+  expect(line("Free", "30 credits")?.more?.points).toEqual(["About 15 Tuti AI answers for your customers"]);
   vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 50, perUsageDollar: 500 }));
-  expect(line("Free", "50 credits")?.more?.points[1]).toBe("Or about 1 change you ship, checked by Autopilot against your help center and feedback");
+  expect(line("Free", "50 credits")?.more?.points[1]).toBe("Or about 1 change you ship, checked by Tuti AI against your help center and feedback");
   // One answer's worth: "answer" singular; less: the line alone, with no empty card.
   vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 2, perUsageDollar: 500 }));
-  expect(line("Free", "2 credits")?.more?.points).toEqual(["About 1 AI answer for your customers"]);
+  expect(line("Free", "2 credits")?.more?.points).toEqual(["About 1 Tuti AI answer for your customers"]);
   vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 1, perUsageDollar: 500 }));
   expect(line("Free", "1 credits")).toEqual({ text: "1 credits to start" });
   vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 100, perUsageDollar: 500 }));
@@ -46,7 +46,7 @@ test("Credits say what they buy, at the server's credit rate", () => {
   expect(line("Pro", "1,000 credits")).toBeUndefined();
 });
 
-test("each plan lists its boards, and Autopilot where the plan includes it", () => {
+test("each plan lists its boards, and Code changes where the plan includes it", () => {
   vi.stubEnv("BILLING_CONFIG", billingFile());
   expect(["Free", "Pro", "Business"].map((plan) => line(plan, "Up to")?.text ?? line(plan, "Unlimited boards")?.text)).toEqual([
     "Up to 2 boards",
@@ -58,12 +58,12 @@ test("each plan lists its boards, and Autopilot where the plan includes it", () 
   expect(lines("Business").some(({ text }) => text.endsWith("articles"))).toBe(false);
   vi.stubEnv("BILLING_CONFIG", billingFile((_, { pro, business }) => { pro.limits.articles = 100; business.limits.articles = 200; }));
   expect(line("Business", "Up to 200")?.text).toBe("Up to 200 published articles");
-  expect(["Free", "Pro", "Business"].map((plan) => Boolean(line(plan, "Autopilot")?.more))).toEqual([true, true, true]);
+  expect(["Free", "Pro", "Business"].map((plan) => Boolean(line(plan, "Code changes")?.more))).toEqual([true, true, true]);
   // Listed first on each plan, not under "Everything in Free, plus:", as every plan has it.
-  expect(pricingPlans().map(({ highlights, features }) => [highlights[0]?.text, features.some(({ text }) => text === "Autopilot")])).toEqual([
-    ["Autopilot", false],
-    ["Autopilot", false],
-    ["Autopilot", false],
+  expect(pricingPlans().map(({ highlights, features }) => [highlights[0]?.text, features.some(({ text }) => text === "Code changes")])).toEqual([
+    ["Code changes", false],
+    ["Code changes", false],
+    ["Code changes", false],
   ]);
 });
 

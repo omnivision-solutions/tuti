@@ -4,6 +4,7 @@ import { expect, type Page, test } from "./fixtures";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
+import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
 import { apiFor, createProject, holdActions, signUp } from "./helpers";
 import { rawEmail, receive } from "./inbound";
@@ -519,4 +520,33 @@ test("Get set up's support step waits for the inbox's first email once it's on, 
   await owner.reload();
   await expect(row).toHaveText("Set up the inbox(done)");
   await expect(setup.getByText("Waiting for your first email")).toHaveCount(0);
+});
+
+test("a product switched off: its setup steps, numbers and what waits on the team go from Home; the rest stay", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/posts", { board: "feature-requests", title: "Dark mode" });
+  await api("/conversations", { email: "e2e-asker@example.com", body: "Do you have a discount for nonprofits?" });
+  // Nothing in the app switches a product off yet (Project › General will): the switch, set as it would.
+  await query(`UPDATE project SET "productsOff" = '{INBOX}' WHERE slug = $1`, [slug]);
+
+  await owner.goto(`/app/${slug}`);
+  const setup = owner.getByRole("region", { name: "Get set up" });
+  // Nine steps left, none of them the inbox's; SSO stays, for Feedback's posts.
+  await expect(setup.getByText("0 of 9 done")).toBeVisible();
+  const rows = setup.getByRole("button", { name: /\((to do|done|skipped|in progress|stopped)\)$/ });
+  await expect(rows.filter({ hasText: "Set up SSO" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Set up the inbox" })).toHaveCount(0);
+  // The Inbox's numbers make room for the others'.
+  const numbers = owner.getByRole("region", { name: "Last 30 days" }).getByRole("group");
+  await expect(numbers).toHaveCount(4);
+  expect(await numbers.evaluateAll((tiles) => tiles.map((tile) => tile.getAttribute("aria-label")))).toEqual(["Answered by AI", "Searches that found nothing", "Article views", "New posts"]);
+  // The post waits to be triaged; the conversation isn't listed, nor anything opening the Inbox.
+  await expect(waiting(owner).filter({ hasText: "Dark mode" })).toHaveCount(1);
+  await expect(waiting(owner).filter({ hasText: "Do you have a discount" })).toHaveCount(0);
+  await expect(owner.getByRole("region", { name: "Home" }).locator(`a[href^="/app/${slug}/inbox"]`)).toHaveCount(0);
+  await checkpoint(owner, "home-inbox-off");
 });

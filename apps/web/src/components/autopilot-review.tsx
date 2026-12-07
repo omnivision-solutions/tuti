@@ -307,7 +307,7 @@ export function Outcome({ projectSlug, updates, href, label, status }: { project
   const applied = outcome !== "dismissed" && outcome !== "undone";
   // Autopilot's only while what it applied stands (as outcomeOf says).
   // (Unsure: claimed by the owner as it went out by itself, approved by nobody.)
-  const who = unsure ? "" : by.auto && by.status === "applied" ? "by Autopilot" : by.decidedBy ? `${applied ? "approved " : ""}by ${by.decidedBy}` : "";
+  const who = unsure ? "" : by.auto && by.status === "applied" ? "by Tuti AI" : by.decidedBy ? `${applied ? "approved " : ""}by ${by.decidedBy}` : "";
   const question = undoQuestion(by, updates);
   const undo = () =>
     startTransition(async () => {
