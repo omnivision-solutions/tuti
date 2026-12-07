@@ -392,7 +392,7 @@ export function ArticleReview({
             Dismiss
           </Button>
           {isNew ? (
-            // Approve and publish, and in its menu Approve as a draft (only the team sees it, to publish from Docs).
+            // Approve and publish, and in its menu Approve as a draft (only the team sees it, to publish from the help center).
             <div className="inline-flex w-full items-center rounded-lg shadow-xs sm:w-auto">
               <Button className="flex-1 rounded-r-none border-r-0 bg-clip-border shadow-none" disabled={pending} focusableWhenDisabled onClick={() => approve(true)}>
                 Approve and publish

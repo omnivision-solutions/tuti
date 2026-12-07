@@ -374,7 +374,7 @@ the list picks none to approve at once.
   going out by itself, which has no picker: "A new article, in Billing, after “Invoices”", "in a new collection,
   Exports", or "in no collection"), and its Approve publishes it (Approve and publish, a split button), with Approve as a draft in its menu. Edits on a draft (an article not
   published) are the same view, the Changes against its text before them, with Edit the draft and Approve (they stay in the
-  draft, which the team publishes from Docs). In the article's
+  draft, which the team publishes from the help center). In the article's
   editor, a save refused because the article changed since it opened (Tuti AI's
   edit to the same part, or a teammate's save) keeps what was typed and shows the
   newest version beside it, to merge by hand; the next Save goes on top of it.

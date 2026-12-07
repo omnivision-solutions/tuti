@@ -1136,7 +1136,7 @@ describe("docs", () => {
       await call(publishArticle, team(), { slug: racing });
       return transaction(...args);
     }) as typeof prisma.$transaction);
-    await expect(call(undoCodeChangeAction, team(), { id: third.id })).rejects.toThrow("The draft was edited or published since: change it in Docs");
+    await expect(call(undoCodeChangeAction, team(), { id: third.id })).rejects.toThrow("The draft was edited or published since: change it in the help center");
     expect(await prisma.article.count({ where: { projectId: project.id, slug: racing, deletedAt: null, publishedAt: { not: null } } })).toBe(1);
 
     const second = await create("Dark theme tips");
