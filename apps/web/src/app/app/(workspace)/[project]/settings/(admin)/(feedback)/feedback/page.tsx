@@ -23,7 +23,7 @@ export default async function FeedbackSettingsPage(props: PageProps<"/app/[proje
   const at = (path: string) => `/app/${slug}/settings/${path}`;
   const steps: SetupStep[] = [
     { title: "Add the widget", description: "Collect feedback inside your app.", action: "Get snippet", href: at("widget"), done: setup.widget },
-    { title: "Set up SSO", description: "Posts say who they're from.", action: "Set up", href: at("sso"), done: setup.sso },
+    { title: "Set up SSO", description: "Posts say who they're from.", action: "Set up", href: at("access-sign-in#sso"), done: setup.sso },
     ...(setup.github === null ? [] : [{ title: "Connect GitHub", description: "Posts update when you ship.", action: "Connect", href: at("integrations"), done: setup.github }]),
   ];
   return (

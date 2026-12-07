@@ -18,7 +18,9 @@ test("an owner turns guests on and holds everyone outside the team's posts and c
   const setUp = owner.locator("#set-up");
   await expect(setUp).toContainText(/0 of \d done/);
   await expect(setUp.getByRole("link", { name: "Get snippet" })).toHaveAttribute("href", `/app/${slug}/settings/widget`);
-  await expect(setUp.getByRole("link", { name: "Set up" })).toHaveAttribute("href", `/app/${slug}/settings/sso`);
+  await expect(setUp.getByRole("link", { name: "Set up" })).toHaveAttribute("href", `/app/${slug}/settings/access-sign-in#sso`);
+  // Its title describes it: the button alone says only "Set up".
+  await expect(setUp.getByRole("link", { name: "Set up" })).toHaveAccessibleDescription("Set up SSO");
   // Single sign-on set up: its step is done, counted, its button gone; the widget's still waits.
   await query(`UPDATE project SET "ssoSecret" = 'e2e-secret' WHERE slug = $1`, [slug]);
   await owner.reload();
