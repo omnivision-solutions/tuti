@@ -72,6 +72,8 @@ test("the team sets what readers can do with an article and the help center's ho
   await expect(articleCard.getByRole("switch")).toHaveCount(5);
   await expect(inMenu.getByRole("switch")).toHaveCount(3);
   await expect(articleCard.getByText("When you last published changes.")).toBeVisible();
+  // Read with its switch.
+  await expect(owner.getByRole("switch", { name: "Last updated date", exact: true })).toHaveAccessibleDescription("When you last published changes.");
   // What it waits for is behind its ⓘ.
   await articleCard.getByRole("button", { name: "More about this setting" }).click();
   await expect(owner.getByText("None shows until you publish changes to it.")).toBeVisible();
@@ -154,6 +156,7 @@ test("the team sets what readers can do with an article and the help center's ho
   await expect(settings.getByText(/Empty for/)).toHaveCount(0);
   await expect(owner.getByLabel("Title", { exact: true })).toHaveAttribute("placeholder", "How can we help?");
   await expect(settings.getByText("Each tab's most-read articles.")).toBeVisible();
+  await expect(popular).toHaveAccessibleDescription("Each tab's most-read articles.");
   await settings.getByRole("button", { name: "More about this setting" }).click();
   await expect(owner.getByText("Of the last 30 days, above its collections, once three or more have been read.")).toBeVisible();
   await owner.keyboard.press("Escape");
