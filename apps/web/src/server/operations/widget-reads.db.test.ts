@@ -235,8 +235,8 @@ test("the panel's frame works out the team's faces and reply time only where the
   for (const tab of ["feedback", "whats-new", "docs"]) {
     expect(await team(tab), tab).toEqual({ faces: [], replyMs: null, backAt: null });
   }  // An off product's tab opens Home: the team shows there.
-  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK", "CHANGELOG"] } });
-  for (const tab of ["feedback", "whats-new"]) {
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK", "CHANGELOG", "HELP_CENTER"] } });
+  for (const tab of ["feedback", "whats-new", "docs"]) {
     expect((await team(tab)).faces.length, tab).toBeGreaterThan(0);
   }
 });
