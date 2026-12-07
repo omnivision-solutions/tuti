@@ -1566,13 +1566,13 @@ Names across the app:
 
 Pages, each on the redesign with its line and its rows' words:
 
-- [ ] ST7. Products on and off (server), as decided: each product's switch (on until switched off), Home and sample content reading the switches, the operations and inbound email refusing an off product, each with a test (unverified mail to an off inbox gets no reply). Nothing can switch a product off yet: General's switches and the first run set them in ST8 and ST41, once ST37–ST40 hide an off product everywhere
+- [ ] ST7. Products on and off (server), as decided: each product's switch (on until switched off), the operations and inbound email refusing an off product, each with a test (unverified mail to an off inbox gets no reply). Nothing switches a product off yet, and Home, sample content and the first run keep today's picks until ST41
 - [ ] ST37. An off product in the portal: its pages answer as missing, its tab and links go
 - [ ] ST38. An off product in the widget: its tab goes
 - [ ] ST39. An off product in the app: its sidebar section and Settings group go
 - [ ] ST40. An off product on Home: its steps and numbers go
-- [ ] ST8. Project › General: the products as switches with their status, the portal's address, Delete project. After ST37–ST40
-- [ ] ST41. The first run's "What will you use?" sets the switches (a product switched off there gets no sample content). After ST37–ST40
+- [ ] ST8. Project › General: the products as switches with their status, the portal's address, Delete project. After ST41
+- [ ] ST41. The switches take over (server), after ST37–ST40 hide an off product everywhere: `project.update`'s `uses` sets them (a product unticked is off, so the first run's "What will you use?" works unchanged), `project.get` returns `uses` from them, and Home and sample content read them; a test that a product unticked in the first run gets no sample content
 - [ ] ST9. Delete project (server): the operation, owners only, with its plan or license ended
 - [ ] ST10. Team: what each role can do, beside the roles
 - [ ] ST11. Languages: the inbox's translation and team language, and every label translation (Navigation's, Widget's, Help center home's) in one list per language
@@ -1613,7 +1613,7 @@ Outside the app:
 - [ ] Remove `support` and `code_changes_redecide` from `project.aiModels` once no released code reads them (R1, AI models by role). Not copied again: a role put back on its default has no pick, like one never picked, so a second copy would undo that choice; a pick saved through the previous release while R1 was deploying is picked again by hand
 - [ ] Link the questions passed to the team that the release before `docs_question.conversationId` passed on while the new one was deploying (its migration links those before it): the same backfill again, for rows still without one
 - [ ] Drop `project.supportEmail`, `supportEmailPending`, `supportEmailTokenHash` and `docs_question.escalatedTo` once no released code reads them (unused since "Ask a person" became a conversation, 2026-11-03)
-- [ ] Drop `project.uses` once no released code reads it (ST7, Settings renamed and regrouped): the switches replace it
+- [ ] Drop the `project.uses` column once no released code reads it (ST41, Settings renamed and regrouped): `project.update` keeps accepting `uses` and `project.get` keeps returning it, both through the switches
 - [ ] Drop `project.supportDraftInstructions` once it's empty on every project and no released code reads it (ST24, Settings renamed and regrouped)
 - [ ] A proper parrot illustration (Phase 3.5 leftover)
 - [ ] More sources: GitLab, Linear, Jira; Slack notifications
