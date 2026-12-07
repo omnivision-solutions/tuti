@@ -1263,8 +1263,13 @@ test("the next release waits to be written; its entry gets a featured image read
   await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   await checkpoint(ada, "portal-changelog-entry-cover-phone-dark");
   // In the widget too: What's new, opened from Home's card, shows the entry with its cover, loaded.
+  // Home's card shows it first: its cover edge to edge over the title, loaded.
   await ada.goto("/widget");
-  await ada.getByRole("link", { name: /^What's new/ }).click();
+  const latestCard = ada.getByRole("link", { name: /^Latest update/ });
+  await expect(latestCard).toContainText("Dark mode is here");
+  await expect.poll(() => latestCard.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  await checkpoint(ada, "widget-home-latest-update-cover-phone-dark");
+  await latestCard.click();
   const widgetCover = ada.getByRole("article", { name: "Dark mode is here" }).getByRole("img", { name: "Dark mode is here" });
   await expect(widgetCover).toBeVisible();
   await expect.poll(() => widgetCover.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);

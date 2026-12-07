@@ -1,8 +1,10 @@
-import { configFile, type ModelFake, startModelFake } from "@tuti/testkit";
+import { billingFile, configFile, type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { embed } from "./embeddings";
 import { AI_ROLE_NAMES, AI_ROLES, aiEnabled, complete, decide, DEFAULT_AI_MODEL, DEFAULT_DECISION_MODEL, DEFAULT_TRANSLATION_MODEL, defaultModel, listModels, modelMaxPrice, providerDidNotAnswer, roleCanBeOff, roleDefaultModel, roleNeedsTools, withinModelCap } from "./ai";
+import { log } from "./log";
+import { providerRefused } from "./provider";
 import { type AiUsage, replyCost } from "./usage";
 
 let model: ModelFake;
@@ -89,6 +91,30 @@ test("the provider didn't answer: a time limit, no connection, a rate limit, an 
   expect(providerDidNotAnswer(new Error("AI request failed (503): overloaded"))).toBe(false);
   expect(providerDidNotAnswer(new SyntaxError("Unexpected token"))).toBe(false);
   expect(providerDidNotAnswer("503")).toBe(false);
+});
+
+test("a refusal reads as one, in the provider's words on one line; anything else isn't one", async () => {
+  useFake();
+  const fetch = vi.spyOn(globalThis, "fetch");
+  const failed = (status: number, message: string) => {
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ error: { message } }), { status }));
+    return complete({ system: "s", user: "u", ...ai }).then(() => "", (error: Error) => error.message);
+  };
+  expect(providerRefused(await failed(403, "The request is prohibited\n due to a violation of provider Terms Of Service."))).toBe(
+    "The AI provider refused it: The request is prohibited due to a violation of provider Terms Of Service.",
+  );
+  expect(providerRefused(await failed(402, "x".repeat(300)))).toBe(`The AI provider refused it: ${"x".repeat(199)}…`);
+  for (const status of [408, 429, 500, 503]) {
+    expect(providerRefused(await failed(status, "busy")), `${status}`).toBeUndefined();
+  }
+  expect(providerRefused("fetch failed")).toBeUndefined();
+  // Where Tuti sells plans, the account is the server's: its words (a budget, a key's limit) only go to the log.
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+  expect(providerRefused(await failed(403, "Key limit exceeded"))).toBe("The AI provider refused it");
+  expect(warn).toHaveBeenCalledWith("The AI provider refused a request: Key limit exceeded");
+  warn.mockRestore();
+  fetch.mockRestore();
 });
 
 test("OpenRouter's own fields (data policy, cost) go only through OpenRouter: another provider refuses unknown ones", async () => {

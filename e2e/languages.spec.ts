@@ -1242,7 +1242,7 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await api("/languages", { languages: [{ code: "de", live: true, newPages: "manual" }] }, "PATCH");
   const darkMode = await api("/posts", { board: "feature-requests", title: "Dark mode" });
   await api("/posts", { board: "feature-requests", title: "Offline mode" });
-  // An update (the team's words, in the default language): on Home's What's new row, and in What's new. It completes Dark mode.
+  // An update (the team's words, in the default language): on Home's latest update card, and in What's new. It completes Dark mode.
   await api("/changelog", { title: "CSV export is here", posts: [darkMode.number] });
   await api("/changelog/1/publish", {});
 
@@ -1256,7 +1256,8 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("href", "/de/widget?tab=feedback");
   await expect(visitor.getByText("Hallo 👋")).toBeVisible();
   await expect(visitor.getByText("Wie können wir helfen?")).toBeVisible();
-  await expect(visitor.getByRole("link", { name: /Teile eine Idee/ })).toBeVisible();
+  await expect(visitor.getByRole("link", { name: /^Feedback geben/ })).toBeVisible();
+  await expect(visitor.getByRole("link", { name: /^Neuestes Update/ })).toContainText("Alle ansehen");
   await expect(visitor.getByText("Schlag eine Funktion vor oder melde ein Problem")).toBeVisible();
   await expect(visitor.getByRole("button", { name: "Schließen" })).toBeAttached();
   await expect(visitor.getByRole("link", { name: /Bereitgestellt von/ })).toBeVisible();
@@ -1273,6 +1274,7 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await expect(visitor.getByRole("navigation", { name: "Schnelllinks" }).getByText("Status")).toHaveAttribute("lang", "en");
   await expect(tabs.getByRole("link")).toHaveText(["Start", "Feedback", "Nachrichten"]);
   await expect(visitor.getByRole("link", { name: /Schreib uns eine Nachricht/ })).toBeVisible();
+  await expect(visitor.getByRole("textbox", { name: "Nachricht" })).toHaveAttribute("placeholder", "Nachricht…");
   await tabs.getByRole("link", { name: "Nachrichten" }).click();
   await expect(visitor.getByRole("region", { name: "Das Team" })).toContainText("Das Team von Acme");
   await visitor.goto("/de/widget");

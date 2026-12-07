@@ -400,14 +400,14 @@ function WidgetPanel() {
           <MessageCircleIcon {...i} /> Send us a message
         </span>
         <span>
-          <SparklesIcon {...i} /> Share an idea
+          <SparklesIcon {...i} /> Share feedback
         </span>
       </div>
     </div>
   );
 }
 
-const WIDGET = "The in-app widget: help search, popular articles, a message to the team and Share an idea";
+const WIDGET = "The in-app widget: help search, popular articles, a message to the team and Share feedback";
 
 export const CellWidget = () => (
   <Pic className="cell-sc sc-wdg" label={WIDGET}>

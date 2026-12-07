@@ -309,14 +309,14 @@ test("the widget's panel under a path of the team's site keeps the path in its t
 
   // Home's cards and suggested article.
   await expect(visitor.getByRole("link", { name: /^Send us a message/ })).toHaveAttribute("href", "/support/widget?tab=messages");
-  await expect(visitor.getByRole("link", { name: /^Share an idea/ })).toHaveAttribute("href", "/support/widget?tab=feedback");
+  await expect(visitor.getByRole("link", { name: /^Share feedback/ })).toHaveAttribute("href", "/support/widget?tab=feedback");
   await expect(visitor.getByRole("list", { name: "Suggested articles" }).getByRole("link", { name: "Exporting your data" })).toHaveAttribute(
     "href",
     `/support/widget?tab=docs&article=${exporting.slug}`,
   );
 
   // What's new, an update and back.
-  await visitor.getByRole("link", { name: /^What's new/ }).click();
+  await visitor.getByRole("link", { name: /^Latest update/ }).click();
   await expect(visitor).toHaveURL(at("?tab=whats-new"));
   await visitor.getByRole("link", { name: /^Read more/ }).click();
   await expect(visitor).toHaveURL(at("?tab=whats-new&entry=1"));

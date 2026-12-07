@@ -1,6 +1,6 @@
 import { hasTextToTranslate, segmentOfText, translateSegments } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
-import { aiEnabled, complete, type JobInput, log as serverLog } from "@tuti/shared";
+import { aiEnabled, complete, type JobInput, log as serverLog, providerRefused } from "@tuti/shared";
 import { type ApiDoc, type ApiReferenceState, type ApiReferenceTranslations, type ApiWords, apiWords, markdownLinkTargets } from "@tuti/shared/api-reference";
 
 import { aiFor } from "./ai-usage";
@@ -193,7 +193,7 @@ export async function translateReferences({ projectId, language }: JobInput<"tra
   }
   if (failed > 0) {
     log.warn(`Translating project ${projectId}'s API references into ${language}: ${failed} of ${references.length} waiting (${(result.providerError ?? result.problems[0]?.reason ?? "").slice(0, 200)})`);
-    return { translated: written, ...(await waits(result.providerError ? "The translation provider didn't answer" : "The translation failed its checks", Object.keys(made).length > 0)) };
+    return { translated: written, ...(await waits(result.providerError ? (providerRefused(result.providerError) ?? "The translation provider didn't answer") : "The translation failed its checks", Object.keys(made).length > 0)) };
   }
   await settled({ referencesTries: 0, referencesRetryAt: null });
   return { translated: written };

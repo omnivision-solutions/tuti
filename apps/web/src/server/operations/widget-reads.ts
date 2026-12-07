@@ -32,6 +32,13 @@ import { widgetViewer } from "./widget-panel";
 const media = z.record(z.string(), z.string()).nullable();
 /** What may be new to them in What's new (whatsNewSeen): the announcements they may not have seen, and up to when they have. */
 const seen = z.object({ fresh: z.array(z.object({ number: z.number().int(), at: z.iso.datetime() })), seen: z.iso.datetime().nullable() });
+/** An update's cover image, as a document of that one image (publishedEntries). */
+const cover = z
+  .object({
+    type: z.literal("doc"),
+    content: z.array(z.object({ type: z.literal("image"), attrs: z.object({ mediaId: z.string(), w: z.number(), h: z.number(), alt: z.string() }) })),
+  })
+  .nullable();
 /** The language a text is in where it's a translation into the panel's; null: the team's. */
 const lang = z.string().nullable();
 /** A docs article as a link: its slug and title, or its title alone with a lock. */
@@ -238,7 +245,9 @@ export const getWidgetHome = defineOperation({
   access: "reader",
   input: z.object({ docs: z.boolean() }),
   output: z.object({
-    latest: z.object({ title: z.string(), publishedAt: z.iso.datetime(), lang }).nullable(),
+    // Its cover too (as What's new's card has it), with `media`'s links to it.
+    latest: z.object({ title: z.string(), publishedAt: z.iso.datetime(), lang, cover }).nullable(),
+    media,
     // `lang`: its title's language where it's translated into the page's.
     suggested: z.array(z.object({ slug: z.string(), title: z.string(), lang: z.string().optional() })),
     seen,
@@ -257,13 +266,15 @@ export const getWidgetHome = defineOperation({
       // None yet: null (the read says every part, filled or not).
       off.includes("CHANGELOG")
         ? null
-        : publishedEntries(slug, reader, { take: 1, language }).then(([entry]) => (entry ? { title: entry.title, publishedAt: entry.publishedAt, lang: entry.lang ?? null } : null)),
+        : publishedEntries(slug, reader, { take: 1, language }).then(([entry]) =>
+            entry ? { title: entry.title, publishedAt: entry.publishedAt, lang: entry.lang ?? null, cover: entry.cover } : null,
+          ),
       docs && !off.includes("HELP_CENTER") ? suggestedArticles(slug).then((articles) => articles.map(({ slug, title, lang }) => ({ slug, title, ...(lang && { lang }) }))) : [],
       // The portal's signed-in reader's, on its own site (see widget.whatsNew).
       whatsNewSeen(projectId, session?.user.id ?? null, reader),
       portalReaderHome(projectId),
     ]);
-    return { latest, suggested, seen, portalReader };
+    return { latest, suggested, seen, portalReader, media: latest?.cover ? await mediaUrls(latest.cover) : null };
   },
 });
 
@@ -288,13 +299,7 @@ export const getWidgetWhatsNew = defineOperation({
         number: z.number().int(),
         title: z.string(),
         summary: z.string(),
-        // Its cover image, as a document of that one image (publishedEntries).
-        cover: z
-          .object({
-            type: z.literal("doc"),
-            content: z.array(z.object({ type: z.literal("image"), attrs: z.object({ mediaId: z.string(), w: z.number(), h: z.number(), alt: z.string() }) })),
-          })
-          .nullable(),
+        cover,
         tags: z.array(z.enum(ChangelogTag)),
         sample: z.boolean(),
         publishedAt: z.iso.datetime(),
