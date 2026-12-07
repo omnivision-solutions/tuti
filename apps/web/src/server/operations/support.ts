@@ -410,8 +410,9 @@ export const updateSupportSettings = defineOperation({
     if (input.draftInstructions !== undefined) {
       const { supportDraftInstructions: saved } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportDraftInstructions: true } });
       // Words and punctuation marks, each on its own, so a sentence can end early ("Be brief and kind." → "Be brief.").
-      // Marks (accents, vowel signs) stay in their word, so dropping one can't make another.
-      const words = (text: string): string[] => text.normalize("NFC").match(/[\p{L}\p{M}\p{N}]+|[^\s\p{L}\p{M}\p{N}]/gu) ?? [];
+      // Marks (accents, vowel signs) and an apostrophe or hyphen inside a word stay in it, so dropping one can't make another
+      // ("can’t" isn't "can").
+      const words = (text: string): string[] => text.normalize("NFC").match(/[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*|[^\s\p{L}\p{M}\p{N}]/gu) ?? [];
       const savedWords = words(saved);
       let at = 0;
       for (const word of words(input.draftInstructions)) {
