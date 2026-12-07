@@ -21,7 +21,6 @@ vi.mock("@/server/portal-redirects", async () => {
 // An offline language's article found by its own slug: with the database (language-addresses.db.test.ts); here, the same path.
 vi.mock("@/server/language-addresses", () => ({
   portalLanguages: async () => portal.languages,
-  apiReferenceSlugs: async () => new Set(["api"]),
   inDefaultLanguage: async (_slug: string, _code: string, path: string) => path,
 }));
 // Offline: every portal is public here (private portals: portal-access.db.test.ts).
@@ -298,6 +297,10 @@ describe("the help center at /help, and its old address, /docs (docs/plan.md ST6
       expect(await where("/help/billing-faq")).toBe("308 https://acme.tuti.example/help/billing");
       expect(await where("/help/billing")).toBe("/help/billing");
       expect(await where("/de/help/rechnung-alt")).toBe("308 https://acme.tuti.example/de/help/abrechnung");
+      expect(await where("/de/help/billing")).toBe("/help/billing");
+      // Nor does the rule without the prefix, which the page hides there too.
+      portal.rules.delete("/de/help/billing");
+      portal.rules.set("/help/billing", "/help/payments");
       expect(await where("/de/help/billing")).toBe("/help/billing");
     } finally {
       portal.imported.clear();

@@ -65,16 +65,6 @@ export function forgetLanguages(slug: string) {
 }
 
 /**
- * `slug`'s API references' slugs: an API operation's page (`/help/<reference>/<operation>`, or its `.md`) is one of the
- * portal's own, which neither the team's rules under a live language's prefix nor an import's redirects can hide. proxy.ts
- * reads them at most once per request, and only once a rule would take such a path.
- */
-export async function apiReferenceSlugs(slug: string): Promise<Set<string>> {
-  const references = await prisma.apiReference.findMany({ where: { project: { slug } }, select: { slug: true } });
-  return new Set(references.map((reference) => reference.slug));
-}
-
-/**
  * Where an offline or removed language's address goes in the default language (docs/plan.md, Languages): the same path, but
  * an article's page (/help/<slug>, or its .md) found by that language's slug, current then old, goes to its
  * default-language slug (/de/help/abrechnung → /help/billing), never the path without the prefix. Only an article anyone

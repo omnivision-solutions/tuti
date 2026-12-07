@@ -14,7 +14,7 @@ import { PREVIEW_READER_COOKIE, portalVisitor, previewTokenFor, teamPreview, WID
 import { hasImportedRedirects, importedRedirect, redirectFor } from "@/server/portal-redirects";
 import { LANGUAGE, languagePrefix, ownAddress, preferredLanguage, prefixedTarget, splitLanguage, withLanguage } from "@/lib/language-addresses";
 import { LANGUAGE_COOKIE } from "@/lib/reader-language";
-import { apiReferenceSlugs, inDefaultLanguage, portalLanguages } from "@/server/language-addresses";
+import { inDefaultLanguage, portalLanguages } from "@/server/language-addresses";
 import type { Language } from "@tuti/shared/languages";
 
 /**
@@ -226,13 +226,12 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   // there: docs/plan.md ST6). A rule's target at /docs is its /help address (atHelp, as rules are read).
   if (reading) {
     const isLive = (code: Language) => !!languages?.live.includes(code);
-    // An API operation's page (`/help/<reference>/<operation>`, or its `.md`): the references read once per request, if asked.
-    let references: Promise<Set<string>> | undefined;
+    // An API operation's page (`/help/<reference>/<operation>`, or its `.md`), a published reference's with one shown.
     // A rule's target may hold a stray % (/help/50%off/x): undecodable, so no reference's.
     const isOperation = async (path: string) => {
       const reference = /^\/help\/([^/]+)\/[^/]+$/.exec(path)?.[1];
       const name = reference ? decoded(reference) : null;
-      return !!name && (await (references ??= apiReferenceSlugs(slug))).has(name);
+      return !!name && (await isShownReference(slug, name));
     };
     // One of the help center's pages (or its .md), which wins over a team's rule from its address.
     const isHelpPage = (path: string) =>
@@ -261,8 +260,9 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
         return own;
       }
       // The path's own rule in the language, but not one that lands on the path itself (/help/billing → /de/help/billing,
-      // taken at /de/help/billing): that's no rule there.
-      const rule = await teamRule(split.path);
+      // taken at /de/help/billing): that's no rule there. Nor one a help center page hides, as without the prefix.
+      const bare = await teamRule(split.path);
+      const rule = bare && !(await isHelpPage(split.path)) ? bare : null;
       const target = rule && prefixedTarget(rule, languagePrefix(split.code));
       return target && destinationKey(target) !== redirectKey(path) ? target : null;
     };

@@ -80,7 +80,7 @@ test("the team's preview through a team member's app session (Tuti's own portal)
 test("an API operation's page under a live language's prefix is the portal's own: the team's rule for it is skipped", async () => {
   const { context, project, visit } = await setUp();
   const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "reference", name: "Reference" } });
-  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {} } });
+  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {}, publishedAt: new Date(), shownCount: 1 } });
   await call(createRedirect, context, { from: "/de/help/api/create-a-post", to: "/help" });
   await call(createRedirect, context, { from: "/de/help/billing/refunds", to: "/help/billing" });
   expect((await visit("/de/help/api/create-a-post")).headers.get("x-middleware-rewrite")).toMatch(/\/help\/api\/create-a-post$/);

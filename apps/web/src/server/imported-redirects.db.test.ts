@@ -101,7 +101,7 @@ test("an address that's one of the portal's own pages, under a language's prefix
   // An API operation's page.
   Object.assign(featurebase.fixtures.articles[3]!, { externalUrl: "https://help.acme.example/help/api/create-user" });
   const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
-  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {} } });
+  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {}, publishedAt: new Date(), shownCount: 1 } });
   await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
   await importsSettled();
   expect((await call(getImport, as(), {})).import!.counts.notRedirected).toEqual({ imported: 0, leftOut: { "taken by the portal's own pages (not redirected)": 3 } });
@@ -186,7 +186,7 @@ test("a version that didn't come goes to the default language's page; a draft's 
 test("an address with a stray % is reported, not kept, and breaks neither the import nor the team's rules", async () => {
   // Undecodable where a reference's name would be: not an API operation's page.
   const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
-  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {} } });
+  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {}, publishedAt: new Date(), shownCount: 1 } });
   Object.assign(featurebase.fixtures.articles[0]!, { externalUrl: "https://help.acme.example/docs/100%/refunds" });
   await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
   await importsSettled();
@@ -248,7 +248,7 @@ test("a portal without imported redirects never looks one up: whether it has any
 
 test("on a portal with imported redirects, an API operation's page reads no references unless a rule would take it", async () => {
   const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
-  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {} } });
+  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {}, publishedAt: new Date(), shownCount: 1 } });
   await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old/help", to: "/help" } });
   const references = vi.spyOn(prisma.apiReference, "findMany");
   expect(await where("/help/api/create-user")).toBe("served");
