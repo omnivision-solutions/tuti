@@ -149,7 +149,8 @@ test("an off product goes from the panel: its tab, Home's way into it and its ad
   const off = async (...products: Product[]) => prisma.project.update({ where: { id: project.id }, data: { productsOff: products } });
   for (const [product, tab] of Object.entries(tabs) as [Product, string][]) {
     await off(product);
-    for (const page of [await open({}), await open({ tab })]) {
+    // Its tab's address; the Help center's naming an article, as Tuti.open({ article }) does (it opens an unlisted one too).
+    for (const page of [await open({}), await open({ tab, ...(tab === "docs" && { article: "getting-started" }) })]) {
       // Home (its greeting), never the off part.
       expect(page).toContain("WidgetGreeting");
       expect(page).not.toContain(`tab=${tab}`);
