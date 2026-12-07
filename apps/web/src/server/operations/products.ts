@@ -144,8 +144,7 @@ export function productsOf(name: string): Product[] {
 /** Every product, for an operation's output. */
 export const PRODUCTS = ["FEEDBACK", "INBOX", "HELP_CENTER", "CHANGELOG"] as const satisfies readonly Product[];
 
-/** How each product reads to the team. */
-export const PRODUCT_NAMES: Record<Product, string> = { FEEDBACK: "Feedback", INBOX: "Inbox", HELP_CENTER: "Help center", CHANGELOG: "Changelog" };
+export { PRODUCT_NAMES } from "@tuti/jobs";
 
 /** Reads under way, by project: checks at once (MCP checks every tool) share one. */
 const reading = new Map<string, Promise<Product[]>>();

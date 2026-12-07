@@ -235,7 +235,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `autopilot.limits.fileBytes` | `1000000` | One file in the repository, in bytes at most; bigger ones are left out (a whole number from 10000 to 100000000) |
 | `autopilot.limits.downloadMs` | `120000` | How long downloading the repository may take, in milliseconds (a whole number from 5000 to 900000) |
 | `autopilot.verify.after` | `0.7` | How sure the decision model must be that edits piling up on an article call for Verify, before Autopilot starts one (a number from 0 to 1) |
-| `ownPortal.project` | `""` | The project whose portal is under a path of the app's domain, the path being its slug ("support": /support/docs). Its slug may be a reserved one, like support (not one of the app's own paths, like api); empty: none |
+| `ownPortal.project` | `""` | The project whose portal is under a path of the app's domain, the path being its slug ("support": /support/help). Its slug may be a reserved one, like support (not one of the app's own paths, like api). Not help: its help center would be at /help/help, so a server whose own portal's slug is help renames it; empty: none |
 | `ownPortal.owner` | `""` | The only address (verified) that can create `ownPortal.project`'s project; it also gets told when a project's email is paused. Empty: nobody |
 | `ownPortal.widgetProject` | `""` | A project whose widget shows in the team app (never on portals); with SSO on there, it signs people in with their account. Empty: none |
 | `customDomains.target` | `""` | The hostname customers point their domain at with a CNAME ("customers.example.com"); your proxy sends any host there to the app and gets it a TLS certificate. Empty: custom domains are off |

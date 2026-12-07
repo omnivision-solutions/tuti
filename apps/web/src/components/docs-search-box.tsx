@@ -46,14 +46,14 @@ const useBoxLabel = (askAI: boolean) => {
 };
 
 /**
- * The docs' one box for searching and asking, in the header: a plain GET form to /docs
+ * The docs' one box for searching and asking, in the header: a plain GET form to /help
  * until the page's script runs (so it works without JavaScript), then a button that opens a search
  * dialog, as does ⌘K / Ctrl+K with `shortcut`. In it, results come as the reader types: first
  * "Ask AI" (or, with answers off, all the results) for what they typed, then the articles it finds,
  * each with the passage that matched and the words it matched marked. Arrow keys move between them,
  * Enter opens one. "Ask AI" asks in the portal's assistant (components/docs-assistant.tsx), where
- * they can follow up; without one, it goes to /docs?q=. What they searched for is counted in the
- * team's insights once they're done (picking an article or "Ask AI", or closing it; /docs?q= counts it there).
+ * they can follow up; without one, it goes to /help?q=. What they searched for is counted in the
+ * team's insights once they're done (picking an article or "Ask AI", or closing it; /help?q= counts it there).
  */
 export function DocsSearchBox({
   askAI,
@@ -102,7 +102,7 @@ export function DocsSearchBox({
   // Without JavaScript it can only search (asking the AI needs the assistant): named for that.
   if (!enhanced) {
     return (
-      <form role="search" action={at("/docs")} className={cn("relative", className)}>
+      <form role="search" action={at("/help")} className={cn("relative", className)}>
         <SearchIcon aria-hidden className={cn("pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground", hero && "left-4 size-5")} />
         <Input
           key={query}
@@ -214,7 +214,7 @@ function SearchDialog({ askAI, initialQuery, onClose }: { askAI: boolean; initia
   const results = q && found ? found.results : [];
   const pending = q !== "" && found?.query !== q;
   const options: Option[] = q
-    ? [{ id: "all", href: `/docs?${new URLSearchParams({ q })}` }, ...results.map((result) => ({ id: result.slug, href: `/docs/${result.slug}`, result }))]
+    ? [{ id: "all", href: `/help?${new URLSearchParams({ q })}` }, ...results.map((result) => ({ id: result.slug, href: `/help/${result.slug}`, result }))]
     : [];
   const current = Math.min(active, Math.max(options.length - 1, 0));
 
@@ -241,7 +241,7 @@ function SearchDialog({ askAI, initialQuery, onClose }: { askAI: boolean; initia
       assistant.ask(q);
       return;
     }
-    // /docs?q= counts the search itself.
+    // /help?q= counts the search itself.
     done(option.id !== "all");
     onClose();
     router.push(at(option.href));

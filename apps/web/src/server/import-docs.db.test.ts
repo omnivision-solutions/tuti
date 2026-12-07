@@ -113,8 +113,8 @@ test("the help center comes across: collections in their tree and order, article
   expect(nodes.filter((node) => node.type === "listItem")).toHaveLength(2);
   // Links to another imported article (later in the order) and to a collection point at their new pages.
   expect(linksIn(welcome.content)).toEqual([
-    { text: "Paying by card", href: `${portal}/docs/paying-by-card` },
-    { text: "Billing", href: `${portal}/docs/billing` },
+    { text: "Paying by card", href: `${portal}/help/paying-by-card` },
+    { text: "Billing", href: `${portal}/help/billing` },
   ]);
   // The image and the document are copies in the project's media.
   const image = nodes.find((node) => node.type === "image")!;
@@ -134,7 +134,7 @@ test("the help center comes across: collections in their tree and order, article
     changes: { body: "Cards are charged on the 1st. Amex is coming soon." },
     _count: { revisions: 2 },
   });
-  expect(linksIn((await article("Paying by card")).content)).toEqual([{ text: "Welcome to Acme", href: `${portal}/docs/welcome-to-acme` }]);
+  expect(linksIn((await article("Paying by card")).content)).toEqual([{ text: "Welcome to Acme", href: `${portal}/help/welcome-to-acme` }]);
   // A draft stays one; so does one only some people could see.
   expect(await article("Roadmap notes")).toMatchObject({ publishedAt: null, body: "Not ready yet.", collection: { name: "Getting started" } });
   expect(await article("Single sign-on for Enterprise")).toMatchObject({ publishedAt: null, body: "Only for Enterprise customers.", collection: null, createdBy: null });
@@ -172,7 +172,7 @@ test("an import stopped between the passes leaves every article made, empty, as 
   expect(done.state).toBe("done");
   expect(await articles()).toHaveLength(4);
   expect(await collections()).toHaveLength(3);
-  expect(linksIn((await article("Welcome to Acme")).content)[0]).toEqual({ text: "Paying by card", href: `${await portalAddress(project.slug)}/docs/paying-by-card` });
+  expect(linksIn((await article("Welcome to Acme")).content)[0]).toEqual({ text: "Paying by card", href: `${await portalAddress(project.slug)}/help/paying-by-card` });
   expect((await articles()).filter((a) => a.publishedAt)).toHaveLength(2);
   expect(await prisma.importedRecord.count({ where: { projectId: project.id, kind: "article", contentLanded: true } })).toBe(4);
 });
@@ -510,7 +510,7 @@ test("addresses: Featurebase's (without its id) where they're free, the next fre
   expect((await collections()).map((c) => c.slug)).toEqual(["getting-started", "getting-started-2", "billing", "invoices"]);
   expect((await articles()).map((a) => a.slug).sort()).toEqual(["card-payments", "roadmap-notes", "single-sign-on-for-enterprise", "welcome-to-acme", "welcome-to-acme-2"]);
   expect((await article("Welcome to Acme")).slug).toBe("welcome-to-acme-2");
-  expect(linksIn((await article("Welcome to Acme")).content)[0]!.href).toBe(`${await portalAddress(project.slug)}/docs/card-payments`);
+  expect(linksIn((await article("Welcome to Acme")).content)[0]!.href).toBe(`${await portalAddress(project.slug)}/help/card-payments`);
 });
 
 test("past the plan's article limit, articles come in as drafts, counted", async () => {
@@ -532,7 +532,7 @@ test("an article longer than Tuti's 50,000 characters comes in as an empty draft
   expect(importSummary(done)).toContain("Left out: 1 article longer than 50,000 characters, Tuti's most (they're empty drafts).");
   expect(await article("Welcome to Acme")).toMatchObject({ content: null, body: "", publishedAt: null, _count: { revisions: 0 } });
   // The others link to it all the same.
-  expect(linksIn((await article("Paying by card")).content)).toEqual([{ text: "Welcome to Acme", href: `${await portalAddress(project.slug)}/docs/welcome-to-acme` }]);
+  expect(linksIn((await article("Paying by card")).content)).toEqual([{ text: "Welcome to Acme", href: `${await portalAddress(project.slug)}/help/welcome-to-acme` }]);
 });
 
 test("unpublished changes longer than Tuti's 50,000 characters don't come, counted; the published version does", async () => {

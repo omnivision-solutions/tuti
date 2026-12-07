@@ -512,6 +512,19 @@ describe("screenshots a change made out of date (SC4)", () => {
     expect(await waitsBecause(row, settings)).toBe(SCREENSHOTS_RETAKE);
   });
 
+  test("while the help center is off, no screenshot is asked about and nothing is proposed", async () => {
+    await shooting();
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["HELP_CENTER"] } });
+    pullRequest(63);
+    model.decide(USERS);
+    // Neither the docs agent nor the screenshot's question (model.done): the summary and the reasons only.
+    model.reply("You can now pick a dark theme.");
+    model.reply(PROPOSALS, undefined, '"proposals"');
+    expect(await merge(63)).toBe(200);
+    expect(await edits(63)).toEqual([]);
+    expect(await changes()).toBeUndefined();
+  });
+
   test("dismissed: the image stays, in the article and its changes", async () => {
     const { content } = await shooting();
     await mergeVisual(61, STALE);

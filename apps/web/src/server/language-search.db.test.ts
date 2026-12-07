@@ -130,8 +130,8 @@ test("an AI answer at a language's address answers from the articles translated 
   // Each source in its own language: the translation's German (`de`), the article not translated the default's (none).
   expect(answer).toMatchObject({ status: "answered" });
   expect(answer.sources).toEqual([
-    { slug: "abrechnung", title: "Abrechnung", url: `${portal}/de/docs/abrechnung`, language: "de" },
-    { slug: "setup", title: "Setup", url: `${portal}/de/docs/setup` },
+    { slug: "abrechnung", title: "Abrechnung", url: `${portal}/de/help/abrechnung`, language: "de" },
+    { slug: "setup", title: "Setup", url: `${portal}/de/help/setup` },
   ]);
 });
 
@@ -140,18 +140,18 @@ test("the API's search (articles.search) with a `language`: its translations the
   await article("Setup", "Install the app.");
   const portal = await portalAddress(project.slug);
   expect((await call(searchArticles, as(), { q: "Karte", language: "de" })).results).toEqual([
-    { slug: "abrechnung", title: "Abrechnung", snippet: "Mit Karte zahlen.", url: `${portal}/de/docs/abrechnung`, language: "de" },
+    { slug: "abrechnung", title: "Abrechnung", snippet: "Mit Karte zahlen.", url: `${portal}/de/help/abrechnung`, language: "de" },
   ]);
   // Found by its English though translated there: its own slug (no `language`), at its page there.
   expect((await call(searchArticles, as(), { q: "card", language: "de" })).results).toEqual([
-    { slug: "billing", title: "Billing", snippet: "Pay by card.", url: `${portal}/de/docs/billing` },
+    { slug: "billing", title: "Billing", snippet: "Pay by card.", url: `${portal}/de/help/billing` },
   ]);
   expect((await call(searchArticles, as(), { q: "install", language: "de" })).results).toEqual([
-    { slug: "setup", title: "Setup", snippet: "Install the app.", url: `${portal}/de/docs/setup` },
+    { slug: "setup", title: "Setup", snippet: "Install the app.", url: `${portal}/de/help/setup` },
   ]);
   // The default language's, named or not.
   for (const language of ["en", undefined]) {
-    expect((await call(searchArticles, as(), { q: "card", language })).results).toEqual([{ slug: "billing", title: "Billing", snippet: "Pay by card.", url: `${portal}/docs/billing` }]);
+    expect((await call(searchArticles, as(), { q: "card", language })).results).toEqual([{ slug: "billing", title: "Billing", snippet: "Pay by card.", url: `${portal}/help/billing` }]);
   }
   // A language the portal doesn't serve.
   // Refused before it's searched: not counted in the team's insights either.
@@ -178,7 +178,7 @@ test("the API's article (articles.get) with a `language`: its translation there,
       slug: "abrechnung",
       title: "Abrechnung",
       body: "Mit Karte zahlen.",
-      url: `${portal}/de/docs/abrechnung`,
+      url: `${portal}/de/help/abrechnung`,
       language: "de",
     });
   }
@@ -189,38 +189,38 @@ test("the API's article (articles.get) with a `language`: its translation there,
   await expect(call(updateArticle, as(), { slug: read.slug, keywords: [] })).rejects.toMatchObject({ status: 404 });
   // Verify's by the ID too (deleting by it: at the end).
   expect(await call(listVerifications, as(), { slug: read.id })).toEqual({ verifications: [] });
-  // Another live language's slug, in German: the German version, as /de/docs/facturation goes to it.
+  // Another live language's slug, in German: the German version, as /de/help/facturation goes to it.
   await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] });
   const billingId = (await prisma.article.findFirstOrThrow({ where: { publicId: id } })).id;
   await prisma.articleTranslation.create({ data: { articleId: billingId, projectId: project.id, language: "fr", title: "Facturation", slug: "facturation", body: "Par carte.", publishedAt: new Date() } });
   expect(await call(getArticle, reader, { slug: "facturation", language: "de" })).toMatchObject({ id, slug: "abrechnung", language: "de" });
   // A slug that's another language's for one article and an old default-language one of another: the other language's,
-  // as /de/docs/invoices shows (the page reaches old default-language slugs last).
+  // as /de/help/invoices shows (the page reaches old default-language slugs last).
   await article("Invoices", "Where invoices are.");
   await call(updateArticle, as(), { slug: "invoices", newSlug: "invoice-list" });
   const setupId = (await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: "setup" } })).id;
   await prisma.articleTranslation.create({ data: { articleId: setupId, projectId: project.id, language: "fr", title: "Factures", slug: "invoices", body: "Installer.", publishedAt: new Date() } });
-  expect(await call(getArticle, reader, { slug: "invoices", language: "de" })).toMatchObject({ slug: "setup", url: `${portal}/de/docs/setup` });
+  expect(await call(getArticle, reader, { slug: "invoices", language: "de" })).toMatchObject({ slug: "setup", url: `${portal}/de/help/setup` });
   // Without a language, the default language's: its old slug.
   expect(await call(getArticle, reader, { slug: "invoices" })).toMatchObject({ slug: "invoice-list" });
   // A version not named yet (its slug comes in a job of its own): at the default language's slug.
   await prisma.articleTranslation.update({ where: { articleId_language: { articleId: billingId, language: "de" } }, data: { slug: null } });
-  expect(await call(getArticle, reader, { slug: "billing", language: "de" })).toMatchObject({ slug: "billing", title: "Abrechnung", url: `${portal}/de/docs/billing`, language: "de" });
+  expect(await call(getArticle, reader, { slug: "billing", language: "de" })).toMatchObject({ slug: "billing", title: "Abrechnung", url: `${portal}/de/help/billing`, language: "de" });
   // Not translated there, or only by a version made from an older English: the default language's, no `language`.
   for (const slug of ["setup", outdated.slug]) {
     const shown = await call(getArticle, reader, { slug, language: "de" });
-    expect(shown).toMatchObject({ slug, url: `${portal}/de/docs/${slug}` });
+    expect(shown).toMatchObject({ slug, url: `${portal}/de/help/${slug}` });
     expect(shown).not.toHaveProperty("language");
   }
   // Without one (or the default language), as before: a German slug isn't the default language's.
   for (const language of [undefined, "en"]) {
-    expect(await call(getArticle, reader, { slug: "billing", language })).toMatchObject({ slug: "billing", title: "Billing", url: `${portal}/docs/billing` });
+    expect(await call(getArticle, reader, { slug: "billing", language })).toMatchObject({ slug: "billing", title: "Billing", url: `${portal}/help/billing` });
   }
   await expect(call(getArticle, reader, { slug: "abrechnung" })).rejects.toMatchObject({ status: 404 });
   // A language the portal doesn't serve: refused.
   await expect(call(getArticle, reader, { slug: "billing", language: "es" })).rejects.toMatchObject({ status: 400, code: "invalid_input" });
   // A slug that's one article's in German and another's old default-language one: the German one's there, as its page
-  // /de/docs/status shows; the other's in the default language.
+  // /de/help/status shows; the other's in the default language.
   await article("Status", "Where things stand.");
   await call(updateArticle, as(), { slug: "status", newSlug: "state" });
   await article("Health", "All systems go.", { title: "Status", slug: "status", body: "Alles läuft." });
@@ -236,7 +236,7 @@ test("the API's article (articles.get) with a `language`: its translation there,
   // One without a page (hidden) is passed over for the next the slug names: the German one hidden, the other (not translated).
   await call(updateArticle, as(), { slug: "health", listing: "hidden" });
   const other = await call(getArticle, reader, { slug: "status", language: "de" });
-  expect(other).toMatchObject({ slug: "state", body: "Where things stand.", url: `${portal}/de/docs/state` });
+  expect(other).toMatchObject({ slug: "state", body: "Where things stand.", url: `${portal}/de/help/state` });
   await call(updateArticle, as(), { slug: "state", listing: "hidden" });
   await expect(call(getArticle, reader, { slug: "status", language: "de" })).rejects.toMatchObject({ status: 404 });
   // Deleted by its ID: the answer names its slug, which restores it; so does its ID.
@@ -266,7 +266,7 @@ test("the API's answers (docs.ask) with a `language`: from the articles' transla
   model.reply(JSON.stringify({ answer: "Mit Karte.", sources: ["s1"] }));
   expect(await call(askDocsOperation, as(), { q: "Wie zahle ich?", language: "de" })).toMatchObject({
     status: "answered",
-    sources: [{ slug: "abrechnung", title: "Abrechnung", url: `${await portalAddress(project.slug)}/de/docs/abrechnung`, language: "de" }],
+    sources: [{ slug: "abrechnung", title: "Abrechnung", url: `${await portalAddress(project.slug)}/de/help/abrechnung`, language: "de" }],
   });
   expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain("Mit Karte zahlen.");
   // Refused before anything else: no question counted (in the hourly limits and the team's insights), the model not asked.
@@ -293,7 +293,7 @@ test("a translated article whose German isn't embedded yet, or isn't close enoug
   const answer = await answerQuestion(project.id, "asker", "Wie zahle ich?", "PORTAL", SIGNED_OUT, { language: { code: "de", prefix: "/de" } });
   expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain("Pay by card.");
   // Its page there is still the German one.
-  expect(answer.sources).toEqual([{ slug: "billing", title: "Billing", url: `${await portalAddress(project.slug)}/de/docs/billing` }]);
+  expect(answer.sources).toEqual([{ slug: "billing", title: "Billing", url: `${await portalAddress(project.slug)}/de/help/billing` }]);
 });
 
 test("the answer on the docs' search results page (askDocs) at a language's address: its sources at their pages there", async () => {
@@ -306,7 +306,7 @@ test("the answer on the docs' search results page (askDocs) at a language's addr
   at("de");
   expect(await askDocs(project.slug, "Wie zahle ich?")).toMatchObject({
     status: "answered",
-    sources: [{ slug: "abrechnung", title: "Abrechnung", url: `${await portalAddress(project.slug)}/de/docs/abrechnung`, language: "de" }],
+    sources: [{ slug: "abrechnung", title: "Abrechnung", url: `${await portalAddress(project.slug)}/de/help/abrechnung`, language: "de" }],
   });
 });
 

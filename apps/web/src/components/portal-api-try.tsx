@@ -217,7 +217,7 @@ function Console({ reference, operationSlug, doc, operation, base, form }: Props
       const { signal, timedOut } = limited(TUTI_TIMEOUT_MS);
       let response: Response;
       try {
-        response = await fetch(href(`/docs/${reference}/${operationSlug}/try`), {
+        response = await fetch(href(`/help/${reference}/${operationSlug}/try`), {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(input),

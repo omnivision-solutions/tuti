@@ -13,7 +13,7 @@ users keep writing to the address they know.
 2. In your email provider, forward your support address to it, keeping the original sender. Most
    providers send a confirmation first; it lands in your Inbox in Tuti. Step by step for Google
    Workspace, Microsoft 365, Zoho Mail, Fastmail, Proton Mail and Cloudflare Email Routing are in the
-   help center: [Use your own email address](https://tuti.so/support/docs/own-email-address). With your
+   help center: [Use your own email address](https://tuti.so/support/help/own-email-address). With your
    own address set (Settings → Inbox and email → Send from your own address), Receiving emails names your domain's
    provider and links its guide.
 3. Send your support address a test email: it shows in the Inbox, and Settings → Inbox and email says when
@@ -56,6 +56,10 @@ first), with these limits, so two machines never answer each other and nobody ge
 - **One set reply per conversation**: a workflow's set reply is sent once, whatever triggers it again.
 - The AI's answer that **Ask a person** copies into a new conversation was already seen by the reader,
   and is never emailed.
+- **Mail to an Inbox that's off** is kept as ignored (reason `inbox_off`) and joins or starts no
+  conversation. A sender whose mail passed DMARC and isn't automatic is told once a day that nobody reads
+  it (`inbox_off_answered`), up to 20 senders a project a day (`INBOX_OFF_ANSWERS_PER_DAY`), never one
+  the spam filter would file or that marked its email as spam; anyone else gets nothing.
 
 ## For servers
 

@@ -126,7 +126,7 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1440, height: 900 });
   // The reference's own page: where requests go, how they're signed, and a card per group with a few of its operations.
-  await reader.goto("/docs/reference");
+  await reader.goto("/help/reference");
   const overview = reader.getByRole("article", { name: "Reference" });
   await expect(overview).toBeVisible();
   await expect(reader).toHaveTitle(/^Reference/);
@@ -144,7 +144,7 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await expect(reader.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
   await checkpoint(reader, "reference-desktop", { fullPage: false });
   await posts.getByRole("link", { name: "GET List posts" }).click();
-  await expect(reader).toHaveURL(/\/docs\/reference\/list-posts$/);
+  await expect(reader).toHaveURL(/\/help\/reference\/list-posts$/);
   await expect(reader.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
   // Its tab is the open one, and the tree has the tab's collection, then the reference's groups with each operation's method.
   await expect(reader.getByRole("navigation", { name: "Docs tabs" }).getByRole("link", { name: "API", exact: true })).toHaveAttribute("aria-current", "page");
@@ -303,7 +303,7 @@ test("a reader opens an API reference's operation: its method, path and fields, 
 
   // On a phone the examples come after the page, and the tree is in the menu.
   await reader.setViewportSize({ width: 390, height: 844 });
-  await reader.goto("/docs/reference/create-a-post");
+  await reader.goto("/help/reference/create-a-post");
   await expect(page).toBeVisible();
   await expect(tree).toBeHidden();
   const [content, example] = [(await page.boundingBox())!, (await request.boundingBox())!];
@@ -313,7 +313,7 @@ test("a reader opens an API reference's operation: its method, path and fields, 
 
   // A hidden operation, and one the reference doesn't have, are not found.
   for (const missing of ["purge-everything", "no-such-operation"]) {
-    expect((await reader.goto(`/docs/reference/${missing}`))!.status()).toBe(404);
+    expect((await reader.goto(`/help/reference/${missing}`))!.status()).toBe(404);
   }
 });
 
@@ -335,14 +335,14 @@ test("a tab holding only an API reference is in the tabs' row and shows it, and 
 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1440, height: 900 });
-  await reader.goto(`/docs/${article}`);
+  await reader.goto(`/help/${article}`);
   const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
   await expect(tree.getByRole("link", { name: "Welcome" })).toHaveAttribute("aria-current", "page");
-  await expect(tree.getByRole("link", { name: "Webhooks" })).toHaveAttribute("href", /\/docs\/webhooks$/);
+  await expect(tree.getByRole("link", { name: "Webhooks" })).toHaveAttribute("href", /\/help\/webhooks$/);
   await expect(tree.getByRole("link", { name: "Reference" })).toHaveCount(0);
   // The tab with nothing but the reference is in the row, and its address is the reference's page.
   await reader.getByRole("navigation", { name: "Docs tabs" }).getByRole("link", { name: "API", exact: true }).click();
-  await expect(reader).toHaveURL(new RegExp(`/docs/${apiTab}$`));
+  await expect(reader).toHaveURL(new RegExp(`/help/${apiTab}$`));
   await expect(reader.getByRole("navigation", { name: "Docs tabs" }).getByRole("link", { name: "API", exact: true })).toHaveAttribute("aria-current", "page");
   const overview = reader.getByRole("article", { name: "Reference" });
   await expect(overview.getByRole("region", { name: "Where requests go" })).toBeVisible();

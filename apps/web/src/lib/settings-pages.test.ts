@@ -43,3 +43,10 @@ test("an off product's group goes from the menu, with its pages elsewhere (Inbox
   expect(menu(true, ["INBOX", "FEEDBACK", "CHANGELOG", "HELP_CENTER"]).map(([title]) => title)).toEqual(["Project", "Portal & widget", "Tuti AI", "Connections"]);
   expect(Object.fromEntries(menu(true, ["INBOX"]).map(([title, ...pages]) => [title, pages]))["Tuti AI"]).toEqual(["AI answers", "Code changes", "Screenshots"]);
 });
+
+test("every page in the menu has words for its search", () => {
+  vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
+  vi.stubEnv("OPENAI_BASE_URL", "");
+  const missing = settingsGroups("acme", true).flatMap((group) => group.pages.filter((page) => page.words.length === 0).map((page) => page.title));
+  expect(missing).toEqual([]);
+});

@@ -38,7 +38,7 @@ export function pageMetadata(
   page: {
     title: string;
     description?: string | null;
-    /** The portal's own path, e.g. /docs/billing. */
+    /** The portal's own path, e.g. /help/billing. */
     path: string;
     /** For articles, posts and changelog entries. */
     article?: { publishedTime?: Date | null; modifiedTime?: Date | null };

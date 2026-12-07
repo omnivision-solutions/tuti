@@ -39,6 +39,7 @@ import {
   undoChangelogLine,
   visibleConversations,
   waitsBecause,
+  productOffReason,
 } from "@tuti/jobs";
 import { ARTICLES_FULL_WAIT, codeChangesEnabled, log, planIncludes } from "@tuti/shared";
 import { z } from "zod";
@@ -55,6 +56,7 @@ import { collectionNamed, createArticle, indexArticle, keepText, publishArticle,
 import { actingUserId, type Actor, defineOperation, OperationError, runOperation } from "./define";
 import { updatePost } from "./manage";
 import { requirePlan } from "./plan";
+import { productsOff } from "./products";
 import { postSummarySelect, projectPortal, STATUSES, summary, toApiStatus } from "./read";
 
 /**
@@ -173,6 +175,14 @@ async function emailedOnMoveTo<S extends EmailedMove>(projectId: string, postIds
 }
 
 const APPLICABLE = new Set<CodeChangeActionKind>(["LINKS", "RESOLVES", "MOVES_FORWARD", "ARTICLE_EDIT", "NEW_ARTICLE", "CHANGELOG_LINE"]);
+
+/** 403 while the product an action changes is off (Project.productsOff), before anything changes, as its product's operations refuse then. */
+async function refuseOffProduct(projectId: string, kind: CodeChangeActionKind) {
+  const off = productOffReason(kind, await productsOff(projectId));
+  if (off) {
+    throw new OperationError(403, "product_off", off);
+  }
+}
 
 type DocsPayload = {
   problem?: "wrong" | "missing";
@@ -1780,6 +1790,8 @@ export const applyCodeChangeAction = defineOperation({
     if (!APPLICABLE.has(action.kind)) {
       throw new OperationError(409, "not_applicable", "This kind of action can't be applied yet");
     }
+    // One made before its product went off: it waits (Autopilot's runner puts it back, saying why) and never goes out by itself.
+    await refuseOffProduct(projectId, action.kind);
     if (action.kind === "ARTICLE_EDIT") {
       return approveArticle(context, action, input.revision, input.reviewedAs);
     }
@@ -2649,6 +2661,7 @@ export const undoCodeChangeAction = defineOperation({
     if (action.status !== "APPLIED") {
       throw new OperationError(409, "not_applied", "Only an approved update can be undone");
     }
+    await refuseOffProduct(projectId, action.kind);
     // An edit saved as a tagged revision: only its sections come out, of the published version and the unpublished changes.
     if (action.kind === "ARTICLE_EDIT" && action.revisions.length > 0 && action.article) {
       await takeOutEdit(context, action.article.id, action.id, "both", async (tx) =>
@@ -2827,7 +2840,7 @@ export const publishCodeChangeActionNow = defineOperation({
       }
       // Not applied (back to waiting, or out of date): nobody's again, not looking stopped. Past the plan's published
       // articles, or held by another edit to its article that waits, it waits for the team saying so, as the runner's does.
-      const waits = error instanceof OperationError && (error.code === "article_limit" || error.code === "held" || error.code === "draft");
+      const waits = error instanceof OperationError && ["article_limit", "held", "draft", "product_off"].includes(error.code);
       await prisma.codeChangeAction.updateMany({
         // Not one apply held because its comment may already be on the post: that stays held, as a Stop holds.
         where: { id: action.id, status: { in: ["PENDING", "STALE"] }, decidedById: by, OR: [{ waitReason: null }, { waitReason: { not: COMMENT_UNSURE } }] },

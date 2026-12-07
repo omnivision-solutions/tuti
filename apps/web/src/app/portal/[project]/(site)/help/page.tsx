@@ -12,17 +12,17 @@ import { serverCaller } from "@/server/trpc/server";
 
 
 /**
- * One address for search engines: /docs (showing an article or collection, that one's title and
+ * One address for search engines: /help (showing an article or collection, that one's title and
  * description); its search results aren't for them.
  */
-export async function generateMetadata(props: PageProps<"/portal/[project]/docs">): Promise<Metadata> {
+export async function generateMetadata(props: PageProps<"/portal/[project]/help">): Promise<Metadata> {
   const [{ project }, { q }] = await Promise.all([props.params, props.searchParams]);
   const query = docsSearchQuery(q);
   // In the page's language: "Documentation", the search's title, the default subtitle.
   const [header, helpCenter] = await Promise.all([pageTranslator("header"), pageTranslator("helpCenter")]);
   const docs = header.t("docs");
   if (query) {
-    return shellPageMetadata({ title: `${helpCenter.t("resultsFor", { q: query })} · ${docs}`, path: "/docs", noindex: true });
+    return shellPageMetadata({ title: `${helpCenter.t("resultsFor", { q: query })} · ${docs}`, path: "/help", noindex: true });
   }
   const page = await portalDocsPage(project, null);
   if (!page) {
@@ -31,26 +31,26 @@ export async function generateMetadata(props: PageProps<"/portal/[project]/docs"
   const { view } = page;
   switch (view.kind) {
     case "lockedTab":
-      return shellPageMetadata({ title: docs, path: "/docs", noindex: true });
+      return shellPageMetadata({ title: docs, path: "/help", noindex: true });
     case "reference":
-      return shellPageMetadata({ ...(await referenceListing(view.reference)), path: "/docs" });
+      return shellPageMetadata({ ...(await referenceListing(view.reference)), path: "/help" });
     case "article":
       // An article in its place: in each language it's translated into, here (docs/plan.md, "A page not yet translated").
-      return shellPageMetadata({ ...docsPageListing(view, docs), path: "/docs", addresses: view.addresses });
+      return shellPageMetadata({ ...docsPageListing(view, docs), path: "/help", addresses: view.addresses });
     case "collection":
-      return shellPageMetadata({ ...docsPageListing(view, docs), path: "/docs" });
+      return shellPageMetadata({ ...docsPageListing(view, docs), path: "/help" });
     default: {
       const home = (await (await serverCaller()).portal.shell({})).brand?.docsHome;
-      return shellPageMetadata({ title: docs, description: home?.subtitle || helpCenter.t("headingSubtitle"), path: "/docs" });
+      return shellPageMetadata({ title: docs, description: home?.subtitle || helpCenter.t("headingSubtitle"), path: "/help" });
     }
   }
 }
 
 /**
- * The docs: the first tab (the others are at /docs/<tab>; its overview, or the page it shows), or
+ * The docs: the first tab (the others are at /help/<tab>; its overview, or the page it shows), or
  * everything without tabs; `?q=` searches all of it.
  */
-export default async function DocsPage(props: PageProps<"/portal/[project]/docs">) {
+export default async function DocsPage(props: PageProps<"/portal/[project]/help">) {
   const [{ project: slug }, { q }] = await Promise.all([props.params, props.searchParams]);
   const query = docsSearchQuery(q);
   if (query) {
@@ -68,5 +68,5 @@ export default async function DocsPage(props: PageProps<"/portal/[project]/docs"
   if (!page) {
     notFound();
   }
-  return <DocsTabPage project={slug} page={page} path="/docs" />;
+  return <DocsTabPage project={slug} page={page} path="/help" />;
 }

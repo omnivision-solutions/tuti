@@ -196,7 +196,7 @@ export function PortalFooter({ docs = false }: { docs?: boolean }) {
   const lang = useLocale();
   const team = useTeamLanguage();
   // Docs pages have it under the page, beside the tree (DocsLayout): under the tree's column it would push the tree up as it scrolls into view.
-  const onDocs = path === "/docs" || path.startsWith("/docs/");
+  const onDocs = path === "/help" || path.startsWith("/help/");
   if ((footerLinks.length === 0 && !poweredBy && !themeSwitch) || onDocs !== docs) {
     return null;
   }

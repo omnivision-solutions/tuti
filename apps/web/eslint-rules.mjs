@@ -109,7 +109,7 @@ const EXEMPT = [
   { files: /^src\/app\/api\/live\/route\.ts$/, imports: /^server\/(api-auth|live|session|trpc\/context)\.ts$/ },
   // The API reference's Try it: what a reader may try is the router's (its caller from the context function); the route
   // sends it, with its own limits and checks (server/api-try.ts).
-  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/docs\/\[slug\]\/\[operation\]\/try\/route\.ts$/, imports: /^server\/(api-try|trpc\/context)\.ts$/ },
+  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/help\/\[slug\]\/\[operation\]\/try\/route\.ts$/, imports: /^server\/(api-try|trpc\/context)\.ts$/ },
   // The widget's Messages stream: its caller from the context function, the stream itself, and who hears a change.
   { files: /^src\/app\/api\/widget\/live\/route\.ts$/, imports: /^server\/(live|trpc\/context|widget-person)\.ts$/ },
   // The widget script's What's new on a customer's site: its caller from the site's SSO token (ssoContext), the one place
@@ -119,7 +119,7 @@ const EXEMPT = [
   // read through the router from the context function (server/portal-files/serve.ts).
   {
     files:
-      /^src\/app\/portal\/\[project\]\/\(site\)\/(robots\.txt|sitemap\.xml|changelog\/rss\.xml|llms\.txt|llms-full\.txt|docs\/\[slug\]\/md|docs\/\[slug\]\/\[operation\]\/md|changelog\/\[number\]\/md|feedback\/\[board\]\/\[post\]\/md)\/route\.ts$/,
+      /^src\/app\/portal\/\[project\]\/\(site\)\/(robots\.txt|sitemap\.xml|changelog\/rss\.xml|llms\.txt|llms-full\.txt|help\/\[slug\]\/md|help\/\[slug\]\/\[operation\]\/md|changelog\/\[number\]\/md|feedback\/\[board\]\/\[post\]\/md)\/route\.ts$/,
     imports: /^server\/portal-files\/serve\.ts$/,
   },
   // The portal's frame renews its project's licence key from tuti.so, at most daily: a save, not a read, so not portal.frame's.

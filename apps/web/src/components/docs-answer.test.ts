@@ -24,18 +24,18 @@ test("a source opening on its own page links only a web page's address; any othe
 
 test("a website's page opens at its own address in a new tab, saying so with its host (in the reader's language, not the page's), wherever the answer is; a file reads as a file, not a link; an article as before", () => {
   const sources = [
-    { slug: "billing", title: "Billing", url: "https://acme.tuti.example/docs/billing" },
+    { slug: "billing", title: "Billing", url: "https://acme.tuti.example/help/billing" },
     { slug: "https://www.acme.example/pricing", title: "Pricing", url: "https://www.acme.example:8443/pricing", kind: "website" as const, language: "de" },
     { slug: "handbook.pdf", title: "handbook.pdf", url: null, kind: "file" as const, language: "de" },
   ];
   for (const href of [undefined, (slug: string) => `/widget/docs/${slug}`]) {
     const [article, page, file] = renderToStaticMarkup(createElement(AnswerSources, { sources, href })).split("<li>").slice(1);
-    expect(article).toMatch(/^<a [^>]*href="(\/docs|\/widget\/docs)\/billing">Billing<\/a>/);
+    expect(article).toMatch(/^<a [^>]*href="(\/help|\/widget\/docs)\/billing">Billing<\/a>/);
     expect(page).toContain('<a href="https://www.acme.example:8443/pricing" target="_blank" rel="noopener noreferrer"');
     expect(page).toMatch(/Pricing<span [^>]*> acme\.example<svg[^>]*aria-hidden[^>]*>.*<span lang="en" class="sr-only"> \(opens in a new tab\)<\/span>/);
     expect(file).not.toContain("<a ");
     expect(file).toMatch(/<svg[^>]*aria-hidden[^>]*>.*<span lang="en" class="sr-only">File <\/span>handbook\.pdf<\/span>/);
-    expect(page + file).not.toContain("/docs/https");
+    expect(page + file).not.toContain("/help/https");
   }
 });
 

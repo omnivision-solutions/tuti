@@ -79,7 +79,7 @@ export function OwnAddressSettings({
       needs: domainsOn ? (notIncluded.domain ?? undefined) : undefined,
       prompt: upgrade?.domain,
     },
-    { value: "site", title: "Sub-folder", example: "yourcompany.com/help", icon: FolderIcon, needs: notIncluded.site ?? undefined, prompt: upgrade?.site },
+    { value: "site", title: "Sub-folder", example: "yourcompany.com/support", icon: FolderIcon, needs: notIncluded.site ?? undefined, prompt: upgrade?.site },
   ];
   const needsId = useId();
   const [prompt, setPrompt] = useState<UpgradePrompt | null>(null);

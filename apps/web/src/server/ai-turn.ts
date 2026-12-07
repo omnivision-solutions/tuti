@@ -373,8 +373,10 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
   // Asked before the docs are searched, where the server has a decision model; else the answer model says so.
   let askPerson = !decisionsAvailable();
   if (!askPerson) {
-    // A feature request in the widget may get a card (chat-votes.ts), where the project has it on; never by email.
-    const cards = latest.channel === "WIDGET" && !!(await prisma.project.findUnique({ where: { id: projectId }, select: { chatVotes: true } }))?.chatVotes;
+    // A feature request in the widget may get a card (chat-votes.ts), where the project has it on; never by email, nor
+    // while Feedback is off (Project.productsOff): its posts and votes refuse then.
+    const project = latest.channel === "WIDGET" ? await prisma.project.findUnique({ where: { id: projectId }, select: { chatVotes: true, productsOff: true } }) : null;
+    const cards = !!project?.chatVotes && !project.productsOff.includes("FEEDBACK");
     const read = await aiFor(projectId, "answers")
       .then(async (ai) => ({ ai, ...(await readMessage({ message: question, earlier }, ai.meter, { feature: cards })) }))
       .catch((error: unknown) => {

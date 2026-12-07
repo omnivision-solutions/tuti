@@ -7,7 +7,7 @@ export const inApp = (path: string) => (path.startsWith("/") ? `${process.env.AP
 export const SIGN_IN = inApp("/app/auth/sign-in");
 export const SIGN_UP = inApp("/app/auth/sign-up");
 /** Tuti's own help center, on Tuti (the app serves it at /support). */
-export const DOCS = inApp("/support/docs");
+export const DOCS = inApp("/support/help");
 export const REPO_URL = "https://github.com/omnivision-solutions/tuti";
 
 /** A plan's numbers (null: no limit) and yes/no features, as the app's pricing-plans.ts (planFacts) has them. */

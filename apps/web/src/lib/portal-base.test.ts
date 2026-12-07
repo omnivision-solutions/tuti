@@ -3,11 +3,11 @@ import { expect, test } from "vitest";
 import { BASE_PATTERN, withBase } from "./portal-base";
 
 test("portal paths under the site's path; everything else as it is", () => {
-  expect(withBase("/portal", "/docs/getting-started")).toBe("/portal/docs/getting-started");
+  expect(withBase("/portal", "/help/getting-started")).toBe("/portal/help/getting-started");
   expect(withBase("/portal", "/feedback/ideas?title=Dark%20mode")).toBe("/portal/feedback/ideas?title=Dark%20mode");
   expect(withBase("/help/center", "/")).toBe("/help/center");
   // Nowhere to add it, or not a path on this site.
-  expect(withBase("", "/docs")).toBe("/docs");
+  expect(withBase("", "/help")).toBe("/help");
   expect(withBase("/portal", "https://acme.com/x")).toBe("https://acme.com/x");
   expect(withBase("/portal", "//evil.example/x")).toBe("//evil.example/x");
 });
