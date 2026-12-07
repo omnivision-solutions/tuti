@@ -165,8 +165,8 @@ export function VerifyAll({
                 Close
               </DialogClose>
               {shown.waiting > 0 && (
-                <Link href={`/app/${projectSlug}/autopilot`} className={buttonVariants()}>
-                  Review in Autopilot
+                <Link href={`/app/${projectSlug}/code-changes`} className={buttonVariants()}>
+                  Review in Code changes
                 </Link>
               )}
             </DialogFooter>

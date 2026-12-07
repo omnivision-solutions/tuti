@@ -184,7 +184,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
       key: "review",
       title: "To review",
       total: targets.length,
-      href: `${base}/autopilot`,
+      href: `${base}/code-changes`,
       items: shown.map((target): AttentionItem => {
         // A post's path is `feedback/<its id>`.
         const completes = completing.has(target.path.slice("feedback/".length));
@@ -195,7 +195,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
           at: new Date(target.since),
           title: target.title,
           action: "Review",
-          href: `${base}/autopilot/${target.path}`,
+          href: `${base}/code-changes/${target.path}`,
           ...(target.nextDueAt && {
             scheduled: completes
               ? { ids: target.scheduled, dueAt: target.nextDueAt, emails: emails.get(target.path.slice("feedback/".length)) ?? 0, posts: 1 }

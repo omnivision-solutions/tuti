@@ -461,7 +461,7 @@ test("collections take groups by key (lowercase, once each, only the project's) 
   await prisma.readerGroup.create({ data: { projectId: other.id, key: "elsewhere", name: "Elsewhere", conditions: inGroupNamed("elsewhere") } });
   await expect(call(createCollection, as(), { name: "Elsewhere", groups: ["elsewhere"] })).rejects.toMatchObject({
     status: 400,
-    message: "There's no group “elsewhere”: add it in Settings → Groups first",
+    message: "There's no group “elsewhere”: add it in Settings → User data first",
   });
   await expect(call(updateCollection, as(), { slug: "partners", groups: ["partners", "elsewhere"] })).rejects.toMatchObject({ status: 400 });
   expect((await call(listCollections, as(), {})).collections).toMatchObject([{ slug: "partners", groups: ["partners", "plan:pro"] }]);

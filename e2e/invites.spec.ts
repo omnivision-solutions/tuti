@@ -33,6 +33,11 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await owner.goto(`/app/${slug}/team`);
   await owner.getByRole("button", { name: "Invite people" }).click();
   const inviting = owner.getByRole("dialog", { name: "Invite people" });
+  // What the picked role may do, under its picker, and read with it.
+  await expect(inviting.getByText("Day-to-day work, without changing settings or setting up boards")).toBeVisible();
+  await expect(inviting.getByRole("combobox", { name: "Role for the new team member" })).toHaveAccessibleDescription(
+    "Day-to-day work, without changing settings or setting up boards",
+  );
   await owner.getByRole("textbox", { name: "Email of the person to invite" }).fill(inviteeEmail);
   // Through tRPC (invitations.create), not a server action.
   const created = trpcRequest(owner, "invitations.create");
@@ -74,6 +79,8 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Team", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(owner.getByText(inviteeEmail)).toBeVisible();
   await expect(owner.getByText(`${inviteeEmail} · Member`)).toHaveCount(0);
+  // What each role can do, under the team.
+  await expect(owner.getByRole("main").getByText("Everything a member can, plus most settings and setting up boards")).toBeVisible();
   // A role is a dropdown on the member's row, saved as it's picked; the owner's own is a badge. Removing is in the ⋯ menu.
   const row = owner.getByRole("main").getByRole("listitem").filter({ hasText: inviteeEmail });
   const role = row.getByRole("combobox", { name: "Role of Ivy Invitee" });
@@ -136,8 +143,10 @@ test("an owner invites someone by email, who signs up from the email and joins",
   const access = await invitee.goto(`/app/${slug}/settings/access`);
   expect(access?.status()).toBe(404);
   await expect(invitee.getByRole("button", { name: "Actions for Ivy Invitee" })).toHaveCount(0); // not on a 404
-  // A member sees the team, with roles as badges and nobody to invite; their own row's menu has Leave project, which asks first.
+  // A member sees the team, with roles as badges and nobody to invite, and what each role can do; their own row's menu has
+  // Leave project, which asks first.
   await invitee.goto(`/app/${slug}/settings/team`);
+  await expect(invitee.getByRole("main").getByText("Day-to-day work, without changing settings or setting up boards")).toBeVisible();
   await expect(invitee.getByRole("combobox")).toHaveCount(0);
   await expect(invitee.getByRole("button", { name: "Invite people" })).toHaveCount(0);
   await expect(invitee.getByRole("button", { name: /^Actions for / })).toHaveCount(1);

@@ -58,7 +58,8 @@ export function SettingsCard({
  * short control (a switch, a button) on the right there too. Beside its control the label starts at 12rem, and a
  * wide control that can wrap (a long address) shares the room with it; one that can't (a fixed width) keeps its width
  * and the label wraps. `htmlFor`: the control's id, labelled by the label; the
- * description is `<htmlFor>-description`, for the control's `aria-describedby`.
+ * description is `<htmlFor>-description`, for the control's `aria-describedby`. A row without a control only says
+ * something (Team's roles).
  */
 export function SettingRow({
   label,
@@ -73,7 +74,7 @@ export function SettingRow({
   info?: ReactNode;
   htmlFor?: string;
   inline?: boolean;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const Label = htmlFor ? "label" : "div";
   return (
@@ -97,7 +98,7 @@ export function SettingRow({
           </p>
         )}
       </div>
-      <div className={cn("flex items-center gap-2", !inline && "@max-[34rem]/settings:*:w-full @max-[34rem]/settings:*:max-w-none")}>{children}</div>
+      {children && <div className={cn("flex items-center gap-2", !inline && "@max-[34rem]/settings:*:w-full @max-[34rem]/settings:*:max-w-none")}>{children}</div>}
     </div>
   );
 }
