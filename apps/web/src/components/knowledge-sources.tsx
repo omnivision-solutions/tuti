@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { useRefreshingSave } from "@/components/refreshing-save";
-import { SettingBlock, SettingsCard } from "@/components/settings-card";
+import { SettingBlock } from "@/components/settings-card";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -40,8 +40,8 @@ const ADDRESS = "knowledge-address";
 const FILE = "knowledge-file";
 
 /**
- * Settings → AI answers → Sources (the knowledge.* operations): websites and files the AI answers from, each with its
- * state; + Add website (an address), + Add file (an upload), and per source Read again and Remove (which asks first).
+ * Settings → Tuti AI → Answers → Knowledge's websites and files (the knowledge.* operations), part of the page's card:
+ * each with its state; + Add website (an address), + Add file (an upload), and per source Read again and Remove (which asks first).
  * While one is read, the page is read again every few seconds till it's done. `types`: the file types it reads;
  * `maxBytes`: a file's size at most.
  */
@@ -143,19 +143,14 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
   };
 
   return (
-    <SettingsCard
-      id="sources"
-      title={
-        <>
-          Sources{" "}
+    <>
+      <SettingBlock className="gap-2">
+        <h3 className="text-sm font-semibold">
+          Websites and files{" "}
           <span className="font-normal text-muted-foreground">
             {sources.length} of {max}
           </span>
-        </>
-      }
-      description="Websites and files the AI answers from, besides your articles."
-    >
-      <SettingBlock className="gap-2">
+        </h3>
         {/* One line; on a phone the address over the two buttons. The file's input sends nothing (it has no name). */}
         <form ref={form} onSubmit={addWebsite} className="flex flex-wrap items-center gap-2 @min-[34rem]/settings:flex-nowrap">
             <label htmlFor={ADDRESS} className="sr-only">
@@ -209,10 +204,10 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
       </SettingBlock>
       {sources.length === 0 ? (
         <SettingBlock>
-          <p className="text-sm text-muted-foreground">No sources yet.</p>
+          <p className="text-sm text-muted-foreground">No websites or files yet.</p>
         </SettingBlock>
       ) : (
-        <ul aria-label="Sources" className="flex flex-col divide-y">
+        <ul aria-label="Websites and files" className="flex flex-col divide-y">
           {sources.map((source) => (
             <SourceRow key={source.id} projectSlug={projectSlug} source={source} onReadAgain={() => setAnnounced("")} onRemove={() => confirmRemove(source)} />
           ))}
@@ -232,7 +227,7 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </SettingsCard>
+    </>
   );
 }
 

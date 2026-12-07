@@ -106,7 +106,7 @@ export const suggestReply = defineOperation({
     }
     let reply: string;
     try {
-      // The team's instructions for drafts (Settings → Inbox → AI replies) go with AI answers' own, as its standing instructions:
+      // The team's instructions for drafts (Settings → Tuti AI → Answers) go with AI answers' own, as its standing instructions:
       // the prompt follows them for tone and form, and never over its rule to say only what the sections say.
       const [settings, { supportDraftInstructions }] = await Promise.all([
         assistantSettings(projectId),

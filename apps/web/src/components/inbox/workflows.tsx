@@ -87,7 +87,7 @@ export function Workflows({
               status={aiFirstLine(aiFirst)}
               action={
                 aiFirst && (
-                  <Link href={`/app/${projectSlug}/settings/inbox-ai`} aria-label="Open Tuti AI answers first settings" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  <Link href={`/app/${projectSlug}/settings/answers#where`} aria-label="Open Tuti AI answers first settings" className={buttonVariants({ variant: "outline", size: "sm" })}>
                     Open
                   </Link>
                 )

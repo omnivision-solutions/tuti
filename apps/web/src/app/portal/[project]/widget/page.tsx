@@ -139,7 +139,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         askAPerson: frame.assistant.askAPerson,
       }
     : null;
-  // Messages' AI first (Settings → AI replies) where the AI can answer a new conversation now (widget.frame, on Messages).
+  // Messages' AI first (Settings → Tuti AI → Answers) where the AI can answer a new conversation now (widget.frame, on Messages).
   const aiFirst = tab === "messages" && frame.aiFirst;
   // Home's own (widget.home): the latest update, suggested articles, what's new to them, the portal's reader's news.
   const home = tab === "home" && !whatsNew ? await caller.widget.home({ project: slug, docs: hasDocs }) : null;

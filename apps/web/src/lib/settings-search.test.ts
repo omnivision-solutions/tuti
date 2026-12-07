@@ -68,6 +68,15 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(search("analyse merged")).toEqual([["Tuti AI", ["Code changes", "Analyse merged pull requests"]]]);
   // The AI level, Code changes' included, is on Tuti AI › General.
   expect(search("ai model")).toEqual([["Tuti AI", ["General"]]]);
+  // Answers' cards, each opened at its card; the old pages' names find it too.
+  const answers = (query: string) => searchSettings(settingsGroups("acme", true), query).flatMap((group) => group.pages.map((page) => [page.href, page.settings]));
+  expect(answers("where it answers")).toEqual([["/app/acme/settings/answers", [{ name: "Where it answers", id: "where" }]]]);
+  expect(answers("off-limits")).toEqual([["/app/acme/settings/answers", [{ name: "Off-limits topics", id: "writing" }]]]);
+  // Where it answers needs an inbox, and Websites and files a server with answers: their names find the page alone.
+  expect(searchSettings(settingsGroups("acme", true, ["INBOX"]), "where it answers").flatMap((group) => group.pages.map((page) => [page.href, page.settings]))).toEqual([["/app/acme/settings/answers", []]]);
+  expect(answers("websites and files")).toEqual([["/app/acme/settings/answers", []]]);
+  expect(answers("add votes")).toEqual([["/app/acme/settings/answers", [{ name: "Add votes from chat", id: "votes" }]]]);
+  expect(search("ai replies")).toEqual([["Tuti AI", ["Answers"]]]);
   // A group's name finds its pages.
   expect(search("help center")).toEqual([["Help center", ["Help center"]]]);
   // Not inside a word: "ai" isn't "email".

@@ -4,33 +4,59 @@ import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { CLOUD_URL, cloudPortalUrl } from "./env";
 import { expect, test } from "./fixtures";
-import { createProject, signUp } from "./helpers";
+import { apiFor, createProject, signUp } from "./helpers";
 
-// On Tuti's cloud. (Its level is on Tuti AI › General: tuti-ai-settings.spec.ts.)
-test("an owner opens Settings → AI answers: its settings, saved by the header's Save changes", async ({ browser }, testInfo) => {
+// On Tuti's cloud. (Its level is on Tuti AI › General: tuti-ai-settings.spec.ts; Where it answers, workflows-settings.spec.ts.)
+test("an owner opens Settings → Tuti AI → Answers by AI answers' old address: how it writes, what it knows and votes from chat, each card saved by the header's Save changes", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
   await createProject(owner, "Acme", slug, cloudPortalUrl);
 
-  // The page's settings, a label each; no AI model (its level is on Tuti AI › General).
+  // AI answers' old address opens How it writes; the menu's Answers is the page, second in Tuti AI's group.
   await owner.goto(`/app/${slug}/settings/ai-answers`);
-  await expect(owner.getByRole("radiogroup", { name: "Answer length" })).toBeVisible();
-  await expect(owner.getByRole("radiogroup", { name: "AI model" })).toHaveCount(0);
+  await owner.waitForURL(`**/app/${slug}/settings/answers#writing`);
+  const tutiAi = owner.getByRole("navigation", { name: "Settings" }).getByRole("group", { name: "Tuti AI", exact: true });
+  await expect(tutiAi.getByRole("link")).toHaveText(["General", "Answers", "Code changes", "Screenshots"]);
+  await expect(tutiAi.getByRole("link", { name: "Answers" })).toHaveAttribute("aria-current", "page");
+  await expect(owner).toHaveTitle(/Answers · Tuti AI · Settings · Acme/);
+  await expect(owner.getByText("Where Tuti AI answers, how it writes, and what it knows.")).toBeVisible();
+  const pane = owner.getByRole("main").getByRole("region", { name: "Answers" });
+  await expect(pane.getByRole("heading", { level: 2 })).toHaveText(["Where it answers", "How it writes", "Knowledge", "Votes from chat"]);
+
+  // How it writes: a label each, and no AI model (its level is on Tuti AI › General).
   const length = owner.getByRole("radiogroup", { name: "Answer length" });
   await expect(length.locator("label")).toHaveText(["Short", "Medium", "Detailed"]);
   await expect(length.getByRole("radio", { name: "Medium" })).toBeChecked();
+  await expect(owner.getByRole("radiogroup", { name: "AI model" })).toHaveCount(0);
   await expect(owner.getByLabel("Instructions")).toHaveAttribute("maxlength", "2202");
-  // Where answers come from is behind the ⓘ beside Instructions.
-  await owner.getByText("Instructions", { exact: true }).locator("..").getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("Answers come only from your published articles, API reference, and the websites and files in Sources.")).toBeVisible();
-  await owner.keyboard.press("Escape");
   await expect(owner.getByLabel("Off-limits topics")).toBeVisible();
+
+  // Knowledge: the help center's articles and API references, then websites and files.
+  const knowledge = owner.locator("#knowledge");
+  const articles = knowledge.locator('[data-slot="setting-row"]').filter({ hasText: "Articles" });
+  const references = knowledge.locator('[data-slot="setting-row"]').filter({ hasText: "API reference" });
+  await expect(articles).toContainText("None published");
+  await expect(references).toContainText("None published");
+  await expect(articles.getByRole("link", { name: "Open articles" })).toHaveAttribute("href", `/app/${slug}/docs`);
+  await expect(knowledge.getByRole("heading", { name: "Websites and files 0 of 5" })).toBeVisible();
+  // API references are listed in the help center's tree: Open goes there.
+  await references.getByRole("link", { name: "Open API reference" }).click();
+  await expect(owner).toHaveURL(`/app/${slug}/docs`);
+  await expect(owner.locator('[data-slot="docs-page-header"]')).toBeVisible();
+  const api = await apiFor(owner, slug);
+  const article = await api("/articles", { title: "Exporting", body: "Settings → Export downloads everything as CSV." });
+  await api(`/articles/${article.slug}/publish`, {});
+  // (Making the key opened MCP & API.)
+  await owner.goto(`/app/${slug}/settings/answers`);
+  await expect(articles).toContainText("1 published article");
+
   // Add votes from chat: on by default, with its one line (the journeys' AI has the Decisions API).
   const chatVotes = owner.getByRole("switch", { name: "Add votes from chat" });
   await expect(chatVotes).toBeChecked();
   await expect(chatVotes).toHaveAccessibleDescription("Offers a vote or a new post when someone asks for a feature.");
-  // One Save, in the page's header (the form has none of its own): enabled once something differs from what's saved.
+
+  // One Save, in the page's header (the cards have none of their own): enabled once something differs from what's saved.
   const save = owner.getByRole("button", { name: "Save changes" });
   await expect(owner.getByRole("button", { name: /^Save/ })).toHaveCount(1);
   await expect(save).toBeDisabled();
@@ -41,10 +67,10 @@ test("an owner opens Settings → AI answers: its settings, saved by the header'
   }
   await expect(save).toBeEnabled();
   await owner.setViewportSize({ width: 1440, height: 900 });
-  await checkpoint(owner, "team-settings-ai-answers-desktop");
+  await checkpoint(owner, "team-settings-answers-desktop");
   await owner.setViewportSize({ width: 390, height: 844 });
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await checkpoint(owner, "team-settings-ai-answers-phone");
+  await checkpoint(owner, "team-settings-answers-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
   // Removing them again leaves nothing to save.
   for (const topic of ["refunds", "legal advice", "a competitor's pricing and roadmap"]) {
@@ -52,24 +78,31 @@ test("an owner opens Settings → AI answers: its settings, saved by the header'
   }
   await expect(save).toBeDisabled();
 
-  // Turned off and saved, it's what the AI's turn reads.
+  // Votes from chat turned off and saved alone, it's what the AI's turn reads; how it writes is as it was.
   await chatVotes.uncheck();
   await save.click();
-  await expect(owner.getByText("AI answers saved")).toBeVisible();
+  await expect(owner.getByText("Votes from chat saved")).toBeVisible();
   await expect(chatVotes).not.toBeChecked();
-  expect((await query(`SELECT "chatVotes" FROM project WHERE slug = $1`, [slug]))[0].chatVotes).toBe(false);
+  expect(await query(`SELECT "chatVotes", "assistantLength" AS length FROM project WHERE slug = $1`, [slug])).toEqual([{ chatVotes: false, length: "MEDIUM" }]);
+
+  // With the help center off, its articles and API references aren't what it answers from.
+  await query(`UPDATE project SET "productsOff" = '{HELP_CENTER}' WHERE slug = $1`, [slug]);
+  await owner.reload();
+  await expect(articles).toContainText("Off with Help center");
+  await expect(references).toContainText("Off with Help center");
+  await expect(knowledge.getByRole("link")).toHaveCount(0);
 });
 
 // Websites and files the AI answers from (knowledge.*; knowledge.db.test.ts has their reads and limits).
-test("an owner adds a website to Settings → AI answers' Sources, sees it read without reloading, adds a file, and removes the website", async ({ browser }, testInfo) => {
+test("an owner adds a website to Settings → Tuti AI → Answers' Knowledge, sees it read without reloading, adds a file, and removes the website", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
   await createProject(owner, "Acme", slug, cloudPortalUrl);
-  await owner.goto(`/app/${slug}/settings/ai-answers`);
-  const sources = owner.locator("#sources");
-  await expect(sources.getByRole("heading", { name: "Sources 0 of 5" })).toBeVisible();
-  await expect(sources.getByText("No sources yet.")).toBeVisible();
+  await owner.goto(`/app/${slug}/settings/answers`);
+  const sources = owner.locator("#knowledge");
+  await expect(sources.getByRole("heading", { name: "Websites and files 0 of 5" })).toBeVisible();
+  await expect(sources.getByText("No websites or files yet.")).toBeVisible();
 
   // A help site (the help center fake): read in the background (a few seconds at the crawl's pace), the row showing its
   // pages once it's done, without a reload.
@@ -83,7 +116,7 @@ test("an owner adds a website to Settings → AI answers' Sources, sees it read 
   await expect(row).toContainText("6 pages · Read just now", { timeout: 30_000 });
   // Said once for the card, not by every row.
   await expect(sources.getByRole("status")).toHaveText(`${name}: 6 pages · Read just now`);
-  await expect(sources.getByRole("heading", { name: "Sources 1 of 5" })).toBeVisible();
+  await expect(sources.getByRole("heading", { name: "Websites and files 1 of 5" })).toBeVisible();
 
   // Added twice: refused, said under the field.
   await sources.getByRole("textbox", { name: "Website address" }).fill(site);
@@ -101,12 +134,12 @@ test("an owner adds a website to Settings → AI answers' Sources, sees it read 
   await expect(sources.getByLabel("Add file")).toHaveAttribute("accept", ".txt,.md,.csv");
   await sources.getByLabel("Add file").setInputFiles({ name: "opening-hours.md", mimeType: "text/markdown", buffer: Buffer.from("# Opening hours\n\nWe're open on weekdays, 9 to 5.") });
   await expect(sources.getByRole("listitem").filter({ hasText: "opening-hours.md" })).toContainText("Read just now", { timeout: 30_000 });
-  await expect(sources.getByRole("heading", { name: "Sources 2 of 5" })).toBeVisible();
+  await expect(sources.getByRole("heading", { name: "Websites and files 2 of 5" })).toBeVisible();
   await owner.setViewportSize({ width: 1440, height: 900 });
-  await checkpoint(owner, "team-settings-ai-answers-sources-desktop");
+  await checkpoint(owner, "team-settings-answers-knowledge-desktop");
   await owner.setViewportSize({ width: 390, height: 844 });
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await checkpoint(owner, "team-settings-ai-answers-sources-phone");
+  await checkpoint(owner, "team-settings-answers-knowledge-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
 
   // At five, a file is refused before it's uploaded; a source whose read failed says why.
@@ -116,7 +149,7 @@ test("an owner adds a website to Settings → AI answers' Sources, sees it read 
     [slug],
   );
   await owner.reload();
-  await expect(sources.getByRole("heading", { name: "Sources 5 of 5" })).toBeVisible();
+  await expect(sources.getByRole("heading", { name: "Websites and files 5 of 5" })).toBeVisible();
   await expect(sources.getByRole("listitem").filter({ hasText: "notes.md" })).toContainText("notes.md couldn't be read. Try again.");
   await sources.getByLabel("Add file").setInputFiles({ name: "more.md", mimeType: "text/markdown", buffer: Buffer.from("More.") });
   await expect(sources.getByLabel("Add file")).toHaveAccessibleDescription("A project can have up to 5 sources. Remove one first.");
@@ -128,7 +161,7 @@ test("an owner adds a website to Settings → AI answers' Sources, sees it read 
   const dialog = owner.getByRole("alertdialog", { name: `Remove ${name}?` });
   await dialog.getByRole("button", { name: "Remove source" }).click();
   await expect(owner.getByText("Source removed")).toBeVisible();
-  await expect(sources.getByRole("heading", { name: "Sources 4 of 5" })).toBeVisible();
+  await expect(sources.getByRole("heading", { name: "Websites and files 4 of 5" })).toBeVisible();
   await expect(row).toHaveCount(0);
   // Focus goes to the next row's ⋯, not to the page.
   await expect(sources.getByRole("button", { name: "Actions for opening-hours.md" })).toBeFocused();
