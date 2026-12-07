@@ -103,7 +103,7 @@ test("from the project's updates@ address under its tenant", async () => {
   expect(before.shipped!.headers["list-unsubscribe-post"]).toBe("List-Unsubscribe=One-Click");
 });
 
-test("Reply-To the project's support address once its inbox is on", async () => {
+test("Reply-To the project's support address once its inbox is on, not while the Inbox product is off", async () => {
   const { owner, project, team } = await setup();
   const subdomain = await mailSubdomain(project.id);
   const from = `"${project.name}" <updates@${subdomain}.${DOMAIN}>`;
@@ -113,6 +113,11 @@ test("Reply-To the project's support address once its inbox is on", async () => 
     expect(email).toMatchObject({ from });
     expect(email!.replyTo).toContain(`support@${subdomain}.${DOMAIN}`);
   }
+  // Mail to an Inbox that's off is read by nobody: answers go where they did before it was on.
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
+  const off = await sendAll(owner, project, team);
+  expect(off.reader!.replyTo).toContain(owner.email);
+  expect(Object.values(off).filter((email) => email!.replyTo?.includes("support@"))).toEqual([]);
 });
 
 test("from updates@ the team's own domain once SES has it verified", async () => {

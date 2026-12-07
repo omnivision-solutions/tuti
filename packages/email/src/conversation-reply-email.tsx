@@ -2,7 +2,7 @@ import { Text } from "@react-email/components";
 import { Fragment } from "react";
 
 import { Message } from "./blocks";
-import { colors, type EmailBrand, Layout, Note } from "./layout";
+import { colors, type EmailBrand, Eyebrow, Layout, Note, Title } from "./layout";
 
 type ReplyProps = EmailBrand & {
   /** The team's messages they haven't seen, oldest first. */
@@ -51,6 +51,8 @@ export function InboxOffEmail({ projectName, accent, poweredBy, logo, logoText }
   const text = `${projectName} doesn't read email sent here at the moment, so nobody will see your message.`;
   return (
     <Layout preview={text} project={{ projectName, accent, poweredBy, logo, logoText }} footer={<>An automatic reply, sent at most once a day.</>}>
+      <Eyebrow accent={accent}>Your email</Eyebrow>
+      <Title>Nobody reads this address right now</Title>
       <Text style={{ fontSize: 15, color: colors.text, lineHeight: "24px" }}>{text}</Text>
     </Layout>
   );

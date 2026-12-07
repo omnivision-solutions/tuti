@@ -399,6 +399,7 @@ test("mail to an Inbox that's off is kept as ignored, never a conversation; a pr
   const [reply, ...more] = to("e2e-off-kim@example.com");
   expect(more).toEqual([]);
   expect(reply).toMatchObject({ subject: "Re: Refund", headers: { "auto-submitted": "auto-replied" } });
+  expect(reply!.text).toMatch(/Your email\s+NOBODY READS THIS ADDRESS RIGHT NOW/);
   expect(reply!.text).toContain("doesn't read email sent here at the moment");
   expect(to("e2e-off-lee@example.com")).toEqual([]);
 

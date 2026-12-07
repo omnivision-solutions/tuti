@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { changelogConfirmEmail } from "./changelog-confirm-email";
 import { commentEmail } from "./comment-email";
-import { conversationReplyEmail } from "./conversation-reply-email";
+import { conversationReplyEmail, inboxOffEmail } from "./conversation-reply-email";
 import { passwordChangedEmail, passwordResetEmail } from "./password-reset-email";
 import { portalReaderEmail } from "./portal-reader-email";
 import { replyEmail } from "./reply-email";
@@ -173,6 +173,7 @@ test("every email to a project's customers drops Powered by tuti when the projec
       changelog: changelogEmail({ ...brand, entryTitle: "New", entryUrl: u, publishedAt: new Date(), doc, unsubscribeUrl: u }),
       changelogConfirm: changelogConfirmEmail({ ...brand, url: u }),
       supportReply: conversationReplyEmail({ ...brand, subject: "Re: Hi", messages: [{ name: "Ada", body: "Hi" }] }),
+      inboxOff: inboxOffEmail({ ...brand, subject: "Hi" }),
       signInLink: signInLinkEmail({ ...brand, url: u, minutes: 15 }),
       passwordReset: passwordResetEmail({ project: brand, url: u, minutes: 60 }),
       passwordChanged: passwordChangedEmail(brand),
