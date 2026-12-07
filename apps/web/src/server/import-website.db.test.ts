@@ -161,6 +161,12 @@ test("old paths never take a redirect the portal has, nor one past its 200", asy
   expect(await prisma.portalRedirect.count({ where: { projectId: project.id } })).toBe(200);
 });
 
+test("a rule at an imported article's own address doesn't stop its old path: the article's page hides that rule", async () => {
+  await prisma.portalRedirect.create({ data: { projectId: project.id, from: "/help/refunds", to: "/changelog" } });
+  await importSite();
+  expect(await prisma.portalRedirect.findUnique({ where: { projectId_from: { projectId: project.id, from: "/docs/billing/refunds" } }, select: { to: true } })).toEqual({ to: "/help/refunds" });
+});
+
 test("importing again brings nothing twice", async () => {
   await importSite();
   const again = await importSite();

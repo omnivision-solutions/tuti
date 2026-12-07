@@ -331,6 +331,7 @@ async function makeArticles(tx: Tx, job: ImportJob, articles: FeaturebaseArticle
  * A crawled help center's article's old path (a source whose ids are its pages' addresses), redirected to its new page
  * (Settings → Address → Redirects), so once the old domain points at the portal, links to it still land. Up to the
  * portal's MAX_REDIRECTS; never a path that has a rule, is a rule's destination, or may be one of the portal's own pages.
+ * A rule from `to` itself is no chain: that's this article's page, which hides the rule once it's published (the proxy serves the page).
  */
 async function keepOldAddress(tx: Tx, job: ImportJob, address: string, slug: string) {
   if (IMPORT_SOURCES[job.source].credential !== "url") {
@@ -346,7 +347,7 @@ async function keepOldAddress(tx: Tx, job: ImportJob, address: string, slug: str
   // One of the portal's own pages (another article's or a collection's /help/<slug>, its changelog, …): never hidden.
   if (portalPage(from.from)) {
     tally(job.counts, "notRedirected", "taken by the portal's own pages (not redirected)");
-  } else if (rules.some((rule) => rule.from === from.from || rule.from === redirectKey(to) || destinationKey(atHelp(rule.to)) === from.from)) {
+  } else if (rules.some((rule) => rule.from === from.from || destinationKey(atHelp(rule.to)) === from.from)) {
     tally(job.counts, "notRedirected", "already part of another redirect (not redirected)");
   } else if (rules.length >= MAX_REDIRECTS) {
     tally(job.counts, "notRedirected", `past the portal's ${MAX_REDIRECTS} redirects (not redirected)`);

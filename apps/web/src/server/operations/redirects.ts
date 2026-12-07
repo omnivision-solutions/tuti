@@ -18,6 +18,20 @@ import { defineOperation, OperationError } from "./define";
 
 const view = { id: true, from: true, to: true } as const;
 
+/**
+ * Whether a rule from `from` is hidden: one of the help center's pages is there (since it moved to /help), so the proxy
+ * serves the page and never follows the rule. As the proxy reads it: under a live language's prefix, the path without it
+ * (/de/help/billing: /help/billing's page).
+ */
+async function hiddenRules(projectId: string): Promise<(from: string) => Promise<boolean>> {
+  const [slug, languages] = await Promise.all([projectSlug(projectId), portalLanguages(projectId)]);
+  return (from) => {
+    const split = splitLanguage(from);
+    const path = split && languages.live.includes(split.code) ? split.path : from;
+    return helpCenterPage(path, (name) => isHelpCenterSlug(slug, name), (reference) => isShownReference(slug, reference));
+  };
+}
+
 /** `to` as a path of the portal when it's a whole address under one of the portal's `addresses`. */
 function onPortal(to: string, addresses: string[]): string {
   if (!URL.canParse(to)) {
@@ -67,18 +81,11 @@ export const listRedirects = defineOperation({
     })
     .describe("The portal's redirects"),
   run: async ({ projectId }) => {
-    const [rows, imported, slug, languages] = await Promise.all([
+    const [rows, imported, page] = await Promise.all([
       prisma.portalRedirect.findMany({ where: { projectId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: view }),
       prisma.importedRedirect.count({ where: { projectId } }),
-      projectSlug(projectId),
-      portalLanguages(projectId),
+      hiddenRules(projectId),
     ]);
-    // As the proxy reads them: under a live language's prefix, the path without it (/de/help/billing: /help/billing's page).
-    const page = (from: string) => {
-      const split = splitLanguage(from);
-      const path = split && languages.live.includes(split.code) ? split.path : from;
-      return helpCenterPage(path, (name) => isHelpCenterSlug(slug, name), (reference) => isShownReference(slug, reference));
-    };
     // One rule at a time (each check is a few queries at once), so up to 200 rules don't queue past the connection pool.
     // ponytail: a rule's checks one after another; batch the slugs if a page with many /help rules gets slow.
     const redirects = [];
@@ -141,9 +148,14 @@ export const createRedirect = defineOperation({
       if (rules.length >= MAX_REDIRECTS) {
         throw new OperationError(400, "invalid_input", `Up to ${MAX_REDIRECTS} redirects. Delete some you no longer need first`);
       }
-      // No chains: they'd be one rule too many at best, and round in circles at worst.
-      if ((target && rules.some((rule) => rule.from === target)) || rules.some((rule) => destinationKey(atHelp(rule.to)) === from.from)) {
-        throw new OperationError(400, "invalid_input", "That address is already part of another redirect. Point both at where people should end up instead");
+      // No chains: they'd be one rule too many at best, and round in circles at worst. A hidden rule is never followed, so
+      // it makes none: a target at its address is the help center's page there.
+      const chained = rules.filter((rule) => (target && rule.from === target) || destinationKey(atHelp(rule.to)) === from.from);
+      const hidden = chained.length > 0 ? await hiddenRules(projectId) : async () => true;
+      for (const rule of chained) {
+        if (!(await hidden(rule.from))) {
+          throw new OperationError(400, "invalid_input", "That address is already part of another redirect. Point both at where people should end up instead");
+        }
       }
       return tx.portalRedirect.create({ data: { projectId, from: from.from, to: to.to }, select: view });
     });

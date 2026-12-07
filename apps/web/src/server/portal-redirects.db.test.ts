@@ -63,7 +63,12 @@ test("the help center at /help (docs/plan.md ST6): its pages win over a rule fro
   expect(await where("/help/articles/42-refunds")).toBe(`308 http://${host()}/help/refunds`);
   expect(await where("/docs/plans")).toBe(`308 http://${host()}/help/pricing`);
   expect(await where("/docs/billing?ref=mail")).toBe(`308 http://${host()}/help/billing?ref=mail`);
+  // A target at a hidden rule's address is the page there, no chain; at a rule the proxy follows, it's one.
+  await call(createRedirect, as(), { from: "/kb/billing", to: "/help/billing" });
+  expect(await where("/kb/billing")).toBe(`308 http://${host()}/help/billing`);
+  await expect(call(createRedirect, as(), { from: "/kb/guides", to: "/help/guides" })).rejects.toMatchObject({ message: expect.stringContaining("already part of another redirect") });
   expect((await call(listRedirects, as(), {})).redirects.map((r) => [r.from, r.to, "hidden" in r])).toEqual([
+    ["/kb/billing", "/help/billing", false],
     ["/docs/plans", "/help/pricing", false],
     ["/help/articles/42-refunds", "/help/refunds", false],
     ["/help/guides", "/feedback", false],
