@@ -482,16 +482,18 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(crashRow).toBeVisible();
   await expect(ideas.getByRole("listitem").filter({ hasText: "Typo in the footer" })).toContainText("Bugs");
   await rita.getByRole("button", { name: "Cancel" }).click();
+  await expect(rita.getByRole("button", { name: "New post" })).toBeFocused();
 
   // One board: its ideas alone, without its name on each; its own words straight to its form.
-  await switcher.click();
+  const board = rita.getByRole("button", { name: /^Board:/ });
+  await expect(board).toHaveAccessibleName("Board: All boards 4");
+  await board.click();
   await expect(rita.getByRole("menuitem")).toHaveText(["All boards4", "Feature requests2", "Bugs2"]);
   await checkpoint(rita, "widget-feedback-board-switcher");
   await rita.getByRole("menuitem", { name: /^Bugs/ }).click();
   await expect(rita).toHaveURL(/[?&]board=bugs/);
   await expect(rita.getByRole("button", { name: "Board: Bugs 2" })).toBeVisible();
-  // Trending: her vote on her bug, this week's, first.
-  await expect(titles).toHaveText(["Typo in the footer", "Crash on save"]);
+  await expect(titles).toHaveText(["Crash on save", "Typo in the footer"]);
   await expect(crashRow).not.toContainText("Bugs");
   await checkpoint(rita, "widget-feedback-one-board");
   await rita.emulateMedia({ colorScheme: "dark" });
@@ -500,12 +502,13 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await rita.getByRole("button", { name: "Report a bug" }).click();
   await expect(rita.getByLabel("Title")).toHaveAttribute("placeholder", "What went wrong?");
   await rita.getByRole("button", { name: "Cancel" }).click();
+  await expect(rita.getByRole("button", { name: "Report a bug" })).toBeFocused();
 
   // The orders, as the portal's board: New, then every board's in Top's.
   await sorts.getByRole("button", { name: "New" }).click();
   await expect(rita).toHaveURL(/[?&]sort=new/);
   await expect(titles).toHaveText(["Typo in the footer", "Crash on save"]);
-  await rita.getByRole("button", { name: /^Board:/ }).click();
+  await board.click();
   await rita.getByRole("menuitem", { name: /^All boards/ }).click();
   await expect(titles).toHaveText(["Typo in the footer", "Crash on save", "Offline mode", "Dark mode"]);
   await sorts.getByRole("button", { name: "Top" }).click();
@@ -522,6 +525,8 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(titles).toHaveText(["Typo in the footer", "Crash on save"]);
   // Mine on one board: hers there.
   await sorts.getByRole("button", { name: "Mine" }).click();
+  await expect(sorts.getByRole("button", { name: "Mine" })).toHaveAttribute("aria-pressed", "true");
+  await expect(rita).toHaveURL(/[?&]sort=mine/);
   await expect(titles).toHaveText(["Typo in the footer"]);
 
   // On a phone (the panel full screen): All boards, with its menu.

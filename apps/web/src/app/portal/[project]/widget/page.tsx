@@ -474,6 +474,7 @@ async function Feedback({
       ideas={read?.ideas ?? []}
       guests={read?.guests ? (read.guest ? "known" : "ask") : undefined}
       defaultTitle={title}
+      address={{ board, sort }}
     />
   );
 }

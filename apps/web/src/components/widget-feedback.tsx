@@ -2,7 +2,7 @@
 
 import type { MediaUrls } from "@tuti/content";
 import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { CheckIcon, ChevronDownIcon, Clock3Icon, FlameIcon, PlusIcon, TrendingUpIcon, UserIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
@@ -200,6 +200,22 @@ export type WidgetBoard = {
   detailsPlaceholder: string;
 };
 
+/** Said after the panel puts a board or order in its address (history.pushState fires no event of its own). */
+const ADDRESS_CHANGED = "tuti:widget-address";
+const subscribeAddress = (changed: () => void) => {
+  window.addEventListener("popstate", changed);
+  window.addEventListener(ADDRESS_CHANGED, changed);
+  return () => {
+    window.removeEventListener("popstate", changed);
+    window.removeEventListener(ADDRESS_CHANGED, changed);
+  };
+};
+/** The address's board and order, as one string (a snapshot useSyncExternalStore can compare). */
+const addressOf = (search: string) => {
+  const params = new URLSearchParams(search);
+  return JSON.stringify([params.get("board"), params.get("sort")]);
+};
+
 /** The orders, as the portal's board page names them (Trending first); Mine after them, for someone it has ideas for. */
 const SORTS = [
   ["trending", "trending", FlameIcon],
@@ -226,6 +242,7 @@ export function WidgetFeedback({
   ideas: initialIdeas,
   defaultTitle,
   guests: initialGuests,
+  address: given,
 }: {
   projectSlug: string;
   /** Every board the reader sees, oldest first (at least one). */
@@ -244,6 +261,8 @@ export function WidgetFeedback({
    * here yet, so their first vote or post asks for a name and email (both optional); `known`, they have.
    */
   guests?: "ask" | "known";
+  /** The address's `board` and `sort` as the page was read (the panel reads its own address after that). */
+  address: { board?: string; sort?: string };
 }) {
   const t = useTranslations("widget");
   const feedback = useTranslations("feedback");
@@ -286,9 +305,14 @@ export function WidgetFeedback({
     identityNow.current = identity;
   }, [identity]);
   // The board and order the address asks for: a board they don't see is All boards; Mine only for whoever has ideas here.
-  const params = useSearchParams();
-  const board = boards.length > 1 ? boards.find(({ slug }) => slug === params.get("board")) : undefined;
-  const asked = params.get("sort");
+  // Read from the window's address, not Next's router: Back and Forward, and its own entries, as they happen.
+  const address = useSyncExternalStore(
+    subscribeAddress,
+    () => addressOf(window.location.search),
+    () => JSON.stringify([given.board ?? null, given.sort ?? null]),
+  );
+  const [boardAsked, asked] = JSON.parse(address) as [string | null, string | null];
+  const board = boards.length > 1 ? boards.find(({ slug }) => slug === boardAsked) : undefined;
   const mine = (viewer || guest === "known") && asked === "mine";
   const sort = mine ? "mine" : (WIDGET_SORTS.find((name) => name === asked) ?? "trending");
   // A new entry in the panel's history (Back goes to the board or order before), without `title`: that post was started.
@@ -304,6 +328,7 @@ export function WidgetFeedback({
     }
     // Null, not Next's own history state: Next takes it as the page's own change and follows (useSearchParams).
     window.history.pushState(null, "", url);
+    window.dispatchEvent(new Event(ADDRESS_CHANGED));
   };
   // The list shown and what it was asked for (whose, Mine or the order, and the board).
   const listKey = `${token}:${sort}:${board?.slug ?? ""}`;
@@ -317,15 +342,19 @@ export function WidgetFeedback({
   // Bumped after each post, to list it.
   const [posted, setPosted] = useState(0);
   const latest = useRef(0);
-  const listed = useRef(`${listKey}:${sentGuest}:0`);
+  // What the page's list was read as: nobody's guest (the server has no guest token), so a guest's is asked for again.
+  const listed = useRef(`${listKey}:${null}:0`);
   // The board whose form is open (its slug), if any: a title from Docs opens it.
   const [posting, setPosting] = useState(defaultTitle ? (board ?? boards[0]!).slug : null);
   const postingTo = boards.find(({ slug }) => slug === posting);
   const opened = useRef(false);
+  const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // Opened by its button (not by the address): the title takes the focus the button had.
+    // Opened by its button (not by the address): the title takes the focus the button had; closed, the button takes it back.
     if (postingTo && opened.current) {
       document.getElementById("post-title")?.focus();
+    } else if (!postingTo && opened.current) {
+      bar.current?.querySelector("button")?.focus();
     }
   }, [postingTo]);
   const open = (slug: string) => {
@@ -334,6 +363,7 @@ export function WidgetFeedback({
   };
   // Back to the list: a title from the address was used (or set aside), so a reload doesn't open the form with it again.
   const close = () => {
+    opened.current = true;
     setPosting(null);
     const url = new URL(window.location.href);
     if (url.searchParams.has("title")) {
@@ -556,7 +586,7 @@ export function WidgetFeedback({
       </section>
 
       {/* The tab's one primary, kept in view at the bottom: the board's own words, else a menu of every board's. Not while a form's open. */}
-      {!postingTo && <div className="sticky bottom-0 -mx-4 -mb-4 mt-auto bg-card px-4 pt-2 pb-4">
+      {!postingTo && <div ref={bar} className="sticky bottom-0 -mx-4 -mb-4 mt-auto bg-card px-4 pt-2 pb-4">
         {only ? (
           <Button className="w-full font-semibold" onClick={() => open(only.slug)}>
             <PlusIcon aria-hidden data-icon="inline-start" />
