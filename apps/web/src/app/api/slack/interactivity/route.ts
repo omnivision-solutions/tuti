@@ -271,6 +271,16 @@ async function openForm(slack: SlackConfig, install: Install, payload: Payload) 
     await replyPrivately(slack, payload, member === UNANSWERED ? UNANSWERED : REFUSED);
     return new Response(null, { status: 200 });
   }
+  // Feedback switched off (operations/products.ts): said before the form, not after it's filled in; nor a link to an off post.
+  try {
+    await authorize(createPost, { actor: { kind: "user", userId: member }, projectId: install.projectId });
+  } catch (error) {
+    if (error instanceof OperationError) {
+      await replyPrivately(slack, payload, error.message);
+      return new Response(null, { status: 200 });
+    }
+    throw error;
+  }
   if (made) {
     await replyPrivately(slack, payload, `Already on Tuti: ${made}`);
     return new Response(null, { status: 200 });
