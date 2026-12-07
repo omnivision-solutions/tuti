@@ -8,7 +8,7 @@ const refreshes = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshes }) }));
 vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({ assistant: { update: { mutate: saves } } }), errorMessage: () => "Couldn't save that." }));
 
-const { AssistantSettings, OffLimitsTopics } = await import("./assistant-settings");
+const { AssistantSettings, ChatVotesSettings, OffLimitsTopics } = await import("./assistant-settings");
 
 async function render(saved: string[], max = 20) {
   const root = document.createElement("form");
@@ -162,13 +162,13 @@ test("the form as assistant.update gets it: line breaks as the box shows them, t
   const root = document.createElement("div");
   document.body.append(root);
   const settings = { tone: "" as const, length: "medium" as const, instructions: "", offLimits: ["refund"], chatVotes: true };
-  await act(async () => createRoot(root).render(h(AssistantSettings, { projectSlug: "acme", settings, limits: { instructions: 2202, topics: 20, topic: 60 }, decisions: true })));
+  await act(async () => createRoot(root).render(h(AssistantSettings, { projectSlug: "acme", settings, limits: { instructions: 2202, topics: 20, topic: 60 } })));
   // A form sends a textarea's line breaks as CRLF.
   root.querySelector<HTMLTextAreaElement>('[name="instructions"]')!.value = "Cheerful\r\n\r\nCall it Acme.";
   const submit = () => act(async () => void root.querySelector("form")!.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true })));
   saves.mockResolvedValue({});
   await submit();
-  expect(saves).toHaveBeenCalledExactlyOnceWith({ project: "acme", length: "medium", instructions: "Cheerful\n\nCall it Acme.", offLimits: ["refund"], chatVotes: true });
+  expect(saves).toHaveBeenCalledExactlyOnceWith({ project: "acme", length: "medium", instructions: "Cheerful\n\nCall it Acme.", offLimits: ["refund"] });
   expect(refreshes).toHaveBeenCalledOnce();
   // Typed in the box and not added yet, it's sent too, trimmed.
   root.querySelector<HTMLInputElement>("#assistant-off-limits")!.value = "  legal advice ";
@@ -181,13 +181,12 @@ test("the form as assistant.update gets it: line breaks as the box shows them, t
   expect(root.textContent).toContain("Couldn't save that.");
 });
 
-test("Add votes from chat: its switch saved on or off; without the Decisions API it's off, disabled, says why, and a save leaves it as it was", async () => {
-  const settings = { tone: "" as const, length: "medium" as const, instructions: "", offLimits: [], chatVotes: true };
+test("Add votes from chat: its switch saved on or off, alone; without the Decisions API it's off, disabled and says why", async () => {
   const show = async (decisions: boolean) => {
     document.body.replaceChildren();
     const root = document.createElement("div");
     document.body.append(root);
-    await act(async () => createRoot(root).render(h(AssistantSettings, { projectSlug: "acme", settings, limits: { instructions: 2202, topics: 20, topic: 60 }, decisions })));
+    await act(async () => createRoot(root).render(h(ChatVotesSettings, { projectSlug: "acme", on: true, decisions })));
     return { root, toggle: root.querySelector<HTMLInputElement>("#assistant-chat-votes")! };
   };
   const submit = (root: HTMLElement) => act(async () => void root.querySelector("form")!.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true })));
@@ -196,13 +195,9 @@ test("Add votes from chat: its switch saved on or off; without the Decisions API
   expect(on.toggle.checked).toBe(true);
   on.toggle.checked = false;
   await submit(on.root);
-  expect(saves).toHaveBeenLastCalledWith(expect.objectContaining({ chatVotes: false }));
+  expect(saves).toHaveBeenLastCalledWith({ project: "acme", chatVotes: false });
 
   const off = await show(false);
   expect([off.toggle.checked, off.toggle.disabled]).toEqual([false, true]);
   expect(off.root.textContent).toContain("Needs OpenRouter's Decisions API");
-  saves.mockClear();
-  await submit(off.root);
-  expect(saves).toHaveBeenCalledOnce();
-  expect(saves.mock.calls[0]![0]).not.toHaveProperty("chatVotes");
 });

@@ -16,7 +16,7 @@ import { supportContact } from "./docs-escalate";
 import { requirePlan } from "./plan";
 import { person } from "./team";
 
-/** The support inbox's settings (Settings → Inbox › General, and Settings → Inbox → AI replies; docs/plan.md, Support inbox). */
+/** The support inbox's settings (Settings → Inbox › General, and Settings → Tuti AI → Answers; docs/plan.md, Support inbox). */
 
 export const MAX_DRAFT_INSTRUCTIONS = 2000;
 

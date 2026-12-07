@@ -6,7 +6,7 @@ import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useCustomizeForm, useFieldChanged } from "@/components/customize-shell";
-import { InfoTip, SettingBlock, SettingRow } from "@/components/settings-card";
+import { SettingBlock, SettingRow } from "@/components/settings-card";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { FieldError } from "@/components/ui/field";
 import { Segmented } from "@/components/ui/segmented";
@@ -22,9 +22,9 @@ const LENGTHS = [
 
 /**
  * The form as assistant.update's input: an `offLimits` field per topic, empty ones skipped; line breaks as the box shows
- * and counts them (a form sends CRLF). `chatVotes` only where its switch can be used: a disabled one sends nothing.
+ * and counts them (a form sends CRLF).
  */
-function assistantInput(formData: FormData, decisions: boolean) {
+function assistantInput(formData: FormData) {
   const text = (name: string) => {
     const field = formData.get(name);
     return typeof field === "string" ? field : "";
@@ -36,7 +36,6 @@ function assistantInput(formData: FormData, decisions: boolean) {
       .getAll("offLimits")
       .map((topic) => (typeof topic === "string" ? topic.replace(/\r\n/g, "\n").trim() : ""))
       .filter(Boolean),
-    ...(decisions && { chatVotes: formData.get("chatVotes") === "on" }),
   };
 }
 
@@ -44,22 +43,24 @@ function assistantInput(formData: FormData, decisions: boolean) {
 export type AssistantLimits = { instructions: number; topics: number; topic: number };
 
 /**
- * Settings → AI answers: how the docs' AI answers: length, instructions (the tone included), off-limits topics and "Add
- * votes from chat" (see assistant.update), as rows of the page's card, saved by the page's "Save changes". `decisions`:
- * the server has OpenRouter's Decisions API, which votes from chat need; without it their switch is disabled and says so.
+ * Settings → Tuti AI → Answers' How it writes: length, instructions (the tone included) and off-limits topics (see
+ * assistant.update), as rows of the page's card, saved by the page's "Save changes".
  */
-export function AssistantSettings({ projectSlug, settings, limits, decisions }: { projectSlug: string; settings: Settings; limits: AssistantLimits; decisions: boolean }) {
+export function AssistantSettings({ projectSlug, settings, limits }: { projectSlug: string; settings: Settings; limits: AssistantLimits }) {
   const id = useId();
   const trpc = useTRPCClient();
   const router = useRouter();
   const { state, pending, form } = useCustomizeForm({
     save: async (_prev, formData) => {
       try {
-        await trpc.assistant.update.mutate({ project: projectSlug, ...assistantInput(formData, decisions) });
+        await trpc.assistant.update.mutate({ project: projectSlug, ...assistantInput(formData) });
       } catch (error) {
-        return { error: errorMessage(error) };
+        // In a toast too, as Where it answers' does: saved with the page's other cards, this one may be off the screen.
+        const said = errorMessage(error);
+        toast.error(said);
+        return { error: said };
       }
-      toast.success("AI answers saved");
+      toast.success("How it writes saved");
       // The page's new form shows what's saved (trimmed), once the refresh is in.
       router.refresh();
       return {};
@@ -74,12 +75,9 @@ export function AssistantSettings({ projectSlug, settings, limits, decisions }: 
         <Segmented name="length" options={LENGTHS} defaultValue={settings.length} aria-labelledby={`${id}-length`} />
       </SettingRow>
       <SettingBlock className="gap-2">
-        <div className="flex items-center gap-1.5">
-          <label htmlFor="assistant-instructions" className="font-medium">
-            Instructions
-          </label>
-          <InfoTip>Answers come only from your published articles, API reference, and the websites and files in Sources.</InfoTip>
-        </div>
+        <label htmlFor="assistant-instructions" className="font-medium">
+          Instructions
+        </label>
         <Textarea
           id="assistant-instructions"
           name="instructions"
@@ -96,14 +94,47 @@ export function AssistantSettings({ projectSlug, settings, limits, decisions }: 
         <OffLimitsTopics saved={settings.offLimits} max={limits.topics} maxLength={limits.topic} />
         {state.error && <FieldError>{state.error}</FieldError>}
       </SettingBlock>
+    </form>
+  );
+}
+
+/**
+ * Answers' Votes from chat: "Add votes from chat" (assistant.update's `chatVotes`), saved by the page's "Save changes".
+ * `decisions`: the server has OpenRouter's Decisions API, which it needs; without it the switch is disabled, says so and
+ * sends nothing.
+ */
+export function ChatVotesSettings({ projectSlug, on, decisions }: { projectSlug: string; on: boolean; decisions: boolean }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  const { state, pending, form } = useCustomizeForm({
+    save: async (_prev, formData) => {
+      try {
+        await trpc.assistant.update.mutate({ project: projectSlug, chatVotes: formData.get("chatVotes") === "on" });
+      } catch (error) {
+        const said = errorMessage(error);
+        toast.error(said);
+        return { error: said };
+      }
+      toast.success("Votes from chat saved");
+      router.refresh();
+      return {};
+    },
+  });
+  return (
+    <form {...form} inert={pending} className="flex flex-col">
       <SettingRow
         label="Add votes from chat"
         description={decisions ? "Offers a vote or a new post when someone asks for a feature." : "Needs OpenRouter's Decisions API, which this server doesn't have."}
         htmlFor="assistant-chat-votes"
         inline
       >
-        <Switch id="assistant-chat-votes" name="chatVotes" defaultChecked={decisions && settings.chatVotes} disabled={!decisions} aria-describedby="assistant-chat-votes-description" />
+        <Switch id="assistant-chat-votes" name="chatVotes" defaultChecked={decisions && on} disabled={!decisions} aria-describedby="assistant-chat-votes-description" />
       </SettingRow>
+      {state.error && (
+        <SettingBlock>
+          <FieldError>{state.error}</FieldError>
+        </SettingBlock>
+      )}
     </form>
   );
 }

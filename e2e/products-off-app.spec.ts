@@ -31,12 +31,12 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await expect(sidebar.getByRole("link", { name: "Changelog", exact: true })).toBeVisible();
   await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toHaveCount(0);
   await expect(sidebar.getByRole("link", { name: "Docs", exact: true })).toHaveCount(0);
-  // Settings: the other products' groups, not theirs, nor Inbox's AI replies under Tuti AI.
+  // Settings: the other products' groups, not theirs; Tuti AI's Answers stays.
   const settings = team.getByRole("navigation", { name: "Settings" });
   await expect(settings.getByRole("group", { name: "Feedback" })).toBeVisible();
   await expect(settings.getByRole("group", { name: "Inbox" })).toHaveCount(0);
   await expect(settings.getByRole("group", { name: "Help center" })).toHaveCount(0);
-  await expect(settings.getByRole("link", { name: "AI replies" })).toHaveCount(0);
+  await expect(settings.getByRole("link", { name: "Answers", exact: true })).toBeVisible();
   await checkpoint(team, "products-off-sidebar-and-settings");
   await settings.evaluate((menu) => (menu.scrollTop = menu.scrollHeight));
   await checkpoint(team, "products-off-settings-menu-end");
@@ -92,7 +92,6 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await team.goto(`/app/${slug}/settings/support`);
   await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toBeVisible();
   await expect(settings.getByRole("group", { name: "Inbox" })).toBeVisible();
-  await expect(settings.getByRole("link", { name: "AI replies" })).toBeVisible();
   await team.goto(`/app/${slug}/settings/languages`);
   await expect(team.getByRole("switch", { name: "Translate conversations" })).toBeVisible();
   // Old addresses are Help center's again, not Address's.

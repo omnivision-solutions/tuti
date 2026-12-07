@@ -3,7 +3,7 @@ import { log } from "@tuti/shared";
 import { startModelFake } from "@tuti/testkit";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
-import AiRepliesPage from "@/app/app/(workspace)/[project]/settings/(admin)/(inbox)/inbox-ai/page";
+import AnswersPage from "@/app/app/(workspace)/[project]/settings/(admin)/answers/page";
 import { appUrl } from "@/lib/hosts";
 import { SLOW_MS } from "@/server/trpc/init";
 import { actAs, addMember, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
@@ -182,7 +182,7 @@ test("a page reads through serverCaller() opened from a bookmark or another site
   for (const [name, value] of Object.entries(model.env)) {
     vi.stubEnv(name, value);
   }
-  const page = () => rendered(AiRepliesPage({ params: Promise.resolve({ project: project.slug }) } as Parameters<typeof AiRepliesPage>[0]));
+  const page = () => rendered(AnswersPage({ params: Promise.resolve({ project: project.slug }) } as Parameters<typeof AnswersPage>[0]));
   actAs(owner);
   for (const site of ["none", "cross-site"]) {
     browser.headers = { "sec-fetch-site": site };

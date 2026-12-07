@@ -438,7 +438,7 @@ the list picks none to approve at once.
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
   User data), Portal & widget (Branding, Navigation, Widget, Address, Access & sign-in),
   Inbox (General, Email, Workflows), Feedback (General, Boards & tags), Changelog (Changelog), Help center
-  (Help center), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
+  (Help center), Tuti AI (General, Answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
   pane titled by the page under its menu group, with one line under the title on what the page decides, then its `SettingsCard`s (a form that isn't a row in a

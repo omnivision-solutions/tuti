@@ -1372,7 +1372,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   // An invite an import made, not sent yet.
   "invitations.send": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.invitations.send({ project: slug, id: f.unsentInvitationId }) },
   "invitations.sendAll": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.invitations.sendAll({ project: slug }) },
-  // Settings → AI answers' sources (KS1): each read in the background against the local site (which has no such page) or
+  // Settings → Tuti AI → Answers' websites and files (KS1): each read in the background against the local site (which has no such page) or
   // without media storage, failing; waited for.
   "knowledge.addFile": { allowed: "ADMIN", scope: "write", takesIds: true, seed: seedKnowledge, call: (caller, slug, f) => readsSettled(caller.knowledge.addFile({ project: slug, mediaId: f.knowledgeFileId })) },
   "knowledge.addWebsite": { allowed: "ADMIN", scope: "write", seed: seedKnowledge, call: (caller, slug) => readsSettled(caller.knowledge.addWebsite({ project: slug, url: `${site.origin}/matrix-added` })) },

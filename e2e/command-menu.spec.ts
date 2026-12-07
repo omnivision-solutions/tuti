@@ -40,9 +40,9 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await expect(icon("New changelog entry")).toHaveClass(/lucide-plus/);
   await expect(icon("New post (on your portal, opens in a new tab)")).toHaveClass(/lucide-plus/);
   await expect(icon("Home")).toHaveClass(/lucide-house/);
-  // The page; the inbox's AI settings are AI replies, with the settings' icon.
+  // The page; Tuti AI's Answers, a settings page, with the settings' icon.
   await expect(icon("Inbox")).toHaveClass(/lucide-inbox/);
-  await expect(icon("AI replies")).toHaveClass(/lucide-settings/);
+  await expect(icon("Answers")).toHaveClass(/lucide-settings/);
   // Feedback, then its settings' General, named by its group (Project has a General too).
   await expect(icon("Feedback")).toHaveClass(/lucide-lightbulb/);
   await expect(icon("Feedback › General")).toHaveClass(/lucide-settings/);

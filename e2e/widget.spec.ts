@@ -1692,7 +1692,7 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await expect(hiddenTab.frameLocator('iframe[title="Feedback"]').getByText("Ask anything: you'll get an answer right away, and a person if you need one.")).toBeVisible();
   await api("/widget", { hidden: [] }, "PATCH");
 
-  // Turned off (Settings → AI replies, its own journey), a new message goes straight to the team.
+  // Turned off (Settings → Tuti AI → Answers, its own journey), a new message goes straight to the team.
   await api("/ai-first", { widget: false }, "PATCH");
   await widget.getByRole("button", { name: "Messages" }).click();
   await widget.getByRole("button", { name: "New message" }).click();

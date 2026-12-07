@@ -69,7 +69,7 @@ export const REPLY_AT = 0.3;
 /**
  * Whether a new conversation from `origin` starts with the AI ("AI answers first", by channel): email's switch
  * (`project.emailAiFirst`, off until the team turns it on) and the widget's Messages' (`project.widgetAiFirst`, on by
- * default; W13), both in Settings → AI replies, "AI answers first" (W14). "Ask a person" is the user asking, and one the
+ * default; W13), both in Settings → Tuti AI → Answers, "AI answers first" (W14). "Ask a person" is the user asking, and one the
  * team starts over the API is its own.
  */
 export async function aiAnswersFirst(projectId: string, origin: ConversationOrigin): Promise<boolean> {

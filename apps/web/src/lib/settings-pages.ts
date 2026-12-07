@@ -148,8 +148,20 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     settings: [{ name: "Usage", id: "usage" }],
     words: ["ai model", "models", "affordable", "balanced", "best", "custom", "openrouter", "privacy", "data", "ai provider", "credits", "cost"],
   },
-  "inbox-ai": { settings: ["AI answers first", "Name on emails"], words: ["ai", "bot", "chatbot", "auto reply", "instructions", "agent"] },
-  "ai-answers": { settings: ["Answer length", "Add votes from chat"], words: ["sources", "ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
+  // Where it answers while the project has an inbox and the server AI: ANSWERS_WHERE.
+  answers: {
+    settings: [
+      { name: "How it writes", id: "writing" },
+      { name: "Answer length", id: "writing" },
+      { name: "Instructions", id: "writing" },
+      { name: "Off-limits topics", id: "writing" },
+      { name: "Knowledge", id: "knowledge" },
+      { name: "Websites and files", id: "knowledge" },
+      { name: "Votes from chat", id: "votes" },
+      { name: "Add votes from chat", id: "votes" },
+    ],
+    words: ["ai answers", "ai replies", "ai", "bot", "chatbot", "assistant", "ask ai", "agent", "tone", "drafts", "sources", "articles", "api reference", "website", "files"],
+  },
   // Its cards past the first only while it reads merged pull requests: words, not settings.
   "code-changes": {
     settings: ["Analyse merged pull requests", "Advanced tuning"],
@@ -172,6 +184,13 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   "import-export": { words: ["from", "files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
 };
 
+/** Answers' Where it answers (docs/plan.md, ST25), shown while the project has an inbox and the server has AI. */
+const ANSWERS_WHERE: SearchSetting[] = [
+  { name: "Where it answers", id: "where" },
+  { name: "AI answers first", id: "where" },
+  { name: "Name on emails", id: "where" },
+];
+
 /** Tuti AI › General's cards that need AI on the server (docs/plan.md, ST23). */
 const TUTI_AI: SearchSetting[] = [
   { name: "AI level", id: "level" },
@@ -190,8 +209,7 @@ const INBOX_LANGUAGES: SearchSetting[] = [
  * The rest serve the whole project, the portal and widget as a whole and Tuti AI.
  */
 export const PRODUCT_SETTINGS: Record<Product, string[]> = {
-  // AI replies: the AI's answers and drafts in the inbox, its model and instructions for them.
-  INBOX: ["support", "email", "workflows", "inbox-ai"],
+  INBOX: ["support", "email", "workflows"],
   FEEDBACK: ["feedback", "boards-tags"],
   CHANGELOG: ["changelog"],
   HELP_CENTER: ["help-center"],
@@ -218,8 +236,12 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
     languages.settings.push(...INBOX_LANGUAGES);
   }
   const tutiAi = page("General", "tuti-ai");
+  const answers = page("Answers", "answers");
   if (aiEnabled()) {
     tutiAi.settings.unshift(...TUTI_AI);
+    if (!productsOff.includes("INBOX")) {
+      answers.settings.unshift(...ANSWERS_WHERE);
+    }
   }
   // Help center's Old addresses stay on Address while it's off: the portal still sends them on.
   const address = page("Address", "address");
@@ -270,10 +292,8 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
       pages: [
         // The level for everything it does, what's sent, and its usage (or, without AI on the server, that it isn't set up).
         tutiAi,
-        // The inbox's AI model and instructions: only where the server has AI.
-        ...(aiEnabled() ? [page("AI replies", "inbox-ai")] : []),
-        // How it answers can be set before the server has AI (as it could in Customize).
-        page("AI answers", "ai-answers"),
+        // Where it answers, how it writes, what it knows: how it writes can be set before the server has AI (as it could in Customize).
+        answers,
         // Analysing merged pull requests needs AI (codeChangesEnabled says).
         ...(codeChangesEnabled() ? [page("Code changes", "code-changes")] : []),
         // Its own key (Browser Use), not the AI provider's: the page says when this server has none.
