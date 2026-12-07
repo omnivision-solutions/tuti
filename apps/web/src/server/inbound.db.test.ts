@@ -1,6 +1,7 @@
+import { billingFile } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
@@ -456,6 +457,28 @@ test("with the Inbox off, nobody the team blocked or who marked its email as spa
   await post("e2e-off-late@example.com");
   expect(to("e2e-off-late@example.com")).toEqual([]);
   expect((await inbound(project.id)).at(-1)).toMatchObject({ sender: "e2e-off-late@example.com", reason: "inbox_off" });
+});
+
+test("with plans on, the Inbox-off answer counts in the project's emails: none while its email is paused, and one that fails gives its count back", async () => {
+  onTestFinished(() => void vi.unstubAllEnvs());
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  const { project, address } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"], emailPausedAt: new Date() } });
+  const post = (from: string) => postEmail(rawEmail({ from, to: address, subject: "Refund" }), { recipient: address });
+  const to = (address: string) => mailbox.emails.filter((email) => email.to.includes(address));
+  const sent = async () => (await prisma.projectEmailMonth.findMany({ where: { projectId: project.id } })).map((month) => month.emails);
+
+  await post("e2e-off-paused@example.com");
+  expect(to("e2e-off-paused@example.com")).toEqual([]);
+
+  await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: null } });
+  mailbox.refuseNext("e2e-off-refused@example.com");
+  await post("e2e-off-refused@example.com");
+  expect(to("e2e-off-refused@example.com")).toEqual([]);
+  expect(await sent()).toEqual([0]);
+  await post("e2e-off-taken@example.com");
+  expect(to("e2e-off-taken@example.com")).toHaveLength(1);
+  expect(await sent()).toEqual([1]);
 });
 
 test("a reply to a conversation while the Inbox is off adds nothing to it", async () => {
