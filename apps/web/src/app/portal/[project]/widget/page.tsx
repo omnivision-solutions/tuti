@@ -376,7 +376,7 @@ async function Home({
                   <div aria-hidden>
                     <RichText doc={latest.cover} mediaUrls={media} className="[&_img]:aspect-[2/1] [&_img]:w-full [&_img]:rounded-none [&_img]:border-0 [&_img]:object-cover" />
                   </div>
-                  <span className="absolute top-3 left-3 rounded-md bg-black/75 px-2 py-1 text-xs font-medium text-white">{t("latestUpdate")}</span>
+                  <span className="absolute top-3 left-3 rounded-md bg-foreground/80 px-2 py-1 text-xs font-medium text-background">{t("latestUpdate")}</span>
                 </div>
               ) : (
                 <span className="px-4 pt-3 text-xs font-medium text-muted-foreground">{t("latestUpdate")}</span>
