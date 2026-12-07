@@ -62,7 +62,7 @@ test("an owner switches Checks off and on, and Tuti AI › General's Custom for 
   await expect(box("Decides")).toHaveValue("");
   await expect(box("Writes")).toHaveValue("");
   await expect(box("Checks")).toHaveCount(0);
-  await expect(owner.getByText("ChecksOff", { exact: true })).toBeVisible();
+  await expect(owner.getByText("ChecksOff · Switch on in Code changes", { exact: true })).toBeVisible();
   expect(await saved(slug)).toEqual({ levels: { code_changes: "custom" }, models: { code_changes_check: "off" } });
   await checkpoint(owner, "team-settings-autopilot-checks-off");
 
@@ -98,7 +98,11 @@ test("an owner switches Checks off and on, and Tuti AI › General's Custom for 
   await owner.keyboard.press("Enter");
   await expect(box("Checks")).toHaveCount(0);
   await expect(group).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Off · Writes Claude Sonnet 5.5");
-  await owner.goto(codeChanges);
+  // The box gone, focus goes to the way back on: Checks' switch, on Code changes.
+  const switchOn = owner.getByRole("link", { name: "Switch on in Code changes" });
+  await expect(switchOn).toBeFocused();
+  await owner.keyboard.press("Enter");
+  await owner.waitForURL(`**${codeChanges}`);
   await expect(checks).not.toBeChecked();
   await checks.click();
   await expect(owner.getByText("Checks: on")).toBeVisible();

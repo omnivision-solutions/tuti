@@ -1,7 +1,8 @@
 "use client";
 
 import { cn } from "cn";
-import { type ReactNode, useId, useOptimistic, useRef, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -61,6 +62,17 @@ export function AiModelSetting({
   const inOrder = useInOrder();
   const router = useRouter();
   const id = useId();
+  // Checks switched off ("off" typed in its box): the box goes, taking keyboard focus with it; focus comes to the link to
+  // its switch, as AutopilotChecksSwitch takes it there.
+  const off = roles.some((role) => role.model === "off");
+  const wasOff = useRef(off);
+  const offLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!wasOff.current && off && document.activeElement === document.body) {
+      offLink.current?.focus();
+    }
+    wasOff.current = off;
+  }, [off]);
 
   /** Resolves with why it wasn't saved, if it wasn't. A level's reason goes in a toast; a role's model's under its box. */
   const save = (input: Omit<InputOf<typeof updateAiModels>, "project">, level?: typeof used) =>
@@ -159,11 +171,16 @@ export function AiModelSetting({
             {shown === "custom" && group && (
               <div className="flex flex-col gap-3 border-l pl-4">
                 {roles.map((role) =>
-                  // Switched off (Autopilot's Checks, by its switch on the page): said, with no model to pick until it's on again.
+                  // Switched off (Checks, by its switch on Code changes): said, with no model to pick until it's on again there.
                   role.model === "off" ? (
                     <p key={role.role} className="flex gap-4">
                       <span className="w-24 shrink-0 font-medium">{role.label}</span>
-                      <span className="text-muted-foreground">Off</span>
+                      <span className="text-muted-foreground">
+                        Off ·{" "}
+                        <Link ref={offLink} href={`/app/${projectSlug}/settings/code-changes`} className="rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          Switch on in Code changes
+                        </Link>
+                      </span>
                     </p>
                   ) : (
                     <RoleModel key={role.role} {...role} listed={role.agent ? listed.filter((model) => model.tools) : listed} creditsPerDollar={creditsPerDollar} onPick={(model) => save({ [role.role]: model })} />
