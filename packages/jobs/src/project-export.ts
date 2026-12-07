@@ -20,6 +20,7 @@ import { lastingMediaUrls } from "./lasting-media";
 
 /** How long an export's link works, and its file is kept. */
 export const EXPORT_DAYS = 7;
+const DAY = 24 * 60 * 60 * 1000;
 
 /** Where an export's zip is stored: under the project's `attachments/<id>/`, which deleting the project sweeps (sweepDeletedProjects). */
 /** A try's file (`name`: the export's id and the try's). */
@@ -63,7 +64,7 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
     const now = new Date();
     const { count } = await prisma.projectExport.updateMany({
       where: { id: exportId, state: "RUNNING" },
-      data: { state: "READY", key, size, readyAt: now, expiresAt: new Date(now.getTime() + EXPORT_DAYS * 24 * 60 * 60 * 1000) },
+      data: { state: "READY", key, size, readyAt: now, expiresAt: new Date(now.getTime() + EXPORT_DAYS * DAY) },
     });
     if (count === 0) {
       // Deleted, failed as stuck, or ready by another try while it was stored: this try's file goes.
@@ -85,7 +86,8 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
     if (current !== undefined && current?.key !== key) {
       await storage!.delete(key).catch((cause: unknown) => log.warn(`export ${exportId}'s file wasn't deleted: ${(cause as Error).message}`));
     }
-    await prisma.projectExport.updateMany({ where: { id: exportId, state: "RUNNING" }, data: { state: "FAILED", error: "The export couldn't be built. Try again." } });
+    const message = error instanceof TooBig ? "This project is too big to export as one file. Contact support." : "The export couldn't be built. Try again.";
+    await prisma.projectExport.updateMany({ where: { id: exportId, state: "RUNNING" }, data: { state: "FAILED", error: message } });
     return { failed: true };
   } finally {
     if (dir) {
@@ -124,19 +126,32 @@ export async function exportEmailed({ exportId }: JobInput<"exportEmailed">): Pr
   return { emailed: true };
 }
 
-/** Exports past their EXPORT_DAYS: their files deleted (the row stays, as expired). */
+/**
+ * Exports past their EXPORT_DAYS: their files deleted (the row stays, as expired). And those that never got ready (failed,
+ * or stuck running, which reads as failed): a try cut short between storing and marking it ready left its own file, which
+ * nothing else finds. Asked for EXPORT_DAYS ago (long past any try still writing), and only a day of them: this runs
+ * hourly, so each is looked at about 24 times, not forever.
+ */
 export async function expireExports(_input: JobInput<"expireExports">, log: JobLogger): Promise<JobResult> {
   const storage = mediaStorage();
   if (!storage) {
     return { skipped: true };
   }
-  const expired = await prisma.projectExport.findMany({ where: { state: "READY", expiresAt: { lt: new Date() }, key: { not: null } }, select: { id: true, projectId: true, key: true } });
+  const now = Date.now();
+  const tries = (row: { id: string; projectId: string }) => storage.list(`attachments/${row.projectId}/exports/${row.id}-`);
+  const expired = await prisma.projectExport.findMany({ where: { state: "READY", expiresAt: { lt: new Date(now) }, key: { not: null } }, select: { id: true, projectId: true, key: true } });
   for (const row of expired) {
     // Its file, and any a try cut short between storing and marking it ready left (each try's own key).
-    const tries = await storage.list(`attachments/${row.projectId}/exports/${row.id}-`);
-    await storage.deleteMany([...new Set([row.key!, ...tries])]);
+    await storage.deleteMany([...new Set([row.key!, ...(await tries(row))])]);
   }
   await prisma.projectExport.updateMany({ where: { id: { in: expired.map((row) => row.id) } }, data: { key: null } });
+  const unready = await prisma.projectExport.findMany({
+    where: { state: { in: ["FAILED", "RUNNING"] }, createdAt: { lt: new Date(now - EXPORT_DAYS * DAY), gte: new Date(now - (EXPORT_DAYS + 1) * DAY) } },
+    select: { id: true, projectId: true },
+  });
+  for (const row of unready) {
+    await storage.deleteMany(await tries(row));
+  }
   log.info(`deleted ${expired.length} expired export(s)`);
   return { deleted: expired.length };
 }
@@ -155,6 +170,20 @@ async function* batches<T extends { id: string }>(read: (after: string, take: nu
   }
 }
 
+/**
+ * What a zip holds without ZIP64, which fflate doesn't write: past these it writes a broken one (counts, sizes and offsets
+ * cut short) that no one can open, so the build stops there instead. The limits themselves say "see ZIP64": under them.
+ */
+const ZIP_FILES = 0xffff;
+const ZIP_BYTES = 0xffff_ffff;
+
+/** The project is past what one zip holds (ZIP_FILES, ZIP_BYTES). */
+class TooBig extends Error {
+  constructor() {
+    super("too big for one zip");
+  }
+}
+
 /** Writes the project's zip to `path`, a file at a time (never whole in memory); its size. */
 async function writeZip(projectId: string, path: string): Promise<number> {
   const out = createWriteStream(path);
@@ -170,6 +199,9 @@ async function writeZip(projectId: string, path: string): Promise<number> {
       return;
     }
     size += chunk.length;
+    if (size >= ZIP_BYTES) {
+      failed ??= new TooBig();
+    }
     out.write(chunk);
     if (final) {
       out.end();
@@ -185,23 +217,27 @@ async function writeZip(projectId: string, path: string): Promise<number> {
       await once(out, "drain");
     }
   };
+  let files = 0;
   const file = (name: string) => {
     check();
+    if (++files >= ZIP_FILES) {
+      throw new TooBig();
+    }
     const entry = new ZipDeflate(name, { level: 6 });
     zip.add(entry);
-    return {
-      // The disk behind: wait for it, rather than keep the zip in memory.
-      push: async (text: string) => {
-        check();
-        entry.push(strToU8(text));
-        await drained();
-      },
-      end: async (text = "") => {
-        check();
-        entry.push(strToU8(text), true);
-        await drained();
-      },
+    let bytes = 0;
+    // The disk behind: wait for it, rather than keep the zip in memory.
+    const push = async (text: string, last = false) => {
+      check();
+      const data = strToU8(text);
+      bytes += data.length;
+      if (bytes >= ZIP_BYTES) {
+        throw new TooBig();
+      }
+      entry.push(data, last);
+      await drained();
     };
+    return { push: (text: string) => push(text), end: (text = "") => push(text, true) };
   };
   const whole = (name: string, text: string) => file(name).end(text);
   /** A CSV file: a header row, then one row per item. */

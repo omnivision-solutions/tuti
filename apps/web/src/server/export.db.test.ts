@@ -355,3 +355,35 @@ test("with jobs inline, an export running when the server stopped is failed as i
   expect((await call(getExport, as(owner, project.id), {})).export).toMatchObject({ id: lost.id, state: "failed", error: "The export stopped. Try again." });
   expect((await exported(owner, project.id)).id).not.toBe(lost.id);
 });
+
+test("a project with more files than one zip holds without ZIP64 (65,534) ends failed, saying so, with nothing stored", async () => {
+  const { owner, project } = await teamProject();
+  // 13 files besides articles and changelog entries: one article more than fits.
+  const articles = 65_534 - 13 + 1 - (await prisma.article.count({ where: { projectId: project.id } })) - (await prisma.changelogEntry.count({ where: { projectId: project.id } }));
+  await prisma.$executeRaw`
+    INSERT INTO article (id, "projectId", slug, title, "updatedAt")
+    SELECT 'many-' || n, ${project.id}, 'article-' || n, 'Article', now()
+    FROM generate_series(1, ${articles}::int) AS n`;
+  const { id } = await exported(owner, project.id);
+  expect((await call(getExport, as(owner, project.id), {})).export).toMatchObject({ id, state: "failed", error: "This project is too big to export as one file. Contact support." });
+  expect(filesOf(project.id, id)).toEqual([]);
+}, 120_000);
+
+test("the sweep deletes the files tries left of an export that never got ready once its 7 days are over, not while a try may still be writing", async () => {
+  const { owner, project } = await teamProject();
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+  const unready = async (state: "FAILED" | "RUNNING", days: number) => {
+    const row = await prisma.projectExport.create({ data: { projectId: project.id, requestedById: owner.id, state, createdAt: daysAgo(days) } });
+    // A try cut short between storing its file and marking the export ready.
+    await mediaStorage()!.put(`attachments/${project.id}/exports/${row.id}-cut-short.zip`, new Uint8Array([1]), "application/zip");
+    return row.id;
+  };
+  const failed = await unready("FAILED", 7.5);
+  // Stuck running (reads as failed) and never failed for good: no export asked for since.
+  const stuck = await unready("RUNNING", 7.5);
+  const recent = await unready("FAILED", 1);
+  await handlers.expireExports({}, quiet);
+  expect(filesOf(project.id, failed)).toEqual([]);
+  expect(filesOf(project.id, stuck)).toEqual([]);
+  expect(filesOf(project.id, recent)).toEqual([`attachments/${project.id}/exports/${recent}-cut-short.zip`]);
+});
