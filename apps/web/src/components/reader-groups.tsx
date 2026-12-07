@@ -45,12 +45,8 @@ export function ReaderGroups({ projectSlug, groups, properties }: { projectSlug:
       {groups.map((group) => (
         <li key={group.key} className="flex items-center gap-3 px-4 py-3 @min-[34rem]/settings:px-5">
           <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate font-medium">{group.name}</span>
-            {group.description && (
-              <span title={group.description} className="truncate text-sm text-muted-foreground">
-                {group.description}
-              </span>
-            )}
+            <span className="font-medium break-words">{group.name}</span>
+            {group.description && <span className="line-clamp-2 text-sm break-words text-muted-foreground">{group.description}</span>}
           </div>
           <span className="shrink-0 text-sm tabular-nums">
             {count(group.readers)} <span className="text-muted-foreground">{group.readers === 1 ? "user" : "users"}</span>
