@@ -268,7 +268,7 @@ test("llms.txt describes the portal and links each collection's page, each publi
     [
       `# Project ${project.slug}`,
       `> Docs, changelog and feedback for Project ${project.slug}.`,
-      `Every docs article's full text: [llms-full.txt](${portal}/llms-full.txt)`,
+      `Every help center article's full text: [llms-full.txt](${portal}/llms-full.txt)`,
       `## [Getting started](${portal}/help/getting-started)`,
       "The basics.",
       `- [Inviting \\*your\\* team](${portal}/help/inviting-your-team.md)`,

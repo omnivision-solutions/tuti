@@ -419,6 +419,21 @@ describe("readers", () => {
       ].join("\n\n"),
     );
   });
+
+  test("no collections: llms.txt lists the articles under Help center, as the portal names it", async () => {
+    await published("Inviting your team", null);
+
+    const portal = `http://${project.slug}.localhost:3100`;
+    const text = await (await llms(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
+    expect(text).toContain(
+      [
+        `Every help center article's full text: [llms-full.txt](${portal}/llms-full.txt)`,
+        "## Help center",
+        `- [Inviting your team](${portal}/help/inviting-your-team.md)`,
+        "## Changelog",
+      ].join("\n\n"),
+    );
+  });
 });
 
 test("articles sharing an order (made before it existed, or in bulk) go by title as numbers read, for the team, readers and a move", async () => {

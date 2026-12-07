@@ -136,7 +136,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
   // Only the products that are on (docs/plan.md ST37): an off one's pages are missing.
   const on = (product: Product) => !project.productsOff.includes(product);
   const docsBlocks = [
-    { type: "paragraph", content: [text("Every docs article's full text: "), text("llms-full.txt", `${portal}/llms-full.txt`)] },
+    { type: "paragraph", content: [text("Every help center article's full text: "), text("llms-full.txt", `${portal}/llms-full.txt`)] },
     ...(tabs.length > 0
       ? // A tab's heading, then its collections a level down; the first has the articles in none.
         tabs.flatMap((tab) => [
