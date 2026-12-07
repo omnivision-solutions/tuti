@@ -95,7 +95,10 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     settings: ["Advanced tuning"],
     words: ["does by itself", "waits for your team when", "emails", "autopilot", "pull requests", "github", "commits", "automation"],
   },
-  screenshots: { words: ["your app", "app address", "residential proxy", "browser", "capture", "images", "login"] },
+  // Its settings only where the server can take screenshots: words, not settings.
+  screenshots: {
+    words: ["your app", "app address", "sign-in link", "magic link", "demo account", "window", "residential proxy", "about your app", "other domains", "test", "browser", "capture", "images", "login"],
+  },
   integrations: { settings: ["GitHub", "Slack"], words: ["connect", "apps", "repositories"] },
   "mcp-api": { settings: ["API keys", "Webhooks"], words: ["keys", "webhooks", "token", "developers", "rest", "agents"] },
   "import-export": { words: ["from", "files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
