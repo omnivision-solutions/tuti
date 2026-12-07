@@ -248,7 +248,11 @@ function useScrolled(header: { current: HTMLElement | null }) {
       if (!(box instanceof HTMLElement)) return;
       const page = box === document.scrollingElement || (pane?.contains(box) && (box.matches(PAGE_SCROLLERS) || box.querySelector(PAGE_SCROLLER_HOLDERS)));
       if (!page) return;
-      setScrolled((was) => (box.scrollTop <= 0 ? false : was || box.scrollHeight - box.clientHeight > element.offsetHeight));
+      // Where the window scrolls (phones), the header's in the page's flow: shrinking it moves the page up, and the
+      // browser keeps the content in place by scrolling up as much (scroll anchoring). So only past the header's height,
+      // or that would land back at the top and grow it again.
+      const past = box === document.scrollingElement ? element.offsetHeight : 0;
+      setScrolled((was) => (box.scrollTop <= 0 ? false : was || (box.scrollTop > past && box.scrollHeight - box.clientHeight > element.offsetHeight)));
     };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
     return () => document.removeEventListener("scroll", onScroll, { capture: true });
