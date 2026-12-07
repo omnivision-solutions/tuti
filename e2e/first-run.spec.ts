@@ -89,6 +89,8 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   const saved = owner.waitForRequest("**/api/trpc/project.update*");
   await next.click();
   expect((await saved).postData()).toContain('"products":{"INBOX":true,"FEEDBACK":true,"CHANGELOG":true,"HELP_CENTER":true}');
+  // And the old picks, which the previous release's sample content reads while a deploy runs both.
+  expect((await saved).postData()).toContain('"uses":["support","feedback","changelog","docs"]');
   await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
   // Back to the question, the picks are there as saved; two fewer, Continue switches those two off.
   await owner.goBack();

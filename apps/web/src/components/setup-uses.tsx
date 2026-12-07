@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { PRODUCTS } from "@/components/product-switches";
 import { Button } from "@/components/ui/button";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
+import type { ProjectUse } from "@/lib/project-uses";
 
 // Each product's icon in the sidebar, and what it is.
 const ABOUT: Record<Product, { icon: typeof InboxIcon; description: string }> = {
@@ -17,6 +18,9 @@ const ABOUT: Record<Product, { icon: typeof InboxIcon; description: string }> = 
   CHANGELOG: { icon: MegaphoneIcon, description: "What's new" },
   HELP_CENTER: { icon: BookOpenIcon, description: "Articles with AI answers" },
 };
+
+// Each product's old pick (project.update's `uses`), which the previous release's sample content reads during a deploy.
+const USES: Record<Product, ProjectUse> = { INBOX: "support", FEEDBACK: "feedback", CHANGELOG: "changelog", HELP_CENTER: "docs" };
 
 /**
  * The first run's "What will you use?": several at once, ticked as the products' switches are (all on to begin with),
@@ -53,6 +57,8 @@ export function SetupUses({ projectSlug, products, offerSample, next, skip }: { 
             await trpc.project.update.mutate({
               project: projectSlug,
               products: Object.fromEntries(PRODUCTS.map(([product]) => [product, ticked.length === 0 || ticked.includes(product)])),
+              // For the previous release's sample content during a deploy; goes with the `uses` column (docs/plan.md).
+              uses: ticked.map((product) => USES[product as Product]),
             });
             if (form.has("sample")) {
               await trpc.sampleContent.add.mutate({ project: projectSlug });
