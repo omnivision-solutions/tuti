@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { exportKey, handlers } from "@tuti/jobs";
-import { type S3Fake, startS3Fake } from "@tuti/testkit";
+import { billingFile, type S3Fake, startS3Fake } from "@tuti/testkit";
 import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
@@ -11,6 +11,22 @@ import { mailbox } from "@/test/mailbox";
 
 import { deleteProject } from "./operations/more";
 import { downloadExport, getExport, startExport } from "./operations/exports";
+
+// The real queue, but one that can refuse the next job (as Hatchet unreachable would).
+const queue = vi.hoisted(() => ({ refuseNext: false }));
+vi.mock("@tuti/jobs", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@tuti/jobs")>();
+  return {
+    ...real,
+    enqueue: (async (...args) => {
+      if (queue.refuseNext) {
+        queue.refuseNext = false;
+        throw new Error("Hatchet is unreachable");
+      }
+      return real.enqueue(...args);
+    }) as typeof real.enqueue,
+  };
+});
 
 let s3: S3Fake;
 const quiet = { info: () => {}, warn: () => {} };
@@ -213,4 +229,31 @@ test("deleting a project cancels its export still running, and the sweep leaves 
   expect(await handlers.buildExport({ exportId: running.id }, quiet)).toEqual({ skipped: "not running" });
   await handlers.sweepDeletedProjects({}, quiet);
   expect([...s3.objects.keys()].filter((key) => key.includes(project.id))).toEqual([]);
+});
+
+test("with plans, the export holds the conversations the inbox shows on the plan, not those past its history", async () => {
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  const { owner, project } = await teamProject();
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+  const conversation = (number: number, status: "OPEN" | "CLOSED", days: number) =>
+    prisma.conversation.create({ data: { projectId: project.id, number, subject: `Subject ${number}`, origin: "EMAIL", email: "e2e-asker@example.com", status, activeAt: daysAgo(days), updatedAt: daysAgo(days) } });
+  // Free: 7 days.
+  await conversation(1, "CLOSED", 3);
+  await conversation(2, "CLOSED", 40);
+  await conversation(3, "OPEN", 100);
+
+  const started = await call(startExport, as(owner, project.id), {});
+  const conversations: { number: number }[] = JSON.parse(unzipped(exportKey(project.id, started.id))["conversations.json"]!);
+  expect(conversations.map((c) => c.number)).toEqual([1, 3]);
+});
+
+test("an export whose job the queue refuses reads as failed, and asking again starts a new one", async () => {
+  const { owner, project } = await teamProject();
+  queue.refuseNext = true;
+  await expect(call(startExport, as(owner, project.id), {})).rejects.toThrow("Hatchet is unreachable");
+  const failed = (await call(getExport, as(owner, project.id), {})).export!;
+  expect(failed).toMatchObject({ state: "failed", error: "The export couldn't start. Try again." });
+  const again = await call(startExport, as(owner, project.id), {});
+  expect(again).toMatchObject({ state: "ready" });
+  expect(again.id).not.toBe(failed.id);
 });

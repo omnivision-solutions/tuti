@@ -13,6 +13,7 @@ import { titleSlug } from "@tuti/shared/post-urls";
 import { mediaStorage } from "@tuti/shared/storage";
 import { strToU8, Zip, ZipDeflate } from "fflate";
 
+import { historySince, visibleConversations } from "./history";
 import { enqueue, type JobLogger, type JobResult } from "./index";
 import { lastingMediaUrls } from "./lasting-media";
 
@@ -406,13 +407,14 @@ async function writeFiles(projectId: string, { whole, file, csv }: Writer) {
     (c) => [c.externalId ?? "", c.name, c.domain ?? "", JSON.stringify(c.properties), c.members.map(({ user }) => user.ssoIdentity?.externalId ?? emailOf(user)).join(", "), day(c.createdAt)],
   );
 
-  // Conversations, each with its messages (notes included), as JSON.
+  // Conversations, each with its messages (notes included), as JSON: those the inbox shows on the project's plan, as everywhere else.
+  const since = await historySince(projectId);
   const conversations = file("conversations.json");
   let first = true;
   conversations.push("[");
   for await (const c of batches((after, take) =>
     prisma.conversation.findMany({
-      where: { projectId, id: { gt: after } },
+      where: { projectId, id: { gt: after }, AND: [visibleConversations(since)] },
       orderBy: { id: "asc" },
       take,
       select: {
@@ -497,7 +499,7 @@ Exported from Tuti on ${new Date().toISOString()}.
 - \`help-center/\`: articles as Markdown, drafts included, in a folder per collection (in its tab's folder); \`tabs.csv\` and \`collections.csv\` list them.
 - \`changelog/\`: entries as Markdown (\`<number>-<title>.md\`), drafts included; \`subscribers.csv\`, who gets them by email.
 - \`feedback/\`: boards, tags, posts, comments and votes, as CSV.
-- \`conversations.json\`: the inbox's conversations, each with its messages and the team's notes.
+- \`conversations.json\`: the inbox's conversations (those your plan's history shows), each with its messages and the team's notes.
 - \`users.csv\` and \`companies.csv\`: the users and companies your app sent Tuti.
 - \`settings.json\`: the project's settings, languages, reader groups and webhooks.
 
