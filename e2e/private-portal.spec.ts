@@ -34,7 +34,7 @@ test("the team makes the portal private: visitors get sign-in, crawlers stay out
   await expect(access).toHaveAccessibleDescription("Anyone can read it, and sign up to post and vote.");
   await expect(owner.getByText("No readers yet.")).toHaveCount(0);
   await more.click();
-  await expect(owner.getByText("It covers the portal, its docs and changelog, and the widget.", { exact: true })).toBeVisible();
+  await expect(owner.getByText("It covers the portal, its help center and changelog, and the widget.", { exact: true })).toBeVisible();
   await owner.keyboard.press("Escape");
   await checkpoint(owner, "settings-access-public");
   await access.click();
@@ -46,7 +46,7 @@ test("the team makes the portal private: visitors get sign-in, crawlers stay out
   await expect(access).toHaveAccessibleDescription("Only your team, single sign-on users and the readers below.");
   await more.click();
   await expect(
-    owner.getByText("It covers the portal, its docs and changelog, and the widget. Everyone else gets the sign-in page; sign-up is off and search engines are kept out.", { exact: true }),
+    owner.getByText("It covers the portal, its help center and changelog, and the widget. Everyone else gets the sign-in page; sign-up is off and search engines are kept out.", { exact: true }),
   ).toBeVisible();
   await owner.keyboard.press("Escape");
   // Its readers are a card of their own, empty so far.
