@@ -2,6 +2,7 @@ import { createWriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { finished } from "node:stream/promises";
 
 import { type Doc, fromPlainText, toMarkdown } from "@tuti/content";
 import { prisma } from "@tuti/db";
@@ -11,7 +12,7 @@ import { titleSlug } from "@tuti/shared/post-urls";
 import { mediaStorage } from "@tuti/shared/storage";
 import { strToU8, Zip, ZipDeflate } from "fflate";
 
-import type { JobLogger, JobResult } from "./index";
+import { enqueue, type JobLogger, type JobResult } from "./index";
 import { lastingMediaUrls } from "./lasting-media";
 
 /** How long an export's link works, and its file is kept. */
@@ -39,6 +40,7 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
   const { projectId } = found;
   const key = exportKey(projectId, exportId);
   const dir = await mkdtemp(join(tmpdir(), "tuti-export-"));
+  let stored = false;
   try {
     if (!storage) {
       throw new Error("Exports need file storage (MEDIA_S3_*)");
@@ -50,6 +52,7 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
       return { cancelled: true };
     }
     await storage.putFile(key, path, "application/zip");
+    stored = true;
     const now = new Date();
     const { count } = await prisma.projectExport.updateMany({
       where: { id: exportId, state: "RUNNING" },
@@ -60,11 +63,16 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
       await storage.delete(key);
       return { cancelled: true };
     }
-    await emailRequester(exportId);
+    // Its own job, so a mail server failing for now is tried again (the export is ready either way).
+    await enqueue("exportEmailed", { exportId }).catch((error: unknown) => log.warn(`export ${exportId}'s email failed: ${(error as Error).message}`));
     log.info(`export ${exportId} ready (${size} bytes)`);
     return { size };
   } catch (error) {
     log.warn(`export ${exportId} failed: ${(error as Error).message}`);
+    // Stored but never marked ready: no expiry would find it, so it goes now.
+    if (stored) {
+      await storage!.delete(key).catch((cause: unknown) => log.warn(`export ${exportId}'s file wasn't deleted: ${(cause as Error).message}`));
+    }
     await prisma.projectExport.updateMany({ where: { id: exportId, state: "RUNNING" }, data: { state: "FAILED", error: "The export couldn't be built. Try again." } });
     return { failed: true };
   } finally {
@@ -72,16 +80,20 @@ export async function buildExport({ exportId }: JobInput<"buildExport">, log: Jo
   }
 }
 
-async function emailRequester(exportId: string) {
-  const { requestedBy, project } = await prisma.projectExport.findUniqueOrThrow({
+/** Emails a ready export's link to whoever asked for it (a failure throws, for the job's retries). */
+export async function exportEmailed({ exportId }: JobInput<"exportEmailed">): Promise<JobResult> {
+  const found = await prisma.projectExport.findUnique({
     where: { id: exportId },
     select: { requestedBy: { select: { email: true } }, project: { select: { name: true, slug: true } } },
   });
-  if (!requestedBy || !emailConfigured()) {
-    return;
+  // Gone with its project, or who asked left Tuti.
+  if (!found?.requestedBy || !emailConfigured()) {
+    return { skipped: true };
   }
+  const { requestedBy, project } = found;
   const origin = process.env.APP_URL ? new URL(process.env.APP_URL).origin : "";
   await sendEmail({ to: requestedBy.email, ...exportEmail({ projectName: project.name, url: `${origin}${exportPath(project.slug, exportId)}` }) });
+  return { emailed: true };
 }
 
 /** Exports past their EXPORT_DAYS: their files deleted (the row stays, as expired). */
@@ -115,14 +127,14 @@ async function* batches<T extends { id: string }>(read: (after: string, take: nu
 async function writeZip(projectId: string, path: string): Promise<number> {
   const out = createWriteStream(path);
   let size = 0;
-  const written = new Promise<void>((resolve, reject) => {
-    out.on("finish", resolve);
-    out.on("error", reject);
-  });
+  // The disk's error (full, say) or the zip's: kept, and thrown at the next write.
   let failed: Error | null = null;
+  out.on("error", (error) => {
+    failed ??= error;
+  });
   const zip = new Zip((error, chunk, final) => {
     if (error) {
-      failed = error;
+      failed ??= error;
       return;
     }
     size += chunk.length;
@@ -131,10 +143,25 @@ async function writeZip(projectId: string, path: string): Promise<number> {
       out.end();
     }
   });
+  const check = () => {
+    if (failed) {
+      throw failed;
+    }
+  };
   const file = (name: string) => {
+    check();
     const entry = new ZipDeflate(name, { level: 6 });
     zip.add(entry);
-    return { push: (text: string) => entry.push(strToU8(text)), end: (text = "") => entry.push(strToU8(text), true) };
+    return {
+      push: (text: string) => {
+        check();
+        entry.push(strToU8(text));
+      },
+      end: (text = "") => {
+        check();
+        entry.push(strToU8(text), true);
+      },
+    };
   };
   const whole = (name: string, text: string) => file(name).end(text);
   /** A CSV file: a header row, then one row per item. */
@@ -150,13 +177,11 @@ async function writeZip(projectId: string, path: string): Promise<number> {
   try {
     await writeFiles(projectId, { whole, file, csv });
     zip.end();
-    await written;
+    check();
+    await finished(out);
   } catch (error) {
     out.destroy();
     throw error;
-  }
-  if (failed) {
-    throw failed;
   }
   return size;
 }
@@ -336,21 +361,7 @@ async function writeFiles(projectId: string, { whole, file, csv }: Writer) {
     ),
     (c) => [c.post.number, c.id, c.parentId ?? "", named(c.author), emailOf(c.author), day(c.createdAt), markdown(c)],
   );
-  await csv(
-    "feedback/votes.csv",
-    ["post", "name", "email", "createdAt"],
-    batches(async (after, take) =>
-      (
-        await prisma.vote.findMany({
-          where: { projectId, userId: { gt: after } },
-          orderBy: { userId: "asc" },
-          take,
-          select: { userId: true, createdAt: true, post: { select: { number: true } }, user: { select: personSelect } },
-        })
-      ).map((vote) => ({ ...vote, id: vote.userId })),
-    ),
-    (v) => [v.post.number, named(v.user), emailOf(v.user), day(v.createdAt)],
-  );
+  await csv("feedback/votes.csv", ["post", "name", "email", "createdAt"], votes(projectId), (v) => [v.post.number, named(v.user), emailOf(v.user), day(v.createdAt)]);
 
   // Users and companies (from the project's app).
   await csv(
@@ -424,6 +435,23 @@ async function writeFiles(projectId: string, { whole, file, csv }: Writer) {
     first = false;
   }
   conversations.end("\n]\n");
+}
+
+/** The project's votes, a batch at a time, in (post, voter) order: their key, as votes have no id of their own. */
+async function* votes(projectId: string) {
+  for (let after: { postId: string; userId: string } | null = null; ; ) {
+    const rows: { postId: string; userId: string; createdAt: Date; post: { number: number }; user: Person }[] = await prisma.vote.findMany({
+      where: { projectId, ...(after && { OR: [{ postId: { gt: after.postId } }, { postId: after.postId, userId: { gt: after.userId } }] }) },
+      orderBy: [{ postId: "asc" }, { userId: "asc" }],
+      take: BATCH,
+      select: { postId: true, userId: true, createdAt: true, post: { select: { number: true } }, user: { select: personSelect } },
+    });
+    yield* rows;
+    if (rows.length < BATCH) {
+      return;
+    }
+    after = rows.at(-1)!;
+  }
 }
 
 /** A CSV row (RFC 4180); a text cell a spreadsheet would run as a formula starts with a `'`. */

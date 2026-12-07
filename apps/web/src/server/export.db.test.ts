@@ -104,6 +104,18 @@ test("an export is built in the background, emailed to who asked as a link to th
   expect(Object.keys(settings.project)).not.toContain("ssoSecret");
 });
 
+test("every vote is in the zip, however many one person cast (past a batch of rows)", async () => {
+  const { owner, project } = await teamProject();
+  const voter = await signUp("Val Voter");
+  const numbers = Array.from({ length: 201 }, (_, i) => i + 1);
+  await prisma.post.createMany({ data: numbers.map((number) => ({ projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number, title: `Post ${number}`, body: "" })) });
+  const posts = await prisma.post.findMany({ where: { projectId: project.id }, select: { id: true } });
+  await prisma.vote.createMany({ data: posts.map((post) => ({ projectId: project.id, postId: post.id, userId: voter.id })) });
+  const { id } = await call(startExport, as(owner, project.id), {});
+  const rows = unzipped(exportKey(project.id, id))["feedback/votes.csv"]!.trim().split("\r\n").slice(1);
+  expect(rows.map((row) => Number(row.split(",")[0])).sort((a, b) => a - b)).toEqual(numbers);
+});
+
 /** Opens an export's emailed link as the browser would, as `who` (actAs): where it lands, or "404". */
 async function open(who: TestUser | null, slug: string, id: string): Promise<string> {
   actAs(who);

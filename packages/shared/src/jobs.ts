@@ -366,6 +366,11 @@ export const jobs = {
     // A failure is kept on the export, to start again: no retries.
     retries: 0,
   },
+  /** Emails a ready export's link to whoever asked for it; a mail server failing for now is tried again. */
+  exportEmailed: {
+    name: "export-emailed",
+    input: z.object({ exportId: z.string() }),
+  },
   /** Deletes exports' files once their 7 days are over. */
   expireExports: {
     name: "expire-exports",
