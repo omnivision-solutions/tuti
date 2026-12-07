@@ -27,7 +27,7 @@ export default async function McpApiSettingsPage(props: PageProps<"/app/[project
       description="Keys for your code and AI tools, and webhooks for your servers."
       actions={
         <IconTooltip label="API docs">
-          <a href={`${TUTI_HELP}/api-and-mcp`} target="_blank" rel="noreferrer" data-tuti-article="api-and-mcp" aria-label="API docs" className={buttonVariants({ variant: "outline", size: "icon-sm" })}>
+          <a href={`${TUTI_HELP}/api-and-mcp`} target="_blank" rel="noreferrer" aria-label="API docs" className={buttonVariants({ variant: "outline", size: "icon-sm" })}>
             <BookOpenIcon aria-hidden />
           </a>
         </IconTooltip>

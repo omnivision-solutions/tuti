@@ -115,9 +115,9 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await expect(dialog).toBeHidden();
   expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  // The help center's guide, in Tuti's own widget where it's installed, else on its page.
+  // The help center's guide, in a new tab.
   await expect(owner.getByRole("link", { name: "API docs" })).toHaveAttribute("href", "https://tuti.so/support/help/api-and-mcp");
-  await expect(owner.getByRole("link", { name: "API docs" })).toHaveAttribute("data-tuti-article", "api-and-mcp");
+  await expect(owner.getByRole("link", { name: "API docs" })).toHaveAttribute("target", "_blank");
   await expect(owner.getByRole("link", { name: "API docs" })).toBeInViewport({ ratio: 1 });
   await checkpoint(owner, "settings-developers-phone");
   await owner.getByRole("button", { name: `Actions for ${long}` }).click();
