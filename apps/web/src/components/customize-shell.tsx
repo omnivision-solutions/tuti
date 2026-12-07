@@ -338,18 +338,31 @@ export function usePreviewPage(title: string) {
 
 /**
  * Opens the portal's page `path` in the preview once focus comes into `children` from outside them, on a press in
- * them (Safari doesn't focus a switch that's clicked), or when the page opens at a card in them: a card about one of the portal's pages beside others (Help
- * center's Article page beside its Home).
+ * them (Safari doesn't focus a switch that's clicked), or when the page opens at a card in them or a link on it goes
+ * there (Settings search's): a card about one of the portal's pages beside others (Help center's Article page beside its
+ * Home).
  */
 export function PreviewShows({ path, children }: { path: string; children: ReactNode }) {
   const { show } = usePreview();
   const box = useRef<HTMLDivElement>(null);
-  // Opened on the address of a card in it (`#article-page`): its page from the start.
+  // Opened on the address of a card in it (`#article-page`): its page from the start. A link on the page to one (Settings
+  // search's, Enter's too) is the client's navigation, with no hashchange and no new mount: its click says so.
   useEffect(() => {
-    const card = window.location.hash && document.getElementById(window.location.hash.slice(1));
-    if (card && box.current?.contains(card)) {
-      show(path);
-    }
+    const at = (url: URL) => {
+      const card = url.pathname === window.location.pathname && url.hash && document.getElementById(url.hash.slice(1));
+      if (card && box.current?.contains(card)) {
+        show(path);
+      }
+    };
+    at(new URL(window.location.href));
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (link instanceof HTMLAnchorElement) {
+        at(new URL(link.href));
+      }
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
   }, [show, path]);
   return (
     <div

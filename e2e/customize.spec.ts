@@ -187,6 +187,13 @@ test("the team sets what readers can do with an article and the help center's ho
   expect(toggle.x + toggle.width).toBeLessThanOrEqual(card.x + card.width);
   await checkpoint(owner, "customize-docs-home-phone");
   await owner.setViewportSize(viewport);
+  // Settings search's way to a card on this page (no new page, no hashchange): its page in the preview too.
+  await owner.getByLabel("Title", { exact: true }).focus();
+  await expect(preview.getByRole("heading", { name: "Acme help", level: 1 })).toBeVisible();
+  await owner.getByRole("searchbox", { name: "Search settings" }).fill("copy as markdown");
+  await rail.getByRole("link", { name: "Copy as Markdown" }).click();
+  await owner.waitForURL((url) => url.hash === "#article-page");
+  await expect(preview.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
   await visitor.goto("/help");
   await expect(visitor.getByRole("heading", { name: "Acme help", level: 1 })).toBeVisible();
 
@@ -319,9 +326,9 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
     owner.getByText("The old address is a path on your portal, or a whole address of your old site: its path is taken. The new one is a path of your portal, or a full https:// address."),
   ).toBeVisible();
   await owner.keyboard.press("Escape");
-  // In the column beside the preview the fields go one under another, each under its label.
-  await expect(owner.getByText("Old address", { exact: true })).toHaveCSS("position", "static");
-  expect((await newAddress.boundingBox())!.y).toBeGreaterThan((await oldAddress.boundingBox())!.y);
+  // One line, in the column beside the preview too: the placeholders and the arrow name the fields; their labels are for screen readers there.
+  await expect(owner.getByText("Old address", { exact: true })).toHaveCSS("position", "absolute");
+  expect((await newAddress.boundingBox())!.y).toBe((await oldAddress.boundingBox())!.y);
   await expect(owner.getByRole("button", { name: "Add redirect" })).toHaveText("Add");
   // Pasted from the old site: its path is what's matched.
   await owner.getByLabel("Old address").fill("https://help.acme.example/hc/en-us/articles/123-Billing");
