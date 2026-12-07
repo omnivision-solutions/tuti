@@ -47,6 +47,14 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   // "Save changes" waits for a change.
   const save = owner.getByRole("button", { name: "Save changes" });
   await expect(save).toBeDisabled();
+  // Scrolling the settings column shrinks the header to its title and Save; back at the top it grows again.
+  const brandingHeader = owner.getByRole("region", { name: "Branding" }).locator('[data-slot="pane-header"]');
+  const settingsColumn = owner.locator('[data-slot="portal-settings"]');
+  await settingsColumn.evaluate((column) => column.scrollTo(0, 200));
+  await expect(brandingHeader).toHaveAttribute("data-compact", "true");
+  await expect(save).toBeVisible();
+  await settingsColumn.evaluate((column) => column.scrollTo(0, 0));
+  await expect(brandingHeader).not.toHaveAttribute("data-compact");
   const card = owner.locator("form").first();
   // Uploads go through the image pipeline (the S3 fake, processed inline); each shows a preview when ready.
   await card.getByLabel("Logo", { exact: true }).setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: light });
@@ -235,6 +243,8 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   const paneHeader = owner.getByRole("region", { name: "Branding" }).locator('[data-slot="pane-header"]');
   const gap = async () => (await owner.locator("#custom-code").boundingBox())!.y - (await paneHeader.boundingBox().then((box) => box!.y + box!.height));
   await expect.poll(async () => { const below = await gap(); return below >= 0 && below < 48; }).toBe(true);
+  // The window's scrolled there, so the header's shrunk to its title.
+  await expect(paneHeader).toHaveAttribute("data-compact", "true");
   await checkpoint(owner, "branding-settings-phone", { fullPage: false });
   await owner.setViewportSize(viewport);
 
