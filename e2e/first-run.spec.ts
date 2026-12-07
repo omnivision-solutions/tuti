@@ -58,7 +58,7 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await expect(setupPane.getByRole("img", { name: "Step 2 of 3" })).toBeVisible();
   await expect(question).toHaveText("What will you use?");
   const uses = ["Inbox", "Feedback", "Changelog", "Help center"].map((name) => owner.getByRole("checkbox", { name: new RegExp(`^${name}`) }));
-  await expect(owner.getByRole("group", { name: "What will you use? Pick any" })).toHaveAccessibleDescription("Anything unticked is off everywhere until you switch it on in Settings.");
+  await expect(owner.getByRole("group", { name: "What will you use? Pick any" })).toHaveAccessibleDescription("Anything unticked is off everywhere until you switch it on in Settings; none ticked keeps all on.");
   for (const use of uses) {
     await expect(use).toBeChecked();
   }
@@ -167,6 +167,23 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await owner.goto(`/app/${slug}/setup?step=use`);
   await expect(owner.getByRole("checkbox", { name: /^Changelog/ })).toBeChecked();
   await expect(owner.getByRole("checkbox", { name: /^Help center/ })).not.toBeChecked();
+  // Samples that fail once the switches are saved: Changelog unticked is off, so ticked again, Continue switches it back on.
+  await owner.route("**/api/trpc/sampleContent.add*", (route) => route.abort(), { times: 1 });
+  await owner.getByRole("checkbox", { name: /^Changelog/ }).uncheck();
+  await owner.getByRole("checkbox", { name: /^Add sample content/ }).check();
+  const failed = owner.waitForEvent("requestfailed", (request) => request.url().includes("sampleContent.add"));
+  await next.click();
+  await failed;
+  await expect(next).toHaveText("Continue");
+  expect(owner.url()).toContain("setup?step=use");
+  await owner.getByRole("checkbox", { name: /^Changelog/ }).check();
+  await owner.getByRole("checkbox", { name: /^Add sample content/ }).uncheck();
+  const retried = owner.waitForRequest("**/api/trpc/project.update*");
+  await next.click();
+  expect((await retried).postData()).toContain('"products":{"CHANGELOG":true}');
+  await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
+  await owner.goto(`/app/${slug}/setup?step=use`);
+  await expect(owner.getByRole("checkbox", { name: /^Changelog/ })).toBeChecked();
   await owner.getByRole("checkbox", { name: /^Feedback/ }).uncheck();
   await owner.getByRole("checkbox", { name: /^Changelog/ }).uncheck();
   const allOn = owner.waitForRequest("**/api/trpc/project.update*");
