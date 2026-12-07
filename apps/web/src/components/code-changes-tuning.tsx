@@ -174,8 +174,9 @@ export function CodeChangesTuningSettings({
       actions={
         editable && (
           // There with nothing to reset too, so it keeps focus once used.
-          // "Reset" on phones, where the header has no room for the rest beside the way back.
-          <Button type="button" variant="ghost" aria-label="Reset to defaults" disabled={(resettable.length === 0 && !typed) || saving} focusableWhenDisabled onClick={resetAll}>
+          // "Reset" on phones, where the header has no room for the rest beside the way back, and less padding there so
+          // "Code changes" fits whole beside it and Save changes.
+          <Button type="button" variant="ghost" aria-label="Reset to defaults" className="@max-[48rem]/app:px-1.5" disabled={(resettable.length === 0 && !typed) || saving} focusableWhenDisabled onClick={resetAll}>
             <span className="@max-[48rem]/app:hidden">Reset to defaults</span>
             <span className="@min-[48rem]/app:hidden">Reset</span>
           </Button>
