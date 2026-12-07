@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 const mutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({}));
-const tryMutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({ spam: true, aiCheck: false, why: "your rule" }));
+const tryMutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({ spam: true, why: "your rule" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/components/trpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/trpc")>()),
@@ -57,8 +57,15 @@ test("Try a message waits for a rule still saving: it's tried against the rules 
   from.value = "e2e-kim@example.com";
   await submit(from.form!);
   expect(tryMutate).not.toHaveBeenCalled();
+  let answer!: () => void;
+  tryMutate.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({ spam: false, why: "the AI check was 10% sure it's spam" }))));
   await act(async () => release());
   expect(tryMutate).toHaveBeenCalledTimes(1);
+  // While the AI is still answering, a rule saved now doesn't wait for it.
+  value.value = "junk.example";
+  await submit(value.form!);
+  expect(mutate).toHaveBeenLastCalledWith(expect.objectContaining({ addRules: [expect.objectContaining({ value: "junk.example" })] }));
+  await act(async () => answer());
 });
 
 test("a rule on a deleted group reads as deleted, even one keyed like an object's own property", async () => {

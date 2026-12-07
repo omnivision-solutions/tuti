@@ -29,7 +29,7 @@ import { createArticle, createCollection, publishArticle, updateArticle, updateC
 import { mergePost, updatePost } from "./operations/manage";
 import { setVote } from "./operations/more";
 import { feedbackReport } from "./operations/reports";
-import { addSampleContent, removeSampleContent, setProjectUses } from "@/test/projects";
+import { addSampleContent, removeSampleContent, setProducts } from "@/test/projects";
 import { lockSampleContent } from "./sample-content";
 import { ideaNews } from "./widget-home";
 import { TEAM_VIEWER } from "./post-visibility";
@@ -96,9 +96,10 @@ async function samples(projectId: string) {
   return { posts, collections, articles, entries, conversations };
 }
 
-test("adds the sample content for what the team picked, marked, emailing, queueing and counting nothing; added again, nothing doubles", async () => {
+test("adds the sample content for the products that are on (the first run's picks), marked, emailing, queueing and counting nothing; added again, nothing doubles", async () => {
   const { project, owner } = await setup();
-  await setProjectUses(project.slug, ["feedback", "docs"]);
+  // The first run with Changelog and Inbox unticked: switched off.
+  expect(await setProducts(project.slug, { INBOX: false, FEEDBACK: true, CHANGELOG: false, HELP_CENTER: true })).toEqual({});
   const emailed = mailbox.emails.length;
   jobs.enqueue.mockClear();
   jobs.emitEvent.mockClear();
@@ -122,12 +123,12 @@ test("adds the sample content for what the team picked, marked, emailing, queuei
     ["Create your account", found.collections[0]!.id, true],
     ["Invite your team", found.collections[0]!.id, true],
   ]);
-  // Not picked: no changelog, no conversation.
+  // Off: no changelog, no conversation.
   expect(found.entries).toEqual([]);
   expect(found.conversations).toEqual([]);
 
-  // Picking the rest and adding again adds only what's missing.
-  await setProjectUses(project.slug, ["feedback", "docs", "changelog", "support"]);
+  // Switching the rest on and adding again adds only what's missing.
+  await setProducts(project.slug, { INBOX: true, CHANGELOG: true });
   jobs.enqueue.mockClear();
   jobs.emitEvent.mockClear();
   await addSampleContent(project.slug);
@@ -404,7 +405,6 @@ test("the RSS feed fills its 50 with real updates when the sample one is among t
   await prisma.changelogEntry.createMany({
     data: Array.from({ length: 50 }, (_, i) => ({ projectId: project.id, number: 100 + i, title: `Update ${i}`, publishedAt: new Date(Date.UTC(2026, 0, 1 + i)) })),
   });
-  await setProjectUses(project.slug, ["changelog"]);
   await addSampleContent(project.slug);
   const feed = await (await rss(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) } as never)).text();
   expect(feed.match(/<item>/g)).toHaveLength(50);
@@ -414,7 +414,6 @@ test("the RSS feed fills its 50 with real updates when the sample one is among t
 
 test("Docs insights leave sample articles out: their views, their place in the top articles and their feedback", async () => {
   const { project, team } = await setup();
-  await setProjectUses(project.slug, ["docs"]);
   await addSampleContent(project.slug);
   const [sampleArticle] = (await samples(project.id)).articles;
   const own = await call(createArticle, team, { title: "Billing", body: "How we bill." });
@@ -437,7 +436,6 @@ test("Docs insights leave sample articles out: their views, their place in the t
 
 test("what the team's screens count as emailed leaves sample posts out: Completed's count and Email voters' are 0 on one", async () => {
   const { project, team } = await setup();
-  await setProjectUses(project.slug, ["feedback"]);
   await addSampleContent(project.slug);
   const [, csv] = (await samples(project.id)).posts;
   const own = await call(createPost, team, { board: "feature-requests", title: "Single sign-on" });
@@ -486,7 +484,6 @@ test("a sample update completes sample posts only: saving a real post on it is r
 
 test("removing sample content while a vote on a sample post is being saved: both finish (no deadlock)", async () => {
   const { project } = await setup();
-  await setProjectUses(project.slug, ["feedback"]);
   await addSampleContent(project.slug);
   const [dark] = (await samples(project.id)).posts;
   const reader = await signUp("Rita Reader");
@@ -516,7 +513,6 @@ test("removing sample content while a vote on a sample post is being saved: both
 
 test("embedding posts (the post-created job, the backfill) leaves sample posts out: no AI usage, never a duplicate", async () => {
   const { project, team } = await setup();
-  await setProjectUses(project.slug, ["feedback"]);
   await addSampleContent(project.slug);
   const [dark] = (await samples(project.id)).posts;
   const own = await call(createPost, team, { board: "feature-requests", title: "Dark theme" });
@@ -535,7 +531,6 @@ test("embedding posts (the post-created job, the backfill) leaves sample posts o
 
 test("removing sample content while the team merges two of its own posts: both posts' counts end as their rows", async () => {
   const { project, team, owner } = await setup();
-  await setProjectUses(project.slug, ["feedback"]);
   await addSampleContent(project.slug);
   const [dark] = (await samples(project.id)).posts;
   const postId = async (title: string) => {
@@ -662,7 +657,6 @@ test("removal that Postgres aborts for its locks on the first try runs again and
 
 test("a sample collection one of the team's article versions was saved in is kept, so restoring that version still lands there", async () => {
   const { project, team } = await setup();
-  await setProjectUses(project.slug, ["docs"]);
   await addSampleContent(project.slug);
   const [collection] = (await samples(project.id)).collections;
   // Written in the sample collection, then moved out: its first version is in the collection.
@@ -676,7 +670,6 @@ test("a sample collection one of the team's article versions was saved in is kep
 
 test("llms.txt keeps the team's article in the sample collection, without the collection's own name, text or link", async () => {
   const { project, team } = await setup();
-  await setProjectUses(project.slug, ["docs"]);
   await addSampleContent(project.slug);
   const [collection] = (await samples(project.id)).collections;
   const billing = await call(createArticle, team, { title: "Billing", body: "How we bill.", collection: collection!.slug });
@@ -698,7 +691,6 @@ test("llms.txt keeps the team's article in the sample collection, without the co
 
 test("a merge of sample posts waits behind removal on the project's row before it locks any post, so the two can't deadlock", { timeout: 30_000 }, async () => {
   const { project, team } = await setup();
-  await setProjectUses(project.slug, ["feedback"]);
   await addSampleContent(project.slug);
   const [dark, csv] = (await samples(project.id)).posts;
   // Held as removal holds it, first of all its locks.
@@ -725,7 +717,6 @@ test("a merge of sample posts waits behind removal on the project's row before i
 
 test("Autopilot closing a sample post can't link it to the team's update that lists the pull request", async () => {
   const { project, team } = await setup();
-  await setProjectUses(project.slug, ["feedback"]);
   await addSampleContent(project.slug);
   const [dark] = (await samples(project.id)).posts;
   const url = "https://github.com/acme/app/pull/12";
@@ -743,7 +734,6 @@ test("Autopilot closing a sample post can't link it to the team's update that li
 
 test("posts like a post are of its kind only: the team's similar post isn't a sample post's, nor the other way, on the portal either", async () => {
   const { project, team } = await setup();
-  await setProjectUses(project.slug, ["feedback"]);
   await addSampleContent(project.slug);
   const [dark] = (await samples(project.id)).posts;
   const { number } = await call(createPost, team, { board: "feature-requests", title: "Darker mode" });
@@ -759,7 +749,6 @@ test("posts like a post are of its kind only: the team's similar post isn't a sa
 
 test("a status change on a sample post isn't news of a real user's ideas in the widget", async () => {
   const { project, team } = await setup();
-  await setProjectUses(project.slug, ["feedback"]);
   await addSampleContent(project.slug);
   const [, csv] = (await samples(project.id)).posts;
   const reader = await signUp("Rita Reader");
