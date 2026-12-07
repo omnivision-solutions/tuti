@@ -224,12 +224,15 @@ export function PaperPaneHeader({
 export function SectionPane({
   title,
   actions,
+  search,
   paper = false,
   className,
   children,
 }: {
   title: ReactNode;
   actions?: ReactNode;
+  /** A search over the menu, between its title and its links (Settings'): in the drawer too. */
+  search?: ReactNode;
   /** The redesign's menu column (Settings'): on the canvas, not a panel; a serif title, group labels in the accent. */
   paper?: boolean;
   /** The pane's own (not the drawer's). */
@@ -266,6 +269,7 @@ export function SectionPane({
             {close}
           </div>
         )}
+        {search && <div className="shrink-0 px-1 pb-3.5">{search}</div>}
         <nav aria-label={typeof title === "string" ? title : undefined} className={cn("relative min-h-0 flex-1 overflow-y-auto", paper ? "flex flex-col gap-4.5 px-1 pt-0.5 pb-5" : "p-2.5")}>
           {children}
         </nav>

@@ -1,0 +1,53 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, test } from "./fixtures";
+
+import { checkpoints } from "./checkpoint";
+import { APP_URL } from "./env";
+import { createProject, signUp } from "./helpers";
+
+test("the team finds a setting by searching Settings' menu, on a laptop and a phone", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.goto(`/app/${slug}/settings/general`);
+  const menu = owner.getByRole("navigation", { name: "Settings" });
+  const search = owner.getByRole("searchbox", { name: "Search settings" });
+
+  // A setting's name: its page, with the setting under it.
+  await search.fill("logo");
+  await expect(menu.getByRole("group")).toHaveCount(1);
+  await expect(menu.getByRole("group", { name: "Portal & widget" }).getByRole("link")).toHaveText(["Branding", "Logo", "Dark mode logo"]);
+  await checkpoint(owner, "settings-search", { fullPage: false });
+  await menu.getByRole("link", { name: "Branding" }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/branding`);
+
+  // A word the team uses for it; Enter opens the first match.
+  await search.fill("SMTP");
+  await expect(menu.getByRole("group", { name: "Inbox" }).getByRole("link")).toHaveText(["Inbox and email"]);
+  await search.press("Enter");
+  await owner.waitForURL(`**/app/${slug}/settings/support`);
+
+  // Nothing found says so; Escape brings the whole menu back.
+  await search.fill("zzqx");
+  await expect(menu).toHaveText("No settings match");
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(menu.getByRole("group")).toHaveCount(8);
+
+  // On a phone the same field tops the menu's drawer; Escape empties it before it closes the drawer.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.getByRole("button", { name: "Open the menu" }).click();
+  const drawer = owner.getByRole("dialog", { name: "Settings" });
+  await drawer.getByRole("searchbox", { name: "Search settings" }).fill("webhooks");
+  await expect(drawer.getByRole("navigation").getByRole("link")).toHaveText(["MCP & API", "Webhooks"]);
+  await checkpoint(owner, "settings-search-phone", { fullPage: false });
+  await drawer.getByRole("searchbox", { name: "Search settings" }).press("Escape");
+  await expect(drawer.getByRole("searchbox", { name: "Search settings" })).toHaveValue("");
+  await expect(drawer.getByRole("link", { name: "MCP & API" })).toBeVisible();
+  await drawer.getByRole("searchbox", { name: "Search settings" }).fill("webhooks");
+  await drawer.getByRole("link", { name: "MCP & API" }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/mcp-api`);
+  await expect(drawer).toBeHidden();
+});

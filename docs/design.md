@@ -433,7 +433,8 @@ the list picks none to approve at once.
   never wraps, except a portal board's pills on phones (one with more than fits puts the rest under More): too narrow, it scrolls sideways, with the active tab scrolled
   into view, faded at the end that has more (`useScrollingRow`; the portal's
   parts and their rows too). Settings has a section pane of its own (Panes), in groups (a drawer from the page's header below 48rem of sidebar
-  inset); it opens on General. A setting lives under the product it changes; what several products share sits in
+  inset); it opens on General. A search field tops its menu ("Search settings", the drawer's too): typing cuts the menu to
+  the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
   User properties, Groups), Portal & widget (Branding, SEO, Custom code, Navigation, Widget, Address, Access, Single
   sign-on), Inbox (Inbox and email, Workflows, Spam), Feedback (Feedback, Tags), Changelog (Changelog), Help center

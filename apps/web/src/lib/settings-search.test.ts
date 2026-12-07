@@ -1,0 +1,36 @@
+import { afterEach, expect, test, vi } from "vitest";
+
+import { settingsGroups } from "./settings-pages";
+import { searchSettings } from "./settings-search";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+/** What the search shows: each group, its pages, and under a page the settings that matched. */
+const search = (query: string, admin = true) =>
+  searchSettings(settingsGroups("acme", admin), query).map((group) => [group.title, ...group.pages.map((page) => [page.title, ...page.settings.map((setting) => setting.name)])]);
+
+test("the menu's search finds pages by name, by the settings on them and by the words a team uses, case and accents aside", () => {
+  vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
+  vi.stubEnv("OPENAI_BASE_URL", "");
+  // A page's name, from the start of a word.
+  expect(search("spa")).toEqual([["Inbox", ["Spam"]]]);
+  // Its settings, named under it; a setting with a card to go to goes there.
+  expect(search("LOGO")).toEqual([["Portal & widget", ["Branding", "Logo", "Dark mode logo"]]]);
+  expect(searchSettings(settingsGroups("acme", true), "redirects")[0]!.pages[0]!.settings).toEqual([{ name: "Redirects", id: "redirects" }]);
+  // Words a team might use: the page alone.
+  expect(search("smtp")).toEqual([["Inbox", ["Inbox and email"]]]);
+  expect(search("Webhöoks")).toEqual([["Connections", ["MCP & API", "Webhooks"]]]);
+  // A group's name finds its pages.
+  expect(search("help center")).toEqual([["Help center", ["Docs home"], ["Article page"]]]);
+  // Not inside a word: "ai" isn't "email".
+  expect(search("ai").flat(2)).not.toContain("Inbox and email");
+  expect(search("zzqx")).toEqual([]);
+  expect(search("  ")).toEqual([]);
+});
+
+test("a member's search finds only the pages they can open", () => {
+  expect(search("billing", false)).toEqual([]);
+  expect(search("invite", false)).toEqual([["Project", ["Team", "Pending invites"]]]);
+});

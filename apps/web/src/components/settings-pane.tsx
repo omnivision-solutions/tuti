@@ -1,12 +1,17 @@
 "use client";
 
+import { SearchIcon } from "lucide-react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 
 import { usePreviewPage } from "@/components/customize-shell";
-import { Pane, PaneBody, PaperPaneHeader } from "@/components/pane";
+import { Pane, PaneBody, PaperPaneHeader, SectionGroup, SectionLink } from "@/components/pane";
 import { InOrderProvider } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { SettingsGroup } from "@/lib/settings-pages";
+import { searchSettings } from "@/lib/settings-search";
 
 /** Settings' menu groups, each with its pages' addresses (the Settings layout's), for the group over a page's title. */
 const SettingsGroupsContext = createContext<{ title: string; hrefs: string[] }[]>([]);
@@ -19,6 +24,75 @@ export function SettingsGroups({ groups, children }: { groups: { title: string; 
 export function useSettingsGroup(): string | undefined {
   const pathname = usePathname();
   return useContext(SettingsGroupsContext).find((group) => group.hrefs.some((href) => pathname === href || pathname.startsWith(`${href}/`)))?.title;
+}
+
+/** The menu's search: what's typed, shared by its field and its links (the pane's and the drawer's). */
+const SettingsSearchContext = createContext<{ groups: SettingsGroup[]; query: string; setQuery: (query: string) => void }>({
+  groups: [],
+  query: "",
+  setQuery: () => {},
+});
+
+/** Settings' menu with its search (`searchSettings`): around the menu's SectionPane, its pages (`groups`) the menu's. */
+export function SettingsSearch({ groups, children }: { groups: SettingsGroup[]; children: ReactNode }) {
+  const [query, setQuery] = useState("");
+  return <SettingsSearchContext value={{ groups, query, setQuery }}>{children}</SettingsSearchContext>;
+}
+
+/**
+ * The search field over the menu: typing cuts the menu to what matches, Escape empties it (before it closes the drawer),
+ * Enter opens the first match; Tab goes on through the matches.
+ */
+export function SettingsSearchField() {
+  const { query, setQuery } = useContext(SettingsSearchContext);
+  return (
+    <div role="search" className="relative">
+      <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-2.75 size-3.75 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        type="search"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && query) {
+            event.stopPropagation();
+            setQuery("");
+          } else if (event.key === "Enter") {
+            event.currentTarget.closest("[data-slot=section-pane], [data-slot=sheet-content]")?.querySelector<HTMLAnchorElement>("nav a")?.click();
+          }
+        }}
+        autoComplete="off"
+        placeholder="Search settings"
+        aria-label="Search settings"
+        className="pl-8.25"
+      />
+    </div>
+  );
+}
+
+/** The menu's links (`children`), or while something is typed what matches it, a matched setting's name under its page. */
+export function SettingsSearchResults({ children }: { children: ReactNode }) {
+  const { groups, query } = useContext(SettingsSearchContext);
+  const results = searchSettings(groups, query);
+  if (!query.trim()) return children;
+  if (results.length === 0) return <p role="status" className="px-2.5 py-4 text-sm text-muted-foreground">No settings match</p>;
+  return results.map((group) => (
+    <SectionGroup key={group.title} label={group.title}>
+      {group.pages.map((page) => (
+        <div key={page.href} className="flex flex-col">
+          <SectionLink href={page.href}>{page.title}</SectionLink>
+          {page.settings.map((setting) => (
+            <Link
+              key={setting.name}
+              href={setting.id ? `${page.href}#${setting.id}` : page.href}
+              className="rounded-lg py-1 pr-2.5 pl-5 text-sm text-muted-foreground transition-colors hover:bg-foreground/[0.045] hover:text-foreground"
+            >
+              {setting.name}
+            </Link>
+          ))}
+        </div>
+      ))}
+    </SectionGroup>
+  ));
 }
 
 /** The redesign's sheet: a little rounder than other panes, lifted off the canvas by a soft shadow. */
