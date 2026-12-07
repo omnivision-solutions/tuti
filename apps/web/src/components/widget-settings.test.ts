@@ -70,7 +70,7 @@ async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | n
   };
 }
 
-test("the form as widget.update gets it: a colour following the accent as null, switches off as false, the announcement popup (Changelog's) left out, Home's parts switched off hidden, blank link rows left out", async () => {
+test("the form as widget.update gets it: a colour following the accent as null, switches off as false, the announcement popup (Changelog's) left out, Home's parts switched off hidden (Messages as its own switch), blank link rows left out", async () => {
   saves.mockResolvedValue({});
   const { save } = await page("help");
   await act(async () => document.querySelector<HTMLInputElement>("#widget-show-messages")!.click());
@@ -92,24 +92,31 @@ test("the form as widget.update gets it: a colour following the accent as null, 
     iconImage: null,
     title: "",
     greeting: "",
-    hidden: ["messages"],
-    // Switched off: chat's one switch, the support inbox too (ST14).
+    hidden: [],
+    // Switched off: chat's one switch, its tab and the support inbox (ST14).
     messages: false,
   });
 });
 
-test("Messages is sent only when switched, so a save never turns off the inbox of a project that had only hidden the tab; switched on, it's on", async () => {
+test("a save leaves Messages' two halves as they are unless it was switched: an inbox whose tab alone was hidden, or a tab whose inbox alone is off", async () => {
   saves.mockResolvedValue({});
-  // Its inbox on, its tab hidden: Messages reads off.
+  // Its inbox on, its tab hidden: Messages reads off, and a save keeps both.
   const { save } = await page("chat", null, { messages: false, hidden: ["messages"] });
   const messages = document.querySelector<HTMLInputElement>("#widget-show-messages")!;
   expect(messages.checked).toBe(false);
   await save();
   expect(saves.mock.calls[0]![0]).not.toHaveProperty("messages");
   expect(saves.mock.calls[0]![0]).toMatchObject({ hidden: ["messages"] });
+  // Switched on: both (the server shows the tab).
   await act(async () => messages.click());
   await save();
-  expect(saves.mock.calls[1]![0]).toMatchObject({ hidden: [], messages: true });
+  expect(saves.mock.calls[1]![0]).toMatchObject({ messages: true });
+  document.body.replaceChildren();
+  // Its inbox off, its tab shown (a new project's): the tab isn't hidden by a save.
+  const fresh = await page("chat", null, { messages: false, hidden: [] });
+  await fresh.save();
+  expect(saves.mock.calls[2]![0]).not.toHaveProperty("messages");
+  expect(saves.mock.calls[2]![0]).toMatchObject({ hidden: [] });
 });
 
 test("a save's own refresh, landing after a pick made since, keeps that pick", async () => {

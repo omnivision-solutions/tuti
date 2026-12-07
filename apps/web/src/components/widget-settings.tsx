@@ -54,10 +54,10 @@ const PARTS: Record<WidgetPart, { label: string; description: string }> = {
 /**
  * The form as widget.update's input. Following the default colour (ColorField's `follows`): no colour of its own, so
  * the launcher keeps following the portal's accent. The icon only when it's sent (locked on this plan, it isn't);
- * Home's parts switched on are `show-<part>`, the rest turned off; Messages only when it was switched (`messagesWas`), so a
- * save never turns off the support inbox of a project whose Messages tab was hidden (messagesOn).
+ * Home's parts switched on are `show-<part>`, the rest turned off. Messages (both its halves, messagesOn) only when it was
+ * switched from `messagesWas`, its tab otherwise left as `hidden` has it: a save changes neither half by itself.
  */
-function widgetInput(formData: FormData, messagesWas: boolean) {
+function widgetInput(formData: FormData, messagesWas: boolean, hidden: WidgetPart[]) {
   const text = (field: FormDataEntryValue | null) => (typeof field === "string" ? field : "");
   return {
     label: text(formData.get("label")),
@@ -69,7 +69,7 @@ function widgetInput(formData: FormData, messagesWas: boolean) {
     ...(formData.has("greeting") && {
       title: text(formData.get("title")),
       greeting: text(formData.get("greeting")),
-      hidden: WIDGET_PARTS.filter((part) => formData.get(`show-${part}`) !== "on"),
+      hidden: WIDGET_PARTS.filter((part) => (part === "messages" ? hidden.includes(part) : formData.get(`show-${part}`) !== "on")),
     }),
     ...(formData.has("greeting") && (formData.get("show-messages") === "on") !== messagesWas && { messages: !messagesWas }),
   };
@@ -150,7 +150,7 @@ export function WidgetSettings({
   const { state, form } = useCustomizeForm({
     save: async (_prev, formData) => {
       setSent(pendingAfterSave<FormDataEntryValue | null>(formData.get("icon"), initialIcon));
-      const result: { error?: string } = await trpc.widget.update.mutate({ project: projectSlug, ...widgetInput(formData, messages) }).then(
+      const result: { error?: string } = await trpc.widget.update.mutate({ project: projectSlug, ...widgetInput(formData, messages, hidden) }).then(
         () => ({}),
         (error: unknown) => ({ error: errorMessage(error) }),
       );

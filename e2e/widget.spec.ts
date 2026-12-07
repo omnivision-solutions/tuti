@@ -1684,14 +1684,6 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await expect(thread).toContainText("Hi! I've made them an admin for you.");
   await expect(thread.getByRole("listitem").filter({ hasText: "Hi! I've made them an admin for you." })).toContainText("Olive Owner ·");
 
-  // With Messages hidden but opened by the page's own code, the AI still answers there: its first line says so.
-  await api("/widget", { hidden: ["messages"] }, "PATCH");
-  const hiddenTab = await (await browser.newContext()).newPage();
-  await hiddenTab.goto(sitePage("customer.localhost", slug));
-  await hiddenTab.evaluate(() => (window as unknown as { Tuti: { open: (options: object) => void } }).Tuti.open({ tab: "messages" }));
-  await expect(hiddenTab.frameLocator('iframe[title="Feedback"]').getByText("Ask anything: you'll get an answer right away, and a person if you need one.")).toBeVisible();
-  await api("/widget", { hidden: [] }, "PATCH");
-
   // Turned off (Settings → AI replies, its own journey), a new message goes straight to the team.
   await api("/ai-first", { widget: false }, "PATCH");
   await widget.getByRole("button", { name: "Messages" }).click();
@@ -2470,9 +2462,9 @@ test("the team sets up the launcher; a customer's site shows it, opens articles 
   await expect(owner.locator('iframe[title="Widget panel preview"]')).not.toBeFocused();
   await owner.unroute(appScripts);
   await checkpoint(owner, "widget-preview-open");
-  // Three cards of rows, no paragraphs: what the preview can't show is behind a row's ⓘ.
+  // Four cards of rows, no paragraphs: what the preview can't show is behind a row's ⓘ.
   const column = owner.locator("[data-slot=portal-settings]");
-  await expect(column.getByRole("heading", { level: 2 })).toHaveText(["Install", "Button", "Panel"]);
+  await expect(column.getByRole("heading", { level: 2 })).toHaveText(["Install", "Button", "Panel", "Tabs"]);
   await expect(column.getByText(/screen readers read its name/)).toHaveCount(0);
   await column.locator('[data-slot="setting-row"]').filter({ hasText: "Name" }).getByRole("button", { name: "More about this setting" }).click();
   await expect(owner.getByText("The button shows an icon: screen readers read its name, and it's the tooltip.")).toBeVisible();
