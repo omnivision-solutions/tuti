@@ -1,18 +1,16 @@
 import { randomUUID } from "node:crypto";
 
 import { fromPlainText } from "@tuti/content";
-import { type Prisma, prisma } from "@tuti/db";
+import { type Prisma, prisma, type Product } from "@tuti/db";
 import { lockProject } from "@tuti/jobs";
 import { articleLimit } from "@tuti/shared";
-
-import { PROJECT_USE_KEYS } from "@/lib/project-uses";
 
 import { withLockRetries } from "./lock-retries";
 import { freeDocsSlug, recordRevision, tabFor } from "./operations/docs";
 
 /**
- * Sample content to try things with (docs/plan.md, the redesign's step 6), for what the team picked after
- * "Create project" (all four without picks): posts on the first board with votes, a comment and a status
+ * Sample content to try things with (docs/plan.md, the redesign's step 6), for the products that are on (the first
+ * run's picks set the switches: docs/plan.md ST41): posts on the first board with votes, a comment and a status
  * (Feedback), a collection of two articles (Docs), an update (Changelog) and a conversation (Support). Each
  * is marked `sample`: labelled Sample, left out of Home, and removed with removeSampleContent.
  *
@@ -68,20 +66,20 @@ export async function lockSampleContent(tx: Prisma.TransactionClient, projectId:
   await tx.$queryRaw`SELECT id FROM project WHERE id = ${projectId} FOR NO KEY UPDATE`;
 }
 
-/** Adds the sample content for the project's picks, in one transaction; a kind it already has isn't added again. */
+/** Adds the sample content for the products that are on, in one transaction; a kind it already has isn't added again. */
 export async function addSampleContent(projectId: string, userId: string) {
   await prisma.$transaction(async (tx) => {
     await lockProject(tx, projectId);
-    const { uses, plan } = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { uses: true, plan: true } });
-    const picked = new Set<string>(uses.length > 0 ? uses : PROJECT_USE_KEYS);
+    const { productsOff, plan } = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { productsOff: true, plan: true } });
+    const on = (product: Product) => !productsOff.includes(product);
     const now = new Date();
     const content = (body: string) => ({ body, content: fromPlainText(body) as Prisma.InputJsonValue });
 
     const missing = {
-      feedback: picked.has("feedback") && !(await tx.post.findFirst({ where: sample(projectId), select: { id: true } })),
-      docs: picked.has("docs") && !(await tx.collection.findFirst({ where: sample(projectId), select: { id: true } })),
-      changelog: picked.has("changelog") && !(await tx.changelogEntry.findFirst({ where: sample(projectId), select: { id: true } })),
-      support: picked.has("support") && !(await tx.conversation.findFirst({ where: sample(projectId), select: { id: true } })),
+      feedback: on("FEEDBACK") && !(await tx.post.findFirst({ where: sample(projectId), select: { id: true } })),
+      docs: on("HELP_CENTER") && !(await tx.collection.findFirst({ where: sample(projectId), select: { id: true } })),
+      changelog: on("CHANGELOG") && !(await tx.changelogEntry.findFirst({ where: sample(projectId), select: { id: true } })),
+      support: on("INBOX") && !(await tx.conversation.findFirst({ where: sample(projectId), select: { id: true } })),
     };
 
     // The project's sample people, made once (by name, in PEOPLE's order).

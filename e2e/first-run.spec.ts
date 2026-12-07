@@ -6,7 +6,7 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
 import { createProject, png, signUp } from "./helpers";
 
-test("after Create project, the team starts fresh, picks what it will use (all four to begin with), and makes the portal its own with a logo and colour; Finish opens Home, whose Get set up has every product that's on", async ({ browser }, testInfo) => {
+test("after Create project, the team starts fresh, picks what it will use (all four to begin with: an unticked one is switched off), and makes the portal its own with a logo and colour; Finish opens Home, whose Get set up has the products that are on", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
 
@@ -53,11 +53,12 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.getByRole("button", { name: "Continue" }).click();
 
-  // What will you use: several at once, all four to begin with.
+  // What will you use: several at once, all four to begin with; an unticked one is off everywhere.
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
   await expect(setupPane.getByRole("img", { name: "Step 2 of 3" })).toBeVisible();
   await expect(question).toHaveText("What will you use?");
-  const uses = ["Feedback", "Docs", "Changelog", "Support"].map((name) => owner.getByRole("checkbox", { name: new RegExp(`^${name}`) }));
+  const uses = ["Inbox", "Feedback", "Changelog", "Help center"].map((name) => owner.getByRole("checkbox", { name: new RegExp(`^${name}`) }));
+  await expect(owner.getByRole("group", { name: "What will you use? Pick any" })).toHaveAccessibleDescription("Anything unticked is off everywhere until you switch it on in Settings.");
   for (const use of uses) {
     await expect(use).toBeChecked();
   }
@@ -69,7 +70,7 @@ test("after Create project, the team starts fresh, picks what it will use (all f
     await use.uncheck();
   }
   await expect(next).toBeDisabled();
-  // Sample content alone is something to continue with (sample content for everything).
+  // Sample content alone is something to continue with (every product on, sample content for each).
   await owner.getByRole("checkbox", { name: /^Add sample content/ }).check();
   await expect(next).toBeEnabled();
   await owner.getByRole("checkbox", { name: /^Add sample content/ }).uncheck();
@@ -84,19 +85,19 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await checkpoint(owner, "setup-what-you-use-phone-dark");
   await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.emulateMedia({ colorScheme: "light" });
-  // Continue as they start: all four saved.
+  // Continue as they start: all four on.
   const saved = owner.waitForRequest("**/api/trpc/project.update*");
   await next.click();
-  expect((await saved).postData()).toContain('"uses":["feedback","docs","changelog","support"]');
+  expect((await saved).postData()).toContain('"products":{"INBOX":true,"FEEDBACK":true,"CHANGELOG":true,"HELP_CENTER":true}');
   await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
-  // Back to the question, the picks are there as saved; two fewer, Continue saves those.
+  // Back to the question, the picks are there as saved; two fewer, Continue switches those two off.
   await owner.goBack();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
   for (const use of uses) {
     await expect(use).toBeChecked();
   }
-  await owner.getByRole("checkbox", { name: /^Docs/ }).uncheck();
-  await owner.getByRole("checkbox", { name: /^Support/ }).uncheck();
+  await owner.getByRole("checkbox", { name: /^Help center/ }).uncheck();
+  await owner.getByRole("checkbox", { name: /^Inbox/ }).uncheck();
   await next.click();
 
   // Make it yours: Branding's logo and accent colour, shown in the portal beside them before anything is saved.
@@ -124,35 +125,43 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   // The logo too: the upload's id.
   expect(sent).toMatch(/"logo":"[^"]+"/);
 
-  // Home's Get set up has every product that's on, in the order a team does them, whatever was picked (the picks steer only sample
-  // content: docs/plan.md ST42): the article's and the inbox's steps too, though Docs and Support weren't picked; the logo and colour done.
+  // Home's Get set up has the products that are on, in the order a team does them: none of Help center's or the Inbox's steps,
+  // which were unticked; the logo and colour done.
   await owner.waitForURL(`**/app/${slug}`);
   const setup = owner.getByRole("region", { name: "Get set up" });
   await expect(setup.getByRole("button", { name: /\((to do|done|skipped)\)$/ })).toHaveText([
     // Starting fresh skipped the import: Settings → Import & export is still there.
     "Import your data(skipped)Skipped",
     "Add your logo(done)",
-    "Publish an article(to do)",
-    "Ask the AI(to do)",
     "Connect GitHub(to do)",
     "Publish an update(to do)",
     "Add the widget(to do)",
-    "Set up the inbox(to do)",
     "Set up SSO(to do)",
     "Invite your team(to do)",
   ]);
   // The next step is the first neither done nor skipped; a skipped one isn't counted as done.
-  await expect(setup.getByRole("heading", { level: 3 })).toHaveText("Publish an article");
-  await expect(setup.getByText("1 of 10 done")).toBeVisible();
+  await expect(setup.getByRole("heading", { level: 3 })).toHaveText("Connect GitHub");
+  await expect(setup.getByText("1 of 7 done")).toBeVisible();
   await checkpoint(owner, "home-get-set-up");
+  // Off everywhere: their sidebar sections are gone, and General's switches are off.
+  const sidebar = owner.locator('[data-slot="sidebar"][data-state]');
+  await expect(sidebar.getByRole("link", { name: "Changelog", exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: /^Inbox/ })).toHaveCount(0);
+  await expect(sidebar.getByRole("link", { name: "Docs", exact: true })).toHaveCount(0);
+  await owner.goto(`/app/${slug}/settings/general`);
+  await expect(owner.getByRole("switch", { name: "Inbox" })).not.toBeChecked();
+  await expect(owner.getByRole("switch", { name: "Help center" })).not.toBeChecked();
+  await expect(owner.getByRole("switch", { name: "Feedback" })).toBeChecked();
+  await expect(owner.getByRole("switch", { name: "Changelog" })).toBeChecked();
   // Saved as Settings → Branding saves them: the logo is there.
   await owner.goto(`/app/${slug}/settings/branding`);
   await expect(owner.getByRole("img", { name: "Logo preview" })).toBeVisible();
 
-  // Back in setup, the picks are kept, and unticking them all can still be saved; Skip setup goes straight to Home.
+  // Back in setup, the picks are the switches, and unticking them all can still be saved (every product on); Skip setup goes
+  // straight to Home.
   await owner.goto(`/app/${slug}/setup?step=use`);
   await expect(owner.getByRole("checkbox", { name: /^Changelog/ })).toBeChecked();
-  await expect(owner.getByRole("checkbox", { name: /^Docs/ })).not.toBeChecked();
+  await expect(owner.getByRole("checkbox", { name: /^Help center/ })).not.toBeChecked();
   await owner.getByRole("checkbox", { name: /^Feedback/ }).uncheck();
   await owner.getByRole("checkbox", { name: /^Changelog/ }).uncheck();
   await expect(owner.getByRole("button", { name: "Continue" })).toBeEnabled();

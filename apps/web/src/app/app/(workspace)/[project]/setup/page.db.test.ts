@@ -33,15 +33,15 @@ test("setup is for owners and admins: each step renders its question and where i
   await expect(open("from")).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_REDIRECT;replace;\/app\/auth\/sign-in;/) });
 });
 
-// "What will you use?": all four ticked while none are saved; sample content offered once (sampleContent.get), and only to
-// a team with no import started (imports.get): added, it isn't offered again (Back to the step).
+// "What will you use?": all four ticked while every product is on; sample content offered once (sampleContent.get), and
+// only to a team with no import started (imports.get): added, it isn't offered again (Back to the step).
 test("setup's What will you use? starts with all four ticked, and offers sample content until the project has it or an import", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
   const use = async (slug = project.slug) => renderToStaticMarkup(await SetupPage({ params: Promise.resolve({ project: slug }), searchParams: Promise.resolve({ step: "use" }) } as never));
   actAs(owner);
   const page = await use();
-  const tiles = page.match(/<input[^>]* name="uses"[^>]*>/g)!;
+  const tiles = page.match(/<input[^>]* name="products"[^>]*>/g)!;
   expect(tiles).toHaveLength(4);
   expect(tiles.filter((tile) => tile.includes('checked=""'))).toHaveLength(4);
   expect(page).toContain("Add sample content to try things with");
