@@ -404,10 +404,17 @@ export const updateSupportSettings = defineOperation({
       throw new OperationError(503, "ai_unavailable", "AI isn't set up on this server, so conversations can't be translated");
     }
     // Drafts read the shared instructions; the drafts-only ones a project has stay until emptied, and take no new text (ST24).
-    // ponytail: read then write, so a save racing another can bring back at most the length that was there.
+    // Only cut from: what's sent is what's saved with characters taken out (empty, or unchanged, included).
+    // ponytail: read then write, so a save racing another can bring back at most text that was there.
     if (input.draftInstructions !== undefined) {
       const { supportDraftInstructions: saved } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportDraftInstructions: true } });
-      if (input.draftInstructions.length > saved.length) {
+      let at = 0;
+      for (const char of input.draftInstructions) {
+        const found = saved.indexOf(char, at);
+        at = found === -1 ? -1 : found + char.length;
+        if (at === -1) break;
+      }
+      if (at === -1) {
         throw new OperationError(400, "draft_instructions_closed", "Instructions only for drafts can be shortened or emptied, not added to: put new ones in AI answers' instructions, which drafts follow too", "draftInstructions");
       }
     }
