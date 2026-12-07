@@ -33,7 +33,8 @@ export function ExportSettings({ projectSlug, latest, mediaStorage }: { projectS
     ) : latest?.state === "ready" ? (
       <>Ready until <ViewerDate at={latest.expiresAt!} /></>
     ) : latest?.state === "expired" ? (
-      <>Expired on <ViewerDate at={latest.expiresAt!} /></>
+      // With its year: it stays the latest until the next export, so it can be a year old.
+      <>Expired on <ViewerDate at={latest.expiresAt!} year /></>
     ) : (
       latest?.error
     );

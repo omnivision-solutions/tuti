@@ -61,7 +61,7 @@ test("Settings → Import & export's Export: a build's state updates without a r
   // Past its 7 days it says so, with nothing to download.
   await query(`UPDATE project_export SET "expiresAt" = now() - interval '1 day' WHERE "projectId" = $1 AND state = 'READY'`, [projectId]);
   await owner.reload();
-  await expect(card.getByText(/^Expired on \d{1,2} [A-Z][a-z]+$/)).toBeVisible();
+  await expect(card.getByText(/^Expired on \d{1,2} [A-Z][a-z]+ \d{4}$/)).toBeVisible();
   await expect(status).toHaveText("Expired");
   await expect(card.getByRole("link", { name: "Download" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Export" })).toBeEnabled();
