@@ -120,6 +120,8 @@ const BY_NAME: Partial<Record<OperationName, Product[]>> = {
   "docs.escalate": ["INBOX"],
   "feedback.settings": [],
   "inbox.findPosts": ["INBOX", "FEEDBACK"],
+  // The team's live stream: every project page listens to it, so it stays open with Inbox off (nothing reaches an off Inbox to signal).
+  "live.inbox": [],
   "portalFiles.article": ["HELP_CENTER"],
   "portalFiles.entry": ["CHANGELOG"],
   "portalFiles.llmsFull": ["HELP_CENTER"],
