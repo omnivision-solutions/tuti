@@ -171,7 +171,7 @@ test("Continue with Google from the app ends at the app's link with a code, whic
   expect(body.cookie).toBe(`tuti.session_token=${body.token}`);
   expect(JSON.stringify(kept)).not.toContain(decodeURIComponent(body.token!));
   // The token on the API, the cookie on Better Auth itself.
-  expect(await projectsOf(body.token)).toEqual({ status: 200, body: { projects: [{ slug: project.slug, name: project.name, role: "OWNER", openConversations: 0 }] } });
+  expect(await projectsOf(body.token)).toEqual({ status: 200, body: { projects: [{ slug: project.slug, name: project.name, role: "OWNER", openConversations: 0, emailNewConversations: true }] } });
   expect(await (await fromApp("/get-session", { cookie: body.cookie })).json()).toMatchObject({ user: { id: owner.id }, session: { boundTo: "app" } });
   // The app's own session, like one from the web's sign-in: nothing of Google's kept.
   expect(await prisma.account.findFirstOrThrow({ where: { userId: owner.id, providerId: "google" } })).toMatchObject({ accessToken: null, refreshToken: null, idToken: null });
@@ -412,7 +412,7 @@ test("the app signs in with a password: the session comes back in the answer, bo
   expect(cookie).toBe(`tuti.session_token=${token}`);
   expect(await sessionsOf(owner.id)).toBe(before + 1);
 
-  expect(await projectsOf(token)).toEqual({ status: 200, body: { projects: [{ slug: project.slug, name: project.name, role: "OWNER", openConversations: 0 }] } });
+  expect(await projectsOf(token)).toEqual({ status: 200, body: { projects: [{ slug: project.slug, name: project.name, role: "OWNER", openConversations: 0, emailNewConversations: true }] } });
   expect(await (await fromApp("/get-session", { cookie })).json()).toMatchObject({ user: { id: owner.id }, session: { boundTo: "app" } });
   expect((await fromApp("/sign-out", { body: {}, cookie })).status).toBe(200);
   expect(await projectsOf(token)).toMatchObject({ status: 401 });

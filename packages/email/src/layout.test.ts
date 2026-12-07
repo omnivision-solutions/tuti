@@ -44,7 +44,7 @@ test("emails on a project's behalf show its name and initial at the top, not Tut
   expect(html).toContain('href="https://acme.example/u"');
 
   const inbox = await render(
-    conversationEmail({ projectName: "Acme", from: "Ann", isNew: true, subject: "Hi", body: "Hello", url: "https://tuti.example/c", assigned: true }).body,
+    conversationEmail({ projectName: "Acme", from: "Ann", isNew: true, subject: "Hi", body: "Hello", url: "https://tuti.example/c", assigned: true, settingsUrl: "https://tuti.example/app/account#new-conversations-acme" }).body,
   );
   expect(inbox).toContain('src="https://tuti.example/api/email-tuti.png"');
   expect(inbox).toContain(">Inbox</p>");
@@ -260,8 +260,8 @@ test("Tuti's emails to teams open with a line in green saying what it's about, t
     const html = await render(email.body);
     return { eyebrow: html.match(new RegExp(`font-weight:600;color:${colors.green}[^>]*>([^<]*(?:<!-- -->[^<]*)*)</p>`))?.[1]?.replaceAll("<!-- -->", ""), title: html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1]?.replaceAll("<!-- -->", ""), text };
   };
-  expect(await heads(conversationEmail({ projectName: "Acme", from: "Jo", isNew: true, subject: "Can't export", body: "Hi", url, assigned: true }))).toMatchObject({ eyebrow: "New conversation · Acme" });
-  expect(await heads(conversationEmail({ projectName: "Acme", from: "Jo", isNew: false, subject: "Export", body: "Hi", url, assigned: true }))).toMatchObject({ eyebrow: "New reply · Acme", title: "Export" });
+  expect(await heads(conversationEmail({ projectName: "Acme", from: "Jo", isNew: true, subject: "Can't export", body: "Hi", url, assigned: true, settingsUrl: "https://tuti.example/app/account#new-conversations-acme" }))).toMatchObject({ eyebrow: "New conversation · Acme" });
+  expect(await heads(conversationEmail({ projectName: "Acme", from: "Jo", isNew: false, subject: "Export", body: "Hi", url, assigned: true, settingsUrl: "https://tuti.example/app/account#new-conversations-acme" }))).toMatchObject({ eyebrow: "New reply · Acme", title: "Export" });
   expect(await heads(inviteEmail({ inviterName: "Ada", projectName: "Acme", roleLabel: "Member", url }))).toMatchObject({ eyebrow: "You&#x27;re invited", title: "Join Acme on Tuti" });
   expect(await heads(verifyEmail({ name: "Ada", url }))).toMatchObject({ title: "Confirm your email, Ada" });
   expect(await heads(creditsEmail({ projectName: "Acme", out: false, left: "120", url }))).toMatchObject({ eyebrow: "Acme · Billing", title: "120 credits left" });
@@ -333,7 +333,7 @@ test("a translated changelog email marks its title and text with their language"
 });
 
 test("the team's email about a translated message quotes the translation and names the language it came in", async () => {
-  const props = { projectName: "Acme", from: "Kai", isNew: true, subject: "Rechnungen", body: "Where are my invoices?", url: "https://tuti.example/c", assigned: true };
+  const props = { projectName: "Acme", from: "Kai", isNew: true, subject: "Rechnungen", body: "Where are my invoices?", url: "https://tuti.example/c", assigned: true, settingsUrl: "https://tuti.example/app/account#new-conversations-acme" };
   const translated = await render(conversationEmail({ ...props, translatedFrom: "Deutsch" }).body, { plainText: true });
   expect(translated).toContain("Where are my invoices?");
   expect(translated).toContain("Translated from Deutsch");

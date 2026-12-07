@@ -51,10 +51,11 @@ test("each project counts where work waits: open conversations, posts to triage,
   await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Help", status: "OPEN", origin: "API", lastMessageAt: new Date() } });
 
   const [mine] = await listMyProjects(owner.id);
-  expect(mine).toMatchObject({ slug: project.slug, openConversations: 1, toTriage: 2, changesWaiting: 3 });
-  // An off product's count is none (docs/plan.md ST39): the Inbox's open conversations count in the tab's title too.
+  expect(mine).toMatchObject({ slug: project.slug, openConversations: 1, toTriage: 2, changesWaiting: 3, emailNewConversations: true });
+  // An off product's count is none (docs/plan.md ST39): the Inbox's open conversations count in the tab's title too. Nor
+  // has it a "new conversations" choice (Account lists none for it).
   await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX", "FEEDBACK"] } });
-  expect((await listMyProjects(owner.id))[0]).toMatchObject({ openConversations: 0, toTriage: 0, changesWaiting: 3 });
+  expect((await listMyProjects(owner.id))[0]).toMatchObject({ openConversations: 0, toTriage: 0, changesWaiting: 3, emailNewConversations: null });
 });
 
 test("the project switcher shows the logos from Customize → Branding, or the favicon where the logo is wide", async () => {

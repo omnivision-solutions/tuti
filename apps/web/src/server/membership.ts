@@ -60,7 +60,7 @@ const logoImage = { select: { id: true, status: true, width: true, height: true 
 export async function listMyProjects(userId: string) {
   const memberships = await prisma.teamMember.findMany({
     where: { userId },
-    select: { role: true, project: { select: { id: true, slug: true, name: true, productsOff: true, brandLogo: logoImage, brandLogoDark: logoImage, brandFavicon: logoImage } } },
+    select: { role: true, emailNewConversations: true, project: { select: { id: true, slug: true, name: true, productsOff: true, brandLogo: logoImage, brandLogoDark: logoImage, brandFavicon: logoImage } } },
     orderBy: { createdAt: "asc" },
   });
   const projectIds = memberships.map((m) => m.project.id);
@@ -74,9 +74,11 @@ export async function listMyProjects(userId: string) {
   ]);
   const count = (rows: { projectId: string; _count: number }[]) => new Map(rows.map((row) => [row.projectId, row._count]));
   const [openCounts, triageCounts] = [count(open), count(triage)];
-  return memberships.map(({ role, project: { id, brandLogo, brandLogoDark, brandFavicon, ...project } }) => ({
+  return memberships.map(({ role, emailNewConversations, project: { id, brandLogo, brandLogoDark, brandFavicon, ...project } }) => ({
     ...project,
     role,
+    // "Email me new conversations": none while its Inbox is off (docs/plan.md ST39), where it doesn't apply.
+    emailNewConversations: project.productsOff.includes("INBOX") ? null : emailNewConversations,
     ...projectMark(brandLogo, brandLogoDark, brandFavicon),
     // None for an off product (docs/plan.md ST39): nothing of it shows, the tab's title included.
     openConversations: project.productsOff.includes("INBOX") ? 0 : (openCounts.get(id) ?? 0),
