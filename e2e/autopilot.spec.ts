@@ -1442,8 +1442,19 @@ test("on Account's notifications, a member picks when they hear of code changes,
   await expect(member.getByRole("region", { name: "How it's doing" })).toHaveCount(0);
   await owner.goto(`/app/${slug}/code-changes`);
   await reviewedTab(owner).click();
-  await expect(owner.getByRole("region", { name: "How it's doing" })).toContainText("Nothing has gone out yet.");
+  const howItsDoing = owner.getByRole("region", { name: "How it's doing" });
+  await expect(howItsDoing).toContainText("Nothing has gone out yet.");
   await checkpoint(owner, "code-changes-how-its-doing", { fullPage: false });
+  // What "kept as written" means is behind its ⓘ.
+  await howItsDoing.getByRole("button", { name: "More about how it's doing" }).click();
+  await expect(owner.getByText("Kept as written: not edited before approving, nor undone since. New articles, and drafts finished in the editor, aren't counted.")).toBeVisible();
+  await owner.keyboard.press("Escape");
+  // An admin sees it too (a teammate of their own: the member's role stays, for what follows).
+  const admin = await signUp(browser, APP_URL, "Ada Admin");
+  await joinTeam(slug, admin.email, "ADMIN");
+  await admin.goto(`/app/${slug}/code-changes`);
+  await reviewedTab(admin).click();
+  await expect(admin.getByRole("region", { name: "How it's doing" })).toContainText("Nothing has gone out yet.");
   const options = member.getByRole("button", { name: "Code changes options" });
   await options.focus();
   await member.keyboard.press("Enter");

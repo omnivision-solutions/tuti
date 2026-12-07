@@ -36,8 +36,8 @@ export default async function AutopilotLayout({ children, params }: LayoutProps<
   const shell = await projectShell(slug);
   const [{ toReview: targets, reviewed: decided, changes, waiting, included }, record] = await Promise.all([
     caller.autopilot.list({ project: slug }),
-    // Owners' and admins' (settings.autopilot's record), where the server has Code changes.
-    codeChangesEnabled() && shell && isAdminRole(shell.role) ? caller.settings.autopilot({ project: slug }).then((settings) => settings.record) : null,
+    // Owners' and admins' (autopilot.record), where the server has Code changes.
+    codeChangesEnabled() && shell && isAdminRole(shell.role) ? caller.autopilot.record({ project: slug }) : null,
   ]);
   // A post or article, in its board or collection: its title (the whole row opens it; cut to a line, in full on hover)
   // and its badge, and when its updates go out by themselves.
