@@ -1,6 +1,6 @@
 import { mediaKeys } from "@tuti/content/media";
 import { type Prisma, prisma } from "@tuti/db";
-import { lockPlanLicense, releasePlanLicense } from "@tuti/jobs";
+import { releasePlanLicense } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { z } from "zod";
 
@@ -243,13 +243,17 @@ export const deleteProject = defineOperation({
     }
     await prisma.$transaction(
       async (tx) => {
-        // The license's row before the project's, as assigning one takes them.
-        const license = await tx.planLicense.findUnique({ where: { projectId }, select: { id: true } });
-        if (license && (await lockPlanLicense(tx, license.id))) {
+        // The license's row before the project's, as assigning one takes them; locked as this project's, so one moved
+        // to another project meanwhile is left there.
+        const [license] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM plan_license WHERE "projectId" = ${projectId} FOR UPDATE`;
+        if (license) {
           await releasePlanLicense(tx, license.id);
         }
-        // Nothing can be added to the project from here on (each insert waits on its row), so the uploads read next are all of them.
-        await tx.$queryRaw`SELECT id FROM project WHERE id = ${projectId} FOR UPDATE`;
+        // Nothing can be added to the project from here on (each insert waits on its row), so the uploads read next are
+        // all of them. None: a delete at the same time got there first.
+        if ((await tx.$queryRaw<unknown[]>`SELECT id FROM project WHERE id = ${projectId} FOR UPDATE`).length === 0) {
+          return;
+        }
         const media = await tx.media.findMany({ where: { projectId }, select: { id: true, width: true } });
         // Avatars uploaded in it go with it: their owners get their initials back (as release-media does for someone who left).
         await tx.$executeRaw`

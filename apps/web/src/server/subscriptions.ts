@@ -104,6 +104,10 @@ export async function syncSubscription(id: string): Promise<string | null> {
         log.error("A Stripe subscription paid for a project on a plan license: cancelled; refund its payment", { projectId, subscription: id });
       } else if (count === 0 && (await tx.project.count({ where: { id: projectId } }))) {
         log.error("A second live Stripe subscription for a project: cancel and refund it", { projectId, subscription: id });
+      } else if (count === 0) {
+        // Paid for a project deleted since (a Checkout opened before): cancelled, so it never charges; its payment is for the operator to refund.
+        await cancelSubscription(id);
+        log.error("A Stripe subscription paid for a deleted project: cancelled; refund its payment", { projectId, subscription: id });
       }
       return projectId;
     },
