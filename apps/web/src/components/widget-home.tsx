@@ -113,7 +113,7 @@ export function WidgetHomeMessage({ href }: { href: string }) {
         carryToMessages(text.trim() ? text : "");
         router.push(href);
       }}
-      className="flex items-center gap-2 rounded-lg border border-input bg-card py-1 pr-1 pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
+      className="flex items-center gap-2 rounded-lg border border-input bg-card py-1 pr-1 pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-background"
     >
       <input
         aria-label={t("message")}
