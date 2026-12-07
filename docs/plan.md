@@ -1562,7 +1562,7 @@ Names across the app:
 
 - [ ] ST4. Help center: every "Docs", "Documentation" and "Support inbox"/"Help center" mix the team reads says "Help center" or "Inbox" (sidebar, Home's picks, Navigation's home page, the widget's tab, plan cards, Usage, Import); the app's `/app/<project>/docs` is `/app/<project>/help-center`, the old addresses redirecting
 - [ ] ST5. Tuti AI: "Autopilot", "AI answers", "AI replies" and "AI answers first" become Tuti AI and Code changes (the sidebar's screen, one at `/app/<project>/code-changes` with `/autopilot` redirecting; plan cards, Usage, emails, the webhook event's label, activity and approvals "Tuti AI …"). Operation, API, MCP and webhook names stay
-- [ ] ST6. The portal's help center at `/help`: pages, Markdown copies and Try it; permanent redirects from every `/docs` address (each language, sites under a path); the sitemap, canonical links, `llms.txt`, and links in the widget, emails, answers and the MCP tools; `help` becomes a reserved slug. Address's example path is `/support`
+- [ ] ST6. The portal's help center at `/help`: pages, Markdown copies and Try it; permanent redirects from every `/docs` address (each language, sites under a path); the sitemap, canonical links, `llms.txt`, and links in the widget, emails, answers and the MCP tools; `/help` joins the portal's own paths (`portalPage()`, the reserved redirect paths), so the help center's pages win over a saved redirect from the same address; a saved redirect under `/help` that matches no page (an imported `/help/articles/<slug>`) still applies, and one whose target is a `/docs` address points at its `/help` one, so none loops. Address's example path is `/support`
 
 Pages, each on the redesign with its line and its rows' words:
 
@@ -1573,17 +1573,17 @@ Pages, each on the redesign with its line and its rows' words:
 - [ ] ST11. Languages: the inbox's translation and team language, and every label translation (Navigation's, Widget's, Help center home's) in one list per language
 - [ ] ST12. User data: properties and groups on one page
 - [ ] ST13. Branding: Search & sharing (was SEO) and Custom code join it; "Powered by tuti" switched here only, Billing listing its charge
-- [ ] ST14. Widget: one switch per tab, Messages the only switch for chat ("Messages in the widget" goes from the Inbox); the announcement popup leaves for Changelog
+- [ ] ST14. Widget: one switch per tab, Messages the only switch for chat ("Messages in the widget" goes from the Inbox). It reads on only where both are on today (the inbox's switch and the tab), so no project's chat opens by itself. The announcement popup leaves for Changelog
 - [ ] ST15. Access & sign-in: who can see the portal, readers, and single sign-on as a way to sign in
 - [ ] ST16. Inbox › General and Inbox › Email: the status, setup steps and office hours; email on its own page
-- [ ] ST17. Inbox › Workflows: Spam as the rail's first step (rules, the AI's check, Try a message) and Tuti AI's step opening its settings there; the Spam page goes, and with it the Allowed list
+- [ ] ST17. Inbox › Workflows: Spam as the rail's first step (rules, the AI's check, Try a message) and Tuti AI's step opening its settings there; the Spam page goes. The Allowed list takes no new entries (as now); entries a project has still let their senders through and show in the Spam step, where they can only be removed
 - [ ] ST18. Feedback › General: status, posting and voting, moderation, a post's value
 - [ ] ST19. Boards & tags: boards managed here, beside tags; Feedback's Boards screen links here
 - [ ] ST20. Changelog: status, drafting, covers, and the announcement popup
 - [ ] ST21. Help center: status, its home, the article page and old addresses (redirects, from Address)
 - [ ] ST22. One AI level (server): one level for every job, Custom per job; a project's picks today fold into it
 - [ ] ST23. Tuti AI › General: the level, what's sent to the AI provider (said once, not on Integrations too), usage
-- [ ] ST24. One set of instructions (server): the drafts' instructions fold into the answers'
+- [ ] ST24. One set of instructions (server): the drafts' instructions fold into the answers'. Where both are filled in and differ, both are kept, the answers' first and a blank line between, the limit raised to fit them; the drafts' column stays until a later release (Later)
 - [ ] ST25. Tuti AI › Answers: where it answers, how it writes, Knowledge (articles, API reference, websites and files), votes from chat
 - [ ] ST26. Tuti AI › Code changes: the page that was Autopilot; "How it's doing" moves to the Code changes screen
 - [ ] ST27. Tuti AI › Screenshots: words and look only
@@ -1607,6 +1607,7 @@ Outside the app:
 - [ ] Remove `support` and `code_changes_redecide` from `project.aiModels` once no released code reads them (R1, AI models by role). Not copied again: a role put back on its default has no pick, like one never picked, so a second copy would undo that choice; a pick saved through the previous release while R1 was deploying is picked again by hand
 - [ ] Link the questions passed to the team that the release before `docs_question.conversationId` passed on while the new one was deploying (its migration links those before it): the same backfill again, for rows still without one
 - [ ] Drop `project.supportEmail`, `supportEmailPending`, `supportEmailTokenHash` and `docs_question.escalatedTo` once no released code reads them (unused since "Ask a person" became a conversation, 2026-11-03)
+- [ ] Drop `project.supportDraftInstructions` once no released code reads it (ST24, Settings renamed and regrouped): its text is folded into the AI's instructions
 - [ ] A proper parrot illustration (Phase 3.5 leftover)
 - [ ] More sources: GitLab, Linear, Jira; Slack notifications
 - [ ] Turbo cache in CI, once jobs get slow (each takes 1–2 minutes now)
