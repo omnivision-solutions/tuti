@@ -47,6 +47,8 @@ import { DEFAULT_LANGUAGE } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@/components/ui/avatar";
 import { boardTexts } from "@/lib/board-texts";
+import { postButtonText } from "@/components/new-post-menu";
+import { WIDGET_SORTS } from "@/lib/post-filters";
 import { formatDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 
@@ -72,7 +74,7 @@ const TABS = [
  * page that other sites may frame (see proxy.ts). Links that leave it open a new tab.
  */
 export default async function WidgetPage(props: PageProps<"/portal/[project]/widget">) {
-  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry }] = await Promise.all([props.params, props.searchParams]);
+  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry, board: boardParam, sort: sortParam }] = await Promise.all([props.params, props.searchParams]);
   // What anyone on the portal's address sees (portal.shell: its look and languages), and the panel for whoever may read it
   // (widget.frame); a private portal shows nothing until whoever's here may read it.
   const caller = await serverCaller();
@@ -220,7 +222,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         {tab === "feedback" && (
           <Feedback
             slug={slug}
-            board={frame.board ?? undefined}
+            boards={frame.boards}
+            board={typeof boardParam === "string" ? boardParam : undefined}
+            sort={typeof sortParam === "string" ? sortParam : undefined}
             portalSignedIn={frame.signedIn}
             uploads={frame.uploads}
             title={typeof title === "string" ? title.slice(0, MAX_POST_TITLE) : undefined}
@@ -449,45 +453,58 @@ function TeamFaces({ faces }: { faces: Team["faces"] }) {
 }
 
 /**
- * Suggesting an idea (starting with `title`, a question from Docs' "Post this as feedback") and the
- * trending ideas, for anyone; voting and posting once they're signed in, or as a guest (see WidgetFeedback).
+ * The ideas on every board or one (`board`), in `sort`'s order or Mine, and posting one (starting with `title`, a question
+ * from Docs' "Post this as feedback"), for anyone; voting and posting once they're signed in, or as a guest (see
+ * WidgetFeedback).
  */
 async function Feedback({
   slug,
+  boards,
   board,
+  sort,
   portalSignedIn,
   uploads,
   title,
 }: {
   slug: string;
-  board?: { slug: string; postButton: string | null; titlePlaceholder: string | null; detailsPlaceholder: string | null };
+  /** Every board they see (widget.frame's). */
+  boards: { slug: string; name: string; lang?: string; count: number; postButton: string | null; titlePlaceholder: string | null; detailsPlaceholder: string | null }[];
+  /** The address's board and order (`?board=`, `?sort=`), as WidgetFeedback reads them. */
+  board?: string;
+  sort?: string;
   /** Whoever's signed in on the portal itself, and may act in it (widget.frame). */
   portalSignedIn: boolean;
   uploads: React.ComponentProps<typeof WidgetFeedback>["mediaUrls"];
   title?: string;
 }) {
-  if (!board) {
+  if (boards.length === 0) {
     const { t } = await pageTranslator("widget");
     return <EmptyState title={t("noBoards")} description={t("noBoardsLine")} />;
   }
   // Portal sessions are per host and their cookies aren't sent to an iframe on another site:
   // there, the customer's page signs people in (Tuti.identify), or they sign in in a new tab.
-  // The board's own words where the team set them, else the page's language's (as the portal's board page).
+  // Each board's own words where the team set them, else the page's language's (as the portal's board page).
   const { t } = await pageTranslator("feedback");
+  const defaults = { postButton: t("submitPost"), titlePlaceholder: t("titlePlaceholder"), detailsPlaceholder: t("detailsPlaceholder") };
+  // As WidgetFeedback asks as it first shows: Mine only for the portal's signed-in reader, a board only of several.
+  const mine = portalSignedIn && sort === "mine";
+  const shown = boards.length > 1 ? boards.find((one) => one.slug === board)?.slug : undefined;
+  const order = WIDGET_SORTS.find((name) => name === sort);
   // Its person is told on the page (useWidgetSignIn): as the page is read, only the portal's session, if any.
-  const read = await unlessForbidden((caller) => caller.widgetIdeas.list({ project: slug }));
+  const read = await unlessForbidden((caller) =>
+    caller.widgetIdeas.list({ project: slug, mine, ...(shown && { board: shown }), ...(!mine && order && order !== "trending" && { sort: order }) }),
+  );
   return (
     <WidgetFeedback
       projectSlug={slug}
-      boardSlug={board.slug}
+      boards={boards.map((one) => ({ slug: one.slug, name: one.name, lang: one.lang, count: one.count, button: postButtonText(one, t("newPost")), ...boardTexts(one, defaults) }))}
       portalSignedIn={portalSignedIn}
       mediaUrls={uploads}
       screenshots={!!mediaStorage()}
       ideas={read?.ideas ?? []}
       guests={read?.guests ? (read.guest ? "known" : "ask") : undefined}
       defaultTitle={title}
-      // The board's own words, as on the portal's box.
-      {...boardTexts(board, { postButton: t("submitPost"), titlePlaceholder: t("titlePlaceholder"), detailsPlaceholder: t("detailsPlaceholder") })}
+      address={{ board, sort }}
     />
   );
 }
