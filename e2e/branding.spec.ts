@@ -369,12 +369,27 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
     await visitor.getByRole("button", { name: "New post" }).focus();
     await checkpoint(visitor, `branded-portal-${colorScheme}`);
 
-    // The widget's panel: its header in the team's colour, with text that reads on it.
+    // The widget's panel: Home's header white, with the logo for this mode (its text beside it, so the image says nothing)
+    // over the greeting.
     await visitor.goto("/widget");
     const header = visitor.locator("main > header");
+    await expect(header).toContainText("Acme Help");
+    await expect(header).toContainText("How can we help?");
+    const widgetLogo = header.locator("img:visible");
+    await expect(widgetLogo).toHaveCount(1);
+    await expect(widgetLogo).toHaveAttribute("alt", "");
+    // The light logo first, then the dark one: this mode's is the one shown.
+    const widgetLogos = header.locator("img");
+    await expect(widgetLogos).toHaveCount(2);
+    await expect(widgetLogo).toHaveAttribute("src", (await widgetLogos.nth(colorScheme === "light" ? 0 : 1).getAttribute("src"))!);
+    await expect.poll(() => widgetLogo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(header).toHaveCSS("background-image", "none");
+    await checkpoint(visitor, `branded-widget-home-${colorScheme}`);
+    // Another tab's header in the team's colour, with text that reads on it.
+    await visitor.goto("/widget?tab=feedback");
     await expect(header).toHaveCSS("background-image", /rgb\(37, 99, 235\)/);
     await expect(header).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(header).toContainText("How can we help?");
+    await expect(header).toContainText("Feedback");
     // Its close button's focus ring is in the header's text colour, not the header's own blue.
     await header.getByRole("button", { name: "Close" }).focus();
     await expect(header.getByRole("button", { name: "Close" })).toHaveCSS("border-color", "rgb(255, 255, 255)");

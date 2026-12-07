@@ -222,8 +222,8 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
     }
   }
   // The widget's panel takes the portal's look (docs/design.md → Portals → Widget), in light and dark: the project's fonts,
-  // one surface of rows split by the divider (no cards), the open tab a neutral pill (not the accent), vote boxes grey
-  // fills, and a vote cast the accent's tint with a ring.
+  // Home's cards white on the page's colour (the portal's cards), the open tab a neutral pill (not the accent), vote boxes
+  // grey fills, and a vote cast the accent's tint with a ring.
   await reader.setViewportSize({ width: 400, height: 600 });
   for (const scheme of ["light", "dark"] as const) {
     await reader.emulateMedia({ colorScheme: scheme });
@@ -234,11 +234,11 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
     await expect.poll(() => reader.evaluate(() => getComputedStyle(document.body).fontFamily)).toBe(panelFont);
     const surface = await token(reader, "--card");
     await expect(reader.getByRole("main")).toHaveCSS("background-color", surface);
-    const send = reader.getByRole("link", { name: /^Send us a message/ });
-    await expect(send).toHaveCSS("border-top-width", "0px");
-    const ideaRow = reader.getByRole("link", { name: /^Share an idea/ }).locator("..");
-    await expect(ideaRow).toHaveCSS("border-bottom-width", "1px");
-    await expect(ideaRow).toHaveCSS("border-bottom-color", await token(reader, "--divider"));
+    await expect(reader.locator("[data-widget-scroll]")).toHaveCSS("background-color", await token(reader, "--background"));
+    const ideaCard = reader.getByRole("link", { name: /^Share feedback/ }).locator("..");
+    await expect(ideaCard).toHaveCSS("background-color", surface);
+    await expect(ideaCard).toHaveCSS("border-bottom-width", "0px");
+    await expect(ideaCard).not.toHaveCSS("box-shadow", "none");
     const home = reader.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" });
     await expect(home.locator("span").first()).toHaveCSS("background-color", await token(reader, "--accent"));
     await expect(home.locator("svg")).toHaveCSS("color", await token(reader, "--foreground"));

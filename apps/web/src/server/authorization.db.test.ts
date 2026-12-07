@@ -2148,14 +2148,14 @@ const PORTAL_PROCEDURES = {
       expect(shown).toMatchObject({ posts: [], votes: [], boards: false, feedback: false });
     },
   },
-  // Its name, address, live languages and the look its sign-in page's search listing and link card show (the colours, fonts,
+  // Its name, address, live languages and the look its sign-in page's search listing and link card show (the colours, fonts, logo,
   // theme and "Powered by"); never the page it opens on (it names a board), the project's own name, or Docs' home (a reader's).
   "portal.shell": {
     call: (caller: Caller) => caller.portal.shell({}),
     nonReader: (shown: unknown) => {
       const { brand, ...rest } = shown as { brand: Record<string, unknown> };
       expect(rest).toEqual({ name: expect.any(String), projectName: null, address: expect.any(String), languages: { default: "en", live: [] }, home: null });
-      expect(Object.keys(brand).sort()).toEqual(["color", "colorScheme", "docsHome", "fonts", "poweredBy", "seo", "seoImage"]);
+      expect(Object.keys(brand).sort()).toEqual(["color", "colorScheme", "docsHome", "fonts", "logo", "logoDark", "logoText", "poweredBy", "seo", "seoImage"]);
       expect(brand.docsHome).toBeNull();
     },
   },

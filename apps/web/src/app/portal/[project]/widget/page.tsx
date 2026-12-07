@@ -1,5 +1,5 @@
 import { TrpcProvider } from "@/components/trpc";
-import { BookOpenIcon, ChevronRightIcon, FileTextIcon, HouseIcon, LightbulbIcon, MegaphoneIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
+import { BookOpenIcon, ChevronRightIcon, FileTextIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -24,7 +24,7 @@ import { displayDoc } from "@/lib/display-doc";
 import { mediaStorage } from "@tuti/shared/storage";
 import { WidgetThemeScript } from "@/components/widget-theme-script";
 import { WidgetFeedback } from "@/components/widget-feedback";
-import { WidgetGreeting, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
+import { WidgetGreeting, WidgetHomeMessage, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
 import { WidgetDocs } from "@/components/widget-docs";
 import { WidgetLocked } from "@/components/widget-locked";
 import { WidgetBodyFonts, WidgetLookProvider, WidgetPart, WidgetQuickLinks, WidgetTitle } from "@/components/widget-look";
@@ -47,7 +47,7 @@ import { DEFAULT_LANGUAGE } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@/components/ui/avatar";
 import { boardTexts } from "@/lib/board-texts";
-import { formatDate, timeAgo } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 
 export const metadata: Metadata = { robots: { index: false } };
@@ -160,23 +160,31 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <WidgetThemeScript scheme={brand.colorScheme} />
       <WidgetBodyFonts style={fonts} />
       {css && <style>{css}</style>}
-      <header style={widgetHeaderStyle(brand.color)} className={cn("flex flex-col gap-5 px-4 py-2", tab === "home" && !whatsNew && "pb-6")}>
+      {home ? (
+        // Home's own: white, the project's logo and name, then the greeting.
+        <header className="flex flex-col gap-4 px-4 pt-2 pb-5">
+          <div className="flex items-center justify-between gap-2">
+            <HomeLogo name={frame.name} brand={brand} />
+            <WidgetClose inline={display === "inline"} />
+          </div>
+          <div className="flex flex-col">
+            <WidgetGreeting />
+            <WidgetTitle />
+          </div>
+        </header>
+      ) : (
+      <header style={widgetHeaderStyle(brand.color)} className="flex flex-col gap-5 px-4 py-2">
         <div className="flex items-center justify-between gap-2">
           {/* Not a heading: an article in Docs has the page's. */}
-          <p className="truncate font-heading text-base font-semibold">{whatsNew ? t("whatsNew") : tab === "home" ? frame.name : t(TABS.find(({ tab: key }) => key === tab)!.name)}</p>
+          <p className="truncate font-heading text-base font-semibold">{whatsNew ? t("whatsNew") : t(TABS.find(({ tab: key }) => key === tab)!.name)}</p>
           {/* In the header's text colour: the page's focus ring is the project's colour, the header's too. */}
           <WidgetClose
             inline={display === "inline"}
             className="text-current hover:bg-current/15 hover:text-current focus-visible:border-current focus-visible:ring-current/50"
           />
         </div>
-        {tab === "home" && !whatsNew && (
-          <div className="flex flex-col gap-1">
-            <WidgetGreeting />
-            <WidgetTitle />
-          </div>
-        )}
       </header>
+      )}
       {/* One item (an article or API operation, a changelog entry): the floating panel widens for it. Outside the keyed
           view below, so going from one item to another keeps it wide rather than narrowing it in between. */}
       {reading && <WidgetWide />}
@@ -191,7 +199,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
               ? `docs-${article}`
               : tab
         }
-        data-widget-scroll className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+        data-widget-scroll className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {whatsNew &&
           (typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry) ? (
@@ -266,13 +274,17 @@ function WithAssistant({ assistant, children }: { assistant: Omit<React.Componen
   return assistant ? <DocsAssistantProvider {...assistant}>{children}</DocsAssistantProvider> : children;
 }
 
+/** Home's cards: white on the panel's page colour, as the portal's cards. */
+const CARD = "rounded-xl bg-card px-4 shadow-card ring-1 ring-card-edge";
+
 /**
- * The panel's home: searching for help first, with suggested articles; writing to the team (a few of
- * their faces and when they usually reply); once the page says who's here, the news of their ideas;
- * then feedback, What's new with its latest update, and the team's quick links.
+ * The panel's home, as cards: writing to the team (a few of their faces, when they usually reply, and a message box that
+ * opens Messages with what they wrote); searching for help, with suggested articles; sharing feedback (once there's a board
+ * on the portal: `feedback`); the latest update; then, on every Home, once the page says who's here the news of their ideas,
+ * and the team's quick links.
  */
 async function Home({
-  home: { latest, suggested, seen },
+  home: { latest, media, suggested, seen },
   messages,
   docs,
   feedback,
@@ -285,39 +297,47 @@ async function Home({
   team: Team;
 }) {
   const at = await portalLinks();
-  const [{ t, language }, team] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
+  const [{ t }, team] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
   return (
     <div className="flex flex-col gap-3">
+      {messages && (
+        <WidgetPart part="messages">
+          <section aria-label={t("sendMessage")} className={cn(CARD, "flex flex-col gap-1 pb-4")}>
+            <Link href={at("/widget?tab=messages")} className={WIDGET_ROW}>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="font-semibold">{t("sendMessage")}</span>
+                <TeamReplyLine replyMs={replyMs} backAt={backAt} />
+              </span>
+              <TeamFaces faces={faces} />
+            </Link>
+            <WidgetHomeMessage href={at("/widget?tab=messages")} />
+          </section>
+        </WidgetPart>
+      )}
       {docs && (
         <WidgetPart part="docs">
-          <div className="flex flex-col gap-1">
+          <div className={CARD}>
             {/* A plain GET form: the Help center tab searches as it opens. */}
-            <form
-              action={at("/widget")}
-              role="search"
-              aria-label={t("helpCenter")}
-              className="flex items-center gap-2 rounded-lg border border-input px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
-            >
+            <form action={at("/widget")} role="search" aria-label={t("helpCenter")} className="-mx-4 flex items-center gap-3 rounded-xl px-4 focus-within:ring-3 focus-within:ring-ring/50">
               <input type="hidden" name="tab" value="docs" />
+              {/* Enter searches. */}
+              <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               <input
                 type="search"
                 name="q"
                 aria-label={t("searchForHelp")}
                 placeholder={t("searchForHelp")}
                 maxLength={200}
-                className="min-w-0 flex-1 bg-transparent py-2.5 outline-none placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 bg-transparent py-3.5 font-medium outline-none placeholder:text-foreground"
               />
-              <button type="submit" aria-label={t("search")} className="shrink-0 text-muted-foreground hover:text-foreground">
-                <SearchIcon aria-hidden className="size-4" />
-              </button>
             </form>
             {suggested.length > 0 && (
-              <ul aria-label={t("suggestedArticles")} className="flex flex-col divide-y">
+              <ul aria-label={t("suggestedArticles")} className="flex flex-col divide-y border-t pb-1">
                 {suggested.map((article) => (
                   <li key={article.slug}>
                     <Link href={at(docsHref({ article: article.slug }))} className={cn(WIDGET_ROW, "break-words")}>
                       <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                      <span lang={article.lang ?? team} className="min-w-0 flex-1">
+                      <span lang={article.lang ?? team} className="min-w-0 flex-1 text-sm">
                         {article.title}
                       </span>
                       <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -329,75 +349,85 @@ async function Home({
           </div>
         </WidgetPart>
       )}
-      {messages && (
-        <WidgetPart part="messages">
-          <Link href={at("/widget?tab=messages")} className={WIDGET_ROW}>
-            {faces.length > 0 ? (
-              <TeamFaces faces={faces} />
-            ) : (
+      {feedback && (
+        <WidgetPart part="feedback">
+          <div className={CARD}>
+            <Link href={at("/widget?tab=feedback")} className={WIDGET_ROW}>
               <span className={WIDGET_TILE}>
-                <MessageCircleIcon aria-hidden />
+                <LightbulbIcon aria-hidden />
               </span>
-            )}
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-medium">{t("sendMessage")}</span>
-              <TeamReplyLine replyMs={replyMs} backAt={backAt} />
-            </span>
-            <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          </Link>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="font-semibold">{t("shareFeedback")}</span>
+                <span className="text-sm text-muted-foreground">{t("shareIdeaLine")}</span>
+              </span>
+              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            </Link>
+          </div>
+        </WidgetPart>
+      )}
+      {latest && (
+        <WidgetPart part="whatsNew">
+          {/* "2 new" once the widget's script says what this visitor has seen; the latest update either way. */}
+          <WidgetUnread {...seen}>
+            <Link href={at("/widget?tab=whats-new")} className={cn(CARD, "group flex flex-col overflow-hidden px-0 transition-colors hover:bg-muted")}>
+              {latest.cover ? (
+                <div className="relative">
+                  {/* Its title says what it is. */}
+                  <div aria-hidden>
+                    <RichText doc={latest.cover} mediaUrls={media} className="[&_img]:aspect-[2/1] [&_img]:w-full [&_img]:rounded-none [&_img]:border-0 [&_img]:object-cover" />
+                  </div>
+                  <span className="absolute top-3 left-3 rounded-md bg-foreground/80 px-2 py-1 text-xs font-medium text-background">{t("latestUpdate")}</span>
+                </div>
+              ) : (
+                <span className="px-4 pt-3 text-xs font-medium text-muted-foreground">{t("latestUpdate")}</span>
+              )}
+              <span className={cn("flex items-center gap-3 px-4 pb-3", latest.cover ? "pt-3" : "pt-1")}>
+                <span lang={latest.lang ?? team} className="min-w-0 flex-1 font-semibold break-words">
+                  {latest.title}
+                </span>
+                <UnreadCount />
+                <span className="flex shrink-0 items-center text-sm font-medium text-primary group-hover:underline">
+                  {t("seeAll")}
+                  <ChevronRightIcon aria-hidden className="size-4" />
+                </span>
+              </span>
+            </Link>
+          </WidgetUnread>
         </WidgetPart>
       )}
       <WidgetPart part="feedback">
-        <WidgetIdeaNews />
+        <WidgetIdeaNews className={cn(CARD, "py-3")} />
       </WidgetPart>
-      {/* Feedback, What's new and the team's links: one list of rows (each part may be off), the lines on each row's wrapper
-          (a row's hover reaches past them). */}
-      <div className="flex flex-col divide-y empty:hidden">
-        {feedback && (
-          <WidgetPart part="feedback">
-            <div>
-              <Link href={at("/widget?tab=feedback")} className={WIDGET_ROW}>
-                <span className={WIDGET_TILE}>
-                  <LightbulbIcon aria-hidden />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="font-medium">{t("shareIdea")}</span>
-                  <span className="text-sm text-muted-foreground">{t("shareIdeaLine")}</span>
-                </span>
-                <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              </Link>
-            </div>
-          </WidgetPart>
-        )}
-        {latest && (
-          <WidgetPart part="whatsNew">
-            {/* "2 new" once the widget's script says what this visitor has seen; the latest update either way. */}
-            <WidgetUnread {...seen}>
-              <div>
-                <Link href={at("/widget?tab=whats-new")} className={WIDGET_ROW}>
-                  <span className={WIDGET_TILE}>
-                    <MegaphoneIcon aria-hidden />
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex items-center gap-2">
-                      <span className="font-medium">{t("whatsNew")}</span>
-                      <UnreadCount />
-                    </span>
-                    <span className="text-sm break-words text-muted-foreground">
-                      <span lang={latest.lang ?? team}>{latest.title}</span> · {timeAgo(latest.publishedAt, new Date(), language)}
-                    </span>
-                  </span>
-                  <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                </Link>
-              </div>
-            </WidgetUnread>
-          </WidgetPart>
-        )}
-        <WidgetQuickLinks />
-      </div>
+      <WidgetQuickLinks className={CARD} />
     </div>
   );
 }
+
+/** Home's header: the portal's logo (and its dark one, with its text), or a square of the name's first letter and the name. */
+function HomeLogo({ name, brand }: { name: string; brand: { logo: LogoImage | null; logoDark: LogoImage | null; logoText: string } }) {
+  const { logo, logoDark, logoText } = brand;
+  const image = (image: LogoImage, className?: string) => (
+    // eslint-disable-next-line @next/next/no-img-element -- from media storage, already resized
+    <img src={image.url} alt={logoText ? "" : name} width={image.width} height={image.height} className={cn("h-7 w-auto max-w-40 object-contain object-left", className)} />
+  );
+  return (
+    <p className="flex min-w-0 items-center gap-2 font-heading text-base font-semibold">
+      {logo ? (
+        <>
+          {image(logo, logoDark ? "dark:hidden" : undefined)}
+          {logoDark && image(logoDark, "hidden dark:block")}
+        </>
+      ) : (
+        <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
+          {Array.from((logoText || name).trim())[0]?.toUpperCase()}
+        </span>
+      )}
+      {(!logo || logoText) && <span className="truncate">{logoText || name}</span>}
+    </p>
+  );
+}
+
+type LogoImage = { url: string; width: number; height: number };
 
 /** Who's on the team (widget.frame): up to three faces, and how soon they usually reply. */
 type Team = { faces: { initial: string; image: string | null }[]; replyMs: number | null; backAt: string | null };
