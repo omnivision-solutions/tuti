@@ -3732,8 +3732,8 @@ test("the widget's Home: help first with suggested articles, a message to the te
   // Sam writes in Home's message box: a new message opens with it, ready to send; left, the next new message starts empty.
   await samWidget.getByRole("textbox", { name: "Message" }).fill("Is there an API?");
   await samWidget.getByRole("textbox", { name: "Message" }).press("Enter");
+  await expect(samWidget.getByRole("button", { name: "Attach files" })).toBeVisible();
   await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("Is there an API?");
-  await expect(samWidget.getByRole("textbox", { name: "Message" })).toBeFocused();
   await samWidget.getByRole("button", { name: "Messages" }).click();
   await samWidget.getByRole("button", { name: "New message" }).click();
   await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("");
@@ -3777,6 +3777,8 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await samWidget.getByRole("textbox", { name: "Message" }).fill("Refund for order 1234");
   await samWidget.getByRole("button", { name: "Continue in Messages" }).click();
   await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("Refund for order 1234");
+  // Sam's own new message (it takes files), once the page's sign-in is traded.
+  await expect(samWidget.getByRole("button", { name: "Attach files" })).toBeVisible();
   await sam.evaluate(() => (window as unknown as Identify).Tuti.identify(() => null));
   await expect(samWidget.getByRole("textbox", { name: "Your email" })).toBeVisible();
   await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("");

@@ -153,16 +153,13 @@ export function WidgetMessages({ projectSlug, portalSignedIn, team, aiFirst = fa
   const waiting = !known && !pageAnswered;
   // A sign-in that came later, still being traded: what's on screen stays (with anything typed), but can't be sent.
   const signingIn = !known && pageSigningIn;
-  // Who's here (Messages' own key below; "first" for someone new writing their first message), once that's settled.
-  const person = waiting || signingIn ? null : !known && !visitor ? "first" : auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal");
-  // The draft is for whoever it first opens for: the page signing someone else in (or out) drops it before they see it.
-  // Never pinned to someone new ("first"): that's also who's here for a moment before the page's sign-in is traded.
+  // Whose view is shown (Messages' own key below; "first" for someone new writing their first message), none while waiting.
+  const person = waiting ? null : !known && !visitor ? "first" : auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal");
+  // The draft is for the view it first opens in: the page signing someone else in (or out) drops it before they see it.
   const [draftFor, setDraftFor] = useState<string | null>(null);
   if (draft && person !== null) {
     if (draftFor === null) {
-      if (person !== "first") {
-        setDraftFor(person);
-      }
+      setDraftFor(person);
     } else if (draftFor !== person) {
       setDraft("");
     }
