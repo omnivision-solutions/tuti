@@ -191,6 +191,8 @@ test("drafts follow AI answers' instructions, then a project's drafts-only ones,
   await prisma.project.update({ where: { id: project.id }, data: { supportDraftInstructions: "Say we can’t refund non-refundable items." } });
   await expect(call(updateSupportSettings, team, { draftInstructions: "Say we can refund refundable items." })).rejects.toMatchObject(refused);
   expect((await call(updateSupportSettings, team, { draftInstructions: "Say we can’t refund." })).draftInstructions).toBe("Say we can’t refund.");
+  await prisma.project.update({ where: { id: project.id }, data: { supportDraftInstructions: "Skip non\u2011refundable items." } });
+  await expect(call(updateSupportSettings, team, { draftInstructions: "Skip refundable items." })).rejects.toMatchObject(refused);
 });
 
 test("where the project translates conversations, a reply is drafted from their messages' translations, in the team's language", async () => {
