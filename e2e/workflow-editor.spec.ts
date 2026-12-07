@@ -187,7 +187,7 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await owner.route("**/*", holdRefresh);
   await api("/groups/enterprise", undefined, "DELETE");
   await save.click();
-  await expect(main.getByText("There's no group “enterprise”: add it in Settings → Groups first")).toBeVisible();
+  await expect(main.getByText("There's no group “enterprise”: add it in Settings → User data first")).toBeVisible();
   refreshed();
   await owner.unroute("**/*", holdRefresh);
   // Once the page has the groups, the editor says so itself.

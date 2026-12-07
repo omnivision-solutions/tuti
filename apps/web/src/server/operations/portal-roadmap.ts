@@ -9,6 +9,7 @@ import { currentPostViewer, currentReader } from "../portal-access";
 import { boardNames } from "../portal-labels";
 import { PUBLISHED, shownBoards, visiblePosts } from "../post-visibility";
 import { getSession } from "../session";
+import { changelogOn } from "./changelog-seen";
 import { defineOperation } from "./define";
 import { date, person, portalBoard, POST_STATUSES, POST_VISIBILITIES } from "./portal-feedback";
 import { ROADMAP, roadmapColumns } from "./read";
@@ -90,7 +91,7 @@ export const getPortalRoadmap = defineOperation({
       votedAs ? prisma.vote.findMany({ where: { userId: votedAs, postId: { in: ids } }, select: { postId: true } }) : [],
       // The published changelog entry that shipped each completed one, the latest first (as on the post's page).
       prisma.changelogEntryPost.findMany({
-        where: { postId: { in: columns[ROADMAP.length - 1]!.map((post) => post.id) }, entry: { publishedAt: { not: null }, ...visibleEntry(reader) } },
+        where: { postId: { in: columns[ROADMAP.length - 1]!.map((post) => post.id) }, entry: { publishedAt: { not: null }, ...visibleEntry(reader), project: changelogOn } },
         orderBy: { entry: { publishedAt: "desc" } },
         select: { postId: true, entry: { select: { number: true, title: true } } },
       }),

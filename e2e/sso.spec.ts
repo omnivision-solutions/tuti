@@ -273,7 +273,7 @@ test("a collection for one reader group: people the app signs in with that group
   const api = await apiFor(owner, slug);
   await api("/collections", { name: "Basics" });
 
-  // Without groups, "Specific groups" in the collection dialog points to Settings → Groups.
+  // Without groups, "Specific groups" in the collection dialog points to Settings → User data's groups.
   await owner.goto(`/app/${slug}/docs`);
   await owner.getByRole("button", { name: "Add content" }).click();
   await owner.getByRole("menuitem", { name: "New collection" }).click();
@@ -283,10 +283,10 @@ test("a collection for one reader group: people the app signs in with that group
   await expect(dialog.getByRole("group", { name: "Who can read" })).toContainText("You don't have any groups yet. Create one");
   await checkpoint(owner, "team-docs-collection-no-groups", { fullPage: false });
   await dialog.getByRole("link", { name: "Create one" }).click();
-  await expect(owner).toHaveURL(/\/settings\/groups$/);
+  await expect(owner).toHaveURL(/\/settings\/user-data#groups$/);
 
-  // A group in Settings → Groups: a name, who's in it (the people whose token's `groups` has "enterprise") and a description.
-  const groups = owner.getByRole("region", { name: "Groups" });
+  // A group in Settings → User data: a name, who's in it (the people whose token's `groups` has "enterprise") and a description.
+  const groups = owner.locator("#groups");
   await expect(groups).toContainText("No groups yet");
   await groups.getByRole("button", { name: "New group" }).click();
   const groupDialog = owner.getByRole("dialog");
@@ -355,7 +355,7 @@ test("a collection for one reader group: people the app signs in with that group
   await checkpoint(sam, "portal-docs-group-reader");
 
   // The team sees Sam in the group, and can't delete it while the collection is for it.
-  await owner.goto(`/app/${slug}/settings/groups`);
+  await owner.goto(`/app/${slug}/settings/user-data`);
   await expect(groups).toContainText("1 user · On the Enterprise plan");
   await groups.scrollIntoViewIfNeeded();
   await checkpoint(owner, "team-settings-groups", { fullPage: false });
@@ -364,7 +364,7 @@ test("a collection for one reader group: people the app signs in with that group
   await owner.setViewportSize({ width: 390, height: 844 });
   await expect(groups.getByRole("button", { name: "New group" })).toBeVisible();
   // The pane's body scrolls what's too wide for it, so it's the one to measure.
-  expect(await groups.locator('[data-slot="pane-body"]').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await owner.getByRole("region", { name: "User data" }).locator('[data-slot="pane-body"]').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const nameBox = (await groups.getByText("Enterprise customers", { exact: true }).boundingBox())!;
   expect((await groups.getByText("groups is enterprise", { exact: true }).boundingBox())!.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
@@ -614,8 +614,8 @@ test("a group from conditions: readers whose properties match read its collectio
   await signIn("user-2", "Bea from Acme", { plan: "free" });
 
   // A group by condition, with who matches now as it's written.
-  await owner.goto(`/app/${slug}/settings/groups`);
-  const groups = owner.getByRole("region", { name: "Groups" });
+  await owner.goto(`/app/${slug}/settings/user-data`);
+  const groups = owner.locator("#groups");
   await groups.getByRole("button", { name: "New group" }).click();
   const dialog = owner.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("Pro customers");

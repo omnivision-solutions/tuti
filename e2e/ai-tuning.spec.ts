@@ -681,7 +681,7 @@ test("an analysis that ran with the project's tuning says so on its activity pag
       | { id: string; state: string }
       | undefined;
   await expect.poll(async () => (await changeOf())?.state).toBe("NOTHING_TO_DO");
-  const activity = `/app/${slug}/autopilot/activity/${(await changeOf())!.id}`;
+  const activity = `/app/${slug}/code-changes/activity/${(await changeOf())!.id}`;
 
   await owner.goto(activity);
   await expect(owner.getByText("Ran with this project's tuning: To fix an article")).toBeVisible();

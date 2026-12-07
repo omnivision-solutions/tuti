@@ -36,6 +36,22 @@ test("the first board, then the roadmap, the changelog or the docs once picked",
   }
 });
 
+test("an off product's part is never the home (ST37): the next one that's on, in the header's order", async () => {
+  const off = (...productsOff: ("FEEDBACK" | "CHANGELOG" | "HELP_CENTER")[]) => prisma.project.update({ where: { id: project.id }, data: { productsOff } });
+  await off("FEEDBACK");
+  expect(await home()).toBe("/changelog");
+  await off("FEEDBACK", "CHANGELOG");
+  expect(await home()).toBe("/help");
+  // The roadmap picked, with Feedback off: the next part that's on.
+  await call(updatePortal, as(), { home: "roadmap" });
+  await off("FEEDBACK");
+  expect(await home()).toBe("/changelog");
+  // The docs picked, with Help center off: Feedback's board.
+  await call(updatePortal, as(), { home: "docs" });
+  await off("HELP_CENTER");
+  expect(await home()).toBe("/feedback/feature-requests");
+});
+
 test("/feedback opens the only board, whatever the home page", async () => {
   await call(updatePortal, as(), { home: "docs" });
   const feedback = (searchParams: Record<string, string> = {}) =>

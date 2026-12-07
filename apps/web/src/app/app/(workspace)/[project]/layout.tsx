@@ -54,7 +54,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
         ["Boards", "/feedback/boards", "boards"],
         ["Changelog", "/changelog", "changelog"],
         ["Docs", "/docs", "docs"],
-        ["Autopilot", "/autopilot", "autopilot"],
+        ["Code changes", "/code-changes", "autopilot"],
         ["Users", "/users", "users"],
         ["Reporting", "/reporting", "reporting"],
       ] as const

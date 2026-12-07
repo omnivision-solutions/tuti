@@ -197,12 +197,22 @@ export function PortalFooter({ docs = false }: { docs?: boolean }) {
   const team = useTeamLanguage();
   // Docs pages have it under the page, beside the tree (DocsLayout): under the tree's column it would push the tree up as it scrolls into view.
   const onDocs = path === "/help" || path.startsWith("/help/");
-  if ((footerLinks.length === 0 && !poweredBy && !themeSwitch) || onDocs !== docs) {
+  if ((footerLinks.length === 0 && !poweredBy && !themeSwitch) || (docs && !onDocs)) {
     return null;
   }
   return (
-    // Inside <main> on Docs, where a footer isn't the page's footer landmark unless it says so.
-    <footer role={docs ? "contentinfo" : undefined} className={cn("portal-footer flex flex-col items-center gap-3", docs ? "mt-auto pt-10" : "border-t px-6 py-6")}>
+    // Inside <main> on Docs, where a footer isn't the page's footer landmark unless it says so. The usual one at a /help
+    // address shows only on its page not found (not drawn in DocsLayout), from the first paint (data-portal-not-found).
+    <footer
+      role={docs ? "contentinfo" : undefined}
+      className={cn(
+        "portal-footer flex flex-col items-center gap-3",
+        docs ? "mt-auto pt-10" : "border-t px-6 py-6",
+        // Hidden with !important, but for the page not found: the team's Custom code (unlayered, so above Tailwind's
+        // utilities) styling the footer can't show it beside DocsLayout's, and styles it there as on any page.
+        !docs && onDocs && "[:root:not(:has([data-portal-not-found]))_&]:hidden!",
+      )}
+    >
       {footerLinks.length > 0 && (
         <nav lang={lang} aria-label={t("label")} className="flex flex-wrap justify-center gap-x-4 gap-y-1">
           {footerLinks.map((link, i) => (

@@ -455,7 +455,7 @@ async function emailOwners(
     select: { user: { select: { email: true } } },
   });
   const origin = process.env.APP_URL ? new URL(process.env.APP_URL).origin : "";
-  const email = verifyArticleEmail({ projectName: run.project.name, articleTitle, counts, reason, ...diff, url: `${origin}/app/${run.project.slug}/autopilot/articles/${run.articleId}` });
+  const email = verifyArticleEmail({ projectName: run.project.name, articleTitle, counts, reason, ...diff, url: `${origin}/app/${run.project.slug}/code-changes/articles/${run.articleId}` });
   await Promise.all(owners.map(({ user }) => sendEmail({ to: user.email, ...email })));
 }
 
@@ -602,7 +602,7 @@ async function emailVerifyAll(verifyAllId: string) {
     total: all.articleIds.length,
     fixed,
     stopped: all.reason,
-    url: `${origin}/app/${all.project.slug}/autopilot`,
+    url: `${origin}/app/${all.project.slug}/code-changes`,
   });
   await Promise.all(owners.map(({ user }) => sendEmail({ to: user.email, ...email })));
 }

@@ -173,7 +173,7 @@ function activeItem(nav: NavItem[][], pathname: string) {
 }
 
 /** The phone tab bar's parts, the rest under More (the sidebar's menu). */
-const TABS = ["Home", "Inbox", "Feedback", "Autopilot"];
+const TABS = ["Home", "Inbox", "Feedback", "Code changes"];
 
 /**
  * The phone tab bar on this page, on a part's lists only (Feedback's posts, its boards, the Roadmap): a page of one
@@ -254,7 +254,16 @@ export function AppTabBar({ projects, fallbackSlug }: { projects: ProjectSummary
           className={cn(tab, item === bar.open && on)}
         >
           <item.icon aria-hidden />
-          {item.title}
+          {item.short ? (
+            <>
+              <span aria-hidden data-short>
+                {item.short}
+              </span>
+              <span className="sr-only">{item.title}</span>
+            </>
+          ) : (
+            item.title
+          )}
           {!!item.badge && (
             // Part of the link's name ("Inbox 4 open").
             <span
@@ -342,7 +351,8 @@ const portalLabel = (url: string) => {
 
 const countId = (title: string) => `nav-count-${title.toLowerCase().replace(/\W+/g, "-")}`;
 
-type NavItem = { title: string; href: string; icon: LucideIcon; section?: boolean; also?: string; badge?: { count: number; label: string; urgent?: boolean } | false; product?: Product };
+/** `short`: its phone tab's label where the title doesn't fit on one line there (the title stays its name). */
+type NavItem = { title: string; short?: string; href: string; icon: LucideIcon; section?: boolean; also?: string; badge?: { count: number; label: string; urgent?: boolean } | false; product?: Product };
 
 /** The project's pages, in groups by how often each is used: the daily ones, then Users, then Settings; none of an off product's. */
 function projectNav(project: ProjectSummary): NavItem[][] {
@@ -359,7 +369,7 @@ function projectNav(project: ProjectSummary): NavItem[][] {
       { title: "Roadmap", href: `${base}/feedback/roadmap`, icon: MapIcon, product: "FEEDBACK" },
       { title: "Changelog", href: `${base}/changelog`, icon: MegaphoneIcon, section: true, product: "CHANGELOG" },
       { title: "Docs", href: `${base}/docs`, icon: BookOpenIcon, section: true, product: "HELP_CENTER" },
-      { title: "Autopilot", href: `${base}/autopilot`, icon: GitPullRequestIcon, section: true, badge: waits(project.changesWaiting, "to review") },
+      { title: "Code changes", short: "Changes", href: `${base}/code-changes`, icon: GitPullRequestIcon, section: true, badge: waits(project.changesWaiting, "to review") },
     ],
     [
       { title: "Users", href: `${base}/users`, icon: ContactRoundIcon },

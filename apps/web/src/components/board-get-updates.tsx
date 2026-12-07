@@ -12,9 +12,9 @@ import type { Reach } from "@tuti/jobs";
 
 /**
  * Feedback's Get updates (a board, the boards' overview): a popover saying where the reader stands, the changelog by email,
- * its page and feed. Read once, drawn by the function it returns: `round`, a round bell in the header's row; else the bell
+ * its page and feed (while it's on). Read once, drawn by the function it returns: `round`, a round bell in the header's row; else the bell
  * and its words (phones, under the list). `voter`: whether they may vote here, `reach` whether the shipped email would
- * reach them (the page's read says both); `back`: where confirming their email comes back to. (A function, not an async
+ * reach them (the page's read says both, and whether the changelog is on); `back`: where confirming their email comes back to. (A function, not an async
  * component: pages are rendered to HTML in tests, which can't await one.)
  */
 export async function boardGetUpdates({
@@ -22,17 +22,26 @@ export async function boardGetUpdates({
   session,
   voter,
   reach,
+  changelog,
   back,
 }: {
   project: Parameters<typeof changelogByEmail>[0];
   session: { user: { email: string } } | null;
   voter: boolean;
   reach: { status: Reach["status"] } | null;
+  /** Whether the changelog is on (the page's read says). */
+  changelog: boolean;
   back: string;
 }) {
-  const at = await portalLinks();
-  const [byEmail, { t }] = await Promise.all([changelogByEmail(project, true), pageTranslator("feedback")]);
+  const [at, { t }] = await Promise.all([portalLinks(), pageTranslator("feedback")]);
+  // Nothing of the changelog's while it's off (docs/plan.md ST37): its pages are missing, its reads refuse.
+  const byEmail = changelog ? await changelogByEmail(project, true) : null;
+  // A line of where they stand (below), else with the changelog off nothing to say: no bell (the team, say).
+  const standing = !session || !voter || ["emailed", "unconfirmed", "optedOut", "turnedOff"].includes(reach?.status ?? "");
   return function getUpdates(round: boolean) {
+    if (!changelog && !standing) {
+      return null;
+    }
     return (
     <Popover>
       <PopoverTrigger
@@ -82,14 +91,16 @@ export async function boardGetUpdates({
           </p>
         ) : null}
         {byEmail}
-        <div className="flex items-center justify-between gap-2">
-          <Link href={at("/changelog")} className="font-medium text-foreground underline decoration-primary/55 decoration-[1.5px] underline-offset-[3px]">
-            {t("readChangelog")}
-          </Link>
-          <a href={at("/changelog/rss.xml")} className={buttonVariants({ variant: "ghost", size: "sm", className: "text-muted-foreground" })}>
-            <RssIcon aria-hidden /> {t("rss")}
-          </a>
-        </div>
+        {changelog && (
+          <div className="flex items-center justify-between gap-2">
+            <Link href={at("/changelog")} className="font-medium text-foreground underline decoration-primary/55 decoration-[1.5px] underline-offset-[3px]">
+              {t("readChangelog")}
+            </Link>
+            <a href={at("/changelog/rss.xml")} className={buttonVariants({ variant: "ghost", size: "sm", className: "text-muted-foreground" })}>
+              <RssIcon aria-hidden /> {t("rss")}
+            </a>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );
