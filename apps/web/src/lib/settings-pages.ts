@@ -64,8 +64,8 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble"],
   },
   address: {
-    settings: ["Portal address"],
-    words: ["tuti address", "your site", "path", "sub-folder", "domain", "custom domain", "dns", "cname", "subdomain", "url", "ssl"],
+    settings: ["Portal address", { name: "Old addresses", id: "redirects" }, { name: "Redirects", id: "redirects" }],
+    words: ["tuti address", "your site", "path", "sub-folder", "domain", "custom domain", "dns", "cname", "subdomain", "url", "ssl", "moved", "links"],
   },
   "access-sign-in": {
     settings: [
@@ -138,10 +138,8 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
       { name: "Open in ChatGPT", id: "article-page" },
       { name: "Open in Claude", id: "article-page" },
       { name: "Last updated date", id: "article-page" },
-      { name: "Old addresses", id: "redirects" },
-      { name: "Redirects", id: "redirects" },
     ],
-    words: ["docs", "documentation", "knowledge base", "articles", "home page", "markdown", "moved", "links", "url"],
+    words: ["docs", "documentation", "knowledge base", "articles", "home page", "markdown"],
   },
   "tuti-ai": {
     // The AI level and What's sent while the server has AI: TUTI_AI.
@@ -243,11 +241,6 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
       answers.settings.unshift(...ANSWERS_WHERE);
     }
   }
-  // Help center's Old addresses stay on Address while it's off: the portal still sends them on.
-  const address = page("Address", "address");
-  if (productsOff.includes("HELP_CENTER")) {
-    address.settings.push({ name: "Old addresses", id: "redirects" }, { name: "Redirects", id: "redirects" });
-  }
   const groups: SettingsGroup[] = [
     {
       title: "Project",
@@ -265,7 +258,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
         portal("branding"),
         portal("navigation"),
         portal("widget"),
-        address,
+        page("Address", "address"),
         page("Access & sign-in", "access-sign-in"),
       ],
     },
