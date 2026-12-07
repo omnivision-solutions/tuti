@@ -89,10 +89,10 @@ test("nothing for someone who can't get into a private portal", async () => {
 
 test("a link goes to the article on the portal, where the team's site has it once that's verified", async () => {
   // Before anything looks the address up (it's kept a while).
-  await prisma.siteMount.create({ data: { projectId: project.id, origin: "https://acme.example", path: "/help", verificationToken: "token", verifiedAt: new Date() } });
+  await prisma.siteMount.create({ data: { projectId: project.id, origin: "https://acme.example", path: "/support", verificationToken: "token", verifiedAt: new Date() } });
   const slug = await write("Refunds");
   expect((await findArticlesToInsert(project.slug, await conversation(1, false), "refunds")).articles).toEqual([
-    { slug, title: "Refunds", url: `https://acme.example/help/docs/${slug}` },
+    { slug, title: "Refunds", url: `https://acme.example/support/help/${slug}` },
   ]);
 });
 

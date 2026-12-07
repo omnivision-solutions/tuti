@@ -63,7 +63,7 @@ test("a reply drafted from the docs to what they asked since the team's last rep
 
   const suggested = await call(suggestReply, team, { number: 1 });
   expect(suggested.status).toBe("suggested");
-  expect(suggested.draft).toMatch(new RegExp(`^Owners and admins invite people from the Team page\\.\\n\\n- Inviting your team: .*/docs/${slug}$`));
+  expect(suggested.draft).toMatch(new RegExp(`^Owners and admins invite people from the Team page\\.\\n\\n- Inviting your team: .*/help/${slug}$`));
   // Asked with what's still open (not "Hello there", which the team answered), and only from the docs.
   const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { question: string };
   expect(sent.question).toBe(QUESTION);

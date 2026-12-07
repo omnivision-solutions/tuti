@@ -37,7 +37,7 @@ type Site = { url: string; status: "pending" | "verified"; forward: { from: stri
 
 /**
  * Settings → Address → Sub-folder (see the site.* operations): the portal under a path of the
- * team's own site (yourcompany.com/help). They set the site and the path, make their site forward
+ * team's own site (yourcompany.com/support). They set the site and the path, make their site forward
  * two paths to Tuti (a prompt for their coding agent, or the rules by hand), and check it.
  */
 export function SiteMountSettings({ projectSlug, site, portalAddress, tutiAddress }: { projectSlug: string; site: Site | null; portalAddress: string; tutiAddress: string }) {
@@ -163,13 +163,13 @@ function AddSiteForm({ projectSlug, portalAddress }: { projectSlug: string; port
           className="@min-[34rem]/settings:w-72"
         />
       </SettingRow>
-      <SettingRow label="Path" description="Where on it, like /help or /support." info={`Until it's checked, your portal stays at ${portalAddress}.`} htmlFor="site-path">
+      <SettingRow label="Path" description="Where on it, like /support." info={`Until it's checked, your portal stays at ${portalAddress}.`} htmlFor="site-path">
         <Input
           id="site-path"
           name="path"
           required
           maxLength={200}
-          placeholder="/help"
+          placeholder="/support"
           autoComplete="off"
           aria-invalid={state.error ? true : undefined}
           aria-describedby={state.error ? "site-path-description site-error" : "site-path-description"}

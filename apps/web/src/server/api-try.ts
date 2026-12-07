@@ -146,7 +146,7 @@ async function readUpTo(stream: ReadableStream<Uint8Array> | null, max: number):
 export type TryTarget = { baseUrl: string | null; doc: Parameters<typeof tryRequest>[0]; operation: Parameters<typeof tryRequest>[1] };
 
 /**
- * POST /docs/<reference>/<operation>/try: the reader's filled-in request, sent on (see above); the answer as `TryAnswer`,
+ * POST /help/<reference>/<operation>/try: the reader's filled-in request, sent on (see above); the answer as `TryAnswer`,
  * or `{ error }`. `target`: what this reader may try there (the router's word), asked once the request is JSON.
  */
 export async function sendTry(request: Request, projectSlug: string, target: () => Promise<TryTarget | null>): Promise<Response> {

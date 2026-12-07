@@ -246,19 +246,19 @@ test("a block with nothing to translate (code, an address) is its own translatio
 test("a translation that changes a link's target (here a titled link's path) fails its check: the block waits", async () => {
   await call(updateLanguages, as(), { languages: [{ code: "de" }] });
   // The anchor kept; the titled link's path translated.
-  const changed = 'Siehe [Seiten](#pages) und [Fehler](/docs/fehler "Mehr").';
+  const changed = 'Siehe [Seiten](#pages) und [Fehler](/help/fehler "Mehr").';
   model.reply(reply({ ...GERMAN, r0: changed }));
   // Asked again with the reason, it changes it again; and so in the run after (the rest made, it goes at once).
   model.reply(reply({ r0: changed }));
   model.reply(reply({ r0: changed }));
   model.reply(reply({ r0: changed }));
-  await call(createApiReference, as(), { name: "API", spec: spec("List posts", 'See [Pages](#pages) and [Errors](/docs/errors "More").') });
+  await call(createApiReference, as(), { name: "API", spec: spec("List posts", 'See [Pages](#pages) and [Errors](/help/errors "More").') });
   await languageTranslationsDone();
   expect(model.requests[1]!.user).toContain("a link's target changed");
   expect((await german()).de).toEqual({
     source: null,
     words: { Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 },
-    failed: { 'See [Pages](#pages) and [Errors](/docs/errors "More").': expect.any(Number) },
+    failed: { 'See [Pages](#pages) and [Errors](/help/errors "More").': expect.any(Number) },
   });
 });
 

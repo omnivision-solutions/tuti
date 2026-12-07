@@ -65,23 +65,13 @@ export function forgetLanguages(slug: string) {
 }
 
 /**
- * `slug`'s API references' slugs: an API operation's page (`/docs/<reference>/<operation>`, or its `.md`) is one of the
- * portal's own, which neither the team's rules under a live language's prefix nor an import's redirects can hide. proxy.ts
- * reads them at most once per request, and only once a rule would take such a path.
- */
-export async function apiReferenceSlugs(slug: string): Promise<Set<string>> {
-  const references = await prisma.apiReference.findMany({ where: { project: { slug } }, select: { slug: true } });
-  return new Set(references.map((reference) => reference.slug));
-}
-
-/**
  * Where an offline or removed language's address goes in the default language (docs/plan.md, Languages): the same path, but
- * an article's page (/docs/<slug>, or its .md) found by that language's slug, current then old, goes to its
- * default-language slug (/de/docs/abrechnung → /docs/billing), never the path without the prefix. Only an article anyone
+ * an article's page (/help/<slug>, or its .md) found by that language's slug, current then old, goes to its
+ * default-language slug (/de/help/abrechnung → /help/billing), never the path without the prefix. Only an article anyone
  * may read on its page (served, and for people signed out): the redirect names its slug before the reader is known.
  */
 export async function inDefaultLanguage(slug: string, code: Language, path: string): Promise<string> {
-  const match = /^\/docs\/([^/]+?)(\.md)?$/.exec(path);
+  const match = /^\/help\/([^/]+?)(\.md)?$/.exec(path);
   let asked: string;
   try {
     asked = decodeURIComponent(match?.[1] ?? "");
@@ -107,5 +97,5 @@ export async function inDefaultLanguage(slug: string, code: Language, path: stri
     prisma.articleOldSlug.findFirst({ where: { language: code, slug: asked, article }, orderBy: { createdAt: "desc" }, select }),
   ]);
   const found = current ?? (byDefault ? null : old);
-  return found ? `/docs/${encodeURIComponent(found.article.slug)}${match[2] ?? ""}` : path;
+  return found ? `/help/${encodeURIComponent(found.article.slug)}${match[2] ?? ""}` : path;
 }

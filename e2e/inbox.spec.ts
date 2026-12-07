@@ -2343,7 +2343,7 @@ test("the team's own address: add it, put SES's records in DNS, check, a test em
   await expect(owner.getByRole("region", { name: "Sending emails" }).getByText("Waiting for DNS")).toBeVisible();
   const receiving = owner.getByRole("region", { name: "Receiving emails" });
   await expect(receiving).toContainText(`${domain}'s email is at Google Workspace. There, forward support@${domain} to your support address`);
-  await expect(receiving.getByRole("link", { name: "How to forward with Google Workspace" })).toHaveAttribute("href", "https://tuti.so/support/docs/forward-from-google-workspace");
+  await expect(receiving.getByRole("link", { name: "How to forward with Google Workspace" })).toHaveAttribute("href", "https://tuti.so/support/help/forward-from-google-workspace");
   await expect(receiving.getByText("Waiting for an email")).toBeVisible();
   const records = owner.getByRole("table", { name: `DNS records for ${domain}` }).getByRole("row").filter({ hasText: "CNAME" });
   await expect(records).toHaveCount(3);
@@ -2472,7 +2472,7 @@ test("Insert article in a reply: ⌘K in the reply box, search, ↓ and Enter pu
   const articleSlug = title === "Export limits" ? "export-limits" : "exporting-reports";
   await owner.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
-  const link = `${title}: ${portalUrl(slug)}/docs/${articleSlug}`;
+  const link = `${title}: ${portalUrl(slug)}/help/${articleSlug}`;
   await expect(reply).toHaveValue(`Hi Kim! See ${link} for the steps.`);
   await expect(reply).toBeFocused();
   expect(await reply.evaluate((box: HTMLTextAreaElement) => [box.selectionStart, box.selectionEnd])).toEqual(Array(2).fill(`Hi Kim! See ${link}`.length));
@@ -2551,7 +2551,7 @@ test("Insert article: a search that doesn't reach the server, or that the server
 
   // A reply never clicked into (as a kept draft is, its cursor at the start) gets the link at its end.
   const reply = owner.getByRole("textbox", { name: "Reply" });
-  const link = `Exporting reports: ${portalUrl(slug)}/docs/${article}`;
+  const link = `Exporting reports: ${portalUrl(slug)}/help/${article}`;
   await reply.fill("Thanks!");
   await reply.evaluate((box: HTMLTextAreaElement) => {
     box.setSelectionRange(0, 0);

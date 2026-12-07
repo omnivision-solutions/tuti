@@ -91,7 +91,7 @@ test("signing in on the site: the auth API and Tuti's icon under the path, told 
   // As if the site's proxy said so: forms posted from the site's pages count as posted to it.
   expect(passedOn(api, "x-forwarded-host")).toBe("acme.example");
   expect(passedOn(api, "x-forwarded-proto")).toBe("https");
-  expect(passedOn(await visit("/portal/docs", { "x-forwarded-host": "evil.example" }), "x-forwarded-host")).toBe("acme.example");
+  expect(passedOn(await visit("/portal/help", { "x-forwarded-host": "evil.example" }), "x-forwarded-host")).toBe("acme.example");
   // The portal language's headers are the proxy's own: one the request brings to the API under the path is dropped.
   const forged = await visit("/portal/api/trpc/portalFiles.llmsFull", { "x-tuti-language": "de", "x-tuti-language-default": "de" });
   expect([passedOn(forged, "x-tuti-language"), passedOn(forged, "x-tuti-language-default")]).toEqual([null, null]);

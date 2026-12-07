@@ -1310,7 +1310,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   const article = await api("/articles", { title: "Getting started", body: "Install the app.", collection: "guides" });
   await api(`/articles/${article.slug}/publish`, {});
   // From a docs page with the launcher: its collection's (an article's has the Ask a question bar in the launcher's place).
-  await visitor.goto("/docs/guides");
+  await visitor.goto("/help/guides");
   // `back`: where closing the panel gives focus (what opened it: the header's search, or the launcher when it was open already).
   const askAI = async (back = visitor.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ })) => {
     await visitor.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
@@ -1403,11 +1403,11 @@ test("the portal shows the project's own widget, until the team turns it off in 
   // Without the widget after all (its script didn't load), Ask AI is the docs' search, with its AI answer.
   const unloaded = await newPerson(browser, portalUrl(slug));
   await unloaded.route("**/widget.js*", (route) => route.abort());
-  await unloaded.goto(`/docs/${article.slug}`);
+  await unloaded.goto(`/help/${article.slug}`);
   await unloaded.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
   await unloaded.getByRole("dialog", { name: "Search or ask AI" }).getByRole("combobox", { name: "Search or ask AI" }).fill("How do I install it?");
   await unloaded.getByRole("dialog", { name: "Search or ask AI" }).getByRole("combobox", { name: "Search or ask AI" }).press("Enter");
-  await unloaded.waitForURL(`${portalUrl(slug)}/docs?q=How+do+I+install+it%3F`);
+  await unloaded.waitForURL(`${portalUrl(slug)}/help?q=How+do+I+install+it%3F`);
   await unloaded.context().close();
   // So too when it failed while the page was still loading (its events gone by before anyone asked): once 5 seconds have
   // passed (the page's clock, run on).
@@ -1415,7 +1415,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await stillLoading.clock.install();
   await stillLoading.route("**/widget.js*", (route) => route.abort());
   await stillLoading.addInitScript(() => Object.defineProperty(document, "readyState", { get: () => "interactive" }));
-  await stillLoading.goto(`/docs/${article.slug}`);
+  await stillLoading.goto(`/help/${article.slug}`);
   // The header's search, empty: Open the assistant.
   const openAssistant = async () => {
     await stillLoading.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
@@ -1423,9 +1423,9 @@ test("the portal shows the project's own widget, until the team turns it off in 
   };
   await openAssistant();
   await stillLoading.clock.runFor(5_100);
-  await stillLoading.waitForURL(`${portalUrl(slug)}/docs`);
+  await stillLoading.waitForURL(`${portalUrl(slug)}/help`);
   // Gone on to another page meanwhile, the reader stays there.
-  await stillLoading.goto(`/docs/${article.slug}`);
+  await stillLoading.goto(`/help/${article.slug}`);
   await openAssistant();
   await stillLoading.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Roadmap" }).click();
   await stillLoading.waitForURL(`${portalUrl(slug)}/roadmap`);
@@ -1433,7 +1433,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await expect(stillLoading.getByRole("heading", { name: "Roadmap" })).toBeVisible();
   expect(stillLoading.url()).toBe(`${portalUrl(slug)}/roadmap`);
   // A search's "Ask a follow-up" leaves the reader on the search, with its answer: they're where the fallback would take them.
-  const searched = `${portalUrl(slug)}/docs?${new URLSearchParams({ q: "Is there a dark mode?" })}`;
+  const searched = `${portalUrl(slug)}/help?${new URLSearchParams({ q: "Is there a dark mode?" })}`;
   await stillLoading.goto(searched);
   const answer = stillLoading.getByRole("region", { name: "AI answer" });
   await answer.getByRole("button", { name: "Ask AI" }).click();
@@ -1464,7 +1464,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
     });
     (window as unknown as { asked: unknown[] }).asked = [];
   });
-  await late.goto(`/docs/${article.slug}`, { waitUntil: "domcontentloaded" });
+  await late.goto(`/help/${article.slug}`, { waitUntil: "domcontentloaded" });
   for (const question of ["How do I install it?", "Does it work offline?"]) {
     await late.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
     await late.getByRole("dialog", { name: "Search or ask AI" }).getByRole("combobox", { name: "Search or ask AI" }).fill(question);
@@ -1484,7 +1484,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await visitor.setViewportSize({ width: 1280, height: 720 });
   // Contacting the team (Contact us beside "Was this page helpful?", once the project answers messages) opens its Messages too.
   await api("/support", { inbox: true }, "PATCH");
-  await visitor.goto(`/docs/${article.slug}`);
+  await visitor.goto(`/help/${article.slug}`);
   await visitor.getByRole("region", { name: "Was this page helpful?" }).getByRole("link", { name: "Contact us" }).click();
   await expect(
     visitor.frameLocator('iframe[title="Feedback"]').getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }),
@@ -1540,7 +1540,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   // Off on the portal, the widget is there for Ask AI alone: a reader who asked leaves nothing of it either once signed out.
   await api("/widget", { onPortal: false }, "PATCH");
   const askedAI = async (page: Page) => {
-    await page.goto(`/docs/${article.slug}`);
+    await page.goto(`/help/${article.slug}`);
     await page.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
     await page.getByRole("dialog", { name: "Search or ask AI" }).getByRole("button", { name: "Open the assistant" }).click();
     const assistant = page.frameLocator('iframe[title="Feedback"]').getByRole("dialog", { name: "Assistant" });
@@ -2056,7 +2056,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(article.getByText("Getting started")).toBeVisible();
   const newTab = article.getByRole("link", { name: "Open in new tab" });
   await expect(newTab).toHaveAttribute("target", "_blank");
-  await expect(newTab).toHaveAttribute("href", `/docs/${inviting.slug}`);
+  await expect(newTab).toHaveAttribute("href", `/help/${inviting.slug}`);
   await checkpoint(visitor, "widget-docs-article");
   await article.getByRole("link", { name: "Search results" }).click();
   await expect(results.getByRole("link", { name: "Inviting your team" })).toBeVisible();
@@ -3717,6 +3717,51 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(samWidget.getByText("Hi there 👋")).toBeVisible();
   await expect(greeting).toHaveCount(0);
   await expect(ideas).toHaveCount(0);
+});
+
+test("an off product's tab goes from the widget, with Home's way into it, the others staying; with every product off, Home is left", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/support", { inbox: true }, "PATCH");
+  const article = await api("/articles", { title: "Billing", body: "All about billing." });
+  await api(`/articles/${article.slug}/publish`, {});
+  const entry = await api("/changelog", { title: "Dark mode is here", body: "Switch themes from your profile menu." });
+  await api(`/changelog/${entry.number}/publish`, {});
+
+  // A new visitor each time (the launcher's own read is cached for a minute), at Home.
+  let visitor: Page;
+  const widget = () => visitor.frameLocator('iframe[title="Feedback"]');
+  const tabs = () => widget().getByRole("navigation", { name: "Widget" });
+  const open = async () => {
+    visitor = await (await browser.newContext()).newPage();
+    await visitor.goto(sitePage("customer.localhost", slug));
+    await visitor.getByRole("button", { name: /^Feedback/ }).click();
+    await expect(widget().getByText("How can we help?")).toBeVisible();
+  };
+  await open();
+  await expect(tabs().getByRole("link")).toHaveText(["Home", "Feedback", "Help center", "Messages"]);
+
+  // Feedback and Help center switched off (Project.productsOff; Project › General's switches come later): their tabs and
+  // Home's search and "Share an idea" go; Messages and What's new stay.
+  const switchOff = (products: string[]) => query(`UPDATE project SET "productsOff" = $2::"Product"[] WHERE slug = $1`, [slug, products]);
+  await switchOff(["FEEDBACK", "HELP_CENTER"]);
+  await open();
+  await expect(tabs().getByRole("link")).toHaveText(["Home", "Messages"]);
+  await expect(widget().getByRole("link", { name: /What's new/ })).toBeVisible();
+  await expect(widget().getByRole("link", { name: /Send us a message/ })).toBeVisible();
+  await expect(widget().getByRole("searchbox", { name: "Search for help" })).toHaveCount(0);
+  await expect(widget().getByRole("link", { name: /Share an idea/ })).toHaveCount(0);
+  await checkpoint(visitor!, "widget-feedback-help-center-off");
+
+  // Every product off: Home alone, its greeting and heading.
+  await switchOff(["FEEDBACK", "HELP_CENTER", "INBOX", "CHANGELOG"]);
+  await open();
+  await expect(tabs().getByRole("link")).toHaveText(["Home"]);
+  await expect(widget().getByRole("link", { name: /What's new|Send us a message/ })).toHaveCount(0);
+  await checkpoint(visitor!, "widget-every-product-off");
 });
 
 test("someone who emailed the team sees that conversation in the widget's Messages once the customer's site signs them in, and answers it there", async ({ browser }, testInfo) => {

@@ -158,7 +158,7 @@ describe("tabs", () => {
 
     expect(await call(deleteTab, as(), { slug: "api" })).toEqual({ deleted: "api", movedTo: "guides" });
     expect(await tree()).toEqual(["guides:basics", "guides:endpoints", "guides:webhooks", "guides:webhooks/signatures", "sdks:python"]);
-    // The first is the docs' home (/docs): not while there are others.
+    // The first is the docs' home (/help): not while there are others.
     await expect(call(deleteTab, as(), { slug: "guides" })).rejects.toMatchObject({
       status: 409,
       message: "Move another tab first: the first tab is your docs' home",
@@ -339,17 +339,17 @@ describe("readers", () => {
     const text = await (await llms(new Request("http://x"), { params })).text();
     expect(text).toContain(
       [
-        `## [Guides](${portal}/docs)`,
-        `### [Basics](${portal}/docs/basics)`,
-        `- [Start here](${portal}/docs/start-here.md)`,
-        `### [Billing](${portal}/docs/billing)`,
-        `#### [Invoices](${portal}/docs/invoices)`,
-        `- [Downloading invoices](${portal}/docs/downloading-invoices.md)`,
+        `## [Guides](${portal}/help)`,
+        `### [Basics](${portal}/help/basics)`,
+        `- [Start here](${portal}/help/start-here.md)`,
+        `### [Billing](${portal}/help/billing)`,
+        `#### [Invoices](${portal}/help/invoices)`,
+        `- [Downloading invoices](${portal}/help/downloading-invoices.md)`,
         "### More articles",
-        `- [Contact us](${portal}/docs/contact-us.md)`,
-        `## [API](${portal}/docs/api)`,
-        `### [Endpoints](${portal}/docs/endpoints)`,
-        `- [Listing posts](${portal}/docs/listing-posts.md)`,
+        `- [Contact us](${portal}/help/contact-us.md)`,
+        `## [API](${portal}/help/api)`,
+        `### [Endpoints](${portal}/help/endpoints)`,
+        `- [Listing posts](${portal}/help/listing-posts.md)`,
         "## Changelog",
       ].join("\n\n"),
     );
@@ -369,19 +369,19 @@ describe("readers", () => {
 
     const portal = `http://${project.slug}.localhost:3100`;
     const xml = await (await sitemap(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
-    expect(xml).toContain(`<url><loc>${portal}/docs/api</loc><lastmod>2026-03-01T10:00:00.000Z</lastmod></url>`);
-    expect(xml).not.toContain(`${portal}/docs/empty<`);
+    expect(xml).toContain(`<url><loc>${portal}/help/api</loc><lastmod>2026-03-01T10:00:00.000Z</lastmod></url>`);
+    expect(xml).not.toContain(`${portal}/help/empty<`);
 
     // A collection in it changing (its name, say) changes the pages it's on: its tab's, and the collection it's in.
     await prisma.collection.updateMany({ where: { projectId: project.id, slug: { in: ["endpoints", "invoices"] } }, data: { updatedAt: new Date("2026-04-01T10:00:00Z") } });
     const again = await (await sitemap(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
-    expect(again).toContain(`<url><loc>${portal}/docs/api</loc><lastmod>2026-04-01T10:00:00.000Z</lastmod></url>`);
-    expect(again).toContain(`<url><loc>${portal}/docs/billing</loc><lastmod>2026-04-01T10:00:00.000Z</lastmod></url>`);
+    expect(again).toContain(`<url><loc>${portal}/help/api</loc><lastmod>2026-04-01T10:00:00.000Z</lastmod></url>`);
+    expect(again).toContain(`<url><loc>${portal}/help/billing</loc><lastmod>2026-04-01T10:00:00.000Z</lastmod></url>`);
 
     // A sample collection's own edits don't count: the portal shows nothing of it but the team's pages in it.
     await prisma.collection.updateMany({ where: { projectId: project.id, slug: "invoices" }, data: { sample: true, updatedAt: new Date("2026-05-01T10:00:00Z") } });
     const sample = await (await sitemap(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
-    expect(sample).toContain(`<url><loc>${portal}/docs/billing</loc><lastmod>2026-01-01T10:00:00.000Z</lastmod></url>`);
+    expect(sample).toContain(`<url><loc>${portal}/help/billing</loc><lastmod>2026-01-01T10:00:00.000Z</lastmod></url>`);
   });
 
   test("the sitemap dates a tab showing an article in its place by that article's edits, even an unlisted one", async () => {
@@ -395,14 +395,14 @@ describe("readers", () => {
     await prisma.article.updateMany({ where: { projectId: project.id }, data: { updatedAt: old } });
     await prisma.article.updateMany({ where: { projectId: project.id, slug }, data: { listing: "UNLISTED", updatedAt: new Date("2026-06-01T10:00:00Z") } });
     const xml = await (await sitemap(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
-    expect(xml).toContain(`<url><loc>http://${project.slug}.localhost:3100/docs/api</loc><lastmod>2026-06-01T10:00:00.000Z</lastmod></url>`);
+    expect(xml).toContain(`<url><loc>http://${project.slug}.localhost:3100/help/api</loc><lastmod>2026-06-01T10:00:00.000Z</lastmod></url>`);
   });
 
   test("llms-full.txt has the articles in llms.txt's order: tab by tab, each tab's articles in no collection last", async () => {
     await withTabs();
     const params = Promise.resolve({ project: project.slug });
     const text = await (await llmsFull(new Request("http://x"), { params })).text();
-    const sources = [...text.matchAll(/^Source: .*\/docs\/(.+)$/gm)].map((match) => match[1]);
+    const sources = [...text.matchAll(/^Source: .*\/help\/(.+)$/gm)].map((match) => match[1]);
     expect(sources).toEqual(["start-here", "downloading-invoices", "contact-us", "listing-posts"]);
   });
 });

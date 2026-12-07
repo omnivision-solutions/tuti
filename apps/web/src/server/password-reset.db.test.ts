@@ -128,7 +128,7 @@ async function teamRunPortals() {
   await prisma.customDomain.create({ data: { projectId: onDomain.id, hostname: domain, verificationToken: "t", verifiedAt: new Date() } });
   const onSite = await createProject(await signUp("Site owner"));
   await prisma.siteMount.create({
-    data: { projectId: onSite.id, origin: "https://site.example", path: "/help", verificationToken: "t", verifiedAt: new Date() },
+    data: { projectId: onSite.id, origin: "https://site.example", path: "/support", verificationToken: "t", verifiedAt: new Date() },
   });
   forgetCustomDomain("");
   return { onDomain, domainHost: `${domain}:3100`, onSite };
@@ -195,7 +195,7 @@ test("asked on a portal, its own domain or its team's site: from the portal, a l
     [portalHost(), project, `http://${portalHost()}/continue?redirect=%2F`],
     [domainHost, onDomain, `http://${domainHost}/continue?redirect=%2F`],
     // The site forwards the request to the portal's Tuti host.
-    [portalHost(onSite.slug), onSite, "https://site.example/help/continue?redirect=%2F"],
+    [portalHost(onSite.slug), onSite, "https://site.example/support/continue?redirect=%2F"],
   ] as const) {
     expect(await ask(user.email, host)).toEqual({ sentTo: user.email });
     expect((await mailbox.latestTo(user.email)).text).toContain(`your account on ${portal.name}`);
@@ -607,8 +607,8 @@ test("the app host never sends anyone to a portal's address by itself: dead link
     return (rendered as React.ReactElement<React.ComponentProps<typeof ForgotPasswordForm>>).props;
   };
   expect(await forgot(crafted)).toMatchObject({ portal: onSite.slug, next: crafted });
-  expect((await forgot("https://site.example/help")).next).toBeUndefined();
-  expect((await forgot("//site.example/help")).next).toBeUndefined();
+  expect((await forgot("https://site.example/support")).next).toBeUndefined();
+  expect((await forgot("//site.example/support")).next).toBeUndefined();
 
   // Its "Forgot your password?" asks on the app, for that portal: from the portal, the link the app's, and after it the
   // app's sign-in, then the card with the portal's address to click on.
@@ -618,7 +618,7 @@ test("the app host never sends anyone to a portal's address by itself: dead link
   expect(link.origin).toBe(`http://${APP_HOST}`);
   const set = (await setPassword(link)) as { location: string };
   expect(set.location).not.toContain("site.example");
-  expect(await backThroughCard(set.location, onSite.slug, user, NEW_PASSWORD)).toEqual(["https://site.example/help/continue?redirect=%2F"]);
+  expect(await backThroughCard(set.location, onSite.slug, user, NEW_PASSWORD)).toEqual(["https://site.example/support/continue?redirect=%2F"]);
   // A portal that doesn't exist is the app's own reset.
   expect(await ask(user.email, APP_HOST, "no-such-project")).toEqual({ sentTo: user.email });
   expect((await mailbox.latestTo(user.email)).text).toContain("your account on Tuti");

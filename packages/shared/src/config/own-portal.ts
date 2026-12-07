@@ -6,7 +6,7 @@ export const ownPortal = z
     project: z
       .string()
       .describe(
-        "The project whose portal is under a path of the app's domain, the path being its slug (\"support\": /support/docs). Its slug may be a reserved one, like support (not one of the app's own paths, like api); empty: none",
+        "The project whose portal is under a path of the app's domain, the path being its slug (\"support\": /support/help). Its slug may be a reserved one, like support (not one of the app's own paths, like api). Not help: its help center would be at /help/help, so a server whose own portal's slug is help renames it; empty: none",
       )
       .default(""),
     owner: z.string().describe("The only address (verified) that can create `ownPortal.project`'s project; it also gets told when a project's email is paused. Empty: nobody").default(""),

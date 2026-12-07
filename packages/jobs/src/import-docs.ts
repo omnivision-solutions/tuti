@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { type HtmlContent, htmlToContent, type LeftOut, type LeftOutReason, type MediaImporter } from "@tuti/content/html";
 import { Prisma, prisma } from "@tuti/db";
 import { articleLimit, isLanguage, planIncludes, type Language, LANGUAGE_CODES, LANGUAGES, languageLimit, MAX_ARTICLE_LENGTH } from "@tuti/shared";
-import { destinationKey, MAX_IMPORTED_REDIRECTS, MAX_REDIRECTS, portalPage, redirectFrom, redirectKey, reservedPath } from "@tuti/shared/portal-redirects";
+import { atHelp, destinationKey, MAX_IMPORTED_REDIRECTS, MAX_REDIRECTS, portalPage, redirectFrom, redirectKey, reservedPath } from "@tuti/shared/portal-redirects";
 
 import { recordRevision } from "./article-layers";
 import { lostAfterMs, translationSource, versionPublished } from "./article-translation";
@@ -331,22 +331,23 @@ async function makeArticles(tx: Tx, job: ImportJob, articles: FeaturebaseArticle
  * A crawled help center's article's old path (a source whose ids are its pages' addresses), redirected to its new page
  * (Settings → Address → Redirects), so once the old domain points at the portal, links to it still land. Up to the
  * portal's MAX_REDIRECTS; never a path that has a rule, is a rule's destination, or may be one of the portal's own pages.
+ * A rule from `to` itself is no chain: that's this article's page, which hides the rule once it's published (the proxy serves the page).
  */
 async function keepOldAddress(tx: Tx, job: ImportJob, address: string, slug: string) {
   if (IMPORT_SOURCES[job.source].credential !== "url") {
     return;
   }
   const from = redirectFrom(address);
-  const to = `/docs/${slug}`;
-  // Not a path a rule can have (the home, the portal's own), or the same address as before.
-  if ("error" in from || from.from === redirectKey(to)) {
+  const to = `/help/${slug}`;
+  // Not a path a rule can have (the home, the portal's own), or the same address as before (at /docs, which goes on to /help by itself).
+  if ("error" in from || atHelp(from.from) === redirectKey(to)) {
     return;
   }
   const rules = await tx.portalRedirect.findMany({ where: { projectId: job.projectId }, select: { from: true, to: true } });
-  // One of the portal's own pages (another article's or a collection's /docs/<slug>, its changelog, …): never hidden.
+  // One of the portal's own pages (another article's or a collection's /help/<slug>, its changelog, …): never hidden.
   if (portalPage(from.from)) {
     tally(job.counts, "notRedirected", "taken by the portal's own pages (not redirected)");
-  } else if (rules.some((rule) => rule.from === from.from || rule.from === redirectKey(to) || destinationKey(rule.to) === from.from)) {
+  } else if (rules.some((rule) => rule.from === from.from || destinationKey(atHelp(rule.to)) === from.from)) {
     tally(job.counts, "notRedirected", "already part of another redirect (not redirected)");
   } else if (rules.length >= MAX_REDIRECTS) {
     tally(job.counts, "notRedirected", `past the portal's ${MAX_REDIRECTS} redirects (not redirected)`);
@@ -358,7 +359,7 @@ async function keepOldAddress(tx: Tx, job: ImportJob, address: string, slug: str
 
 /**
  * An API import's article's public addresses, each language's (docs/plan.md L19), as imported redirects to its page here
- * in that language (`/de/docs/<slug>`; the source's default language's to no prefix): exact rules apart from the team's,
+ * in that language (`/de/help/<slug>`; the source's default language's to no prefix): exact rules apart from the team's,
  * up to MAX_IMPORTED_REDIRECTS a project. Never a path of the portal's own pages, one with the team's rule or one an
  * import keeps already; those not redirected are counted.
  */
@@ -367,7 +368,7 @@ async function keepImportedAddresses(tx: Tx, job: ImportJob, addresses: { addres
   let references: Set<string> | undefined;
   for (const { address, to } of addresses) {
     const from = redirectFrom(address);
-    if ("error" in from || from.from === redirectKey(to)) {
+    if ("error" in from || atHelp(from.from) === redirectKey(to)) {
       continue;
     }
     // One cut off mid-escape (/docs/100%/refunds): the portal answers 404 to it before any rule (proxy.ts), so none is kept.
@@ -385,8 +386,8 @@ async function keepImportedAddresses(tx: Tx, job: ImportJob, addresses: { addres
     // As proxy.ts sees it: without a language's prefix, the portal's home, one of its pages or its own addresses.
     const prefix = /^\/([^/]+)/.exec(from.from)?.[1];
     const bare = prefix && LANGUAGE_CODES.some((code) => code.toLowerCase() === prefix) ? from.from.slice(prefix.length + 1) || "/" : from.from;
-    // An API operation's page too (/docs/<reference>/<operation>).
-    const reference = /^\/docs\/([^/]+)\/[^/]+$/.exec(bare)?.[1];
+    // An API operation's page too (/help/<reference>/<operation>).
+    const reference = /^\/help\/([^/]+)\/[^/]+$/.exec(bare)?.[1];
     references ??= reference ? new Set((await tx.apiReference.findMany({ where: { projectId: job.projectId }, select: { slug: true } })).map((row) => row.slug)) : undefined;
     const operation = !!reference && !!references?.has(decodeURIComponent(reference));
     if (bare === "/" || portalPage(bare) || reservedPath(bare) || operation) {
@@ -478,11 +479,11 @@ async function linksTo(job: ImportJob, portal: string, html: string[]): Promise<
     const key = translationKey(link);
     const version = key && translations.get(key);
     if (version) {
-      return `${portal}/${version.language.toLowerCase()}/docs/${version.slug ?? version.article.slug}`;
+      return `${portal}/${version.language.toLowerCase()}/help/${version.slug ?? version.article.slug}`;
     }
     const page = link && ((link.kind !== "collection" && articles.get(link.ref)) || (link.kind !== "article" && collections.get(link.ref)));
     if (page && !page.deleted) {
-      return `${portal}/docs/${page.slug}`;
+      return `${portal}/help/${page.slug}`;
     }
     // A version not here yet, whose slug isn't an article's: its old path on the portal, as it was written.
     if (key) {
@@ -594,7 +595,7 @@ async function saveVersions(
   const parts = sourceSections(source.text);
   for (const { version, text } of versions) {
     const code = offeredLanguage(version.locale);
-    const inDefault = `/docs/${article.slug}`;
+    const inDefault = `/help/${article.slug}`;
     if (!code) {
       count("translations", `in ${version.locale}, a language Tuti doesn't offer (not brought)`);
       keep(version, inDefault);
@@ -615,7 +616,7 @@ async function saveVersions(
     if (there) {
       count("translations", ALREADY_HERE);
       ref(version, code, there.id);
-      keep(version, `/${code.toLowerCase()}/docs/${there.slug ?? article.slug}`);
+      keep(version, `/${code.toLowerCase()}/help/${there.slug ?? article.slug}`);
       continue;
     }
     // Not converted: past the plan's limit when the page was read (`limit`, null only were it raised since).
@@ -651,7 +652,7 @@ async function saveVersions(
     const wanted = slugOf({ id: article.externalId, slug: version.slug });
     const slug = await freeLanguageSlug(tx, project.id, code, wanted || text.title, { id, articleId: article.id, slug: null }, article.slug);
     await tx.articleTranslation.update({ where: { id }, data: { slug, customSlug: Boolean(wanted) } });
-    keep(version, `/${code.toLowerCase()}/docs/${slug}`);
+    keep(version, `/${code.toLowerCase()}/help/${slug}`);
     ref(version, code, id);
     if (!live) {
       continue;
@@ -912,7 +913,7 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
         }
         // Its old addresses, in each language, where an API import's article was (a crawled one's: keepOldAddress).
         if (IMPORT_SOURCES[job.source].credential === "key") {
-          await keepImportedAddresses(tx, job, [...(article.url ? [{ address: article.url, to: `/docs/${local.slug}` }] : []), ...versions.addresses]);
+          await keepImportedAddresses(tx, job, [...(article.url ? [{ address: article.url, to: `/help/${local.slug}` }] : []), ...versions.addresses]);
         }
         // Each image, file or video left out once, its versions' with the article's.
         versions.leftOut.forEach((item) => leftOut.has(item.url) || leftOut.set(item.url, item));

@@ -462,7 +462,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(list.getByRole("link", { name: title })).toHaveAttribute("aria-current", "page");
   await checkpoint(owner, "autopilot-reviewed");
   const portalArticle = await owner.context().newPage();
-  await portalArticle.goto(`${portalUrl(slug)}/docs/${articleSlug}`);
+  await portalArticle.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(portalArticle.getByText("Pick Light, Dark or System in Settings.")).toBeVisible();
   await portalArticle.close();
 
@@ -943,7 +943,7 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   await chip.click();
   await expect(part).toContainText("Published by Autopilot");
   const portalArticle = await owner.context().newPage();
-  await portalArticle.goto(`${portalUrl(slug)}/docs/${articleSlug}`);
+  await portalArticle.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(portalArticle.getByText("Pick Light, Dark or System in Settings.")).toBeVisible();
   await portalArticle.close();
 });
@@ -1584,7 +1584,7 @@ test("the email's Approve, clicked signed out: sign in, and it's done; the post 
   await elsewhere.goto(`/app/${slug}/p/1`);
   await expect(elsewhere.getByRole("combobox", { name: "Status" })).toContainText("In progress");
   await expect(elsewhere.getByText("Dark mode is on its way: the theme is in Settings now.")).toBeVisible();
-  await elsewhere.goto(`${portalUrl(slug)}/docs/${articleSlug}`);
+  await elsewhere.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(elsewhere.getByText("Pick Light, Dark or System in Settings.")).toBeVisible();
 });
 

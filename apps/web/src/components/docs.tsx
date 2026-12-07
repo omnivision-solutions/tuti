@@ -1374,7 +1374,7 @@ export type TabSettings = CollectionOption & {
 };
 
 /**
- * A tab's address (`home`: the first tab's is /docs) and what its path shows, as form fields
+ * A tab's address (`home`: the first tab's is /help) and what its path shows, as form fields
  * (`landing`, and `landingPage` for a page picked from the tab's).
  */
 function TabLandingFields({ id, tab, home }: { id: string; tab: TabSettings; home: boolean }) {
@@ -1387,8 +1387,8 @@ function TabLandingFields({ id, tab, home }: { id: string; tab: TabSettings; hom
     <>
       <Field>
         <FieldLabel htmlFor={`tab-address-${id}`}>Address</FieldLabel>
-        <Input id={`tab-address-${id}`} readOnly value={home ? "/docs" : `/docs/${tab.slug}`} className="font-mono" />
-        <FieldDescription>{home ? "Your docs' home: the first tab is at /docs." : "It follows the name."}</FieldDescription>
+        <Input id={`tab-address-${id}`} readOnly value={home ? "/help" : `/help/${tab.slug}`} className="font-mono" />
+        <FieldDescription>{home ? "Your docs' home: the first tab is at /help." : "It follows the name."}</FieldDescription>
       </Field>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm font-medium">Landing page</legend>

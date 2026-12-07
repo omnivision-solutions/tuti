@@ -307,7 +307,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     article: { stage: "see", title: "Publish an article", description: "The start of your help center.", action: "Write", done: setup._count.articles > 0, href: `${base}/docs/new`, shown: uses("docs") },
     // Only where the server's AI can answer; asked on the portal's help center, where Ask AI is (so not while it's off). Done once it has
     // answered one (kept on the project: the questions go with old history).
-    ask: { stage: "see", title: "Ask the AI", description: "It answers from your articles.", action: "Ask a question", done: setup.aiAnsweredAt !== null, href: `${portal}/docs`, shown: answersEnabled() && uses("docs", "support") && on("HELP_CENTER") },
+    ask: { stage: "see", title: "Ask the AI", description: "It answers from your articles.", action: "Ask a question", done: setup.aiAnsweredAt !== null, href: `${portal}/help`, shown: answersEnabled() && uses("docs", "support") && on("HELP_CENTER") },
     // Only where the server can connect it; Autopilot updates feedback, docs and the changelog from merges.
     github: { stage: "see", title: "Connect GitHub", description: "Autopilot follows what you ship.", action: "Connect", done: setup.githubInstallation !== null, href: `${base}/settings/integrations`, shown: githubConfig() !== null && uses("feedback", "docs", "changelog") },
     changelog: { stage: "see", title: "Publish an update", description: "Show users what shipped.", action: "New entry", done: setup._count.changelogEntries > 0, href: `${base}/changelog/new`, shown: uses("changelog") },

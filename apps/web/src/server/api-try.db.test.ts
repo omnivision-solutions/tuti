@@ -3,7 +3,7 @@ import type { TryInput } from "@tuti/shared/api-reference";
 import { type ApiFake, startApiFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { POST } from "@/app/portal/[project]/(site)/docs/[slug]/[operation]/try/route";
+import { POST } from "@/app/portal/[project]/(site)/help/[slug]/[operation]/try/route";
 import { call } from "@/test/call";
 import { actAs, callerAs, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
 
@@ -122,7 +122,7 @@ const input = (server: string, rest: Partial<TryInput> = {}): TryInput => ({
 
 /** Posts `body` to the operation's /try, as the console does (JSON), with `headers` too. */
 async function send(body: unknown, { reference = "reference", operation = "update-a-post", headers = {} as Record<string, string>, raw = false } = {}) {
-  const request = new Request(`http://${project.slug}.localhost:3100/docs/${reference}/${operation}/try`, {
+  const request = new Request(`http://${project.slug}.localhost:3100/help/${reference}/${operation}/try`, {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
     body: raw ? (body as string) : JSON.stringify(body),
@@ -404,7 +404,7 @@ describe("which operations", () => {
 
   test("only JSON: a form posted from another site can't make one", async () => {
     const response = await POST(
-      new Request(`http://${project.slug}.localhost:3100/docs/reference/update-a-post/try`, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(input(local())) }),
+      new Request(`http://${project.slug}.localhost:3100/help/reference/update-a-post/try`, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(input(local())) }),
       { params: Promise.resolve({ project: project.slug, slug: "reference", operation: "update-a-post" }) },
     );
     expect(response.status).toBe(415);

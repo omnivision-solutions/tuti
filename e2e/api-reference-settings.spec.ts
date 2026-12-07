@@ -213,7 +213,7 @@ test("An API reference's Settings: its name and address, base address, tree, gro
   // On the help center: groups as headings, in that order, and requests go to the base address.
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1440, height: 900 });
-  await reader.goto("/docs/acme-api/list-posts");
+  await reader.goto("/help/acme-api/list-posts");
   await expect(reader.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
   const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
   await expect(tree.getByRole("group")).toHaveText([/^Admin/, /^Posts/, /^Comments/]);
@@ -230,7 +230,7 @@ test("An API reference's Settings: its name and address, base address, tree, gro
   await expect(reader.getByRole("button", { name: "Try it" })).toBeVisible();
 
   // Nothing is left at the old address.
-  expect((await reader.goto("/docs/api-reference"))?.status()).toBe(404);
+  expect((await reader.goto("/help/api-reference"))?.status()).toBe(404);
 
   // A phone: the sections one under the other, nothing wider than the window.
   await team.goto(`/app/${slug}/docs/references/acme-api/settings`);

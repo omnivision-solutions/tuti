@@ -36,32 +36,32 @@ test("a reader reads an article in German at its German address, and in French s
   await api("/articles/billing/languages/de/publish", {});
 
   const reader = await newPerson(browser, portalUrl(slug));
-  await reader.goto("/de/docs/abrechnung");
+  await reader.goto("/de/help/abrechnung");
   const title = reader.getByRole("heading", { name: "Abrechnung", level: 1 });
   await expect(title).toBeVisible();
   await expect(title).toHaveAttribute("lang", "de");
   await expect(reader.getByText("Mit Karte zahlen.")).toBeVisible();
   // Search engines get each language it's in at its own address, and no other.
-  await expect(reader.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portalUrl(slug)}/de/docs/abrechnung`);
-  await expect(reader.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute("href", `${portalUrl(slug)}/docs/billing`);
+  await expect(reader.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portalUrl(slug)}/de/help/abrechnung`);
+  await expect(reader.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute("href", `${portalUrl(slug)}/help/billing`);
   await expect(reader.locator('link[rel="alternate"][hreflang="fr"]')).toHaveCount(0);
   // The sidebar lists it by its German title, marked as German, at its German address.
   const sidebar = reader.getByRole("navigation", { name: "Dokumentation", exact: true });
   const entry = sidebar.getByRole("link", { name: "Abrechnung" });
-  await expect(entry).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
+  await expect(entry).toHaveAttribute("href", /\/de\/help\/abrechnung$/);
   await expect(entry.locator("[lang=de]")).toHaveText("Abrechnung");
   await checkpoint(reader, "article-in-german");
   // Refunds, not in German, steps back to it by its German title and address.
-  await reader.goto("/de/docs/refunds");
+  await reader.goto("/de/help/refunds");
   const previous = reader.locator('a[rel="prev"]');
-  await expect(previous).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
+  await expect(previous).toHaveAttribute("href", /\/de\/help\/abrechnung$/);
   await expect(previous.locator("[lang=de]")).toHaveText("Abrechnung");
   // Its collection's page lists it the same way (as does the sidebar beside it).
-  await reader.goto("/de/docs/payments");
+  await reader.goto("/de/help/payments");
   const listed = reader.getByRole("link", { name: "Abrechnung", exact: true });
   await expect(listed).toHaveCount(2);
   for (const link of await listed.all()) {
-    await expect(link).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
+    await expect(link).toHaveAttribute("href", /\/de\/help\/abrechnung$/);
     await expect(link.locator("[lang=de]")).toHaveText("Abrechnung");
   }
 
@@ -69,15 +69,15 @@ test("a reader reads an article in German at its German address, and in French s
   // German title, marked as German, at its German address.
   for (const article of ["abrechnung", "refunds", "invoices"]) {
     const counted = reader.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
-    await reader.goto(`/de/docs/${article}`);
+    await reader.goto(`/de/help/${article}`);
     await counted;
   }
-  await reader.goto("/de/docs");
+  await reader.goto("/de/help");
   const chip = reader.getByRole("list", { name: "Vorgeschlagene Artikel" }).getByRole("link", { name: "Abrechnung" });
-  await expect(chip).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
+  await expect(chip).toHaveAttribute("href", /\/de\/help\/abrechnung$/);
   await expect(chip).toHaveAttribute("lang", "de");
   const row = reader.getByRole("region", { name: "Beliebte Artikel" }).getByRole("link", { name: "Abrechnung" });
-  await expect(row).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
+  await expect(row).toHaveAttribute("href", /\/de\/help\/abrechnung$/);
   await expect(row.locator("[lang=de]")).toHaveText("Abrechnung");
   await reader.goto("/de/widget");
   await expect(reader.getByRole("list", { name: "Vorgeschlagene Artikel" }).getByRole("link", { name: "Abrechnung" }).locator("[lang=de]")).toHaveText("Abrechnung");
@@ -89,14 +89,14 @@ test("a reader reads an article in German at its German address, and in French s
 
   // Search at the German address finds it by its English words and lists it as its German version; Refunds, not in German,
   // in English. The widget's search the same way.
-  await reader.goto("/de/docs?q=card");
+  await reader.goto("/de/help?q=card");
   const results = reader.getByRole("list", { name: "Suchergebnisse" });
   const found = results.getByRole("link", { name: "Abrechnung" });
-  await expect(found).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
+  await expect(found).toHaveAttribute("href", /\/de\/help\/abrechnung$/);
   await expect(found.locator("[lang=de]")).toHaveText("Abrechnung");
   await expect(results.locator("p[lang=de]")).toHaveText("Mit Karte zahlen.");
   await checkpoint(reader, "search-in-german");
-  await reader.goto("/de/docs?q=refunds");
+  await reader.goto("/de/help?q=refunds");
   await expect(reader.getByRole("list", { name: "Suchergebnisse" }).getByRole("link", { name: "Refunds" }).locator("[lang=en]")).toHaveText("Refunds");
   await reader.goto("/de/widget?tab=docs&q=card");
   const foundInWidget = reader.getByRole("list", { name: "Suchergebnisse" }).getByRole("link", { name: "Abrechnung" });
@@ -104,18 +104,18 @@ test("a reader reads an article in German at its German address, and in French s
   await expect(foundInWidget).toHaveAttribute("href", /article=abrechnung/);
 
   // Its English slug at the German address goes to its German one; in English, its English one.
-  await reader.goto("/de/docs/billing");
-  await expect(reader).toHaveURL(`${portalUrl(slug)}/de/docs/abrechnung`);
+  await reader.goto("/de/help/billing");
+  await expect(reader).toHaveURL(`${portalUrl(slug)}/de/help/abrechnung`);
 
   // French: the English, its `lang` English, with a line in French saying so; canonical to the English.
-  await reader.goto("/fr/docs/billing");
+  await reader.goto("/fr/help/billing");
   await expect(reader.getByRole("heading", { name: "Billing", level: 1 })).toHaveAttribute("lang", "en");
   const line = reader.getByText("Cette page n'est pas encore disponible en français");
   await expect(line).toBeVisible();
   await expect(line).toHaveAttribute("lang", "fr");
   // Its sidebar entry too: the English title, marked as English.
   await expect(reader.getByRole("navigation", { name: "Documentation", exact: true }).getByRole("link", { name: "Billing" }).locator("[lang=en]")).toHaveText("Billing");
-  await expect(reader.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portalUrl(slug)}/docs/billing`);
+  await expect(reader.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portalUrl(slug)}/help/billing`);
   await checkpoint(reader, "article-not-in-french");
 
   // Phones too: the line wraps above the title.
@@ -201,10 +201,10 @@ test("the team writes a published article's German from its editor's language pi
   await expect(team.getByRole("region", { name: /Notifications/ }).getByText("Published", { exact: true })).toBeVisible();
   await expect(row).toContainText("Edited by hand·Keep up to date");
   await expect(badge).toHaveText("Published");
-  await expect(open).toHaveAttribute("href", new RegExp(`/de/docs/${article}$`));
+  await expect(open).toHaveAttribute("href", new RegExp(`/de/help/${article}$`));
   // Published: More actions opens it on the help center too.
   await more.click();
-  await expect(team.getByRole("menuitem", { name: "View on help center" })).toHaveAttribute("href", new RegExp(`/de/docs/${article}$`));
+  await expect(team.getByRole("menuitem", { name: "View on help center" })).toHaveAttribute("href", new RegExp(`/de/help/${article}$`));
   await team.keyboard.press("Escape");
   await checkpoint(team, "team-article-version", { toasts: false });
   await team.getByRole("button", { name: "Language: Deutsch" }).click();

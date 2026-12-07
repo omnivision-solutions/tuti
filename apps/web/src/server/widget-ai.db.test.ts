@@ -100,7 +100,7 @@ test("an answer citing the team's website page shows it under the answer at its 
 
   const [, reply] = (await opened()).messages;
   expect(reply!.answer!.sources).toEqual([
-    { slug: article.slug, title: "Exporting", url: expect.stringMatching(/\/docs\/exporting$/) },
+    { slug: article.slug, title: "Exporting", url: expect.stringMatching(/\/help\/exporting$/) },
     { slug: page, title: "Export", url: page, kind: "website" },
   ]);
   expect((await prisma.conversationMessage.findFirstOrThrow({ where: { id: reply!.id } })).body).toMatch(/Sources: Exporting \(.*\), Export \(https:\/\/acme\.example\/export\)$/);

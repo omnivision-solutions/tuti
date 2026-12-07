@@ -13,7 +13,7 @@ export function redirectPrefill(param: string | string[] | undefined): string | 
 }
 
 /**
- * A broken link to a missing docs page (`<portal address>/docs/<slug>`, under a team's site's path too) as the portal's
- * own path, for redirectLink: `/docs/<slug>`, whatever trailing slash, query or #heading it was written with.
+ * A broken link to a missing docs page (`<portal address>/help/<slug>`, under a team's site's path too) as the portal's
+ * own path, for redirectLink: `/help/<slug>`, whatever trailing slash, query or #heading it was written with.
  */
-export const missingPagePath = (url: string) => `/docs/${redirectKey(new URL(url).pathname).split("/").pop()}`;
+export const missingPagePath = (url: string) => `/help/${redirectKey(new URL(url).pathname).split("/").pop()}`;

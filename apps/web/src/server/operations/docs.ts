@@ -54,7 +54,7 @@ import { actingUserId, type Actor, defineOperation, OperationError } from "./def
 import { requireArticleRoom, requirePlan } from "./plan";
 import { projectSlug } from "./read";
 
-/** The docs (Phase 10): articles the team writes, grouped in collections, published on the portal's /docs. */
+/** The docs (Phase 10): articles the team writes, grouped in collections, published on the portal's /help. */
 
 export { MAX_ARTICLE_LENGTH };
 /**
@@ -74,7 +74,7 @@ const SERVED: ArticleListing[] = ["EVERYWHERE", "UNLISTED"];
 
 const slug = z.string().trim().min(1).max(80);
 /** An article's slug, as an operation's path names it. */
-const articleSlug = slug.describe("The article's slug: the end of its address, /docs/<slug>").meta({ examples: ["getting-started"] });
+const articleSlug = slug.describe("The article's slug: the end of its address, /help/<slug>").meta({ examples: ["getting-started"] });
 /**
  * An article as the team's operations on a live one name it: its default-language slug, or its ID, which stays the same
  * whatever its slug in any language (articles.get with a `language` gives the translation's slug, which these don't take).
@@ -83,7 +83,7 @@ const articleRef = slug
   .describe(ARTICLE_REF)
   .meta({ examples: ["getting-started", "a_7k2m9x4p"] });
 const collectionSlug = slug.describe("The collection's slug").meta({ examples: ["basics"] });
-const tabSlug = slug.describe("The tab's slug: the end of its address, /docs/<slug>").meta({ examples: ["guides"] });
+const tabSlug = slug.describe("The tab's slug: the end of its address, /help/<slug>").meta({ examples: ["guides"] });
 /** Rich content: the editor's JSON document. */
 const docExample = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Create a board, then share your portal." }] }] };
 const articleFields = {
@@ -185,7 +185,7 @@ const articleOutput = z
       .meta({ examples: ["a_7k2m9x4p"] }),
     slug: z
       .string()
-      .describe("Its slug: the end of its address, /docs/<slug>. A draft's follows its title unless the team set it; a published one keeps it")
+      .describe("Its slug: the end of its address, /help/<slug>. A draft's follows its title unless the team set it; a published one keeps it")
       .meta({ examples: ["getting-started"] }),
     title: z.string().describe("Its title").meta({ examples: ["Getting started"] }),
     status: z.enum(["published", "draft"]).describe("`published` on the portal, or a `draft` only the team sees").meta({ examples: ["published"] }),
@@ -200,7 +200,7 @@ const articleOutput = z
     order: z.number().int().describe("Its place among the articles in its collection (or in none), 0 first: readers list them by this, then by title").meta({ examples: [0] }),
     body: z.string().describe("Its text as plain text").meta({ examples: ["Create a board, then share your portal."] }),
     content: z.record(z.string(), z.unknown()).describe("Its text as rich content: the editor's JSON document").meta({ examples: [docExample] }),
-    url: z.string().describe("Its page on the portal (in `language`, where articles.get was asked for one)").meta({ examples: ["https://help.example.com/docs/getting-started"] }),
+    url: z.string().describe("Its page on the portal (in `language`, where articles.get was asked for one)").meta({ examples: ["https://help.example.com/help/getting-started"] }),
     language: z
       .string()
       .optional()
@@ -351,7 +351,7 @@ function articleView({ changes, ...article }: ArticleRow, portal: string, team: 
     order: article.order,
     body: article.body,
     content: displayDoc(article),
-    url: `${portal}/docs/${article.slug}`,
+    url: `${portal}/help/${article.slug}`,
     /**
      * Only for the team: who can read it (`access`, `groups`; changed at once, like the listing), its
      * settings (`customSlug`: the team set its slug; `description`, `keywords`, `noindex`), and a
@@ -391,7 +391,7 @@ type Candidate = Prisma.ArticleGetPayload<{ select: typeof candidateSelect }>;
 
 /**
  * The first live article `ref` names that `accept` takes, looked up in order, each step only if the ones before found
- * none: by ID; else its slug, then an old one. In `language`, in its page's order there (/de/docs/<ref>, articleNamed):
+ * none: by ID; else its slug, then an old one. In `language`, in its page's order there (/de/help/<ref>, articleNamed):
  * its slug there, its default-language slug, an old slug there, another language's slug (in Settings order), another
  * language's old slug (newest first), and last an old default-language one (which the page reaches after those, movedPage).
  */
@@ -1051,7 +1051,7 @@ export const getArticle = defineOperation({
   access: "anyone",
   input: z.object({
     slug: slug
-      .describe("The article's ID (`a_…`, from its `id`), or its slug: the end of its address, /docs/<slug>, or one it had before; with `language`, its slug in that language too")
+      .describe("The article's ID (`a_…`, from its `id`), or its slug: the end of its address, /help/<slug>, or one it had before; with `language`, its slug in that language too")
       .meta({ examples: ["a_7k2m9x4p", "getting-started"] }),
     language: languageField.describe(
       "One of the portal's languages (its code): the article in it where it's translated (its current version there, marked with `language`), else the default language's; its `url` at its page there either way. Without it, the default language's",
@@ -1098,10 +1098,10 @@ export const getArticle = defineOperation({
           title: version.title,
           body: version.body,
           content: displayDoc(version),
-          url: `${portal}${language.prefix}/docs/${own}`,
+          url: `${portal}${language.prefix}/help/${own}`,
           language: version.language,
         }
-      : { ...view, url: `${portal}${language.prefix}/docs/${article.slug}` };
+      : { ...view, url: `${portal}${language.prefix}/help/${article.slug}` };
   },
 });
 
@@ -1134,7 +1134,7 @@ export const searchArticles = defineOperation({
               .meta({ examples: ["invite-your-team"] }),
             title: z.string().describe("The article's title").meta({ examples: ["Invite your team"] }),
             snippet: z.string().describe("The passage that matched").meta({ examples: ["Owners and admins invite teammates from the Team page."] }),
-            url: z.string().describe("The article's page on the portal (in `language`, where one was asked for)").meta({ examples: ["https://help.example.com/docs/invite-your-team"] }),
+            url: z.string().describe("The article's page on the portal (in `language`, where one was asked for)").meta({ examples: ["https://help.example.com/help/invite-your-team"] }),
             language: z.string().optional().describe("The language its title and snippet are in, where it was found by its translation; none for the default language's").meta({ examples: ["de"] }),
           }),
         )
@@ -1146,7 +1146,7 @@ export const searchArticles = defineOperation({
     const language = await apiLanguage(projectId, input.language);
     const page = { language: language?.code ?? null, prefix: language?.prefix ?? "" } as const;
     const [results, portal] = await Promise.all([searchFor(projectId, input.q, input.limit, await actorReader(actor, projectId), { page, ownSlugs: true }), portalOf(projectId)]);
-    return { results: results.map(({ lang, ...result }) => ({ ...result, url: `${portal}${page.prefix}/docs/${result.slug}`, ...(lang && { language: lang }) })) };
+    return { results: results.map(({ lang, ...result }) => ({ ...result, url: `${portal}${page.prefix}/help/${result.slug}`, ...(lang && { language: lang }) })) };
   },
 });
 
@@ -1165,7 +1165,7 @@ export const createArticle = defineOperation({
     slug: customSlug
       .optional()
       .describe(
-        "The end of its address (/docs/<slug>) instead of one from the title: lowercase letters, digits and hyphens. Refused (409) if it's taken; never changed when the title is (articles.update's `newSlug` changes it)",
+        "The end of its address (/help/<slug>) instead of one from the title: lowercase letters, digits and hyphens. Refused (409) if it's taken; never changed when the title is (articles.update's `newSlug` changes it)",
       )
       .meta({ examples: ["getting-started"] }),
   }),
@@ -2260,7 +2260,7 @@ export type DocsLanding = (typeof LANDINGS)[number];
 /** tabView's result. */
 export const tabOutput = z
   .object({
-    slug: z.string().describe("Its slug, from its name: the end of its address, /docs/<slug>").meta({ examples: ["guides"] }),
+    slug: z.string().describe("Its slug, from its name: the end of its address, /help/<slug>").meta({ examples: ["guides"] }),
     name: z.string().describe("Its name").meta({ examples: ["Guides"] }),
     order: z.number().int().describe("Its place among the tabs, 0 first: readers see the first one when they open the docs").meta({ examples: [0] }),
     ...accessOutput,
@@ -2489,7 +2489,7 @@ export const deleteTab = defineOperation({
   name: "tabs.delete",
   title: "Delete a tab",
   summary:
-    "Delete a docs tab. Its collections and API references move last into the tab before it; references are unpublished if the tab restricted who can read it (they have no access of their own). The first tab, the docs' home (/docs), can't be deleted while there are others: move another first (409)",
+    "Delete a docs tab. Its collections and API references move last into the tab before it; references are unpublished if the tab restricted who can read it (they have no access of their own). The first tab, the docs' home (/help), can't be deleted while there are others: move another first (409)",
   method: "DELETE",
   path: "/tabs/{slug}",
   scope: "write",
@@ -2549,7 +2549,7 @@ export const setArticleLanguageSlug = defineOperation({
   name: "articles.languageSlug",
   title: "Set an article's language slug",
   summary:
-    "Give an article its own address in one of the project's other languages, /<language>/docs/<slug>, instead of one from its translated title. Its old one there still leads to it. Refused (409) when another article has it in that language, or a tab, collection or API reference has it",
+    "Give an article its own address in one of the project's other languages, /<language>/help/<slug>, instead of one from its translated title. Its old one there still leads to it. Refused (409) when another article has it in that language, or a tab, collection or API reference has it",
   method: "PATCH",
   path: "/articles/{slug}/languages/{language}",
   scope: "write",

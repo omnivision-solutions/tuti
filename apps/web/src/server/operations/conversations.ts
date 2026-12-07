@@ -909,7 +909,7 @@ export const listArticlesToInsert = defineOperation({
           z.object({
             slug: z.string().describe("The article's slug").meta({ examples: ["refunds"] }),
             title: z.string().describe("Its title: the inserted link's text").meta({ examples: ["How refunds work"] }),
-            url: z.string().describe("Its page on the portal: the inserted link").meta({ examples: ["https://help.example.com/docs/refunds"] }),
+            url: z.string().describe("Its page on the portal: the inserted link").meta({ examples: ["https://help.example.com/help/refunds"] }),
           }),
         )
         .describe("The articles, best match first"),
@@ -927,7 +927,7 @@ export const listArticlesToInsert = defineOperation({
       searchDocs(projectId, q, 10, reader, { log: false, meaning: false, unlisted: true }),
       portalAddress(await projectSlug(projectId)),
     ]);
-    return { articles: results.map(({ slug, title }) => ({ slug, title, url: `${portal}/docs/${slug}` })) };
+    return { articles: results.map(({ slug, title }) => ({ slug, title, url: `${portal}/help/${slug}` })) };
   },
 });
 

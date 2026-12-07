@@ -342,7 +342,7 @@ test("a new project: Home leads with sample content and each setup step's action
   // The question is asked where Ask AI is, the portal's help center: another site, in a new tab.
   await rows.filter({ hasText: "Ask the AI" }).click();
   const ask = setup.getByRole("link", { name: "Ask a question (opens in a new tab)" });
-  await expect(ask).toHaveAttribute("href", `${portalUrl(slug)}/docs`);
+  await expect(ask).toHaveAttribute("href", `${portalUrl(slug)}/help`);
   await expect(ask).toHaveAttribute("target", "_blank");
   await checkpoint(owner, "home-new-project");
   // An import running: in progress, nothing to do on it, so the next step is shown. Opened, it says so, with its progress to view and no Import.

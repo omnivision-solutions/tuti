@@ -142,10 +142,10 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
     [reader, "/roadmap"],
     [reader, "/changelog"],
     [reader, `/changelog/${entry.number}`],
-    [reader, "/docs"],
-    [reader, `/docs/${article.slug}`],
-    [reader, "/docs?q=board"],
-    [reader, "/docs/reference/create-a-post"],
+    [reader, "/help"],
+    [reader, `/help/${article.slug}`],
+    [reader, "/help?q=board"],
+    [reader, "/help/reference/create-a-post"],
     [reader, "/account"],
     [reader, "/no-such-page"],
     [visitor, "/sign-in"],
@@ -165,7 +165,7 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
       // The accent is the project's: the page took it.
       await expect.poll(() => page.locator("html").evaluate((html) => getComputedStyle(html).getPropertyValue("--primary").trim())).toBe("#7c3aed");
       // An article's Ask a question bar takes the launcher's place (the page hides it): its button is the accent instead.
-      if (path === `/docs/${article.slug}`) {
+      if (path === `/help/${article.slug}`) {
         await expect(page.locator("[data-ask-bar]")).toBeVisible();
         await expect.soft(page.locator("[data-ask-bar] button[type=submit]")).toHaveCSS("background-color", "rgb(124, 58, 237)");
       } else if (!path.startsWith("/widget")) {

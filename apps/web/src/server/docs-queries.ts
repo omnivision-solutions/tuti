@@ -108,7 +108,7 @@ export type AccessChoices = Awaited<ReturnType<typeof accessChoices>>;
  * spell the same out.
  */
 const published = { publishedAt: { not: null }, deletedAt: null } as const;
-/** The order tabs are in: the first is /docs, and has the articles in no collection. */
+/** The order tabs are in: the first is /help, and has the articles in no collection. */
 export const tabOrder: Prisma.DocsTabOrderByWithRelationInput[] = [{ order: "asc" }, { name: "asc" }];
 
 /** "Who can read" the project's first tab, which the articles in no collection are under (null without tabs). */
@@ -182,11 +182,11 @@ export const articleTabs = (docs: DocsContents) =>
   docs.tabs.filter((tab) => (tab.locked ? !tab.onlyReferences : tab.collections.length > 0 || tab.uncollected.length > 0));
 
 /**
- * The portal's /docs (and the widget's, and llms.txt): the top-level collections in order, each with
+ * The portal's /help (and the widget's, and llms.txt): the top-level collections in order, each with
  * its listed articles in order and then the collections in it, and the listed articles in none.
  * Collections without a listed article (in them or in the ones in them) are left out. `tabs`
  * splits the same by tab, leaving out the ones with nothing to read (an API reference is something); it's empty when the docs
- * have no tabs. The first tab has the articles in no collection, and is at /docs (`home`: its
+ * have no tabs. The first tab has the articles in no collection, and is at /help (`home`: its
  * slug, whether or not it has anything to read; null without tabs). Once per request for the
  * reader: the docs pages, their tabs row and their tree share it. `indexable` (llms.txt) leaves out
  * the articles whose team blocked search indexing, and sample ones (server/sample-content.ts).
@@ -363,7 +363,7 @@ export type TabLanding =
 const soleReference = (view: { collections: unknown[]; uncollected: unknown[]; references: DocsReferenceLink[] }): TabLanding | null =>
   view.collections.length === 0 && view.uncollected.length === 0 && view.references.length === 1 ? { kind: "reference", ...view.references[0]! } : null;
 
-/** What /docs/<slug> is for this reader. */
+/** What /help/<slug> is for this reader. */
 export type DocsPage =
   | { kind: "article"; article: PublishedArticle }
   /** An article this reader may not read, shown with a lock. */
@@ -406,7 +406,7 @@ export async function tabLanding(projectSlug: string, docs: DocsContents, tab: D
 }
 
 /**
- * /docs for this reader, once per request (the page and its metadata): the first tab (or the first
+ * /help for this reader, once per request (the page and its metadata): the first tab (or the first
  * with something to read; null without tabs) and what it shows.
  */
 export const docsHome = cache(async (projectSlug: string) => {
@@ -416,13 +416,13 @@ export const docsHome = cache(async (projectSlug: string) => {
 });
 
 /**
- * A tab or collection with something this reader may read (as on /docs: a restricted or empty one is
- * as good as missing); the first tab is /docs.
+ * A tab or collection with something this reader may read (as on /help: a restricted or empty one is
+ * as good as missing); the first tab is /help.
  */
 async function listingPage(projectSlug: string, slug: string): Promise<DocsPage | null> {
   const docs = await docsContents(projectSlug);
   if (slug === docs.home) {
-    return { kind: "redirect", path: "/docs" };
+    return { kind: "redirect", path: "/help" };
   }
   const tab = docs.tabs.find((t) => t.slug === slug);
   if (tab) {
@@ -434,7 +434,7 @@ async function listingPage(projectSlug: string, slug: string): Promise<DocsPage 
 
 
 /**
- * What /docs/<slug> serves this reader, once per request (the page and its metadata): an article, a
+ * What /help/<slug> serves this reader, once per request (the page and its metadata): an article, a
  * tab, a collection (a slug names one of them at most), else a redirect from an old slug, else null
  * (a 404).
  */
@@ -442,7 +442,7 @@ export const docsPage = cache(async (projectSlug: string, slug: string): Promise
   // Each language its own slug (docs/plan.md, Languages): an article's other slugs go to its own in the address's language.
   const named = await articleNamed(projectSlug, slug);
   if (named && named.own !== slug) {
-    return { kind: "redirect", path: `/docs/${named.own}` };
+    return { kind: "redirect", path: `/help/${named.own}` };
   }
   const found = await articleAt(projectSlug, named?.slug ?? slug);
   if (found) {
@@ -530,7 +530,7 @@ export async function articleAddresses(projectSlug: string, slug: string): Promi
   }
   const languages = await portalLanguages(article.projectId);
   const versions = (await translatedInto([article], languages.live)).get(article.id) ?? [];
-  return Object.fromEntries([[languages.default, `/docs/${slug}`], ...versions.map((version) => [version.language, `/docs/${version.slug}`])]);
+  return Object.fromEntries([[languages.default, `/help/${slug}`], ...versions.map((version) => [version.language, `/help/${version.slug}`])]);
 }
 
 /** A page showing article `slug` in its place (the docs home, a tab's), at its own `path` in every language the article reads in. */
@@ -604,12 +604,12 @@ export const articleNamed = cache(async (projectSlug: string, slug: string): Pro
  * here is ever returned, never the one asked about. `defaultLanguage`: the project's.
  */
 export async function pathIn(projectSlug: string, path: string, from: string, to: string, defaultLanguage: string): Promise<string | null> {
-  const match = /^\/docs\/([^/]+)$/.exec(path);
+  const match = /^\/help\/([^/]+)$/.exec(path);
   let slug: string;
   try {
     slug = decodeURIComponent(match?.[1] ?? "");
   } catch {
-    // A malformed address (/docs/%E0): no article's.
+    // A malformed address (/help/%E0): no article's.
     return null;
   }
   // Only for someone who may read the portal: a private one's articles are named to nobody else.
@@ -629,7 +629,7 @@ export async function pathIn(projectSlug: string, path: string, from: string, to
     return null;
   }
   const own = to === defaultLanguage ? found.slug : ((await prisma.articleTranslation.findUnique({ where: { articleId_language: { articleId: found.id, language: to } }, select: { slug: true } }))?.slug ?? found.slug);
-  return `/docs/${encodeURIComponent(own)}`;
+  return `/help/${encodeURIComponent(own)}`;
 }
 
 /** A published article on the portal (unless it's hidden or AI only) that this reader may read, once per request (its page and its metadata both read it). */
@@ -773,16 +773,16 @@ async function movedPage(projectSlug: string, slug: string): Promise<{ path: str
   const article = redirect?.article;
   if (article) {
     // A deleted article's slug may be another's now. (On a page, articleNamed found it first, in the address's language.)
-    return !article.deletedAt && (await articleAt(projectSlug, article.slug)) ? { path: `/docs/${article.slug}`, article: article.slug } : null;
+    return !article.deletedAt && (await articleAt(projectSlug, article.slug)) ? { path: `/help/${article.slug}`, article: article.slug } : null;
   }
   const to = redirect?.tab ?? redirect?.collection;
   const page = to && (await listingPage(projectSlug, to.slug));
-  // The first tab's old slug goes to /docs.
-  return page ? { path: page.kind === "redirect" ? page.path : `/docs/${to.slug}`, article: null } : null;
+  // The first tab's old slug goes to /help.
+  return page ? { path: page.kind === "redirect" ? page.path : `/help/${to.slug}`, article: null } : null;
 }
 
 /**
- * Whether /docs/<slug> is an article's page, or an old address of one, whoever's reading: so the proxy sends it to its
+ * Whether /help/<slug> is an article's page, or an old address of one, whoever's reading: so the proxy sends it to its
  * Markdown when that's what's asked for (a tab's or collection's page has none). Reader-blind; the Markdown route decides.
  */
 export async function isArticleSlug(projectSlug: string, slug: string): Promise<boolean> {
@@ -797,12 +797,48 @@ export async function isArticleSlug(projectSlug: string, slug: string): Promise<
   return Boolean(article ?? moved ?? version ?? old);
 }
 
+const holding = { articles: { some: servedArticle } } satisfies Prisma.CollectionWhereInput;
+/** A collection with a page: a served article in it or under it. ponytail: two levels down, as broken-links.ts counts them. */
+const filledCollection = { OR: [holding, { children: { some: { OR: [holding, { children: { some: holding } }] } } }] } satisfies Prisma.CollectionWhereInput;
+/** An API reference with a page: published, with an operation shown. */
+const shownReference = { publishedAt: { not: null }, shownCount: { gt: 0 } } satisfies Prisma.ApiReferenceWhereInput;
+/** A tab with such a collection, a served article as its page, or such a reference. */
+const filledTab = {
+  OR: [{ collections: { some: filledCollection } }, { landingArticle: servedArticle }, { apiReferences: { some: shownReference } }],
+} satisfies Prisma.DocsTabWhereInput;
+
+/**
+ * Whether `/help/<slug>` is one of the help center's pages, whoever's reading: a served article's (by any of its slugs, or an
+ * old one), or a tab's, collection's or API reference's with something to read (an empty one, or a draft reference, has none).
+ * ponytail: seven indexed lookups; only asked where a team's rule is saved from the address.
+ */
+export async function isHelpCenterSlug(projectSlug: string, slug: string): Promise<boolean> {
+  const project = { slug: projectSlug };
+  const article = { project, ...servedArticle };
+  const select = { id: true };
+  const found = await Promise.all([
+    prisma.article.findFirst({ where: { ...article, slug }, select }),
+    prisma.docsRedirect.findFirst({ where: { project, slug, OR: [{ article: servedArticle }, { collection: filledCollection }, { tab: filledTab }] }, select }),
+    prisma.articleTranslation.findFirst({ where: { slug, article }, select }),
+    prisma.articleOldSlug.findFirst({ where: { slug, article }, select }),
+    prisma.docsTab.findFirst({ where: { project, slug, ...filledTab }, select }),
+    prisma.collection.findFirst({ where: { project, slug, ...filledCollection }, select }),
+    isShownReference(projectSlug, slug),
+  ]);
+  return found.some(Boolean);
+}
+
+/** Whether API reference `slug` has pages (its own and its operations'): published, with an operation shown. */
+export async function isShownReference(projectSlug: string, slug: string): Promise<boolean> {
+  return Boolean(await prisma.apiReference.findFirst({ where: { project: { slug: projectSlug }, slug, ...shownReference }, select: { id: true } }));
+}
+
 /** Where an article that had `slug` is now (its current slug), for its .md and the widget: as movedPage. */
 /** An article's ID (Article.publicId): `a_` and 8 lowercase letters and digits, which no slug can be (they have no `_`). */
 export const ARTICLE_ID = /^a_[a-z0-9]{8}$/;
 
 /** How operations taking a live article by its default-language slug or its ID (ARTICLE_ID) describe that input. */
-export const ARTICLE_REF = "The article's slug (the end of its address, /docs/<slug>, in the default language) or its ID (`a_…`, from its `id`)";
+export const ARTICLE_REF = "The article's slug (the end of its address, /help/<slug>, in the default language) or its ID (`a_…`, from its `id`)";
 
 /**
  * The article read at the slug an ID led to, if it's still the one asked for: renamed and its slug reused
@@ -825,7 +861,7 @@ export async function movedArticle(projectSlug: string, slug: string): Promise<s
   return (await movedPage(projectSlug, slug))?.article ?? null;
 }
 
-/** An article as Markdown, its title as the heading: /docs/<slug>.md and "Copy as Markdown" (images signed for its reader). */
+/** An article as Markdown, its title as the heading: /help/<slug>.md and "Copy as Markdown" (images signed for its reader). */
 export async function articleMarkdown(article: { title: string; doc: Doc }): Promise<string> {
   const title = { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: article.title }] };
   return `${toMarkdown({ type: "doc", content: [title, ...(article.doc.content ?? [])] }, { mediaUrls: await mediaUrls(article.doc) })}\n`;

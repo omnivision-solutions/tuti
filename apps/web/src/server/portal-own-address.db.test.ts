@@ -53,7 +53,7 @@ test("changing the one it has still works: another domain, or another path", asy
   expect((await call(setDomain, as(), { hostname: "docs.example.com" })).domain.hostname).toBe("docs.example.com");
   await call(removeDomain, as(), {});
   await call(setSite, as(), { url: "https://example.com/portal" });
-  expect((await call(setSite, as(), { url: "https://example.com/help" })).site.url).toBe("https://example.com/help");
+  expect((await call(setSite, as(), { url: "https://example.com/support" })).site.url).toBe("https://example.com/support");
 });
 
 test("both added at the same moment: only one of them is kept", async () => {

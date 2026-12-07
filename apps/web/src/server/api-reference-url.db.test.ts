@@ -656,7 +656,7 @@ describe("the 6-hourly job", () => {
 });
 
 describe("in the docs' search (A14)", () => {
-  /** What the docs' search finds for a signed-out reader, operations included, as their paths under /docs. */
+  /** What the docs' search finds for a signed-out reader, operations included, as their paths under /help. */
   const found = async (query: string) => (await searchDocs(project.id, query, 10, SIGNED_OUT, { log: false, operations: true })).map((result) => result.slug);
   const USERS = spec({ "GET /posts": "Posts", "DELETE /posts": "Admin", "GET /users": "Users" });
 

@@ -153,10 +153,10 @@ const readers: { name: string; account?: true; served: (slug: string) => Promise
     "/changelog/1",
     "/changelog/1.md",
     "/changelog/rss.xml",
-    "/docs",
-    "/docs?q=start",
-    "/docs/getting-started",
-    "/docs/getting-started.md",
+    "/help",
+    "/help?q=start",
+    "/help/getting-started",
+    "/help/getting-started.md",
     "/llms.txt",
     "/llms-full.txt",
     "/sitemap.xml",
@@ -250,9 +250,9 @@ test.each(cases)("$access portal, $visitor: $reader.name → $expected", async (
 test("a private portal sends visitors to sign in and back to where they were; signing in stays open", async () => {
   await setAccess(project.id, "PRIVATE");
   expect(await visit(project.slug, "/")).toBe("sign in: /sign-in");
-  expect(await visit(project.slug, "/docs/getting-started.md")).toBe(`sign in: /sign-in?${new URLSearchParams({ next: "/docs/getting-started.md" })}`);
+  expect(await visit(project.slug, "/help/getting-started.md")).toBe(`sign in: /sign-in?${new URLSearchParams({ next: "/help/getting-started.md" })}`);
   expect(await visit(project.slug, "/feedback/feature-requests/dark-mode-1.md")).toBe(`sign in: /sign-in?${new URLSearchParams({ next: "/feedback/feature-requests/dark-mode-1.md" })}`);
-  expect(await visit(project.slug, "/docs?q=start")).toBe(`sign in: /sign-in?${new URLSearchParams({ next: "/docs?q=start" })}`);
+  expect(await visit(project.slug, "/help?q=start")).toBe(`sign in: /sign-in?${new URLSearchParams({ next: "/help?q=start" })}`);
   for (const path of ["/sign-in", "/sign-in/link", "/sign-up", "/forgot-password", "/reset-password", "/sso", "/sso/error", "/continue", "/unsubscribe", "/robots.txt", "/widget"]) {
     expect(await visit(project.slug, path), path).toBe("served");
   }
@@ -304,9 +304,9 @@ test("Customize's preview reads a private portal as the team member looking: its
 
   // The token (the team member's, for this project) is kept as a partitioned cookie, and the address loses it.
   const token = previewToken(project.id, owner.id);
-  const first = await open(`/docs?customize=1&preview-token=${token}`);
+  const first = await open(`/help?customize=1&preview-token=${token}`);
   expect(first.status).toBe(307);
-  expect(first.headers.get("location")).toBe(`http://${host}/docs?customize=1`);
+  expect(first.headers.get("location")).toBe(`http://${host}/help?customize=1`);
   const cookie = first.headers.get("set-cookie")!;
   expect(cookie).toContain(`${PREVIEW_READER_COOKIE}=${token}`);
   expect(cookie).toMatch(/HttpOnly/i);
@@ -316,7 +316,7 @@ test("Customize's preview reads a private portal as the team member looking: its
   expect(first.headers.get("content-security-policy")).toMatch(/^frame-ancestors /);
 
   // With it, the private portal's pages are served, and its readers' checks let them read it.
-  expect((await open("/docs?customize=1", `${PREVIEW_READER_COOKIE}=${token}`)).headers.get("x-middleware-rewrite")).toBeTruthy();
+  expect((await open("/help?customize=1", `${PREVIEW_READER_COOKIE}=${token}`)).headers.get("x-middleware-rewrite")).toBeTruthy();
   request.cookie = `${PREVIEW_READER_COOKIE}=${token}`;
   expect(await mayRead(project.id)).toBe(true);
 
@@ -324,10 +324,10 @@ test("Customize's preview reads a private portal as the team member looking: its
   const stranger = visitors["signed up"]!;
   const other = await createProject(stranger);
   for (const bad of [previewToken(project.id, stranger.id), previewToken(other.id, owner.id), `${token}x`, previewToken(project.id, owner.id, Date.now() - 2 * 60 * 60 * 1000)]) {
-    const response = await open(`/docs?customize=1&preview-token=${bad}`);
+    const response = await open(`/help?customize=1&preview-token=${bad}`);
     expect(response.status).toBe(307);
     expect(response.headers.get("set-cookie")).toBeNull();
-    expect((await open("/docs", `${PREVIEW_READER_COOKIE}=${bad}`)).headers.get("x-middleware-rewrite")).toBeNull();
+    expect((await open("/help", `${PREVIEW_READER_COOKIE}=${bad}`)).headers.get("x-middleware-rewrite")).toBeNull();
     request.cookie = `${PREVIEW_READER_COOKIE}=${bad}`;
     expect(await mayRead(project.id)).toBe(false);
   }
@@ -336,9 +336,9 @@ test("Customize's preview reads a private portal as the team member looking: its
   const admin = await signUp("Admin");
   await prisma.teamMember.create({ data: { projectId: project.id, userId: admin.id, role: "ADMIN" } });
   const theirs = previewToken(project.id, admin.id);
-  expect((await open("/docs", `${PREVIEW_READER_COOKIE}=${theirs}`)).headers.get("x-middleware-rewrite")).toBeTruthy();
+  expect((await open("/help", `${PREVIEW_READER_COOKIE}=${theirs}`)).headers.get("x-middleware-rewrite")).toBeTruthy();
   await prisma.teamMember.deleteMany({ where: { projectId: project.id, userId: admin.id } });
-  expect((await open("/docs", `${PREVIEW_READER_COOKIE}=${theirs}`)).headers.get("x-middleware-rewrite")).toBeNull();
+  expect((await open("/help", `${PREVIEW_READER_COOKIE}=${theirs}`)).headers.get("x-middleware-rewrite")).toBeNull();
   await setAccess(project.id, "PUBLIC");
 });
 

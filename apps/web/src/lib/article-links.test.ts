@@ -4,21 +4,24 @@ import { articleDescription, docLinks, portalDocsLink } from "./article-links";
 
 const addresses = ["https://acme.tuti.example", "https://acme.example/help"];
 
-test("a link to one of the portal's docs pages, at any of its addresses, with its heading", () => {
+test("a link to one of the portal's docs pages, at any of its addresses, with its heading: at /help, or /docs as before", () => {
+  expect(portalDocsLink("https://acme.tuti.example/help/getting-started", addresses)).toEqual({ slug: "getting-started", hash: "" });
+  expect(portalDocsLink("https://acme.example/help/help/billing#refunds", addresses)).toEqual({ slug: "billing", hash: "#refunds" });
   expect(portalDocsLink("https://acme.tuti.example/docs/getting-started", addresses)).toEqual({ slug: "getting-started", hash: "" });
   expect(portalDocsLink("https://acme.example/help/docs/billing#refunds", addresses)).toEqual({ slug: "billing", hash: "#refunds" });
-  expect(portalDocsLink("http://acme.tuti.example/docs/x", addresses)).toBeNull();
+  expect(portalDocsLink("http://acme.tuti.example/help/x", addresses)).toBeNull();
 });
 
 test("anything else is the usual link: another site, another of its pages, under another path, a query or the Markdown", () => {
   for (const href of [
-    "https://other.example/docs/getting-started",
+    "https://other.example/help/getting-started",
     "https://acme.example/docs/getting-started",
+    "https://acme.example/help/getting-started",
     "https://acme.tuti.example/feedback/ideas",
-    "https://acme.tuti.example/docs",
-    "https://acme.tuti.example/docs/a/b",
-    "https://acme.tuti.example/docs/getting-started?ref=1",
-    "https://acme.tuti.example/docs/getting-started.md",
+    "https://acme.tuti.example/help",
+    "https://acme.tuti.example/help/a/b",
+    "https://acme.tuti.example/help/getting-started?ref=1",
+    "https://acme.tuti.example/help/getting-started.md",
     "mailto:help@acme.example",
     "not a url",
   ]) {

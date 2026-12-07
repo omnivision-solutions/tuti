@@ -2,11 +2,14 @@ import { prisma } from "@tuti/db";
 import { lockProject } from "@tuti/jobs";
 import { z } from "zod";
 
-import { destinationKey, MAX_REDIRECTS, redirectFrom, redirectTo } from "@/lib/portal-redirects";
+import { atHelp, destinationKey, helpCenterPage, MAX_REDIRECTS, redirectFrom, redirectTo } from "@/lib/portal-redirects";
 
 import { portalUrl } from "@/lib/hosts";
+import { splitLanguage } from "@/lib/language-addresses";
 
 import { portalAddress } from "../custom-domains";
+import { isHelpCenterSlug, isShownReference } from "../docs-queries";
+import { portalLanguages } from "../portal-language";
 import { forgetRedirects } from "../portal-redirects";
 import { projectSlug } from "./read";
 import { defineOperation, OperationError } from "./define";
@@ -14,6 +17,20 @@ import { defineOperation, OperationError } from "./define";
 /** Settings → Address → Redirects (lib/portal-redirects.ts): old addresses on the portal sent on to new ones (proxy.ts). */
 
 const view = { id: true, from: true, to: true } as const;
+
+/**
+ * Whether a rule from `from` is hidden: one of the help center's pages is there (since it moved to /help), so the proxy
+ * serves the page and never follows the rule. As the proxy reads it: under a live language's prefix, the path without it
+ * (/de/help/billing: /help/billing's page).
+ */
+async function hiddenRules(projectId: string): Promise<(from: string) => Promise<boolean>> {
+  const [slug, languages] = await Promise.all([projectSlug(projectId), portalLanguages(projectId)]);
+  return (from) => {
+    const split = splitLanguage(from);
+    const path = split && languages.live.includes(split.code) ? split.path : from;
+    return helpCenterPage(path, (name) => isHelpCenterSlug(slug, name), (reference) => isShownReference(slug, reference));
+  };
+}
 
 /** `to` as a path of the portal when it's a whole address under one of the portal's `addresses`. */
 function onPortal(to: string, addresses: string[]): string {
@@ -35,7 +52,12 @@ const redirectOutput = z
   .object({
     id: z.string().describe("The redirect's id").meta({ examples: ["cm3redirect0001"] }),
     from: z.string().describe("The old address: a path of the portal, lowercase").meta({ examples: ["/hc/en-us/articles/123-billing"] }),
-    to: z.string().describe("Where requests for it are sent: a path of the portal, or a whole https address").meta({ examples: ["/docs/billing"] }),
+    to: z.string().describe("Where requests for it are sent: a path of the portal, or a whole https address").meta({ examples: ["/help/billing"] }),
+    hidden: z
+      .literal(true)
+      .optional()
+      .describe("Set when one of the help center's pages is at `from` (since the help center moved to /help): the page shows there, not the redirect")
+      .meta({ examples: [true] }),
   })
   .meta({ id: "Redirect", description: "An old address on the portal sent on to a new one" });
 
@@ -59,10 +81,17 @@ export const listRedirects = defineOperation({
     })
     .describe("The portal's redirects"),
   run: async ({ projectId }) => {
-    const [redirects, imported] = await Promise.all([
+    const [rows, imported, page] = await Promise.all([
       prisma.portalRedirect.findMany({ where: { projectId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: view }),
       prisma.importedRedirect.count({ where: { projectId } }),
+      hiddenRules(projectId),
     ]);
+    // One rule at a time (each check is a few queries at once), so up to 200 rules don't queue past the connection pool.
+    // ponytail: a rule's checks one after another; batch the slugs if a page with many /help rules gets slow.
+    const redirects = [];
+    for (const redirect of rows) {
+      redirects.push((await page(redirect.from)) ? { ...redirect, hidden: true as const } : redirect);
+    }
     return { redirects, imported };
   },
 });
@@ -88,19 +117,19 @@ export const createRedirect = defineOperation({
       .string()
       .max(2000)
       .describe("A path of the portal or a whole https address, which gets the request's query unless it has its own")
-      .meta({ examples: ["/docs/billing"] }),
+      .meta({ examples: ["/help/billing"] }),
   }),
   output: z.object({ redirect: redirectOutput.describe("The redirect, as saved") }).describe("The new redirect"),
-  example: { from: "/hc/en-us/articles/123-billing", to: "/docs/billing" },
+  example: { from: "/hc/en-us/articles/123-billing", to: "/help/billing" },
   run: async ({ projectId }, input) => {
     const from = redirectFrom(input.from);
     if ("error" in from) {
       throw new OperationError(400, "invalid_input", from.error);
     }
     // A whole address on this portal (its Tuti address, or its own) is a path of it: the checks below
-    // then see where it goes, so it can't go round in circles.
+    // then see where it goes, so it can't go round in circles. One at /docs is its /help address (atHelp).
     const slug = await projectSlug(projectId);
-    const to = redirectTo(onPortal(input.to.trim(), [portalUrl(slug), await portalAddress(slug)]));
+    const to = redirectTo(atHelp(onPortal(input.to.trim(), [portalUrl(slug), await portalAddress(slug)])));
     if ("error" in to) {
       throw new OperationError(400, "invalid_input", to.error);
     }
@@ -119,9 +148,19 @@ export const createRedirect = defineOperation({
       if (rules.length >= MAX_REDIRECTS) {
         throw new OperationError(400, "invalid_input", `Up to ${MAX_REDIRECTS} redirects. Delete some you no longer need first`);
       }
-      // No chains: they'd be one rule too many at best, and round in circles at worst.
-      if ((target && rules.some((rule) => rule.from === target)) || rules.some((rule) => destinationKey(rule.to) === from.from)) {
-        throw new OperationError(400, "invalid_input", "That address is already part of another redirect. Point both at where people should end up instead");
+      // No chains: they'd be one rule too many at best, and round in circles at worst. A target at a hidden rule's address
+      // is the help center's page there, which the proxy serves (it never follows that rule). A rule ending at `from` is
+      // refused even when hidden: unpublishing its page would follow it again, into this one.
+      const chain = "That address is already part of another redirect. Point both at where people should end up instead";
+      if (rules.some((rule) => destinationKey(atHelp(rule.to)) === from.from)) {
+        throw new OperationError(400, "invalid_input", chain);
+      }
+      const chained = target ? rules.filter((rule) => rule.from === target) : [];
+      const hidden = chained.length > 0 ? await hiddenRules(projectId) : async () => true;
+      for (const rule of chained) {
+        if (!(await hidden(rule.from))) {
+          throw new OperationError(400, "invalid_input", chain);
+        }
       }
       return tx.portalRedirect.create({ data: { projectId, from: from.from, to: to.to }, select: view });
     });

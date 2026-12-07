@@ -35,3 +35,10 @@ test("without AI on the server, AI replies and Code changes leave the menu; AI a
   // Its covers need no AI.
   expect(groups.Changelog).toEqual(["Changelog"]);
 });
+
+test("every page in the menu has words for its search", () => {
+  vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
+  vi.stubEnv("OPENAI_BASE_URL", "");
+  const missing = settingsGroups("acme", true).flatMap((group) => group.pages.filter((page) => page.words.length === 0).map((page) => page.title));
+  expect(missing).toEqual([]);
+});

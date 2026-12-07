@@ -48,7 +48,7 @@ async function addAndPublish(host: string, p = project) {
 
 test("adding a domain: as pasted, with the records to add; it only serves the portal once the TXT record is there", async () => {
   const host = hostname();
-  const { domain } = await call(setDomain, as(), { hostname: ` https://${host.toUpperCase()}/docs ` });
+  const { domain } = await call(setDomain, as(), { hostname: ` https://${host.toUpperCase()}/help ` });
   expect(domain).toMatchObject({
     hostname: host,
     status: "pending",
@@ -87,7 +87,7 @@ test("the portal answers on it: its pages, and a private portal's sign-in stays 
   await call(verifyDomain, as(), {});
   const visit = (path: string) => proxy(new NextRequest(`http://${host}${path}`, { headers: { host } }));
   expect((await visit("/feedback/feature-requests")).headers.get("x-middleware-rewrite")).toBe(`http://${host}/portal/${project.slug}/feedback/feature-requests`);
-  expect((await visit("/docs/getting-started.md")).headers.get("x-middleware-rewrite")).toBe(`http://${host}/portal/${project.slug}/docs/getting-started/md`);
+  expect((await visit("/help/getting-started.md")).headers.get("x-middleware-rewrite")).toBe(`http://${host}/portal/${project.slug}/help/getting-started/md`);
   // The app's own pages aren't there.
   expect((await visit("/app")).headers.get("x-middleware-rewrite")).toBe(`http://${host}/portal/${project.slug}/app`);
 

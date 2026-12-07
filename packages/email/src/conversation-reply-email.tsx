@@ -2,7 +2,7 @@ import { Text } from "@react-email/components";
 import { Fragment } from "react";
 
 import { Message } from "./blocks";
-import { colors, type EmailBrand, Layout, Note } from "./layout";
+import { colors, type EmailBrand, Eyebrow, Layout, Note, Title } from "./layout";
 
 type ReplyProps = EmailBrand & {
   /** The team's messages they haven't seen, oldest first. */
@@ -41,4 +41,24 @@ export function ConversationReplyEmail({ projectName, messages, subject, accent,
 export const conversationReplyEmail = (props: ReplyProps & { subject: string }) => ({
   subject: /^re:/i.test(props.subject) ? props.subject : `Re: ${props.subject}`,
   body: <ConversationReplyEmail {...props} />,
+});
+
+/**
+ * To someone who emailed a project whose Inbox is off (docs/plan.md, "Products on and off for real"): nobody reads it.
+ * Only to a proven sender, at most once a day (apps/web/src/server/inbound.ts).
+ */
+export function InboxOffEmail({ projectName, accent, poweredBy, logo, logoText }: EmailBrand) {
+  const text = `${projectName} doesn't read email sent here at the moment, so nobody will see your message.`;
+  return (
+    <Layout preview={text} project={{ projectName, accent, poweredBy, logo, logoText }} footer={<>An automatic reply, sent at most once a day.</>}>
+      <Eyebrow accent={accent}>Your email</Eyebrow>
+      <Title>Nobody reads this address right now</Title>
+      <Text style={{ fontSize: 15, color: colors.text, lineHeight: "24px" }}>{text}</Text>
+    </Layout>
+  );
+}
+
+export const inboxOffEmail = (props: EmailBrand & { subject: string }) => ({
+  subject: !props.subject ? `Your email to ${props.projectName}` : /^re:/i.test(props.subject) ? props.subject : `Re: ${props.subject}`,
+  body: <InboxOffEmail {...props} />,
 });
