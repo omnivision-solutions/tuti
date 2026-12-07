@@ -168,7 +168,10 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
           {plan.badgeAddOn && (
             // Billed with the plan (a plan license's on its own), switched on Branding. No amount: it may be billed at an
             // older price than the file's.
-            <SettingRow label={'"Powered by tuti" add-on'} description={license ? "Billed on its own, until the license ends." : "Billed with the plan, until it ends."} inline>
+            <SettingRow label={'"Powered by tuti" add-on'} description={license ? "Billed on its own, until the license ends." : "Billed with the plan, until it ends."}
+              // Two buttons on a licensed project's: under the text on phones.
+              inline={!licensed}
+            >
               {/* Its card and invoices: the add-on is the licensed project's only subscription. */}
               {licensed && <ManagePlan projectSlug={slug} />}
               <Link href={`/app/${slug}/settings/branding#powered-by`} className={buttonVariants({ variant: "outline" })}>
