@@ -437,7 +437,7 @@ the list picks none to approve at once.
   the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
   User data), Portal & widget (Branding, Navigation, Widget, Address, Access & sign-in),
-  Inbox (Inbox and email, Workflows, Spam), Feedback (Feedback, Tags), Changelog (Changelog), Help center
+  Inbox (Inbox and email, Workflows, Spam), Feedback (General, Tags), Changelog (Changelog), Help center
   (Docs home, Article page), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
@@ -984,6 +984,9 @@ widths, in light and dark (in development only).
     it's what tells pages apart. Each page gets its line as it's redone (docs/plan.md, Settings, renamed and
     regrouped). A page with a preview (`PortalSettingsPane`) keeps its title to one line, as its scroll padding allows
     for. A rule someone may need goes behind an ⓘ on its card or row, or in the help center.
+  - A product's first page (Feedback › General) opens on its status (`ProductStatus`: a soft green card, "<Product> is
+    on" after a green dot, one line on what that means), then "Set up" (`SetupSteps`): a few steps as rows, "N of M
+    done" at the title's right, a done one saying Done after a tick, the rest a small outline button to where it's done.
   - One Save: "Save changes" in the pane's header, there once the page has a form (`useCustomizeForm`), enabled once
     something differs. A switch that acts alone saves at once.
   - A choice of two to five short options is a `Segmented` (`components/ui/segmented.tsx`); more, or long ones, a
@@ -1097,7 +1100,7 @@ widths, in light and dark (in development only).
   ("Merged into #12", "Status: Planned").
 - Disable buttons while their action runs.
 - A setting left empty offers the obvious pick first in its list, marked
-  "Suggested" (Value of a post's Seats); it isn't picked for the team.
+  "Suggested" (A post's value's Seats); it isn't picked for the team.
 - Users' properties show in words until the team names them: the key in
   sentence case (`company_size` is Company size, `mrr` MRR), a number as a
   number unless its key says it's an id, a time, a year, a zip code or a
