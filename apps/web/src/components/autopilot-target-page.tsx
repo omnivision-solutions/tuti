@@ -102,7 +102,7 @@ export async function AutopilotTargetPage({
   const { review, role, viewer, analysisOff } = read;
   if (!review) {
     // Nothing from Autopilot on it any more (analysed again, its pull request had nothing for it): Autopilot's list, saying so.
-    redirect(`/app/${slug}/autopilot?gone=${type === "feedback" ? "post" : "article"}`);
+    redirect(`/app/${slug}/code-changes?gone=${type === "feedback" ? "post" : "article"}`);
   }
   // On a plan without Autopilot it's kept, but can't be analysed again (`analysisOff` says why, where Write it again would be).
   const { included } = read;
@@ -137,7 +137,7 @@ export async function AutopilotTargetPage({
 
   return (
     <>
-      <PaneHeader back={{ href: `/app/${slug}/autopilot`, label: "Autopilot" }} title={review.title} />
+      <PaneHeader back={{ href: `/app/${slug}/code-changes`, label: "Code changes" }} title={review.title} />
       <PaneBody>
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-4 @min-[48rem]/app:px-8 @min-[48rem]/app:py-7">
           <div className="flex flex-col gap-1.5">
@@ -247,7 +247,7 @@ export async function AutopilotTargetPage({
                         {review.also.map((other) => (
                           <li key={`${other.codeChangeId} ${other.path}`}>
                             Also from PR #{other.number}:{" "}
-                            <Link href={`/app/${slug}/autopilot/${other.path}`} className="font-medium underline underline-offset-4">
+                            <Link href={`/app/${slug}/code-changes/${other.path}`} className="font-medium underline underline-offset-4">
                               {other.title}
                             </Link>
                             {other.stale && " (out of date)"}.

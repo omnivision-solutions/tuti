@@ -146,6 +146,13 @@ export function taskOptions(key: JobKey) {
     // Every project's people, a batch at a time: far past Hatchet's default 60 seconds.
     ...(key === "moveTextCompanies" && { executionTimeout: "1h" as const }),
     ...(key === "apiReferenceChanged" && { executionTimeout: API_REFERENCE_INDEX_TIMEOUT }),
+    // A project's whole export, a batch of rows at a time: two at once on the server, each try up to an hour (the app
+    // reads one still running after EXPORT_STALE_HOURS, past three tries of both, as failed). The rest wait their turn.
+    ...(key === "buildExport" && {
+      executionTimeout: "1h" as const,
+      scheduleTimeout: "2h" as const,
+      concurrency: [{ expression: "'build-export'", maxRuns: 2, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
+    }),
     ...(key === "screenshotSignInScan" && {
       scheduleTimeout: SIGN_IN_SCAN_QUEUE,
       concurrency: [...(own ? [own] : []), { expression: `'${job.name}'`, maxRuns: SIGN_IN_SCANS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],

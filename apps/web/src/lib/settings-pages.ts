@@ -15,15 +15,20 @@ export type SettingsGroup = { title: string; pages: SettingsPage[] };
  */
 const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: string[] }> = {
   general: { settings: ["Project name", "What you use", "Portal address"], words: ["name", "rename", "products"] },
-  team: { words: ["members", "invites", "roles", "admins", "owners", "people", "leave"] },
+  team: { settings: [{ name: "Roles", id: "roles" }], words: ["members", "invites", "admins", "owners", "people", "leave", "permissions"] },
   billing: { settings: [{ name: "Usage", id: "usage" }], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
   languages: {
     settings: ["Default language", "Other languages"],
     // Each language's labels on its own page. The Inbox card's settings while the project has an inbox: INBOX_LANGUAGES.
     words: ["translating", "translations", "translate", "locale", "glossary", "terms", "labels"],
   },
-  properties: { words: ["attributes", "custom fields", "user data", "traits", "formats"] },
-  groups: { words: ["segments", "audiences", "user data", "readers"] },
+  "user-data": {
+    settings: [
+      { name: "Properties", id: "properties" },
+      { name: "Groups", id: "groups" },
+    ],
+    words: ["user properties", "attributes", "custom fields", "traits", "formats", "segments", "audiences", "readers"],
+  },
   branding: {
     settings: ["Theme", "Default theme", "Accent colour", "Logo", "Dark mode logo", "Favicon", "Fonts", "Header", { name: "Powered by tuti", id: "powered-by" }],
     words: ["logo", "colours", "colors", "favicon", "dark mode", "brand", "look", "style"],
@@ -117,8 +122,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
         page("Team", "team"),
         page("Billing", "billing"),
         languages,
-        page("User properties", "properties"),
-        page("Groups", "groups"),
+        page("User data", "user-data"),
       ],
     },
     {

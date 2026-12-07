@@ -3,7 +3,7 @@
 import type { TeamRole } from "@tuti/db";
 import { CheckIcon, CopyIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -51,9 +51,10 @@ export function InviteDialog({ projectSlug, roles, note }: { projectSlug: string
   );
 }
 
-/** `stacked` (in the dialog): the fields one under another at its width, without the line on what the role may do. */
+/** `stacked` (in the dialog): the fields one under another at its width, the line on what the role may do under its picker. */
 export function InviteForm({ projectSlug, roles, stacked = false }: { projectSlug: string; roles: TeamRole[]; stacked?: boolean }) {
   const [role, setRole] = useState<TeamRole>("MEMBER");
+  const roleLine = useId();
   const [sent, setSent] = useState<{ email: string; url: string; emailSent: boolean }>();
   const [copied, setCopied] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -94,7 +95,7 @@ export function InviteForm({ projectSlug, roles, stacked = false }: { projectSlu
           className={stacked ? "w-full" : "w-64"}
         />
         <Select items={ROLE_LABELS} value={role} onValueChange={(value) => setRole(value as TeamRole)}>
-          <SelectTrigger className={stacked ? "w-full" : "w-32"} aria-label="Role for the new team member">
+          <SelectTrigger className={stacked ? "w-full" : "w-32"} aria-label="Role for the new team member" aria-describedby={roleLine}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -105,10 +106,11 @@ export function InviteForm({ projectSlug, roles, stacked = false }: { projectSlu
             ))}
           </SelectContent>
         </Select>
+        {stacked && <span id={roleLine} className="text-xs text-muted-foreground">{ROLE_DESCRIPTIONS[role]}</span>}
         <Button type="submit" variant={stacked ? "default" : "outline"} disabled={pending} focusableWhenDisabled>
           {pending ? "Sending…" : "Send invite"}
         </Button>
-        {!stacked && <span className="text-xs text-muted-foreground">{ROLE_DESCRIPTIONS[role]}</span>}
+        {!stacked && <span id={roleLine} className="text-xs text-muted-foreground">{ROLE_DESCRIPTIONS[role]}</span>}
       </form>
 
       {sent && (

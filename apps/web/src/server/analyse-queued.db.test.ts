@@ -63,7 +63,7 @@ test("analysed again, then Autopilot turned off before the queued job runs: the 
   const [, input] = jobs.enqueue.mock.calls.at(-1)! as [string, Parameters<typeof handlers.codeChange>[0]];
   await handlers.codeChange(input, quiet);
 
-  expect(await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id } })).toMatchObject({ state: "READY", reason: "Autopilot was turned off before it was analysed again." });
+  expect(await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id } })).toMatchObject({ state: "READY", reason: "Code changes was turned off before it was analysed again." });
   expect(await prisma.codeChangeAction.count({ where: { codeChangeId: change.id } })).toBe(2);
 });
 
@@ -76,7 +76,7 @@ test("run past the gate (added to the changelog by the team), then Autopilot tur
 
   await handlers.codeChange({ codeChangeId: change.id, force: true, pastGate: true, resume: false, was: "READY" }, quiet);
 
-  expect(await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id } })).toMatchObject({ state: "READY", reason: "Autopilot was turned off before it was analysed again." });
+  expect(await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id } })).toMatchObject({ state: "READY", reason: "Code changes was turned off before it was analysed again." });
   // One the gate had found nothing to do for, though it keeps updates from before: nothing to do again, not ready.
   const nothing = await pullRequest(9, "NOTHING_TO_DO");
   await prisma.codeChangeAction.create({ data: { codeChangeId: nothing.id, kind: "LINKS", probability: 0.9, status: "APPLIED", decidedAt: new Date() } });
@@ -97,7 +97,7 @@ test("a pick stranded by a restart, then Autopilot turned off: the sweep puts it
 
   await retryCodeChanges(new Date(Date.now() + 7 * 60 * 60_000));
 
-  expect(await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id } })).toMatchObject({ state: "READY", claimedFrom: null, reason: "Autopilot was turned off before it was analysed again." });
+  expect(await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id } })).toMatchObject({ state: "READY", claimedFrom: null, reason: "Code changes was turned off before it was analysed again." });
 });
 
 test("Analyse again on the team's pick whose run past the gate failed: past the gate again, as its retry would be", async () => {
@@ -170,7 +170,7 @@ test("picked, ready with its line, analysed again, then Autopilot turned off bef
 
   await handlers.codeChange(input, quiet);
 
-  expect(await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id } })).toMatchObject({ state: "READY", reason: "Autopilot was turned off before it was analysed again." });
+  expect(await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id } })).toMatchObject({ state: "READY", reason: "Code changes was turned off before it was analysed again." });
 });
 
 test("a failed pick with a docs update, analysed again past the gate, then Autopilot turned off: ready with it", async () => {

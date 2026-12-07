@@ -100,7 +100,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
   // page was open: the server refuses it too) always; the rest once a save was tried.
   const conditionProblems = conditions.map((condition) => {
     if (condition.kind === "in_group") {
-      return !condition.group ? (Object.keys(groups).length > 0 ? "Pick a group" : "Add a group in Settings → Groups first") : condition.group in groups ? null : "This group was deleted: pick another";
+      return !condition.group ? (Object.keys(groups).length > 0 ? "Pick a group" : "Add a group in Settings → User data first") : condition.group in groups ? null : "This group was deleted: pick another";
     }
     return matchValueProblem(condition.matcher, condition.field, spamRuleValue(condition.field, condition.value));
   });

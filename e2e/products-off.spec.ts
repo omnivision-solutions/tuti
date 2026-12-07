@@ -63,6 +63,11 @@ test("an off product leaves the portal: no tab for it, its pages missing, back a
   const docsSearch = visitor.locator("header [role=search]");
   await visitor.goto("/help");
   await expect(docsSearch).toHaveCount(1);
+  // One footer there, DocsLayout's, even with the team's Custom code styling the footer.
+  await query(`UPDATE project SET "customCss" = '.portal-footer { display: flex; }' WHERE slug = $1`, [slug]);
+  await visitor.reload();
+  await expect(visitor.getByRole("contentinfo")).toHaveCount(1);
+  await query(`UPDATE project SET "customCss" = '' WHERE slug = $1`, [slug]);
   await switchOff(slug, "HELP_CENTER");
   expect((await visitor.goto("/help"))!.status()).toBe(404);
   await expect(visitor.getByRole("heading", { name: "Page not found" })).toBeVisible();

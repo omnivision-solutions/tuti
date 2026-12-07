@@ -83,7 +83,7 @@ test("a workflow is for a group the project has, which can't be deleted while a 
   const input = { name: "VIPs first", trigger: "conversation_started" as const, actions: [{ kind: "mark_priority" as const }] };
   await expect(call(createWorkflow, admin, { ...input, conditions: [{ kind: "in_group", group: "nobody" }] })).rejects.toMatchObject({
     status: 400,
-    message: "There's no group “nobody”: add it in Settings → Groups first",
+    message: "There's no group “nobody”: add it in Settings → User data first",
   });
   await expect(call(updateWorkflow, admin, { id: everyone.id, conditions: [{ kind: "in_group", group: "nobody" }] })).rejects.toMatchObject({ status: 400 });
   // Every group of several conditions.

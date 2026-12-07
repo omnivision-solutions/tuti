@@ -7,6 +7,7 @@ export { conversationReplyEmail, inboxOffEmail } from "./conversation-reply-emai
 export { creditsEmail } from "./credits-email";
 export { emailLimitEmail } from "./email-limit-email";
 export { emailPausedEmail, emailPausedTeamEmail, pausedNotice } from "./email-paused-email";
+export { exportEmail } from "./export-email";
 export { inviteEmail } from "./invite-email";
 export { passwordChangedEmail, passwordResetEmail } from "./password-reset-email";
 export { portalReaderEmail } from "./portal-reader-email";

@@ -6,6 +6,7 @@ import { billingFile, type BrowserUseFake, configFile, type DnsFake, FAKE_FEATUR
 import { type ApiDoc, readSpec, settle } from "@tuti/shared/api-reference";
 import { type SesFake, startSesFake } from "@tuti/testkit/ses";
 import { hashInvitationToken, importsSettled, knowledgeReadsSettled, languageTranslationsDone, releasePlanLicense, translationSource } from "@tuti/jobs";
+import { exportsSettled } from "./exports";
 import { contentHash } from "@tuti/shared";
 import { afterAll, afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 
@@ -283,6 +284,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "duplicates.dismiss": (f) => ({ id: f.suggestionId }),
   "duplicates.list": () => ({}),
   "emailPreferences.update": () => ({ followedPosts: false, author: { id: "matrix-reader" } }),
+  // Internal (tRPC only): the export built inline after it answers (waited for below), emailed to the owner; the fixture's ready one, downloaded.
+  "exports.download": (f) => ({ id: f.exportId }),
+  "exports.get": () => ({}),
+  "exports.start": () => ({}),
   // Internal (tRPC only): through the caller, below. Every filter set.
   "feedback.list": () => ({ status: "OPEN", board: "feature-requests", group: "beta", q: "matrix", sort: "trending", page: 2 }),
   // Internal (tRPC only): through the caller, below.
@@ -926,8 +931,13 @@ async function createFixture(own: "domain" | "site" = "domain") {
   const planLicense = await prisma.planLicense.create({ data: { source: "manual", externalKey: randomUUID(), plan: "pro", userId: owner.id } });
   // One on no account yet, with the claim AppSumo's sign-in gives for it (account.claimLicense).
   const unclaimed = await prisma.planLicense.create({ data: { source: "appsumo", externalKey: randomUUID(), plan: "pro" } });
+  // A ready export, to download (exports.download).
+  const ready = await prisma.projectExport.create({
+    data: { projectId: project.id, requestedById: owner.id, state: "READY", key: `attachments/${project.id}/exports/matrix.zip`, readyAt: new Date(), expiresAt: new Date(Date.now() + 86_400_000) },
+  });
   return {
     marker,
+    exportId: ready.id,
     cardMessageId: card.id,
     webhookId: webhook.id,
     apiKeyId: apiKey.id,
@@ -1111,7 +1121,7 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   // Uploads, for the uploads.* procedures and the widget's attachments.
   for (const [key, value] of Object.entries(s3.env)) {
     // The editor's Publish keeps the cover it composes as an upload; a reply's attachment is one too.
-    vi.stubEnv(key, operation.name.startsWith("uploads.") || ["widgetMessages.upload", "changelog.publishWithCover", "conversations.upload", "imports.csvMapping"].includes(operation.name) ? value : "");
+    vi.stubEnv(key, operation.name.startsWith("uploads.") || ["widgetMessages.upload", "changelog.publishWithCover", "conversations.upload", "imports.csvMapping", "exports.start", "exports.download"].includes(operation.name) ? value : "");
   }
   // GitHub (the fake) for Refresh list, which reads the installation's repositories with the App's own access.
   for (const [key, value] of Object.entries(github.env)) {
@@ -1173,6 +1183,9 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   await caller[group]![name]!({ project: project.slug, ...cases[operation.name as OperationName](fixture) });
   if (operation.name === "imports.start") {
     await importsSettled();
+  }
+  if (operation.name === "exports.start") {
+    await exportsSettled();
   }
   if (untouched) {
     expect(await everyTable()).toEqual(untouched);
