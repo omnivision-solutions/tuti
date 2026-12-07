@@ -1,37 +1,60 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { createContext, type ReactNode, useContext } from "react";
 
 import { usePreviewPage } from "@/components/customize-shell";
-import { Pane, PaneBody, PaneHeader } from "@/components/pane";
+import { Pane, PaneBody, PaperPaneHeader } from "@/components/pane";
 import { InOrderProvider } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
 
+/** Settings' menu groups, each with its pages' addresses (the Settings layout's), for the group over a page's title. */
+const SettingsGroupsContext = createContext<{ title: string; hrefs: string[] }[]>([]);
+
+export function SettingsGroups({ groups, children }: { groups: { title: string; hrefs: string[] }[]; children: ReactNode }) {
+  return <SettingsGroupsContext value={groups}>{children}</SettingsGroupsContext>;
+}
+
+/** The menu group of the Settings page on the URL (a page inside one, such as a workflow, is in its group); none outside Settings (Account). */
+export function useSettingsGroup(): string | undefined {
+  const pathname = usePathname();
+  return useContext(SettingsGroupsContext).find((group) => group.hrefs.some((href) => pathname === href || pathname.startsWith(`${href}/`)))?.title;
+}
+
+/** The redesign's sheet: a little rounder than other panes, lifted off the canvas by a soft shadow. */
+export const SETTINGS_SHEET = "settings-sheet rounded-3xl shadow-sheet";
+
 /**
- * A settings page (Settings', beside its section pane): a pane titled by the page alone (detail goes behind an ⓘ on a
- * card or row, or in the help center), then its cards in one centred column. `back`: the page it's a part of
- * (Advanced tuning's Autopilot).
+ * A settings page (Settings', beside its section pane): a pane titled by the page under its menu group, with one line
+ * under the title on what the page decides (`description`), then its cards in one column lined up under the title,
+ * a line between cards.
+ * `back`: the page it's a part of (Advanced tuning's Code changes), in place of the group.
  * A page with forms (useCustomizeForm) gets "Save changes" in its header, the one Save on the page: enabled once
  * something differs from what's saved, and leaving with changes not saved asks first, as on the pages with a preview. Its saves
  * share one queue (InOrderProvider), the page's: they land in the order made, and a new page starts a fresh one.
  */
 export function SettingsPane({
   title,
+  description,
   back,
   actions,
   children,
 }: {
   title: string;
+  description?: ReactNode;
   back?: { href: string; label: ReactNode };
   actions?: ReactNode;
   children: ReactNode;
 }) {
   const { provider, leaveDialog, hasForms, dirty, pending, save } = usePreviewPage(title);
+  const group = useSettingsGroup();
   return provider(
     <InOrderProvider>
-    <Pane aria-label={title}>
-      <PaneHeader
+    <Pane aria-label={title} className={SETTINGS_SHEET}>
+      <PaperPaneHeader
         title={title}
+        eyebrow={group}
+        description={description}
         back={back}
         actions={
           (actions || hasForms) && (
@@ -46,8 +69,8 @@ export function SettingsPane({
           )
         }
       />
-      <PaneBody className="p-4 @min-[48rem]/app:px-6 @min-[48rem]/app:py-7">
-        <div className="mx-auto flex max-w-3xl flex-col gap-7">
+      <PaneBody className="px-4 pt-5 pb-8 @min-[48rem]/app:px-8 @min-[48rem]/app:pt-7 @min-[48rem]/app:pb-11">
+        <div className="settings-cards flex max-w-160 flex-col gap-8">
           {children}
         </div>
       </PaneBody>

@@ -2312,6 +2312,8 @@ test("a collection's settings are one page: its name, description, icon and plac
   const details = team.getByRole("region", { name: "Details" });
   const access = team.getByRole("region", { name: "Access" });
   await expect(details.getByLabel("Name")).toHaveValue("Billing");
+  // Its cards' titles are plain headings: Settings' small green capitals are for Settings alone.
+  await expect(details.getByRole("heading", { name: "Details", level: 2 })).toHaveCSS("font-size", "16px");
   // Who can read it is one dropdown, with a line on what the choice picked means; no radios.
   const whoCanRead = access.getByRole("combobox", { name: "Who can read" });
   await expect(whoCanRead).toContainText("Inherit from your docs");

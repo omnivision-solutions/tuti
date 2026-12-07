@@ -27,6 +27,7 @@ const FONTS = [
   ["Figtree", "wght@300..900", "figtree", BRAND],
   ["Bricolage Grotesque", "opsz,wght@12..96,200..800", "bricolagegrotesque", BRAND],
   ["Geist Mono", "wght@100..900", "geistmono", BRAND],
+  ["STIX Two Text", "wght@400", "stixtwotext", BRAND],
   ["Inter", "wght@100..900", "inter"],
   ["Roboto", "wght@100..900", "roboto"],
   ["Open Sans", "wght@300..800", "opensans"],

@@ -551,8 +551,9 @@ test("on a laptop a Portal settings page fits the window, and each side scrolls 
   await owner.reload();
   await expect(owner.getByRole("alert").filter({ hasText: "Join " })).toHaveCount(4);
   expect(await documentScroll()).toEqual({ y: 0, overflow: 0 });
-  // Half the window: the banners take a third at most.
-  expect((await settings.boundingBox())!.height).toBeGreaterThanOrEqual(360);
+  // Half the window with the pane's header (its height Settings' own): the banners take a third at most.
+  const paneHeader = (await owner.locator('[data-slot="pane-header"]').boundingBox())!;
+  expect((await settings.boundingBox())!.height + paneHeader.height).toBeGreaterThanOrEqual(420);
   await checkpoint(owner, "customize-branding-many-banners", { fullPage: false });
   // The open widget fits the preview the banners leave.
   await owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Widget" }).click();
@@ -600,7 +601,8 @@ test("on a laptop a Portal settings page fits the window, and each side scrolls 
   // Nothing runs past the phone's edge; "Save changes" stays in reach, and what's focused or linked to lands under both bars.
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await expect(owner.getByRole("button", { name: "Save changes" })).toBeInViewport();
-  await expect(owner.locator("html")).toHaveCSS("scroll-padding-top", "108px");
+  const stuck = (await titleBar.boundingBox())!;
+  await expect(owner.locator("html")).toHaveCSS("scroll-padding-top", `${Math.round(stuck.y + stuck.height)}px`);
   await checkpoint(owner, "customize-branding-phone-scrolled", { fullPage: false });
   await owner.evaluate(() => window.scrollTo(0, 0));
   await checkpoint(owner, "customize-branding-phone");
