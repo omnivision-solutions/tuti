@@ -309,10 +309,14 @@ function useShrinkOnScroll(header: { current: HTMLElement | null }) {
       if (!(box instanceof HTMLElement)) return;
       if (box === document.scrollingElement || (pane?.contains(box) && (box.matches(PAGE_SCROLLERS) || box.querySelector(PAGE_SCROLLER_HOLDERS)))) follow(box);
     };
-    // What scrolls can change with the app's width (Portal settings' column from 61rem, the sidebar opened or closed):
-    // a box that no longer scrolls has no room to give.
+    // The pane resized (the window, the sidebar opened or closed): measured afresh, its lines maybe wrapping differently,
+    // where the page is (growing back and shrinking again move nothing). What scrolls can change with it too (Portal
+    // settings' column from 61rem): a box that no longer scrolls has no room to give.
     const resized = new ResizeObserver(() => {
-      if (shrinking && shrinking.box !== document.scrollingElement && !/auto|scroll/.test(getComputedStyle(shrinking.box).overflowY)) takeBack();
+      if (!shrinking) return;
+      const { box } = shrinking;
+      takeBack();
+      if (box === document.scrollingElement || /auto|scroll/.test(getComputedStyle(box).overflowY)) follow(box);
     });
     if (pane) resized.observe(pane);
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
