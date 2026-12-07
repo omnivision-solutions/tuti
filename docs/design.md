@@ -1007,7 +1007,8 @@ widths, in light and dark (in development only).
     What can't be done says why when it's tried, not in a line that's always there (Team's "Leave project"
     for the only owner).
   - A page that shows an order things happen in (Workflows' path) is a rail of stops instead of cards: each stop a dot
-    on a line (grey for a built-in step, its settings behind a chevron; green with a ring where the team's own go,
+    on a line (grey for a built-in step, its settings under it (the spam filter's cards, their titles h3s) or "Open" to
+    their page (Tuti AI's); green with a ring where the team's own go,
     "Add" dashed at its right; filled for the end), its name as the heading with an ⓘ saying what it does, at most a
     few words of status beside it, and what it holds as rows in one card under it. An empty stop shows no line and no
     count: the rail going on says it, and screen readers hear "No workflows".
