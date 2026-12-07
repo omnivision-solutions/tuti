@@ -870,7 +870,7 @@ export function PoweredByAddOn({ projectSlug, poweredBy, plan }: { projectSlug: 
 
   return (
     <div id="powered-by" className="scroll-mt-4">
-      <SettingRow label={'"Powered by tuti"'} htmlFor={id} description={line} inline>
+      <SettingRow label={'"Powered by tuti"'} htmlFor={id} description={line} inline={!(plan.addOn && poweredBy)}>
         {plan.addOn && poweredBy && (
           <Button type="button" variant="ghost" size="sm" disabled={pending} focusableWhenDisabled onClick={() => (plan.licensed ? setAsking("show") : change(false))}>
             Remove add-on
