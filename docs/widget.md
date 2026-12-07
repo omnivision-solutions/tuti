@@ -2,7 +2,7 @@
 
 A button on your site that opens a panel with your project's feedback form, what's
 new (the changelog), your docs once you've published articles, and Messages to your team
-once you turn the support inbox on (see [Messages](#messages)). It opens at Home: a search
+once you turn Messages on (see [Messages](#messages)). It opens at Home: a search
 of your docs first, with the three articles read most across your docs in the last 30 days that
 the visitor may read; then "Send us a message", with up to
 three of your team's faces (whoever answered most in the last 30 days, then those with a photo) and "Usually replies in …" (the median time to the team's first
@@ -51,12 +51,14 @@ And the **Panel**, what its Home shows:
 - **Greeting** and **Heading** (up to 60 characters each): the lines at its top. Left empty,
   they're "Hi there 👋" (with the person's first name once your page signs them in) and "How can
   we help?".
-- **Help center**, **Messages**, **Feedback** and **What's new**: a switch each, on by default.
+- **Tabs**: **Help center**, **Feedback** and **What's new**, a switch each, on by default.
   Turned off, a part's card leaves Home and its tab leaves the bar (What's new has no tab), and
   it no longer lights the launcher's "new" dot. Your own code can still open it (`Tuti.open`), and
   it still counts in `Tuti.unseen()`, for a dot of your own. With Feedback off, the
-  docs' assistant doesn't offer "Post this as feedback"; with Messages off, it doesn't offer "Ask a
-  person" either (here or on the portal), since the reply would show in Messages.
+  docs' assistant doesn't offer "Post this as feedback".
+- **Messages** (in Tabs): the one switch for chat with your team, off for a new project. Off, there's
+  no Messages anywhere: not on Home, in the bar, by `Tuti.open`, nor "Ask a person" after an AI
+  answer (here or on the portal).
 - **AI answers first** (on by default; in Settings → AI replies): a new message in Messages starts
   a conversation the docs' AI answers first, in the thread, with its sources and thumbs, and
   follow-ups too. **Ask a person** under its answers hands the conversation to your team, with a
@@ -201,7 +203,7 @@ panel instead of leaving the page.
 | `Tuti.close()` | Closes it (as do Escape and the panel's close button). Inline panels stay. |
 | `Tuti.setTheme(theme)` | `"light"`, `"dark"` or `"auto"` (your portal's default theme): every panel changes now, and the button unless it has its own colour (see [Light or dark](#light-or-dark)). |
 | `Tuti.identify(getToken)` | Signs your users in with SSO: see [sso.md](sso.md#in-the-widget). |
-| `Tuti.unseen()` | `true` when there's an announced changelog entry (from the last 30 days) this visitor hasn't seen in What's new, or, with the support inbox on, a reply from your team they haven't seen in Messages. Parts you turned off on Home (Settings → Widget) count too. |
+| `Tuti.unseen()` | `true` when there's an announced changelog entry (from the last 30 days) this visitor hasn't seen in What's new, or, with Messages on, a reply from your team they haven't seen in Messages. Parts you turned off on Home (Settings → Widget) count too. |
 | `Tuti.on("unseen", callback)` | Calls `callback(unseen)` once the status is known and whenever it changes, e.g. to put a dot on your own button. |
 
 ```js
@@ -231,14 +233,13 @@ Before the script loads, `window.TutiSettings` takes `identify`, `hideLauncher`,
 
 ## Messages
 
-With Settings → Inbox › General → Messages in the widget on, the panel has a Messages tab where
+With Settings → Widget → Tabs → Messages on (its one switch for chat), the panel has a Messages tab where
 the people you sign in with `identify` (or on your portal) write to your team and read
 its replies; your team answers them from the Inbox in Tuti. It shows your team's faces and
 when they usually reply, then their conversations, newest first, each with its latest message's
 first line and whether your team has replied (or closed it). The tab checks for replies
 every 10 seconds while it's open, and Tuti's button shows a dot (and `Tuti.unseen()` is
-`true`) while a reply is waiting for them (for people you sign in; with Messages turned off
-on Home, only `Tuti.unseen()`). People who aren't
+`true`) while a reply is waiting for them (for people you sign in). People who aren't
 signed in leave their email to write; the panel keeps a token for 30 days in its own
 storage (per site, out of your page's reach) so they see their conversations when they come
 back, and drops it when your page signs someone in. Their address isn't verified, and it's

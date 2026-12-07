@@ -8,7 +8,7 @@ import { spendCredits } from "./credits";
 import { publishMx } from "./dns";
 import { setThisMonthsEmails, setTodaysEmails } from "./email-days";
 import { APP_PORTAL_OWNER, APP_URL, CLOUD_URL, cloudPortalUrl, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, expectMoreView, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, expectMoreView, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest, turnOnMessages } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
@@ -821,7 +821,7 @@ test("the views, the list and the open conversation side by side, each scrolling
   for (const pane of [l, c]) {
     expect(pane.y + pane.height).toBe(892);
   }
-  // Between the list's header and the list, the note that Messages in the widget is off.
+  // Between the list's header and the list, the note that the widget's Messages is off.
   const note = (await owner.getByRole("note").boundingBox())!;
   const header = (await listPane.locator('[data-slot="pane-header"]').boundingBox())!;
   expect(note.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
@@ -2043,13 +2043,9 @@ test("with an address for the project, an email to it lands in the inbox without
   await createProject(owner, "Acme", slug);
 
   await owner.goto(`/app/${slug}/settings/support`);
-  // A row a setting, a line each: a rule someone may need is behind its ⓘ.
+  // A row a setting, a line each. Chat's switch isn't here: it's the widget's Messages (ST14).
   const row = (label: string) => owner.locator('[data-slot="setting-row"]').filter({ hasText: label });
-  await expect(row("Messages in the widget")).toContainText("Users write to your team from the widget.");
-  await expect(owner.getByRole("switch", { name: "Messages in the widget" })).toHaveAccessibleDescription("Users write to your team from the widget.");
-  await row("Messages in the widget").getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("“Ask a person” after an AI answer is off while this is.")).toBeVisible();
-  await owner.keyboard.press("Escape");
+  await expect(owner.getByRole("switch", { name: /Messages/ })).toHaveCount(0);
   await expect(row("Support address")).toContainText("Your project gets one of its own, for good.");
   await owner.getByRole("button", { name: "Get a support address" }).click();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
@@ -2426,9 +2422,7 @@ test("Insert article in a reply: ⌘K in the reply box, search, ↓ and Enter pu
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/support`);
-  await owner.getByRole("switch", { name: "Messages in the widget" }).click();
-  await expect(owner.getByText("Messages on")).toBeVisible();
+  await turnOnMessages(owner, slug);
 
   // Without published articles, the reply box has nothing to insert.
   const api = await apiFor(owner, slug);

@@ -4,7 +4,7 @@ import { planIncludes } from "@tuti/shared";
 import { z } from "zod";
 
 import { readsEverywhere } from "@/lib/colors";
-import { MAX_WIDGET_HOME_TEXT, WIDGET_PARTS, type WidgetPart } from "@/lib/portal-look";
+import { MAX_WIDGET_HOME_TEXT, messagesOn, WIDGET_PARTS, type WidgetPart } from "@/lib/portal-look";
 import { WIDGET_ICON_CHOICES, type WidgetIcon } from "@/lib/widget-icons";
 
 import { attachMedia } from "../content";
@@ -92,6 +92,8 @@ export type WidgetSettings = {
   onPortal: boolean;
   /** A new announcement pops up as a card by the launcher. */
   popup: boolean;
+  /** Messages in the widget, chat with the team (messagesOn). */
+  messages: boolean;
 };
 
 /** The project's launcher settings (the public part is served to the loader by /api/widget/latest). */
@@ -110,6 +112,7 @@ export async function widgetSettings(where: { id: string } | { slug: string }): 
       widgetHidden: true,
       widgetOnPortal: true,
       widgetPopup: true,
+      supportInbox: true,
     },
   });
   if (!project) {
@@ -128,6 +131,7 @@ export async function widgetSettings(where: { id: string } | { slug: string }): 
     hidden: WIDGET_PARTS.filter((part) => project.widgetHidden.includes(part)),
     onPortal: project.widgetOnPortal,
     popup: project.widgetPopup,
+    messages: messagesOn(project),
   };
 }
 
@@ -152,6 +156,8 @@ const ON_PORTAL_LINE = "Whether the launcher shows on every page of the project'
 const POPUP_LINE =
   "Whether a new announcement pops up as a small card by the launcher (its cover, title and Read more), once per browser, for visitors who haven't seen it and were last on the site before it was published (not on a first visit); public portals only (false for new projects)";
 
+const MESSAGES_LINE = "Whether Messages is on: people write to the team from the widget, and “Ask a person” after an AI answer";
+
 const widgetOutput = z
   .object({
     label: z.string().describe(LABEL_LINE).meta({ examples: ["Help & feedback"] }),
@@ -168,6 +174,7 @@ const widgetOutput = z
     hidden: z.array(z.enum(WIDGET_PARTS)).describe(HIDDEN_LINE).meta({ examples: [["whatsNew"]] }),
     onPortal: z.boolean().describe(ON_PORTAL_LINE).meta({ examples: [true] }),
     popup: z.boolean().describe(POPUP_LINE).meta({ examples: [false] }),
+    messages: z.boolean().describe(`${MESSAGES_LINE} (false for new projects)`).meta({ examples: [true] }),
   })
   .meta({ id: "WidgetSettings", description: "The widget's launcher and its panel's Home" });
 
@@ -184,11 +191,11 @@ export const getWidgetSettings = defineOperation({
   run: async ({ projectId }) => (await widgetSettings({ id: projectId }))!,
 });
 
-/** Internal: Settings → Widget's page beyond the settings: the launcher's default colour, the icon it serves, whether the plan has its own icons, and whether Messages is on. */
+/** Internal: Settings → Widget's page beyond the settings: the launcher's default colour, the icon it serves, and whether the plan has its own icons. */
 export const getWidgetPage = defineOperation({
   name: "settings.widget",
   title: "Get the widget page",
-  summary: "Settings → Widget: the launcher's default colour (the portal's accent, else the brand green), the icon it serves on this plan, whether the plan has launcher icons, and whether Messages is on.",
+  summary: "Settings → Widget: the launcher's default colour (the portal's accent, else the brand green), the icon it serves on this plan, and whether the plan has launcher icons.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -198,14 +205,13 @@ export const getWidgetPage = defineOperation({
     defaultColor: z.string(),
     served: z.object({ icon: z.enum(WIDGET_ICON_CHOICES), iconUrl: z.string().nullable() }),
     launcherIcon: z.boolean(),
-    supportInbox: z.boolean(),
   }),
   run: async ({ projectId }) => {
-    const [settings, { plan, supportInbox, brandColor }] = await Promise.all([
+    const [settings, { plan, brandColor }] = await Promise.all([
       widgetSettings({ id: projectId }),
-      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true, supportInbox: true, brandColor: true } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true, brandColor: true } }),
     ]);
-    return { defaultColor: defaultLauncherColor(brandColor), served: servedIcon(settings!, plan), launcherIcon: planIncludes(plan, "launcherIcon"), supportInbox };
+    return { defaultColor: defaultLauncherColor(brandColor), served: servedIcon(settings!, plan), launcherIcon: planIncludes(plan, "launcherIcon") };
   },
 });
 
@@ -269,6 +275,11 @@ export const updateWidgetSettings = defineOperation({
       .meta({ examples: [["whatsNew"]] }),
     onPortal: z.boolean().optional().describe(ON_PORTAL_LINE).meta({ examples: [true] }),
     popup: z.boolean().optional().describe(POPUP_LINE).meta({ examples: [true] }),
+    messages: z
+      .boolean()
+      .optional()
+      .describe(`${MESSAGES_LINE}; the support inbox (support.update's inbox) and the Messages tab (hidden) turn on or off with it, over hidden's`)
+      .meta({ examples: [true] }),
   }),
   output: widgetOutput.describe("The widget's settings, as changed"),
   example: {
@@ -281,11 +292,19 @@ export const updateWidgetSettings = defineOperation({
     hidden: ["whatsNew"],
   },
   run: async ({ projectId }, input) => {
+    // Turning Messages on gives the project its support address too, first, as support.update's inbox does. Imported here:
+    // the inbound module's imports come back round to this one (its image outputs).
+    if (input.messages) {
+      const { mailSubdomain, supportDomain } = await import("../inbound");
+      if (supportDomain()) {
+        await mailSubdomain(projectId);
+      }
+    }
     await saving(() =>
       prisma.$transaction(async (tx) => {
         // One save at a time per project, so two saves can't each keep an image the other replaced.
         await tx.$executeRaw`SELECT 1 FROM project WHERE id = ${projectId} FOR UPDATE`;
-        const current = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { widgetIcon: true, widgetIconImageId: true, widgetColor: true, brandColor: true } });
+        const current = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { widgetIcon: true, widgetIconImageId: true, widgetColor: true, brandColor: true, widgetHidden: true } });
         // Removing the image of an image icon (the form still says "image") goes back to the chat bubble.
         const removed = input.iconImage === null && current.widgetIcon === "image" && (input.icon ?? "image") === "image";
         const icon = removed ? "chat" : (input.icon ?? current.widgetIcon);
@@ -316,7 +335,10 @@ export const updateWidgetSettings = defineOperation({
             ...(input.links !== undefined && { widgetLinks: input.links }),
             ...(input.title !== undefined && { widgetTitle: input.title }),
             ...(input.greeting !== undefined && { widgetGreeting: input.greeting }),
-            ...(input.hidden !== undefined && { widgetHidden: WIDGET_PARTS.filter((part) => input.hidden!.includes(part)) }),
+            ...((input.hidden !== undefined || input.messages !== undefined) && {
+              widgetHidden: WIDGET_PARTS.filter((part) => (part === "messages" && input.messages !== undefined ? !input.messages : (input.hidden ?? current.widgetHidden).includes(part))),
+            }),
+            ...(input.messages !== undefined && { supportInbox: input.messages }),
             ...(input.onPortal !== undefined && { widgetOnPortal: input.onPortal }),
             ...(input.popup !== undefined && { widgetPopup: input.popup }),
             ...((input.icon !== undefined || input.iconImage !== undefined) && { widgetIcon: icon, widgetIconImageId: image }),

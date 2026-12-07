@@ -46,7 +46,11 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   // Inbox › General's too.
   const inbox = (query: string) => searchSettings(settingsGroups("acme", true), query).flatMap((group) => group.pages).find((page) => page.href.endsWith("/settings/support"))?.settings;
   expect(inbox("office hours")).toEqual([{ name: "Office hours", id: "office-hours" }]);
-  expect(inbox("messages in the widget")).toEqual([{ name: "Messages in the widget", id: "chat" }]);
+  // Chat's one switch is the widget's Messages tab (ST14): Widget finds it, at its card, the Inbox doesn't.
+  expect(inbox("messages")).toBeUndefined();
+  const widget = (query: string) => searchSettings(settingsGroups("acme", true), query).flatMap((group) => group.pages).find((page) => page.href.endsWith("/settings/widget"))?.settings;
+  expect(widget("messages")).toEqual([{ name: "Messages", id: "tabs" }]);
+  expect(search("ask a person")).toEqual([["Portal & widget", ["Widget"]]]);
   // Boards are managed beside tags: each finds its card.
   expect(search("new board")).toEqual([["Feedback", ["Boards & tags", "New board"]]]);
   expect(search("tags")).toEqual([["Feedback", ["Boards & tags", "Tags"]]]);

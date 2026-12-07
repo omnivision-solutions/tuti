@@ -24,8 +24,11 @@ beforeEach(() => {
 });
 afterEach(() => document.body.replaceChildren());
 
-/** The settings as the page has them, with `icon` stored (and `iconImage`, the team's upload); rendered again with each refresh's icon. */
-async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | null = null) {
+/**
+ * The settings as the page has them, with `icon` stored (and `iconImage`, the team's upload; `tabs`, Messages and the parts
+ * hidden); rendered again with each refresh's icon.
+ */
+async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | null = null, tabs: { messages: boolean; hidden: ("docs" | "messages" | "feedback" | "whatsNew")[] } = { messages: true, hidden: [] }) {
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box);
@@ -48,7 +51,7 @@ async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | n
           upgrade: null,
           title: "",
           greeting: "",
-          hidden: [],
+          ...tabs,
           onPortal: false,
         }),
         ),
@@ -90,7 +93,23 @@ test("the form as widget.update gets it: a colour following the accent as null, 
     title: "",
     greeting: "",
     hidden: ["messages"],
+    // Switched off: chat's one switch, the support inbox too (ST14).
+    messages: false,
   });
+});
+
+test("Messages is sent only when switched, so a save never turns off the inbox of a project that had only hidden the tab; switched on, it's on", async () => {
+  saves.mockResolvedValue({});
+  // Its inbox on, its tab hidden: Messages reads off.
+  const { save } = await page("chat", null, { messages: false, hidden: ["messages"] });
+  const messages = document.querySelector<HTMLInputElement>("#widget-show-messages")!;
+  expect(messages.checked).toBe(false);
+  await save();
+  expect(saves.mock.calls[0]![0]).not.toHaveProperty("messages");
+  expect(saves.mock.calls[0]![0]).toMatchObject({ hidden: ["messages"] });
+  await act(async () => messages.click());
+  await save();
+  expect(saves.mock.calls[1]![0]).toMatchObject({ hidden: [], messages: true });
 });
 
 test("a save's own refresh, landing after a pick made since, keeps that pick", async () => {

@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
 import { call } from "@/test/call";
@@ -15,11 +15,13 @@ beforeEach(async () => {
   project = await createProject(owner);
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 const team = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
 const update = (input: z.input<typeof updateWidgetSettings.input>) =>
   call(updateWidgetSettings, team(), input);
 
-const DEFAULTS = { label: "Feedback", color: null, position: "bottom-right", links: [], icon: "chat", iconImage: null, title: "", greeting: "", hidden: [], onPortal: true, popup: false };
+const DEFAULTS = { label: "Feedback", color: null, position: "bottom-right", links: [], icon: "chat", iconImage: null, title: "", greeting: "", hidden: [], onPortal: true, popup: false, messages: false };
 
 test("the launcher starts as the green chat bubble named Feedback, bottom right, without links; Home shows every part, in its own words", async () => {
   expect(await call(getWidgetSettings, team(), {})).toEqual(DEFAULTS);
@@ -45,6 +47,7 @@ test("the team sets the label, colour, corner and up to 5 https links; each chan
     hidden: [],
     onPortal: true,
     popup: false,
+    messages: false,
   });
   expect(await update({ label: "Ideas" })).toMatchObject({ label: "Ideas", color: "#5b21b6", position: "bottom-left", links: [{ label: "Status" }, { label: "Docs" }] });
   // Picking the brand green (or null) is the default again, with its dark-mode shade.
@@ -141,4 +144,27 @@ test("a new announcement pops up by the launcher only once the team turns it on"
   expect(await update({ popup: true })).toMatchObject({ popup: true });
   expect(await update({ label: "Help" })).toMatchObject({ popup: true });
   expect(await update({ popup: false })).toMatchObject({ popup: false });
+});
+
+test("Messages is chat's one switch: on only where the support inbox is on and its tab shown, and switching it sets both", async () => {
+  const stored = () => prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { supportInbox: true, widgetHidden: true } });
+  // Either half off reads off, so no project's chat opens by itself.
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true, widgetHidden: ["messages"] } });
+  expect(await call(getWidgetSettings, team(), {})).toMatchObject({ messages: false, hidden: ["messages"] });
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: false, widgetHidden: [] } });
+  expect(await call(getWidgetSettings, team(), {})).toMatchObject({ messages: false, hidden: [] });
+
+  // On: both halves, over what `hidden` says of Messages; the other parts as sent. Where the server takes email, with the
+  // project's support address too, as the inbox's switch gives it.
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "support.example.com");
+  expect(await update({ messages: true, hidden: ["messages", "whatsNew"] })).toMatchObject({ messages: true, hidden: ["whatsNew"] });
+  expect(await stored()).toEqual({ supportInbox: true, widgetHidden: ["whatsNew"] });
+  expect(await prisma.mailSubdomain.count({ where: { projectId: project.id } })).toBe(1);
+  // Off: both, the other parts kept.
+  expect(await update({ messages: false })).toMatchObject({ messages: false, hidden: ["messages", "whatsNew"] });
+  expect(await stored()).toEqual({ supportInbox: false, widgetHidden: ["messages", "whatsNew"] });
+  // Left out, a save leaves the support inbox as it is.
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  expect(await update({ hidden: ["messages"] })).toMatchObject({ messages: false });
+  expect(await stored()).toEqual({ supportInbox: true, widgetHidden: ["messages"] });
 });

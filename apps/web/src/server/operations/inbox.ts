@@ -2,6 +2,7 @@ import { type Prisma, prisma } from "@tuti/db";
 import { historySince, pastConversations, visibleConversations } from "@tuti/jobs";
 import { z } from "zod";
 
+import { messagesOn } from "@/lib/portal-look";
 import { rowBy, rowLine } from "@/lib/format";
 import { isAdminRole } from "@/lib/roles";
 
@@ -94,7 +95,7 @@ export const getInboxList = defineOperation({
     ),
     projectName: z.string(),
     admin: z.boolean(),
-    supportInbox: z.boolean(),
+    messages: z.boolean(),
     plan: z.string().nullable(),
     emailNewConversations: z.boolean(),
     stats: z.object({ waiting: z.number().int(), oldest: date.nullable(), replyMs: z.number().nullable(), newThisWeek: z.number().int() }).nullable(),
@@ -109,7 +110,7 @@ export const getInboxList = defineOperation({
       viewCounts(projectId, me, history),
       prisma.conversation.findMany({ where, orderBy: [{ lastMessageAt: "desc" }, { number: "desc" }], take: INBOX_PER_PAGE * pages, select: LISTED }),
       prisma.teamMember.findUniqueOrThrow({ where: { projectId_userId: { projectId, userId: me } }, select: { emailNewConversations: true, role: true } }),
-      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true, supportInbox: true, plan: true } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true, supportInbox: true, widgetHidden: true, plan: true } }),
       overview ? inboxStats(projectId) : null,
     ]);
     // Closed, Spam and a search: how many are past the plan's history (said above the list, rather than an empty one alone).
@@ -159,7 +160,7 @@ export const getInboxList = defineOperation({
       }),
       projectName: project.name,
       admin: isAdminRole(member.role),
-      supportInbox: project.supportInbox,
+      messages: messagesOn(project),
       plan: project.plan,
       emailNewConversations: member.emailNewConversations,
       stats,

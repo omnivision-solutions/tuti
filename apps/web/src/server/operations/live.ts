@@ -1,6 +1,7 @@
 import { prisma } from "@tuti/db";
 import { z } from "zod";
 
+import { messagesOn } from "@/lib/portal-look";
 import { canActIn } from "../membership";
 import { listener } from "../widget-person";
 import { defineOperation, OperationError } from "./define";
@@ -40,8 +41,8 @@ export const getWidgetLive = defineOperation({
   input: z.object({}),
   output: z.object({ projectId: z.string(), userId: z.string().nullable(), visitorHash: z.string().nullable(), email: z.string().nullable() }),
   run: async ({ actor, projectId }) => {
-    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true } });
-    if (!project.supportInbox) {
+    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true, widgetHidden: true } });
+    if (!messagesOn(project)) {
       throw new OperationError(404, "not_found", "Messages are off for this project");
     }
     if (actor.kind === "visitor") {

@@ -60,8 +60,20 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["menu", "tabs", "header", "footer", "sidebar", "docs sidebar", "nav"],
   },
   widget: {
-    settings: ["Button", "Colour", "Position", "Icon", "Show on your portal", "Panel", "Greeting", "Heading", "Install"],
-    words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble"],
+    settings: [
+      "Button",
+      "Colour",
+      "Position",
+      "Icon",
+      "Show on your portal",
+      "Panel",
+      "Greeting",
+      "Heading",
+      "Install",
+      { name: "Tabs", id: "tabs" },
+      { name: "Messages", id: "tabs" },
+    ],
+    words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble", "ask a person", "live chat"],
   },
   address: {
     settings: ["Portal address"],
@@ -79,12 +91,9 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["readers", "private", "public", "visibility", "permissions", "login", "secret key", "sign-in page", "sso", "jwt", "authentication", "identify users"],
   },
   support: {
-    settings: [
-      { name: "Messages in the widget", id: "chat" },
-      { name: "Office hours", id: "office-hours" },
-    ],
+    settings: [{ name: "Office hours", id: "office-hours" }],
     // The Email card only where the server takes email: words.
-    words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "opening hours", "away", "support"],
+    words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "business hours", "opening hours", "away", "support"],
   },
   workflows: { words: ["rules", "automation", "assign", "routing", "triggers", "auto close"] },
   spam: { settings: ["Block rules", "Try a message"], words: ["junk", "block", "filter", "blocklist", "allowed"] },

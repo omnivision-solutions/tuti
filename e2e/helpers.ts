@@ -99,6 +99,14 @@ export async function createProject(page: Page, name: string, slug: string, port
   await skipSetup(page, slug);
 }
 
+/** Turns the widget's Messages on: Settings → Widget's Tabs (chat's one switch), saved. */
+export async function turnOnMessages(page: Page, slug: string) {
+  await page.goto(`/app/${slug}/settings/widget`);
+  await page.getByRole("switch", { name: "Messages", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Widget saved")).toBeVisible();
+}
+
 /** The first run's setup, right after "Create project" (first-run.spec.ts goes through it): skipped, to Home. */
 export async function skipSetup(page: Page, slug: string) {
   await page.waitForURL(`**/app/${slug}/setup`);

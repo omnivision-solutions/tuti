@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { supportAddress as inboxAddress, supportDomain } from "../inbound";
 import { SIGN_IN_LINKS_PER_ADDRESS_PER_HOUR, SIGN_IN_LINKS_PER_PORTAL_PER_HOUR } from "@/lib/sign-in-link";
+import { messagesOn } from "@/lib/portal-look";
 
 import { countEmailedLink } from "../email-link-limits";
 import { inboxPath } from "../inbox-path";
@@ -56,11 +57,10 @@ export const escalateFields = z.object({
     .meta({ examples: ["I need this for an audit on Friday."] }),
 });
 
-/** Whether "Ask a person" is on: the inbox is on, and the team didn't turn Messages off in the widget (Customize → Widget), where the reply shows. */
 /** Off with the Inbox too (ST7): an off Inbox refuses "Ask a person" and holds email to it. */
 const inboxOn = (project: { productsOff: string[] } | null) => !!project && !project.productsOff.includes("INBOX");
-const toInbox = (project: { supportInbox: boolean; widgetHidden: string[]; productsOff: string[] } | null) =>
-  inboxOn(project) && !!project?.supportInbox && !project.widgetHidden.includes("messages");
+/** Whether "Ask a person" is on: the Inbox and the widget's Messages (Settings → Widget), where the reply shows. */
+const toInbox = (project: { supportInbox: boolean; widgetHidden: string[]; productsOff: string[] } | null) => inboxOn(project) && messagesOn(project!);
 
 /** For the portal and the widget: null when "Ask a person" is off, else the address to start with (the signed-in person's). */
 export async function askAPerson(projectSlug: string): Promise<{ email: string } | null> {

@@ -159,6 +159,13 @@ test("an off product goes from the panel: its tab, Home's way into it and its ad
       }
     }
   }
+  // The inbox on with Messages' tab hidden is Messages off (ST14: chat's one switch): not even at its address.
+  await off();
+  await prisma.project.update({ where: { id: project.id }, data: { widgetHidden: ["messages"] } });
+  const hidden = await open({ tab: "messages" });
+  expect(hidden).toContain("WidgetGreeting");
+  expect(hidden).not.toContain("tab=messages");
+  await prisma.project.update({ where: { id: project.id }, data: { widgetHidden: [] } });
   // Every product off: Home alone, with the team's greeting and quick links.
   await off("FEEDBACK", "HELP_CENTER", "INBOX", "CHANGELOG");
   const page = await open({ tab: "messages" });

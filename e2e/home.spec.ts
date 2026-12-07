@@ -6,7 +6,7 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, holdActions, signUp } from "./helpers";
+import { apiFor, createProject, holdActions, signUp, turnOnMessages } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { latestEmailTo } from "./mail";
 
@@ -502,9 +502,8 @@ test("Get set up's support step waits for the inbox's first email once it's on, 
   await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
 
   // On (which gives it its address): still to do, waiting for the first email.
+  await turnOnMessages(owner, slug);
   await owner.goto(`/app/${slug}/settings/support`);
-  await owner.getByRole("switch", { name: "Messages in the widget" }).click();
-  await expect(owner.getByText("Messages on")).toBeVisible();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   await owner.goto(`/app/${slug}`);
   const setup = owner.getByRole("region", { name: "Get set up" });

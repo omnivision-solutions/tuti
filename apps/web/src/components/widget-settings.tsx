@@ -43,20 +43,21 @@ const POSITIONS = [
 /** A text field on a row's right: narrower in the settings column at its narrowest, so its label keeps one line. */
 const ROW_INPUT = "w-28 @min-[20rem]/settings:w-40";
 
-/** Each part of the panel the team can turn off: its switch's name, and behind its ⓘ what it needs before it shows. */
-const PARTS: Record<WidgetPart, { label: string; info?: string }> = {
-  docs: { label: "Help center", info: "Search and suggested articles on Home, and its tab, once you've published articles." },
-  messages: { label: "Messages", info: "“Send us a message” on Home, and its tab, once the support inbox is on." },
-  feedback: { label: "Feedback" },
-  whatsNew: { label: "What's new" },
+/** Each tab of the panel, with its card on Home: its switch's name and line. Messages is the one switch for chat. */
+const PARTS: Record<WidgetPart, { label: string; description: string }> = {
+  docs: { label: "Help center", description: "Search your articles." },
+  messages: { label: "Messages", description: "People write to your team." },
+  feedback: { label: "Feedback", description: "Post and vote on ideas." },
+  whatsNew: { label: "What's new", description: "Your latest announcements." },
 };
 
 /**
  * The form as widget.update's input. Following the default colour (ColorField's `follows`): no colour of its own, so
  * the launcher keeps following the portal's accent. The icon only when it's sent (locked on this plan, it isn't);
- * Home's parts switched on are `show-<part>`, the rest turned off.
+ * Home's parts switched on are `show-<part>`, the rest turned off; Messages only when it was switched (`messagesWas`), so a
+ * save never turns off the support inbox of a project whose Messages tab was hidden (messagesOn).
  */
-function widgetInput(formData: FormData) {
+function widgetInput(formData: FormData, messagesWas: boolean) {
   const text = (field: FormDataEntryValue | null) => (typeof field === "string" ? field : "");
   return {
     label: text(formData.get("label")),
@@ -70,6 +71,7 @@ function widgetInput(formData: FormData) {
       greeting: text(formData.get("greeting")),
       hidden: WIDGET_PARTS.filter((part) => formData.get(`show-${part}`) !== "on"),
     }),
+    ...(formData.has("greeting") && (formData.get("show-messages") === "on") !== messagesWas && { messages: !messagesWas }),
   };
 }
 
@@ -96,6 +98,7 @@ export function WidgetSettings({
   title,
   greeting,
   hidden,
+  messages,
   onPortal,
 }: {
   projectSlug: string;
@@ -116,6 +119,8 @@ export function WidgetSettings({
   title: string;
   greeting: string;
   hidden: WidgetPart[];
+  /** Messages is on (messagesOn): its switch, whatever `hidden` says of it. */
+  messages: boolean;
   onPortal: boolean;
 }) {
   const [icon, setIcon] = useState(initialIcon);
@@ -145,7 +150,7 @@ export function WidgetSettings({
   const { state, form } = useCustomizeForm({
     save: async (_prev, formData) => {
       setSent(pendingAfterSave<FormDataEntryValue | null>(formData.get("icon"), initialIcon));
-      const result: { error?: string } = await trpc.widget.update.mutate({ project: projectSlug, ...widgetInput(formData) }).then(
+      const result: { error?: string } = await trpc.widget.update.mutate({ project: projectSlug, ...widgetInput(formData, messages) }).then(
         () => ({}),
         (error: unknown) => ({ error: errorMessage(error) }),
       );
@@ -264,12 +269,19 @@ export function WidgetSettings({
         <SettingRow label="Heading" htmlFor="widget-title" inline>
           <Input id="widget-title" name="title" defaultValue={title} maxLength={MAX_WIDGET_HOME_TEXT} placeholder="How can we help?" autoComplete="off" className={ROW_INPUT} />
         </SettingRow>
+        <QuickLinks links={links} />
+      </SettingsCard>
+      <SettingsCard id="tabs" title="Tabs">
         {WIDGET_PARTS.map((part) => (
-          <SettingRow key={part} label={PARTS[part].label} htmlFor={`widget-show-${part}`} info={PARTS[part].info} inline>
-            <Switch id={`widget-show-${part}`} name={`show-${part}`} defaultChecked={!hidden.includes(part)} />
+          <SettingRow key={part} label={PARTS[part].label} description={PARTS[part].description} htmlFor={`widget-show-${part}`} inline>
+            <Switch
+              id={`widget-show-${part}`}
+              name={`show-${part}`}
+              aria-describedby={`widget-show-${part}-description`}
+              defaultChecked={part === "messages" ? messages : !hidden.includes(part)}
+            />
           </SettingRow>
         ))}
-        <QuickLinks links={links} />
       </SettingsCard>
       {state.error && <FieldError>{state.error}</FieldError>}
     </form>
