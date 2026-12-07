@@ -272,9 +272,9 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   // The window's scrolled there, so the header's shrunk to its title.
   await expect(paneHeader).toHaveAttribute("data-compact", "true");
   await checkpoint(owner, "branding-settings-phone", { fullPage: false });
-  // A short scroll from the top keeps the header: shrunk, it would pull the page up, the browser would scroll up as much
-  // to keep it in place, land at the top and grow it again. Where the window is each time it shrinks: first at a longer
-  // scroll, not at its 10px. (A wheel first: the page stops following the card's address.)
+  // From the top, the header shrinks step by step as the window scrolls, and the page stays where the scroll put it:
+  // after a short scroll it's still there (the browser keeping its place as the header shrank would scroll it back to
+  // the top). (A wheel first: the page stops following the card's address.)
   const scrollWindow = (y: number) => owner.evaluate((top) => new Promise((done) => {
     document.addEventListener("scroll", done, { capture: true, once: true });
     window.scrollTo(0, top);
@@ -284,19 +284,17 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await owner.addStyleTag({ content: "* { overflow-anchor: none }" });
   await scrollWindow(0);
   await expect(paneHeader).not.toHaveAttribute("data-compact");
-  await paneHeader.evaluate((element) => {
-    const shrunk: number[] = ((window as unknown as { shrunk: number[] }).shrunk = []);
-    new MutationObserver(() => element.hasAttribute("data-compact") && shrunk.push(window.scrollY)).observe(element, { attributes: true, attributeFilter: ["data-compact"] });
-  });
-  await scrollWindow(10);
-  expect(await owner.evaluate(() => window.scrollY)).toBe(10);
   const customCode = owner.locator("#custom-code");
   const cardTop = (await customCode.boundingBox())!.y;
+  const tall = (await paneHeader.boundingBox())!.height;
+  await scrollWindow(10);
+  expect(await owner.evaluate(() => window.scrollY)).toBe(10);
+  await expect(paneHeader).not.toHaveAttribute("data-compact");
+  expect((await paneHeader.boundingBox())!.height).toBeLessThan(tall - 3);
+  expect(Math.abs((await customCode.boundingBox())!.y - (cardTop - 10))).toBeLessThanOrEqual(1);
   await scrollWindow(600);
   await expect(paneHeader).toHaveAttribute("data-compact", "true");
-  // The page stays where the scroll put it as the header shrinks.
-  expect(Math.abs((await customCode.boundingBox())!.y - (cardTop - 590))).toBeLessThanOrEqual(1);
-  expect(await owner.evaluate(() => (window as unknown as { shrunk: number[] }).shrunk[0])).toBeGreaterThan(100);
+  expect(Math.abs((await customCode.boundingBox())!.y - (cardTop - 600))).toBeLessThanOrEqual(1);
   await owner.setViewportSize(viewport);
 
   // "Powered by tuti" (in Branding now; its old address lands there): hiding the badge needs a licence for the
