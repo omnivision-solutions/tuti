@@ -30,6 +30,7 @@ test("an owner sets Tuti AI's one level on Tuti AI › General; Custom shows eac
   const level = (group: string, name: string) => owner.getByRole("radiogroup", { name: group, exact: true }).getByRole("radio", { name, exact: true });
   await expect(owner.getByRole("radiogroup", { name: "AI level" }).getByRole("radio")).toHaveText(["Affordable", "Balanced", "Best", "Custom"]);
   await expect(level("AI level", "Balanced")).toBeChecked();
+  await expect(owner.getByRole("radiogroup", { name: "AI level" })).toHaveAccessibleDescription("For everything Tuti AI does.");
   await expect(owner.getByRole("radiogroup", { name: "Answers" })).toHaveCount(0);
   await level("AI level", "Affordable").focus();
   await owner.keyboard.press("Enter");
@@ -81,8 +82,9 @@ test("an owner sets Tuti AI's one level on Tuti AI › General; Custom shows eac
   // What's sent to the AI provider, said here once; and this month's use, every month's on Billing.
   const sent = owner.locator("#sent");
   await expect(sent.getByRole("heading", { name: "What's sent" })).toBeVisible();
-  await expect(sent).toContainText("only what each job needs");
+  await expect(sent).toContainText("what each job needs");
   await expect(sent).toContainText("Answers, drafts and summaries: the conversation, and the articles and knowledge they come from.");
+  await expect(sent).toContainText("Spam and duplicates: new messages and posts.");
   const usage = owner.locator("#usage");
   await expect(usage).toContainText("No usage yet.");
   await expect(usage.getByRole("link", { name: "Every month" })).toHaveAttribute("href", `/app/${slug}/settings/billing#usage`);

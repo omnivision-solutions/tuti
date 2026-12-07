@@ -32,3 +32,22 @@ export const costOf = (feature: { requests: number; cost: number; unpriced: numb
 /** Credits: whole ones from 100 up, else up to two places, or "under 0.01" for a sliver. */
 export const credits = (n: number) =>
   n > 0 && n < 0.01 ? "under 0.01" : n.toLocaleString("en", { maximumFractionDigits: Math.abs(n) >= 100 ? 0 : 2 });
+
+/** A month as usage.get gives it: its features' credits with credits on, its cost without. */
+type Month = { requests: number; unpriced: number; cost?: number; features: { feature: string; credits?: number }[] };
+
+/**
+ * What Tuti AI used in `month` (Tuti AI › General): the credits it was charged, or with credits off what it cost (or "No
+ * price" when the provider priced none of its requests); null with none. Emails paid with credits aren't Tuti AI's;
+ * website pages read for its knowledge are (no requests of their own, so priced by their credits or cost alone).
+ */
+export function aiUse(month: Month | undefined): string | null {
+  const features = month?.features.filter(({ feature }) => feature !== "emails") ?? [];
+  if (!month || features.length === 0) {
+    return null;
+  }
+  if (features.some((feature) => feature.credits !== undefined)) {
+    return `${credits(features.reduce((total, feature) => total + (feature.credits ?? 0), 0))} credits`;
+  }
+  return month.requests > 0 && month.unpriced === month.requests ? "No price" : money(month.cost ?? 0);
+}

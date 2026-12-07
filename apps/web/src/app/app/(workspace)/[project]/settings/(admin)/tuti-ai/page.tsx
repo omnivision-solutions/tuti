@@ -6,7 +6,7 @@ import { AiModelSetting } from "@/components/ai-model-setting";
 import { SettingBlock, SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { buttonVariants } from "@/components/ui/button";
 import { checksSwitch } from "@/lib/ai-model-setting";
-import { costOf, count, credits } from "@/lib/usage-format";
+import { aiUse } from "@/lib/usage-format";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "General · Tuti AI · Settings" };
@@ -23,10 +23,8 @@ export default async function TutiAiSettingsPage(props: PageProps<"/app/[project
   const trpc = await serverCaller();
   // Owners and admins only (aiModels.setting's and usage.get's access): anyone else gets a 404.
   const [setting, { months }] = await Promise.all([aiEnabled() ? trpc.aiModels.setting({ project: slug }) : null, trpc.usage.get({ project: slug, months: 1 })]);
-  // This month's (UTC, as Billing's), without the emails paid with credits: they're no AI (Billing lists them).
-  const month = months[0];
-  const emails = month?.features.find(({ feature }) => feature === "emails");
-  const used = month && month.features.some(({ feature }) => feature !== "emails") && `${count(month.requests)} ${month.requests === 1 ? "request" : "requests"} · ${"credits" in month ? `${credits(month.credits - (emails && "credits" in emails ? emails.credits : 0))} credits` : costOf(month)}`;
+  // This month's (UTC, as Billing's): the only one asked for.
+  const used = aiUse(months[0]);
 
   const groups = setting?.groups;
   // Without Checks' switch (this server runs no checks), a saved Off is Custom's empty box, as on Code changes.
@@ -60,11 +58,15 @@ export default async function TutiAiSettingsPage(props: PageProps<"/app/[project
         // Said once, here: Code changes' switch links to it.
         <SettingsCard id="sent" title="What's sent">
           <SettingBlock className="gap-3 text-sm text-muted-foreground">
-            <p>Tuti AI sends {aiProvider()} only what each job needs:</p>
+            <p>Tuti AI sends {aiProvider()} what each job needs:</p>
             <ul className="flex list-disc flex-col gap-1.5 pl-5">
               <li>Answers, drafts and summaries: the conversation, and the articles and knowledge they come from.</li>
+              <li>Search: your articles, API references, and the websites and files Tuti AI answers from.</li>
               <li>Translation: the messages it translates.</li>
-              <li>Changelog drafts: the merged pull requests they&apos;re written from.</li>
+              <li>Spam and duplicates: new messages and posts.</li>
+              <li>Changelog: the merged pull requests and entries it drafts and edits.</li>
+              <li>Help center edits and imports: the article or file being worked on.</li>
+              <li>AI images: what the image should show.</li>
               {codeChangesEnabled() && (
                 <li>
                   Code changes: each merged pull request&apos;s title, description, commits and diff, the repository files it reads, and your help center&apos;s

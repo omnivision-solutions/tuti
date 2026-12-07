@@ -110,15 +110,11 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["docs", "articles", "markdown"],
   },
   "tuti-ai": {
-    settings: [
-      { name: "AI level", id: "level" },
-      { name: "What's sent", id: "sent" },
-      { name: "Usage", id: "usage" },
-    ],
-    // Its level and what's sent only where the server has AI: the rest are words.
+    // The AI level and What's sent while the server has AI: TUTI_AI.
+    settings: [{ name: "Usage", id: "usage" }],
     words: ["ai model", "models", "affordable", "balanced", "best", "custom", "openrouter", "privacy", "data", "ai provider", "credits", "cost"],
   },
-  "inbox-ai": { settings: ["AI answers first", "Name on emails", "Drafts"], words: ["ai", "bot", "chatbot", "auto reply", "model", "instructions", "agent"] },
+  "inbox-ai": { settings: ["AI answers first", "Name on emails"], words: ["ai", "bot", "chatbot", "auto reply", "instructions", "agent"] },
   "ai-answers": { settings: ["Answer length", "Add votes from chat"], words: ["sources", "ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
   "code-changes": {
     settings: ["Advanced tuning"],
@@ -140,6 +136,12 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   },
   "import-export": { words: ["from", "files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
 };
+
+/** Tuti AI › General's cards that need AI on the server (docs/plan.md, ST23). */
+const TUTI_AI: SearchSetting[] = [
+  { name: "AI level", id: "level" },
+  { name: "What's sent", id: "sent" },
+];
 
 /** Languages' Inbox card (docs/plan.md, ST11), shown while the project has an inbox. */
 const INBOX_LANGUAGES: SearchSetting[] = [
@@ -179,6 +181,10 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
   const languages = page("Languages", "languages");
   if (!productsOff.includes("INBOX")) {
     languages.settings.push(...INBOX_LANGUAGES);
+  }
+  const tutiAi = page("General", "tuti-ai");
+  if (aiEnabled()) {
+    tutiAi.settings.unshift(...TUTI_AI);
   }
   const groups: SettingsGroup[] = [
     {
@@ -222,7 +228,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
       title: "Tuti AI",
       pages: [
         // The level for everything it does, what's sent, and its usage (or, without AI on the server, that it isn't set up).
-        page("General", "tuti-ai"),
+        tutiAi,
         // The inbox's AI model and instructions: only where the server has AI.
         ...(aiEnabled() ? [page("AI replies", "inbox-ai")] : []),
         // How it answers can be set before the server has AI (as it could in Customize).
