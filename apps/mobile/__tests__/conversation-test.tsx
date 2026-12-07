@@ -593,3 +593,22 @@ describe("a conversation the AI has", () => {
     });
   });
 });
+
+describe("a translated conversation", () => {
+  it("shows a customer's message in the team's language, its original a tap away, and why one couldn't be translated", async () => {
+    const translated = message({ id: "m1", body: "¿Puedo exportar más filas?", teamText: "Can I export more rows?", language: "es" });
+    const failed = message({ id: "m2", body: "Hola", language: "es", translationError: "the provider timed out" });
+    mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(conversation([translated, failed])) : Promise.resolve({})));
+    await render(<ConversationRoute />);
+
+    expect(await screen.findByText("Can I export more rows?")).toBeTruthy();
+    expect(screen.getByText(/Translated from Español/)).toBeTruthy();
+    expect(screen.getByText("Couldn't translate it: the provider timed out")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Show original" }));
+
+    expect(screen.getByText("¿Puedo exportar más filas?")).toBeTruthy();
+    expect(screen.queryByText("Can I export more rows?")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show translation" })).toBeTruthy();
+  });
+});

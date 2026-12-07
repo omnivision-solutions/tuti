@@ -692,6 +692,11 @@ function Bubble({ message, person, runs, colors }: { message: Message; person: s
   const who = writer(message, person);
   const sent = delivery(message);
   const tone = message.note ? colors.text : fromTeam ? colors.onPrimary : colors.text;
+  // The other side of a translated message: the original, or for a reply the translation the customer got.
+  const [other, setOther] = useState(false);
+  const translated = message.teamText !== null;
+  const failed = !fromTeam && !translated && message.translationError;
+  const name = message.language && nativeLanguageName(message.language);
   return (
     <View style={[styles.message, { alignItems: fromTeam ? "flex-end" : "flex-start" }, runs && styles.run]}>
       <View
@@ -708,7 +713,21 @@ function Bubble({ message, person, runs, colors }: { message: Message; person: s
             <Text style={[styles.noteByText, { color: colors.onNote }]}>Internal note · {who}</Text>
           </View>
         )}
-        <Body text={message.body} color={tone} />
+        <Body text={translated && !other ? message.teamText! : message.body} color={tone} />
+        {translated && (
+          <Text style={[styles.meta, styles.translation, { color: tone }]}>
+            {fromTeam ? (name ? `Sent in ${name}` : "Sent translated") : name ? `Translated from ${name}` : "Translated"} ·{" "}
+            <Text style={styles.toggle} onPress={() => setOther(!other)} accessibilityRole="button">
+              {other ? (fromTeam ? "Show yours" : "Show translation") : fromTeam ? "Show translation" : "Show original"}
+            </Text>
+          </Text>
+        )}
+        {failed && (
+          <Text style={[styles.meta, styles.translation, { color: tone }]}>
+            {/* Some reasons say it already ("Couldn't queue its translation"). */}
+            {failed.startsWith("Couldn't") ? failed : `Couldn't translate it: ${failed}`}
+          </Text>
+        )}
         <Attachments message={message} colors={colors} tone={tone} />
       </View>
       {!runs && (
@@ -756,6 +775,16 @@ function UnsentBubble({ unsent, sending, colors, onRetry, onEdit, onDiscard }: {
       </View>
     </View>
   );
+}
+
+/** A language's name in itself ("Español" for es); null where the phone's Intl can't say (Hermes may lack DisplayNames). */
+function nativeLanguageName(code: string): string | null {
+  try {
+    const name = new Intl.DisplayNames([code], { type: "language" }).of(code);
+    return name ? name.charAt(0).toLocaleUpperCase(code) + name.slice(1) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Plain text, its web addresses tappable. */
@@ -876,6 +905,8 @@ const styles = StyleSheet.create({
   body: { fontSize: 16, lineHeight: 21 },
   link: { textDecorationLine: "underline" },
   meta: { fontSize: 12.5, lineHeight: 17 },
+  translation: { marginTop: 4, opacity: 0.8 },
+  toggle: { fontWeight: "600", textDecorationLine: "underline" },
   by: { marginTop: 3, paddingHorizontal: 4, maxWidth: "90%" },
   noteBy: { flexDirection: "row", alignItems: "center", gap: 4 },
   noteByText: { fontSize: 12.5, fontWeight: "600" },
