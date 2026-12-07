@@ -1541,8 +1541,8 @@ Decided (2026-12-07), from a before-and-after map of the menu and a vote of four
 
 - **Names.** The help center is **Help center** everywhere the team reads it. The AI is **Tuti AI**, one name for answering people and for working from merged pull requests; "Autopilot" is retired (Canny uses it for its own AI), and that work is the feature **Code changes**. Where the AI acts it says so ("Tuti AI updated 3 articles from #123"), so its actions never read as the system's. Developer access is **MCP & API**; the group holding it is **Connections**. Domain is **Address**. A project's own name for its AI on emails and the widget stays its own.
 - **The menu, eight groups:** Project (General, Team, Billing, Languages, User data) · Portal & widget (Branding, Navigation, Widget, Address, Access & sign-in) · Inbox (General, Email, Workflows) · Feedback (General, Boards & tags) · Changelog · Help center · Tuti AI (General, Answers, Code changes, Screenshots) · Connections (Integrations, MCP & API, Import & export). A search box at its top. Account stays its own page, and gains Notifications.
-- **Each page has one line under its title** saying what it decides, and each product's first page opens on its status ("Inbox is on…") and a short list of setup steps. This reverses the sixth screen review's "a pane's title stands alone" (C1) for Settings: the line is what tells pages apart in a menu this size. A row still has one short line at most; an ⓘ that repeats it goes. One way of saving per page.
-- **Products on and off for real.** General's "What you use" turns a product off everywhere: its portal pages (which answer as missing), its widget tab, its sidebar section and its Settings group. Turning it back on brings everything back as it was.
+- **Each page has one line under its title** saying what it decides, and each product's first page opens on its status ("Inbox is on…") and a short list of setup steps. This reverses the sixth screen review's "a pane's title stands alone" (C1) for Settings: the line is what tells pages apart in a menu this size. A row still has one short line at most; an ⓘ that repeats it goes.
+- **Products on and off for real.** General's "What you use" turns a product off everywhere: its portal pages (which answer as missing), its widget tab, its sidebar section and its Settings group. Turning it back on brings everything back as it was. Today the field only decides Home, so when this lands every product a project uses is turned on whatever it ticked (published articles, the inbox or the widget's Messages on, a board, a published entry).
 - **One AI level** (Affordable, Balanced, Best) for everything the AI does, in place of five model pickers; Custom still picks a model per job.
 - **One set of instructions** for the AI's answers and its drafts for the team. The changelog keeps its own. A project's drafts-only text isn't moved into public answers by itself (it may say things only a teammate should send): it shows under the shared box as "Only in drafts" until emptied, and takes no new text.
 - **The widget's Messages switch is the only switch** for chat with the team, "Ask a person" included.
@@ -1566,7 +1566,7 @@ Names across the app:
 
 Pages, each on the redesign with its line and its rows' words:
 
-- [ ] ST7. Products on and off (server and everywhere a product shows), as decided
+- [ ] ST7. Products on and off (server and everywhere a product shows), as decided, with existing projects' products in use turned on
 - [ ] ST8. Project › General: the products as switches with their status, the portal's address, Delete project
 - [ ] ST9. Delete project (server): the operation, owners only, with its plan or license ended
 - [ ] ST10. Team: what each role can do, beside the roles
@@ -1581,7 +1581,7 @@ Pages, each on the redesign with its line and its rows' words:
 - [ ] ST19. Boards & tags: boards managed here, beside tags; Feedback's Boards screen links here
 - [ ] ST20. Changelog: status, drafting, covers, and the announcement popup
 - [ ] ST21. Help center: status, its home, the article page and old addresses (redirects, from Address)
-- [ ] ST22. One AI level (server): one level for every job, Custom per job; a project's picks today fold into it
+- [ ] ST22. One AI level (server): one level for every job, Custom per job. A project whose picks are all one level gets it; any other is Custom with its picks kept, so no job gets worse or dearer. The levels keep the server's price cap, and the per-job picks stay readable by the previous release
 - [ ] ST23. Tuti AI › General: the level, what's sent to the AI provider (said once, not on Integrations too), usage
 - [ ] ST24. One set of instructions (server): drafts and answers read the shared instructions; a project's drafts-only text still reaches drafts alone, can be emptied but not added to, and nothing is migrated (so a deploy changes no one's drafts). Its column is dropped in a later release, once empty everywhere (Later)
 - [ ] ST25. Tuti AI › Answers: where it answers, how it writes, Knowledge (articles, API reference, websites and files), votes from chat
