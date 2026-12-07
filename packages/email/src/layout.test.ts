@@ -157,6 +157,8 @@ test("Tuti's own emails name the part of Tuti they're from: Verify for Verify's,
     ].map(async (email) => (await render(email.body)).match(/>(Verify|Billing|Code changes|Inbox)<\/p>/)?.[1]),
   );
   expect(labels).toEqual(["Verify", "Verify", "Billing", "Billing"]);
+  // Out of credits, the inbox's preview names what stopped: Tuti AI.
+  expect(await render(creditsEmail({ projectName: "Acme", out: true, left: "0", url }).body)).toContain("Tuti AI is paused until Acme has more credits.");
 });
 
 test("every email to a project's customers drops Powered by tuti when the project hides it, and keeps it otherwise", async () => {

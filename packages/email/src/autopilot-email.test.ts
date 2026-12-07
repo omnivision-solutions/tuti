@@ -63,6 +63,9 @@ test("Code changes' email: from Tuti AI, what needs you first in a short subject
   // Each button's link whole in plain text, not run into the next one's label.
   expect(text).toContain("https://app.example.com/act?token=approve Review first https://app.example.com/review?select=edit");
   expect(text).toContain("https://app.example.com/act?token=publish Stop https://app.example.com/act?token=stop");
+  // The part of Tuti it's from, and why they get it: Code changes, as the feature is named.
+  expect(html).toMatch(/>Code changes<\/p>/);
+  expect(text).toContain("You're told about Acme's code changes. Choose when you hear about them");
 });
 
 test("the preview says when each update goes out, not just the first", async () => {

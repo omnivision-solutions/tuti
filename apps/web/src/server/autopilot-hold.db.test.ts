@@ -168,7 +168,7 @@ test("when due, checked again and applied as Autopilot's own; held back, with wh
   expect(await prisma.autopilotNotice.count({ where: { codeChangeId: changed.codeChangeId! } })).toBe(0);
   // The page says it was Autopilot's own.
   const detail = await call(getCodeChange, team(), { id: progress.codeChangeId });
-  expect(detail.actions[0]).toMatchObject({ status: "applied", auto: true, decidedBy: "Autopilot" });
+  expect(detail.actions[0]).toMatchObject({ status: "applied", auto: true, decidedBy: "Tuti AI" });
   // Once: a second run does nothing.
   expect(await runDueAutopilot()).toEqual({ applied: 0, waiting: 0 });
 });
