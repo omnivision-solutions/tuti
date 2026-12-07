@@ -156,10 +156,13 @@ export function WidgetMessages({ projectSlug, portalSignedIn, team, aiFirst = fa
   // Who's here (Messages' own key below; "first" for someone new writing their first message), once that's settled.
   const person = waiting || signingIn ? null : !known && !visitor ? "first" : auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal");
   // The draft is for whoever it first opens for: the page signing someone else in (or out) drops it before they see it.
+  // Never pinned to someone new ("first"): that's also who's here for a moment before the page's sign-in is traded.
   const [draftFor, setDraftFor] = useState<string | null>(null);
   if (draft && person !== null) {
     if (draftFor === null) {
-      setDraftFor(person);
+      if (person !== "first") {
+        setDraftFor(person);
+      }
     } else if (draftFor !== person) {
       setDraft("");
     }
