@@ -407,7 +407,7 @@ test("mail to an Inbox that's off is kept as ignored, never a conversation; a pr
   expect(to("e2e-off-kim@example.com")).toHaveLength(2);
 });
 
-test("with the Inbox off, nobody who marked the project's email as spam is told, nor anyone past the day's answers", async () => {
+test("with the Inbox off, nobody the team blocked or who marked its email as spam is told, nor anyone past the day's answers", async () => {
   const { project, address } = await setup();
   await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["INBOX"] } });
   const post = (from: string) => postEmail(rawEmail({ from, to: address }), { recipient: address });
@@ -416,6 +416,10 @@ test("with the Inbox off, nobody who marked the project's email as spam is told,
   await prisma.emailBlock.create({ data: { projectId: project.id, email: "e2e-off-blocked@example.com" } });
   await post("e2e-off-blocked@example.com");
   expect(to("e2e-off-blocked@example.com")).toEqual([]);
+  await prisma.spamRule.create({ data: { projectId: project.id, field: "sender_address", matcher: "is", value: "e2e-off-spammer@example.com" } });
+  await post("e2e-off-spammer@example.com");
+  expect(to("e2e-off-spammer@example.com")).toEqual([]);
+  expect((await inbound(project.id)).at(-1)).toMatchObject({ reason: "inbox_off" });
 
   // The day's answers used up: the blocked sender's counts (it was answered, then not sent), and these.
   await prisma.inboundEmail.createMany({

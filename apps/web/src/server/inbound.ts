@@ -307,17 +307,33 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
   }
   // Its Inbox is off (docs/plan.md, "Products on and off for real"): kept as ignored, never added to a conversation, and
   // answered as automated replies are (docs/support-email.md): only a proven sender (DMARC passed; automatic mail is
-  // ignored above), at most once a day each, and INBOX_OFF_ANSWERS_PER_DAY in all. Marked answered before it's sent, so
-  // two at once answer once.
+  // ignored above), never what the spam filter would file, at most once a day each, and INBOX_OFF_ANSWERS_PER_DAY in all.
+  // Marked answered before it's sent, so two at once answer once.
   if ((await productsOff(projectId)).includes("INBOX")) {
     if (auth.dmarc !== "pass") {
       return ignore("inbox_off");
     }
+    const userId = await userWithAddress(projectId, sender);
     const answer = await prisma.$transaction(async (tx) => {
       await lockProject(tx, projectId);
       const today = { projectId, reason: "inbox_off_answered", createdAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) } };
       const [mine, all] = await Promise.all([tx.inboundEmail.count({ where: { ...today, sender } }), tx.inboundEmail.count({ where: today })]);
-      const answer = mine === 0 && all < INBOX_OFF_ANSWERS_PER_DAY;
+      const answer =
+        mine === 0 &&
+        all < INBOX_OFF_ANSWERS_PER_DAY &&
+        !(
+          await spamVerdict(tx, {
+            projectId,
+            address: sender,
+            userId,
+            proven: true,
+            email: { sender, dmarc: auth.dmarc },
+            subject,
+            text: mail.text ?? "",
+            name: mail.from?.value[0]?.name || null,
+            sentTo: mailboxesOf(mail.to, mail.cc),
+          })
+        ).spam;
       await finish(tx, { status: "IGNORED", reason: answer ? "inbox_off_answered" : "inbox_off" });
       return answer;
     });
