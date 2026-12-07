@@ -13,12 +13,12 @@ import { formatDay } from "@/lib/format";
 import { canAssignRole, canManageTeamMember, isAdminRole, ROLE_LABELS } from "@/lib/roles";
 import { serverCaller } from "@/server/trpc/server";
 
-export const metadata: Metadata = { title: "Team & roles · Settings" };
+export const metadata: Metadata = { title: "Team · Settings" };
 
 const ROLES: TeamRole[] = ["OWNER", "ADMIN", "MEMBER"];
 
 /**
- * Settings → Team & roles: the team (every member sees it, and can leave from their own row's menu), then, for owners
+ * Settings → Team: the team (every member sees it, and can leave from their own row's menu), then, for owners
  * and admins, each role as a dropdown, Invite people and the invites still pending.
  */
 export default async function TeamPage(props: PageProps<"/app/[project]/settings/team">) {
@@ -36,7 +36,7 @@ export default async function TeamPage(props: PageProps<"/app/[project]/settings
   const plan = project.plan as Parameters<typeof teamLimit>[0];
 
   return (
-    <SettingsPane title="Team & roles">
+    <SettingsPane title="Team">
       <SettingsCard
         title="Team"
         count={members.length}

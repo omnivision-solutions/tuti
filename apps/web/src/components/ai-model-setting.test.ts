@@ -216,8 +216,8 @@ test("a save after one that failed still goes, in its turn", async () => {
   expect(saveAiModel).toHaveBeenLastCalledWith("acme", { levels: { support: "best" } });
 });
 
-test("on Settings → Autopilot, a Checks model typed then the Checks switch turned off land in that order: off is what's saved", async () => {
-  // Both on one page, as Settings → Autopilot has them: the AI model setting (Custom, Checks' box) and the Checks switch.
+test("on Settings → Code changes, a Checks model typed then the Checks switch turned off land in that order: off is what's saved", async () => {
+  // Both on one page, as Settings → Code changes has them: the AI model setting (Custom, Checks' box) and the Checks switch.
   const root = document.createElement("div");
   document.body.append(root);
   await act(async () =>

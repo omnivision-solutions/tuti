@@ -177,7 +177,7 @@ export function KnowledgeSources({ projectSlug, sources, max, maxBytes, types }:
               <PlusIcon aria-hidden />
               Add website
             </Button>
-          {/* Native, out of sight but focusable (its ring on the button beside it), as Settings → Import's files. */}
+          {/* Native, out of sight but focusable (its ring on the button beside it), as Settings → Import & export's files. */}
           <input
             id={FILE}
             type="file"

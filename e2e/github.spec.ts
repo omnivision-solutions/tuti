@@ -44,7 +44,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await expect(connectedTo("acme-e2e")).toBeVisible();
   // No intro, and no line on Autopilot: Integrations says what GitHub is for.
   await expect(owner.getByText("gather in the changelog's Next release draft", { exact: false })).toHaveCount(0);
-  await expect(owner.getByRole("link", { name: "Settings → Autopilot" })).toHaveCount(0);
+  await expect(owner.getByRole("link", { name: "Settings → Code changes" })).toHaveCount(0);
 
   // The first project added both repositories; it lets the iOS app go.
   const ours = owner.getByRole("list", { name: "This project's repositories" });
@@ -84,8 +84,8 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await checkpoint(owner, "settings-github-connected-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
 
-  // Autopilot is on, and its owner can turn it off (and on again), in Settings → Autopilot.
-  await owner.goto(`/app/${web}/settings/autopilot`);
+  // Autopilot is on, and its owner can turn it off (and on again), in Settings → Code changes.
+  await owner.goto(`/app/${web}/settings/code-changes`);
   await expect(owner.getByText("Nothing has gone out yet.", { exact: false })).toBeVisible();
   await checkpoint(owner, "settings-autopilot");
   const analysis = owner.getByRole("switch", { name: "Analyse merged pull requests" });
@@ -105,7 +105,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await owner.goto(`/app/${web}/autopilot`);
   await expect(owner.getByText("Autopilot is off for this project. Turn it on in its settings.")).toBeVisible();
   await owner.getByRole("link", { name: "Autopilot settings" }).click();
-  await owner.waitForURL("**/settings/autopilot");
+  await owner.waitForURL("**/settings/code-changes");
   await analysis.click();
   await expect(owner.getByText("Autopilot on")).toBeVisible();
   // It doesn't promise that nothing changes until the team approves: some updates go out by themselves.

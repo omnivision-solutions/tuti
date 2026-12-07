@@ -128,11 +128,11 @@ export const getCodeChangesTuning = defineOperation({
   run: ({ projectId }) => codeChangesTuning(projectId),
 });
 
-/** Internal: Settings → Autopilot → Advanced tuning's page: whether the caller may change it (owners; admins see it). */
+/** Internal: Settings → Code changes → Advanced tuning's page: whether the caller may change it (owners; admins see it). */
 export const getTuningPage = defineOperation({
   name: "settings.autopilotTuning",
   title: "Get the Advanced tuning page",
-  summary: "Settings → Autopilot → Advanced tuning: whether the caller is one of the project's owners, who change it (admins see it).",
+  summary: "Settings → Code changes → Advanced tuning: whether the caller is one of the project's owners, who change it (admins see it).",
   method: "GET",
   internal: true,
   scope: "read",

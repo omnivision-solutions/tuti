@@ -280,7 +280,7 @@ const overview = `Read and change a Tuti project from code: its feedback, change
 
 ## Getting a key
 
-Project owners and admins create keys in the app, in Settings → API keys and webhooks. A **Read only** key runs the operations that read; a **Read and write** key runs the rest too, except the few that only a person can run, in the app (their description says so). The key is shown once, when it's created.
+Project owners and admins create keys in the app, in Settings → MCP & API. A **Read only** key runs the operations that read; a **Read and write** key runs the rest too, except the few that only a person can run, in the app (their description says so). The key is shown once, when it's created.
 
 ## Authentication
 

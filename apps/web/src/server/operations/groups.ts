@@ -136,7 +136,7 @@ export async function numberPropertyNames(projectId: string): Promise<string[]> 
 }
 
 /**
- * Settings → Feedback and changelog → Feedback's "Value of a post", page-shaped (internal): the property Feedback totals over each post's voters (null:
+ * Settings → Feedback → Feedback's "Value of a post", page-shaped (internal): the property Feedback totals over each post's voters (null:
  * none), the users' number properties to pick from, how the team shows each property, and how many boards the project has
  * (every one, a board turned off too: the page's way to Feedback → Boards says so); and feedback.settings' fields, with
  * whether the portal is private (guests can't be turned on there).

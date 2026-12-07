@@ -346,7 +346,7 @@ test("an owner renames the project in Settings → General, and the app and its 
   await expect(olive.getByRole("button", { name: "Save changes" })).toBeDisabled();
   await olive.getByLabel("Project name").fill("A");
   // Leaving with the change not saved asks first.
-  await olive.getByRole("link", { name: "Change the portal address in Domain" }).click();
+  await olive.getByRole("link", { name: "Change the portal address" }).click();
   await expect(olive.getByRole("alertdialog", { name: "Leave without saving?" })).toBeVisible();
   await olive.getByRole("button", { name: "Keep editing" }).click();
   await expect(olive.getByLabel("Project name")).toHaveValue("A");

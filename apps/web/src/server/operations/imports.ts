@@ -78,7 +78,7 @@ async function importView(row: ImportRow) {
     finishedAt: row.finishedAt?.toISOString() ?? null,
     /** While it waits for its source (a rate limit, or a failure that may pass): when it goes on, by itself. */
     resumesAt: row.state === "RUNNING" ? (row.resumeAt?.toISOString() ?? null) : null,
-    /** The invitations an import (this one or an earlier one) left waiting to be sent, as Team & roles lists them. */
+    /** The invitations an import (this one or an earlier one) left waiting to be sent, as Team lists them. */
     invitationsToSend: await prisma.invitation.count({ where: { projectId: row.projectId, sentAt: null, acceptedAt: null, revokedAt: null } }),
   };
 }
@@ -121,7 +121,7 @@ const importOutput = z
     invitationsToSend: z
       .number()
       .int()
-      .describe("The invitations an import (this one or an earlier one) left waiting to be sent, as Team & roles lists them")
+      .describe("The invitations an import (this one or an earlier one) left waiting to be sent, as Team lists them")
       .meta({ examples: [0] }),
   })
   .meta({ id: "Import", description: "An import from another tool (never its key)" });
@@ -176,13 +176,13 @@ function refusal(source: ImportSourceDefinition, error: unknown, cant: { code: s
 }
 
 /**
- * Settings → Import, page-shaped (internal): what the screen shows beside the latest import (imports.get): whether this
+ * Settings → Import & export, page-shaped (internal): what the screen shows beside the latest import (imports.get): whether this
  * server keeps uploads (images come across with them).
  */
 export const getImportSettings = defineOperation({
   name: "settings.import",
   title: "Get the import settings",
-  summary: "Settings → Import: whether uploads are set up.",
+  summary: "Settings → Import & export: whether uploads are set up.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -274,7 +274,7 @@ export const startImport = defineOperation({
   name: "imports.start",
   title: "Start an import",
   summary:
-    "Start an import from another tool. It runs in the background (imports.get shows its progress); started again later, it brings only what's new, nothing twice. Only people can start it, in the app (its first run, or Settings → Import): API keys and MCP get 403. One runs per project at a time.",
+    "Start an import from another tool. It runs in the background (imports.get shows its progress); started again later, it brings only what's new, nothing twice. Only people can start it, in the app (its first run, or Settings → Import & export): API keys and MCP get 403. One runs per project at a time.",
   method: "POST",
   // The apps' only (their session on /api/trpc): no key may call it, so it isn't in the API or MCP.
   internal: true,

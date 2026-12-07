@@ -7,7 +7,7 @@ import { serverCaller } from "@/server/trpc/server";
 /**
  * Settings: its pages in groups (`settingsGroups`: a setting under the product it changes) in a section pane beside
  * the page's own pane (`SettingsPane`). The pages about how the portal looks have a preview beside them (PORTAL_PAGES:
- * PreviewChoices keeps its size and mode from page to page). Team & roles is every team member's (to see the team, or leave); the rest is
+ * PreviewChoices keeps its size and mode from page to page). Team is every team member's (to see the team, or leave); the rest is
  * owners' and admins' (the `(admin)` group checks).
  */
 export default async function SettingsLayout({ children, params }: LayoutProps<"/app/[project]/settings">) {

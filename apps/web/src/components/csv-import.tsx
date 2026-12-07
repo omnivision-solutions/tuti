@@ -27,7 +27,7 @@ type Read =
 type CsvFile = Read & { name: string };
 
 /**
- * Settings → Import's CSV files: People, Posts and Comments, each optional, uploaded as an article's attachments are, then
+ * Settings → Import & export's CSV files: People, Posts and Comments, each optional, uploaded as an article's attachments are, then
  * mapped (imports.csvMapping: the AI's or by the columns' names) as a table of choices the team corrects; Start import
  * sends them with their mappings (imports.start). A refusal naming a file ("The posts file: …") shows under that file.
  */

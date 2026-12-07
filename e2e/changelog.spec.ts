@@ -425,7 +425,7 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   await expect(team.getByRole("region", { name: "Drafts" })).toHaveCount(0);
   await expect(team.getByRole("button", { name: "Writing style" })).toHaveCount(0);
 
-  // The changelog's AI settings (Settings → Feedback and changelog → Changelog): instructions, and the published entry as an example.
+  // The changelog's AI settings (Settings → Changelog): instructions, and the published entry as an example.
   const tone = `Friendly, short sentences, no jargon (${slug}).`;
   await team.goto(`/app/${slug}/settings`);
   await team.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Changelog" }).click();
@@ -917,7 +917,7 @@ test("the next release waits to be written; its entry gets a featured image read
 
   // Merged pull requests gather in the running draft (Autopilot off: nothing to analyse here).
   const installationId = await connectGithub(team, slug);
-  await team.goto(`/app/${slug}/settings/autopilot`);
+  await team.goto(`/app/${slug}/settings/code-changes`);
   await team.getByRole("switch", { name: "Analyse merged pull requests" }).click();
   await expect(team.getByText("Autopilot off")).toBeVisible();
   await team.goto(`/app/${slug}/changelog`);
