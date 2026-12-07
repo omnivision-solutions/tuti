@@ -16,6 +16,8 @@ import { testLicensePrivateKey } from "@/test/license";
 import { mailbox } from "@/test/mailbox";
 import { TRPCError } from "@trpc/server";
 import type { OperationName } from "./operations";
+import { OperationError } from "./operations/define";
+import { productOf } from "./operations/products";
 import { request } from "@/test/next-headers";
 
 import { getTranslation, saveTranslation } from "./operations/translations";
@@ -1979,13 +1981,29 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule })))("p
   }
   request.host = "";
 
-  rule.before?.();
   const allowed = userFor(allowedActor({ ...rule, call: async () => {} }));
   if (rule.fromTheApp) {
     // The web app's cookie, theirs too: refused (app_only), changing nothing.
     expect(await procedureOutcome(rule.call(await callerAs(allowed), fixture.slug, fixture))).toBe("FORBIDDEN");
     expect(await snapshot()).toEqual(asPortal);
   }
+  // Its product switched off (operations/products.ts): refused to whoever may call it, changing nothing; back on, it works (below).
+  const product = productOf(name);
+  if (product) {
+    await prisma.project.update({ where: { id: fixture.projectId }, data: { productsOff: [product] } });
+    const off = await snapshot();
+    const refusal = await rule.call(await asPerson(allowed), fixture.slug, fixture).then(
+      () => "ok",
+      (error: unknown) => {
+        const cause = error instanceof TRPCError ? error.cause : error;
+        return cause instanceof OperationError ? cause.code : error;
+      },
+    );
+    expect(refusal).toBe("product_off");
+    expect(await snapshot()).toEqual(off);
+    await prisma.project.update({ where: { id: fixture.projectId }, data: { productsOff: [] } });
+  }
+  rule.before?.();
   expect(await procedureOutcome(rule.call(await asPerson(allowed), fixture.slug, fixture))).toBe("ok");
   const byKey = rule.peopleOnly ? "FORBIDDEN" : "ok";
   if (rule.scope === "read") {

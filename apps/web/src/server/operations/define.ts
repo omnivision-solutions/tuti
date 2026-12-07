@@ -3,6 +3,8 @@ import { isDeepStrictEqual } from "node:util";
 import { prisma, type TeamRole } from "@tuti/db";
 import { z } from "zod";
 
+import { PRODUCT_NAMES, productOf, productsOff } from "./products";
+
 /**
  * Every feature is an operation, defined once and served in tRPC (server/trpc/router.ts), the REST API and MCP, so the
  * surfaces can't drift apart. Who may run one is checked in one place (authorize), never inside its run.
@@ -230,10 +232,27 @@ const roleIn = async (projectId: string, userId: string) =>
  * preview and widget cookies included; else the actor's), and a key counts as the team; `messages` lets in whoever writes
  * in the widget's Messages and can read the portal, as `reader` (the operation decides who: messagesPerson). A visitor (nobody
  * signed in) acts only where `access` is `reader` or `messages`, and the widget's person (`viaWidget`) only where it's
- * `anyone`, `reader` or `messages`. `role`: the actor's, when the caller already read it. Returns the context to run
- * with (with `ownerId` for owner operations).
+ * `anyone`, `reader` or `messages`. Then, for an operation that belongs to a product (products.ts), that the project has
+ * it on. `role`: the actor's, when the caller already read it. Returns the context to run with (with `ownerId` for
+ * owner operations).
  */
 export async function authorize<C extends Context>(
+  operation: Pick<Operation, "name" | "scope" | "access" | "guests">,
+  context: C,
+  role?: TeamRole | null,
+  mayRead?: () => Promise<boolean>,
+): Promise<C> {
+  const allowed = await whoMay(operation, context, role, mayRead);
+  // Then whether its product is on (products.ts): an off product's operations refuse whoever calls.
+  const product = productOf(operation.name);
+  if (product && (await productsOff(context.projectId)).includes(product)) {
+    throw new OperationError(403, "product_off", `${PRODUCT_NAMES[product]} is off in this project`);
+  }
+  return allowed;
+}
+
+/** authorize's check of who's calling. */
+async function whoMay<C extends Context>(
   operation: Pick<Operation, "scope" | "access" | "guests">,
   context: C,
   role?: TeamRole | null,

@@ -197,6 +197,10 @@ describe("Send to Tuti", () => {
     expect(await errorsFor({ title: "Hi", board: "feature-requests" })).toEqual({ title: "Title is too short" });
     // The board deleted since the form opened.
     expect(await errorsFor({ title: "Dark mode", board: "gone" })).toEqual({ board: "Board not found" });
+    // Feedback switched off since the form opened (operations/products.ts).
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
+    expect(await errorsFor({ title: "Dark mode", board: "feature-requests" })).toEqual({ details: "Feedback is off in this project" });
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
     expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
     expect(await prisma.slackThread.count({ where: { projectId: project.id } })).toBe(0);
     expect(await prisma.ssoIdentity.count({ where: { projectId: project.id } })).toBe(0);

@@ -62,7 +62,7 @@ test("read-only keys get the read tools; tools return the same data as the API",
   expect(teamMember.properties.role!.enum).toBeUndefined();
   expect((await client.callTool({ name: "team_list", arguments: {} })).structuredContent).toEqual({ team: [{ name: "Olive Owner", role: "owner" }] });
   // The errors a call can give, last.
-  expect(tools.find((t) => t.name === "posts_get")?.description).toMatch(/\n\nErrors: 400 invalid input, 404 not found\.$/);
+  expect(tools.find((t) => t.name === "posts_get")?.description).toMatch(/\n\nErrors: 400 invalid input, 403 not allowed, 404 not found\.$/);
 
   const result = await client.callTool({ name: "boards_list", arguments: {} });
   expect(result.structuredContent).toEqual({ boards: [{ slug: "feature-requests", name: "Feature requests", posts: 0, postVisibility: "public", off: false }] });
