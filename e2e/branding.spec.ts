@@ -224,6 +224,17 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await checkpoint(owner, "settings-navigation-phone", { fullPage: false });
   await owner.setViewportSize(viewport);
 
+  // On a phone the page scrolls under its header, whose line wraps there: a card's address (Custom code's old one) opens
+  // the card clear of it.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.goto(`/app/${slug}/settings/custom-code`);
+  await owner.waitForURL(`**/app/${slug}/settings/branding#custom-code`);
+  const paneHeader = owner.getByRole("region", { name: "Branding" }).locator('[data-slot="pane-header"]');
+  const gap = async () => (await owner.locator("#custom-code").boundingBox())!.y - (await paneHeader.boundingBox().then((box) => box!.y + box!.height));
+  await expect.poll(async () => { const below = await gap(); return below >= 0 && below < 48; }).toBe(true);
+  await checkpoint(owner, "branding-settings-phone", { fullPage: false });
+  await owner.setViewportSize(viewport);
+
   // "Powered by tuti" (in Branding now; its old address lands there): hiding the badge needs a licence for the
   // project; switching it off asks about one instead.
   await owner.goto(`/app/${slug}/customize/powered-by`);

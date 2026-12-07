@@ -184,17 +184,8 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   await expect(reader.getByRole("navigation", { name: "Widget" })).toBeVisible();
   await expect(reader.getByRole("link", { name: /Powered by/ })).toHaveCount(0);
 
-  // Shown through the API while the add-on stays: switching it off again costs nothing more, so it doesn't ask.
-  await (await apiFor(owner, slug))("/branding", { poweredBy: true }, "PATCH");
-  await owner.goto(`/app/${slug}/settings/branding`);
-  await expect(badgeSwitch).toBeChecked();
-  await expect(badgeSwitch).toHaveAccessibleDescription("The add-on is on: hiding it costs nothing more.");
-  await badgeSwitch.click();
-  await expect(owner.getByText('"Powered by tuti" is hidden')).toBeVisible();
-  await expect(owner.getByRole("alertdialog")).toHaveCount(0);
-  await expect(badgeSwitch).toHaveAccessibleDescription("Hidden with the add-on on this project's plan.");
-
   // Switched back on, the add-on goes (credited, so it doesn't ask) and the badge is back; the keyboard stays on it.
+  await owner.goto(`/app/${slug}/settings/branding`);
   await badgeSwitch.focus();
   await owner.keyboard.press("Space");
   await expect(owner.getByText('"Powered by tuti" is back on your portal')).toBeVisible();
@@ -204,6 +195,31 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   await reader.goto(cloudPortalUrl(slug));
   await expect(reader.getByRole("link", { name: /Powered by/ })).toBeVisible();
   await reader.close();
+  await owner.goto(`/app/${slug}/settings/billing`);
+  await expect(addOn).toHaveCount(0);
+
+  // Hidden again, then shown through the API while the add-on stays: switching it off again costs nothing more, so it
+  // doesn't ask; shown so again, the add-on can be removed on its own.
+  await owner.goto(`/app/${slug}/settings/branding`);
+  await badgeSwitch.click();
+  await confirm.getByRole("button", { name: "Hide the badge" }).click();
+  await expect(badgeSwitch).toHaveAccessibleDescription("Hidden with the add-on on this project's plan.");
+  const api = await apiFor(owner, slug);
+  await api("/branding", { poweredBy: true }, "PATCH");
+  await owner.reload();
+  await expect(badgeSwitch).toBeChecked();
+  await expect(badgeSwitch).toHaveAccessibleDescription("The add-on is on: hiding it costs nothing more.");
+  await badgeSwitch.click();
+  await expect(badgeSwitch).not.toBeChecked();
+  await expect(owner.getByRole("alertdialog")).toHaveCount(0);
+  await expect(badgeSwitch).toHaveAccessibleDescription("Hidden with the add-on on this project's plan.");
+  await api("/branding", { poweredBy: true }, "PATCH");
+  await owner.reload();
+  await owner.getByRole("button", { name: "Remove add-on" }).click();
+  await expect(owner.getByText("Add-on removed")).toBeVisible();
+  await expect(badgeSwitch).toHaveAccessibleDescription("$49 a month to hide.");
+  await expect(owner.getByRole("button", { name: "Remove add-on" })).toHaveCount(0);
+  await expect(badgeSwitch).toBeFocused();
   await owner.goto(`/app/${slug}/settings/billing`);
   await expect(addOn).toHaveCount(0);
 

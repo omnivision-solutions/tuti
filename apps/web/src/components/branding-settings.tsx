@@ -814,8 +814,8 @@ type BadgePlan = { addOn: boolean; perMonth: number | null; paid: boolean; licen
  * (plan.badge) at once, not with the form. Hiding is charged, so it asks first (a plan license's add-on is paid on
  * Stripe's page next); showing it again removes the add-on (a plan license's asks first: no refund). Without a paid
  * plan, switching it off says where plans are bought. Its line says what hiding costs, or that the add-on hides it.
- * The add-on on with the badge shown (branding.update, through the API) switches the badge alone, as does a project
- * hidden without the add-on.
+ * The add-on on with the badge shown (branding.update, through the API, or an older release's Branding) switches the
+ * badge alone, with "Remove add-on" beside it; so does a project hidden without the add-on.
  */
 export function PoweredByAddOn({ projectSlug, poweredBy, plan }: { projectSlug: string; poweredBy: boolean; plan: BadgePlan }) {
   const trpc = useTRPCClient();
@@ -823,6 +823,7 @@ export function PoweredByAddOn({ projectSlug, poweredBy, plan }: { projectSlug: 
   const [pending, startTransition] = useTransition();
   const [asking, setAsking] = useState<"hide" | "show" | "plans" | null>(null);
   const id = useId();
+  const switchRef = useRef<HTMLInputElement>(null);
   const billingUrl = `/app/${projectSlug}/settings/billing`;
 
   const change = (hide: boolean) =>
@@ -844,7 +845,11 @@ export function PoweredByAddOn({ projectSlug, poweredBy, plan }: { projectSlug: 
         return;
       }
       setAsking(null);
-      toast.success(hide ? '"Powered by tuti" is hidden' : '"Powered by tuti" is back on your portal');
+      toast.success(hide ? '"Powered by tuti" is hidden' : poweredBy ? "Add-on removed" : '"Powered by tuti" is back on your portal');
+      if (!hide && poweredBy) {
+        // "Remove add-on" goes with it: the keyboard moves to the switch, not out of the row.
+        switchRef.current?.focus();
+      }
       // Refreshes the page too: the switch and its line come back as saved.
       preview.reload();
     });
@@ -866,7 +871,13 @@ export function PoweredByAddOn({ projectSlug, poweredBy, plan }: { projectSlug: 
   return (
     <div id="powered-by" className="scroll-mt-4">
       <SettingRow label={'"Powered by tuti"'} htmlFor={id} description={line} inline>
+        {plan.addOn && poweredBy && (
+          <Button type="button" variant="ghost" size="sm" disabled={pending} focusableWhenDisabled onClick={() => (plan.licensed ? setAsking("show") : change(false))}>
+            Remove add-on
+          </Button>
+        )}
         <Switch
+          ref={switchRef}
           id={id}
           checked={poweredBy}
           aria-describedby={`${id}-description`}
@@ -907,13 +918,13 @@ export function PoweredByAddOn({ projectSlug, poweredBy, plan }: { projectSlug: 
       <AlertDialog open={asking === "show"} onOpenChange={(open) => !open && setAsking(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Show &quot;Powered by tuti&quot; again?</AlertDialogTitle>
+            <AlertDialogTitle>{poweredBy ? "Remove the add-on?" : <>Show &quot;Powered by tuti&quot; again?</>}</AlertDialogTitle>
             <AlertDialogDescription>The add-on stops now. What&apos;s left of the month or year you paid for isn&apos;t refunded.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction disabled={pending} focusableWhenDisabled onClick={() => change(false)}>
-              {pending ? "Showing the badge…" : "Show the badge again"}
+              {poweredBy ? (pending ? "Removing…" : "Remove add-on") : pending ? "Showing the badge…" : "Show the badge again"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

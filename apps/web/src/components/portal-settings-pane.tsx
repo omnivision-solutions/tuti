@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import { PortalPreview, usePreviewPage } from "@/components/customize-shell";
 import { Pane, PaperPaneHeader } from "@/components/pane";
@@ -33,10 +33,29 @@ export function PortalSettingsPane({
   const { title } = portalPage(page);
   const { provider, leaveDialog, version, draft, hasForms, dirty, pending, save } = usePreviewPage(title);
   const group = useSettingsGroup();
+  // Where the page scrolls (narrower windows), focus and anchors clear its header, however many lines its title's line
+  // takes: its height for the page's scroll padding (globals.css).
+  const header = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = header.current!;
+    const root = document.documentElement.style;
+    const measure = () => root.setProperty("--portal-settings-header", `${element.offsetHeight}px`);
+    measure();
+    // Opened on a card's address (`#custom-code`): the browser went there before the header was measured.
+    if (window.location.hash) {
+      document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView();
+    }
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(element);
+    return () => {
+      sizes.disconnect();
+      root.removeProperty("--portal-settings-header");
+    };
+  }, []);
   return provider(
     // On phones the page scrolls, not the pane: its header (and "Save changes") sticks under the app's bar.
     <Pane aria-label={title} className={cn(SETTINGS_SHEET, "@max-[48rem]/app:overflow-visible")}>
-      <div className="sticky top-[calc(3rem+var(--app-top))] z-10 rounded-t-3xl bg-card topbar:@max-[48rem]/app:top-(--app-top) topbar:@min-[48rem]/app:top-0">
+      <div ref={header} className="sticky top-[calc(3rem+var(--app-top))] z-10 rounded-t-3xl bg-card topbar:@max-[48rem]/app:top-(--app-top) topbar:@min-[48rem]/app:top-0">
         <PaperPaneHeader
           title={title}
           eyebrow={group}

@@ -436,14 +436,14 @@ the list picks none to approve at once.
   inset); it opens on General. A search field tops its menu ("Search settings", the drawer's too): typing cuts the menu to
   the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
-  User properties, Groups), Portal & widget (Branding, SEO, Custom code, Navigation, Widget, Address, Access, Single
+  User properties, Groups), Portal & widget (Branding, Navigation, Widget, Address, Access, Single
   sign-on), Inbox (Inbox and email, Workflows, Spam), Feedback (Feedback, Tags), Changelog (Changelog), Help center
   (Docs home, Article page), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
   pane titled by the page under its menu group, with one line under the title on what the page decides, then its `SettingsCard`s (a form that isn't a row in a
-  `SettingBlock`); the pages about how the portal looks (`PORTAL_PAGES`: Branding, Navigation, Widget, SEO, Custom
-  code, and Docs' Docs home and Article page) are `PortalSettingsPane`s instead, their settings beside a preview
+  `SettingBlock`); the pages about how the portal looks (`PORTAL_PAGES`: Branding, with Search & sharing and Custom
+  code as its cards, Navigation, Widget, and Docs' Docs home and Article page) are `PortalSettingsPane`s instead, their settings beside a preview
   (Portal settings, below). Reporting is a
   `SectionPane` (Help center, AI support, Inbox, each page with its icon; a drawer on phones), its links keeping the
   range. Each report is a pane (`ReportPane`): its title in the `PaneHeader`, the date range picker at its right
