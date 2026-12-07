@@ -381,17 +381,19 @@ export async function answerSections(
     log.warn("Embedding a docs question failed", { projectId, error });
     return null;
   }
+  // While the help center is off (Project.productsOff), its articles and API references aren't Tuti AI's knowledge: only the team's websites and files are.
+  if ((await productsOff(projectId)).includes("HELP_CENTER")) {
+    return knowledgeSections(projectId, vector, limit);
+  }
   // ponytail: scans all of the project's chunks, like meaningMatches.
   // In the reader's language: an article whose current translation there has sections close enough answers from them (never
   // from a version made from an older English text, nor from its English as well); the others (one not translated, or not
   // embedded there yet, or whose translation's sections aren't close enough) from the default language's. Those answering
   // from their translation are left out of the English's sections in the query, before its limit, so their English can't
   // crowd the others out.
-  // While the help center is off (Project.productsOff), its articles and API references aren't Tuti AI's knowledge: only the team's websites and files are.
-  const helpCenter = !(await productsOff(projectId)).includes("HELP_CENTER");
-  const translated = helpCenter && language ? await translatedSections(projectId, language, vector, limit * 2, reader) : [];
+  const translated = language ? await translatedSections(projectId, language, vector, limit * 2, reader) : [];
   const there = new Set(translated.map((section) => section.articleId));
-  const sections = !helpCenter ? [] : prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
+  const sections = prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", a.slug, a.title, a.listing, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance
     FROM article_chunk c
     JOIN article a ON a.id = c."articleId"
@@ -403,7 +405,7 @@ export async function answerSections(
     LIMIT ${limit}`;
   const [articles, operations, knowledge] = await Promise.all([
     sections,
-    helpCenter ? operationsByMeaning(projectId, vector, ANSWER_MIN_SIMILARITY, limit, reader) : [],
+    operationsByMeaning(projectId, vector, ANSWER_MIN_SIMILARITY, limit, reader),
     knowledgeSections(projectId, vector, limit),
   ]);
   // Up to SOURCE_SLOTS for the sources' closest sections, the rest for articles (and operations), closest first; either
