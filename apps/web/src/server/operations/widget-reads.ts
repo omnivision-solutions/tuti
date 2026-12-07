@@ -17,6 +17,7 @@ import { canActIn } from "../membership";
 import { mediaUrls } from "../media-urls";
 import { currentReader } from "../portal-access";
 import { linksIn } from "../portal-labels";
+import { boardsWithCounts } from "../post-lists";
 import { PORTAL_BOARDS } from "../post-visibility";
 import { getSession } from "../session";
 import { backAt, portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "../widget-home";
@@ -25,6 +26,7 @@ import { productsOff } from "./products";
 import { askAPerson } from "./docs-escalate";
 import { MAX_DOCS_SLUG } from "./docs-portal";
 import { widgetSettings } from "./widget";
+import { widgetViewer } from "./widget-panel";
 
 /** Signed links to the images and files shown, by their storage key (mediaUrls); null where the server has no uploads. */
 const media = z.record(z.string(), z.string()).nullable();
@@ -79,7 +81,7 @@ const faces = async (projectId: string) => (await teamFaces(projectId)).map(({ n
 
 /**
  * The widget's panel for whoever may read the portal: the project's name, its first board on the portal (its words for
- * posting), whether there are docs to list, Messages and its AI-first line (on `messages`), the team's settings for the
+ * posting) and every board they see (Feedback's switcher: each with its count and words), whether there are docs to list, Messages and its AI-first line (on `messages`), the team's settings for the
  * panel (its links, title, greeting and the parts it turned off), the docs' assistant (where the server has AI answers),
  * whoever's signed in on the portal itself (voting, posting, their uploads), and who's on the team (faces, how soon they
  * usually reply: on `tab`s that show Home or Messages). Never anyone's id but the signed-in person's own, the assistant's key for their conversation.
@@ -98,6 +100,22 @@ export const getWidgetFrame = defineOperation({
   output: z.object({
     name: z.string(),
     board: z.object({ slug: z.string(), postButton: z.string().nullable(), titlePlaceholder: z.string().nullable(), detailsPlaceholder: z.string().nullable() }).nullable(),
+    /**
+     * Every board the reader sees, oldest first: its name (in the panel's language where it's translated, `lang`), how many
+     * of its ideas they see aren't done yet, and its own words for posting (null: the defaults). None where Feedback is off.
+     */
+    boards: z
+      .array(
+        z.object({
+          slug: z.string(),
+          name: z.string(),
+          lang: z.string().optional(),
+          count: z.number().int(),
+          postButton: z.string().nullable(),
+          titlePlaceholder: z.string().nullable(),
+          detailsPlaceholder: z.string().nullable(),
+        }),
+      ),
     docs: z.boolean(),
     messages: z.boolean(),
     off: z.array(z.enum(WIDGET_PARTS)),
@@ -137,6 +155,7 @@ export const getWidgetFrame = defineOperation({
         widgetAiFirst: true,
         widgetTranslations: true,
         productsOff: true,
+        language: true,
       },
     });
     const off = WIDGET_PARTS.filter((part) => project.productsOff.some((product) => PART_OF[product] === part));
@@ -150,7 +169,7 @@ export const getWidgetFrame = defineOperation({
       !(tab === "feedback" && !off.includes("feedback")) &&
       !(tab === "whats-new" && !off.includes("whatsNew")) &&
       !(tab === "docs" && docs);
-    const [settings, person, session, ask, team, replyMs, away, aiFirst, { language }] = await Promise.all([
+    const [settings, person, session, ask, team, replyMs, away, aiFirst, { language }, boards] = await Promise.all([
       widgetSettings({ id: projectId }),
       portalPerson(projectId),
       answersEnabled() ? getSession() : null,
@@ -161,12 +180,26 @@ export const getWidgetFrame = defineOperation({
       // Messages' AI first where the AI can answer a new conversation now (aiAvailable): only on Messages, the one tab that uses it.
       tab === "messages" && messages && project.widgetAiFirst ? aiAvailable(projectId) : false,
       panelOf(context),
+      off.includes("feedback")
+        ? []
+        : widgetViewer(context.actor, projectId).then((viewer) =>
+            boardsWithCounts(projectId, viewer, { language: context.pageLanguage ?? project.language, defaultLanguage: project.language }),
+          ),
     ]);
     // The team's words in the panel's language where they're translated (docs/plan.md L15), each marked with it.
     const inPanel = (text: string) => textIn(project.widgetTranslations, language, text);
     return {
       name: project.name,
       board: off.includes("feedback") ? null : (project.boards[0] ?? null),
+      boards: boards.map(({ slug, name, lang, _count, postButton, titlePlaceholder, detailsPlaceholder }) => ({
+        slug,
+        name,
+        lang,
+        count: _count.posts,
+        postButton,
+        titlePlaceholder,
+        detailsPlaceholder,
+      })),
       docs,
       messages,
       off,
