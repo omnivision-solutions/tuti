@@ -34,13 +34,20 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "emailNewConversations": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
               }
             },
             "required": [
               "slug",
               "name",
               "role",
-              "openConversations"
+              "openConversations",
+              "emailNewConversations"
             ],
             "additionalProperties": false
           }

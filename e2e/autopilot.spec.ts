@@ -1422,7 +1422,7 @@ test("restoring an earlier version while a pull request's edit waits: it says fi
   await expect(owner.getByRole("dialog").filter({ hasText: "Open on GitHub" })).toContainText("Dismissed by Olive Owner: Taken out by restoring an earlier version");
 });
 
-test("in Code changes' options, a member picks when they hear from Autopilot; a choice that isn't saved goes back", async ({ browser }, testInfo) => {
+test("on Account's notifications, a member picks when they hear of code changes, reached from Code changes' options and its emails; a choice that isn't saved goes back", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -1430,37 +1430,39 @@ test("in Code changes' options, a member picks when they hear from Autopilot; a 
   // A member: Settings → Code changes isn't theirs to open, and they can be sent these emails.
   const member = await signUp(browser, APP_URL, "Max Member");
   await joinTeam(slug, member.email, "MEMBER");
-  // It's no longer on their account, whose page has no Notifications.
-  await member.goto("/app/account");
-  await expect(member.getByRole("heading", { name: "Profile" })).toBeVisible();
-  await expect(member.getByRole("heading", { name: "Notifications" })).toHaveCount(0);
-  // It's with Autopilot, in its list's options: there before anything has come from Autopilot, and by keyboard.
+  // Code changes' options link to it: there before any code change has come, and by keyboard.
   await member.goto(`/app/${slug}/code-changes`);
   await expect(member.getByText("No code changes yet")).toBeVisible();
   const options = member.getByRole("button", { name: "Code changes options" });
   await options.focus();
   await member.keyboard.press("Enter");
-  await expect(member.getByRole("menuitem", { name: "Code changes emails" })).toBeVisible();
-  await checkpoint(member, "autopilot-options", { fullPage: false });
+  await expect(member.getByRole("menuitem", { name: "Notification settings" })).toBeVisible();
+  await checkpoint(member, "code-changes-options", { fullPage: false });
   await member.keyboard.press("Enter");
-  const dialog = member.getByRole("dialog", { name: "Code changes emails" });
-  const off = member.getByRole("radio", { name: /^Off/ });
+  await expect(member).toHaveURL(`${APP_URL}/app/account#code-changes`);
+  const emails = member.getByRole("radiogroup", { name: "Emails" });
   const asTheyHappen = member.getByRole("radio", { name: /^As they happen/ });
+  const off = member.getByRole("radio", { name: /^Off/ });
+  // On the choice as it is, focused, so the keyboard goes on from it.
   await expect(asTheyHappen).toBeChecked();
-  // It opens on the choice as it is.
   await expect(asTheyHappen).toBeFocused();
+  await expect(emails).toBeInViewport();
+  // Their notifications in one place: each project's new conversations, Code changes' emails, and their phone's.
+  const acme = member.getByRole("switch", { name: "Acme", exact: true });
+  await expect(acme).toBeChecked();
+  const showText = member.getByRole("switch", { name: "Show message text" });
+  await expect(showText).toBeChecked();
+  await showText.click();
+  await expect(member.getByText("Saved", { exact: true }).first()).toBeVisible();
+  await member.reload();
+  await expect(showText).not.toBeChecked();
   // An option is picked by its label (the radio itself is out of sight).
-  const option = (name: string) => member.getByRole("radiogroup", { name: "Code changes emails" }).locator("label").filter({ hasText: name });
+  const option = (name: string) => emails.locator("label").filter({ hasText: name });
   await option("Off").click();
   await expect(off).toBeChecked();
   await expect(member.getByText("Saved", { exact: true }).first()).toBeVisible();
-  await checkpoint(member, "autopilot-emails", { fullPage: false });
-  // Closed, focus is back on the options' button.
-  await member.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(options).toBeFocused();
-  await options.click();
-  await member.getByRole("menuitem", { name: "Code changes emails" }).click();
+  await checkpoint(member, "account-notifications");
+  await member.reload();
   await expect(off).toBeChecked();
   // While a pick is being saved the options stay focusable, and another pick is saved after it: the last one stays.
   let arrived!: () => void;
@@ -1477,7 +1479,7 @@ test("in Code changes' options, a member picks when they hear from Autopilot; a 
   await member.route("**/api/trpc/**", holdEmailsSave);
   await option("As they happen").click();
   await reached;
-  const saving = member.getByRole("radiogroup", { name: "Code changes emails" }).locator("..");
+  const saving = emails.locator("..");
   await expect(saving).toHaveAttribute("aria-busy", "true");
   const digest = member.getByRole("radio", { name: "Daily digest" });
   await option("Daily digest").click();
@@ -1486,42 +1488,75 @@ test("in Code changes' options, a member picks when they hear from Autopilot; a 
   release();
   await expect(saving).not.toHaveAttribute("aria-busy", "true");
   await member.unroute("**/api/trpc/**", holdEmailsSave);
-  // The emails' "Choose when you hear from it" opens it; closed, the address is Autopilot's own again.
+  // The emails' "Choose when you hear from it" (`?emails`) lands here too.
   await member.goto(`/app/${slug}/code-changes?emails`);
+  await expect(member).toHaveURL(`${APP_URL}/app/account#code-changes`);
   await expect(digest).toBeChecked();
   await expect(member.getByText(/^Daily at 8 am \(/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(member).toHaveURL(`${APP_URL}/app/${slug}/code-changes`);
-  await options.click();
-  await member.getByRole("menuitem", { name: "Code changes emails" }).click();
   // What each choice means is behind the row's ⓘ.
-  await member.getByRole("button", { name: "More about this setting" }).click();
+  await member.locator("#code-changes").getByRole("button", { name: "More about this setting" }).click();
   await expect(member.getByText("If you own a project, you still hear what goes out by itself.")).toBeVisible();
   await member.keyboard.press("Escape");
   await expect(member.getByText("If you own a project, you still hear what goes out by itself.")).toBeHidden();
-  // On a phone the options are in the list's header still, nothing runs off the side, and the choice is under its label.
+  // On a phone nothing runs off the side, and the choice is under its label.
   await member.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => member.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  const box = (await dialog.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(390);
-  const label = (await dialog.getByText("Code changes emails", { exact: true }).boundingBox())!;
-  expect((await member.getByRole("radiogroup", { name: "Code changes emails" }).boundingBox())!.y).toBeGreaterThanOrEqual(label.y + label.height);
-  await checkpoint(member, "autopilot-emails-phone", { fullPage: false });
-  await member.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  const label = (await member.locator("#autopilot-emails").boundingBox())!;
+  expect((await emails.boundingBox())!.y).toBeGreaterThanOrEqual(label.y + label.height);
+  await checkpoint(member, "account-notifications-phone");
+  await member.goto(`/app/${slug}/code-changes`);
   await options.click();
-  await expect(member.getByRole("menuitem", { name: "Code changes emails" })).toBeVisible();
-  await checkpoint(member, "autopilot-options-phone", { fullPage: false });
-  await member.getByRole("menuitem", { name: "Code changes emails" }).click();
+  await expect(member.getByRole("menuitem", { name: "Notification settings" })).toBeVisible();
+  await checkpoint(member, "code-changes-options-phone", { fullPage: false });
+  // Followed on a phone, the choice is focused.
+  await member.getByRole("menuitem", { name: "Notification settings" }).click();
+  await expect(member).toHaveURL(`${APP_URL}/app/account#code-changes`);
+  await expect(digest).toBeFocused();
+  // From the Inbox's options on a short phone screen, the project's row is brought to the middle: the browser's own
+  // scroll stops with its switch at the sticky bar's edge, the top of its row under the bar.
+  await member.setViewportSize({ width: 390, height: 500 });
+  await member.goto(`/app/${slug}/inbox`);
+  await member.getByRole("button", { name: "Inbox options" }).click();
+  await member.getByRole("menuitem", { name: "Notification settings" }).click();
+  await expect(member).toHaveURL(`${APP_URL}/app/account#new-conversations-${slug}`);
+  await expect(acme).toBeFocused();
+  const rowTopInSight = () =>
+    acme.evaluate((input) => {
+      const row = input.closest("[data-slot=setting-row]")!;
+      const box = row.getBoundingClientRect();
+      return document.elementFromPoint(box.x + 16, box.y + 4)?.closest("[data-slot=setting-row]") === row;
+    });
+  await expect.poll(rowTopInSight).toBe(true);
   await member.setViewportSize({ width: 1280, height: 720 });
+  // A malformed address after the # isn't a setting to go to: the page is there all the same, and works. Opened from
+  // another page, so it loads (from Account itself it would only scroll).
+  await member.goto(`/app/${slug}/inbox`);
+  await member.goto("/app/account#%");
+  await showText.click();
+  await expect(member.getByText("Saved", { exact: true }).first()).toBeVisible();
+  await expect(showText).toBeChecked();
+  await expect(member.getByRole("heading", { level: 1, name: "Account settings" })).toBeVisible();
+  await member.goto("/app/account");
   // Signed out meanwhile (another tab, say): not saved, so it shows what is. Clicked, not check(): it goes back
   // as soon as the save fails, and check() would call that a click that didn't take.
   await member.context().clearCookies();
   await option("As they happen").click();
   await expect(member.getByText("Sign in to do this")).toBeVisible();
   await expect(digest).toBeChecked();
+  // So does a switch: off while its save is on its way, back on once it's refused.
+  let refuse!: () => void;
+  const refused = new Promise<void>((resolve) => (refuse = resolve));
+  const holdSwitchSave = async (route: Route) => {
+    if (callsTrpc(route.request(), "inbox.newConversationEmails")) {
+      await refused;
+    }
+    await route.fallback();
+  };
+  await member.route("**/api/trpc/**", holdSwitchSave);
+  await acme.click();
+  await expect(acme).not.toBeChecked();
+  refuse();
+  await expect(acme).toBeChecked();
 });
 
 test("the email's Approve, clicked signed out: sign in, and it's done; the post is in progress and the article's new version on the portal", async ({ browser }, testInfo) => {

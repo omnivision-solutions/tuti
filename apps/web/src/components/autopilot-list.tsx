@@ -7,10 +7,8 @@ import { usePathname, useRouter, useSearchParams, useSelectedLayoutSegments } fr
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
-import { AutopilotEmailsChoice } from "@/components/autopilot-settings";
 import { ConversationMore } from "@/components/inbox/more-actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { ItemList } from "@/components/item-list";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
@@ -101,36 +99,13 @@ export function ChangeLink({ href, title, className, children }: { href: string;
 }
 
 /**
- * The list header's "Code changes options": the signed-in teammate's own choices. "Code changes emails" opens the choice in
- * a dialog, as its emails' footer link does (`?emails`, dropped from the address once it's closed).
+ * The list header's "Code changes options": the way to the signed-in teammate's own emails choice, on Account with their
+ * other notifications (its emails' footer link, `?emails`, lands there too).
  */
-export function AutopilotOptions(props: Parameters<typeof AutopilotEmailsChoice>[0]) {
-  const pathname = usePathname();
-  const asked = useSearchParams().has("emails");
-  const [open, setOpen] = useState(asked);
+export function AutopilotOptions() {
   return (
     <ConversationMore label="Code changes options">
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next && asked) {
-            window.history.replaceState(null, "", pathname);
-          }
-        }}
-      >
-        <DropdownMenuItem onClick={() => setOpen(true)}>Code changes emails</DropdownMenuItem>
-        {/* Named by the row's own label. It opens on the choice as it is, and hands focus back to the options' button
-            (the menu's item is hidden in its closed menu). */}
-        <DialogContent
-          aria-labelledby="autopilot-emails"
-          initialFocus={() => document.querySelector<HTMLElement>('input[name="autopilotEmails"]:checked')}
-          finalFocus={() => document.querySelector<HTMLElement>('button[aria-label="Code changes options"]') ?? true}
-          className="@container/settings p-0"
-        >
-          <AutopilotEmailsChoice {...props} />
-        </DialogContent>
-      </Dialog>
+      <DropdownMenuItem render={<Link href="/app/account#code-changes" />}>Notification settings</DropdownMenuItem>
     </ConversationMore>
   );
 }
