@@ -204,6 +204,8 @@ test("Tuti's own portal moved from /help to /support (ST35): either path goes to
     return `${response.status} ${response.headers.get("location")}`;
   };
   vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "support" } }));
+  // Not kept by browsers either way: the config file decides where the portal is.
+  expect((await proxy(request("tuti.example", "/help/roadmap"))).headers.get("cache-control")).toBe("no-store");
   // Every old address, for good: the same page under /support (languages, Markdown copies and the query too).
   expect(await redirect("/help")).toBe("308 https://tuti.example/support");
   expect(await redirect("/help/de/docs/getting-started.md?x=1")).toBe("308 https://tuti.example/support/de/docs/getting-started.md?x=1");
@@ -212,6 +214,7 @@ test("Tuti's own portal moved from /help to /support (ST35): either path goes to
   // Before the project's renamed (the config file still says help), links to /support go back there, for now.
   vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "help" } }));
   expect(await redirect("/support/changelog")).toBe("307 https://tuti.example/help/changelog");
+  expect((await proxy(request("tuti.example", "/support/changelog"))).headers.get("cache-control")).toBe("no-store");
   expect(await redirect("/supportx")).not.toMatch(/^30/);
   // Another server's own portal keeps both paths to itself.
   vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: "acme" } }));
