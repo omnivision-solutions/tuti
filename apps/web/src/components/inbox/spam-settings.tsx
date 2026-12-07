@@ -483,16 +483,16 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
   const [state, action, pending] = useActionState<SpamTry, FormData>(async (_prev, formData) => {
     const to = String(formData.get("to") ?? "").trim();
     try {
-      // In the screen's queue: tried against the rules once the changes made before it are saved.
-      const { spam, why } = await inOrder(() =>
-        trpc.spam.try.mutate({
-          project: projectSlug,
-          ...parseFrom(String(formData.get("from") ?? "")),
-          to: to ? [to] : [],
-          subject: String(formData.get("subject") ?? ""),
-          text: String(formData.get("text") ?? ""),
-        }),
-      );
+      // Tried against the rules once the changes made before it are saved; out of the queue itself, as the AI may take a
+      // while and a save made meanwhile needn't wait for it.
+      await inOrder(async () => {});
+      const { spam, why } = await trpc.spam.try.mutate({
+        project: projectSlug,
+        ...parseFrom(String(formData.get("from") ?? "")),
+        to: to ? [to] : [],
+        subject: String(formData.get("subject") ?? ""),
+        text: String(formData.get("text") ?? ""),
+      });
       return { spam, why };
     } catch (error) {
       return { error: errorMessage(error) };

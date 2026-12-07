@@ -192,8 +192,14 @@ async function markedExamples(projectId: string, except?: string): Promise<SpamI
   return { spam: spam.map(example), notSpam: notSpam.map(example) };
 }
 
-/** The part of the day's cap posts' and comments' checks, and the team's tries (spam.try), may use: the rest is the Inbox's (reserveFor). */
-export const OUTSIDE_INBOX_SHARE = 0.5;
+/** The part of the day's cap posts' and comments' checks may use: the rest is the Inbox's (reserveFor). */
+export const WRITING_SHARE = 0.5;
+/**
+ * The part the team's tries (spam.try) may use: a try is asked only while the day's checks, all of them, are under it,
+ * so tries never leave the Inbox's mail or posts' checks without theirs.
+ * ponytail: a busy day can leave tries none; an allowance of their own (a usage kind) if teams try late on busy days.
+ */
+export const TRY_SHARE = 0.1;
 
 /**
  * Check 6 on what someone wrote, outside a conversation: a post or comment while it's written (judgeWriting), or a
@@ -225,7 +231,7 @@ export async function judgeMessage(projectId: string, message: { sender: string 
  * more; fails open like a conversation's check (a model down, the day's cap reached: not spam).
  */
 export const judgeWriting = async (projectId: string, writing: { name: string | null; subject: string; text: string }) =>
-  (await judgeMessage(projectId, { sender: null, ...writing }, OUTSIDE_INBOX_SHARE))?.spam ?? false;
+  (await judgeMessage(projectId, { sender: null, ...writing }, WRITING_SHARE))?.spam ?? false;
 
 /**
  * The day's cap (UTC), per project: a request is recorded (`spam`, never charged) before it's sent, under a lock of the

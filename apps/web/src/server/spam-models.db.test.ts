@@ -276,14 +276,14 @@ test("trying a message nothing else decides asks the AI check, as a held email's
   expect(await attempt()).toEqual({ spam: false, aiCheck: false, reason: null, why: "no check filed it" });
 });
 
-test("tries take at most half the day's AI checks, so the Inbox's mail always has the rest", { timeout: 30_000 }, async () => {
-  vi.stubEnv("TUTI_CONFIG", configFile({ spam: { decisions: { model: "acme/decider" }, requestsPerDay: 2 } }));
+test("tries are asked only while the day's AI checks are under a tenth of the cap, so the Inbox's mail always has the rest", { timeout: 30_000 }, async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ spam: { decisions: { model: "acme/decider" }, requestsPerDay: 10 } }));
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-26T12:00:00Z") });
   const { admin, mail, check, state } = await setup();
   const attempt = () => call(trySpamFilter, admin, { sender: "e2e-lee@strangers.example", subject: "Hi", text: "Can I export to CSV?" });
   model.decide({ spam: 0.1 });
   expect((await attempt()).why).toBe("the AI check was 10% sure it's spam");
-  // Half the cap used: the next try isn't asked (no answer scripted), and an email still is.
+  // A tenth of the cap used: the next try isn't asked (no answer scripted), and an email still is.
   expect((await attempt()).why).toBe("the AI check didn't answer, so it would get through");
   const number = await mail();
   model.decide({ spam: 0.98 });
