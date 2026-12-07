@@ -538,6 +538,16 @@ test("a provider's refusal (its terms, a budget) is kept on the first try with w
   expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id } })).toMatchObject({ teamText: null, translationError: "The AI provider refused it: fake failure" });
 });
 
+test("a reply's translation the provider refuses says what it said; one it doesn't answer says to try again", async () => {
+  const { team } = await german();
+  model.fail(403);
+  model.fail(403);
+  expect(await call(translateReply, team, { number: 1, body: "Thanks, we're looking into it." })).toMatchObject({ status: "failed", error: "The AI provider refused it: fake failure" });
+  model.fail(503);
+  model.fail(503);
+  expect(await call(translateReply, team, { number: 1, body: "Thanks, we're looking into it." })).toMatchObject({ status: "failed", error: "The translation provider didn't answer. Try again in a moment." });
+});
+
 test("a translation that can't be queued is marked as failed, not left looking untranslatable", async () => {
   const { project, team } = await setup();
   jobs.failing.add("translateMessage");
