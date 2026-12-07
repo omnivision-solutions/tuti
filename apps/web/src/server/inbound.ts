@@ -305,6 +305,13 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
   if (senderHost === domain || senderHost.endsWith(`.${domain}`)) {
     return ignore("from_own_address");
   }
+
+  // Its text, and the words of its HTML (links kept, quotes as "> ").
+  const plain = await emailText(raw, mail);
+  const { text, stripped } = stripQuotes(plain, subject);
+  const body = (text || "(No text)").slice(0, MAX_MESSAGE_LENGTH);
+  // What a conversation it started would be about (its subject).
+  const topic = subject.replace(REPLY_PREFIXES, "").trim().slice(0, 200);
   // Its Inbox is off (docs/plan.md, "Products on and off for real"): kept as ignored, never added to a conversation, and
   // answered as automated replies are (docs/support-email.md): only a proven sender (DMARC passed; automatic mail is
   // ignored above), never what the spam filter would file, at most once a day each, and INBOX_OFF_ANSWERS_PER_DAY in all.
@@ -328,8 +335,8 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
             userId,
             proven: true,
             email: { sender, dmarc: auth.dmarc },
-            subject,
-            text: mail.text ?? "",
+            subject: topic || null,
+            text: body,
             name: mail.from?.value[0]?.name || null,
             sentTo: mailboxesOf(mail.to, mail.cc),
           })
@@ -343,11 +350,6 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
     }
     return "inbox_off";
   }
-
-  // Its text, and the words of its HTML (links kept, quotes as "> ").
-  const plain = await emailText(raw, mail);
-  const { text, stripped } = stripQuotes(plain, subject);
-  const body = (text || "(No text)").slice(0, MAX_MESSAGE_LENGTH);
   // What came with it (not the images its HTML shows inline: logos, signatures), kept before its
   // message is written, and removed again if it isn't.
   const files = (mail.attachments ?? []).filter((a) => !a.related).map((a) => ({ filename: a.filename ?? "", contentType: a.contentType, content: a.content }));
@@ -457,7 +459,7 @@ async function readEmail(id: string, projectId: string, { subdomain, token }: { 
       userId,
       email: userId ? null : sender,
       name: userId ? null : fromName(mail),
-      subject: subject.replace(REPLY_PREFIXES, "").trim().slice(0, 200) || undefined,
+      subject: topic || undefined,
       body,
       origin: "EMAIL",
       channel: "EMAIL",

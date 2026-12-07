@@ -420,6 +420,26 @@ test("with the Inbox off, nobody the team blocked or who marked its email as spa
   await post("e2e-off-spammer@example.com");
   expect(to("e2e-off-spammer@example.com")).toEqual([]);
   expect((await inbound(project.id)).at(-1)).toMatchObject({ reason: "inbox_off" });
+  // A rule on what it says reads it as a conversation would: an HTML-only email's words, its subject without "Re:".
+  await prisma.spamRule.createMany({
+    data: [
+      { projectId: project.id, field: "body", matcher: "contains", value: "casino" },
+      { projectId: project.id, field: "subject", matcher: "is", value: "Free money" },
+    ],
+  });
+  const html = [
+    "From: e2e-off-casino@example.com",
+    `To: ${address}`,
+    "Subject: Hi",
+    `Message-ID: <${crypto.randomUUID()}@mail.example.com>`,
+    "MIME-Version: 1.0",
+    "Content-Type: text/html; charset=utf-8",
+    "",
+    "<p>Play at our <b>casino</b></p>",
+  ].join("\r\n");
+  await postEmail(html, { recipient: address });
+  await postEmail(rawEmail({ from: "e2e-off-money@example.com", to: address, subject: "RE: Free money" }), { recipient: address });
+  expect([...to("e2e-off-casino@example.com"), ...to("e2e-off-money@example.com")]).toEqual([]);
 
   // The day's answers used up: the blocked sender's counts (it was answered, then not sent), and these.
   await prisma.inboundEmail.createMany({
