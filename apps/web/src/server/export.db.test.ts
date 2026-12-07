@@ -94,6 +94,8 @@ test("an export is built in the background, emailed to who asked as a link to th
   await prisma.changelogEntry.create({ data: { projectId, number: 1, title: "Dark mode", body: "Dark mode is here.", publishedAt: new Date() } });
   const post = await prisma.post.create({ data: { projectId, boardId: project.boards[0]!.id, authorId: reader.id, number: 1, title: "Export to CSV", body: "Please, with \"quotes\", commas" } });
   await prisma.comment.create({ data: { projectId, postId: post.id, authorId: owner.id, body: "On our list" } });
+  // A title a spreadsheet would run as a formula, behind a space it may drop.
+  await prisma.post.create({ data: { projectId, boardId: project.boards[0]!.id, authorId: reader.id, number: 2, title: ' =HYPERLINK("https://evil.example")', body: "" } });
   await prisma.vote.create({ data: { projectId, postId: post.id, userId: reader.id } });
   const conversation = await prisma.conversation.create({ data: { projectId, number: 1, subject: "Billing question", origin: "EMAIL", email: "e2e-asker@example.com", userId: reader.id } });
   await prisma.conversationMessage.create({ data: { projectId, conversationId: conversation.id, author: "USER", channel: "EMAIL", body: "How do I pay yearly?" } });
@@ -142,6 +144,7 @@ test("an export is built in the background, emailed to who asked as a link to th
   expect(files["changelog/1-dark-mode.md"]).toContain("Dark mode is here.");
   expect(files["feedback/posts.csv"]).toContain('1,Export to CSV,feature-requests,open');
   expect(files["feedback/posts.csv"]).toContain('"Please, with ""quotes"", commas"');
+  expect(files["feedback/posts.csv"]).toContain(`"' =HYPERLINK(""https://evil.example"")"`);
   expect(files["feedback/votes.csv"]).toContain("1,Rita Reader,e2e-rita@example.com");
   expect(files["users.csv"]).toContain('app-user-7,Rita Reader,e2e-rita@example.com,"{""plan"":""pro""}"');
   expect(JSON.parse(files["conversations.json"]!)).toMatchObject([{ number: 1, subject: "Billing question", messages: [{ author: "user", body: "How do I pay yearly?" }] }]);

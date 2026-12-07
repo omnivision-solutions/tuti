@@ -499,7 +499,8 @@ async function* votes(projectId: string) {
 function csvRow(cells: unknown[]): string {
   const cell = (value: unknown) => {
     let text = String(value ?? "");
-    if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) {
+    // A formula a spreadsheet would run, after any spaces or line breaks some drop: kept as text.
+    if (typeof value === "string" && /^(\s*[=+\-@]|[\t\r\n])/.test(text)) {
       text = `'${text}`;
     }
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
