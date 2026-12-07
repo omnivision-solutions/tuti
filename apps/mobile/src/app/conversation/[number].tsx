@@ -715,12 +715,15 @@ function Bubble({ message, person, runs, colors }: { message: Message; person: s
         )}
         <Body text={translated && !other ? message.teamText! : message.body} color={tone} />
         {translated && (
-          <Text style={[styles.meta, styles.translation, { color: tone }]}>
-            {fromTeam ? (name ? `Sent in ${name}` : "Sent translated") : name ? `Translated from ${name}` : "Translated"} ·{" "}
-            <Text style={styles.toggle} onPress={() => setOther(!other)} accessibilityRole="button">
-              {other ? (fromTeam ? "Show yours" : "Show translation") : fromTeam ? "Show translation" : "Show original"}
-            </Text>
-          </Text>
+          // The toggle its own control, not a span in the line: screen readers and keyboards reach it.
+          <View style={[styles.translation, styles.translationRow]}>
+            <Text style={[styles.meta, { color: tone }]}>{fromTeam ? (name ? `Sent in ${name}` : "Sent translated") : name ? `Translated from ${name}` : "Translated"} ·</Text>
+            <Pressable onPress={() => setOther(!other)} accessibilityRole="button" hitSlop={8}>
+              <Text style={[styles.meta, styles.toggle, { color: tone }]}>
+                {other ? (fromTeam ? "Show yours" : "Show translation") : fromTeam ? "Show translation" : "Show original"}
+              </Text>
+            </Pressable>
+          </View>
         )}
         {failed && (
           <Text style={[styles.meta, styles.translation, { color: tone }]}>
@@ -906,6 +909,7 @@ const styles = StyleSheet.create({
   link: { textDecorationLine: "underline" },
   meta: { fontSize: 12.5, lineHeight: 17 },
   translation: { marginTop: 4, opacity: 0.8 },
+  translationRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 },
   toggle: { fontWeight: "600", textDecorationLine: "underline" },
   by: { marginTop: 3, paddingHorizontal: 4, maxWidth: "90%" },
   noteBy: { flexDirection: "row", alignItems: "center", gap: 4 },

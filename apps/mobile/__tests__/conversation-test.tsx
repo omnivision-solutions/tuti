@@ -598,17 +598,33 @@ describe("a translated conversation", () => {
   it("shows a customer's message in the team's language, its original a tap away, and why one couldn't be translated", async () => {
     const translated = message({ id: "m1", body: "¿Puedo exportar más filas?", teamText: "Can I export more rows?", language: "es" });
     const failed = message({ id: "m2", body: "Hola", language: "es", translationError: "the provider timed out" });
-    mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(conversation([translated, failed])) : Promise.resolve({})));
+    const unqueued = message({ id: "m3", body: "Gracias", translationError: "Couldn't queue its translation" });
+    mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(conversation([translated, failed, unqueued])) : Promise.resolve({})));
     await render(<ConversationRoute />);
 
     expect(await screen.findByText("Can I export more rows?")).toBeTruthy();
-    expect(screen.getByText(/Translated from Español/)).toBeTruthy();
+    expect(screen.getByText("Translated from Español ·")).toBeTruthy();
     expect(screen.getByText("Couldn't translate it: the provider timed out")).toBeTruthy();
+    expect(screen.getByText("Couldn't queue its translation")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "Show original" }));
 
     expect(screen.getByText("¿Puedo exportar más filas?")).toBeTruthy();
     expect(screen.queryByText("Can I export more rows?")).toBeNull();
     expect(screen.getByRole("button", { name: "Show translation" })).toBeTruthy();
+  });
+
+  it("shows a reply sent translated as the team wrote it, what the customer got a tap away", async () => {
+    const reply = message({ id: "m1", author: "team", name: "Olive", body: "Sí, hasta 10.000 filas.", teamText: "Yes, up to 10,000 rows.", language: "es" });
+    mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(conversation([reply])) : Promise.resolve({})));
+    await render(<ConversationRoute />);
+
+    expect(await screen.findByText("Yes, up to 10,000 rows.")).toBeTruthy();
+    expect(screen.getByText("Sent in Español ·")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Show translation" }));
+
+    expect(screen.getByText("Sí, hasta 10.000 filas.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show yours" })).toBeTruthy();
   });
 });
