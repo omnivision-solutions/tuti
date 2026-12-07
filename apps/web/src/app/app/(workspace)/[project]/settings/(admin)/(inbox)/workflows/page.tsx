@@ -31,6 +31,12 @@ export default async function WorkflowsPage(props: PageProps<"/app/[project]/set
         workflows={workflows}
         groupNames={groupNames}
         aiFirst={aiFirst.offFor.includes("no_ai_answers") ? null : aiFirst}
+        spamStatus={[
+          spam.rules.length === 1 ? "1 block rule" : `${spam.rules.length} block rules`,
+          spam.guidance !== undefined && `AI check ${spam.guidance.trim() ? "on" : "off"}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         spam={
           <SpamSettings
             projectSlug={slug}

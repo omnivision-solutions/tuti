@@ -197,7 +197,7 @@ test("an owner adds block rules of a few kinds in Settings → Workflows' Spam f
   await checkpoint(owner, "filed-by-a-rule", { fullPage: false });
 
   // Removed (under its ⋯), the domain's next email arrives.
-  await owner.goto(`/app/${slug}/settings/workflows`);
+  await owner.goto(`/app/${slug}/settings/workflows#spam`);
   await rules.getByRole("button", { name: "Actions for Sender domain is spam-corp.example" }).click();
   await owner.getByRole("menuitem", { name: "Remove" }).click();
   await expect(owner.getByText("Rule removed")).toBeVisible();
@@ -216,7 +216,7 @@ test("an owner adds block rules of a few kinds in Settings → Workflows' Spam f
   // is added here.
   const api = await apiFor(owner, slug);
   await api("/spam", { allow: ["e2e-forms@relay.example"] }, "PATCH");
-  await owner.goto(`/app/${slug}/settings/workflows`);
+  await owner.goto(`/app/${slug}/settings/workflows#spam`);
   await expect(card("Allowed")).toContainText("Rules on their domain don't apply to them.");
   await expect(card("Allowed").getByRole("listitem")).toHaveText(["e2e-forms@relay.example"]);
   await expect(card("Allowed").getByRole("textbox")).toHaveCount(0);
@@ -238,7 +238,7 @@ test("an owner blocks a reader group in Settings → Workflows' Spam filter step
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   await api("/groups", { name: "Trial abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] });
-  await owner.goto(`/app/${slug}/settings/workflows`);
+  await owner.goto(`/app/${slug}/settings/workflows#spam`);
   const rules = owner.locator("li#spam section").filter({ has: owner.getByRole("heading", { name: /^Block rules/, level: 3 }) });
 
   // "User in group" makes the matcher "is" alone, and the value a list of the groups.
