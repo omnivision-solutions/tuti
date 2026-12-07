@@ -264,6 +264,11 @@ test("one level: every group on one level is on it, any mix is Custom; setting i
   await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "best", support: "best", changelog: "best", code_changes: "best", translation: "best" } } });
   // What it may be set to: Custom is any mix, set by group.
   expect(await level()).toEqual({ level: "best", used: "best", available: ["affordable", "balanced", "best"] });
+  // A plan without levels keeps it and runs on Balanced, as each group does.
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  await onPlan("free");
+  expect(await level()).toEqual({ level: "best", used: "balanced", available: ["balanced"] });
+  await onPlan("business");
   await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "best" } } });
   expect((await call(getAiModels, as(), {})).level).toMatchObject({ level: "custom", used: "custom" });
   await prisma.project.update({ where: { id: project.id }, data: { aiLevels: {}, aiModels: { answers: "acme/tiny" } } });
