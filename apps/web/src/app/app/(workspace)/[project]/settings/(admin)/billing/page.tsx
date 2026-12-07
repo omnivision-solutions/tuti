@@ -89,7 +89,7 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
   // The default plan's room for feedback boards, said beside its emails.
   const boards = boardLimit(effectivePlan(plan.plan, plan.trialEndsAt));
   return (
-    <SettingsPane title="Billing">
+    <SettingsPane title="Billing" description="Your plan, and what this project uses each month.">
       {(paid || subscribed) && (
         <Alert>
           <AlertDescription>
