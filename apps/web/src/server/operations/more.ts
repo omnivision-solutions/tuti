@@ -1,17 +1,18 @@
 import { mediaKeys } from "@tuti/content/media";
 import { type Prisma, prisma } from "@tuti/db";
-import { releasePlanLicense } from "@tuti/jobs";
+import { forgetDeletedProjectDomain, releasePlanLicense } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { z } from "zod";
 
 import { PROJECT_USE_KEYS, SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { MAX_PROPERTY_FORMATS, propertyFormat, type PropertyFormats, storedPropertyFormats } from "@/lib/property-formats";
-import { portalAddress } from "@/server/custom-domains";
+import { forgetCustomDomain, portalAddress } from "@/server/custom-domains";
 import { actorPostViewer, visibleComments } from "@/server/post-visibility";
 import { cancelSubscription, getSubscription } from "@/server/stripe";
 
 import { authorId, describedAuthor, guestDetails, noSuchComment, orNoSuchComment } from "./create";
 import { defineOperation, OperationError } from "./define";
+import { releaseCustomHostname } from "./domain";
 import { findVisiblePost, postNumber, postRef } from "./read";
 import { rememberPageLanguage } from "@/server/portal-language";
 import { person } from "./team";
@@ -209,7 +210,8 @@ async function writeFormats(
  * Internal: Delete project, for good: its owners', in the app (never a key), with its name typed out. Its Stripe
  * subscription ends first (one ended already counts, so a retry gets through), and nothing is deleted if that fails;
  * then, in one transaction, its plan license goes back to its holder, its uploads' keys are saved for the hourly sweep
- * (DeletedProject: @tuti/jobs sweepDeletedProjects), and its rows go.
+ * (DeletedProject: @tuti/jobs sweepDeletedProjects), and its rows go. Then its custom domain's hostname at Cloudflare and
+ * its email domain at SES are let go.
  */
 export const deleteProject = defineOperation({
   name: "project.delete",
@@ -247,7 +249,7 @@ export const deleteProject = defineOperation({
         throw new OperationError(502, "billing_failed", "Ending the project's plan failed, so nothing was deleted. Try again in a moment.");
       }
     }
-    await prisma.$transaction(
+    const gone = await prisma.$transaction(
       async (tx) => {
         // The license's row before the project's, as assigning one takes them; locked as this project's, so one moved
         // to another project meanwhile is left there.
@@ -259,7 +261,7 @@ export const deleteProject = defineOperation({
         // all of them. None: a delete at the same time got there first.
         const [locked] = await tx.$queryRaw<{ stripeSubscriptionId: string | null }[]>`SELECT "stripeSubscriptionId" FROM project WHERE id = ${projectId} FOR UPDATE`;
         if (!locked) {
-          return;
+          return null;
         }
         // A plan's Checkout paid while Stripe was asked above: its subscription isn't ended, so nothing goes.
         if (locked.stripeSubscriptionId && locked.stripeSubscriptionId !== stripeSubscriptionId) {
@@ -271,11 +273,28 @@ export const deleteProject = defineOperation({
           UPDATE "user" SET image = CASE WHEN image LIKE 'm/' || "imageId" || '/%' THEN NULL ELSE image END, "imageId" = NULL
           WHERE "imageId" IN (SELECT id FROM media WHERE "projectId" = ${projectId})`;
         await tx.deletedProject.create({ data: { id: projectId, keys: media.flatMap(mediaKeys) } });
+        // Its domains, let go of outside Tuti once the rows are gone.
+        const [customDomain, emailDomain] = await Promise.all([
+          tx.customDomain.findUnique({ where: { projectId }, select: { hostname: true, cloudflareId: true } }),
+          tx.emailDomain.findUnique({ where: { projectId }, select: { domain: true } }),
+        ]);
         await tx.project.delete({ where: { id: projectId } });
+        return { customDomain, emailDomain };
       },
       // ponytail: one transaction however big the project; batches if a huge one ever outlasts this.
       { timeout: 120_000 },
     );
+    // Its custom domain's hostname at Cloudflare (as removing the domain does) and its email domain at SES. A failure is
+    // only logged: the project is gone either way.
+    if (gone?.customDomain) {
+      forgetCustomDomain(gone.customDomain.hostname);
+      await releaseCustomHostname(gone.customDomain.cloudflareId);
+    }
+    if (gone?.emailDomain) {
+      await forgetDeletedProjectDomain(projectId, gone.emailDomain.domain).catch((error: unknown) =>
+        log.error("Removing a deleted project's email domain at SES failed", { projectId, error }),
+      );
+    }
     return {};
   },
 });

@@ -71,7 +71,7 @@ export async function customDomain(projectId: string) {
  * domain may have just verified it with this one). A failure is only logged: the hostname then
  * routes to Tuti, which answers 404 for it, and adding the domain again uses it.
  */
-async function releaseCustomHostname(cloudflareId: string | null) {
+export async function releaseCustomHostname(cloudflareId: string | null) {
   if (!cloudflareId || !cloudflareConfigured() || (await prisma.customDomain.count({ where: { cloudflareId } })) > 0) {
     return;
   }

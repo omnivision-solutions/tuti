@@ -1,12 +1,15 @@
 import { fileKey, imageKey, originalKey } from "@tuti/content/media";
 import { Prisma, prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
-import { type S3Fake, startS3Fake, startStripeFake, type StripeFake } from "@tuti/testkit";
+import { configFile, FAKE_CLOUDFLARE_ZONE, type S3Fake, startCloudflareFake, startS3Fake, startStripeFake, type StripeFake } from "@tuti/testkit";
+import { startSesFake } from "@tuti/testkit/ses";
+import { ses } from "@tuti/shared/ses";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
+import { createCustomHostname } from "./cloudflare";
 import { deleteProject } from "./operations/more";
 
 let s3: S3Fake;
@@ -188,4 +191,27 @@ test("two deletes at once both answer, and a plan paid for while one asks Stripe
   );
   expect(refused).toMatchObject({ status: "rejected", reason: { status: 409 } });
   expect(await prisma.project.count({ where: { id: paid.project.id } })).toBe(1);
+});
+
+test("deleting lets go of the project's custom domain at Cloudflare and its email domain at SES", async () => {
+  const [cloudflare, sesFake] = await Promise.all([startCloudflareFake(), startSesFake()]);
+  try {
+    vi.stubEnv("TUTI_CONFIG", configFile({ customDomains: { target: "customers.example.net", cloudflareZoneId: FAKE_CLOUDFLARE_ZONE } }));
+    for (const [name, value] of Object.entries({ ...cloudflare.env, ...sesFake.env })) {
+      vi.stubEnv(name, value);
+    }
+    const { project, as } = await ownedProject();
+    const hostname = `help.${project.slug}.example.com`;
+    const { id } = await createCustomHostname(hostname);
+    await prisma.customDomain.create({ data: { projectId: project.id, hostname, verificationToken: "t", verifiedAt: new Date(), cloudflareId: id, certificate: "ACTIVE" } });
+    const domain = `${project.slug}.example.com`;
+    await ses()!.addDomain(domain, project.id);
+    await prisma.emailDomain.create({ data: { projectId: project.id, domain, address: `help@${domain}`, dkimTokens: [] } });
+
+    await call(deleteProject, as, { name: project.name });
+    expect(cloudflare.hostnames().filter((entry) => entry.hostname === hostname)).toEqual([]);
+    expect(sesFake.identities.has(domain)).toBe(false);
+  } finally {
+    await Promise.all([cloudflare.close(), sesFake.close()]);
+  }
 });
