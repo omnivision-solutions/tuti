@@ -31,14 +31,17 @@ export default async function UserDataSettingsPage(props: PageProps<"/app/[proje
           </SettingBlock>
         )}
       </SettingsCard>
-      {!privatePortal && (
-        <PlanNotice feature="privatePortal" projectSlug={slug} admin>
-          Without it, content for groups is your team&apos;s only. Your groups are kept.
-        </PlanNotice>
-      )}
-      <SettingsCard id="groups" title="Groups" count={groups.length} action={<NewGroupButton projectSlug={slug} properties={properties} />}>
-        <ReaderGroups projectSlug={slug} groups={groups} properties={properties} />
-      </SettingsCard>
+      {/* #groups starts at the plan's notice: every way in (Who can read's "Create one", the old address, the search) shows it. */}
+      <div id="groups" className="flex flex-col gap-8">
+        {!privatePortal && (
+          <PlanNotice feature="privatePortal" projectSlug={slug} admin>
+            Without it, content for groups is your team&apos;s only. Your groups are kept.
+          </PlanNotice>
+        )}
+        <SettingsCard title="Groups" count={groups.length} action={<NewGroupButton projectSlug={slug} properties={properties} />}>
+          <ReaderGroups projectSlug={slug} groups={groups} properties={properties} />
+        </SettingsCard>
+      </div>
     </SettingsPane>
   );
 }
