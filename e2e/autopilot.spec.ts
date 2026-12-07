@@ -860,7 +860,7 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   const { slug: articleSlug } = await api("/articles", { title: article, body: "Pick Light in Settings." });
   await api(`/articles/${articleSlug}/publish`, {});
   const installationId = await connectGithub(owner, slug);
-  // Article edits go out by themselves for a new project (Settings → Autopilot).
+  // Article edits go out by themselves for a new project (Settings → Code changes).
   await owner.goto(`/app/${slug}/settings/code-changes`);
   await expect(owner.getByRole("switch", { name: "Publish article edits" })).toBeChecked();
 
@@ -1427,7 +1427,7 @@ test("in Autopilot's options, a member picks when they hear from Autopilot; a ch
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
-  // A member: Settings → Autopilot isn't theirs to open, and they can be sent these emails.
+  // A member: Settings → Code changes isn't theirs to open, and they can be sent these emails.
   const member = await signUp(browser, APP_URL, "Max Member");
   await joinTeam(slug, member.email, "MEMBER");
   // It's no longer on their account, whose page has no Notifications.

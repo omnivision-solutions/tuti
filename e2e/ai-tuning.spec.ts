@@ -48,7 +48,7 @@ async function query(sql: string, values: unknown[]) {
 }
 
 // On Tuti's cloud, which sells plans: Advanced tuning is on Business.
-test("an owner finds Advanced tuning on Settings → Autopilot, where it opens the upgrade prompt until Business, then changes values on its page and resets them", async ({ browser }, testInfo) => {
+test("an owner finds Advanced tuning on Settings → Code changes, where it opens the upgrade prompt until Business, then changes values on its page and resets them", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");

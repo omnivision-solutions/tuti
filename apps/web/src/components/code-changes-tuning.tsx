@@ -76,7 +76,7 @@ type Props = {
 };
 
 /**
- * Settings → Autopilot → Advanced tuning: Autopilot's values for this project, as two cards of rows. Owners change
+ * Settings → Code changes → Advanced tuning: Autopilot's values for this project, as two cards of rows. Owners change
  * them on a plan with it; admins, and everyone on a plan without it, see them read-only (`notice` says why, with the
  * way to Business). Each value keeps the server's range and says "Changed from" the server's. The page saves one way,
  * "Save changes" in its header: Reset and "Reset to defaults" only put the server's value back in their fields for it.
