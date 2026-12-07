@@ -9,7 +9,7 @@ import { APP_URL, portalUrl } from "./env";
 import { setAnalysis } from "./autopilot";
 import { query } from "./db";
 import { connectGithub, mergedOnGithub, mergePullRequest, publishRelease } from "./github";
-import { afterIntersections, apiFor, callsTrpc, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, trpcRequest } from "./helpers";
+import { afterIntersections, apiFor, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { linkPullRequest, publishedOn } from "./changelog-dates";
 import { modelRequests, nextModelReply } from "./model";
@@ -513,12 +513,10 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   await version.getByRole("button", { name: "Accept" }).click();
   await expect(text).toContainText("Results in half the time.");
   await expect(text).not.toContainText("even on big boards");
-  // Saved before the reload: its answer, since Save draft's "Saved" toast can still be up beside this one's.
-  const saved = team.waitForResponse((response) => callsTrpc(response.request(), "changelog.update"));
+  // This save's own "Saved": Save draft's can still be up, so the toasts already shown are marked first.
+  await team.locator("[data-sonner-toast]").evaluateAll((shown) => shown.forEach((toast) => toast.setAttribute("data-seen", "")));
   await team.getByRole("button", { name: "Save", exact: true }).click();
-  await saved;
-  // Sonner lists the newest toast first.
-  await expect(team.getByText("Saved", { exact: true }).first()).toBeVisible();
+  await expect(team.locator("[data-sonner-toast]:not([data-seen])", { hasText: "Saved" })).toBeVisible();
   await team.reload();
   await expect(text).toContainText("Results in half the time.");
   await expect(text).toContainText("Search looks at post titles and comments.");
