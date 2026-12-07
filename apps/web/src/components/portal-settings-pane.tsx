@@ -34,21 +34,29 @@ export function PortalSettingsPane({
   const { provider, leaveDialog, version, draft, hasForms, dirty, pending, save } = usePreviewPage(title);
   const group = useSettingsGroup();
   // Where the page scrolls (narrower windows), focus and anchors clear its header, however many lines its title's line
-  // takes: its height for the page's scroll padding (globals.css).
+  // takes: where the header ends once stuck (its top and height), for the page's scroll padding (globals.css).
   const header = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = header.current!;
     const root = document.documentElement.style;
-    const measure = () => root.setProperty("--portal-settings-header", `${element.offsetHeight}px`);
+    // Opened on a card's address (`#custom-code`): the browser went there before the header was measured, and the
+    // header can still grow (its fonts arriving). Followed until the person scrolls or types.
+    let card = window.location.hash ? document.getElementById(window.location.hash.slice(1)) : null;
+    const measure = () => {
+      root.setProperty("--portal-settings-header", `${(parseFloat(getComputedStyle(element).top) || 0) + element.offsetHeight}px`);
+      card?.scrollIntoView();
+    };
+    const settled = () => (card = null);
     measure();
-    // Opened on a card's address (`#custom-code`): the browser went there before the header was measured.
-    if (window.location.hash) {
-      document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
-    }
     const sizes = new ResizeObserver(measure);
     sizes.observe(element);
+    window.addEventListener("resize", measure);
+    const inputs = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+    for (const input of inputs) window.addEventListener(input, settled, { passive: true, once: true });
     return () => {
       sizes.disconnect();
+      window.removeEventListener("resize", measure);
+      for (const input of inputs) window.removeEventListener(input, settled);
       root.removeProperty("--portal-settings-header");
     };
   }, []);

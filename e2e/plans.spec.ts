@@ -200,11 +200,11 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
 
   // Hidden again, then shown through the API while the add-on stays: switching it off again costs nothing more, so it
   // doesn't ask; shown so again, the add-on can be removed on its own.
+  const api = await apiFor(owner, slug);
   await owner.goto(`/app/${slug}/settings/branding`);
   await badgeSwitch.click();
   await confirm.getByRole("button", { name: "Hide the badge" }).click();
   await expect(badgeSwitch).toHaveAccessibleDescription("Hidden with the add-on on this project's plan.");
-  const api = await apiFor(owner, slug);
   await api("/branding", { poweredBy: true }, "PATCH");
   await owner.reload();
   await expect(badgeSwitch).toBeChecked();
