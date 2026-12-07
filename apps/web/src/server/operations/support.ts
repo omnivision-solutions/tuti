@@ -399,7 +399,7 @@ export const updateSupportSettings = defineOperation({
       inbox: z
         .boolean()
         .optional()
-        .describe("Turn the support inbox on or off; it takes “Ask a person” after an AI answer too (docs.escalate), while Messages' tab is shown (widget.update's messages sets both)")
+        .describe("Turn the support inbox on or off; it takes “Ask a person” after an AI answer too (docs.escalate), while Messages' tab is shown (widget.update's messages turns both on)")
         .meta({ examples: [true] }),
       email: z
         .literal(true)

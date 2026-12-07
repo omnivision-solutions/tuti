@@ -99,6 +99,9 @@ test("refused: nobody, a token that isn't one of ours or is another project's, a
   expect((await open({ authorization: `Visitor ${newVisitor(elsewhere.id).token}` })).status).toBe(401);
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: false } });
   expect((await open({ authorization: `Widget ${widgetToken(project.id, ada.id)}` })).status).toBe(401);
+  // The inbox on with Messages' tab hidden is Messages off too (ST14).
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true, widgetHidden: ["messages"] } });
+  expect((await open({ authorization: `Widget ${widgetToken(project.id, ada.id)}` })).status).toBe(401);
 });
 
 test("the stream ends at the next keepalive once its person is gone (their project's app deleted them)", async () => {

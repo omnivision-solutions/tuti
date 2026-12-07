@@ -146,7 +146,7 @@ test("a new announcement pops up by the launcher only once the team turns it on"
   expect(await update({ popup: false })).toMatchObject({ popup: false });
 });
 
-test("Messages is chat's one switch: on only where the support inbox is on and its tab shown, and switching it sets both", async () => {
+test("Messages is chat's one switch: on only where the support inbox is on and its tab shown; on turns both on, off hides the tab", async () => {
   const stored = () => prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { supportInbox: true, widgetHidden: true } });
   // Either half off reads off, so no project's chat opens by itself.
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true, widgetHidden: ["messages"] } });
@@ -160,11 +160,11 @@ test("Messages is chat's one switch: on only where the support inbox is on and i
   expect(await update({ messages: true, hidden: ["messages", "whatsNew"] })).toMatchObject({ messages: true, hidden: ["whatsNew"] });
   expect(await stored()).toEqual({ supportInbox: true, widgetHidden: ["whatsNew"] });
   expect(await prisma.mailSubdomain.count({ where: { projectId: project.id } })).toBe(1);
-  // Off: both, the other parts kept.
+  // Off: the tab hidden, the other parts kept, and the support inbox's email left on.
   expect(await update({ messages: false })).toMatchObject({ messages: false, hidden: ["messages", "whatsNew"] });
-  expect(await stored()).toEqual({ supportInbox: false, widgetHidden: ["messages", "whatsNew"] });
+  expect(await stored()).toEqual({ supportInbox: true, widgetHidden: ["messages", "whatsNew"] });
   // Left out, a save leaves the support inbox as it is.
-  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
-  expect(await update({ hidden: ["messages"] })).toMatchObject({ messages: false });
-  expect(await stored()).toEqual({ supportInbox: true, widgetHidden: ["messages"] });
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: false } });
+  expect(await update({ hidden: [] })).toMatchObject({ messages: false });
+  expect(await stored()).toEqual({ supportInbox: false, widgetHidden: [] });
 });

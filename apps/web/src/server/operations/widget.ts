@@ -278,7 +278,7 @@ export const updateWidgetSettings = defineOperation({
     messages: z
       .boolean()
       .optional()
-      .describe(`${MESSAGES_LINE}; the support inbox (support.update's inbox) and the Messages tab (hidden) turn on or off with it, over hidden's`)
+      .describe(`${MESSAGES_LINE}; true turns on the support inbox (support.update's inbox) and shows the Messages tab, false hides the tab (the support inbox's email stays as it is), over hidden's`)
       .meta({ examples: [true] }),
   }),
   output: widgetOutput.describe("The widget's settings, as changed"),
@@ -338,7 +338,8 @@ export const updateWidgetSettings = defineOperation({
             ...((input.hidden !== undefined || input.messages !== undefined) && {
               widgetHidden: WIDGET_PARTS.filter((part) => (part === "messages" && input.messages !== undefined ? !input.messages : (input.hidden ?? current.widgetHidden).includes(part))),
             }),
-            ...(input.messages !== undefined && { supportInbox: input.messages }),
+            // Off hides the tab alone: the support inbox's email (its address offered, replies to updates) stays as it is.
+            ...(input.messages && { supportInbox: true }),
             ...(input.onPortal !== undefined && { widgetOnPortal: input.onPortal }),
             ...(input.popup !== undefined && { widgetPopup: input.popup }),
             ...((input.icon !== undefined || input.iconImage !== undefined) && { widgetIcon: icon, widgetIconImageId: image }),

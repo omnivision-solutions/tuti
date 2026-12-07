@@ -157,10 +157,10 @@ test("an owner sets office hours on Settings → Inbox › General, sees them af
   await expect(day("Tuesday")).toContainText("Closed");
   await expect(save).toBeDisabled();
 
-  // Messages off again, the support inbox with it (as its switch here was): until an email has come through, the address
-  // isn't offered, and the widget's step turns Messages on.
+  // Messages off again (its tab hidden, the support inbox's email kept): only email reaches the team, and the widget's
+  // step turns Messages on.
   await api("/widget", { messages: false }, "PATCH");
   await owner.reload();
-  await expect(status).toContainText("Nobody can write in yet: turn on Messages or forward your support email.");
+  await expect(status).toContainText("People write to your team by email.");
   await expect(step("Add the widget")).toHaveText("Turn on Messages");
 });

@@ -93,7 +93,7 @@ test("the form as widget.update gets it: a colour following the accent as null, 
     title: "",
     greeting: "",
     hidden: [],
-    // Switched off: chat's one switch, its tab and the support inbox (ST14).
+    // Switched off: chat's one switch (ST14).
     messages: false,
   });
 });
