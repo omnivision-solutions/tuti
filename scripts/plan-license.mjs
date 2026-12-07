@@ -92,7 +92,7 @@ try {
       throw new Refused(`${key} was revoked already`);
     }
     if (license.projectId && (await lockProject(license.projectId)).badgeAddOn) {
-      throw new Refused("its project has the Powered by tuti add-on: hide the badge again from Billing first");
+      throw new Refused("its project has the Powered by tuti add-on: remove it in Settings → Branding first");
     }
     await client.query(`UPDATE plan_license SET "revokedAt" = (now() AT TIME ZONE 'UTC'), "updatedAt" = (now() AT TIME ZONE 'UTC') WHERE id = $1`, [license.id]);
     // Under each project's row lock, as charges take it (chargeCredits).

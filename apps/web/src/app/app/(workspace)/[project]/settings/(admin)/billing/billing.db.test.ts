@@ -78,11 +78,16 @@ test("every feature: Tuti's pricing page in a new tab on Tuti's cloud; elsewhere
   expect(page).toContain("3 team members");
 });
 
-test("the add-on's card shows only where it's sold", async () => {
+test("the add-on is listed with the plan only while it's billed, without an amount (it may be billed at an older price than the file's), switched on Branding", async () => {
   vi.stubEnv("BILLING_CONFIG", billingFile());
-  expect(await billing()).toContain('Hide "Powered by tuti"');
-  vi.stubEnv("BILLING_CONFIG", billingFile((config) => { delete config.badge; }));
-  expect(await billing()).not.toContain('Hide "Powered by tuti"');
+  await prisma.project.update({ where: { id: projectId }, data: { plan: "pro", planInterval: "month", planStatus: "active", stripeSubscriptionId: `sub_${projectId}` } });
+  expect(await billing()).not.toContain('"Powered by tuti" add-on');
+  await prisma.project.update({ where: { id: projectId }, data: { badgeAddOn: true } });
+  const page = await billing();
+  expect(page).toContain('"Powered by tuti" add-on');
+  expect(page).toContain("Billed with the plan, until it ends.");
+  expect(page).toContain(`href="/app/${slug}/settings/branding#powered-by"`);
+  expect(page).not.toContain("$49");
 });
 
 test("a project on a plan sold by quote sees its plan, with no price", async () => {
@@ -94,38 +99,12 @@ test("a project on a plan sold by quote sees its plan, with no price", async () 
   expect(page).not.toContain("Not billed");
 });
 
-test("an add-on that's on shows no amount: it may be billed at an older price than the file's", async () => {
-  vi.stubEnv("BILLING_CONFIG", billingFile());
-  await prisma.project.update({ where: { id: projectId }, data: { plan: "pro", planInterval: "month", planStatus: "active", badgeAddOn: true, stripeSubscriptionId: `sub_${projectId}` } });
-  const page = await billing();
-  expect(page).toContain("Hidden on this project's plan. It ends with the plan.");
-  expect(page).toContain("Show the badge again");
-});
-
-test("an add-on that's on keeps its card where it's no longer sold for the plan's billing (sold: false), so it can be removed", async () => {
-  vi.stubEnv("BILLING_CONFIG", billingFile(({ badge }) => { badge!.year!.sold = false; }));
-  await prisma.project.update({ where: { id: projectId }, data: { plan: "pro", planInterval: "year", planStatus: "active", badgeAddOn: true, stripeSubscriptionId: `sub_${projectId}` } });
-  const page = await billing();
-  expect(page).toContain("Hidden on this project's plan. It ends with the plan.");
-  expect(page).toContain("Show the badge again");
-  expect(page).not.toContain("Hide the badge");
-});
-
 test("a project on a plan the file no longer lists has Upgrade, as on the default plan", async () => {
   vi.stubEnv("BILLING_CONFIG", billingFile());
   await prisma.project.update({ where: { id: projectId }, data: { plan: "retired" } });
   const page = await billing();
   expect(page).toContain("data-plans-control");
   expect(page).not.toContain("Manage plan");
-});
-
-test("a project still paying for a plan the file no longer lists is offered the add-on at its own billing's price", async () => {
-  vi.stubEnv("BILLING_CONFIG", billingFile((config) => {
-    config.plans = config.plans.filter(({ key }) => key !== "pro");
-    config.badge!.year!.perMonth = 39;
-  }));
-  await prisma.project.update({ where: { id: projectId }, data: { plan: "pro", planInterval: "year", planStatus: "active", stripeSubscriptionId: `sub_${projectId}` } });
-  expect(await billing()).toContain("$39 a month, added to this project's plan.");
 });
 
 /** "This month"'s meter `label`, as the page says it. */
