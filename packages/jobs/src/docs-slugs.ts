@@ -40,7 +40,7 @@ export async function freeDocsSlug(
 }
 
 /**
- * "new", "insights", "tabs", "collections" and "references" are the team's pages under /app/<project>/docs (a tab's,
+ * "new", "insights", "tabs", "collections" and "references" are the team's pages under /app/<project>/help-center (a tab's,
  * a collection's and an API reference's are under the last three), and /help/api is the API reference (Tuti's own is the
  * app's domain, and later each portal's from an OpenAPI file), so no article can have them.
  */
