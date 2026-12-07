@@ -1,0 +1,76 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, test } from "./fixtures";
+
+import { checkpoints } from "./checkpoint";
+import { query } from "./db";
+import { APP_URL } from "./env";
+import { createProject, signUp } from "./helpers";
+
+test("Settings → General's Delete project: owners only, the name typed out, Delete waiting on the export's download or skipping it, then the project is gone", async ({
+  browser,
+}, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const general = `/app/${slug}/settings/general`;
+
+  // An admin opens General but has no Delete project: it's owners' alone.
+  await query(`UPDATE team_member SET role = 'ADMIN' WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  await owner.goto(general);
+  await expect(owner.getByRole("heading", { name: "General" })).toBeVisible();
+  await expect(owner.locator("#delete")).toHaveCount(0);
+  await query(`UPDATE team_member SET role = 'OWNER' WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+
+  await owner.reload();
+  await checkpoint(owner, "owner's General");
+  const trigger = owner.locator("#delete").getByRole("button", { name: "Delete" });
+  await trigger.click();
+  const dialog = owner.getByRole("alertdialog", { name: "Delete Acme?" });
+  const remove = dialog.getByRole("button", { name: "Delete project" });
+  const name = dialog.getByLabel("Type Acme to confirm");
+
+  // The name alone isn't enough: the export comes first, or skipping it.
+  await name.fill("Acme");
+  await expect(remove).toBeDisabled();
+  const skip = dialog.getByRole("checkbox", { name: "Delete without an export" });
+  await skip.check();
+  await expect(remove).toBeEnabled();
+  await skip.uncheck();
+  await expect(remove).toBeDisabled();
+  // A disabled Delete stays focusable, so keyboard and screen reader users find it.
+  await remove.focus();
+  await expect(remove).toBeFocused();
+
+  // Closed and opened again, what was typed stays; focus goes back to Delete.
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(name).toHaveValue("Acme");
+
+  // The export builds, is ready to download, and its download lets Delete through.
+  await dialog.getByRole("button", { name: "Export" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Ready", { timeout: 10_000 });
+  await expect(remove).toBeDisabled();
+  await checkpoint(owner, "ready");
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(owner, "ready on a phone");
+  const download = owner.waitForEvent("download");
+  await dialog.getByRole("link", { name: "Download" }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.zip$/);
+  await expect(dialog.getByRole("status")).toHaveText("Downloaded");
+  await expect(skip).toHaveCount(0);
+
+  // A name that isn't the project's keeps it off.
+  await name.fill("Acme Inc");
+  await expect(remove).toBeDisabled();
+  await name.fill("Acme");
+  await remove.click();
+
+  // Deleted: the owner, with no other project, lands on the first run's, and the project is gone.
+  await expect(owner.getByText("Acme deleted")).toBeVisible();
+  await expect(owner.getByText("Create your first project")).toBeVisible();
+  await expect.poll(() => query(`SELECT id FROM project WHERE slug = $1`, [slug])).toEqual([]);
+  await checkpoint(owner, "deleted");
+});
