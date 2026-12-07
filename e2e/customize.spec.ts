@@ -72,7 +72,10 @@ test("the team sets what readers can do with an article and the help center's ho
   await expect(articleCard.getByRole("switch")).toHaveCount(5);
   await expect(inMenu.getByRole("switch")).toHaveCount(3);
   await expect(articleCard.getByText("When you last published changes.")).toBeVisible();
-  await expect(actions.getByRole("button", { name: "More about this setting" })).toHaveCount(0);
+  // What it waits for is behind its ⓘ.
+  await articleCard.getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText("None shows until you publish changes to it.")).toBeVisible();
+  await owner.keyboard.press("Escape");
   await checkpoint(owner, "customize-content-actions");
   // On a phone nothing runs off the side: each switch stays beside its name, and the menu's own are indented under it.
   const box = async (locator: Locator) => (await locator.boundingBox())!;
@@ -138,6 +141,11 @@ test("the team sets what readers can do with an article and the help center's ho
   await expect(preview.getByRole("heading", { name: "How can we help?", level: 1 })).toBeVisible();
   await menu.focus();
   await expect(preview.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
+  // A press in the card opens it too, where nothing takes focus (Safari doesn't focus a switch that's clicked).
+  await owner.getByLabel("Title", { exact: true }).focus();
+  await expect(preview.getByRole("heading", { name: "How can we help?", level: 1 })).toBeVisible();
+  await owner.locator("#article-page").getByRole("heading", { name: "Article page" }).click();
+  await expect(preview.getByRole("heading", { name: "Inviting your team" })).toBeVisible();
   await owner.getByLabel("Title", { exact: true }).focus();
   await expect(preview.getByRole("heading", { name: "How can we help?", level: 1 })).toBeVisible();
   // A card of rows, a short line at most: the placeholders say what an empty field shows.
@@ -146,6 +154,9 @@ test("the team sets what readers can do with an article and the help center's ho
   await expect(settings.getByText(/Empty for/)).toHaveCount(0);
   await expect(owner.getByLabel("Title", { exact: true })).toHaveAttribute("placeholder", "How can we help?");
   await expect(settings.getByText("Each tab's most-read articles.")).toBeVisible();
+  await settings.getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText("Of the last 30 days, above its collections, once three or more have been read.")).toBeVisible();
+  await owner.keyboard.press("Escape");
   await popular.check();
   await expect(preview.getByRole("region", { name: "Popular articles" }).getByRole("link")).toHaveCount(3);
   await popular.uncheck();
@@ -183,6 +194,8 @@ test("the team sets what readers can do with an article and the help center's ho
   for (const [from, card] of [["settings/docs-home", "home"], ["settings/content-actions", "article-page"], ["customize/docs-home", "home"], ["customize/content-actions", "article-page"]]) {
     await owner.goto(`/app/${slug}/${from}`);
     await owner.waitForURL((url) => `${url.pathname}${url.hash}` === `/app/${slug}/settings/help-center#${card}`);
+    // Opened at Article page, the preview shows an article; at Home, the home.
+    await expect(preview.getByRole("heading", { name: card === "home" ? "Acme help" : "Inviting your team" })).toBeVisible();
   }
 });
 

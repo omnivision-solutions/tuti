@@ -337,14 +337,23 @@ export function usePreviewPage(title: string) {
 }
 
 /**
- * Opens the portal's page `path` in the preview once focus comes into `children` from outside them, or on a press in
- * them (Safari doesn't focus a switch that's clicked): a card about one of the portal's pages beside others (Help
+ * Opens the portal's page `path` in the preview once focus comes into `children` from outside them, on a press in
+ * them (Safari doesn't focus a switch that's clicked), or when the page opens at a card in them: a card about one of the portal's pages beside others (Help
  * center's Article page beside its Home).
  */
 export function PreviewShows({ path, children }: { path: string; children: ReactNode }) {
   const { show } = usePreview();
+  const box = useRef<HTMLDivElement>(null);
+  // Opened on the address of a card in it (`#article-page`): its page from the start.
+  useEffect(() => {
+    const card = window.location.hash && document.getElementById(window.location.hash.slice(1));
+    if (card && box.current?.contains(card)) {
+      show(path);
+    }
+  }, [show, path]);
   return (
     <div
+      ref={box}
       className="flex flex-col gap-4"
       onFocus={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {

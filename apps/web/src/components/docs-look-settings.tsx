@@ -34,10 +34,10 @@ export function SwitchRow({
 const on = (data: FormData, name: string) => data.get(name) === "on";
 
 /** A switch in Article page's card: its name on the left, the switch on the right, on phones too. */
-function ActionRow({ name, label, description, on }: { name: string; label: string; description?: string; on: boolean }) {
+function ActionRow({ name, label, description, info, on }: { name: string; label: string; description?: string; info?: string; on: boolean }) {
   const id = `content-actions-${name}`;
   return (
-    <SettingRow label={label} htmlFor={id} description={description} inline>
+    <SettingRow label={label} htmlFor={id} description={description} info={info} inline>
       <Switch id={id} name={name} defaultChecked={on} aria-describedby={description ? `${id}-description` : undefined} />
     </SettingRow>
   );
@@ -67,7 +67,7 @@ export function ContentActionsSettings({ projectSlug, actions }: { projectSlug: 
           <ActionRow name="chatGpt" label="Open in ChatGPT" on={actions.chatGpt} />
           <ActionRow name="claude" label="Open in Claude" on={actions.claude} />
         </div>
-        <ActionRow name="updatedDate" label="Last updated date" description="When you last published changes." on={actions.updatedDate} />
+        <ActionRow name="updatedDate" label="Last updated date" description="When you last published changes." info="None shows until you publish changes to it." on={actions.updatedDate} />
       </SettingsCard>
       {state.error && <FieldError>{state.error}</FieldError>}
     </form>
@@ -89,7 +89,7 @@ export function DocsHomeSettings({ projectSlug, home }: { projectSlug: string; h
         <SettingRow label="Subtitle" htmlFor="docs-subtitle">
           <Textarea id="docs-subtitle" name="subtitle" defaultValue={home.subtitle} maxLength={DOCS_SUBTITLE_MAX} rows={3} placeholder={DOCS_HEADING.subtitle} />
         </SettingRow>
-        <SettingRow label="Popular articles" htmlFor="docs-popular" description="Each tab's most-read articles." inline>
+        <SettingRow label="Popular articles" htmlFor="docs-popular" description="Each tab's most-read articles." info="Of the last 30 days, above its collections, once three or more have been read." inline>
           <Switch id="docs-popular" name="popular" defaultChecked={home.popular} aria-describedby="docs-popular-description" />
         </SettingRow>
       </SettingsCard>
