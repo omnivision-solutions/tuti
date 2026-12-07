@@ -175,6 +175,7 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await elsewhere.getByRole("switch", { name: "Inbox" }).click();
   expect((await inboxOn).ok()).toBe(true);
   await elsewhere.close();
+  await expect(sidebar.getByRole("link", { name: "Changelog", exact: true })).toBeVisible();
   await owner.route("**/api/trpc/sampleContent.add*", (route) => route.abort(), { times: 1 });
   await owner.getByRole("checkbox", { name: /^Changelog/ }).uncheck();
   await owner.getByRole("checkbox", { name: /^Add sample content/ }).check();
@@ -183,6 +184,8 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await next.click();
   expect((await first).postData()).toContain('"products":{"CHANGELOG":false}');
   await failed;
+  // Changelog's switch saved before the samples failed, so the page reads it again: its sidebar section goes.
+  await expect(sidebar.getByRole("link", { name: "Changelog", exact: true })).toHaveCount(0);
   await expect(next).toHaveText("Continue");
   expect(owner.url()).toContain("setup?step=use");
   await owner.getByRole("checkbox", { name: /^Changelog/ }).check();
