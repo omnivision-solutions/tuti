@@ -56,6 +56,16 @@ function recipientOf(address: string, domain: string) {
 
 export { mailSubdomain } from "@tuti/jobs";
 
+/**
+ * Whether the support email works: an email to the support address went into the Inbox (not one ignored or refused, nor a
+ * reply to a conversation's address, support+<token>@). Imported conversations come with no email received. Its
+ * conversation may be gone since (past the plan's history): still true. Home's and Inbox › General's setup step.
+ */
+export async function supportEmailReceived(projectId: string): Promise<boolean> {
+  const [{ found }] = await prisma.$queryRaw<[{ found: boolean }]>`SELECT EXISTS (SELECT 1 FROM inbound_email i LEFT JOIN conversation c ON c.id = i."conversationId" WHERE i."projectId" = ${projectId} AND i.status = 'ADDED' AND i.recipient NOT LIKE 'support+%' AND (c.id IS NULL OR c.origin = 'EMAIL')) AS found`;
+  return found;
+}
+
 export type Authentication = { spf: string; dkim: string; dmarc: string };
 
 const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");

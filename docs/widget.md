@@ -231,7 +231,7 @@ Before the script loads, `window.TutiSettings` takes `identify`, `hideLauncher`,
 
 ## Messages
 
-With Settings → Inbox and email → Messages in the widget on, the panel has a Messages tab where
+With Settings → Inbox › General → Messages in the widget on, the panel has a Messages tab where
 the people you sign in with `identify` (or on your portal) write to your team and read
 its replies; your team answers them from the Inbox in Tuti. It shows your team's faces and
 when they usually reply, then their conversations, newest first, each with its latest message's

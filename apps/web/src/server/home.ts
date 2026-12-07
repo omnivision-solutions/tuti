@@ -10,7 +10,7 @@ import { awake } from "@/server/operations/conversations";
 import { portalAddress } from "@/server/custom-domains";
 import type { HomeKind } from "@/server/operations/home";
 import { failedSearchesSql, insightsSince } from "@/server/operations/docs-insights";
-import { supportDomain } from "@/server/inbound";
+import { supportDomain, supportEmailReceived } from "@/server/inbound";
 import { hasOwnContent } from "@/server/sample-content";
 
 /** The product each of Home's parts is for. */
@@ -79,7 +79,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
   // Held for approval (Feedback's Awaiting approval lists the posts); a comment on a post still held waits for its post.
   const heldPost = { projectId, sample: false, duplicateOfId: null, heldAt: { not: null } };
   const heldComment = { projectId, heldAt: { not: null }, post: { sample: false, heldAt: null } };
-  const [replies, replyCount, triage, triageCount, duplicates, duplicateCount, targetsByProduct, failedSearches, failedQueries, setup, trendingVotes, started, [firstEmail], portal, heldPosts, heldPostCount, heldComments, heldCommentCount] =
+  const [replies, replyCount, triage, triageCount, duplicates, duplicateCount, targetsByProduct, failedSearches, failedQueries, setup, trendingVotes, started, emailReceived, portal, heldPosts, heldPostCount, heldComments, heldCommentCount] =
     await Promise.all([
     // Set back to Open by hand, one has no `waitingSince`: its last message says how long. Both kinds' oldest, merged below.
     Promise.all([
@@ -132,10 +132,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     }),
     prisma.vote.groupBy({ by: ["postId"], where: { projectId, createdAt: { gte: week }, post: { sample: false, heldAt: null } }, _count: { postId: true }, orderBy: { _count: { postId: "desc" } }, take: 5 }),
     hasOwnContent(projectId),
-    // An email to the support address that went into the Inbox (not one ignored or refused, nor a reply to a conversation's
-    // address, support+<token>@): the support email works. Imported conversations come with no email received. Its conversation
-    // may be gone since (past the plan's history): still done.
-    prisma.$queryRaw<[{ found: boolean }]>`SELECT EXISTS (SELECT 1 FROM inbound_email i LEFT JOIN conversation c ON c.id = i."conversationId" WHERE i."projectId" = ${projectId} AND i.status = 'ADDED' AND i.recipient NOT LIKE 'support+%' AND (c.id IS NULL OR c.origin = 'EMAIL')) AS found`,
+    supportEmailReceived(projectId),
     portalAddress(slug),
     prisma.post.findMany({ where: heldPost, orderBy: { heldAt: order }, take: ATTENTION, select: { number: true, title: true, heldAt: true } }),
     prisma.post.count({ where: heldPost }),
@@ -286,7 +283,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
   const uses = (...any: ProjectUse[]) => homeUses(setup.productsOff, any);
   // Support is set up once its first email is in (any, a test or a forwarding confirmation too), or once the inbox is on where
   // the server takes no email.
-  const supportSet = setup.supportInbox && (firstEmail.found || supportDomain() === null);
+  const supportSet = setup.supportInbox && (emailReceived || supportDomain() === null);
   // An import running: nothing for the team to do on it until it finishes. The latest one failed, and none finished:
   // it stopped, and is to do again.
   const imported = setup._count.dataImports > 0;

@@ -470,6 +470,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "settings.github": () => ({}),
   "settings.groups": () => ({}),
   "settings.import": () => ({}),
+  "settings.inbox": () => ({}),
   "settings.integrations": () => ({}),
   "settings.languages": () => ({}),
   "settings.portal": () => ({}),
@@ -499,7 +500,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "sso.update": () => ({ signInUrl: "https://app.example.com/login" }),
   "subscriptions.set": () => ({ number: 1, subscribed: true }),
   "support.checkEmailDomain": () => ({}),
-  // Like widget.update: admins only in the app (Settings → Inbox and email).
+  // Like widget.update: admins only in the app (Settings → Inbox › General).
   "support.get": () => ({}),
   "support.removeEmailDomain": () => ({}),
   // With Amazon SES (the fake; see below): the fixture's project sends from matrix.example.com, so another project can't take it.
