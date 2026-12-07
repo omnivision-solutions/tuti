@@ -129,7 +129,7 @@ function Hero() {
         <h1>
           Ship code. <em>Your help center keeps&nbsp;up.</em>
         </h1>
-        <p className="lead">Help center, inbox and feedback board, kept up to date by Tuti AI.</p>
+        <p className="lead">Help center, feedback board and changelog, kept up to date by Tuti AI.</p>
         <Ctas />
       </div>
       <div className="frame">
