@@ -99,7 +99,8 @@ export const startExport = defineOperation({
       }
       // Stuck past its hours: failed for good, so a try of it finishing late is neither kept nor emailed.
       if (latest) {
-        await tx.projectExport.update({ where: { id: latest.id }, data: { state: "FAILED", error: "The export stopped. Try again." } });
+        // Only if still running: a build finishing just now keeps its READY.
+        await tx.projectExport.updateMany({ where: { id: latest.id, state: "RUNNING" }, data: { state: "FAILED", error: "The export stopped. Try again." } });
       }
       return { row: await tx.projectExport.create({ data: { projectId, requestedById: userId }, select: exportSelect }), started: true };
     });
@@ -158,8 +159,10 @@ export const downloadExport = defineOperation({
     if (state !== "ready" || !row.key || !storage) {
       throw new OperationError(409, state === "expired" ? "expired" : "not_ready", state === "expired" ? "This export has expired. Export again." : "This export isn't ready.");
     }
-    await prisma.projectExport.update({ where: { id }, data: { downloadedAt: new Date() } });
     const name = `${titleSlug(row.project.slug, "project")}-export-${row.createdAt.toISOString().slice(0, 10)}.zip`;
-    return { url: await storage.signedUrl(row.key, Date.now(), name, DOWNLOAD_SECONDS) };
+    // Recorded once the link is made: Delete project waits on a download.
+    const url = await storage.signedUrl(row.key, Date.now(), name, DOWNLOAD_SECONDS);
+    await prisma.projectExport.update({ where: { id }, data: { downloadedAt: new Date() } });
+    return { url };
   },
 });

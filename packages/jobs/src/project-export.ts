@@ -165,9 +165,13 @@ async function writeZip(projectId: string, path: string): Promise<number> {
     const entry = new ZipDeflate(name, { level: 6 });
     zip.add(entry);
     return {
-      push: (text: string) => {
+      // The disk behind: wait for it, rather than keep the zip in memory.
+      push: async (text: string) => {
         check();
         entry.push(strToU8(text));
+        if (out.writableNeedDrain) {
+          await once(out, "drain");
+        }
       },
       end: (text = "") => {
         check();
@@ -179,13 +183,9 @@ async function writeZip(projectId: string, path: string): Promise<number> {
   /** A CSV file: a header row, then one row per item. */
   const csv = async <T,>(name: string, header: string[], rows: AsyncIterable<T> | T[], cells: (row: T) => unknown[]) => {
     const f = file(name);
-    f.push(csvRow(header));
+    await f.push(csvRow(header));
     for await (const row of rows) {
-      f.push(csvRow(cells(row)));
-      // The disk behind: wait for it, rather than keep the zip in memory.
-      if (out.writableNeedDrain) {
-        await once(out, "drain");
-      }
+      await f.push(csvRow(cells(row)));
     }
     f.end();
   };
@@ -204,7 +204,7 @@ async function writeZip(projectId: string, path: string): Promise<number> {
 
 type Writer = {
   whole: (name: string, text: string) => void;
-  file: (name: string) => { push: (text: string) => void; end: (text?: string) => void };
+  file: (name: string) => { push: (text: string) => Promise<void>; end: (text?: string) => void };
   csv: <T>(name: string, header: string[], rows: AsyncIterable<T> | T[], cells: (row: T) => unknown[]) => Promise<void>;
 };
 
@@ -411,7 +411,7 @@ async function writeFiles(projectId: string, { whole, file, csv }: Writer) {
   const since = await historySince(projectId);
   const conversations = file("conversations.json");
   let first = true;
-  conversations.push("[");
+  await conversations.push("[");
   for await (const c of batches((after, take) =>
     prisma.conversation.findMany({
       where: { projectId, id: { gt: after }, AND: [visibleConversations(since)] },
@@ -448,7 +448,7 @@ async function writeFiles(projectId: string, { whole, file, csv }: Writer) {
       createdAt: c.createdAt,
       messages: c.messages.map((m) => ({ author: m.author.toLowerCase(), name: m.authorUser?.name ?? null, channel: m.channel.toLowerCase(), note: m.note, body: m.body, createdAt: m.createdAt })),
     };
-    conversations.push(`${first ? "" : ","}\n${JSON.stringify(conversation)}`);
+    await conversations.push(`${first ? "" : ","}\n${JSON.stringify(conversation)}`);
     first = false;
   }
   conversations.end("\n]\n");
