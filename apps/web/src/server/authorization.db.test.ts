@@ -167,7 +167,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
   const projectId = project.id;
   // A Stripe customer (it had a plan once), for Manage plan; its email paused, for the operator's resume link.
   await prisma.project.update({ where: { id: projectId }, data: { stripeCustomerId: `cus_matrix_${projectId}`, emailPausedAt: new Date(), emailPausedReason: "2.0% of emails bounced" } });
-  // Replies from its own domain, verified (Settings → Inbox › General), which SES (the fake) has for it.
+  // Replies from its own domain, verified (Settings → Inbox › Email), which SES (the fake) has for it.
   const emailDomain = `${project.slug}.example.com`;
   await prisma.emailDomain.create({ data: { projectId, domain: emailDomain, address: `support@${emailDomain}`, dkimTokens: [], verifiedAt: new Date() } });
   ses.identities.set(emailDomain, { tags: { "tuti-project": projectId }, tokens: [], configurationSet: "tuti-test", verified: true });
@@ -643,7 +643,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.get({ project: slug }) },
-  "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug, group: "changelog" }) },
+  "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug }) },
   "aiModels.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiModels.update({ project: slug, levels: { changelog: "balanced" } }) },
   "apiKeys.create": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.apiKeys.create({ project: slug, name: "Zapier", scope: "READ" }) },
   "apiKeys.revoke": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.apiKeys.revoke({ project: slug, id: f.apiKeyId }) },

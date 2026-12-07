@@ -437,7 +437,7 @@ the list picks none to approve at once.
   the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
   User data), Portal & widget (Branding, Navigation, Widget, Address with its Old addresses, Access & sign-in),
-  Inbox (General, Workflows), Feedback (General, Boards & tags), Changelog (Changelog), Help center
+  Inbox (General, Email, Workflows), Feedback (General, Boards & tags), Changelog (Changelog), Help center
   (Help center), Tuti AI (AI replies, AI answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
@@ -1087,11 +1087,11 @@ widths, in light and dark (in development only).
   off track and its thumb, a progress bar's empty track (outlined, so one at 0 is seen to be empty).
   A setting or menu item the plan doesn't include looks like any other: no lock, no badge, not faded.
   Its accessible description names the plan it needs, and choosing it opens the upgrade prompt.
-- A feature's AI settings page starts with **AI model** (`AiModelSetting`; on Autopilot's, right after its on/off
-  switch, which comes first): the levels as a segmented control that
-  saves as it's chosen, the model each role runs on behind the ⓘ beside the label (a role a line; no line under the
-  label, so the row is one line), and under Custom a model for
-  each role. No paragraph explaining it. A model picked from Custom's list saves at once, like a select; an id typed
+- Tuti AI's one level is on Tuti AI › General, first (**AI level**, `AiModelSetting`): no feature's page has its own.
+  The levels as a segmented control that saves as it's chosen, one short line under the label; Custom, saving
+  nothing, shows a row per group (Answers, Inbox, Changelog, Code changes, Translation), each the same control, with
+  the model each of its roles runs on behind the ⓘ beside its label (a role a line; no line under the label, so the row
+  is one line), and under its own Custom a model for each role. No paragraph explaining it. A model picked from Custom's list saves at once, like a select; an id typed
   there saves on Enter or on leaving its box, with what the server refuses said under it (the one field that doesn't
   wait for the page's Save, since it belongs to the control above the form).
 - Anything that can't be undone (delete, merge, remove) asks first in an

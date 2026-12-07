@@ -11,7 +11,7 @@ async function inbox(browser: Browser) {
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   // A support address, so replies are emailed at all (replyRecipient).
-  await owner.goto(`/app/${slug}/settings/support`);
+  await owner.goto(`/app/${slug}/settings/email`);
   await owner.getByRole("button", { name: "Get a support address" }).click();
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   const api = await apiFor(owner, slug);

@@ -24,12 +24,12 @@ beforeEach(async () => {
 async function form() {
   const pane = (await ChangelogSettingsPage({ params: Promise.resolve({ project: slug }) } as never)) as ReactElement<{ children: ReactElement[] }>;
   const found = [pane.props.children].flat().find((child) => isValidElement(child) && child.type === ChangelogStyleForm);
-  return found as ReactElement<{ model: unknown }>;
+  return found as ReactElement<{ drafting: boolean }>;
 }
 
 test("without AI, the page is there with the cover only", async () => {
   vi.stubEnv("OPENAI_API_KEY", "");
-  expect((await form()).props.model).toBeNull();
+  expect((await form()).props.drafting).toBe(false);
 });
 
 test("the examples picked are in the changelog's order, newest first, whatever order they were picked in", async () => {

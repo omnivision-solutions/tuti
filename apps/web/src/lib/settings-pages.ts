@@ -83,8 +83,12 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
       { name: "Messages in the widget", id: "chat" },
       { name: "Office hours", id: "office-hours" },
     ],
-    // The Email card only where the server takes email: words.
-    words: ["support address", "time zone", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "chat", "business hours", "opening hours", "away", "support"],
+    words: ["time zone", "chat", "business hours", "opening hours", "away", "support", "status", "set up"],
+  },
+  // Only where the server receives email (its page is): its own address only with Amazon SES, a word.
+  email: {
+    settings: [{ name: "Support address", id: "address" }],
+    words: ["send from your own address", "own address", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "replies", "paused"],
   },
   workflows: {
     settings: [
@@ -137,11 +141,16 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     ],
     words: ["docs", "documentation", "knowledge base", "articles", "home page", "markdown"],
   },
-  "inbox-ai": { settings: ["AI answers first", "Name on emails", "Drafts"], words: ["ai", "bot", "chatbot", "auto reply", "model", "instructions", "agent"] },
+  "tuti-ai": {
+    // The AI level and What's sent while the server has AI: TUTI_AI.
+    settings: [{ name: "Usage", id: "usage" }],
+    words: ["ai model", "models", "affordable", "balanced", "best", "custom", "openrouter", "privacy", "data", "ai provider", "credits", "cost"],
+  },
+  "inbox-ai": { settings: ["AI answers first", "Name on emails"], words: ["ai", "bot", "chatbot", "auto reply", "instructions", "agent"] },
   "ai-answers": { settings: ["Answer length", "Add votes from chat"], words: ["sources", "ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
   // Its cards past the first only while it reads merged pull requests: words, not settings.
   "code-changes": {
-    settings: ["Analyse merged pull requests", "AI model", "Advanced tuning"],
+    settings: ["Analyse merged pull requests", "Advanced tuning"],
     words: ["does by itself", "link posts", "write drafts", "complete posts", "waits for your team when", "hold", "emails", "checks", "autopilot", "pull requests", "github", "commits", "automation"],
   },
   // Its settings only where the server can take screenshots: words, not settings.
@@ -161,6 +170,12 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   "import-export": { words: ["from", "files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
 };
 
+/** Tuti AI › General's cards that need AI on the server (docs/plan.md, ST23). */
+const TUTI_AI: SearchSetting[] = [
+  { name: "AI level", id: "level" },
+  { name: "What's sent", id: "sent" },
+];
+
 /** Languages' Inbox card (docs/plan.md, ST11), shown while the project has an inbox. */
 const INBOX_LANGUAGES: SearchSetting[] = [
   { name: "Translate conversations", id: "inbox" },
@@ -174,7 +189,7 @@ const INBOX_LANGUAGES: SearchSetting[] = [
  */
 export const PRODUCT_SETTINGS: Record<Product, string[]> = {
   // AI replies: the AI's answers and drafts in the inbox, its model and instructions for them.
-  INBOX: ["support", "workflows", "inbox-ai"],
+  INBOX: ["support", "email", "workflows", "inbox-ai"],
   FEEDBACK: ["feedback", "boards-tags"],
   CHANGELOG: ["changelog"],
   HELP_CENTER: ["help-center"],
@@ -199,6 +214,10 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
   const languages = page("Languages", "languages");
   if (!productsOff.includes("INBOX")) {
     languages.settings.push(...INBOX_LANGUAGES);
+  }
+  const tutiAi = page("General", "tuti-ai");
+  if (aiEnabled()) {
+    tutiAi.settings.unshift(...TUTI_AI);
   }
   const groups: SettingsGroup[] = [
     {
@@ -225,6 +244,8 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
       title: "Inbox",
       pages: [
         page("General", "support"),
+        // Only where the server receives email.
+        ...(process.env.SUPPORT_EMAIL_DOMAIN?.trim() ? [page("Email", "email")] : []),
         page("Workflows", "workflows"),
       ],
     },
@@ -240,6 +261,8 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
     {
       title: "Tuti AI",
       pages: [
+        // The level for everything it does, what's sent, and its usage (or, without AI on the server, that it isn't set up).
+        tutiAi,
         // The inbox's AI model and instructions: only where the server has AI.
         ...(aiEnabled() ? [page("AI replies", "inbox-ai")] : []),
         // How it answers can be set before the server has AI (as it could in Customize).

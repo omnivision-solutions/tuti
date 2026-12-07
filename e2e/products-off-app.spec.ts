@@ -53,7 +53,7 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
 
   // Their pages by address, in the app and in Settings: the app's 404.
   // Broken links too (its links are the help center's).
-  for (const path of ["inbox", "docs", "reporting/broken-links", "settings/support", "settings/help-center"]) {
+  for (const path of ["inbox", "docs", "reporting/broken-links", "settings/support", "settings/email", "settings/help-center"]) {
     await team.goto(`/app/${slug}/${path}`);
     await expect(team.getByRole("heading", { name: "This page could not be found." }), path).toBeVisible();
   }

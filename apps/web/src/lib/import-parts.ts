@@ -56,7 +56,7 @@ export const IMPORT_PARTS = {
     brings: "Collections and articles, with their images",
     needs: [],
     media: true,
-    see: { label: "See docs", page: "docs" },
+    see: { label: "See help center", page: "docs" },
     steps: { "docs-collections": "Collections", "docs-articles": "Articles", "docs-content": "Text and images", "docs-unreached": "Final check" },
     kinds: ["collections", "articles", "heldDrafts", "privateDrafts", "limitDrafts", "unpublishedChanges", "translations", "articleImages", "articleFiles", "articleVideos", "oldAddresses", "notRedirected"],
   },

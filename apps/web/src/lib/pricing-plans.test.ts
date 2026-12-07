@@ -170,7 +170,7 @@ test("a plan without prices is free where it's the default, and otherwise by quo
   expect(business!.cta.href).toMatch(/^mailto:/);
   // Its credits would come with paid invoices, which it has none of.
   expect(business!.highlights.some(({ text }) => text.includes("credits"))).toBe(false);
-  // The comparison still shows it with AI answers: its credits are agreed with it.
+  // The comparison still shows it with Tuti AI answers: its credits are agreed with it.
   expect(planFacts()[2]).toMatchObject({ credits: null, aiAnswers: true });
 });
 
@@ -196,7 +196,7 @@ test("the pricing page's comparison gets each plan's numbers and features from t
   expect(planFacts()[1]!.creditsBuy).toBeNull();
   vi.stubEnv("BILLING_CONFIG", billingFile((config) => { config.trial = { plan: "pro", days: 7 }; }));
   expect(business).toMatchObject({ credits: 5000, boards: null, emails: null, historyDays: 90, versions: 50, extras: ["Priority support"] });
-  // Free has no credits, so Autopilot's checks don't run there either, though its plan lists it.
+  // Free has no credits, so Code changes' checks don't run there either, though its plan lists it.
   expect([free, pro, business].map(({ features }) => [features.customDomain, features.sitePath, features.privatePortal, features.aiTuning, features.codeChanges])).toEqual([
     [false, false, false, false, false],
     [true, false, false, false, true],
@@ -215,7 +215,7 @@ test("the pricing page's comparison gets each plan's numbers and features from t
   expect(planFacts()[1]).toMatchObject({ credits: 1000, aiAnswers: true, features: { codeChanges: true } });
   vi.stubEnv("BILLING_CONFIG", billingFile((config) => { config.trial = { plan: "pro", days: 7 }; }));
 
-  // Free's starter credits bring its AI answers, and Autopilot with them; it buys no monthly credits.
+  // Free's starter credits bring its Tuti AI answers, and Code changes with them; it buys no monthly credits.
   vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 100, perUsageDollar: 500 }));
   expect(planFacts()[0]).toMatchObject({ credits: null, startCredits: 100, aiAnswers: true, features: { codeChanges: true } });
 
