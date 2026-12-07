@@ -64,8 +64,8 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     words: ["launcher", "chat", "embed", "snippet", "messenger", "bubble"],
   },
   address: {
-    settings: ["Portal address"],
-    words: ["tuti address", "your site", "path", "sub-folder", "domain", "custom domain", "dns", "cname", "subdomain", "url", "ssl"],
+    settings: ["Portal address", { name: "Old addresses", id: "redirects" }, { name: "Redirects", id: "redirects" }],
+    words: ["tuti address", "your site", "path", "sub-folder", "domain", "custom domain", "dns", "cname", "subdomain", "url", "ssl", "moved", "links"],
   },
   "access-sign-in": {
     settings: [
@@ -134,10 +134,8 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
       { name: "Open in ChatGPT", id: "article-page" },
       { name: "Open in Claude", id: "article-page" },
       { name: "Last updated date", id: "article-page" },
-      { name: "Old addresses", id: "redirects" },
-      { name: "Redirects", id: "redirects" },
     ],
-    words: ["docs", "documentation", "knowledge base", "articles", "home page", "markdown", "moved", "links", "url"],
+    words: ["docs", "documentation", "knowledge base", "articles", "home page", "markdown"],
   },
   "inbox-ai": { settings: ["AI answers first", "Name on emails", "Drafts"], words: ["ai", "bot", "chatbot", "auto reply", "model", "instructions", "agent"] },
   "ai-answers": { settings: ["Answer length", "Add votes from chat"], words: ["sources", "ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
@@ -202,11 +200,6 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
   if (!productsOff.includes("INBOX")) {
     languages.settings.push(...INBOX_LANGUAGES);
   }
-  // Help center's Old addresses stay on Address while it's off: the portal still sends them on.
-  const address = page("Address", "address");
-  if (productsOff.includes("HELP_CENTER")) {
-    address.settings.push({ name: "Old addresses", id: "redirects" }, { name: "Redirects", id: "redirects" });
-  }
   const groups: SettingsGroup[] = [
     {
       title: "Project",
@@ -224,7 +217,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
         portal("branding"),
         portal("navigation"),
         portal("widget"),
-        address,
+        page("Address", "address"),
         page("Access & sign-in", "access-sign-in"),
       ],
     },

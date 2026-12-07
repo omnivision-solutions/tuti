@@ -18,8 +18,9 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(search("work")).toEqual([["Inbox", ["Workflows"]]]);
   // Its settings, named under it; a setting with a card to go to goes there.
   expect(search("LOGO")).toEqual([["Portal & widget", ["Branding", "Logo", "Dark mode logo"]]]);
-  expect(search("redirects")).toEqual([["Help center", ["Help center", "Redirects"]]]);
-  // The help center's home, article page and old addresses are cards of one page.
+  // Old addresses are Address's card (they cover the whole portal); the help center's home and article page are Help center's.
+  expect(search("redirects")).toEqual([["Portal & widget", ["Address", "Redirects"]]]);
+  expect(search("old addresses")).toEqual([["Portal & widget", ["Address", "Old addresses"]]]);
   expect(searchSettings(settingsGroups("acme", true), "old addresses")[0]!.pages[0]!.settings).toEqual([{ name: "Old addresses", id: "redirects" }]);
   expect(searchSettings(settingsGroups("acme", true), "copy as markdown")[0]!.pages[0]!.settings).toEqual([{ name: "Copy as Markdown", id: "article-page" }]);
   // Billing's usage, whatever its cards are called (a month's each once there's usage): the section they're in.
