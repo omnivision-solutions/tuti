@@ -52,10 +52,12 @@ test("an off product's group goes from the menu, with its pages elsewhere (Inbox
   const languages = (off: Product[]) => settingsGroups("acme", true, off)[0]!.pages.find((page) => page.title === "Languages")!.settings.map((setting) => setting.name);
   expect(languages([])).toContain("Team language");
   expect(languages(["INBOX"])).not.toContain("Team language");
-  // Help center's Old addresses are on Address while it's off: its search finds them there.
-  const address = (off: Product[]) => settingsGroups("acme", true, off)[1]!.pages.find((page) => page.title === "Address")!.settings;
-  expect(address([])).not.toContainEqual({ name: "Old addresses", id: "redirects" });
-  expect(address(["HELP_CENTER"])).toContainEqual({ name: "Old addresses", id: "redirects" });
+  // Old addresses cover the whole portal: Address's, whether or not the help center is on, and never Help center's.
+  const named = (off: Product[], title: string) => settingsGroups("acme", true, off).flatMap((group) => group.pages).find((page) => page.title === title)?.settings ?? [];
+  for (const off of [[], ["HELP_CENTER"]] satisfies Product[][]) {
+    expect(named(off, "Address")).toEqual(expect.arrayContaining([{ name: "Old addresses", id: "redirects" }, { name: "Redirects", id: "redirects" }]));
+  }
+  expect(named([], "Help center").map((setting) => setting.name)).not.toContain("Old addresses");
 });
 
 test("every page in the menu has words for its search", () => {
