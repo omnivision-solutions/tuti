@@ -57,7 +57,7 @@ const BY_GROUP: Record<Group, Product | null> = {
   languages: null,
   license: null,
   licenseCheckout: null,
-  links: null,
+  links: "FEEDBACK",
   live: "INBOX",
   navigation: null,
   notifications: null,
