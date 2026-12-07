@@ -1508,13 +1508,34 @@ test("on Account's notifications, a member picks when they hear of code changes,
   await options.click();
   await expect(member.getByRole("menuitem", { name: "Notification settings" })).toBeVisible();
   await checkpoint(member, "code-changes-options-phone", { fullPage: false });
-  // Followed on a phone, the choice is focused and clear of the sticky bars above it.
+  // Followed on a phone, the choice is focused.
   await member.getByRole("menuitem", { name: "Notification settings" }).click();
   await expect(member).toHaveURL(`${APP_URL}/app/account#code-changes`);
   await expect(digest).toBeFocused();
-  const title = (await member.getByRole("heading", { level: 1, name: "Account settings" }).boundingBox())!;
-  await expect.poll(async () => (await emails.boundingBox())!.y).toBeGreaterThan(title.y + title.height);
+  // From the Inbox's options on a short phone screen, the project's row is brought to the middle: the browser's own
+  // scroll stops with its switch at the sticky bar's edge, the top of its row under the bar.
+  await member.setViewportSize({ width: 390, height: 500 });
+  await member.goto(`/app/${slug}/inbox`);
+  await member.getByRole("button", { name: "Inbox options" }).click();
+  await member.getByRole("menuitem", { name: "Notification settings" }).click();
+  await expect(member).toHaveURL(`${APP_URL}/app/account#new-conversations-${slug}`);
+  await expect(acme).toBeFocused();
+  const rowTopInSight = () =>
+    acme.evaluate((input) => {
+      const row = input.closest("[data-slot=setting-row]")!;
+      const box = row.getBoundingClientRect();
+      return document.elementFromPoint(box.x + 16, box.y + 4)?.closest("[data-slot=setting-row]") === row;
+    });
+  await expect.poll(rowTopInSight).toBe(true);
   await member.setViewportSize({ width: 1280, height: 720 });
+  // A malformed address after the # isn't a setting to go to: the page is there all the same, and works. Opened from
+  // another page, so it loads (from Account itself it would only scroll).
+  await member.goto(`/app/${slug}/inbox`);
+  await member.goto("/app/account#%");
+  await showText.click();
+  await expect(member.getByText("Saved", { exact: true }).first()).toBeVisible();
+  await expect(showText).toBeChecked();
+  await expect(member.getByRole("heading", { level: 1, name: "Account settings" })).toBeVisible();
   await member.goto("/app/account");
   // Signed out meanwhile (another tab, say): not saved, so it shows what is. Clicked, not check(): it goes back
   // as soon as the save fails, and check() would call that a click that didn't take.

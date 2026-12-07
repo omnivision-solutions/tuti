@@ -74,7 +74,13 @@ export function NotificationSwitch({
  */
 export function FocusLinked() {
   useEffect(() => {
-    const target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+    let id = "";
+    try {
+      id = decodeURIComponent(location.hash.slice(1));
+    } catch {
+      // A malformed address (`#%`): no target, not the error screen.
+    }
+    const target = id ? document.getElementById(id) : null;
     if (!target) {
       return;
     }

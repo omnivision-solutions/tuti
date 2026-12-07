@@ -77,7 +77,8 @@ export async function listMyProjects(userId: string) {
   return memberships.map(({ role, emailNewConversations, project: { id, brandLogo, brandLogoDark, brandFavicon, ...project } }) => ({
     ...project,
     role,
-    emailNewConversations,
+    // "Email me new conversations": none while its Inbox is off (docs/plan.md ST39), where it doesn't apply.
+    emailNewConversations: project.productsOff.includes("INBOX") ? null : emailNewConversations,
     ...projectMark(brandLogo, brandLogoDark, brandFavicon),
     // None for an off product (docs/plan.md ST39): nothing of it shows, the tab's title included.
     openConversations: project.productsOff.includes("INBOX") ? 0 : (openCounts.get(id) ?? 0),

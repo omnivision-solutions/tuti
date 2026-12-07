@@ -36,7 +36,10 @@
                 "maximum": 9007199254740991
               },
               "emailNewConversations": {
-                "type": "boolean"
+                "type": [
+                  "boolean",
+                  "null"
+                ]
               }
             },
             "required": [

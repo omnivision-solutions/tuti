@@ -27,6 +27,8 @@ export default async function AccountPage() {
   // Phone notifications' settings hold in all their projects: read and saved through any of them.
   const anyProject = projects[0]?.slug;
   const phones = anyProject ? await caller.notifications.get({ project: anyProject }) : null;
+  // New conversations' choice, each project's with its Inbox on (one off has none: docs/plan.md ST39).
+  const inboxes = projects.flatMap(({ slug, name, emailNewConversations: on }) => (on === null ? [] : [{ slug, name, on }]));
 
   return (
     <PaneLayout>
@@ -57,23 +59,25 @@ export default async function AccountPage() {
               <>
                 <FocusLinked />
                 {/* Its line's id has "--", which no slug has (SLUG_PATTERN), so it never takes a project's switch's. */}
-                <SettingsCard
-                  id="new-conversations"
-                  title="New conversations"
-                  description={<span id="new-conversations--description">By email and on your phone, while nobody&apos;s assigned.</span>}
-                >
-                  {projects.map((project) => (
-                    <NotificationSwitch
-                      key={project.slug}
-                      id={`new-conversations-${project.slug}`}
-                      label={project.name}
-                      describedBy="new-conversations--description"
-                      setting="newConversations"
-                      projectSlug={project.slug}
-                      on={project.emailNewConversations}
-                    />
-                  ))}
-                </SettingsCard>
+                {inboxes.length > 0 && (
+                  <SettingsCard
+                    id="new-conversations"
+                    title="New conversations"
+                    description={<span id="new-conversations--description">By email and on your phone, while nobody&apos;s assigned.</span>}
+                  >
+                    {inboxes.map((project) => (
+                      <NotificationSwitch
+                        key={project.slug}
+                        id={`new-conversations-${project.slug}`}
+                        label={project.name}
+                        describedBy="new-conversations--description"
+                        setting="newConversations"
+                        projectSlug={project.slug}
+                        on={project.on}
+                      />
+                    ))}
+                  </SettingsCard>
+                )}
                 {codeChangesEnabled() && (
                   <SettingsCard id="code-changes" title="Code changes">
                     <AutopilotEmailsChoice choice={user.autopilotEmails} timeZone={user.autopilotTimeZone} />

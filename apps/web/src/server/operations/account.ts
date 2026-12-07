@@ -63,8 +63,9 @@ export const listAccountProjects = defineOperation({
         name: z.string(),
         role: z.enum(["OWNER", "ADMIN", "MEMBER"]),
         openConversations: z.number().int(),
-        // "Email me new conversations" (inbox.newConversationEmails): by email and push, while nobody's assigned.
-        emailNewConversations: z.boolean(),
+        // "Email me new conversations" (inbox.newConversationEmails): by email and push, while nobody's assigned; null while
+        // the project's Inbox is off.
+        emailNewConversations: z.boolean().nullable(),
       }),
     ),
   }),
