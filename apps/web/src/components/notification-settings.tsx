@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useOptimistic, useTransition } from "react";
+import { useEffect, useOptimistic, useTransition } from "react";
 import { toast } from "sonner";
 
 import { SettingRow } from "@/components/settings-card";
@@ -17,6 +17,7 @@ export function NotificationSwitch({
   id,
   label,
   description,
+  describedBy = description ? `${id}-description` : undefined,
   setting,
   projectSlug,
   on,
@@ -24,6 +25,8 @@ export function NotificationSwitch({
   id: string;
   label: string;
   description?: string;
+  /** What else says what it does (its card's line, for a row named by its project alone). */
+  describedBy?: string;
   setting: "newConversations" | "showMessageText";
   projectSlug: string;
   on: boolean;
@@ -37,7 +40,7 @@ export function NotificationSwitch({
     <SettingRow label={label} description={description} htmlFor={id} inline>
       <Switch
         id={id}
-        aria-describedby={description ? `${id}-description` : undefined}
+        aria-describedby={describedBy}
         checked={checked}
         onChange={(event) => {
           const next = event.currentTarget.checked;
@@ -62,4 +65,21 @@ export function NotificationSwitch({
       />
     </SettingRow>
   );
+}
+
+/**
+ * Arrived by a link to a setting here (`#<id>`, from the Inbox's or Autopilot's options): its control focused (the
+ * switch, or the picked choice), so the keyboard goes on from it, and its row in the middle of the screen, clear of a
+ * phone's sticky bars (the browser's own scroll puts it under them).
+ */
+export function FocusLinked() {
+  useEffect(() => {
+    const target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+    if (!target) {
+      return;
+    }
+    (target instanceof HTMLInputElement ? target : target.querySelector<HTMLElement>("input:checked"))?.focus({ preventScroll: true });
+    (target.closest("[data-slot=setting-row]") ?? target).scrollIntoView({ block: "center" });
+  }, []);
+  return null;
 }

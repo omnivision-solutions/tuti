@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 
 import { AccountForms } from "@/components/account-forms";
 import { AutopilotEmailsChoice } from "@/components/autopilot-settings";
-import { NotificationSwitch } from "@/components/notification-settings";
+import { FocusLinked, NotificationSwitch } from "@/components/notification-settings";
 import { PaneLayout } from "@/components/pane";
 import { SettingsCard, SettingsPane } from "@/components/settings-card";
 import { LAST_PROJECT_COOKIE } from "@/lib/last-project";
@@ -55,12 +55,18 @@ export default async function AccountPage() {
                 here, to their row). None without a project: there's nothing to hear about. */}
             {anyProject && phones && (
               <>
-                <SettingsCard id="new-conversations" title="New conversations" description="By email and on your phone, while nobody's assigned.">
+                <FocusLinked />
+                <SettingsCard
+                  id="new-conversations"
+                  title="New conversations"
+                  description={<span id="new-conversations-description">By email and on your phone, while nobody&apos;s assigned.</span>}
+                >
                   {projects.map((project) => (
                     <NotificationSwitch
                       key={project.slug}
                       id={`new-conversations-${project.slug}`}
                       label={project.name}
+                      describedBy="new-conversations-description"
                       setting="newConversations"
                       projectSlug={project.slug}
                       on={project.emailNewConversations}

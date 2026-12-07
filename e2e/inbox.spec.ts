@@ -467,7 +467,10 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await owner.getByRole("menuitem", { name: "Notification settings" }).click();
   await expect(owner).toHaveURL(`${APP_URL}/app/account#new-conversations-${slug}`);
   const newConversations = owner.getByRole("switch", { name: "Acme", exact: true });
+  // Focused, so the keyboard goes on from it, and said what it's for.
+  await expect(newConversations).toBeFocused();
   await expect(newConversations).toBeInViewport();
+  await expect(newConversations).toHaveAccessibleDescription("By email and on your phone, while nobody's assigned.");
   await expect(newConversations).toBeChecked();
   await newConversations.click();
   await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
