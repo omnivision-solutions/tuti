@@ -517,7 +517,8 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   const saved = team.waitForResponse((response) => callsTrpc(response.request(), "changelog.update"));
   await team.getByRole("button", { name: "Save", exact: true }).click();
   await saved;
-  await expect(team.getByText("Saved", { exact: true }).last()).toBeVisible();
+  // Sonner lists the newest toast first.
+  await expect(team.getByText("Saved", { exact: true }).first()).toBeVisible();
   await team.reload();
   await expect(text).toContainText("Results in half the time.");
   await expect(text).toContainText("Search looks at post titles and comments.");
