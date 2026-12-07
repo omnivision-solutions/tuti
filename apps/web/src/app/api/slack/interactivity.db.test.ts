@@ -190,6 +190,14 @@ describe("Send to Tuti", () => {
     expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
   });
 
+  test("with Feedback off the shortcut says so at once, and no form opens", async () => {
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
+    const opened = viewsOpened().length;
+    expect((await send(shortcut())).status).toBe(200);
+    expect(viewsOpened().length).toBe(opened);
+    expect(slack.responses.at(-1)).toMatchObject({ response_type: "ephemeral", text: "Feedback is off in this project" });
+  });
+
   test("a submission the post can't be made from says why on its field, and makes nothing", async () => {
     await send(shortcut());
     const { private_metadata: metadata } = lastForm();
@@ -197,6 +205,10 @@ describe("Send to Tuti", () => {
     expect(await errorsFor({ title: "Hi", board: "feature-requests" })).toEqual({ title: "Title is too short" });
     // The board deleted since the form opened.
     expect(await errorsFor({ title: "Dark mode", board: "gone" })).toEqual({ board: "Board not found" });
+    // Feedback switched off since the form opened (operations/products.ts).
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
+    expect(await errorsFor({ title: "Dark mode", board: "feature-requests" })).toEqual({ details: "Feedback is off in this project" });
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
     expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
     expect(await prisma.slackThread.count({ where: { projectId: project.id } })).toBe(0);
     expect(await prisma.ssoIdentity.count({ where: { projectId: project.id } })).toBe(0);
