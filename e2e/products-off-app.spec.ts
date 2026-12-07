@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import type { Route } from "@playwright/test";
+
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
@@ -14,7 +16,7 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
-  // Inbox and Help center switched off (Project.productsOff; Project › General's switches come later).
+  // Inbox and Help center switched off in the database (Project.productsOff; General's switches: the next journey).
   const switchOff = (products: string[]) => query(`UPDATE project SET "productsOff" = $2::"Product"[] WHERE slug = $1`, [slug, products]);
   // A language, and a title of the team's on the help center home (German's the team's own first, so nothing asks the model).
   const api = await apiFor(team, slug);
@@ -87,4 +89,63 @@ test("an off product's sidebar section, ⌘K entries and Settings group go, and 
   await expect(team.getByRole("switch", { name: "Translate conversations" })).toBeVisible();
   await team.goto(`/app/${slug}/settings/languages/de`);
   await expect(team.getByRole("list", { name: "Labels" }).getByRole("listitem").filter({ hasText: "Help center home" })).toBeVisible();
+});
+
+// docs/plan.md, ST8: Project › General's switches turn a product off and back on, saving as they change.
+test("General's Products switch the changelog off, its sidebar section and Settings group go, and on again they're back", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  await team.goto(`/app/${slug}/settings/general`);
+  const sidebar = team.locator('[data-slot="sidebar"][data-state]');
+  const settings = team.getByRole("navigation", { name: "Settings" });
+  const changelog = team.getByRole("switch", { name: "Changelog" });
+  await expect(changelog).toBeChecked();
+  await expect(sidebar.getByRole("link", { name: "Changelog", exact: true })).toBeVisible();
+
+  await changelog.click();
+  await expect(team.getByText("Changelog off")).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Changelog", exact: true })).toHaveCount(0);
+  await expect(settings.getByRole("group", { name: "Changelog" })).toHaveCount(0);
+  await expect(changelog).not.toBeChecked();
+  await expect(changelog).toHaveAccessibleDescription("Off: hidden, and the API refuses its entries");
+  // The others stay on.
+  await expect(team.getByRole("switch", { name: "Feedback" })).toBeChecked();
+  await checkpoint(team, "general-changelog-off");
+  await team.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(team, "general-changelog-off-phone");
+  await team.setViewportSize({ width: 1280, height: 720 });
+
+  await changelog.click();
+  await expect(team.getByText("Changelog on")).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Changelog", exact: true })).toBeVisible();
+  await expect(settings.getByRole("group", { name: "Changelog" })).toBeVisible();
+  // Still on after a reload: saved.
+  await team.reload();
+  await expect(changelog).toBeChecked();
+
+  // While a save runs (held here), a second press changes nothing; refused, the switch goes back.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const update = (url: URL) => url.pathname.endsWith("/api/trpc/project.update");
+  const refuse = async (route: Route) => {
+    await held;
+    await route.abort();
+  };
+  await team.route(update, refuse);
+  await changelog.click();
+  await expect(changelog).toHaveAttribute("aria-disabled", "true");
+  await team.keyboard.press("Space");
+  await expect(changelog).not.toBeChecked();
+  release();
+  await expect(changelog).toBeChecked();
+  await expect(changelog).not.toHaveAttribute("aria-disabled");
+  await team.unroute(update, refuse);
+
+  // Off, the Inbox says it takes nothing in.
+  const inbox = team.getByRole("switch", { name: "Inbox" });
+  await inbox.click();
+  await expect(team.getByText("Inbox off")).toBeVisible();
+  await expect(inbox).toHaveAccessibleDescription("Off: hidden, and new emails and messages aren't received");
 });

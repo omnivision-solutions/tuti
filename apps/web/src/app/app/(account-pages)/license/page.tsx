@@ -44,7 +44,7 @@ export default async function LicensePage(props: PageProps<"/app/license">) {
     );
   }
   if (await isCloudInstallation(installation)) {
-    return <EmptyState title="Licences are for self-hosted Tuti" description={`On Tuti's cloud, hiding "Powered by tuti" is an add-on to a paid plan, in Billing.`} />;
+    return <EmptyState title="Licences are for self-hosted Tuti" description={`On Tuti's cloud, hiding "Powered by tuti" is an add-on to a paid plan, in Settings → Branding.`} />;
   }
   const license = await prisma.license.findUnique({
     where: { installationId_projectId: { installationId: installation, projectId: project } },

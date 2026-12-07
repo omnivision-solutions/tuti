@@ -21,6 +21,13 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(searchSettings(settingsGroups("acme", true), "redirects")[0]!.pages[0]!.settings).toEqual([{ name: "Redirects", id: "redirects" }]);
   // Billing's usage, whatever its cards are called (a month's each once there's usage): the section they're in.
   expect(searchSettings(settingsGroups("acme", true), "usage").flatMap((group) => group.pages.flatMap((page) => page.settings))).toEqual([{ name: "Usage", id: "usage" }]);
+  // SEO's and Custom code's settings are Branding's cards now: their names, and their words, find them there.
+  expect(searchSettings(settingsGroups("acme", true), "page title")).toEqual([
+    { title: "Portal & widget", pages: [{ title: "Branding", href: "/app/acme/settings/branding", settings: [{ name: "Page title", id: "search-sharing" }] }] },
+  ]);
+  expect(searchSettings(settingsGroups("acme", true), "custom code")[0]!.pages[0]!.settings).toEqual([{ name: "Custom code", id: "custom-code" }]);
+  expect(search("seo")).toEqual([["Portal & widget", ["Branding"]]]);
+  expect(search("css")).toEqual([["Portal & widget", ["Branding"]]]);
   // Words a team might use: the page alone.
   expect(search("smtp")).toEqual([["Inbox", ["Inbox and email"]]]);
   // Links are Navigation's (the portal's header, Docs sidebar and footer links), not Branding's.

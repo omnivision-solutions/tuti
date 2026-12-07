@@ -18,7 +18,7 @@ afterEach(() => document.body.replaceChildren());
 
 /** The preview's context as Portal settings give it (PortalSettingsPane): its reload is what refreshes the page. */
 function Pane({ children }: { children: ReactNode }) {
-  const { provider } = usePreviewPage("SEO");
+  const { provider } = usePreviewPage("Branding");
   return provider(children);
 }
 
@@ -27,7 +27,7 @@ test("a save through tRPC refreshes the page exactly once: the preview's reload 
   document.body.append(box);
   await act(async () =>
     createRoot(box).render(
-      h(Pane, null, h(SeoSettings, { projectSlug: "acme", name: "Acme", title: "Old title", description: "", image: null, titleMax: 70, descriptionMax: 160 })),
+      h(Pane, null, h(SeoSettings, { projectSlug: "acme", address: "https://acme.tuti.example", name: "Acme", title: "Old title", description: "", image: null, titleMax: 70, descriptionMax: 160 })),
     ),
   );
   box.querySelector<HTMLInputElement>("#seo-title")!.value = "New title";
