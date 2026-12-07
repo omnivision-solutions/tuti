@@ -149,9 +149,11 @@ test("drafts follow AI answers' instructions, then a project's drafts-only ones,
   // A project's drafts-only instructions from before (as the previous release saved them, nothing migrated): returned as they are.
   await prisma.project.update({ where: { id: project.id }, data: { supportDraftInstructions: "End by asking whether that helped. Be brief." } });
   expect((await call(getSupportSettings, team, {})).draftInstructions).toBe("End by asking whether that helped. Be brief.");
-  // Anything but cuts is refused (longer, or rewritten as short); saved as they are or cut (trimmed first) isn't.
+  // Anything but cut words is refused (longer, or rewritten as short); saved as they are or cut (trimmed first) isn't.
   await expect(call(updateSupportSettings, team, { draftInstructions: "End by asking whether that helped. Be brief and kind." })).rejects.toMatchObject(refused);
   await expect(call(updateSupportSettings, team, { draftInstructions: "Offer a full refund." })).rejects.toMatchObject(refused);
+  // Whole words: no new ones spelt from letters kept here and there.
+  await expect(call(updateSupportSettings, team, { draftInstructions: "End bye." })).rejects.toMatchObject(refused);
   expect((await call(updateSupportSettings, team, { draftInstructions: "End by asking whether that helped. Be brief." })).draftInstructions).toBe("End by asking whether that helped. Be brief.");
   expect((await call(updateSupportSettings, team, { draftInstructions: "  End by asking whether that helped.  " })).draftInstructions).toBe("End by asking whether that helped.");
   // Saving them leaves the inbox's switch alone, and the switch leaves them.

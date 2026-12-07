@@ -378,7 +378,7 @@ export const updateSupportSettings = defineOperation({
         .max(MAX_DRAFT_INSTRUCTIONS, "Keep the instructions under 2,000 characters")
         .optional()
         .describe(
-          "Shorten or empty the instructions for replies drafted by AI only (conversations.suggestReply). They take no new text: anything but the saved text with parts cut out is refused (400); drafts follow the shared instructions (assistant.update)",
+          "Shorten or empty the instructions for replies drafted by AI only (conversations.suggestReply). They take no new text: anything but the saved text with words cut out is refused (400); drafts follow the shared instructions (assistant.update)",
         )
         .meta({ examples: [""] }),
       teamLanguage: z
@@ -404,14 +404,16 @@ export const updateSupportSettings = defineOperation({
       throw new OperationError(503, "ai_unavailable", "AI isn't set up on this server, so conversations can't be translated");
     }
     // Drafts read the shared instructions; the drafts-only ones a project has stay until emptied, and take no new text (ST24).
-    // Only cut from: what's sent is what's saved with characters taken out (empty, or unchanged, included).
+    // Only cut from: what's sent is the saved words in order with some taken out (empty, or unchanged, included). Whole
+    // words, so new text can't be spelt out of letters kept here and there.
     // ponytail: read then write, so a save racing another can bring back at most text that was there.
     if (input.draftInstructions !== undefined) {
       const { supportDraftInstructions: saved } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportDraftInstructions: true } });
+      const savedWords = saved.split(/\s+/);
       let at = 0;
-      for (const char of input.draftInstructions) {
-        const found = saved.indexOf(char, at);
-        at = found === -1 ? -1 : found + char.length;
+      for (const word of input.draftInstructions.split(/\s+/).filter(Boolean)) {
+        const found = savedWords.indexOf(word, at);
+        at = found === -1 ? -1 : found + 1;
         if (at === -1) break;
       }
       if (at === -1) {
