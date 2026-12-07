@@ -337,7 +337,7 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await expect(owner.getByLabel("Your company's address")).toHaveCount(0);
 
   // A private portal and reader groups are on Business: Private looks like any other option and says what it needs.
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await expect(owner.getByText("A private portal and reader groups need the Business plan.")).toBeHidden();
   const access = owner.getByRole("combobox", { name: "Who can see your portal" });
   await access.click();
@@ -356,7 +356,7 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await makePrivate.click();
   await upgrade.getByRole("link", { name: "See plans" }).click();
   await expect(owner).toHaveURL(`${CLOUD_URL}/app/${slug}/settings/billing`);
-  await owner.goto(`/app/${slug}/settings/access`);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
   await expect(access).toContainText("Public");
   // A portal made private while its plan had that (as before a downgrade) says what happens to it now, and can go public.
   const database = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });

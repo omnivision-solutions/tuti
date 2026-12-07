@@ -59,7 +59,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
         ["Reporting", "/reporting", "reporting"],
       ] as const
     ).map(([title, path, section]) => ({ title, group: "Pages" as const, section, href: `${base}${path}` })),
-    ...settingsGroups(project, admin, productsOff).flatMap((group) => group.pages.map((page) => ({ title: page.title, group: "Settings" as const, section: "settings" as const, href: page.href }))),
+    ...settingsGroups(project, admin, productsOff).flatMap((group) => group.pages.map((page) => ({ title: page.title, group: "Settings" as const, section: "settings" as const, href: page.href, settings: page.settings.map((setting) => setting.name) }))),
   ];
   const commands = offered.filter((command) => {
     const product = PRODUCT_OF[command.section];

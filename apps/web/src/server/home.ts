@@ -314,7 +314,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     widget: { stage: "live", title: "Add the widget", description: `Help, feedback and news inside ${setup.name}.`, action: "Get snippet", done: setup.widgetSeenAt !== null, href: `${base}/settings/widget`, shown: true },
     support: { stage: "live", title: "Set up the inbox", description: "Widget messages and support email, together.", action: "Set up", done: supportSet, waiting: setup.supportInbox && !supportSet ? "Waiting for your first email" : undefined, href: `${base}/settings/support`, shown: uses("support") },
     // Who's posting and who's writing in, signed in from the team's own app.
-    sso: { stage: "live", title: "Set up SSO", description: "Posts and messages say who they're from.", action: "Set up", done: setup.ssoSecret !== null, href: `${base}/settings/sso`, shown: uses("feedback", "support") },
+    sso: { stage: "live", title: "Set up SSO", description: "Posts and messages say who they're from.", action: "Set up", done: setup.ssoSecret !== null, href: `${base}/settings/access-sign-in#sso`, shown: uses("feedback", "support") },
     team: { stage: "live", title: "Invite your team", description: "Share triage and replies.", action: "Invite", done: setup._count.team > 1 || setup._count.invitations > 0, href: `${base}/settings/team`, shown: true },
   };
   // In that order, done or not: the next step is the first neither done nor skipped (nor in progress). A skipped one stays in the list.

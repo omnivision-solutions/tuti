@@ -73,6 +73,7 @@ export const APP_ROUTES = [
   "[project]/reporting/unanswered",
   "[project]/settings",
   "[project]/settings/access",
+  "[project]/settings/access-sign-in",
   "[project]/settings/address",
   "[project]/settings/ai-answers",
   "[project]/settings/ai-models",
