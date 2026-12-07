@@ -231,10 +231,11 @@ export function PaperPaneHeader({
 /**
  * Whether what scrolls the header's page is scrolled off its top: its pane's body, Portal settings' column (or, narrower,
  * what holds it and its preview), or the window on phones; not a field or a preview scrolling inside it.
- * It shrinks only once the page is scrolled past the header's height, and the page doesn't move as it does: where the
- * header sits above what scrolls, that scrolls back by what the header lost (the browser does it where the window scrolls,
- * scroll anchoring). A click on what was just scrolled to lands on it, and the page never scrolls back to the top, which
- * would grow the header again.
+ * It shrinks only once the page is scrolled past the header's height, and nothing on the page moves as it does: where
+ * the header sits above what scrolls, that gets as much more room at its top as the header gave up, out of sight above
+ * (the browser keeps the page in place itself where the window scrolls: scroll anchoring); back at the top, the header
+ * takes it back. Never by scrolling it, which would stop a smooth scroll on its way (Page Down, a wheel). A click on
+ * what was just scrolled to lands on it, and the page never lands back at the top, which would grow the header again.
  */
 const PAGE_SCROLLERS = "[data-slot=pane-body], [data-slot=portal-settings]";
 // What holds one of them directly (Portal settings' column and preview, narrower): not the pane, which `scrollIntoView` can scroll too.
@@ -242,9 +243,8 @@ const PAGE_SCROLLER_HOLDERS = ":scope > [data-slot=pane-body], :scope > [data-sl
 
 function useScrolled(header: { current: HTMLElement | null }) {
   const [scrolled, setScrolled] = useState(false);
-  // What scrolled the header into shrinking, where to, and the header's height then: to scroll it back once the header
-  // has shrunk, from where it was (near the bottom, the box growing has already pulled it back up).
-  const shrinking = useRef<{ box: HTMLElement; top: number; height: number } | null>(null);
+  // What scrolled the header into shrinking and the header's height then; once shrunk, the room it gave that box.
+  const shrinking = useRef<{ box: HTMLElement; top: number; height: number; given?: boolean } | null>(null);
   useLayoutEffect(() => {
     const element = header.current!;
     const pane = element.closest("[data-slot=pane]");
@@ -261,12 +261,29 @@ function useScrolled(header: { current: HTMLElement | null }) {
       }
     };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    return () => document.removeEventListener("scroll", onScroll, { capture: true });
+    return () => {
+      document.removeEventListener("scroll", onScroll, { capture: true });
+      // Leaving the page shrunk: the room goes with it.
+      const was = shrinking.current;
+      if (was?.given) was.box.style.paddingTop = was.box.style.overflowAnchor = "";
+      shrinking.current = null;
+    };
   }, [header]);
   useLayoutEffect(() => {
     const was = shrinking.current;
-    shrinking.current = null;
-    if (scrolled && was) was.box.scrollTop = was.top - (was.height - header.current!.offsetHeight);
+    if (!was) return;
+    const { style } = was.box;
+    if (scrolled && !was.given) {
+      // Its own scroll anchoring off: it would scroll the page down by the room, putting back the jump.
+      style.paddingTop = `${parseFloat(getComputedStyle(was.box).paddingTop) + was.height - header.current!.offsetHeight}px`;
+      style.overflowAnchor = "none";
+      // Near the bottom, the box growing as the header shrank pulled it up before the room was there: back down.
+      if (was.box.scrollTop < was.top) was.box.scrollTop = was.top;
+      was.given = true;
+    } else if (!scrolled) {
+      style.paddingTop = style.overflowAnchor = "";
+      shrinking.current = null;
+    }
   }, [scrolled, header]);
   return scrolled;
 }
