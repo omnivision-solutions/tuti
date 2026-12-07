@@ -28,13 +28,13 @@ test("the team sets what readers can do with an article and the docs' home, seei
   await owner.goto(`/app/${slug}/customize`);
   await owner.waitForURL(`**/app/${slug}/settings/branding`);
   const rail = owner.getByRole("navigation", { name: "Settings" });
-  await expect(rail.getByRole("group", { name: "Portal & widget", exact: true }).getByRole("link")).toHaveText(["Branding", "SEO", "Custom code", "Navigation", "Widget", "Address", "Access", "Single sign-on"]);
+  await expect(rail.getByRole("group", { name: "Portal & widget", exact: true }).getByRole("link")).toHaveText(["Branding", "Navigation", "Widget", "Address", "Access", "Single sign-on"]);
   await expect(rail.getByRole("link", { name: "Branding" })).toHaveAttribute("aria-current", "page");
   await expect(owner.getByRole("region", { name: "Branding" }).getByRole("heading", { name: "Branding", level: 1 })).toBeVisible();
-  // Each of Customize's old addresses lands on its page.
-  for (const [from, to] of [["seo", "seo"], ["home-page", "navigation"], ["widget", "widget"]]) {
+  // Each of Customize's old addresses lands on its page (SEO's on its card in Branding).
+  for (const [from, to] of [["seo", "branding#search-sharing"], ["home-page", "navigation"], ["widget", "widget"]]) {
     await owner.goto(`/app/${slug}/customize/${from}`);
-    await owner.waitForURL(`**/app/${slug}/settings/${to}`);
+    await owner.waitForURL((url) => `${url.pathname}${url.hash}` === `/app/${slug}/settings/${to}`);
   }
   await owner.goto(`/app/${slug}/settings/branding`);
   // The sidebar has no Customize of its own any more.
@@ -179,15 +179,18 @@ test("the team sets the portal's search listing, seeing it as a search result an
   await createProject(owner, "Acme", slug);
 
   await owner.setViewportSize({ width: 1440, height: 900 });
+  // SEO's old address opens Branding on its card, Search & sharing.
   await owner.goto(`/app/${slug}/settings/seo`);
+  await owner.waitForURL(`**/app/${slug}/settings/branding#search-sharing`);
   const result = owner.getByRole("figure", { name: "Search result preview" });
   const shared = owner.getByRole("figure", { name: "Shared link preview" });
   const settings = owner.locator('[data-slot="portal-settings"]');
+  const searchCard = settings.locator("#search-sharing");
+  await expect(searchCard.getByRole("heading", { name: "Search & sharing" })).toBeInViewport();
   await expect(result).toContainText("Acme");
-  // One card of rows under the page's title: no headings of its own, and no line on what files the image takes.
-  await expect(settings.locator('[data-slot="setting-row"]')).toHaveCount(2);
-  await expect(settings.getByRole("heading")).toHaveCount(0);
-  await expect(settings.getByText(/PNG|drop an image|works best/)).toHaveCount(0);
+  // One card of rows, the previews under it; no line on what files the image takes.
+  await expect(searchCard.locator('[data-slot="setting-row"]')).toHaveCount(2);
+  await expect(searchCard.getByText(/PNG|drop an image|works best/)).toHaveCount(0);
   // Without a page title the project's name is the title, so it's the field's placeholder.
   await expect(owner.getByLabel("Page title")).toHaveAttribute("placeholder", "Acme");
   await expect(owner.getByText("0/160")).toBeVisible();
@@ -236,7 +239,7 @@ test("the team sets the portal's search listing, seeing it as a search result an
   const saved = trpcRequest(owner, "branding.update");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await saved;
-  await expect(owner.getByText("SEO saved")).toBeVisible();
+  await expect(owner.getByText("Search & sharing saved")).toBeVisible();
   // Saved with the rest: still there when the page is opened again.
   await owner.reload();
   await expect(settings.getByRole("img", { name: "Share image preview" })).toBeVisible();
@@ -431,7 +434,10 @@ test("the team's own CSS shows in the preview as it's typed, and on the portal o
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
 
+  // Custom code is a card on Branding: its old address opens it there.
   await owner.goto(`/app/${slug}/settings/custom-code`);
+  await owner.waitForURL(`**/app/${slug}/settings/branding#custom-code`);
+  await expect(owner.locator("#custom-code").getByRole("heading", { name: "Custom code" })).toBeInViewport();
   const preview = owner.frameLocator('iframe[title="Portal preview"]');
   await expect(preview.locator(".portal-header")).toBeVisible();
   await owner.getByLabel("Custom CSS").fill(".portal-header { background: rgb(1, 2, 3); }");
@@ -474,7 +480,7 @@ test("custom code typed before the page's scripts ran is still a change to save"
     await released;
     await route.continue().catch(() => {});
   });
-  await owner.goto(`/app/${slug}/settings/custom-code`, { waitUntil: "commit" });
+  await owner.goto(`/app/${slug}/settings/branding#custom-code`, { waitUntil: "commit" });
   await owner.getByLabel("Custom HTML").fill('<p id="early">Typed early</p>');
   await checkpoint(owner, "customize-custom-code-typed-early");
   release();
@@ -499,7 +505,7 @@ test("on a laptop a Portal settings page fits the window, and each side scrolls 
   // No section's page is taller than the window, a short one too: its panes scroll instead.
   for (const height of [720, 560]) {
     await owner.setViewportSize({ width: 1280, height });
-    for (const section of ["branding", "navigation", "docs-home", "content-actions", "widget", "seo", "custom-code"]) {
+    for (const section of ["branding", "navigation", "docs-home", "content-actions", "widget"]) {
       await owner.goto(`/app/${slug}/settings/${section}`);
       await expect(owner.getByRole("heading", { level: 1 })).toBeVisible();
       expect(await documentScroll(), `${section} at ${height}px`).toEqual({ y: 0, overflow: 0 });

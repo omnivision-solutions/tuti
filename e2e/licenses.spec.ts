@@ -149,7 +149,6 @@ test("Billing says a project's plan comes from its license and unassigns it, ask
   // Nothing to buy on a license's plan: no Upgrade.
   await expect(owner.getByRole("button", { name: "Upgrade", exact: true })).toHaveCount(0);
   await expect(owner.getByRole("button", { name: "Manage plan" })).toBeHidden();
-  await expect(owner.getByText("$49 a month, billed monthly on its own.")).toBeVisible();
   // This month: what's left of the license's month's emails, and when the month resets.
   await expect(owner.getByText(/^Resets \d{1,2} [A-Z][a-z]+( \d{4})?$/)).toBeVisible();
   await expect(owner.getByRole("group", { name: "Emails" }).getByText("4,000 of 4,000 left")).toBeVisible();
@@ -164,35 +163,43 @@ test("Billing says a project's plan comes from its license and unassigns it, ask
   expect((await owner.getByRole("button", { name: "License options" }).boundingBox())!.y).toBeLessThan(lifetime.y + lifetime.height);
   await checkpoint(owner, "team-settings-billing-license-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
-  await owner.getByRole("button", { name: "Hide the badge" }).click();
+  // The add-on is bought on its own, switched on Branding.
+  await owner.goto(`/app/${slug}/settings/branding`);
+  const badgeSwitch = owner.getByRole("switch", { name: '"Powered by tuti"' });
+  await expect(badgeSwitch).toHaveAccessibleDescription("$49 a month to hide, billed monthly.");
+  await badgeSwitch.click();
   const confirm = owner.getByRole("alertdialog", { name: 'Hide "Powered by tuti"?' });
   await expect(confirm).toContainText("$49 a month, billed monthly on its own until you show the badge again or the license is unassigned.");
   await confirm.getByRole("button", { name: "Hide the badge" }).click();
   // Stripe's page (the fake), then back to Billing with the badge hidden; the license still gives the plan.
   await owner.getByRole("button", { name: "Subscribe" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/billing?badge=1`);
-  await expect(owner.getByText("Hidden on this project, billed on its own. It ends with the license.")).toBeVisible();
+  const addOn = owner.locator('[data-slot="setting-row"]').filter({ hasText: '"Powered by tuti" add-on' });
+  await expect(addOn).toContainText("Billed on its own, until the license ends.");
   await expect(owner.getByText("AppSumo Tier 1", { exact: true })).toBeVisible();
   // Its card and invoices are in Stripe's portal.
-  await expect(owner.getByRole("button", { name: "Manage plan" })).toBeVisible();
+  await expect(addOn.getByRole("button", { name: "Manage plan" })).toBeVisible();
   await checkpoint(owner, "team-settings-billing-license-badge");
   // Showing the badge again asks first: the add-on stops at once, with no refund.
-  await owner.getByRole("button", { name: "Show the badge again" }).click();
+  await addOn.getByRole("link", { name: "Branding" }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/branding#powered-by`);
+  await expect(badgeSwitch).toHaveAccessibleDescription("Hidden with the add-on, billed on its own.");
+  await badgeSwitch.click();
   const show = owner.getByRole("alertdialog", { name: 'Show "Powered by tuti" again?' });
   await expect(show).toContainText("The add-on stops now. What's left of the month or year you paid for isn't refunded.");
-  await checkpoint(owner, "team-settings-billing-license-show-badge", { fullPage: false });
+  await checkpoint(owner, "settings-branding-license-show-badge", { fullPage: false });
   await show.getByRole("button", { name: "Cancel" }).click();
   await expect(show).toBeHidden();
-  await expect(owner.getByText("Hidden on this project, billed on its own. It ends with the license.")).toBeVisible();
-  // Confirmed: the badge is back, no dialog is left open, and the keyboard is on the offer to hide it.
-  await owner.getByRole("button", { name: "Show the badge again" }).click();
+  await expect(badgeSwitch).not.toBeChecked();
+  // Confirmed: the badge is back and no dialog is left open.
+  await badgeSwitch.click();
   await show.getByRole("button", { name: "Show the badge again" }).click();
   await expect(owner.getByText('"Powered by tuti" is back on your portal')).toBeVisible();
   await expect(owner.getByRole("alertdialog")).toHaveCount(0);
-  await expect(owner.getByText("$49 a month, billed monthly on its own.")).toBeVisible();
-  await expect(owner.getByRole("button", { name: "Hide the badge" })).toBeFocused();
+  await expect(badgeSwitch).toBeChecked();
+  await expect(badgeSwitch).toHaveAccessibleDescription("$49 a month to hide, billed monthly.");
   // Hidden again, for what follows. While Stripe's page is made (held here), the dialog's button is off and keeps the keyboard.
-  await owner.getByRole("button", { name: "Hide the badge" }).click();
+  await badgeSwitch.click();
   const opened = await holdActions(owner);
   await confirm.getByRole("button", { name: "Hide the badge" }).focus();
   await owner.keyboard.press("Enter");
@@ -201,7 +208,7 @@ test("Billing says a project's plan comes from its license and unassigns it, ask
   await opened();
   await owner.getByRole("button", { name: "Subscribe" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/billing?badge=1`);
-  await expect(owner.getByText("Hidden on this project, billed on its own. It ends with the license.")).toBeVisible();
+  await expect(addOn).toContainText("Billed on its own, until the license ends.");
   // Unassigning it from Licenses says the add-on stops with it, and asks first.
   await owner.goto("/app/licenses");
   await owner.getByRole("button", { name: `Unassign AppSumo Tier 1 license ${key}`, exact: true }).click();
@@ -216,13 +223,12 @@ test("Billing says a project's plan comes from its license and unassigns it, ask
   await expect(fromLicenses).toBeHidden();
   await owner.getByRole("button", { name: `Assign AppSumo Tier 1 license ${key}`, exact: true }).click();
   await expect(owner.getByText("License assigned")).toBeVisible();
-  await owner.goto(`/app/${slug}/settings/billing`);
-  await expect(owner.getByText("$49 a month, billed monthly on its own.")).toBeVisible();
-  await owner.getByRole("button", { name: "Hide the badge" }).click();
+  await owner.goto(`/app/${slug}/settings/branding`);
+  await badgeSwitch.click();
   await confirm.getByRole("button", { name: "Hide the badge" }).click();
   await owner.getByRole("button", { name: "Subscribe" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/billing?badge=1`);
-  await expect(owner.getByText("Hidden on this project, billed on its own. It ends with the license.")).toBeVisible();
+  await expect(addOn).toContainText("Billed on its own, until the license ends.");
   // Unassigning it here (behind "⋯") asks first: only its holder can assign it again.
   await owner.getByRole("button", { name: "License options" }).click();
   await owner.getByRole("menuitem", { name: "Unassign license" }).click();
@@ -246,7 +252,7 @@ test("Billing says a project's plan comes from its license and unassigns it, ask
   // Upgrade takes the menu's place, and the keyboard's place moves to it.
   await expect(owner.getByRole("button", { name: "Upgrade", exact: true })).toBeFocused();
   // The add-on ended with it.
-  await expect(owner.getByRole("link", { name: "Choose a plan" })).toBeVisible();
+  await expect(addOn).toHaveCount(0);
   // Its holder assigns it again.
   await owner.goto("/app/licenses");
   await owner.getByRole("button", { name: `Assign AppSumo Tier 1 license ${key}`, exact: true }).click();
@@ -273,11 +279,11 @@ test("Billing says a project's plan comes from its license and unassigns it, ask
   await owner.waitForURL("**/app/licenses");
   await owner.getByRole("button", { name: `Assign AppSumo Tier 1 license ${next}`, exact: true }).click();
   await expect(owner.getByText("License assigned")).toBeVisible();
-  await owner.goto(`/app/${slug}/settings/billing`);
-  await owner.getByRole("button", { name: "Hide the badge" }).click();
+  await owner.goto(`/app/${slug}/settings/branding`);
+  await badgeSwitch.click();
   await confirm.getByRole("button", { name: "Hide the badge" }).click();
   await owner.getByRole("button", { name: "Subscribe" }).click();
-  await expect(owner.getByText("Hidden on this project, billed on its own. It ends with the license.")).toBeVisible();
+  await expect(addOn).toContainText("Billed on its own, until the license ends.");
   await webhook({ event: "deactivate", license_key: next, tier: 1, extra: { reason: "Upgraded by the customer" } });
   await owner.reload();
   await owner.getByRole("button", { name: "Unassign license" }).click();

@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { queueLabels } from "@tuti/jobs";
-import { badgeOffered, plansEnabled } from "@tuti/shared";
+import { badgeOffered, badgePrice, onDefaultPlan, planSalesEnabled, plansEnabled } from "@tuti/shared";
 import { z } from "zod";
 
 import { attachMedia, MEDIA_GONE } from "../content";
@@ -284,7 +284,12 @@ export const getBranding = defineOperation({
   run: async ({ projectId }) => (await branding({ id: projectId }))!,
 });
 
-/** Internal: Settings → Branding's "Powered by tuti" row: the project's licence and where to buy one, and the add-on where plans are sold. */
+/**
+ * Internal: Settings → Branding's "Powered by tuti" row: the project's licence and where to buy one, and where plans are
+ * sold the add-on: whether it's on, what hiding costs a month (null where it can't be bought: not sold for the plan's
+ * billing, plans not sold here, or a deactivated plan license), whether the project pays for a plan (a subscription or a
+ * plan license), and how a plan license's add-on is billed.
+ */
 export const getBrandingBadge = defineOperation({
   name: "settings.branding",
   title: "Get the badge's licence and add-on",
@@ -297,17 +302,31 @@ export const getBrandingBadge = defineOperation({
   output: z.object({
     licensedUntil: z.string().nullable(),
     buyLicenseUrl: z.string(),
-    plan: z.object({ addOn: z.boolean(), perMonth: z.number().nullable() }).nullable(),
+    plan: z
+      .object({ addOn: z.boolean(), perMonth: z.number().nullable(), paid: z.boolean(), licensed: z.enum(["monthly", "yearly"]).nullable() })
+      .nullable(),
   }),
   run: async ({ projectId }) => {
-    const [license, { badgeAddOn, planStatus, planInterval }] = await Promise.all([
+    const [license, project] = await Promise.all([
       projectLicense(projectId),
-      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { badgeAddOn: true, planStatus: true, planInterval: true } }),
+      prisma.project.findUniqueOrThrow({
+        where: { id: projectId },
+        select: { badgeAddOn: true, plan: true, planStatus: true, planInterval: true, planLicense: { select: { revokedAt: true } } },
+      }),
     ]);
+    // As Billing has them: a plan license that's active gives the plan, and its add-on bills on its own (plan.badge).
+    const licensed = project.planLicense !== null && project.planLicense.revokedAt === null;
     return {
       licensedUntil: license.licensedUntil,
       buyLicenseUrl: license.buyUrl,
-      plan: plansEnabled() ? { addOn: badgeAddOn, perMonth: badgeOffered({ planStatus, planInterval }) } : null,
+      plan: plansEnabled()
+        ? {
+            addOn: project.badgeAddOn,
+            perMonth: planSalesEnabled() && (!project.planLicense || licensed) ? badgeOffered(project) : null,
+            paid: licensed || project.planStatus !== null || !onDefaultPlan(project.plan),
+            licensed: licensed ? (badgePrice("month") ? ("monthly" as const) : ("yearly" as const)) : null,
+          }
+        : null,
     };
   },
 });

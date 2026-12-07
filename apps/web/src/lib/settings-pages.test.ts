@@ -15,7 +15,7 @@ test("Settings' menu: Project, each product, Tuti AI and Connections, pages to m
   vi.stubEnv("OPENAI_BASE_URL", "");
   expect(menu(true)).toEqual([
     ["Project", "General", "Team", "Billing", "Languages", "User properties", "Groups"],
-    ["Portal & widget", "Branding", "SEO", "Custom code", "Navigation", "Widget", "Address", "Access", "Single sign-on"],
+    ["Portal & widget", "Branding", "Navigation", "Widget", "Address", "Access", "Single sign-on"],
     ["Inbox", "Inbox and email", "Workflows", "Spam"],
     ["Feedback", "Feedback", "Tags"],
     ["Changelog", "Changelog"],

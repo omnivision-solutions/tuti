@@ -231,11 +231,8 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   const badge = owner.locator("#powered-by");
   await expect(badge).toBeInViewport();
   const poweredBy = badge.getByRole("switch", { name: '"Powered by tuti"' });
-  // What hiding takes is behind the row's ⓘ.
-  await badge.getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("The badge at the foot of your portal. Hiding it needs a licence for this project.")).toBeVisible();
-  await owner.keyboard.press("Escape");
-  await expect(poweredBy).toHaveAccessibleDescription("Hiding it needs a licence for this project.");
+  // What hiding takes is its line.
+  await expect(poweredBy).toHaveAccessibleDescription("Hiding it needs a licence.");
   await poweredBy.click();
   const dialog = owner.getByRole("dialog", { name: 'Keep "Powered by tuti"?' });
   await expect(dialog).toBeVisible();

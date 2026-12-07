@@ -4,7 +4,9 @@ import Address from "@/app/app/(workspace)/[project]/settings/(admin)/domain/pag
 import CodeChanges from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/page";
 import Tuning from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/tuning/page";
 import McpApi from "@/app/app/(workspace)/[project]/settings/(admin)/developers/page";
+import CustomCode from "@/app/app/(workspace)/[project]/settings/(admin)/custom-code/page";
 import ImportExport from "@/app/app/(workspace)/[project]/settings/(admin)/import/page";
+import Seo from "@/app/app/(workspace)/[project]/settings/(admin)/seo/page";
 
 /** Where an old address sends the browser and how (Next.js's redirect error: 308 is for good). */
 async function redirected(page: (props: never) => Promise<never>, searchParams: Record<string, string | string[]> = {}) {
@@ -14,12 +16,15 @@ async function redirected(page: (props: never) => Promise<never>, searchParams: 
   return [url, status];
 }
 
-test("Settings' renamed pages: each old address opens its new one for good, its query kept", async () => {
+test("Settings' renamed and merged pages: each old address opens its new one (a merged page's card there) for good, its query kept", async () => {
   expect(await redirected(Address)).toEqual(["/app/acme/settings/address", "308"]);
   expect(await redirected(CodeChanges)).toEqual(["/app/acme/settings/code-changes", "308"]);
   expect(await redirected(Tuning)).toEqual(["/app/acme/settings/code-changes/tuning", "308"]);
   expect(await redirected(McpApi)).toEqual(["/app/acme/settings/mcp-api", "308"]);
   expect(await redirected(ImportExport)).toEqual(["/app/acme/settings/import-export", "308"]);
+  // Merged into Branding: its card there.
+  expect(await redirected(Seo, { tab: "x" })).toEqual(["/app/acme/settings/branding?tab=x#search-sharing", "308"]);
+  expect(await redirected(CustomCode)).toEqual(["/app/acme/settings/branding#custom-code", "308"]);
   // A DNS provider returning to the page, or Broken links' "Add redirect" sent before the rename.
   expect(await redirected(Address, { dns: "added", redirect: "/docs/a b", tag: ["x", "y"] })).toEqual(["/app/acme/settings/address?dns=added&redirect=%2Fdocs%2Fa+b&tag=x&tag=y", "308"]);
 });

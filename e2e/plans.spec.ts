@@ -10,7 +10,7 @@ import { seedArticles } from "./articles";
 import { checkpoints } from "./checkpoint";
 import { spendCredits } from "./credits";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
-import { createProject, holdActions, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
 
 // On Tuti's cloud, which sells plans.
 test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered by tuti\" with the add-on, and cancels the plan in Stripe's portal", async ({ browser }, testInfo) => {
@@ -43,8 +43,6 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   await expect(owner.getByText(/credits each\.$/)).toHaveCount(0);
   await expect(owner.getByRole("heading", { name: "Credits", exact: true })).toBeVisible();
   await expect(owner.getByRole("group", { name: "Balance" }).getByText("1,000 of 1,000 left")).toBeVisible();
-  // The badge's card has a way to the plans on the free plan too, billed as picked there.
-  await expect(owner.getByRole("link", { name: "Choose a plan" })).toHaveAttribute("href", "#plans");
   await checkpoint(owner, "team-settings-billing-free-plan");
   // On a phone: nothing runs off the side, and Buy credits' amounts go under its label.
   await owner.setViewportSize({ width: 390, height: 844 });
@@ -56,9 +54,10 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   const freeName = (await planRow.getByText("Your plan", { exact: true }).boundingBox())!;
   expect((await owner.getByRole("button", { name: "Upgrade", exact: true }).boundingBox())!.y).toBeLessThan(freeName.y + freeName.height);
   await checkpoint(owner, "team-settings-billing-free-plan-phone");
-  // "Choose a plan" opens the plans, no taller than the screen (they scroll inside); closed, the same link opens them again.
+  // The page's "#plans" address (Branding's way to them, or a link on this page) opens the plans, no taller than the
+  // screen (they scroll inside); closed, the same address opens them again.
   const plans = owner.getByRole("dialog", { name: "Choose a plan" });
-  await owner.getByRole("link", { name: "Choose a plan" }).click();
+  await owner.goto(`/app/${slug}/settings/billing#plans`);
   await expect(plans).toBeVisible();
   await expect(owner).toHaveURL(/#plans$/);
   // A refresh of the page (here the live stream's, as it opens: the balance it shows is new) keeps them open, and the address.
@@ -76,7 +75,7 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   await owner.keyboard.press("Escape");
   await expect(plans).toBeHidden();
   await expect(owner).not.toHaveURL(/#plans$/);
-  await owner.getByRole("link", { name: "Choose a plan" }).click();
+  await owner.goto(`/app/${slug}/settings/billing#plans`);
   await expect(plans).toBeVisible();
   // Back closes them too, staying on Billing.
   await owner.goBack();
@@ -134,7 +133,6 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   await expect(owner.getByRole("group", { name: "Emails" }).getByText("10,000 of 10,000 left")).toBeVisible();
   // Past them, a paid plan's emails spend its credits (credits.perEmail).
   await expect(owner.getByText("Then 0.2 credits each.", { exact: true })).toBeVisible();
-  await expect(owner.getByText("$49 a month, added to this project's plan.", { exact: true })).toBeVisible();
   await expect(owner.getByRole("table", { name: "Credits left" }).getByRole("row", { name: /Pro plan/ })).toContainText("1,000");
   await checkpoint(owner, "team-settings-billing-pro-plan");
   await owner.setViewportSize({ width: 390, height: 844 });
@@ -148,17 +146,29 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   await stale.goto(`/app/${slug}/settings/branding`);
   await expect(stale.getByRole("switch", { name: '"Powered by tuti"' })).toBeChecked();
 
-  // The "Powered by tuti" add-on: added to the plan, the badge is gone from the portal.
-  await owner.getByRole("button", { name: "Hide the badge" }).click();
+  // The "Powered by tuti" add-on is switched on Branding (its old address lands there): hiding asks first, saying what
+  // it costs, then adds it to the plan and the badge is gone from the portal.
+  await owner.goto(`/app/${slug}/customize/powered-by`);
+  await owner.waitForURL(`**/app/${slug}/settings/branding#powered-by`);
+  const badgeSwitch = owner.getByRole("switch", { name: '"Powered by tuti"' });
+  await expect(badgeSwitch).toHaveAccessibleDescription("$49 a month to hide.");
+  await badgeSwitch.click();
   const confirm = owner.getByRole("alertdialog", { name: 'Hide "Powered by tuti"?' });
   await expect(confirm).toContainText("$49 a month is added to this project's plan.");
   await confirm.getByRole("button", { name: "Hide the badge" }).click();
   await expect(owner.getByText('"Powered by tuti" is hidden')).toBeVisible();
-  await expect(owner.getByText("Hidden on this project's plan. It ends with the plan.")).toBeVisible();
-  await expect(owner.getByRole("button", { name: "Show the badge again" })).toBeVisible();
+  await expect(confirm).toBeHidden();
+  await expect(badgeSwitch).not.toBeChecked();
+  await expect(badgeSwitch).toHaveAccessibleDescription("Hidden with the add-on on this project's plan.");
+  await checkpoint(owner, "settings-branding-badge-add-on", { fullPage: false });
+  // Billing lists it with the plan, switched on Branding.
+  await owner.goto(`/app/${slug}/settings/billing`);
+  const addOn = owner.locator('[data-slot="setting-row"]').filter({ hasText: '"Powered by tuti" add-on' });
+  await expect(addOn).toContainText("Billed with the plan, until it ends.");
+  await expect(addOn.getByRole("link", { name: "Branding" })).toHaveAttribute("href", `/app/${slug}/settings/branding#powered-by`);
   await checkpoint(owner, "team-settings-billing-badge-add-on");
-  // Saving something else from the tab opened before leaves the badge hidden: its switch wasn't touched, so it isn't
-  // sent, and then shows what's saved.
+  // Saving something else from the tab opened before leaves the badge hidden: the switch isn't part of the form, and
+  // then shows what's saved.
   await stale.getByLabel("Text beside it").fill("Acme");
   await stale.getByRole("button", { name: "Save changes" }).click();
   await expect(stale.getByText("Branding saved")).toBeVisible();
@@ -173,59 +183,29 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   await reader.goto(`${cloudPortalUrl(slug)}/widget`);
   await expect(reader.getByRole("navigation", { name: "Widget" })).toBeVisible();
   await expect(reader.getByRole("link", { name: /Powered by/ })).toHaveCount(0);
-  await owner.goto(`/app/${slug}/customize/powered-by`);
-  await expect(owner.getByText("Hidden with the add-on on this project's plan.")).toBeVisible();
-  await expect(owner.getByRole("switch", { name: '"Powered by tuti"' })).not.toBeChecked();
-  // Showing the badge again here leaves the add-on billing: the field says where it's removed.
-  await owner.getByRole("switch", { name: '"Powered by tuti"' }).click();
-  await expect(owner.getByRole("switch", { name: '"Powered by tuti"' })).toHaveAccessibleDescription("The add-on is still on this project's plan: remove it in Billing.");
-  await expect(owner.getByText("The add-on is still on").getByRole("link", { name: "Billing" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
-  await checkpoint(owner, "customize-branding-badge-shown-with-add-on");
-  // Saved with "Save changes", the badge is back on the portal. Switched off again while that was being saved, it
-  // stays off and still to save once the save lands; switched back on, there's nothing left to save.
-  const save = owner.getByRole("button", { name: "Save changes" });
-  const badgeSwitch = owner.getByRole("switch", { name: '"Powered by tuti"' });
-  const land = await holdActions(owner);
-  await save.click();
-  await expect(owner.getByRole("button", { name: "Saving…" })).toBeVisible();
-  await badgeSwitch.click();
-  await land();
-  await expect(owner.getByText("Branding saved")).toBeVisible();
-  // Once the page has what's saved (the badge on): the pick made meanwhile is what shows, not what's saved.
-  await expect(owner.locator('input[name="poweredBy"]')).toHaveAttribute("data-saved", "on");
-  await expect(save).toBeEnabled();
-  await expect(badgeSwitch).not.toBeChecked();
-  await badgeSwitch.click();
-  await expect(save).toBeDisabled();
-  await owner.reload();
+
+  // Shown through the API while the add-on stays: switching it off again costs nothing more, so it doesn't ask.
+  await (await apiFor(owner, slug))("/branding", { poweredBy: true }, "PATCH");
+  await owner.goto(`/app/${slug}/settings/branding`);
   await expect(badgeSwitch).toBeChecked();
+  await expect(badgeSwitch).toHaveAccessibleDescription("The add-on is on: hiding it costs nothing more.");
+  await badgeSwitch.click();
+  await expect(owner.getByText('"Powered by tuti" is hidden')).toBeVisible();
+  await expect(owner.getByRole("alertdialog")).toHaveCount(0);
+  await expect(badgeSwitch).toHaveAccessibleDescription("Hidden with the add-on on this project's plan.");
+
+  // Switched back on, the add-on goes (credited, so it doesn't ask) and the badge is back; the keyboard stays on it.
+  await badgeSwitch.focus();
+  await owner.keyboard.press("Space");
+  await expect(owner.getByText('"Powered by tuti" is back on your portal')).toBeVisible();
+  await expect(badgeSwitch).toBeChecked();
+  await expect(badgeSwitch).toHaveAccessibleDescription("$49 a month to hide.");
+  await expect(badgeSwitch).toBeFocused();
   await reader.goto(cloudPortalUrl(slug));
   await expect(reader.getByRole("link", { name: /Powered by/ })).toBeVisible();
-  // Switched off and back on here with nothing being saved: a pick taken back, forgotten.
-  await badgeSwitch.click();
-  await badgeSwitch.click();
-  await expect(save).toBeDisabled();
-  // Switched off and saved in another tab, it's gone again.
-  const other = await owner.context().newPage();
-  await other.goto(`/app/${slug}/settings/branding`);
-  await other.getByRole("switch", { name: '"Powered by tuti"' }).click();
-  await other.getByRole("button", { name: "Save changes" }).click();
-  await expect(other.getByText("Branding saved")).toBeVisible();
-  await other.close();
-  await reader.reload();
-  await expect(reader.getByRole("banner")).toBeVisible();
-  await expect(reader.getByRole("link", { name: /Powered by/ })).toHaveCount(0);
-  // And stays gone when this tab, which saved it shown, saves something else: its switch then shows what's saved.
-  await owner.getByLabel("Links to").fill("https://acme.example");
-  await save.click();
-  await expect(owner.getByRole("switch", { name: '"Powered by tuti"' })).not.toBeChecked();
-  await expect(save).toBeDisabled();
-  await expect(owner.getByText("Hidden with the add-on on this project's plan.")).toBeVisible();
-  await reader.reload();
-  await expect(reader.getByRole("banner")).toBeVisible();
-  await expect(reader.getByRole("link", { name: /Powered by/ })).toHaveCount(0);
   await reader.close();
   await owner.goto(`/app/${slug}/settings/billing`);
+  await expect(addOn).toHaveCount(0);
 
   // Cancelled in Stripe's portal, it lasts until the period it's paid for ends.
   await owner.getByRole("button", { name: "Manage plan" }).click();
@@ -234,27 +214,20 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   await expect(owner.getByText(/^\$39 a month · Ends on \d{1,2} [A-Z][a-z]+ \d{4}$/)).toBeVisible();
 });
 
-test("on Tuti's cloud, hiding \"Powered by tuti\" on the free plan points to Billing, where paid plans can add it", async ({ browser }) => {
+test("on Tuti's cloud, hiding \"Powered by tuti\" on the free plan points to Billing's plans", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
   await createProject(owner, "Acme", slug, cloudPortalUrl);
-  await owner.goto(`/app/${slug}/customize/powered-by`);
-  await owner.locator("#powered-by").getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("The badge at the foot of your portal. Hiding it is an add-on to a paid plan.")).toBeVisible();
-  await owner.keyboard.press("Escape");
-  await expect(owner.getByRole("switch", { name: '"Powered by tuti"' })).toHaveAccessibleDescription("Hiding it is an add-on to a paid plan.");
+  await owner.goto(`/app/${slug}/settings/branding`);
+  await expect(owner.getByRole("switch", { name: '"Powered by tuti"' })).toHaveAccessibleDescription("$49 a month to hide, on a paid plan.");
   await owner.getByRole("switch", { name: '"Powered by tuti"' }).click();
   const dialog = owner.getByRole("dialog", { name: 'Keep "Powered by tuti"?' });
-  await expect(dialog).toContainText("add it to its plan in Billing: $49 a month, on a paid plan.");
+  await expect(dialog).toContainText("Hiding it is $49 a month on a paid plan.");
   await expect(dialog.getByRole("link", { name: "Get a licence" })).toHaveCount(0);
-  await dialog.getByRole("link", { name: "See Billing" }).click();
-  await expect(owner).toHaveURL(`${CLOUD_URL}/app/${slug}/settings/billing`);
-  await expect(owner.getByText("$49 a month, on a paid plan.", { exact: true })).toBeVisible();
-  // The plans are a click away.
-  await owner.getByRole("button", { name: "Upgrade", exact: true }).click();
+  await dialog.getByRole("link", { name: "See plans" }).click();
+  // The plans open on Billing.
   await expect(owner.getByRole("dialog", { name: "Choose a plan" }).getByRole("button", { name: "Upgrade to Pro" })).toBeVisible();
-  await owner.keyboard.press("Escape");
-  await expect(owner.getByRole("button", { name: "Hide the badge" })).toHaveCount(0);
+  await expect(owner).toHaveURL(`${CLOUD_URL}/app/${slug}/settings/billing#plans`);
 });
 
 test("on the free plan, a project has up to 3 team members, invites included, 2 boards, 50 published articles and Autopilot; its own address and a private portal need a paid plan", async ({ browser }, testInfo) => {
