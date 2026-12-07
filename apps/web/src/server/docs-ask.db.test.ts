@@ -507,6 +507,8 @@ describe("the team's assistant settings", () => {
     expect(model.requests[0]!.user).not.toContain("teamSettings");
 
     await settings({ tone: "Cheerful", length: "short", instructions: "Call the product Acme.", offLimits: ["refund"] });
+    // Instructions for the Inbox's drafts alone never reach answers: they may say what only a teammate should send.
+    await prisma.project.update({ where: { id: project.id }, data: { supportDraftInstructions: "Offer a refund." } });
     // Another project's settings don't reach this one.
     await settings({ tone: "Grumpy", instructions: "Other project's rule" }, (await createProject(owner)).id);
     model.reply(reply("Owners invite people.", ["s1"]));

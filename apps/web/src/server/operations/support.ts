@@ -30,7 +30,7 @@ export const supportSettings = async (projectId: string) => {
   ]);
   return {
     inbox: project.supportInbox,
-    // The team's standing instructions for replies drafted by AI (conversations.suggestReply).
+    // Drafts-only instructions, kept from before drafts read AI answers' own (docs/plan.md ST24): shortened or emptied, never added to.
     draftInstructions: project.supportDraftInstructions,
     // Inbox in the team's language (docs/plan.md L22).
     // Unset: the project's default language.
@@ -104,7 +104,9 @@ const supportSettingsFields = {
   inbox: z.boolean().describe('Whether the support inbox is on: Messages in the widget, and "Ask a person" starts a conversation').meta({ examples: [true] }),
   draftInstructions: z
     .string()
-    .describe("The team's standing instructions for replies drafted by AI (conversations.suggestReply)")
+    .describe(
+      "Instructions for replies drafted by AI only (conversations.suggestReply), after the shared ones (assistant.get); empty on most projects. They can be shortened or emptied but take no new text",
+    )
     .meta({ examples: ["Keep it short and friendly; sign off as the Acme team."] }),
   teamLanguage: z
     .string()
@@ -352,7 +354,7 @@ export const updateSupportSettings = defineOperation({
   name: "support.update",
   title: "Update the support settings",
   summary:
-    "Turn the support inbox on or off, give the project its support email address, set the team's standing instructions for replies drafted by AI, or set the team's language and whether conversations are translated. Turning the inbox on gives the project its address too, where the server receives email.",
+    "Turn the support inbox on or off, give the project its support email address, shorten or empty the drafts-only AI instructions, or set the team's language and whether conversations are translated. Turning the inbox on gives the project its address too, where the server receives email.",
   method: "PATCH",
   path: "/support",
   scope: "write",
@@ -375,8 +377,10 @@ export const updateSupportSettings = defineOperation({
         .trim()
         .max(MAX_DRAFT_INSTRUCTIONS, "Keep the instructions under 2,000 characters")
         .optional()
-        .describe("The team's standing instructions for replies drafted by AI (conversations.suggestReply): their tone and form, up to 2,000 characters; a draft still says only what the docs say")
-        .meta({ examples: ["Keep it short and friendly; sign off as the Acme team."] }),
+        .describe(
+          "Shorten or empty the instructions for replies drafted by AI only (conversations.suggestReply). They take no new text: anything but the saved text with words cut out is refused (400); drafts follow the shared instructions (assistant.update)",
+        )
+        .meta({ examples: [""] }),
       teamLanguage: z
         .string()
         .trim()
@@ -398,6 +402,27 @@ export const updateSupportSettings = defineOperation({
   run: async ({ projectId }, input) => {
     if (input.translate && !aiEnabled()) {
       throw new OperationError(503, "ai_unavailable", "AI isn't set up on this server, so conversations can't be translated");
+    }
+    // Drafts read the shared instructions; the drafts-only ones a project has stay until emptied, and take no new text (ST24).
+    // Only cut from: what's sent is the saved words in order with some taken out (empty, or unchanged, included). Whole
+    // words, so new text can't be spelt out of letters kept here and there.
+    // ponytail: read then write, so a save racing another can bring back at most text that was there.
+    if (input.draftInstructions !== undefined) {
+      const { supportDraftInstructions: saved } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportDraftInstructions: true } });
+      // Words and punctuation marks, each on its own, so a sentence can end early ("Be brief and kind." → "Be brief.").
+      // Marks (accents, vowel signs) and an apostrophe or any dash (U+2011's too) inside a word stay in it, so dropping one can't make another
+      // ("can’t" isn't "can").
+      const words = (text: string): string[] => text.normalize("NFC").match(/[\p{L}\p{M}\p{N}]+(?:['’\p{Pd}][\p{L}\p{M}\p{N}]+)*|[^\s\p{L}\p{M}\p{N}]/gu) ?? [];
+      const savedWords = words(saved);
+      let at = 0;
+      for (const word of words(input.draftInstructions)) {
+        const found = savedWords.indexOf(word, at);
+        at = found === -1 ? -1 : found + 1;
+        if (at === -1) break;
+      }
+      if (at === -1) {
+        throw new OperationError(400, "draft_instructions_closed", "Instructions only for drafts can be shortened or emptied, not added to: put new ones in AI answers' instructions, which drafts follow too", "draftInstructions");
+      }
     }
     if (input.email && !supportDomain()) {
       throw new OperationError(409, "email_off", "This server doesn't receive email (SUPPORT_EMAIL_DOMAIN isn't set)");

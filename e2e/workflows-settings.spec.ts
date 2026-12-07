@@ -191,6 +191,8 @@ test("an owner turns AI answers first off and on for the widget and email on Set
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await owner.setViewportSize({ width: 1280, height: 900 });
   await createProject(owner, "Acme", slug);
+  // Instructions for drafts alone, from before drafts followed AI answers' (no screen adds them now).
+  await query(`UPDATE project SET "supportDraftInstructions" = $2 WHERE slug = $1`, [slug, "End by asking whether that helped. Be brief."]);
   const api = await apiFor(owner, slug);
   const main = owner.getByRole("main");
   const row = main.getByRole("listitem").filter({ hasText: "AI answers first" });
@@ -220,7 +222,7 @@ test("an owner turns AI answers first off and on for the widget and email on Set
   await expect(how).toHaveText("How it answersLength, instructions and off-limits topics, shared with your docs.");
   await expect(how).toHaveAttribute("href", `/app/${slug}/settings/ai-answers`);
 
-  // Widget off, email on, a name, and the drafts' instructions: one Save saves both cards.
+  // Widget off, email on, a name, and the drafts' instructions shortened: one Save saves both cards.
   await widget.click();
   await email.click();
   await name.fill("Ada");

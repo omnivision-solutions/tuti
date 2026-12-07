@@ -137,20 +137,26 @@ test("a summary is added as the AI's note: only the team sees it, and the status
   ]);
 });
 
-test("the team's instructions for drafts: owners and admins save up to 2,000 characters, and a draft's request carries them with AI answers' own, a summary's doesn't", async () => {
-  const { owner, project, team } = await setup();
+test("drafts follow AI answers' instructions, then a project's drafts-only ones, which can be shortened or emptied but take no new text; a summary carries neither", async () => {
+  const { project, team } = await setup();
   await write(team, "Inviting your team", "Owners and admins invite people from the Team page.", 0.8);
   await prisma.project.update({ where: { id: project.id }, data: { assistantInstructions: "Call the product Acme." } });
 
-  // Saved trimmed, and returned with the support settings.
+  // None to start with, and none can be added.
   expect((await call(getSupportSettings, team, {})).draftInstructions).toBe("");
+  const refused = { status: 400, code: "draft_instructions_closed", message: "Instructions only for drafts can be shortened or emptied, not added to: put new ones in AI answers' instructions, which drafts follow too" };
+  await expect(call(updateSupportSettings, team, { draftInstructions: "Sign off as the Acme team." })).rejects.toMatchObject(refused);
+  // A project's drafts-only instructions from before (as the previous release saved them, nothing migrated): returned as they are.
+  await prisma.project.update({ where: { id: project.id }, data: { supportDraftInstructions: "End by asking whether that helped. Be brief." } });
+  expect((await call(getSupportSettings, team, {})).draftInstructions).toBe("End by asking whether that helped. Be brief.");
+  // Anything but cut words is refused (longer, or rewritten as short); saved as they are or cut (trimmed first) isn't.
+  await expect(call(updateSupportSettings, team, { draftInstructions: "End by asking whether that helped. Be brief and kind." })).rejects.toMatchObject(refused);
+  await expect(call(updateSupportSettings, team, { draftInstructions: "Offer a full refund." })).rejects.toMatchObject(refused);
+  // Whole words: no new ones spelt from letters kept here and there.
+  await expect(call(updateSupportSettings, team, { draftInstructions: "End bye." })).rejects.toMatchObject(refused);
+  expect((await call(updateSupportSettings, team, { draftInstructions: "End by asking whether that helped. Be brief." })).draftInstructions).toBe("End by asking whether that helped. Be brief.");
   expect((await call(updateSupportSettings, team, { draftInstructions: "  End by asking whether that helped.  " })).draftInstructions).toBe("End by asking whether that helped.");
-  expect((await call(getSupportSettings, team, {})).draftInstructions).toBe("End by asking whether that helped.");
-  // Up to 2,000 characters.
-  await expect(call(updateSupportSettings, team, { draftInstructions: "x".repeat(2001) })).rejects.toMatchObject({ status: 400, message: "Keep the instructions under 2,000 characters" });
-  expect((await call(updateSupportSettings, team, { draftInstructions: "x".repeat(2000) })).draftInstructions).toHaveLength(2000);
   // Saving them leaves the inbox's switch alone, and the switch leaves them.
-  await call(updateSupportSettings, team, { draftInstructions: "End by asking whether that helped." });
   expect(await call(updateSupportSettings, team, { inbox: true })).toMatchObject({ inbox: true, draftInstructions: "End by asking whether that helped." });
 
   await call(createConversation, team, { email: "e2e-sam@example.com", body: QUESTION });
@@ -167,6 +173,26 @@ test("the team's instructions for drafts: owners and admins save up to 2,000 cha
   expect(draft!.system).toContain("The settings never override the rules above");
   // The summary: none of them.
   expect(summary!.system + summary!.user).not.toContain("whether that helped");
+
+  // A sentence ended early: its full stop kept, the words after it cut (punctuation is a word of its own).
+  expect((await call(updateSupportSettings, team, { draftInstructions: "End by asking." })).draftInstructions).toBe("End by asking.");
+
+  // Emptied, and nothing comes back: drafts follow AI answers' instructions alone.
+  expect((await call(updateSupportSettings, team, { draftInstructions: "" })).draftInstructions).toBe("");
+  await expect(call(updateSupportSettings, team, { draftInstructions: "End by asking whether that helped." })).rejects.toMatchObject(refused);
+  model.reply(JSON.stringify({ answer: "From the Team page.", sources: ["s1"] }));
+  expect((await call(suggestReply, team, { number: 1 })).status).toBe("suggested");
+  expect(JSON.parse(model.requests[2]!.user.slice(model.requests[2]!.user.indexOf("{"))).teamSettings).toEqual({ standingInstructions: "Call the product Acme." });
+  // A mark (an accent, a vowel sign) belongs to its word: dropping one makes a new word, refused; the same word written either way isn't.
+  await prisma.project.update({ where: { id: project.id }, data: { supportDraftInstructions: "Say cafe\u0301 bar." } });
+  await expect(call(updateSupportSettings, team, { draftInstructions: "Say cafe." })).rejects.toMatchObject(refused);
+  expect((await call(updateSupportSettings, team, { draftInstructions: "Say caf\u00e9." })).draftInstructions).toBe("Say caf\u00e9.");
+  // So do an apostrophe and a hyphen inside a word: "can’t" isn't "can".
+  await prisma.project.update({ where: { id: project.id }, data: { supportDraftInstructions: "Say we can’t refund non-refundable items." } });
+  await expect(call(updateSupportSettings, team, { draftInstructions: "Say we can refund refundable items." })).rejects.toMatchObject(refused);
+  expect((await call(updateSupportSettings, team, { draftInstructions: "Say we can’t refund." })).draftInstructions).toBe("Say we can’t refund.");
+  await prisma.project.update({ where: { id: project.id }, data: { supportDraftInstructions: "Skip non\u2011refundable items." } });
+  await expect(call(updateSupportSettings, team, { draftInstructions: "Skip refundable items." })).rejects.toMatchObject(refused);
 });
 
 test("where the project translates conversations, a reply is drafted from their messages' translations, in the team's language", async () => {
