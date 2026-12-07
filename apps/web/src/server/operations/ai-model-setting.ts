@@ -65,15 +65,17 @@ export const getAiModelSetting = defineOperation({
     const groups = Object.fromEntries(
       await Promise.all(AI_GROUP_NAMES.map(async (group) => [group, await aiModelSetting({ ...project, plan }, group, ROLE_LABELS[group] as never, listing)] as const)),
     ) as Record<AiGroup, AiModelSettingProps>;
-    // The one level of the groups this server has (Code changes' only where it can run): a hidden group left on another
-    // level would keep it Custom while every row shown matches. Choosing a level still puts every group on it.
+    // The level shown is the one of the groups this server has (Code changes' only where it can run): a hidden group left on
+    // another level doesn't make it Custom while every row shown matches. The one saved counts every group, so then it
+    // differs from the one shown, and choosing that level saves it, putting the hidden group on it too.
     const shown = AI_GROUP_NAMES.filter((group) => group !== "code_changes" || codeChangesEnabled());
-    const same = (of: "level" | "used"): AiLevel => {
-      const [first, ...rest] = shown.map((group) => listing.models.levels[group][of]);
+    const same = (groupNames: AiGroup[], of: "level" | "used"): AiLevel => {
+      const [first, ...rest] = groupNames.map((group) => listing.models.levels[group][of]);
       return rest.every((each) => each === first) ? first! : "custom";
     };
-    const one = { level: same("level"), used: same("used") };
-    // Custom is any mix of the groups' levels: shown, never saved as the one level, so it opens only where models can be picked.
+    const one = { level: same(AI_GROUP_NAMES, "level"), used: same(shown, "used"), shownLevel: same(shown, "level") };
+    // Custom is any mix of the groups' levels, never saved as the one level: it opens the groups' rows, whose levels need
+    // what Best needs (Pro), so it asks for that; a group's own Custom asks for picking models' plan.
     const offered = offeredLevels().filter((each) => overCap(each, modelMaxPrice() === null ? null : listing.byId) === null);
     return {
       level: {
@@ -84,10 +86,10 @@ export const getAiModelSetting = defineOperation({
         levels: AI_LEVELS.filter((each) => offered.includes(each) || each === one.used).map((each) => ({
           level: each,
           name: LEVEL_NAMES[each],
-          upgrade: planAllowsLevel(plan, each) ? null : levelUpgrade(each, project.slug),
+          upgrade: planAllowsLevel(plan, each === "custom" ? "best" : each) ? null : levelUpgrade(each === "custom" ? "best" : each, project.slug),
         })),
         summary: "",
-        notice: one.level === one.used ? null : `${LEVEL_NAMES[one.level]} isn't available on this ${offered.includes(one.level) ? "plan" : "server"}.`,
+        notice: one.shownLevel === one.used ? null : `${LEVEL_NAMES[one.shownLevel]} isn't available on this ${offered.includes(one.shownLevel) ? "plan" : "server"}.`,
         roles: [],
         listed: [],
         creditsPerDollar: null,

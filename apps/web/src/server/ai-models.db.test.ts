@@ -306,9 +306,33 @@ test("Tuti AI › General's one level counts the groups this server has: without
   const one = async () => (await (await callerNow()).aiModels.setting({ project: project.slug })).level;
   // With Code changes (the fake is OpenRouter's, with its Decisions API), its group counts: a mix, so Custom.
   expect(await one()).toMatchObject({ saved: "custom", used: "custom" });
-  // Through a provider without the Decisions API, Code changes can't run, and its row isn't shown: the rest are on Best.
+  // Through a provider without the Decisions API, Code changes can't run, and its row isn't shown: the rest are on Best,
+  // shown as in use. Saved, it's still a mix, so choosing Best saves it (the page saves only a level that differs from
+  // the one saved), the hidden group too.
   vi.stubEnv("OPENAI_API_KEY", "sk-test-not-openrouter");
+  expect(await one()).toMatchObject({ saved: "custom", used: "best", notice: null });
+  expect(await saveAiModel(project.slug, { level: "best" })).toEqual({});
   expect(await one()).toMatchObject({ saved: "best", used: "best" });
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { aiLevels: true } })).aiLevels).toMatchObject({ code_changes: "best" });
+});
+
+test("Tuti AI › General's Custom opens the groups, whose levels need Pro: it asks for Pro, not picking models' plan, which each group's own Custom asks for", async () => {
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fake");
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_test_fake");
+  actAs(owner);
+  const setting = async () => (await callerNow()).aiModels.setting({ project: project.slug });
+  const upgrade = (levels: { level: string; upgrade: unknown }[], level: string) => (levels.find((each) => each.level === level)?.upgrade as { title: string } | null)?.title ?? null;
+  // Free: both ask for a plan; the one level's Custom for Pro.
+  let { level, groups } = await setting();
+  expect(upgrade(level.levels, "custom")).toBe("Choosing an AI level needs the Pro plan.");
+  expect(upgrade(groups.changelog!.levels, "custom")).toBe("Picking your own AI models needs the Business plan.");
+  // Pro: the one level's Custom opens the groups; a group's own Custom still asks for Business.
+  await onPlan("pro");
+  ({ level, groups } = await setting());
+  expect(upgrade(level.levels, "custom")).toBeNull();
+  expect(upgrade(groups.changelog!.levels, "best")).toBeNull();
+  expect(upgrade(groups.changelog!.levels, "custom")).toBe("Picking your own AI models needs the Business plan.");
 });
 
 test("a settings page's AI model: every level the server offers, with the upgrade prompt on those the plan lacks; the models in use by name; a saved level that isn't used is said; it saves a level or a pick", async () => {

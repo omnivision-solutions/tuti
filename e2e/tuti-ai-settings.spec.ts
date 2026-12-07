@@ -112,8 +112,9 @@ test("an owner sets Tuti AI's one level on Tuti AI › General; Custom shows eac
   await checkpoint(owner, "team-settings-tuti-ai-phone");
 });
 
-// On Tuti's cloud, which sells plans: levels are on Pro, Custom on Business.
-test("on Free, a level or Custom opens the upgrade prompt and nothing changes; a level kept from a plan that had it says so; on Pro a level saves", async ({ browser }, testInfo) => {
+// On Tuti's cloud, which sells plans: levels are on Pro (the one level's Custom too, which opens the groups' levels),
+// picking models on Business.
+test("on Free, a level or Custom opens the upgrade prompt and nothing changes; a level kept from a plan that had it says so; on Pro a level saves, and Custom opens the groups, one saving its own level", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
@@ -125,7 +126,7 @@ test("on Free, a level or Custom opens the upgrade prompt and nothing changes; a
   await expect(level("Balanced")).toBeChecked();
   // To a screen reader a level the plan lacks says which plan it needs.
   await expect(level("Best")).toHaveAccessibleDescription("Choosing an AI level needs the Pro plan.");
-  await expect(level("Custom")).toHaveAccessibleDescription("Picking your own AI models needs the Business plan.");
+  await expect(level("Custom")).toHaveAccessibleDescription("Choosing an AI level needs the Pro plan.");
   await expect(level("Balanced")).toHaveAccessibleDescription("");
   await level("Best").click();
   const prompt = owner.getByRole("dialog", { name: "Choosing an AI level needs the Pro plan." });
@@ -135,9 +136,8 @@ test("on Free, a level or Custom opens the upgrade prompt and nothing changes; a
   await expect(prompt).toBeHidden();
   await expect(level("Balanced")).toBeChecked();
   await level("Custom").click();
-  const customPrompt = owner.getByRole("dialog", { name: "Picking your own AI models needs the Business plan." });
-  await customPrompt.getByRole("button", { name: "Not now" }).click();
-  await expect(customPrompt).toBeHidden();
+  await prompt.getByRole("button", { name: "Not now" }).click();
+  await expect(prompt).toBeHidden();
   await expect(owner.getByRole("radiogroup", { name: "Answers" })).toHaveCount(0);
   expect(await levels()).toEqual({});
 
@@ -155,4 +155,20 @@ test("on Free, a level or Custom opens the upgrade prompt and nothing changes; a
   await expect(owner.getByText("AI level saved")).toBeVisible();
   await expect(level("Affordable")).toBeChecked();
   expect(await levels()).toEqual(every("affordable"));
+  // Custom opens the groups: one group's level saves for it alone; picking its own models still needs Business.
+  await level("Custom").click();
+  const changelog = (name: string) => owner.getByRole("radiogroup", { name: "Changelog", exact: true }).getByRole("radio", { name, exact: true });
+  await expect(changelog("Custom")).toHaveAccessibleDescription("Picking your own AI models needs the Business plan.");
+  // Once the page has the level just saved (each group's own comes from it), one group's level is a change to save.
+  await expect(changelog("Affordable")).toBeChecked();
+  await changelog("Best").click();
+  await expect(owner.getByText("AI model saved")).toBeVisible();
+  await expect(changelog("Best")).toBeChecked();
+  expect(await levels()).toEqual({ ...every("affordable"), changelog: "best" });
+  await changelog("Custom").click();
+  const customPrompt = owner.getByRole("dialog", { name: "Picking your own AI models needs the Business plan." });
+  await customPrompt.getByRole("button", { name: "Not now" }).click();
+  await expect(customPrompt).toBeHidden();
+  await expect(changelog("Best")).toBeChecked();
+  expect(await levels()).toEqual({ ...every("affordable"), changelog: "best" });
 });
