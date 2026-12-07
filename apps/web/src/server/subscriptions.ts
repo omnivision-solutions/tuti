@@ -119,7 +119,7 @@ export async function syncSubscription(id: string): Promise<string | null> {
 /**
  * A subscription holding only the "Powered by tuti" add-on: a project given its plan by a plan license buys it on its own
  * (plan.badge). Live, it hides the badge while the license is active; one paid for a project without an active license
- * (unassigned or revoked since its Checkout opened), or a second one, is cancelled for the operator to refund. The
+ * (unassigned or revoked since its Checkout opened, or the project deleted), or a second one, is cancelled for the operator to refund. The
  * project's plan is never touched: the license gives it.
  */
 async function syncLicensedBadge(tx: Prisma.TransactionClient, projectId: string, subscription: StripeSubscription) {
@@ -133,13 +133,10 @@ async function syncLicensedBadge(tx: Prisma.TransactionClient, projectId: string
     }
     return;
   }
-  if (!project) {
-    return;
-  }
-  const own = project.stripeSubscriptionId === subscription.id;
-  if (project.planStatus !== null || !project.planLicense || project.planLicense.revokedAt || (project.badgeAddOn && !own)) {
+  const own = project?.stripeSubscriptionId === subscription.id;
+  if (!project || project.planStatus !== null || !project.planLicense || project.planLicense.revokedAt || (project.badgeAddOn && !own)) {
     await cancelSubscription(subscription.id);
-    log.error('A Stripe subscription for the "Powered by tuti" add-on paid for a project without an active plan license, or a second one: cancelled; refund its payment', { projectId, subscription: subscription.id });
+    log.error('A Stripe subscription for the "Powered by tuti" add-on paid for a deleted project, one without an active plan license, or a second one: cancelled; refund its payment', { projectId, subscription: subscription.id });
     return;
   }
   await tx.project.update({

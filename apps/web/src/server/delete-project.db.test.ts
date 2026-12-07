@@ -1,5 +1,5 @@
 import { fileKey, imageKey, originalKey } from "@tuti/content/media";
-import { prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
 import { type S3Fake, startS3Fake, startStripeFake, type StripeFake } from "@tuti/testkit";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
@@ -122,4 +122,70 @@ test("a project with no files is still swept: what an import stores under its pr
   s3.objects.set(`attachments/${project.id}/imported`, file);
   await handlers.sweepDeletedProjects({}, quiet);
   expect(s3.objects.has(`attachments/${project.id}/imported`)).toBe(false);
+});
+
+/** Waits until `count` statements like `query` wait on a lock the test holds, so the order below is the one tested. */
+async function untilWaiting(query: string, count = 1) {
+  for (let tries = 0; tries < 200; tries++) {
+    const [{ waiting }] = await prisma.$queryRaw<[{ waiting: bigint }]>`
+      SELECT count(*) AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE ${query}`;
+    if (Number(waiting) >= count) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(`Nothing waited on ${query}`);
+}
+
+/** Holds `lock` in a transaction while `start` runs and waits on it, then runs `meanwhile` before letting go. */
+async function racing<T>(lock: () => Prisma.Sql, query: string, start: () => Promise<T>, meanwhile: (tx: Prisma.TransactionClient) => Promise<unknown> = async () => {}, waiters = 1) {
+  let started!: Promise<PromiseSettledResult<T>>;
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw(lock());
+      started = start().then((value) => ({ status: "fulfilled" as const, value }), (reason: unknown) => ({ status: "rejected" as const, reason }));
+      await untilWaiting(query, waiters);
+      await meanwhile(tx);
+    },
+    { timeout: 30_000 },
+  );
+  return started;
+}
+
+test("a license moved to another project while the delete waits for it stays there", async () => {
+  const { owner, project, as } = await ownedProject();
+  const other = await createProject(owner);
+  const license = await prisma.planLicense.create({ data: { source: "manual", externalKey: crypto.randomUUID(), plan: "pro", userId: owner.id, projectId: project.id, assignedAt: new Date() } });
+  const deleted = await racing(
+    () => Prisma.sql`SELECT id FROM plan_license WHERE id = ${license.id} FOR UPDATE`,
+    "%FROM plan_license%FOR UPDATE%",
+    () => call(deleteProject, as, { name: project.name }),
+    (tx) => tx.planLicense.update({ where: { id: license.id }, data: { projectId: other.id } }),
+  );
+  expect(deleted.status).toBe("fulfilled");
+  expect(await prisma.planLicense.findUniqueOrThrow({ where: { id: license.id }, select: { projectId: true } })).toEqual({ projectId: other.id });
+});
+
+test("two deletes at once both answer, and a plan paid for while one asks Stripe stops it, deleting nothing", async () => {
+  const { project, as } = await ownedProject();
+  await onPlan(project.id);
+  const both = await racing(
+    () => Prisma.sql`SELECT id FROM project WHERE id = ${project.id} FOR UPDATE`,
+    "%FROM project WHERE id%FOR UPDATE%",
+    () => Promise.all([call(deleteProject, as, { name: project.name }), call(deleteProject, as, { name: project.name })]),
+    undefined,
+    2,
+  );
+  expect(both.status).toBe("fulfilled");
+  expect(await prisma.deletedProject.count({ where: { id: project.id } })).toBe(1);
+
+  const paid = await ownedProject();
+  const refused = await racing(
+    () => Prisma.sql`SELECT id FROM project WHERE id = ${paid.project.id} FOR UPDATE`,
+    "%FROM project WHERE id%FOR UPDATE%",
+    () => call(deleteProject, paid.as, { name: paid.project.name }),
+    (tx) => tx.project.update({ where: { id: paid.project.id }, data: { stripeSubscriptionId: "sub_paid_meanwhile" } }),
+  );
+  expect(refused).toMatchObject({ status: "rejected", reason: { status: 409 } });
+  expect(await prisma.project.count({ where: { id: paid.project.id } })).toBe(1);
 });

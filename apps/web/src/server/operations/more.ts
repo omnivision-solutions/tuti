@@ -219,7 +219,7 @@ export const deleteProject = defineOperation({
   internal: true,
   scope: "write",
   access: "owner",
-  errors: [502],
+  errors: [409, 502],
   input: z.object({ name: z.string().trim().max(200).describe("The project's name, typed out") }),
   output: z.object({}),
   run: async ({ actor, projectId }, input) => {
@@ -233,8 +233,14 @@ export const deleteProject = defineOperation({
         if (!process.env.STRIPE_SECRET_KEY) {
           throw new Error("Stripe isn't set up on this server");
         }
-        if (!["canceled", "incomplete_expired"].includes((await getSubscription(stripeSubscriptionId)).status)) {
-          await cancelSubscription(stripeSubscriptionId);
+        const ended = async () => ["canceled", "incomplete_expired"].includes((await getSubscription(stripeSubscriptionId)).status);
+        if (!(await ended())) {
+          // Stripe refuses cancelling one already cancelled: by a delete at the same time, which counts too.
+          await cancelSubscription(stripeSubscriptionId).catch(async (error: unknown) => {
+            if (!(await ended())) {
+              throw error;
+            }
+          });
         }
       } catch (error) {
         log.error("Ending a project's subscription to delete it failed", { projectId, subscription: stripeSubscriptionId, error });
@@ -251,8 +257,13 @@ export const deleteProject = defineOperation({
         }
         // Nothing can be added to the project from here on (each insert waits on its row), so the uploads read next are
         // all of them. None: a delete at the same time got there first.
-        if ((await tx.$queryRaw<unknown[]>`SELECT id FROM project WHERE id = ${projectId} FOR UPDATE`).length === 0) {
+        const [locked] = await tx.$queryRaw<{ stripeSubscriptionId: string | null }[]>`SELECT "stripeSubscriptionId" FROM project WHERE id = ${projectId} FOR UPDATE`;
+        if (!locked) {
           return;
+        }
+        // A plan's Checkout paid while Stripe was asked above: its subscription isn't ended, so nothing goes.
+        if (locked.stripeSubscriptionId && locked.stripeSubscriptionId !== stripeSubscriptionId) {
+          throw new OperationError(409, "plan_changed", "The project's plan changed while it was being deleted. Try again.");
         }
         const media = await tx.media.findMany({ where: { projectId }, select: { id: true, width: true } });
         // Avatars uploaded in it go with it: their owners get their initials back (as release-media does for someone who left).
