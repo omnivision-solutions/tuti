@@ -152,4 +152,9 @@ test("an owner sets office hours on Settings → Inbox › General, sees them af
   await expect(monday.getByLabel("Until")).toHaveValue("17:00");
   await expect(day("Tuesday")).toContainText("Closed");
   await expect(save).toBeDisabled();
+
+  // Messages hidden on Widget: the widget has no Messages tab, so the status says only email reaches the team.
+  await api("/widget", { hidden: ["messages"] }, "PATCH");
+  await owner.reload();
+  await expect(status).toContainText("People write to your team by email.");
 });
