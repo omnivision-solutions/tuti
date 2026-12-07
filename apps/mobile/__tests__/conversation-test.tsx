@@ -105,6 +105,7 @@ const conversation = (messages: Message[], status: Conversation["status"] = "ope
   url: "https://tuti.example.com/app/acme/inbox/12",
   lastMessageAt: "2026-11-25T09:00:00.000Z",
   handBack: false,
+  canRetryTranslation: false,
   posts: [],
   messages,
 });
@@ -633,5 +634,73 @@ describe("a translated conversation", () => {
 
     expect(screen.getByText("Sí, hasta 10.000 filas.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show yours" })).toBeTruthy();
+  });
+  it("names the language on a phone without Intl.DisplayNames (Hermes on Android)", async () => {
+    // The phone's Intl lacks it.
+    const displayNames = Object.getOwnPropertyDescriptor(Intl, "DisplayNames")!;
+    Reflect.deleteProperty(Intl, "DisplayNames");
+    try {
+      const translated = message({ id: "m1", body: "¿Puedo exportar más filas?", teamText: "Can I export more rows?", language: "es" });
+      const reply = message({ id: "m2", author: "team", name: "Olive", body: "Sí, hasta 10.000 filas.", teamText: "Yes, up to 10,000 rows.", language: "es" });
+      // A regional variant by its base language's name.
+      const regional = message({ id: "m3", body: "¿Y en PDF?", teamText: "And as a PDF?", language: "es-419" });
+      mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(conversation([translated, reply, regional])) : Promise.resolve({})));
+      await render(<ConversationRoute />);
+
+      expect(await screen.findByText("Sent in Español ·")).toBeTruthy();
+      expect(screen.getAllByText("Translated from Español ·")).toHaveLength(2);
+    } finally {
+      Object.defineProperty(Intl, "DisplayNames", displayNames);
+    }
+  });
+
+  describe("a message whose translation failed", () => {
+    const failed = message({ id: "m1", body: "Hola", language: "es", translationError: "the provider timed out" });
+
+    it("has Try again, which translates the conversation's failed messages again: Translating… till the result is in", async () => {
+      let shown = conversation([failed]);
+      shown.canRetryTranslation = true;
+      mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(shown) : Promise.resolve({ retried: 1 })));
+      await render(<ConversationRoute />);
+      expect(await screen.findByText("Couldn't translate it: the provider timed out ·")).toBeTruthy();
+
+      // Queued again, the server cleared why it failed.
+      shown = { ...shown, messages: [{ ...failed, translationError: null }] };
+      await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+      expect(mockApi).toHaveBeenCalledWith("/conversations/12/translation-retries", { method: "POST", body: {} });
+      expect(await screen.findByText("Translating…")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+
+      // The live refresh brings the translation.
+      shown = { ...shown, messages: [{ ...failed, translationError: null, teamText: "Hello" }] };
+      await act(async () => mockFocus!());
+      expect(await screen.findByText("Hello")).toBeTruthy();
+      expect(screen.queryByText("Translating…")).toBeNull();
+    });
+
+    it("says why when Try again can't run", async () => {
+      mockApi.mockImplementation((path) =>
+        path === "/conversations/12"
+          ? Promise.resolve({ ...conversation([failed]), canRetryTranslation: true })
+          : Promise.reject(new ApiError(409, "translation_off", "This project doesn't translate conversations")),
+      );
+      await render(<ConversationRoute />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+      expect(await screen.findByText("This project doesn't translate conversations")).toBeTruthy();
+      expect(screen.getByText("Couldn't translate it: the provider timed out ·")).toBeTruthy();
+    });
+
+    it("has no Try again where it can't run, or from a server that doesn't say", async () => {
+      const { canRetryTranslation: _, ...older } = conversation([failed]);
+      for (const shown of [conversation([failed]), older]) {
+        mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(shown) : Promise.resolve({})));
+        const { unmount } = await render(<ConversationRoute />);
+        expect(await screen.findByText("Couldn't translate it: the provider timed out")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+        await unmount();
+      }
+    });
   });
 });

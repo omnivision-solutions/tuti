@@ -776,6 +776,10 @@ export const getConversation = defineOperation({
           "Whether Hand back to the AI is offered: the team has it, nobody waits on the team, and the AI would answer its user's next message (it can answer here, and its answer reaches them). Send conversations.update with `handledBy: ai` and `ifNobodyWaits: true`",
         )
         .meta({ examples: [false] }),
+      canRetryTranslation: z
+        .boolean()
+        .describe("Whether conversations.retryTranslation can translate its messages whose translation failed (`translationError`) again: the project translates conversations and the server has AI")
+        .meta({ examples: [false] }),
       posts: z.array(linkedPostOutput).describe("The posts it's linked to, the first linked first"),
       messages: z
         .array(
@@ -830,6 +834,7 @@ export const getConversation = defineOperation({
       ...(await inboxDetails(projectId, me, [conversation.id])).get(conversation.id)!,
       onlineUntil: online,
       handBack: await handBackOffered(projectId, conversation),
+      canRetryTranslation: (await translationSettings(projectId)).translate && aiEnabled(),
       posts: await linkedPosts(conversation.id),
       messages: messages.map((message) => {
         const shown = messageView(message);

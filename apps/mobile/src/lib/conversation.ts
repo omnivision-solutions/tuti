@@ -23,6 +23,13 @@ export const droppedLine = (dropped: number) => `${dropped === 1 ? "1 attachment
 
 export const getConversation = ({ trpc, project }: Client, number: number) => viaTrpc(trpc.conversations.get.query({ project, number }));
 
+/** Try again on a conversation's messages whose translation failed: null once they're queued again, else why not. */
+export const retryTranslation = ({ trpc, project }: Client, number: number) =>
+  busyWhile(viaTrpc(trpc.conversations.retryTranslation.mutate({ project, number }))).then(
+    () => null,
+    (error: Error) => error.message,
+  );
+
 /** Read up to the latest message shown, never one that came after it. */
 /**
  * Who wants to know a conversation was marked read, by its number: the Inbox, which shows it unread till it fetches its
