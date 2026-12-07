@@ -106,7 +106,7 @@ the same colour everywhere; never grey initials. Faces in a row (voters) sit in 
 ring of the page's colour and overlap by no more than the ring, so no letter is
 cut. A team member uploads their photo on Account → Profile.
 
-Autopilot's posts and articles: a badge for what their updates do (`TargetBadge`,
+Code changes' posts and articles: a badge for what their updates do (`TargetBadge`,
 `kind-*` tokens), a status pill (sentence case, its text in its colour on a light tint
 of it, 4.5:1) at the end of the row, so a list
 can be skimmed: Completing green and In progress blue (the statuses they
@@ -132,12 +132,12 @@ commit it checked and when, with a link to the article's Verify panel. A review 
 three chips, then "+N more" (a button, `aria-expanded`), which shows the rest with a
 short fade (none with reduced motion); its dot says when one it hides is out of date.
 Chips are on a post's or article's review and a pull request's activity page, not in
-Autopilot's list.
+Code changes' list.
 A pull request's row in Activity keeps a chip per kind of what waits ("1 post to
 complete", "2 articles to update": nothing in them has gone out yet; the same
-tokens, as text on a 15% fill). How sure Autopilot is stays in the data and decides
+tokens, as text on a 15% fill). How sure Tuti AI is stays in the data and decides
 what's ticked as a review opens; the app doesn't show it.
-Autopilot's list is a tree, as a pull request's activity page shows what it touched:
+Code changes' list is a tree, as a pull request's activity page shows what it touched:
 Feedback (its icon) → each board → its posts, Help center (a stack) → each collection
 (its own icon, else a folder) → its articles (a page), an article in no collection right
 under Help center; lines join each row to its parent. Boards and collections come in the
@@ -162,7 +162,7 @@ the list picks none to approve at once.
 | Group label | `group-label` (a utility in `globals.css`: 12px semibold capitals, tracked 0.06em, muted; capitals read a size up, the one size under 13px): the heading of a group inside a list or card (a pull request's activity page's Help center and Feedback). Quieter than the items under it, never in a colour. A section pane's groups (Panes) are sentence case instead |
 | Settings label | `accent-label` (`globals.css`: 11px bold capitals in the text font, tracked 0.1em, in the accent): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows; Account's cards too) inside its sheet (`settings-card-title`; a card used elsewhere keeps a 16px semibold title). The redesign's, and the one exception to the 13px floor and to "never in a colour": capitals read a size up |
 
-| Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Autopilot's list: Feedback, Help center, a board, a collection) |
+| Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Code changes' list: Feedback, Help center, a board, a collection) |
 
 `text-sm` is 15px and `text-xs` 13px here (`globals.css` raises Tailwind's 14px and 12px: Figtree reads small):
 `text-xs` is the smallest text anywhere but Settings' labels (`accent-label`). No `text-[11px]`,
@@ -186,7 +186,7 @@ the list picks none to approve at once.
   once its heading scrolls away, and `PageActions` at its right end. An editor's primary actions (`PageActions`' `pinned`) stay
   at the bottom on phones. Pane heights and sticky menus use the full window on wider screens.
   A page of three panes (the sidebar, a column of its own, the page: Settings (Panes),
-  Reporting, every Docs page with the docs' tree, Autopilot, the Inbox) takes the whole
+  Reporting, every Docs page with the docs' tree, Code changes, the Inbox) takes the whole
   width. The app sidebar starts collapsed to the same icon rail on every page. Only its toggle, Ctrl/⌘+B,
   or App navigation in the Docs sheet can open it. The toggle and shortcut also collapse it; that choice stays
   across navigation, screen widths and reloads (the existing `sidebar_state`
@@ -311,8 +311,8 @@ the list picks none to approve at once.
   "Not sent", and how many people who asked were told). A saved entry has the popup and the email; a new
   one, the list only. Then **Posts** and **Pull requests** (one level of labels, as Tags), each with its count and its action at the row's
   end ("+ Link", "+ Add", named "Link post…" and "Add changes…"): the posts it completes, and its merged pull requests,
-  one line each (a `PR #41` chip as Autopilot shows them, its title cut to the line; a draft's taken out with ×, their
-  line with them; Add listing the ones no entry has, ticked unless Autopilot found nothing for users in them, with what
+  one line each (a `PR #41` chip as Code changes shows them, its title cut to the line; a draft's taken out with ×, their
+  line with them; Add listing the ones no entry has, ticked unless Tuti AI found nothing for users in them, with what
   their analyses cost where credits are on; a published entry's listed as they shipped; past five, the rest behind "Show N more", as Docs' "Waiting to publish"); under Posts, on a draft whose saved posts publishing
   would complete (a sample or imported one's too), "Publishing completes linked posts and emails their
   voters." ("Publishing completes linked posts." when nobody would be emailed, counted as the Completed dialog does) The sidebar ends with room for the support chat's button.
@@ -323,7 +323,7 @@ the list picks none to approve at once.
   hover, focus and touch screens; without one, a dashed row there (one line high, not pushing the text down) adds one
   (picked or dropped; "1200×630 works best" in the button's tooltip, no hint beside it), and Make a cover and Generate (AI images, `ImageGenerator`: the prompt and references
   on the left, the result and its tries on the right; stacked on phones) beside it. One way into AI: while the text is still the pull requests'
-  titles or the line Autopilot wrote for each (untouched: not drafted with AI, edited or reworded on approval), the
+  titles or the line Tuti AI wrote for each (untouched: not drafted with AI, edited or reworded on approval), the
   toolbar's Draft with AI (the main action, Publish asking first); once it's written, Ask AI: over the text on
   the whole text (a draft's Draft with AI in its dialog), and in the selection bar on selected text (`AskAi`:
   presets, the person's last instructions and their own in a dialog; the AI's version under the struck-through
@@ -354,7 +354,7 @@ the list picks none to approve at once.
   above says whom it emails) and Dismiss in a bar at the bottom; no list of updates, no
   checkboxes, no per-pull-request summaries. Each pull request's part (what it is, why, what
   became of it, its Dismiss and Undo) is in its chip's popover, as on an article's. A link
-  isn't a review item (it changes nothing customers see): Autopilot applies the ones it's sure
+  isn't a review item (it changes nothing customers see): Tuti AI applies the ones it's sure
   of by itself, and shows none waiting. An article's is
   one view of the whole article, like its editor (`ArticleChangesView`): above it what
   changed, folded away behind Docs' chevron: what the new text says, written with the edits (none when it wasn't, never their reasons
@@ -375,7 +375,7 @@ the list picks none to approve at once.
   Exports", or "in no collection"), and its Approve publishes it (Approve and publish, a split button), with Approve as a draft in its menu. Edits on a draft (an article not
   published) are the same view, the Changes against its text before them, with Edit the draft and Approve (they stay in the
   draft, which the team publishes from Docs). In the article's
-  editor, a save refused because the article changed since it opened (Autopilot's
+  editor, a save refused because the article changed since it opened (Tuti AI's
   edit to the same part, or a teammate's save) keeps what was typed and shows the
   newest version beside it, to merge by hand; the next Save goes on top of it.
   The team Docs workspace is panes (`PaneLayout`, 8px apart) on the canvas: the tree, styled as a section pane, then the
@@ -424,7 +424,7 @@ the list picks none to approve at once.
   statuses, Users, a docs tab's Content, Access and
   Settings, a collection's Content and Settings) is
   pills in its pane header (`FilterPills`, under Panes; Reporting's AI conversations), and on the portal a list's views are the same pills (the changelog's tags, a board's sort) and the docs tabs are underline tabs under the site bar (`PartRow`); switching a control's mode is a segmented
-  `Tabs` (the reply box's Reply and Internal note are underline tabs across the top of its card instead, under Inbox) (Autopilot's To review, Reviewed and Activity are tabs drawn as pills, as `FilterPills`). Filters are chips, not tabs, except a list's one filter that splits it into views of itself: the
+  `Tabs` (the reply box's Reply and Internal note are underline tabs across the top of its card instead, under Inbox) (Code changes' To review, Reviewed and Activity are tabs drawn as pills, as `FilterPills`). Filters are chips, not tabs, except a list's one filter that splits it into views of itself: the
   portal changelog's tags (All, New, Improved, Fixed, each with its count) are `FilterPills`, as the board's sort, so
   the portal's lists read the same way, and the team's changelog has the same tag pills, so it reads as its portal does. A portal board's status is a menu at the end of its sort row (each status with its
   count): a second row of chips or tabs would put more between the visitor and the list. Below `lg` the board's pills
@@ -469,7 +469,7 @@ the list picks none to approve at once.
 - **Sidebar** (`AppSidebar`): its groups one under the other with a line between them (no gap
   pushing the last to the bottom); the page open is a raised neutral pill (the card's colour with a ring, semibold; green is for a page's own menu); a count
   is a small round pill, in the highlight colour where people wait on the team (the Inbox's open
-  conversations), quiet otherwise (Feedback's to triage, Autopilot's to review).
+  conversations), quiet otherwise (Feedback's to triage, Code changes' to review).
 - **Sign-in pages** (sign-in, sign-up, forgot and reset password, invitations): in the visitor's own
   light or dark, as the app is; the card's title in the heading font at 20px; the rest of the marketing site (`apps/marketing`) is light only (it never sets the dark theme), though a page may set dark brand bands inside it (the home page's forest-green sections and final band, `landing.css`).
   Continue with Google and Continue with GitHub are both outline buttons with their marks, under
@@ -590,7 +590,7 @@ the list picks none to approve at once.
     with its count ("Like" at none; liked, filled green); signed out, both are links to sign in, as voting is. Replies
     are one level deep: indented to the comment's words, oldest first under it whichever way the thread is sorted;
     Reply on a reply answers the same comment. Reply opens one box under the thread's last reply ("Reply to <name>…",
-    Cancel and Reply). A comment whose parent is gone (its author's account deleted, Autopilot's comment undone) stays,
+    Cancel and Reply). A comment whose parent is gone (its author's account deleted, Tuti AI's comment undone) stays,
     as a comment of its own. Internal notes have neither: only the team sees them.
   - **The roadmap**: the shared page header (`PortalPageHeader`): "Roadmap", its line with "Sign in to vote." after
     it, then the boards as pills with their ideas' counts (`FilterPills`, All boards first, `?board=`) and the one
@@ -643,7 +643,7 @@ the list picks none to approve at once.
     forgot password, the link's page, the SSO error) are the same width at one fixed offset under the
     header, cards without a line inside them, which has no Sign in there; the SSO error says it in plain words first, the technical
     detail as a small footnote, "Try again" its primary.
-  - **Docs** has one box for searching and asking, the header's ("Search or ask AI" with AI answers on, ⌘K; below
+  - **Docs** has one box for searching and asking, the header's ("Search or ask AI" with Tuti AI on, ⌘K; below
     tablet width a line of its own, the whole width). Searching never happens in the box itself: it opens the search
     dialog (`DocsSearchBox`), where "Ask AI" hands the question to the assistant, and before anything's typed "Open the
     assistant" goes back to the conversation as it was. The assistant is the widget's, the one conversation with AI
@@ -779,7 +779,7 @@ Use these instead of hand-rolling layout:
   the bar steps aside while text is being typed (the keyboard is up then).
   Where Tuti's own chat launcher shows in the app (its cloud), what's held at the
   bottom of the screen keeps its buttons clear of the launcher's corner
-  (`launcher:`): a bar (that one, Autopilot's Approve) stops them left of it, a
+  (`launcher:`): a bar (that one, Code changes' Approve) stops them left of it, a
   row more if they need it. The launcher isn't in the Inbox or on Settings' pages with a preview (`AppWidget`), so
   the Inbox's reply box needs no room for it.
   It assumes the launcher at the bottom right, where Tuti's help project keeps it:
@@ -858,7 +858,7 @@ Use these instead of hand-rolling layout:
     the statuses and the rows): the view's name as its title, a round search field, one round "Filters" button (a
     popover with Board, Voters and the sort; how many are set on it) and New post; the status pills (`FilterPills`,
     scrolling sideways when short of room) a row of their own under it at every width (`PaneHeader filtersBelow`:
-    six or seven don't fit beside the search, as Autopilot's and Docs' views). At the row's end, once the project has tags, a Tags pill (`TagFilter`): a menu ticking tags (posts with any; up to
+    six or seven don't fit beside the search, as Code changes' and Docs' views). At the row's end, once the project has tags, a Tags pill (`TagFilter`): a menu ticking tags (posts with any; up to
     50), "Clear", kept in `?tags=`; it reads "Tags N", or the one tag's name. The same with a post open or not, so the list
     never moves as one opens. Feedback's menu (`FeedbackMenu`, a `SectionPane`) beside it has the views (All posts,
     Roadmap), the boards (then All boards, Feedback → Boards, which links to Settings → Boards & tags) and Possible duplicates, with counts; no statuses (the pills
@@ -957,8 +957,9 @@ widths, in light and dark (in development only).
   Settings' is `paper`, the redesign's menu column: on the canvas, not a panel (264px; 248px while the app is under 80rem wide, so Portal settings keep their preview), titled "Settings" in the serif at
   30px, its groups under `accent-label`s, its links words alone (14px, muted), the open one the page's white with a faint
   shadow, lifted off the canvas; its page is a sheet (`SettingsPane`: `rounded-3xl`, ~18px corners, a soft shadow) with its group over
-  its title (`PaperPaneHeader`: the title in the serif at 28px, its line 14px muted under it), its cards in a 640px
-  column lined up under the title. The drawer on phones is the canvas too.
+  its title (`PaperPaneHeader`: the title in the serif at 28px, its line 14px muted under it; once the page scrolls it
+  shrinks to one row, the title at 20px and the Save), its cards in an 800px column centred in the sheet, the header's row
+  lined up with it. The drawer on phones is the canvas too.
 - **`FilterPills`** (`pillClass` for a pill that isn't a link): a page's views as rounded pills with counts, the open
   one filled; one row that scrolls sideways when it doesn't fit (`useScrollingRow`). A portal board's sorts wrap below
   `lg` instead (`className`).
@@ -1095,7 +1096,7 @@ widths, in light and dark (in development only).
   there saves on Enter or on leaving its box, with what the server refuses said under it (the one field that doesn't
   wait for the page's Save, since it belongs to the control above the form).
 - Anything that can't be undone (delete, merge, remove) asks first in an
-  `AlertDialog` that says what will happen. Autopilot's Approve is the exception: its review is the
+  `AlertDialog` that says what will happen. Code changes' Approve is the exception: its review is the
   check, so it goes at once (the post's status change says whom it emails), except when an article's changes hold a
   teammate's unpublished edit, which goes live with it: that asks first.
 - Feedback for actions goes in a toast (`sonner`): short and in the past tense

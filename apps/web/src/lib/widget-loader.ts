@@ -19,6 +19,7 @@ import {
   WIDGET_THEME_ASK_MESSAGE,
   WIDGET_THEME_MESSAGE,
   WIDGET_UNSEEN_MESSAGES,
+  WIDGET_WIDE_MESSAGE,
 } from "./widget-messages";
 
 /**
@@ -703,8 +704,27 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   function showBackdrop() {
     backdrop.style.display = narrow && narrow.matches && opened && !held ? "block" : "none";
   }
+  // Bigger while it shows one item (an article, an API operation, a changelog entry: WIDGET_WIDE_MESSAGE), back as it
+  // goes: a little wider, and as tall as the window allows rather than 600px at most, so there's room to read without
+  // covering much more of the page (on a portal, its own search box beside it).
+  var wide = false;
+  function panelWidth(room) {
+    return "min(" + (wide ? "560px" : "400px") + ", " + room + ")";
+  }
+  function panelHeight(screen) {
+    var room = "max(min(360px, calc(" + screen + " - 112px)), calc(" + screen + " - 112px - var(--portal-header-height, 0px)))";
+    return wide ? room : "min(600px, " + room + ")";
+  }
+  function widen(to) {
+    if (to === wide) return;
+    wide = to;
+    // Growing or shrinking from the side it's pinned to, not jumping (unless the visitor asks for less motion).
+    panel.style.transition = moves() ? "width 0.25s ease, height 0.25s ease" : "";
+    if (sidebar) panel.style.width = panelWidth("100vw");
+    else layoutPanel();
+  }
   if (sidebar) {
-    css(panel, { right: "0", top: "0", bottom: "0", zIndex: "2147483001", width: "min(400px, 100vw)" });
+    css(panel, { right: "0", top: "0", bottom: "0", zIndex: "2147483001", width: panelWidth("100vw") });
     css(backdrop, { position: "fixed", top: "0", right: "0", bottom: "0", left: "0", zIndex: "2147483001", display: "none", background: "rgba(0, 0, 0, 0.4)" });
     backdrop.addEventListener("click", function () { close(); });
     if (narrow) narrow.onchange = function () { showBackdrop(); showStandIn(); coverPage(); };
@@ -735,13 +755,13 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     css(panel, {
       paddingTop: "0", paddingRight: "0", paddingBottom: "0", paddingLeft: "0",
       top: "auto", bottom: hideLauncher ? "20px" : "88px", right: onLeft ? "auto" : "20px", left: onLeft ? "20px" : "auto",
-      borderRadius: "14px", zIndex: "2147483000", width: "min(400px, calc(100vw - 40px))", height: "min(600px, max(min(360px, calc(100vh - 112px)), calc(100vh - 112px - var(--portal-header-height, 0px))))",
+      borderRadius: "14px", zIndex: "2147483000", width: panelWidth("calc(100vw - 40px)"), height: panelHeight("100vh"),
       transformOrigin: onLeft ? "bottom left" : "bottom right"
     });
     // The screen's height without the browser's bars, where it's known (iOS counts them in 100vh). On a Tuti portal, less
     // its header (--portal-header-height, PortalTop), so the panel never covers the header's buttons (Account, Sign in);
     // on a short window (a phone on its side) never under 360px for that, so it stays usable, over the header then.
-    panel.style.height = "min(600px, max(min(360px, calc(100dvh - 112px)), calc(100dvh - 112px - var(--portal-header-height, 0px))))";
+    panel.style.height = panelHeight("100dvh");
   }
   // Opening, the panel grows out of the launcher's corner (a sidebar slides in from its edge); closing, the
   // reverse, then it's hidden. Not for visitors who ask for less motion (as they do now), nor where browsers
@@ -954,8 +974,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   }
   function newFrame(path) {
     var element = document.createElement("iframe");
-    // Before its address: the widget's "Attach a screenshot" captures this tab (a frame's allowance counts from its load).
-    element.setAttribute("allow", "display-capture");
+    // Before its address (a frame's allowance counts from its load): the widget's "Attach a screenshot" captures this tab,
+    // and its copy buttons (an API operation's Copy page and examples) write to the clipboard.
+    element.setAttribute("allow", "display-capture; clipboard-write");
     // What it was given, as given (a browser's src may be written otherwise): it's in another language when that changes.
     element.__tutiPath = path;
     element.__tutiAt = element.src = address(path);
@@ -1351,6 +1372,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     }
     else if (event.data && event.data.type === ${JSON.stringify(WIDGET_THEME_ASK_MESSAGE)}) {
       if (themeSet) tellTheme(from);
+    }
+    else if (event.data && event.data.type === ${JSON.stringify(WIDGET_WIDE_MESSAGE)}) {
+      if (from === frame) widen(event.data.wide === true);
     }
     else if (event.data && event.data.type === ${JSON.stringify(WIDGET_UNSEEN_MESSAGES)} && typeof event.data.count === "number") {
       unseenMessages = event.data.count;

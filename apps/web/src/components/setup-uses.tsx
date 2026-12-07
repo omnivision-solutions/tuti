@@ -16,7 +16,7 @@ const ABOUT: Record<Product, { icon: typeof InboxIcon; description: string }> = 
   INBOX: { icon: InboxIcon, description: "A shared inbox" },
   FEEDBACK: { icon: LightbulbIcon, description: "Posts, votes and a roadmap" },
   CHANGELOG: { icon: MegaphoneIcon, description: "What's new" },
-  HELP_CENTER: { icon: BookOpenIcon, description: "Articles with AI answers" },
+  HELP_CENTER: { icon: BookOpenIcon, description: "Articles with Tuti AI answers" },
 };
 
 // Each product's old pick (project.update's `uses`), which the previous release's sample content reads during a deploy.

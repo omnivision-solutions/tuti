@@ -208,7 +208,7 @@ export function AnswerSources({
   onOpen,
 }: {
   sources: Answer["sources"];
-  /** Where a source opens in place; null: on its own page, in a new tab (the widget, for an API reference's operation). */
+  /** Where a source opens in place (the widget's Help center: an article, or an API reference's operation); null: on its own page, in a new tab. */
   href?: (slug: string) => string | null;
   onOpen?: () => void;
 }) {

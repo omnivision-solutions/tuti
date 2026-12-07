@@ -2048,7 +2048,7 @@ test("with an address for the project, an email to it lands in the inbox without
   await expect(row("Messages in the widget")).toContainText("Users write to your team from the widget.");
   await expect(owner.getByRole("switch", { name: "Messages in the widget" })).toHaveAccessibleDescription("Users write to your team from the widget.");
   await row("Messages in the widget").getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("“Ask a person” after an AI answer is off while this is.")).toBeVisible();
+  await expect(owner.getByText("“Ask a person” after a Tuti AI answer is off while this is.")).toBeVisible();
   await owner.keyboard.press("Escape");
   // The support address is on Inbox › Email, its own page in the menu.
   await expect(owner.getByText("Your project gets one of its own, for good.")).toHaveCount(0);

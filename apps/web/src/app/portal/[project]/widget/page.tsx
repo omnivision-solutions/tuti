@@ -14,6 +14,7 @@ import { DocsAssistantProvider } from "@/components/docs-assistant";
 import { PortalBaseProvider } from "@/components/portal-base";
 import { ChangelogSeen } from "@/components/changelog-seen";
 import { EmptyState } from "@/components/empty-state";
+import { WidgetWide } from "@/components/widget-wide";
 import { WidgetClose } from "@/components/widget-close";
 import { WidgetReactions } from "@/components/widget-reactions";
 import { WidgetComment, WidgetComments } from "@/components/widget-comments";
@@ -173,6 +174,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           </div>
         )}
       </header>
+      {/* One item (an article or API operation, a changelog entry): the floating panel widens for it. Outside the keyed
+          view below, so going from one item to another keeps it wide rather than narrowing it in between. */}
+      {((tab === "docs" && typeof article === "string" && article !== "") || (whatsNew && typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry))) && <WidgetWide />}
       {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, What's new, an
           update opened from it, an article, from another's link too) starts at its top: the same element would keep the
           scroll from the one before. */}

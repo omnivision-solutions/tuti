@@ -10,7 +10,7 @@ import { actingUserId, defineOperation, OperationError } from "./define";
 /**
  * Verify (docs/plan.md, V5): an article checked against the project's repository, the default branch at its latest
  * commit, by hand. The run is the `verify-article` job (inline, it's done as this returns); its fix for what's out of
- * date is an Autopilot update, reviewed on the article's review like a pull request's edit.
+ * date is a Code changes update, reviewed on the article's review like a pull request's edit.
  */
 
 const slug = z
@@ -56,7 +56,7 @@ const verificationOutput = z
       .describe("What it found per statement"),
     fix: z
       .object({
-        id: z.string().describe("The fix's id: an Autopilot update (codeChangeActions.dismiss, .undo)").meta({ examples: ["cm3f1x2y3z4a5b6c7d8e9f0g1"] }),
+        id: z.string().describe("The fix's id: a Code changes update (codeChangeActions.dismiss, .undo)").meta({ examples: ["cm3f1x2y3z4a5b6c7d8e9f0g1"] }),
         status: z
           .enum(["waiting", "approved", "dismissed", "undone"])
           .describe("`waiting`: it waits for the team on the article's review (codeChanges.target), `approved` (with the article's changes), `dismissed` or `undone`")
@@ -68,10 +68,10 @@ const verificationOutput = z
       })
       .nullable()
       .describe("Its fix for what's out of date, and what became of it; null when it wrote none"),
-    startedBy: z.string().nullable().describe("Who started it; null for Autopilot").meta({ examples: ["Ada Admin"] }),
+    startedBy: z.string().nullable().describe("Who started it; null for Tuti AI").meta({ examples: ["Ada Admin"] }),
     startedReason: z
       .string()
-      .describe("Why Autopilot started it, after pull requests' edits piled up on the article; empty when someone did")
+      .describe("Why Tuti AI started it, after pull requests' edits piled up on the article; empty when someone did")
       .meta({ examples: [""] }),
     createdAt: isoTime("When it started"),
     finishedAt: nullableTime("When it finished; null while it runs"),
@@ -92,7 +92,7 @@ export const verifyAllOutput = z
     leftOut: z.number().int().describe("How many it left out: unpublished or deleted since it started, or being verified by hand when their turn came").meta({ examples: [0] }),
     done: z.number().int().describe("How many are behind it, checked or left out: its progress").meta({ examples: [9] }),
     fixed: z.number().int().describe("Articles whose run wrote a fix").meta({ examples: [2] }),
-    waiting: z.number().int().describe("How many of those fixes still wait on their review in Autopilot").meta({ examples: [2] }),
+    waiting: z.number().int().describe("How many of those fixes still wait on their review in Code changes").meta({ examples: [2] }),
     failed: z.number().int().describe("Articles whose run failed").meta({ examples: [0] }),
     startedBy: z.string().nullable().describe("Who started it").meta({ examples: ["Ada Admin"] }),
     createdAt: isoTime("When it started"),
@@ -140,7 +140,7 @@ export function verificationView(run: Prisma.ArticleVerificationGetPayload<{ sel
     counts: { current: run.current, outdated: run.outdated, unclear: run.unclear },
     /** Per statement: what the article says, whether it's still true, out of date or can't be told, and the files that show it. */
     statements: run.statements as Statement[],
-    /** Its fix, an Autopilot update (codeChangeActions.dismiss, .undo; approved with the article's changes), and what became of it. */
+    /** Its fix, a Code changes update (codeChangeActions.dismiss, .undo; approved with the article's changes), and what became of it. */
     fix: fix
       ? {
           id: fix.id,
@@ -152,7 +152,7 @@ export function verificationView(run: Prisma.ArticleVerificationGetPayload<{ sel
         }
       : null,
     startedBy: run.startedBy?.name ?? null,
-    /** Why Autopilot started it, after pull requests' edits piled up on the article (empty: someone did). */
+    /** Why Tuti AI started it, after pull requests' edits piled up on the article (empty: someone did). */
     startedReason: run.startedReason,
     createdAt: run.createdAt.toISOString(),
     // Read as failed: from when it stopped counting as going (its job can't save it after: it claims a live run).
@@ -230,7 +230,7 @@ export const verifyArticle = defineOperation({
   name: "articles.verify",
   title: "Verify an article",
   summary:
-    "Verify a published docs article against the project's GitHub repository, and write an Autopilot update fixing what's out of date. Sends repository files (secrets left out) to the AI provider; costs credits where used. One runs per article at a time: starting it again returns the one running",
+    "Verify a published docs article against the project's GitHub repository, and write a Code changes update fixing what's out of date. Sends repository files (secrets left out) to the AI provider; costs credits where used. One runs per article at a time: starting it again returns the one running",
   method: "POST",
   path: "/articles/{slug}/verify",
   scope: "write",
@@ -382,7 +382,7 @@ function verifyAllView(all: Prisma.VerifyAllGetPayload<{ select: typeof verifyAl
     leftOut: all.taken - all.runs.length,
     /** How many are behind it, checked or left out: its progress. */
     done: all.taken - (running ? 1 : 0),
-    /** Articles whose run wrote a fix, and how many of those fixes still wait on their review in Autopilot. */
+    /** Articles whose run wrote a fix, and how many of those fixes still wait on their review in Code changes. */
     fixed: all.runs.filter((run) => run.fixes.length > 0).length,
     waiting: all.runs.filter((run) => run.fixes.some((fix) => WAITING_FIX.has(fix.status))).length,
     failed: all.runs.filter((run) => run.state === "FAILED").length,

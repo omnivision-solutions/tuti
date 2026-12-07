@@ -788,7 +788,7 @@ test("the team reviews article history, changes visibility and restores a delete
     await articleSettings.getByRole("button", { name: "Save changes" }).click();
     await expect(articleSettings).toBeHidden();
   };
-  await setListing("Unlisted", "Anyone with the link can read it, but it's in no list or search. AI answers can cite it.", "team-docs-article-listing");
+  await setListing("Unlisted", "Anyone with the link can read it, but it's in no list or search. Tuti AI can cite it.", "team-docs-article-listing");
   // A listing goes live at once: it's no unpublished change.
   await expect(unpublished).toHaveCount(0);
   await expect(header).toContainText("Unlisted");
@@ -804,7 +804,7 @@ test("the team reviews article history, changes visibility and restores a delete
   expect((await visitor.goto("/help/inviting-your-team"))!.status()).toBe(404);
   expect((await visitor.request.get(`${portalUrl(slug)}/help/inviting-your-team.md`)).status()).toBe(404);
 
-  await setListing("Everywhere", "In your docs, search, the widget and AI answers.");
+  await setListing("Everywhere", "In your docs, search, the widget and Tuti AI.");
   await visitor.goto("/help");
   // Listed again: in the articles in no collection.
   await expect(visitor.getByRole("main").getByRole("link", { name: "Inviting your team" })).toHaveCount(1);
@@ -2126,7 +2126,7 @@ test("with Messages on, a visitor the AI couldn't help asks a person on the port
   await team.waitForURL(`**/app/${slug}/settings/support`);
   // Said behind the row's ⓘ.
   await team.getByRole("button", { name: "More about this setting" }).first().click();
-  await expect(team.getByText("“Ask a person” after an AI answer is off while this is.")).toBeVisible();
+  await expect(team.getByText("“Ask a person” after a Tuti AI answer is off while this is.")).toBeVisible();
   await team.keyboard.press("Escape");
   await team.getByRole("switch", { name: "Messages in the widget" }).click();
   await expect(team.getByText("Messages on")).toBeVisible();

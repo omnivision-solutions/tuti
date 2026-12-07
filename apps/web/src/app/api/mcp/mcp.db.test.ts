@@ -50,7 +50,7 @@ test("read-only keys get the read tools; tools return the same data as the API",
 
   expect(tools.every((t) => t.title)).toBe(true);
   // The instructions describe the whole product, not only feedback, and how things are named.
-  expect(client.getInstructions()).toMatch(/changelog[\s\S]*docs[\s\S]*inbox[\s\S]*Autopilot[\s\S]*articles[\s\S]*by their slug/);
+  expect(client.getInstructions()).toMatch(/changelog[\s\S]*docs[\s\S]*inbox[\s\S]*Code changes[\s\S]*articles[\s\S]*by their slug/);
 
   // What a tool returns, where its operation says, with each field's description; the SDK's client checks the result against it.
   expect(tools.find((t) => t.name === "team_list")).toMatchObject({

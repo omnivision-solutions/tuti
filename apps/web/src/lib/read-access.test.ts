@@ -130,9 +130,9 @@ describe("publishReaders: Publish's sentence on who reads it", () => {
     ["groups, on a plan without them", enterpriseOnly, { ...portal, groupsOn: false }, "Only your team can read it in your portal's docs."],
     ["the team only", teamOnly, portal, "Only your team can read it in your portal's docs."],
     ["hidden", anyone, listed("hidden"), "It isn't shown anywhere in your portal, not even at its link."],
-    ["AI only", anyone, listed("ai_only"), "Anyone can get it in AI answers, but it has no page in your portal's docs."],
-    ["AI only, for signed-in readers", signedInOnly, listed("ai_only"), "Signed-in readers can get it in AI answers, but it has no page in your portal's docs."],
-    ["AI only, for the team", teamOnly, listed("ai_only"), "Only your team can get it in AI answers, but it has no page in your portal's docs."],
+    ["AI only", anyone, listed("ai_only"), "Anyone can get it from Tuti AI, but it has no page in your portal's docs."],
+    ["AI only, for signed-in readers", signedInOnly, listed("ai_only"), "Signed-in readers can get it from Tuti AI, but it has no page in your portal's docs."],
+    ["AI only, for the team", teamOnly, listed("ai_only"), "Only your team can get it from Tuti AI, but it has no page in your portal's docs."],
   ])("%s", (_, levels, options, expected) => {
     expect(publishReaders(levels, options)).toBe(expected);
   });
