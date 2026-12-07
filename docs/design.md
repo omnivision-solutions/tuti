@@ -735,7 +735,7 @@ the list picks none to approve at once.
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
   the project's fonts (else Inter). Each tab is one white panel (`card`) of rows: hairlines between rows (`divide-y`,
   `WIDGET_ROW`: a muted hover reaching a little past them), group labels 13px muted sentence case (`WIDGET_LABEL`), a
-  row's icon on a neutral tile (`WIDGET_TILE`), no card around a list or a link; the accent only on the header, the
+  row's icon on a neutral tile (`WIDGET_TILE`), no card around a list or a link (but the Help center's collections); the accent only on the header, the
   launcher, the tab's one primary (Post, New message), links and a vote cast. Vote boxes are the portal's (`VoteButton`'s
   `compact` shape: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs and Trending/Mine
   the portal's pills. On
@@ -744,6 +744,9 @@ the list picks none to approve at once.
   as rows under it), "Send us a message" (the team's faces and when they usually
   reply), "Your ideas" (status news, each a row with its status's dot) for someone
   signed in, then one list of Feedback, the latest update ("2 new" when some are unread) and the quick links.
+  The Help center: one 8px search box ("Search…") with Ask AI at its end, then "Collections" as 8px cards with a
+  hairline (icon tile, name, description, the article count at the end), "Popular articles" and "More articles" as the
+  portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message, no box.
   What's new is a section per update between lines (cover, date and tags, title, two lines, Read more
   opening it in the panel), unread ones with the orange dot Messages uses.
   It grows out of the launcher's corner as it opens (a sidebar slides in from

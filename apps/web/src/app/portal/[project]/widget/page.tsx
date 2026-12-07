@@ -206,6 +206,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             article={typeof article === "string" ? article : undefined}
             docsTab={typeof docsTab === "string" ? docsTab : undefined}
             collection={typeof collection === "string" ? collection : undefined}
+            messages={frame.messages}
           />
         )}
         {tab === "messages" && <Messages projectName={frame.name} slug={slug} aiFirst={aiFirst} team={frame.team} portalSignedIn={frame.signedIn} />}

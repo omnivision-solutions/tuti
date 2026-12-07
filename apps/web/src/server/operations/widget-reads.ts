@@ -10,7 +10,7 @@ import { visibleEntry } from "@/lib/reader-groups";
 
 import { aiAvailable } from "../ai-turn";
 import { publishedEntries } from "../changelog-queries";
-import { articleById, articleNamed, articleTabs, type DocsCollection, docsContents, listedArticle, lockedForReader, movedArticle, publishedArticle, stillAsked } from "../docs-queries";
+import { articleById, articleNamed, articleTabs, type DocsCollection, docsContents, listedArticle, lockedForReader, movedArticle, popularArticles, publishedArticle, stillAsked } from "../docs-queries";
 import { articleLinkTargets } from "../article-link-targets";
 import { searchForReader } from "../docs-search";
 import { canActIn } from "../membership";
@@ -314,7 +314,7 @@ export const getWidgetWhatsNew = defineOperation({
  * The panel's Help center for whoever may read the portal: one article (`article`: its slug in any language, an old slug,
  * or its ID; one locked for them by its title alone; `missing` when there's none they may see), a search's results
  * (`q`: never counted here, the panel counts it from the browser), or the docs a level at a time (the docs' tabs with
- * articles, its collections and articles in none). As the portal's docs give them: never an article's ids, raw text or who
+ * articles, its collections and articles in none, and the most read of them lately: popularArticles). As the portal's docs give them: never an article's ids, raw text or who
  * may read it.
  */
 export const getWidgetDocs = defineOperation({
@@ -369,6 +369,8 @@ export const getWidgetDocs = defineOperation({
           ),
           signedIn: z.boolean(),
         }),
+        // The most read lately that this reader may open (the docs home's Popular articles).
+        popular: z.array(articleLink),
       }),
     ]),
   }),
@@ -408,7 +410,8 @@ export const getWidgetDocs = defineOperation({
       locked,
       lang,
     }));
-    return { view: { kind: "list" as const, docs: { collections: [...shown.values()], uncollected: docs.uncollected, tabs, signedIn: docs.signedIn } } };
+    const popular = await popularArticles(slug, docs);
+    return { view: { kind: "list" as const, docs: { collections: [...shown.values()], uncollected: docs.uncollected, tabs, signedIn: docs.signedIn }, popular } };
   },
 });
 
