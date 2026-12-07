@@ -871,31 +871,34 @@ export function PoweredByAddOn({ projectSlug, poweredBy, plan }: { projectSlug: 
   return (
     <div id="powered-by" className="scroll-mt-4">
       <SettingRow label={'"Powered by tuti"'} htmlFor={id} description={line} inline={!(plan.addOn && poweredBy)}>
-        {plan.addOn && poweredBy && (
-          <Button type="button" variant="ghost" size="sm" disabled={pending} focusableWhenDisabled onClick={() => (plan.licensed ? setAsking("show") : change(false))}>
-            Remove add-on
-          </Button>
-        )}
-        <Switch
-          ref={switchRef}
-          id={id}
-          checked={poweredBy}
-          aria-describedby={`${id}-description`}
-          // Not `disabled` while it changes: the keyboard stays on it.
-          aria-disabled={pending || undefined}
-          onChange={(event) => {
-            const hide = !event.target.checked;
-            if (pending) {
-              return;
-            } else if (hide && !plan.addOn) {
-              setAsking(plan.paid && plan.perMonth !== null ? "hide" : "plans");
-            } else if (!hide && plan.addOn && plan.licensed && !poweredBy) {
-              setAsking("show");
-            } else {
-              change(hide);
-            }
-          }}
-        />
+        {/* One control under the text on phones: the switch keeps its size beside the button. */}
+        <div className="flex items-center gap-2">
+          {plan.addOn && poweredBy && (
+            <Button type="button" variant="ghost" size="sm" disabled={pending} focusableWhenDisabled onClick={() => (plan.licensed ? setAsking("show") : change(false))}>
+              Remove add-on
+            </Button>
+          )}
+          <Switch
+            ref={switchRef}
+            id={id}
+            checked={poweredBy}
+            aria-describedby={`${id}-description`}
+            // Not `disabled` while it changes: the keyboard stays on it.
+            aria-disabled={pending || undefined}
+            onChange={(event) => {
+              const hide = !event.target.checked;
+              if (pending) {
+                return;
+              } else if (hide && !plan.addOn) {
+                setAsking(plan.paid && plan.perMonth !== null ? "hide" : "plans");
+              } else if (!hide && plan.addOn && plan.licensed && !poweredBy) {
+                setAsking("show");
+              } else {
+                change(hide);
+              }
+            }}
+          />
+        </div>
       </SettingRow>
       <AlertDialog open={asking === "hide"} onOpenChange={(open) => !open && setAsking(null)}>
         <AlertDialogContent>
