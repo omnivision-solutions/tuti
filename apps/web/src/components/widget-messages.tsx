@@ -1045,14 +1045,8 @@ function AiAnswerFooter({ projectSlug, answer }: { projectSlug: string; answer: 
   return (
     <div className="mt-2 flex flex-col gap-2">
       {answer.sources.length > 0 && (
-        // An article opens in the panel's Help center, an API reference's operation on its page.
-        <AnswerSources
-          sources={answer.sources}
-          href={(slug) => {
-            const href = widgetSourceHref(slug);
-            return href === null ? null : at(href);
-          }}
-        />
+        // An article, or an API reference's operation, opens in the panel's Help center.
+        <AnswerSources sources={answer.sources} href={(slug) => at(widgetSourceHref(slug))} />
       )}
       {/* The thumbs stay (pressed once rated, and can be changed), so the focus stays on them. */}
       <div className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
