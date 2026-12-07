@@ -10,7 +10,7 @@ import { spendCredits } from "./credits";
 import { useUpLicenseEmails } from "./email-days";
 import { CLOUD_URL, cloudEnv, cloudPortalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
 import { expect, test } from "./fixtures";
-import { createProject, fillSignUp, holdActions, newPerson, signUp } from "./helpers";
+import { apiFor, createProject, fillSignUp, holdActions, newPerson, signUp } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 
 /** A buyer's code from AppSumo's sign-in (the fake's), for license `key`. */
@@ -206,6 +206,26 @@ test("Billing says a project's plan comes from its license and unassigns it, ask
   await expect(confirm.getByRole("button", { name: "Opening Stripe…" })).toBeDisabled();
   await expect(confirm.getByRole("button", { name: "Opening Stripe…" })).toBeFocused();
   await opened();
+  await owner.getByRole("button", { name: "Subscribe" }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/billing?badge=1`);
+  await expect(addOn).toContainText("Billed on its own, until the license ends.");
+  // Shown again through the API, the add-on stays: removing it on its own asks first too (no refund), and the keyboard
+  // goes to the switch.
+  await (await apiFor(owner, slug))("/branding", { poweredBy: true }, "PATCH");
+  await owner.goto(`/app/${slug}/settings/branding`);
+  await owner.getByRole("button", { name: "Remove add-on" }).click();
+  const remove = owner.getByRole("alertdialog", { name: "Remove the add-on?" });
+  await expect(remove).toContainText("The add-on stops now. What's left of the month or year you paid for isn't refunded.");
+  await remove.getByRole("button", { name: "Cancel" }).click();
+  await expect(remove).toBeHidden();
+  await owner.getByRole("button", { name: "Remove add-on" }).click();
+  await remove.getByRole("button", { name: "Remove add-on" }).click();
+  await expect(owner.getByText("Add-on removed")).toBeVisible();
+  await expect(badgeSwitch).toBeFocused();
+  await expect(badgeSwitch).toHaveAccessibleDescription("$49 a month to hide, billed monthly.");
+  // Hidden again, for what follows.
+  await badgeSwitch.click();
+  await confirm.getByRole("button", { name: "Hide the badge" }).click();
   await owner.getByRole("button", { name: "Subscribe" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/billing?badge=1`);
   await expect(addOn).toContainText("Billed on its own, until the license ends.");

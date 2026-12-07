@@ -43,7 +43,7 @@ export function PortalSettingsPane({
     measure();
     // Opened on a card's address (`#custom-code`): the browser went there before the header was measured.
     if (window.location.hash) {
-      document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView();
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
     }
     const sizes = new ResizeObserver(measure);
     sizes.observe(element);

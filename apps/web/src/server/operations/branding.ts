@@ -403,7 +403,7 @@ export const updateBranding = defineOperation({
           throw new OperationError(
             400,
             "invalid_input",
-            plansEnabled() ? 'Hiding "Powered by tuti" needs its add-on on this project\'s paid plan, in Billing' : 'Hiding "Powered by tuti" needs a licence for this project',
+            plansEnabled() ? 'Hiding "Powered by tuti" needs its add-on on this project\'s paid plan, switched in Settings → Branding' : 'Hiding "Powered by tuti" needs a licence for this project',
           );
         }
         const names = Object.keys(IMAGES) as ImageName[];
