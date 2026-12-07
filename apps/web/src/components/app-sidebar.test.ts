@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 
 import { phoneTabs, type ProjectSummary } from "./app-sidebar";
 
-const acme: ProjectSummary = { slug: "acme", name: "Acme", role: "OWNER", portalUrl: "https://acme.example.com", logo: null, logoDark: null, openConversations: 4, toTriage: 0, changesWaiting: 0 };
+const acme: ProjectSummary = { slug: "acme", name: "Acme", role: "OWNER", portalUrl: "https://acme.example.com", logo: null, logoDark: null, openConversations: 4, toTriage: 0, changesWaiting: 0, productsOff: [] };
 const open = (pathname: string, params: Record<string, string> = {}) => {
   const bar = phoneTabs(acme, pathname, { project: "acme", ...params });
   return bar && (bar.open?.title ?? "More");
@@ -12,6 +12,8 @@ const open = (pathname: string, params: Record<string, string> = {}) => {
 test("the phone tab bar has Home, Inbox, Feedback and Autopilot, with their counts", () => {
   expect(phoneTabs(acme, "/app/acme", { project: "acme" })?.tabs.map((tab) => tab.title)).toEqual(["Home", "Inbox", "Feedback", "Autopilot"]);
   expect(phoneTabs(acme, "/app/acme", { project: "acme" })?.tabs[1]?.badge).toEqual({ count: 4, label: "open", urgent: true });
+  // An off product's part goes, from the bar as from the sidebar (the same items).
+  expect(phoneTabs({ ...acme, productsOff: ["INBOX", "FEEDBACK"] }, "/app/acme", { project: "acme" })?.tabs.map((tab) => tab.title)).toEqual(["Home", "Autopilot"]);
 });
 
 // The same items make the rail and the menu: the Inbox's tray, Feedback's lightbulb (as the widget's Feedback tab).

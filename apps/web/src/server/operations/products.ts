@@ -141,6 +141,9 @@ export function productsOf(name: string): Product[] {
   return BY_NAME[name as OperationName] ?? (group ? [group] : []);
 }
 
+/** Every product, for an operation's output. */
+export const PRODUCTS = ["FEEDBACK", "INBOX", "HELP_CENTER", "CHANGELOG"] as const satisfies readonly Product[];
+
 export { PRODUCT_NAMES } from "@tuti/jobs";
 
 /** Reads under way, by project: checks at once (MCP checks every tool) share one. */

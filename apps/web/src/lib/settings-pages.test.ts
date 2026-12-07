@@ -1,3 +1,4 @@
+import type { Product } from "@tuti/db";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { settingsGroups } from "./settings-pages";
@@ -6,7 +7,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const menu = (admin: boolean) => settingsGroups("acme", admin).map((group) => [group.title, ...group.pages.map((page) => page.title)]);
+const menu = (admin: boolean, productsOff: Product[] = []) => settingsGroups("acme", admin, productsOff).map((group) => [group.title, ...group.pages.map((page) => page.title)]);
 
 test("Settings' menu: Project, each product, Tuti AI and Connections, pages to merge in the group they'll merge into; a member sees only Team", () => {
   // AI with Code changes: an OpenRouter key.
@@ -34,6 +35,13 @@ test("without AI on the server, AI replies and Code changes leave the menu; AI a
   expect(groups["Tuti AI"]).toEqual(["AI answers", "Screenshots"]);
   // Its covers need no AI.
   expect(groups.Changelog).toEqual(["Changelog"]);
+});
+
+test("an off product's group goes from the menu, with its pages elsewhere (Inbox's AI replies); the rest stays", () => {
+  vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
+  vi.stubEnv("OPENAI_BASE_URL", "");
+  expect(menu(true, ["INBOX", "FEEDBACK", "CHANGELOG", "HELP_CENTER"]).map(([title]) => title)).toEqual(["Project", "Portal & widget", "Tuti AI", "Connections"]);
+  expect(Object.fromEntries(menu(true, ["INBOX"]).map(([title, ...pages]) => [title, pages]))["Tuti AI"]).toEqual(["AI answers", "Code changes", "Screenshots"]);
 });
 
 test("every page in the menu has words for its search", () => {
