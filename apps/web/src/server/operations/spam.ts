@@ -216,7 +216,7 @@ export const updateSpamSettings = defineOperation({
       const groups = keys.length > 0 ? await tx.readerGroup.findMany({ where: { projectId, key: { in: keys } }, select: { key: true } }) : [];
       const missing = keys.find((key) => !groups.some((group) => group.key === key));
       if (missing !== undefined) {
-        throw new OperationError(400, "invalid_input", `There's no group “${missing}”: add it in Settings → Groups first`);
+        throw new OperationError(400, "invalid_input", `There's no group “${missing}”: add it in Settings → User data first`);
       }
       for (const added of [...blocks, ...addRules]) {
         await addSpamRule(tx, projectId, added);

@@ -4,7 +4,9 @@ import Address from "@/app/app/(workspace)/[project]/settings/(admin)/domain/pag
 import CodeChanges from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/page";
 import Tuning from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/tuning/page";
 import McpApi from "@/app/app/(workspace)/[project]/settings/(admin)/developers/page";
+import Groups from "@/app/app/(workspace)/[project]/settings/(admin)/groups/page";
 import ImportExport from "@/app/app/(workspace)/[project]/settings/(admin)/import/page";
+import Properties from "@/app/app/(workspace)/[project]/settings/(admin)/properties/page";
 
 /** Where an old address sends the browser and how (Next.js's redirect error: 308 is for good). */
 async function redirected(page: (props: never) => Promise<never>, searchParams: Record<string, string | string[]> = {}) {
@@ -20,6 +22,9 @@ test("Settings' renamed pages: each old address opens its new one for good, its 
   expect(await redirected(Tuning)).toEqual(["/app/acme/settings/code-changes/tuning", "308"]);
   expect(await redirected(McpApi)).toEqual(["/app/acme/settings/mcp-api", "308"]);
   expect(await redirected(ImportExport)).toEqual(["/app/acme/settings/import-export", "308"]);
+  // Merged into User data: each opens at its card, after the query.
+  expect(await redirected(Properties)).toEqual(["/app/acme/settings/user-data#properties", "308"]);
+  expect(await redirected(Groups, { from: "docs" })).toEqual(["/app/acme/settings/user-data?from=docs#groups", "308"]);
   // A DNS provider returning to the page, or Broken links' "Add redirect" sent before the rename.
   expect(await redirected(Address, { dns: "added", redirect: "/docs/a b", tag: ["x", "y"] })).toEqual(["/app/acme/settings/address?dns=added&redirect=%2Fdocs%2Fa+b&tag=x&tag=y", "308"]);
 });

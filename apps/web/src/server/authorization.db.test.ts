@@ -1313,7 +1313,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     call: (caller, slug) => caller.groups.delete({ project: slug, group: "beta" }),
   },
   "groups.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.groups.list({ project: slug }) },
-  // Names the project's SSO users, like Settings → Groups.
+  // Names the project's SSO users, like Settings → User data.
   "groups.preview": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.groups.preview({ project: slug, conditions: [{ property: "plan", op: "is", value: "pro" }] }) },
   "groups.update": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug) => caller.groups.update({ project: slug, group: "beta", name: "Beta testers" }) },
   // The values the project's SSO users have, like the preview.

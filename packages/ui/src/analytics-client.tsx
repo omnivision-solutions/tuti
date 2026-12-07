@@ -112,6 +112,7 @@ export const APP_ROUTES = [
   "[project]/settings/tags",
   "[project]/settings/team",
   "[project]/settings/usage",
+  "[project]/settings/user-data",
   "[project]/settings/widget",
   "[project]/settings/workflows",
   "[project]/settings/workflows/[id]",

@@ -386,9 +386,11 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await owner.getByRole("option", { name: "Public" }).click();
   await expect(owner.getByText("Portal is now public")).toBeVisible();
   await expect(owner.getByRole("alert").filter({ hasText: "A private portal and reader groups need the Business plan." })).toHaveCount(0);
-  // Groups, in Users, says so too.
+  // User data says so too, above its groups; Groups' old address opens it there.
   await owner.goto(`/app/${slug}/settings/groups`);
-  await expect(owner.getByRole("alert").filter({ hasText: "A private portal and reader groups need the Business plan." })).toHaveText(
+  await owner.waitForURL(`**/app/${slug}/settings/user-data#groups`);
+  // Where #groups starts, so no way in scrolls past it.
+  await expect(owner.locator("#groups").getByRole("alert").filter({ hasText: "A private portal and reader groups need the Business plan." })).toHaveText(
     "A private portal and reader groups need the Business plan. Without it, content for groups is your team's only. Your groups are kept. See Billing",
   );
 });
