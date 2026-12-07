@@ -405,7 +405,7 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   await menu.getByRole("link", { name: "Branding" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/branding`);
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
-  await menu.getByRole("link", { name: "General" }).click();
+  await menu.getByRole("group", { name: "Project", exact: true }).getByRole("link", { name: "General" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/general`);
   // User data is in the menu before any user has a property, and says where they come from.
   await menu.getByRole("link", { name: "User data" }).click();

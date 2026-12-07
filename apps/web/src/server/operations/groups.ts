@@ -1,10 +1,11 @@
 import { Prisma, prisma } from "@tuti/db";
 import { lockProject } from "@tuti/jobs";
-import { planIncludes } from "@tuti/shared";
+import { codeChangesEnabled, planIncludes } from "@tuti/shared";
 import { pictureUrl } from "@tuti/shared/media-links";
 import { z } from "zod";
 
 import { type GroupCondition, groupConditions, groupMatch, type GroupRule, type Match, OPERATORS, storedRule } from "@tuti/shared/group-conditions";
+import { githubConfig } from "@/lib/github";
 import { titleSlug } from "@/lib/post-urls";
 import { propertyFormat, storedPropertyFormats } from "@/lib/property-formats";
 import { readerGroup } from "@/lib/reader-groups";
@@ -136,15 +137,16 @@ export async function numberPropertyNames(projectId: string): Promise<string[]> 
 }
 
 /**
- * Settings → Feedback → Feedback's "Value of a post", page-shaped (internal): the property Feedback totals over each post's voters (null:
+ * Settings → Feedback › General, page-shaped (internal): the property Feedback totals over each post's voters (null:
  * none), the users' number properties to pick from, how the team shows each property, and how many boards the project has
- * (every one, a board turned off too: the page's way to Feedback → Boards says so); and feedback.settings' fields, with
- * whether the portal is private (guests can't be turned on there).
+ * (every one, a board turned off too: the page's way to Feedback → Boards says so); feedback.settings' fields, with
+ * whether the portal is private (guests can't be turned on there); and the page's setup steps done, as Home's say: the
+ * widget seen on a site, single sign-on set up, GitHub connected (null where the server has no GitHub App or no Code changes).
  */
 export const getAskingSettings = defineOperation({
   name: "settings.asking",
   title: "Get Who's asking",
-  summary: "Settings → Feedback's Value of a post: the property totalled over each post's voters, the users' number properties, and their formats.",
+  summary: "Settings → Feedback › General: a post's value (the property totalled over each post's voters, the users' number properties, their formats), guests and moderation, and the setup steps done.",
   method: "GET",
   internal: true,
   scope: "read",
@@ -159,6 +161,7 @@ export const getAskingSettings = defineOperation({
     moderation: z.enum(Object.keys(MODERATION) as [keyof typeof MODERATION]),
     holdComments: z.boolean(),
     privatePortal: z.boolean(),
+    setup: z.object({ widget: z.boolean(), sso: z.boolean(), github: z.boolean().nullable() }),
   }),
   run: async ({ projectId }) => {
     const [project, properties] = await Promise.all([
@@ -169,6 +172,9 @@ export const getAskingSettings = defineOperation({
           moderation: true,
           moderateComments: true,
           portalAccess: true,
+          widgetSeenAt: true,
+          ssoSecret: true,
+          githubInstallation: { select: { projectId: true } },
           _count: { select: { boards: true } },
         },
       }),
@@ -183,6 +189,7 @@ export const getAskingSettings = defineOperation({
       moderation: moderationName(project.moderation),
       holdComments: project.moderateComments,
       privatePortal: project.portalAccess === "PRIVATE",
+      setup: { widget: project.widgetSeenAt !== null, sso: project.ssoSecret !== null, github: githubConfig() === null || !codeChangesEnabled() ? null : project.githubInstallation !== null },
     };
   },
 });

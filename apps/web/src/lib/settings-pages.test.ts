@@ -17,7 +17,7 @@ test("Settings' menu: Project, each product, Tuti AI and Connections, pages to m
     ["Project", "General", "Team", "Billing", "Languages", "User data"],
     ["Portal & widget", "Branding", "SEO", "Custom code", "Navigation", "Widget", "Address", "Access", "Single sign-on"],
     ["Inbox", "Inbox and email", "Workflows", "Spam"],
-    ["Feedback", "Feedback", "Tags"],
+    ["Feedback", "General", "Tags"],
     ["Changelog", "Changelog"],
     ["Help center", "Docs home", "Article page"],
     ["Tuti AI", "AI replies", "AI answers", "Code changes", "Screenshots"],

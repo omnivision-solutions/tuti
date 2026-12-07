@@ -343,7 +343,7 @@ test("an owner renames the project in Settings → General, and the app and its 
   const olive = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(olive, "Acme", slug);
   await olive.goto(`/app/${slug}/settings/general`);
-  await expect(olive.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
+  await expect(olive.getByRole("navigation", { name: "Settings" }).getByRole("group", { name: "Project", exact: true }).getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
   // The page's one Save: nothing to save until the name differs.
   await expect(olive.getByRole("button", { name: "Save changes" })).toBeDisabled();
   await olive.getByLabel("Project name").fill("A");

@@ -350,22 +350,22 @@ test("who's asking: Feedback totals the property the team picks over each post's
   await expect(properties.getByRole("listitem")).toHaveText([/^Account IDaccount_idText/, /^CompanycompanyText/, /^MRRmrrNumber/, /^PlanplanText/]);
   // No Edit buttons, and no Save: a format saves as it's picked.
   await expect(properties.getByRole("button", { name: /^(Edit|Save)/ })).toHaveCount(0);
-  // Settings → Feedback, from the menu: the way to the boards with how many there are, back from them to pick the value.
+  // Settings → Feedback › General, from the menu: the way to the boards with how many there are, back from them to pick the value.
   const menu = owner.getByRole("navigation", { name: "Settings" });
-  await menu.getByRole("link", { name: "Feedback", exact: true }).click();
-  const card = owner.getByRole("region", { name: "Feedback", exact: true });
+  await menu.getByRole("group", { name: "Feedback", exact: true }).getByRole("link", { name: "General" }).click();
+  const card = owner.getByRole("region", { name: "General", exact: true });
   const boards = card.getByRole("link", { name: /^Boards/ });
   await expect(boards).toHaveText("Boards1 board");
   await boards.click();
   await owner.waitForURL(`**/app/${slug}/feedback/boards`);
   await expect(owner.getByRole("list", { name: "Boards" }).getByRole("listitem")).toHaveCount(1);
-  // The page's old address (Who's asking) opens it.
+  // The page's old address (Who's asking) opens it at its card.
   await owner.goto(`/app/${slug}/settings/asking`);
-  await owner.waitForURL(`**/app/${slug}/settings/feedback`);
+  await owner.waitForURL(`**/app/${slug}/settings/feedback#value`);
   // The value is None, and lists the users' first amount first, as suggested (not their id, a number too).
-  const value = card.getByRole("combobox", { name: "Value of a post" });
+  const value = card.locator("#value").getByRole("combobox", { name: "Property" });
   await expect(value).toContainText("None");
-  await expect(value).toHaveAccessibleDescription("Totals a property over each post's voters.");
+  await expect(value).toHaveAccessibleDescription("Totalled over each post's voters.");
   await value.click();
   await expect(owner.getByRole("option")).toHaveText(["None", "MRRSuggested", "Account ID"]);
   // Said as two words.
@@ -554,7 +554,7 @@ test("who's asking: Feedback totals the property the team picks over each post's
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
-test("on a phone, Value of a post's suggestion of a long-named property stays inside its list and its card", async ({ browser }, testInfo) => {
+test("on a phone, A post's value's suggestion of a long-named property stays inside its list and its card", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -565,8 +565,8 @@ test("on a phone, Value of a post's suggestion of a long-named property stays in
 
   await owner.setViewportSize({ width: 390, height: 844 });
   await owner.goto(`/app/${slug}/settings/feedback`);
-  const card = owner.getByRole("region", { name: "Feedback", exact: true });
-  const value = card.getByRole("combobox", { name: "Value of a post" });
+  const card = owner.getByRole("region", { name: "General", exact: true });
+  const value = card.locator("#value").getByRole("combobox", { name: "Property" });
   await value.click();
   // Cut short to fit, its name whole and "Suggested" in sight.
   const option = owner.getByRole("option", { name: "Averyveryveryverylongnumberpropertynamewithoutanyspaces Suggested", exact: true });

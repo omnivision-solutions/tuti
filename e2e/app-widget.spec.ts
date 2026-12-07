@@ -98,7 +98,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await expect(appLauncher).toBeAttached();
   await expect(appLauncher).toBeHidden();
   await expect(owner.locator("#tuti-widget")).toBeHidden();
-  await settingsMenu.getByRole("link", { name: "General" }).click();
+  await settingsMenu.getByRole("group", { name: "Project", exact: true }).getByRole("link", { name: "General" }).click();
   await expect(appLauncher).toBeVisible();
   await expect(appLauncher).toHaveAttribute("aria-expanded", "false");
   await expect(owner.locator("#tuti-widget")).toBeHidden();
