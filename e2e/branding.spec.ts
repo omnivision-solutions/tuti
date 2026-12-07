@@ -56,8 +56,14 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await settingsColumn.evaluate((column) => column.scrollTo(0, 0));
   await expect(brandingHeader).not.toHaveAttribute("data-compact");
   // Narrower (a tablet, the sidebar open), the preview comes after the settings and what holds both scrolls: the same.
+  // Shrunk as the window narrows, the header grows back and the column gives up the room it had at its top.
   const wide = owner.viewportSize()!;
+  const padding = await settingsColumn.evaluate((column) => getComputedStyle(column).paddingTop);
+  await settingsColumn.evaluate((column) => column.scrollTo(0, 200));
+  await expect(brandingHeader).toHaveAttribute("data-compact", "true");
   await owner.setViewportSize({ width: 900, height: 700 });
+  await expect(brandingHeader).not.toHaveAttribute("data-compact");
+  expect(await settingsColumn.evaluate((column) => getComputedStyle(column).paddingTop)).toBe(padding);
   const holder = settingsColumn.locator("..");
   await expect.poll(() => holder.evaluate((box) => getComputedStyle(box).overflowY)).toBe("auto");
   await holder.evaluate((box) => box.scrollTo(0, 200));

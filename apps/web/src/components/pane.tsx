@@ -244,7 +244,7 @@ const PAGE_SCROLLER_HOLDERS = ":scope > [data-slot=pane-body], :scope > [data-sl
 function useScrolled(header: { current: HTMLElement | null }) {
   const [scrolled, setScrolled] = useState(false);
   // What scrolled the header into shrinking and the header's height then; once shrunk, the room it gave that box.
-  const shrinking = useRef<{ box: HTMLElement; top: number; height: number; given?: boolean } | null>(null);
+  const shrinking = useRef<{ box: HTMLElement; padding: number; height: number; given?: boolean } | null>(null);
   useLayoutEffect(() => {
     const element = header.current!;
     const pane = element.closest("[data-slot=pane]");
@@ -256,13 +256,23 @@ function useScrolled(header: { current: HTMLElement | null }) {
       if (box.scrollTop <= 0) {
         setScrolled(false);
       } else if (box.scrollTop > element.offsetHeight && !element.hasAttribute("data-compact")) {
-        if (box !== document.scrollingElement) shrinking.current = { box, top: box.scrollTop, height: element.offsetHeight };
+        if (box !== document.scrollingElement) shrinking.current = { box, padding: parseFloat(getComputedStyle(box).paddingTop), height: element.offsetHeight };
         setScrolled(true);
       }
     };
+    // A resize can change what scrolls (Portal settings' column at 61rem): the room goes, and the header grows.
+    const onResize = () => {
+      if (!shrinking.current?.given) return;
+      const { style } = shrinking.current.box;
+      style.paddingTop = style.overflowAnchor = "";
+      shrinking.current = null;
+      setScrolled(false);
+    };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", onResize);
       // Leaving the page shrunk: the room goes with it.
       const was = shrinking.current;
       if (was?.given) was.box.style.paddingTop = was.box.style.overflowAnchor = "";
@@ -274,11 +284,12 @@ function useScrolled(header: { current: HTMLElement | null }) {
     if (!was) return;
     const { style } = was.box;
     if (scrolled && !was.given) {
-      // Its own scroll anchoring off: it would scroll the page down by the room, putting back the jump.
-      style.paddingTop = `${parseFloat(getComputedStyle(was.box).paddingTop) + was.height - header.current!.offsetHeight}px`;
+      // Its own scroll anchoring off: it would scroll the page down by the room, putting back the jump. More room than
+      // the header can give up before measuring it: near the bottom, the box having grown would otherwise pull the
+      // scroll up as it's measured (and stop a smooth scroll); then just what it gave up.
       style.overflowAnchor = "none";
-      // Near the bottom, the box growing as the header shrank pulled it up before the room was there: back down.
-      if (was.box.scrollTop < was.top) was.box.scrollTop = was.top;
+      style.paddingTop = `${was.padding + was.height}px`;
+      style.paddingTop = `${was.padding + was.height - header.current!.offsetHeight}px`;
       was.given = true;
     } else if (!scrolled) {
       style.paddingTop = style.overflowAnchor = "";

@@ -84,6 +84,14 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   await expect(header).toHaveAttribute("data-compact", "true");
   await expect.poll(() => body.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop)).toBeLessThanOrEqual(1);
   await scrollBody(0);
+  // On a page that overflows only a little past the header's height too: shrinking near its bottom doesn't stop it.
+  const room = await body.evaluate((box) => box.scrollHeight - box.clientHeight);
+  await owner.setViewportSize({ width: 1440, height: Math.round(320 + room - tall - 20) });
+  await expect.poll(() => body.evaluate((box) => box.scrollHeight - box.clientHeight)).toBeLessThanOrEqual(tall + 21);
+  await body.evaluate((box) => box.scrollTo({ top: 10_000, behavior: "smooth" }));
+  await expect(header).toHaveAttribute("data-compact", "true");
+  await expect.poll(() => body.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop)).toBeLessThanOrEqual(1);
+  await scrollBody(0);
   await owner.setViewportSize({ width: 1440, height: 900 });
   // On a phone the options go one under another and the address under its label; nothing runs off the side.
   await owner.setViewportSize({ width: 390, height: 844 });
