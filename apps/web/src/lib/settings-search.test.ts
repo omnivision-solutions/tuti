@@ -22,8 +22,11 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   // The help center's home, article page and old addresses are cards of one page.
   expect(searchSettings(settingsGroups("acme", true), "old addresses")[0]!.pages[0]!.settings).toEqual([{ name: "Old addresses", id: "redirects" }]);
   expect(searchSettings(settingsGroups("acme", true), "copy as markdown")[0]!.pages[0]!.settings).toEqual([{ name: "Copy as Markdown", id: "article-page" }]);
-  // Billing's usage, whatever its cards are called (a month's each once there's usage): the section they're in.
-  expect(searchSettings(settingsGroups("acme", true), "usage").flatMap((group) => group.pages.flatMap((page) => page.settings))).toEqual([{ name: "Usage", id: "usage" }]);
+  // Billing's usage, whatever its cards are called (a month's each once there's usage): the section they're in; and Tuti AI's this month.
+  expect(searchSettings(settingsGroups("acme", true), "usage").flatMap((group) => group.pages.map((page) => [page.href, page.settings]))).toEqual([
+    ["/app/acme/settings/billing", [{ name: "Usage", id: "usage" }]],
+    ["/app/acme/settings/tuti-ai", [{ name: "Usage", id: "usage" }]],
+  ]);
   // SEO's and Custom code's settings are Branding's cards now: their names, and their words, find them there.
   expect(searchSettings(settingsGroups("acme", true), "page title")).toEqual([
     { title: "Portal & widget", pages: [{ title: "Branding", href: "/app/acme/settings/branding", settings: [{ name: "Page title", id: "search-sharing" }] }] },
@@ -62,6 +65,8 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   expect(search("link posts")).toEqual([["Tuti AI", ["Code changes"]]]);
   // Code changes' first card, on every server with it: its settings.
   expect(search("analyse merged")).toEqual([["Tuti AI", ["Code changes", "Analyse merged pull requests"]]]);
+  // The AI level, Code changes' included, is on Tuti AI › General.
+  expect(search("ai model")).toEqual([["Tuti AI", ["General"]]]);
   // A group's name finds its pages.
   expect(search("help center")).toEqual([["Help center", ["Help center"]]]);
   // Not inside a word: "ai" isn't "email".

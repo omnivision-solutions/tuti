@@ -143,11 +143,16 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     ],
     words: ["docs", "documentation", "knowledge base", "articles", "home page", "markdown", "moved", "links", "url"],
   },
-  "inbox-ai": { settings: ["AI answers first", "Name on emails", "Drafts"], words: ["ai", "bot", "chatbot", "auto reply", "model", "instructions", "agent"] },
+  "tuti-ai": {
+    // The AI level and What's sent while the server has AI: TUTI_AI.
+    settings: [{ name: "Usage", id: "usage" }],
+    words: ["ai model", "models", "affordable", "balanced", "best", "custom", "openrouter", "privacy", "data", "ai provider", "credits", "cost"],
+  },
+  "inbox-ai": { settings: ["AI answers first", "Name on emails"], words: ["ai", "bot", "chatbot", "auto reply", "instructions", "agent"] },
   "ai-answers": { settings: ["Answer length", "Add votes from chat"], words: ["sources", "ai", "assistant", "knowledge", "chatbot", "ask ai", "website", "files"] },
   // Its cards past the first only while it reads merged pull requests: words, not settings.
   "code-changes": {
-    settings: ["Analyse merged pull requests", "AI model", "Advanced tuning"],
+    settings: ["Analyse merged pull requests", "Advanced tuning"],
     words: ["does by itself", "link posts", "write drafts", "complete posts", "waits for your team when", "hold", "emails", "checks", "autopilot", "pull requests", "github", "commits", "automation"],
   },
   // Its settings only where the server can take screenshots: words, not settings.
@@ -166,6 +171,12 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   },
   "import-export": { words: ["from", "files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
 };
+
+/** Tuti AI › General's cards that need AI on the server (docs/plan.md, ST23). */
+const TUTI_AI: SearchSetting[] = [
+  { name: "AI level", id: "level" },
+  { name: "What's sent", id: "sent" },
+];
 
 /** Languages' Inbox card (docs/plan.md, ST11), shown while the project has an inbox. */
 const INBOX_LANGUAGES: SearchSetting[] = [
@@ -205,6 +216,10 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
   const languages = page("Languages", "languages");
   if (!productsOff.includes("INBOX")) {
     languages.settings.push(...INBOX_LANGUAGES);
+  }
+  const tutiAi = page("General", "tuti-ai");
+  if (aiEnabled()) {
+    tutiAi.settings.unshift(...TUTI_AI);
   }
   // Help center's Old addresses stay on Address while it's off: the portal still sends them on.
   const address = page("Address", "address");
@@ -253,6 +268,8 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
     {
       title: "Tuti AI",
       pages: [
+        // The level for everything it does, what's sent, and its usage (or, without AI on the server, that it isn't set up).
+        tutiAi,
         // The inbox's AI model and instructions: only where the server has AI.
         ...(aiEnabled() ? [page("AI replies", "inbox-ai")] : []),
         // How it answers can be set before the server has AI (as it could in Customize).

@@ -20,44 +20,22 @@ async function query(sql: string, values: unknown[]) {
 
 const saved = async (slug: string) => (await query(`SELECT "aiLevels" AS levels, "aiModels" AS models FROM project WHERE slug = $1`, [slug]))[0];
 
-test("an owner sets Autopilot's AI model and switches Checks off and on, the two always agreeing; every switch is a label; Settings → AI models sends them here", async ({ browser }, testInfo) => {
+test("an owner switches Checks off and on, and Tuti AI › General's Custom for Code changes always agrees; every switch is a label; what's sent is on General", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
+  const codeChanges = `/app/${slug}/settings/code-changes`;
+  const general = `/app/${slug}/settings/tuti-ai`;
 
-  // Settings → AI models is gone from the menu, and its address opens Code changes' settings.
-  await owner.goto(`/app/${slug}/settings/ai-models`);
-  await owner.waitForURL(`**/app/${slug}/settings/code-changes`);
+  // The switch that turns it on comes first; no AI model here (the level is on Tuti AI › General).
+  await owner.goto(codeChanges);
   const menu = owner.getByRole("navigation", { name: "Settings" });
   await expect(menu.getByRole("link", { name: "Code changes", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(menu.getByRole("link", { name: "AI models", exact: true })).toHaveCount(0);
-
-  // The switch that turns Autopilot on comes first; then the AI model: a level, saved as it's chosen, with the model each of its three roles runs on behind its ⓘ.
-  const aiModel = owner.getByRole("radiogroup", { name: "AI model" });
-  const level = (name: string) => aiModel.getByRole("radio", { name, exact: true });
-  
   await expect(owner.locator('[data-slot="setting-row"]').nth(0)).toContainText("Analyse merged pull requests");
-  await expect(owner.locator('[data-slot="setting-row"]').nth(1)).toContainText("AI model");
-  await expect(aiModel.getByRole("radio")).toHaveText(["Affordable", "Balanced", "Best", "Custom"]);
-  await expect(level("Balanced")).toBeChecked();
-  await expect(aiModel).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Claude Sonnet 5.5 · Writes Claude Sonnet 5.5");
-  // On the page, the models are behind the row's ⓘ, a role a line.
-  await owner.locator('[data-slot="setting-row"]').nth(1).getByRole("button", { name: "More about this setting" }).click();
-  for (const line of ["Decides Claude Haiku 5.5", "Checks Claude Sonnet 5.5", "Writes Claude Sonnet 5.5"]) {
-    await expect(owner.getByText(line, { exact: true })).toBeVisible();
-  }
-  await owner.keyboard.press("Escape");
-  // Chosen from the keyboard, the level saves and keeps focus.
-  await level("Affordable").focus();
-  await owner.keyboard.press("Enter");
-  await expect(owner.getByText("AI model saved")).toBeVisible();
-  await expect(level("Affordable")).toBeChecked();
-  await expect(level("Affordable")).toBeFocused();
-  await expect(aiModel).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Claude Haiku 5.5 · Writes Claude Haiku 5.5");
-  expect(await saved(slug)).toEqual({ levels: { code_changes: "affordable" }, models: {} });
+  await expect(owner.getByRole("radiogroup", { name: "AI model" })).toHaveCount(0);
 
-  // Checks: a switch, on by default. Off from the keyboard: it keeps focus, the line above says Off, and the level stays.
+  // Checks: a switch, on by default. Off from the keyboard: it keeps focus, and its line says Off.
   const checks = owner.getByRole("switch", { name: "Check its own edits", exact: true });
   await expect(checks).toBeChecked();
   await checks.focus();
@@ -68,47 +46,41 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   await expect(owner.getByText("Checks: off")).toBeVisible();
   await expect(checks).not.toBeChecked();
   await expect(checks).toBeFocused();
-  await expect(aiModel).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Off · Writes Claude Haiku 5.5");
-  await expect(level("Affordable")).toBeChecked();
-  expect(await saved(slug)).toEqual({ levels: { code_changes: "affordable" }, models: { code_changes_check: "off" } });
+  expect(await saved(slug)).toEqual({ levels: {}, models: { code_changes_check: "off" } });
   // No notice that edits wait: the switch's own line says what off does (below).
   await expect(owner.getByText(/go out by themselves/)).toHaveCount(0);
 
-  // Custom lists a model for Decides, Checks and Writes. With Checks off, its row says Off instead of a model.
-  await level("Custom").click();
-  await expect(level("Custom")).toBeChecked();
+  // On General, Custom shows each group; Code changes' Custom lists a model for Decides and Writes, and says Checks is Off.
+  await owner.goto(general);
+  const level = (group: string, name: string) => owner.getByRole("radiogroup", { name: group, exact: true }).getByRole("radio", { name, exact: true });
+  await level("AI level", "Custom").click();
+  await level("Code changes", "Custom").click();
+  await expect(owner.getByText("AI model saved")).toBeVisible();
+  await expect(level("Code changes", "Custom")).toBeChecked();
   const box = (name: string) => owner.getByRole("combobox", { name, exact: true });
   // Empty: no model of their own picked, so each runs on the server's.
   await expect(box("Decides")).toHaveValue("");
   await expect(box("Writes")).toHaveValue("");
   await expect(box("Checks")).toHaveCount(0);
-  await expect(owner.getByText("ChecksOff", { exact: true })).toBeVisible();
+  await expect(owner.getByText("ChecksOff · Switch on in Code changes", { exact: true })).toBeVisible();
+  expect(await saved(slug)).toEqual({ levels: { code_changes: "custom" }, models: { code_changes_check: "off" } });
   await checkpoint(owner, "team-settings-autopilot-checks-off");
-  // On again: the role's pick is cleared, so its box is back, empty (the server's own model until one is picked).
+
+  // On again: the role's pick is cleared, so General's box is back, empty (the server's own model until one is picked).
+  await owner.goto(codeChanges);
   await checks.click();
   await expect(owner.getByText("Checks: on")).toBeVisible();
   await expect(checks).toBeChecked();
-  await expect(box("Checks")).toHaveValue("");
-  await expect(aiModel).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Claude Sonnet 5.5 · Writes Claude Sonnet 5.5");
   expect(await saved(slug)).toEqual({ levels: { code_changes: "custom" }, models: {} });
-  // A model picked for Checks saves from its box, and "off" typed there is the switch off: the switch follows.
-  await box("Checks").fill("anthropic/claude-haiku-5.5");
-  await owner.keyboard.press("Enter");
-  await expect(aiModel).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Claude Haiku 5.5 · Writes Claude Sonnet 5.5");
-  await expect(box("Checks")).toBeFocused();
-  await box("Checks").fill("off");
-  await owner.keyboard.press("Enter");
-  await expect(checks).not.toBeChecked();
-  await expect(box("Checks")).toHaveCount(0);
-  // The box went with keyboard focus in it: focus is on the switch, which turns Checks on again.
-  await expect(checks).toBeFocused();
-  await owner.keyboard.press("Space");
-  await expect(checks).toBeChecked();
-  await expect(box("Checks")).toBeVisible();
-
+  await owner.goto(general);
+  // The groups differ: the one level is Custom, its groups shown.
+  await expect(level("AI level", "Custom")).toBeChecked();
+  await expect(box("Checks")).toHaveValue("");
+  const group = owner.getByRole("radiogroup", { name: "Code changes", exact: true });
+  await expect(group).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Claude Sonnet 5.5 · Writes Claude Sonnet 5.5");
   // Three boxes read at a phone's width too: each under its label, none wider than the card, the page no wider than the window.
   await owner.setViewportSize({ width: 360, height: 740 });
-  const card = (await aiModel.boundingBox())!;
+  const card = (await owner.locator("#level").boundingBox())!;
   for (const name of ["Decides", "Checks", "Writes"]) {
     const bounds = (await box(name).boundingBox())!;
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(card.x + card.width);
@@ -117,6 +89,23 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await checkpoint(owner, "team-settings-autopilot-phone");
   await owner.setViewportSize({ width: 1440, height: 900 });
+  // A model picked for Checks saves from its box, and "off" typed there is the switch off: the switch follows.
+  await box("Checks").fill("anthropic/claude-haiku-5.5");
+  await owner.keyboard.press("Enter");
+  await expect(group).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Claude Haiku 5.5 · Writes Claude Sonnet 5.5");
+  await expect(box("Checks")).toBeFocused();
+  await box("Checks").fill("off");
+  await owner.keyboard.press("Enter");
+  await expect(box("Checks")).toHaveCount(0);
+  await expect(group).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Off · Writes Claude Sonnet 5.5");
+  // The box gone, focus goes to the way back on: Checks' switch, on Code changes.
+  const switchOn = owner.getByRole("link", { name: "Switch on in Code changes" });
+  await expect(switchOn).toBeFocused();
+  await owner.keyboard.press("Enter");
+  await owner.waitForURL(`**${codeChanges}`);
+  await expect(checks).not.toBeChecked();
+  await checks.click();
+  await expect(owner.getByText("Checks: on")).toBeVisible();
 
   // Every switch is a label, with nothing more read out; two keep a line: Checks says what it does (below), and completing a
   // post emails people.
@@ -133,18 +122,15 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   await checksRow.getByRole("button", { name: "More about this setting" }).click();
   await expect(owner.getByRole("dialog").getByText(/^Reviews every article edit and double-checks new articles\./)).toBeVisible();
   await owner.keyboard.press("Escape");
-  // What's sent where stays one press away, by the switch that sends it; no intro paragraph, and one line in the header.
-  const sent = owner.getByText(/^Sent to .+: each merged pull request's title, description, commits and diff/);
-  await expect(sent).toHaveCount(0);
-  await expect(owner.getByText("What's sent to the AI provider")).toBeVisible();
-  await owner.getByRole("button", { name: "See details" }).click();
-  await expect(sent).toBeVisible();
-  await expect(sent).toContainText("secret-looking strings are masked.");
-  await checkpoint(owner, "team-settings-autopilot-sent", { fullPage: false });
-  await owner.keyboard.press("Escape");
-  await expect(sent).toBeHidden();
+  // What's sent where is one press away, by the switch that sends it: said once, on Tuti AI › General.
+  await expect(owner.getByText(/^Sent to .+: each merged pull request's title/)).toHaveCount(0);
   await expect(owner.getByText(/^When a pull request merges/)).toHaveCount(0);
   await checkpoint(owner, "team-settings-autopilot");
+  await owner.getByRole("link", { name: "What's sent to the AI provider" }).click();
+  await owner.waitForURL(`**${general}#sent`);
+  await expect(owner.locator("#sent")).toContainText("each merged pull request's title, description, commits and diff");
+  await expect(owner.locator("#sent")).toContainText("secret-looking strings are masked.");
+  await owner.goto(codeChanges);
 
   // The way to Advanced tuning, a page of its own, with the way back.
   await owner.getByRole("link", { name: "Advanced tuning" }).click();
@@ -153,53 +139,24 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   await owner.waitForURL(`**/app/${slug}/settings/code-changes`);
 });
 
-// On Tuti's cloud, which sells plans: levels are on Pro, Custom and Advanced tuning on Business.
-test("on a plan without AI levels, choosing Autopilot's level opens the upgrade prompt and nothing changes; Checks still switches off; on Pro the level saves", async ({ browser }, testInfo) => {
-  const checkpoint = checkpoints(testInfo);
+// On Tuti's cloud, which sells plans. (Levels on a plan without them: tuti-ai-settings.spec.ts.)
+test("on a plan without AI levels, Checks still switches off, and stays off on Pro", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
   await createProject(owner, "Acme", slug, cloudPortalUrl);
 
   await owner.goto(`/app/${slug}/settings/code-changes`);
-  const aiModel = owner.getByRole("radiogroup", { name: "AI model" });
-  const level = (name: string) => aiModel.getByRole("radio", { name, exact: true });
-  await expect(aiModel.getByRole("radio")).toHaveText(["Affordable", "Balanced", "Best", "Custom"]);
-  await expect(level("Balanced")).toBeChecked();
-  await expect(level("Best")).toHaveAccessibleDescription("Choosing an AI level needs the Pro plan.");
-  await expect(level("Custom")).toHaveAccessibleDescription("Picking your own AI models needs the Business plan.");
-  await level("Best").click();
-  const prompt = owner.getByRole("dialog", { name: "Choosing an AI level needs the Pro plan." });
-  await expect(prompt.getByRole("link", { name: "See plans" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
-  await checkpoint(owner, "team-settings-autopilot-upgrade", { fullPage: false });
-  await prompt.getByRole("button", { name: "Not now" }).click();
-  await expect(prompt).toBeHidden();
-  await expect(level("Balanced")).toBeChecked();
-  expect(await saved(slug)).toEqual({ levels: {}, models: {} });
-
   // Switching Checks off needs no plan.
   const checks = owner.getByRole("switch", { name: "Check its own edits", exact: true });
   await checks.click();
   await expect(owner.getByText("Checks: off")).toBeVisible();
-  await expect(owner.getByRole("radiogroup", { name: "AI model" })).toHaveAccessibleDescription(/^Decides .+ · Checks Off · Writes .+$/);
   // Off, it keeps its line and what a review would cost.
   await expect(checks).toHaveAccessibleDescription(/^Reviews every article edit.+About 26 credits per edit reviewed$/);
   expect(await saved(slug)).toEqual({ levels: {}, models: { code_changes_check: "off" } });
 
-  // A level saved on a plan that had it, kept and not used on Free: Balanced is the one shown, and a line says why.
-  await query(`UPDATE project SET "aiLevels" = '{"code_changes":"best"}' WHERE slug = $1`, [slug]);
-  await owner.reload();
-  await expect(level("Balanced")).toBeChecked();
-  await expect(owner.getByText("Best isn't available on this plan.")).toBeVisible();
-
-  // Pro has levels: Best is in use, Checks still off, and another level saves.
   await query(`UPDATE project SET "planKey" = 'pro' WHERE slug = $1`, [slug]);
   await owner.reload();
-  await expect(level("Best")).toBeChecked();
   await expect(checks).not.toBeChecked();
-  await level("Affordable").click();
-  await expect(owner.getByText("AI model saved")).toBeVisible();
-  await expect(level("Affordable")).toBeChecked();
-  expect(await saved(slug)).toEqual({ levels: { code_changes: "affordable" }, models: { code_changes_check: "off" } });
 });
 
 test("Autopilot's limits read as sentences with their unit in the field and save with the header's Save changes; its emails are a switch and chips; nothing overflows on a phone", async ({ browser }, testInfo) => {
@@ -341,7 +298,7 @@ test("Autopilot's limits read as sentences with their unit in the field and save
   await expect(told.getByRole("listitem")).toHaveText(["Priya Shah"]);
   // An admin sees it all and changes none of it: no Save in the header, no Add, chips without their buttons.
   await owner.reload();
-  await expect(owner.getByText("Only owners change these settings. Admins can change the AI model and Checks.")).toBeVisible();
+  await expect(owner.getByText("Only owners change these settings. Admins can change Checks.")).toBeVisible();
   await expect(hold).toBeDisabled();
   await expect(hold).toHaveValue("12");
   await expect(owner.getByRole("button", { name: /^Save/ })).toHaveCount(0);
@@ -379,10 +336,4 @@ test("Autopilot's limits read as sentences with their unit in the field and save
   }
   const others = (await row("Others").getByText("Others", { exact: true }).boundingBox())!;
   expect((await told.getByRole("listitem").first().boundingBox())!.y).toBeGreaterThanOrEqual(others.y + others.height);
-  // The details of what's sent fit the phone's width.
-  await owner.getByRole("button", { name: "See details" }).click();
-  const details = (await owner.getByRole("dialog").boundingBox())!;
-  expect(details.x).toBeGreaterThanOrEqual(0);
-  expect(details.x + details.width).toBeLessThanOrEqual(390);
-  await owner.keyboard.press("Escape");
 });

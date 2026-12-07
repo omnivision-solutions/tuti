@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { aiProvider, codeChangesEnabled } from "@tuti/shared";
+import { codeChangesEnabled } from "@tuti/shared";
 import { cn } from "cn";
 import { ChevronRightIcon, HashIcon } from "lucide-react";
 import { cookies } from "next/headers";
@@ -113,16 +113,10 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
             {!github ? (
               NOT_SET_UP
             ) : (
-              (accounts.length > 0 || codeChangesEnabled()) && (
+              // What's sent to the AI provider once it's connected is said once, on Tuti AI › General.
+              accounts.length > 0 && (
                 <SettingBlock className="text-sm">
-                  {accounts.length > 0 && <GithubAccountChoice projectSlug={slug} accounts={accounts} />}
-                  {/* What leaves the server once it's connected, said before connecting. */}
-                  {codeChangesEnabled() && (
-                    <p className="text-muted-foreground">
-                      Tuti sends each merged pull request&apos;s diff, without secrets, to {aiProvider()} to propose the feedback it resolves and the docs it
-                      changes, and the repository&apos;s files when Verify checks an article against them. You can turn that off once it&apos;s connected.
-                    </p>
-                  )}
+                  <GithubAccountChoice projectSlug={slug} accounts={accounts} />
                 </SettingBlock>
               )
             )}
