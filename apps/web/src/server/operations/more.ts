@@ -15,6 +15,7 @@ import { defineOperation, OperationError } from "./define";
 import { releaseCustomHostname } from "./domain";
 import { findVisiblePost, postNumber, postRef } from "./read";
 import { rememberPageLanguage } from "@/server/portal-language";
+import { revokeDeletedProjectSlack } from "./slack";
 import { person } from "./team";
 
 /** The project, its team, votes and duplicate suggestions. */
@@ -274,18 +275,19 @@ export const deleteProject = defineOperation({
           WHERE "imageId" IN (SELECT id FROM media WHERE "projectId" = ${projectId})`;
         await tx.deletedProject.create({ data: { id: projectId, keys: media.flatMap(mediaKeys) } });
         // Its domains, let go of outside Tuti once the rows are gone.
-        const [customDomain, emailDomain] = await Promise.all([
+        const [customDomain, emailDomain, slack] = await Promise.all([
           tx.customDomain.findUnique({ where: { projectId }, select: { hostname: true, cloudflareId: true } }),
           tx.emailDomain.findUnique({ where: { projectId }, select: { domain: true } }),
+          tx.slackInstallation.findUnique({ where: { projectId }, select: { teamId: true, botToken: true } }),
         ]);
         await tx.project.delete({ where: { id: projectId } });
-        return { customDomain, emailDomain };
+        return { customDomain, emailDomain, slack };
       },
       // ponytail: one transaction however big the project; batches if a huge one ever outlasts this.
       { timeout: 120_000 },
     );
-    // Its custom domain's hostname at Cloudflare (as removing the domain does) and its email domain at SES. A failure is
-    // only logged: the project is gone either way.
+    // Its custom domain's hostname at Cloudflare (as removing the domain does), its email domain at SES and its Slack token
+    // (as Remove does). A failure is only logged: the project is gone either way.
     if (gone?.customDomain) {
       forgetCustomDomain(gone.customDomain.hostname);
       await releaseCustomHostname(gone.customDomain.cloudflareId);
@@ -293,6 +295,11 @@ export const deleteProject = defineOperation({
     if (gone?.emailDomain) {
       await forgetDeletedProjectDomain(projectId, gone.emailDomain.domain).catch((error: unknown) =>
         log.error("Removing a deleted project's email domain at SES failed", { projectId, error }),
+      );
+    }
+    if (gone?.slack?.botToken && gone.slack.teamId) {
+      await revokeDeletedProjectSlack(gone.slack.teamId, gone.slack.botToken).catch((error: unknown) =>
+        log.error("Revoking a deleted project's Slack token failed", { projectId, error: String(error) }),
       );
     }
     return {};

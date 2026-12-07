@@ -1,11 +1,12 @@
 import { fileKey, imageKey, originalKey } from "@tuti/content/media";
 import { Prisma, prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
-import { configFile, FAKE_CLOUDFLARE_ZONE, type S3Fake, startCloudflareFake, startS3Fake, startStripeFake, type StripeFake } from "@tuti/testkit";
+import { configFile, FAKE_CLOUDFLARE_ZONE, type S3Fake, startCloudflareFake, startS3Fake, startSlackFake, startStripeFake, type StripeFake } from "@tuti/testkit";
 import { startSesFake } from "@tuti/testkit/ses";
 import { ses } from "@tuti/shared/ses";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
+import { sealSlackToken } from "@/lib/slack";
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
@@ -118,13 +119,21 @@ test("deleting ends the plan and license, and the sweep leaves none of the proje
   expect(await prisma.deletedProject.count({ where: { id: project.id } })).toBe(0);
 });
 
-test("a project with no files is still swept: what an import stores under its prefix after it went goes", async () => {
+test("a project with no files is still swept: what an import stores under its prefix after it went goes, kept for the next run past the day while storage refuses to delete it", async () => {
   const { project, as } = await ownedProject();
   await call(deleteProject, as, { name: project.name });
   expect(await prisma.deletedProject.findUniqueOrThrow({ where: { id: project.id } })).toMatchObject({ keys: [] });
-  s3.objects.set(`attachments/${project.id}/imported`, file);
+  const imported = `attachments/${project.id}/imported`;
+  s3.objects.set(imported, file);
+  // Refused in the batch delete's answer (a 200 naming the key), on the day's last run.
+  s3.failDeletes.add(imported);
+  await prisma.deletedProject.update({ where: { id: project.id }, data: { deletedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
+  expect(await handlers.sweepDeletedProjects({}, quiet)).toMatchObject({ failed: 1 });
+  expect(await prisma.deletedProject.count({ where: { id: project.id } })).toBe(1);
+  s3.failDeletes.delete(imported);
   await handlers.sweepDeletedProjects({}, quiet);
-  expect(s3.objects.has(`attachments/${project.id}/imported`)).toBe(false);
+  expect(s3.objects.has(imported)).toBe(false);
+  expect(await prisma.deletedProject.count({ where: { id: project.id } })).toBe(0);
 });
 
 /** Waits until `count` statements like `query` wait on a lock the test holds, so the order below is the one tested. */
@@ -193,11 +202,11 @@ test("two deletes at once both answer, and a plan paid for while one asks Stripe
   expect(await prisma.project.count({ where: { id: paid.project.id } })).toBe(1);
 });
 
-test("deleting lets go of the project's custom domain at Cloudflare and its email domain at SES", async () => {
-  const [cloudflare, sesFake] = await Promise.all([startCloudflareFake(), startSesFake()]);
+test("deleting lets go of the project's custom domain at Cloudflare, its email domain at SES and its Slack token", async () => {
+  const [cloudflare, sesFake, slack] = await Promise.all([startCloudflareFake(), startSesFake(), startSlackFake()]);
   try {
     vi.stubEnv("TUTI_CONFIG", configFile({ customDomains: { target: "customers.example.net", cloudflareZoneId: FAKE_CLOUDFLARE_ZONE } }));
-    for (const [name, value] of Object.entries({ ...cloudflare.env, ...sesFake.env })) {
+    for (const [name, value] of Object.entries({ ...cloudflare.env, ...sesFake.env, ...slack.env })) {
       vi.stubEnv(name, value);
     }
     const { project, as } = await ownedProject();
@@ -207,11 +216,18 @@ test("deleting lets go of the project's custom domain at Cloudflare and its emai
     const domain = `${project.slug}.example.com`;
     await ses()!.addDomain(domain, project.id);
     await prisma.emailDomain.create({ data: { projectId: project.id, domain, address: `help@${domain}`, dkimTokens: [] } });
+    const exchange = await fetch(`${slack.env.SLACK_URL}/api/oauth.v2.access`, {
+      method: "POST",
+      body: new URLSearchParams({ client_id: slack.env.SLACK_CLIENT_ID, client_secret: slack.env.SLACK_CLIENT_SECRET, code: slack.code({ team: { id: `T-${project.id}`, name: "Acme" }, user: { id: "U-1" } }) }),
+    });
+    const { access_token: token } = (await exchange.json()) as { access_token: string };
+    await prisma.slackInstallation.create({ data: { projectId: project.id, teamId: `T-${project.id}`, teamName: "Acme", botToken: sealSlackToken(token) } });
 
     await call(deleteProject, as, { name: project.name });
     expect(cloudflare.hostnames().filter((entry) => entry.hostname === hostname)).toEqual([]);
     expect(sesFake.identities.has(domain)).toBe(false);
+    expect(slack.calls.filter((c) => c.method === "auth.revoke").map((c) => c.token)).toEqual([token]);
   } finally {
-    await Promise.all([cloudflare.close(), sesFake.close()]);
+    await Promise.all([cloudflare.close(), sesFake.close(), slack.close()]);
   }
 });
