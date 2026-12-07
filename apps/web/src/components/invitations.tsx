@@ -51,7 +51,7 @@ export function InviteDialog({ projectSlug, roles, note }: { projectSlug: string
   );
 }
 
-/** `stacked` (in the dialog): the fields one under another at its width, without the line on what the role may do. */
+/** `stacked` (in the dialog): the fields one under another at its width, the line on what the role may do under its picker. */
 export function InviteForm({ projectSlug, roles, stacked = false }: { projectSlug: string; roles: TeamRole[]; stacked?: boolean }) {
   const [role, setRole] = useState<TeamRole>("MEMBER");
   const [sent, setSent] = useState<{ email: string; url: string; emailSent: boolean }>();
@@ -105,6 +105,7 @@ export function InviteForm({ projectSlug, roles, stacked = false }: { projectSlu
             ))}
           </SelectContent>
         </Select>
+        {stacked && <span className="text-xs text-muted-foreground">{ROLE_DESCRIPTIONS[role]}</span>}
         <Button type="submit" variant={stacked ? "default" : "outline"} disabled={pending} focusableWhenDisabled>
           {pending ? "Sending…" : "Send invite"}
         </Button>
