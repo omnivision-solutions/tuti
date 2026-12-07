@@ -146,7 +146,8 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     settings: [{ name: "Usage", id: "usage" }],
     words: ["ai model", "models", "affordable", "balanced", "best", "custom", "openrouter", "privacy", "data", "ai provider", "credits", "cost"],
   },
-  // Where it answers while the project has an inbox and the server AI: ANSWERS_WHERE.
+  // Where it answers while the project has an inbox and the server AI (ANSWERS_WHERE); Websites and files while it has
+  // answers: words too, so the page is found without them.
   answers: {
     settings: [
       { name: "How it writes", id: "writing" },
@@ -154,11 +155,10 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
       { name: "Instructions", id: "writing" },
       { name: "Off-limits topics", id: "writing" },
       { name: "Knowledge", id: "knowledge" },
-      { name: "Websites and files", id: "knowledge" },
       { name: "Votes from chat", id: "votes" },
       { name: "Add votes from chat", id: "votes" },
     ],
-    words: ["ai answers", "ai replies", "ai", "bot", "chatbot", "assistant", "ask ai", "agent", "tone", "drafts", "sources", "articles", "api reference", "website", "files"],
+    words: ["where it answers", "answers first", "name on emails", "websites and files", "ai answers", "ai replies", "ai", "bot", "chatbot", "assistant", "ask ai", "agent", "tone", "drafts", "sources", "articles", "api reference", "website", "files"],
   },
   // Its cards past the first only while it reads merged pull requests: words, not settings.
   "code-changes": {

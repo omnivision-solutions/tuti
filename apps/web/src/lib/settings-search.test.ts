@@ -72,7 +72,9 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   const answers = (query: string) => searchSettings(settingsGroups("acme", true), query).flatMap((group) => group.pages.map((page) => [page.href, page.settings]));
   expect(answers("where it answers")).toEqual([["/app/acme/settings/answers", [{ name: "Where it answers", id: "where" }]]]);
   expect(answers("off-limits")).toEqual([["/app/acme/settings/answers", [{ name: "Off-limits topics", id: "writing" }]]]);
-  expect(answers("websites")).toEqual([["/app/acme/settings/answers", [{ name: "Websites and files", id: "knowledge" }]]]);
+  // Where it answers needs an inbox, and Websites and files a server with answers: their names find the page alone.
+  expect(searchSettings(settingsGroups("acme", true, ["INBOX"]), "where it answers").flatMap((group) => group.pages.map((page) => [page.href, page.settings]))).toEqual([["/app/acme/settings/answers", []]]);
+  expect(answers("websites and files")).toEqual([["/app/acme/settings/answers", []]]);
   expect(answers("add votes")).toEqual([["/app/acme/settings/answers", [{ name: "Add votes from chat", id: "votes" }]]]);
   expect(search("ai replies")).toEqual([["Tuti AI", ["Answers"]]]);
   // A group's name finds its pages.
