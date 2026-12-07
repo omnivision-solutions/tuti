@@ -39,7 +39,8 @@ export default async function PortalAccountPage(props: PageProps<"/portal/[proje
   if (!read.user || !read.preferences || !read.changelog) {
     redirect(signIn);
   }
-  const { user, preferences: saved, changelog, posts, votes, whyNot, sso, boards } = read;
+  // Their posts and votes link to Feedback's pages: none while it's off (docs/plan.md ST37), when those are missing.
+  const { user, preferences: saved, changelog, posts, votes, whyNot, sso, boards, feedback } = read;
   const project = { name: read.name };
   const never = whyNot === "unconfirmed" ? null : whyNot;
   // The portal's words in the page's language.
@@ -126,8 +127,12 @@ export default async function PortalAccountPage(props: PageProps<"/portal/[proje
           sections={[
             { id: "profile", title: t("profile") },
             { id: "emails", title: t("emails") },
-            { id: "posts", title: t("yourPosts"), count: posts.length },
-            { id: "votes", title: t("yourVotes"), count: votes.length },
+            ...(feedback
+              ? [
+                  { id: "posts" as const, title: t("yourPosts"), count: posts.length },
+                  { id: "votes" as const, title: t("yourVotes"), count: votes.length },
+                ]
+              : []),
           ]}
         />
         <div className="flex min-w-0 flex-col gap-8 sm:gap-10">
@@ -181,8 +186,8 @@ export default async function PortalAccountPage(props: PageProps<"/portal/[proje
               <div className="rounded-xl bg-card px-4 py-3.5 text-sm text-muted-foreground shadow-card ring-1 ring-card-edge sm:px-5 sm:py-4">{why[never]}</div>
             ),
           )}
-          {section("posts", t("yourPosts"), null, list(posts, t("noPosts"), LightbulbIcon))}
-          {section("votes", t("yourVotes"), null, list(votes, t("noVotes"), ChevronUpIcon))}
+          {feedback && section("posts", t("yourPosts"), null, list(posts, t("noPosts"), LightbulbIcon))}
+          {feedback && section("votes", t("yourVotes"), null, list(votes, t("noVotes"), ChevronUpIcon))}
         </div>
       </div>
     </div>

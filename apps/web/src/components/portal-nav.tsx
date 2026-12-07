@@ -12,6 +12,8 @@ import { usePortalHref, usePortalPath } from "@/components/portal-base";
 import { usePortalNotFound } from "@/components/portal-menu";
 import { SCROLLING_ROW, useScrollingRow } from "@tuti/ui/scrolling-row";
 import { boardPath } from "@/lib/post-urls";
+import { portalPathOn } from "@/lib/portal-products";
+import type { Product } from "@tuti/db";
 import { cn } from "@/lib/utils";
 
 /** The portal's parts, in the header's order (host-relative), each named by its `header` message. Per-project names and paths will come from here. */
@@ -58,12 +60,16 @@ export function useNewChangelog(newChangelog: boolean) {
 /** Where the header's Feedback goes: the boards' overview, or with one board, that board. */
 export const feedbackHref = (boards: Board[]) => (boards.length === 1 ? boardPath(boards[0]!) : "/feedback");
 
+/** The parts a portal has: not Feedback without a board, nor an off product's (docs/plan.md ST37: its pages are missing). */
+export const shownParts = (boards: Board[], off: readonly Product[]) =>
+  PORTAL_PARTS.filter(({ key, href }) => (key !== "feedback" || boards.length > 0) && portalPathOn(href, off));
+
 /**
  * The parts in the header: Feedback opens the boards' overview (one board: that board; left out without one).
  * `newChangelog`: the signed-in user has an announcement they haven't seen, so Changelog says "New".
  * On phones they get a line of their own, as tabs scrolling sideways, faded at the end with more.
  */
-export function PortalParts({ boards, newChangelog = false }: { boards: Board[]; newChangelog?: boolean }) {
+export function PortalParts({ boards, newChangelog = false, off }: { boards: Board[]; newChangelog?: boolean; off: Product[] }) {
   const path = usePortalPath();
   const at = usePortalHref();
   const isNew = useNewChangelog(newChangelog);
@@ -82,10 +88,7 @@ export function PortalParts({ boards, newChangelog = false }: { boards: Board[];
         SCROLLING_ROW,
       )}
     >
-      {PORTAL_PARTS.map(({ key, href }) => {
-        if (key === "feedback" && boards.length === 0) {
-          return null;
-        }
+      {shownParts(boards, off).map(({ key, href }) => {
         const active = !notFound && within(path, href);
         return (
           <Link

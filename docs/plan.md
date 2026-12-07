@@ -1567,7 +1567,7 @@ Names across the app:
 Pages, each on the redesign with its line and its rows' words:
 
 - [ ] ST7. Products on and off (server), as decided: each product's switch (on until switched off), the operations and inbound email refusing an off product, an off Help center's articles and API references leaving Tuti AI's knowledge, and Code changes proposing nothing for an off product. Each with a test that sets the switch in its database, as the test helpers set other state (unverified mail to an off inbox gets no reply; an answer given while Help center is off cites none of its articles or API references; a merged pull request makes no Feedback update, applied or emailed, while Feedback is off, nor after it's switched back on). Nothing switches a product off until ST8; Home keeps today's picks until ST42, sample content and the first run until ST41
-- [ ] ST37. An off product in the portal: its pages answer as missing, its tab and links go
+- [x] ST37. An off product in the portal: its pages answer as missing, its tab and links go
 - [ ] ST38. An off product in the widget: its tab goes
 - [ ] ST39. An off product in the app: its sidebar section and Settings group go
 - [ ] ST40. An off product on Home: its steps and numbers go

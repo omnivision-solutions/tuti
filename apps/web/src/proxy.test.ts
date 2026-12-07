@@ -7,7 +7,9 @@ import type { PortalLanguages } from "./server/language-addresses";
 
 // The team's redirects and the portal's languages, as a test sets them (with the database: portal-redirects.db.test.ts,
 // language-addresses.db.test.ts); the team's preview is a request with the preview cookie set to "team".
-const portal = vi.hoisted(() => ({ rules: new Map<string, string>(), languages: null as PortalLanguages | null, visitor: "public" }));
+const portal = vi.hoisted(() => ({ rules: new Map<string, string>(), languages: null as PortalLanguages | null, visitor: "public", off: [] as string[] }));
+// The products the project has switched off (Project.productsOff), as a test sets them.
+vi.mock("@/server/portal-products", () => ({ productsOffAt: async () => portal.off }));
 vi.mock("@/server/portal-redirects", async () => {
   const { redirectKey } = await import("@/lib/portal-redirects");
   // An import's (imported-redirects.db.test.ts): none here.
@@ -48,6 +50,7 @@ afterEach(() => {
   portal.rules.clear();
   portal.languages = null;
   portal.visitor = "public";
+  portal.off = [];
 });
 
 const request = (host: string, path: string) =>
@@ -142,6 +145,33 @@ test("a changelog entry's .md URL and its page asked for as Markdown are served 
     expect(await served("text/markdown", path), path).toEqual([path, null]);
   }
   expect(await served(null, "/changelog/page.md")).toEqual(["/changelog/page.md", null]);
+});
+
+test("an off product's pages, files and Markdown are the portal's page not found (ST37); the other products' and the rest still answer", async () => {
+  const served = async (path: string) =>
+    (await proxy(new NextRequest(`http://acme.tuti.example${path}`, { headers: { host: "acme.tuti.example", accept: "text/markdown" } }))).headers
+      .get("x-middleware-rewrite")
+      ?.replace("http://acme.tuti.example/portal/acme", "");
+  const pages = {
+    FEEDBACK: ["/feedback", "/feedback/ideas", "/feedback/ideas/12-dark-mode", "/feedback/ideas/12-dark-mode.md", "/roadmap"],
+    CHANGELOG: ["/changelog", "/changelog/page/2", "/changelog/12", "/changelog/12.md", "/changelog/rss.xml"],
+    HELP_CENTER: ["/docs", "/docs/billing", "/docs/billing.md", "/docs/api/create-post", "/help/billing", "/llms-full.txt"],
+  };
+  // Everyone's: the home, signing in, the account, the site-wide files, and the changelog's subscription (its emails' unsubscribe links).
+  const always = ["/", "/sign-in", "/account", "/llms.txt", "/sitemap.xml", "/changelog/subscription", "/changelog/subscription/unsubscribe"];
+  for (const [product, paths] of Object.entries(pages)) {
+    portal.off = [product];
+    for (const path of paths) {
+      expect(await served(path), path).toBe("/_off");
+    }
+    for (const path of [...always, ...Object.values(pages).flat().filter((other) => !paths.includes(other))]) {
+      expect(await served(path), `${path} with ${product} off`).not.toBe("/_off");
+    }
+  }
+  // Under a live language's prefix too.
+  portal.languages = { default: "en", live: ["de"], stored: ["de"], sendVisitors: false };
+  portal.off = ["CHANGELOG"];
+  expect(await served("/de/changelog")).toBe("/_off");
 });
 
 test("“Preview as a reader”: only a portal page's own ?preview=signed-out asks for it, never a header the request sends", async () => {

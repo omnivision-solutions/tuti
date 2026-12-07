@@ -133,9 +133,9 @@ export default async function PortalLayout({ children, docsTabs, params }: Layou
           <div className="flex min-w-0 max-sm:grow max-sm:basis-0">
             <PortalLogo name={project.name} href={withBase(base, prefix || "/")} />
           </div>
-          {canRead && <PortalParts boards={boards} newChangelog={newChangelog} />}
-          {/* On Docs; on phones and tablets a line of its own, the whole width. */}
-          {canRead && <DocsSearch askAI={answersEnabled()} />}
+          {canRead && <PortalParts boards={boards} newChangelog={newChangelog} off={frame.productsOff} />}
+          {/* On Docs; on phones and tablets a line of its own, the whole width. Not while Help center is off (its pages are missing). */}
+          {canRead && !frame.productsOff.includes("HELP_CENTER") && <DocsSearch askAI={answersEnabled()} />}
           {/* On the right; on phones and tablets the links are in the menu. It doesn't shrink: the logo does.
               As tall without JavaScript as with its menu button, so the header doesn't grow once the page's script runs. */}
           <div className="ml-auto flex min-h-9 shrink-0 items-center gap-2 sm:gap-3">
@@ -150,7 +150,7 @@ export default async function PortalLayout({ children, docsTabs, params }: Layou
               </SignInLink>
             )}
             {/* For everyone: on a private portal's sign-in page it has the team's links (no parts). */}
-            <PortalMenu name={project.name} homeHref={withBase(base, prefix || "/")} boards={canRead ? boards : []} parts={canRead} newChangelog={newChangelog} languages={choices} language={language} />
+            <PortalMenu name={project.name} homeHref={withBase(base, prefix || "/")} boards={canRead ? boards : []} parts={canRead} newChangelog={newChangelog} off={frame.productsOff} languages={choices} language={language} />
           </div>
         </div>
         </header>

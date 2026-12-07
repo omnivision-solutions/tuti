@@ -9,6 +9,7 @@ import { portalAddress } from "@/server/custom-domains";
 import { languagePrefix } from "@/lib/language-addresses";
 import { pageLanguages } from "@/server/language-addresses";
 import { boardPath, postPath } from "@/lib/post-urls";
+import { portalPathOn } from "@/lib/portal-products";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { shownOperations } from "@/server/api-reference-queries";
 import {
@@ -40,14 +41,15 @@ const newest = (dates: (Date | undefined)[]) => dates.reduce<Date | undefined>((
  * last changed (a tab's or collection's: the newest of itself, the collections in it and the articles listed here in them, and a tab's
  * references). Merged posts
  * (they redirect), drafts, articles that aren't listed everywhere or block search indexing,
- * pages for signed-in readers or some groups only (and tabs with nothing else), sample content (server/sample-content.ts)
- * and the sign-in pages are left out.
+ * pages for signed-in readers or some groups only (and tabs with nothing else), sample content (server/sample-content.ts),
+ * the sign-in pages and an off product's pages are left out.
  */
 export async function sitemapFile(slug: string): Promise<PortalFile | null> {
   const project = await prisma.project.findUnique({
     where: { slug },
     select: {
       id: true,
+      productsOff: true,
       boards: { where: PORTAL_BOARDS, orderBy: { createdAt: "asc" }, select: { id: true, slug: true, updatedAt: true } },
       // Public posts only (post-visibility.ts).
       posts: {
@@ -183,7 +185,10 @@ export async function sitemapFile(slug: string): Promise<PortalFile | null> {
     // Posts last, newest first: past the limit, the oldest are the ones left out.
     // ponytail: one file of up to 50,000 URLs; a sitemap index of several files when a portal outgrows it.
     ...project.posts.map((post) => ({ path: postPath(post), lastmod: post.updatedAt, teamText: true })),
-  ].slice(0, MAX_URLS);
+  ]
+    // Not an off product's pages (docs/plan.md ST37): they're missing.
+    .filter((page) => portalPathOn(page.path, project.productsOff))
+    .slice(0, MAX_URLS);
   const escape = (url: string) => url.replace(/&/g, "&amp;");
   // A page in the live languages too (docs/plan.md, Languages): each language's address listed, each with every language's
   // as alternates (and x-default, the default language's).

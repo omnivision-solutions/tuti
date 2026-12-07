@@ -281,6 +281,22 @@ test("llms.txt describes the portal and links each collection's page, each publi
     ].join("\n\n") + "\n",
   );
   expect((await llms(request, { params: Promise.resolve({ project: "no-such-project" }) })).status).toBe(404);
+
+  // Only the products that are on (docs/plan.md ST37): an off one's pages are missing.
+  const withOff = async (...productsOff: ("FEEDBACK" | "CHANGELOG" | "HELP_CENTER")[]) => {
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff } });
+    return (await llms(request, { params: Promise.resolve({ project: project.slug }) })).text();
+  };
+  const noDocs = await withOff("HELP_CENTER");
+  expect(noDocs).toContain(`> Changelog and feedback for Project ${project.slug}.`);
+  expect(noDocs).not.toContain("/docs");
+  expect(noDocs).not.toContain("llms-full.txt");
+  expect(noDocs).toContain("## Changelog");
+  expect(noDocs).toContain("## Feedback");
+  const docsOnly = await withOff("CHANGELOG", "FEEDBACK");
+  expect(docsOnly).toContain(`> Docs for Project ${project.slug}.`);
+  expect(docsOnly).toContain(`${portal}/docs/billing.md`);
+  expect(docsOnly).not.toMatch(/changelog|feedback|roadmap/i);
 });
 
 test("llms-full.txt has the full text of every article llms.txt links, each with where it's from", async () => {
@@ -341,8 +357,8 @@ test("the sitemap lists the portal's public pages with when they changed, and no
 
   const response = await sitemap(request, { params: Promise.resolve({ project: project.slug }) });
   expect(response.headers.get("content-type")).toBe("application/xml; charset=utf-8");
-  const xml = await response.text();
-  const urls = Object.fromEntries([...xml.matchAll(/<url><loc>(.*?)<\/loc>(?:<lastmod>(.*?)<\/lastmod>)?<\/url>/g)].map((m) => [m[1], m[2]]));
+  const urlsIn = (xml: string) => Object.fromEntries([...xml.matchAll(/<url><loc>(.*?)<\/loc>(?:<lastmod>(.*?)<\/lastmod>)?<\/url>/g)].map((m) => [m[1], m[2]]));
+  const urls = urlsIn(await response.text());
   expect(urls).toEqual({
     [portal]: "2026-04-01T10:00:00.000Z",
     [`${portal}/feedback/feature-requests`]: "2026-04-01T10:00:00.000Z",
@@ -359,6 +375,17 @@ test("the sitemap lists the portal's public pages with when they changed, and no
     [`${portal}/docs/inviting-your-team`]: "2026-03-02T10:00:00.000Z",
   });
   expect((await sitemap(request, { params: Promise.resolve({ project: "no-such-project" }) })).status).toBe(404);
+
+  // An off product's pages (docs/plan.md ST37): left out, every other page still listed.
+  for (const [product, pages] of [
+    ["FEEDBACK", /^\/(feedback|roadmap)/],
+    ["CHANGELOG", /^\/changelog/],
+    ["HELP_CENTER", /^\/docs/],
+  ] as const) {
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: [product] } });
+    const listed = urlsIn(await (await sitemap(request, { params: Promise.resolve({ project: project.slug }) })).text());
+    expect(Object.keys(listed), product).toEqual(Object.keys(urls).filter((url) => !pages.test(url.slice(portal.length))));
+  }
 });
 
 test("the sitemap never lists more than 50,000 URLs: past that, the oldest posts are left out, never the docs", async () => {

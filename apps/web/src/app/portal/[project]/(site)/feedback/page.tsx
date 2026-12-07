@@ -43,7 +43,7 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
   const q = first(searchParams.q)?.trim().slice(0, 255) || undefined;
   const page = Number(first(searchParams.page));
   // Everything the page shows, as the reader sees it (feedback.portalOverview).
-  const { project, boards, results, tops, shipped, you, voter, reach, guests, guest } = await (await serverCaller()).feedback.portalOverview({
+  const { project, boards, results, tops, shipped, you, voter, reach, guests, guest, changelog } = await (await serverCaller()).feedback.portalOverview({
     project: slug,
     q,
     // Past what any of them can be, a value is none (parsePostFilters' fallback), never a refused read.
@@ -62,7 +62,7 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
   const session = you && { user: you };
   const filters = parsePostFilters(searchParams, TEAM_SORTS, "trending");
   const bySlug = new Map(boards.map((board) => [board.slug, board]));
-  const getUpdates = await boardGetUpdates({ project, session, voter, reach, back: "/feedback" });
+  const getUpdates = await boardGetUpdates({ project, session, voter, reach, changelog, back: "/feedback" });
   const total = boards.reduce((sum, board) => sum + board._count.posts, 0);
 
   const vote = (post: { number: number; status: string; voteCount: number; voted: boolean }, shape: "chip" | "box") =>
