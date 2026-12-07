@@ -676,6 +676,43 @@ test("a group from conditions: readers whose properties match read its collectio
   await expect(groups).not.toContainText("Ada from Acme");
   await checkpoint(owner, "team-settings-groups-with-conditions", { fullPage: false });
 
+  // A collection for it, with an article.
+  await api("/collections", { name: "Pro guides", groups: ["pro-customers"] });
+  const article = await api("/articles", { title: "Bulk export", body: "Export everything at once.", collection: "pro-guides" });
+  await api(`/articles/${article.slug}/publish`, {});
+
+  // Bea (Free) doesn't see it; Ada (Pro) reads it.
+  const bea = await signIn("user-2", "Bea from Acme", { plan: "free" });
+  await expect(bea.getByRole("link", { name: /Pro guides/ })).toHaveCount(0);
+  expect((await bea.request.get("/help/bulk-export")).status()).toBe(404);
+  const ada = await signIn("user-1", "Ada from Acme", { plan: "pro", seats: 12 });
+  await ada.getByRole("main").getByRole("link", { name: /^Pro guides/ }).click();
+  await ada.getByRole("main").getByRole("list", { name: "Articles" }).getByRole("link", { name: "Bulk export" }).click();
+  await expect(ada.getByRole("heading", { level: 1, name: "Bulk export" })).toBeVisible();
+  await checkpoint(ada, "portal-docs-condition-group-reader");
+});
+
+test("a group from conditions where any can match: saved, listed with \"or\", still \"any\" when edited, then deleted", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
+  await owner.getByRole("switch", { name: "Single sign-on" }).click();
+  const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
+  // Ada is on Pro; Bea is on Free with no seats.
+  for (const [sub, name, properties] of [
+    ["user-1", "Ada from Acme", { plan: "pro", seats: 12 }],
+    ["user-2", "Bea from Acme", { plan: "free" }],
+  ] as const) {
+    const person = await newPerson(browser, portalUrl(slug));
+    await person.goto(`/sso?token=${ssoToken(secret, { sub, name, properties })}&redirect=${encodeURIComponent("/help")}`);
+    await expect(person).toHaveURL(/\/help$/);
+  }
+  await owner.goto(`/app/${slug}/settings/user-data`);
+  const groups = owner.locator("#groups");
+  const dialog = owner.getByRole("dialog");
+  const preview = dialog.getByRole("status");
+
   // Any one of its conditions: saved, listed with "or", and still "any" when it's opened and saved again.
   await groups.getByRole("button", { name: "New group" }).click();
   await dialog.getByLabel("Name", { exact: true }).fill("Pro or seatless");
@@ -704,19 +741,4 @@ test("a group from conditions: readers whose properties match read its collectio
   await owner.getByRole("alertdialog", { name: "Delete Pro or seatless?" }).getByRole("button", { name: "Delete" }).click();
   await expect(owner.getByText("Pro or seatless deleted")).toBeVisible();
   await expect(groups.getByRole("button", { name: "Actions for Pro or seatless" })).toHaveCount(0);
-
-  // A collection for it, with an article.
-  await api("/collections", { name: "Pro guides", groups: ["pro-customers"] });
-  const article = await api("/articles", { title: "Bulk export", body: "Export everything at once.", collection: "pro-guides" });
-  await api(`/articles/${article.slug}/publish`, {});
-
-  // Bea (Free) doesn't see it; Ada (Pro) reads it.
-  const bea = await signIn("user-2", "Bea from Acme", { plan: "free" });
-  await expect(bea.getByRole("link", { name: /Pro guides/ })).toHaveCount(0);
-  expect((await bea.request.get("/help/bulk-export")).status()).toBe(404);
-  const ada = await signIn("user-1", "Ada from Acme", { plan: "pro", seats: 12 });
-  await ada.getByRole("main").getByRole("link", { name: /^Pro guides/ }).click();
-  await ada.getByRole("main").getByRole("list", { name: "Articles" }).getByRole("link", { name: "Bulk export" }).click();
-  await expect(ada.getByRole("heading", { level: 1, name: "Bulk export" })).toBeVisible();
-  await checkpoint(ada, "portal-docs-condition-group-reader");
 });

@@ -14,7 +14,7 @@ import { emailAddress } from "./assistant";
 import { defineOperation, OperationError } from "./define";
 
 /**
- * Settings → Spam (docs/plan.md, Inbox automation, W2 and W2b): the spam filter's block rules (`spam_rule`), its allowed
+ * Settings → Workflows (docs/plan.md, Inbox automation, W2 and W2b): the spam filter's block rules (`spam_rule`), its allowed
  * list (`spam_sender` rows without a conversation, an owner's or admin's), its guidance for the models (checks 6 and 7,
  * W3), and trying a message against the filter.
  */

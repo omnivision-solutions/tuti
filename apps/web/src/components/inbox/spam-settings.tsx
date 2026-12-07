@@ -61,10 +61,7 @@ function useSpamUpdate(projectSlug: string, inOrder: InOrder) {
 /** What Try a message says: the filter's verdict, or why it couldn't try. */
 type SpamTry = { error?: string; spam?: boolean; why?: string };
 
-const SENDER = "kim@acme.example or acme.example";
 const aboutSender = (entry: string) => (entry.includes("@") ? null : "and its subdomains");
-/** An address or a domain as the lists keep it: lowercase, and "@acme.example" the domain. */
-const asSender = (entry: string) => entry.trim().toLowerCase().replace(/^@/, "");
 
 /** What the value field suggests for each field. */
 const PLACEHOLDERS: Record<SpamRuleField, string> = {
@@ -79,9 +76,10 @@ const PLACEHOLDERS: Record<SpamRuleField, string> = {
 };
 
 /**
- * Settings → Spam (docs/plan.md, Inbox automation, W2 and W2b): the spam filter's block rules, its allowed list (shown
- * only while it has entries), the AI spam check's guidance, and Try a message (a dialog). The rules and the
- * list save as they're changed (see spam.update); the guidance with the page's "Save changes".
+ * Settings → Workflows' Spam filter step (docs/plan.md, Inbox automation, W2 and W2b; ST17): the spam filter's block
+ * rules, its allowed list (shown only while it has entries, which can only be removed), the AI spam check's guidance,
+ * and Try a message (a dialog). Its cards' titles are h3s, under the step's. The rules and the list save as they're
+ * changed (see spam.update); the guidance with the page's "Save changes".
  */
 export function SpamSettings({
   projectSlug,
@@ -107,22 +105,8 @@ export function SpamSettings({
   return (
     <>
       <BlockRules projectSlug={projectSlug} rules={settings.rules} groups={groups} maxValue={maxValue} inOrder={inOrder} />
-      {/* Not offered for new entries; any already there stay listed, as they still let senders through, so they can be removed. */}
-      {showAllowed && (
-        <EntryList
-          id="spam-allowed"
-          title="Allowed"
-          description="Rules on their domain don't apply to them."
-          label="Address or domain to allow"
-          placeholder={SENDER}
-          empty="Nobody is allowed by name"
-          entries={settings.allowed}
-          about={aboutSender}
-          as={asSender}
-          add={(entry) => update({ allow: [entry] })}
-          remove={(entry) => update({ remove: [entry] })}
-        />
-      )}
+      {/* Takes no new entries; any already there stay listed, as they still let senders through, so they can be removed. */}
+      {showAllowed && <AllowedList entries={settings.allowed} remove={(entry) => update({ remove: [entry] })} />}
       {/* Only where the server has a model for the filter (spamSettings): elsewhere nothing would read it. */}
       {settings.guidance !== undefined && <Guidance projectSlug={projectSlug} guidance={settings.guidance} max={maxGuidance} inOrder={inOrder} />}
       <TryMessage projectSlug={projectSlug} supportAddress={supportAddress} inOrder={inOrder} />
@@ -166,7 +150,7 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
   /** A rule's value as it reads: a group's name for its key, or the key marked deleted. */
   const shownValue = (rule: SpamRuleRow) => (isGroupRule(rule) ? (Object.hasOwn(groups, rule.value) ? groups[rule.value] : `“${rule.value}” (deleted)`) : rule.value);
   return (
-    <SettingsCard title="Block rules" count={rules.length}>
+    <SettingsCard heading="h3" title="Block rules" count={rules.length}>
       <SettingBlock className="gap-2">
         {/* One line from a card 34rem wide; on a phone the value takes a line of its own. */}
         <form ref={form} {...keepingFields(action)} className="flex flex-wrap items-center gap-2">
@@ -295,84 +279,23 @@ function useFocusAfterRemoval(length: number, id: string) {
 }
 
 /**
- * A list as a card: its count beside the title, one field and Add (as Redirects' two fields, in the card), then its
- * entries, each with Remove under its ⋯. `about`: a muted word after an entry. `as`: an entry as the server compares
- * them, so one that's there already is said, not added.
+ * The allowed list as a card: its count beside the title, then its entries, each with Remove under its ⋯; none added
+ * here. One removed, the focus goes to the list (or its empty line), its menu being gone.
  */
-function EntryList({
-  id,
-  title,
-  description,
-  label,
-  placeholder,
-  empty,
-  entries,
-  about,
-  as,
-  add,
-  remove,
-}: {
-  id: string;
-  title: string;
-  description: ReactNode;
-  label: string;
-  placeholder: string;
-  empty: string;
-  entries: string[];
-  about?: (entry: string) => string | null;
-  as: (entry: string) => string;
-  add: (entry: string) => Promise<FormState>;
-  remove: (entry: string) => Promise<FormState>;
-}) {
-  const form = useRef<HTMLFormElement>(null);
-  const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
-    const typed = String(formData.get("entry") ?? "");
-    // Said here: the server takes one that's there already as done, and "Added" would be wrong.
-    if (entries.some((entry) => as(entry) === as(typed))) {
-      return { error: `${typed.trim()} is already on the list` };
-    }
-    const result = await add(typed);
-    if (!result.error) {
-      toast.success(`Added to ${title}`);
-      form.current?.reset();
-    }
-    return result;
-  }, {});
-  useFocusAfterRemoval(entries.length, id);
+function AllowedList({ entries, remove }: { entries: string[]; remove: (entry: string) => Promise<FormState> }) {
+  useFocusAfterRemoval(entries.length, "spam-allowed");
   return (
-    <SettingsCard title={title} count={entries.length} description={description}>
-      <SettingBlock className="gap-2">
-        <form ref={form} {...keepingFields(action)} className="flex items-center gap-2">
-          <label htmlFor={id} className="sr-only">
-            {label}
-          </label>
-          <Input
-            id={id}
-            name="entry"
-            required
-            maxLength={320}
-            placeholder={placeholder}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            aria-invalid={state.error ? true : undefined}
-            aria-describedby={state.error ? `${id}-error` : undefined}
-            className="min-w-0 flex-1"
-          />
-          <Button type="submit" variant="outline" disabled={pending} focusableWhenDisabled aria-label={pending ? undefined : `Add to ${title}`}>
-            {pending ? "Adding…" : "Add"}
-          </Button>
-        </form>
-        {state.error && <FieldError id={`${id}-error`}>{state.error}</FieldError>}
-      </SettingBlock>
+    <SettingsCard heading="h3" title="Allowed" count={entries.length} description="Rules on their domain don't apply to them.">
       {entries.length === 0 ? (
         <SettingBlock>
-          <p className="text-sm text-muted-foreground">{empty}</p>
+          <p id="spam-allowed" tabIndex={-1} className="text-sm text-muted-foreground outline-none">
+            Nobody is allowed by name
+          </p>
         </SettingBlock>
       ) : (
-        <ul aria-label={title} className="flex flex-col divide-y">
+        <ul id="spam-allowed" tabIndex={-1} aria-label="Allowed" className="flex flex-col divide-y outline-none">
           {entries.map((entry) => {
-            const muted = about?.(entry);
+            const muted = aboutSender(entry);
             return (
               <Entry
                 key={entry}
@@ -443,12 +366,13 @@ function Guidance({ projectSlug, guidance, max, inOrder }: { projectSlug: string
   });
   return (
     <SettingsCard
+      heading="h3"
       title={
         <>
           AI spam check <Badge variant={guidance.trim() ? "soft" : "secondary"}>{guidance.trim() ? "On" : "Off"}</Badge>
         </>
       }
-      description="The AI checks what the rules miss."
+      description="Tuti AI checks what the rules miss."
     >
       {/* Locked while saving, as other settings forms: an edit made meanwhile would be lost. */}
       <form {...form} inert={pending} className="flex flex-col">
@@ -506,7 +430,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
           <DialogContent keepMounted className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>Try a message</DialogTitle>
-              <DialogDescription>Nothing is saved; the AI may read it.</DialogDescription>
+              <DialogDescription>Nothing is saved; Tuti AI may read it.</DialogDescription>
             </DialogHeader>
             <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex flex-col divide-y border-t">
               <SettingRow label="From" htmlFor="spam-try-from">
