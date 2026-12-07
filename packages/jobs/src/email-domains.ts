@@ -64,11 +64,16 @@ export async function forgetIdentity(projectId: string, domain: string) {
   }
 }
 
-/** After its project is deleted: SES forgets the domain it sent from, if SES still has it as that project's. */
+/**
+ * After its project is deleted: SES forgets the domain it sent from, if SES still has it as that project's. Under the
+ * domain's lock, so another project adding the domain meanwhile either finds it gone or has it, untouched.
+ */
 export async function forgetDeletedProjectDomain(projectId: string, domain: string) {
-  if ((await ses()?.identity(domain))?.projectId === projectId) {
-    await forgetIdentity(projectId, domain);
-  }
+  await withEmailDomainLocks([projectId, domain], async () => {
+    if ((await ses()?.identity(domain))?.projectId === projectId) {
+      await forgetIdentity(projectId, domain);
+    }
+  });
 }
 
 /**
