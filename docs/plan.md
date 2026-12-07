@@ -1566,13 +1566,14 @@ Names across the app:
 
 Pages, each on the redesign with its line and its rows' words:
 
-- [ ] ST7. Products on and off (server), as decided: each product's switch (on until switched off), the operations and inbound email refusing an off product, each with a test (unverified mail to an off inbox gets no reply). Nothing switches a product off until ST8, and Home, sample content and the first run keep today's picks until then
+- [ ] ST7. Products on and off (server), as decided: each product's switch (on until switched off), the operations and inbound email refusing an off product, each with a test (unverified mail to an off inbox gets no reply). Nothing switches a product off until ST42; Home keeps today's picks until ST42, sample content and the first run until ST41
 - [ ] ST37. An off product in the portal: its pages answer as missing, its tab and links go
 - [ ] ST38. An off product in the widget: its tab goes
 - [ ] ST39. An off product in the app: its sidebar section and Settings group go
 - [ ] ST40. An off product on Home: its steps and numbers go
-- [ ] ST8. Project › General, after ST37–ST40: the products as switches with their status, in place of the "What you use" row, the portal's address, Delete project. The switches take over here: `project.update` gains an optional `products` field setting each switch (its description: an off product is off everywhere), Home reads the switches, `project.get` returns `uses` from them, and `uses` writes, which released clients still send stale, only switch products on, both `uses` descriptions saying so and that it's kept for released clients. Tests: `products` switches a product off; `uses: []` and a stale `uses` switch nothing off; a product missing from the old picks but on shows on Home
-- [ ] ST41. The first run, after ST8: "What will you use?" sets the switches through `products`, its words saying an unticked product is off everywhere (nothing ticked leaves every product on, as an empty pick means today), and sample content reads them; a test that a product unticked in the first run gets no sample content
+- [ ] ST42. The switches take over (server), after ST37–ST40: `project.update` gains an optional `products` field setting each switch (its description: an off product is off everywhere), and Home reads the switches. `uses` writes, which released clients still send stale, keep storing the picks (sample content reads them until ST41) and switch the listed products on, never off; both `uses` descriptions say so and that it's kept for released clients. Until ST41 a first run's picks steer sample content but no longer Home, which shows every product that's on. Tests: `products` switches a product off; `uses: []` and a stale `uses` switch nothing off; a product missing from the picks but on shows on Home; a first run ticking only Feedback still gets Feedback-only samples
+- [ ] ST8. Project › General, after ST42: the products as switches (through `products`) with their status, in place of the "What you use" row, the portal's address, Delete project
+- [ ] ST41. The first run, after ST42: "What will you use?" sets the switches through `products`, its words saying an unticked product is off everywhere (nothing ticked leaves every product on, as an empty pick means today), and sample content reads the switches; a test that a product unticked in the first run gets no sample content
 - [ ] ST9. Delete project (server): the operation, owners only, with its plan or license ended
 - [ ] ST10. Team: what each role can do, beside the roles
 - [ ] ST11. Languages: the inbox's translation and team language, and every label translation (Navigation's, Widget's, Help center home's) in one list per language
@@ -1613,7 +1614,7 @@ Outside the app:
 - [ ] Remove `support` and `code_changes_redecide` from `project.aiModels` once no released code reads them (R1, AI models by role). Not copied again: a role put back on its default has no pick, like one never picked, so a second copy would undo that choice; a pick saved through the previous release while R1 was deploying is picked again by hand
 - [ ] Link the questions passed to the team that the release before `docs_question.conversationId` passed on while the new one was deploying (its migration links those before it): the same backfill again, for rows still without one
 - [ ] Drop `project.supportEmail`, `supportEmailPending`, `supportEmailTokenHash` and `docs_question.escalatedTo` once no released code reads them (unused since "Ask a person" became a conversation, 2026-11-03)
-- [ ] Drop the `project.uses` column once no released code reads it (ST8, Settings renamed and regrouped): `project.update` keeps accepting `uses` and `project.get` keeps returning it, both through the switches
+- [ ] Drop the `project.uses` column once no released code reads it (ST41, Settings renamed and regrouped): `project.update` keeps accepting `uses` (switching the listed products on) and `project.get` keeps returning it, then from the switches
 - [ ] Drop `project.supportDraftInstructions` once it's empty on every project and no released code reads it (ST24, Settings renamed and regrouped)
 - [ ] A proper parrot illustration (Phase 3.5 leftover)
 - [ ] More sources: GitLab, Linear, Jira; Slack notifications
