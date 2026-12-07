@@ -1,3 +1,4 @@
+import { prisma } from "@tuti/db";
 import type { JobInput } from "@tuti/shared";
 
 import { syncMergedApiReferences } from "./api-references";
@@ -23,8 +24,12 @@ export async function githubPullRequest(input: JobInput<"githubPullRequest">, lo
   // With code changes on, their gate decides what the changelog hears about (it takes the bullet out
   // again, and a redelivery after that doesn't put it back); without them, labels for internal work keep it out.
   const codeChangesOn = await analysisOn(projectId);
+  // Not while the changelog is off (Project.productsOff): nothing waits in a draft to come back with it.
+  const changelogOn = (await prisma.project.findUnique({ where: { id: projectId }, select: { productsOff: true } }))?.productsOff.includes("CHANGELOG") === false;
   const drafted =
-    (codeChangesOn || !skipsChangelog(input.labels)) && (await addToRunningDraft(projectId, { ...pr, repoId: input.repoId }, codeChangesOn ? { repoId: input.repoId } : undefined));
+    changelogOn &&
+    (codeChangesOn || !skipsChangelog(input.labels)) &&
+    (await addToRunningDraft(projectId, { ...pr, repoId: input.repoId }, codeChangesOn ? { repoId: input.repoId } : undefined));
   const analysed = await startCodeChange(projectId, {
     ...pr,
     repoId: input.repoId,

@@ -6,6 +6,7 @@ import { type Reader, SIGNED_OUT } from "@/lib/read-access";
 import { visibleArticleSql, visibleReferenceSql } from "@/lib/reader-groups";
 
 import { docsContents, everyCollection } from "./docs-queries";
+import { productsOff } from "./operations/products";
 import { currentReader, readerOf } from "./portal-access";
 import { canReadPortal } from "@/server/auth/portal-readers";
 import { portalLanguage } from "@/lib/portal-request";
@@ -379,6 +380,10 @@ export async function answerSections(
   } catch (error) {
     log.warn("Embedding a docs question failed", { projectId, error });
     return null;
+  }
+  // While the help center is off (Project.productsOff), its articles and API references aren't Tuti AI's knowledge: only the team's websites and files are.
+  if ((await productsOff(projectId)).includes("HELP_CENTER")) {
+    return knowledgeSections(projectId, vector, limit);
   }
   // ponytail: scans all of the project's chunks, like meaningMatches.
   // In the reader's language: an article whose current translation there has sections close enough answers from them (never

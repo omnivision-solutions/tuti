@@ -83,6 +83,21 @@ const logged = () =>
     select: { askerId: true, question: true, status: true, answer: true, articleIds: true, helpful: true },
   });
 
+/** A source, read: each of its pages one section, this similar to QUESTION (as readKnowledgeSource stores them; KS1's tests read them). */
+async function addSource(kind: "WEBSITE" | "FILE", pages: { page: string; title: string; text: string; similarity: number }[], projectId = project.id) {
+  const source = await prisma.knowledgeSource.create({
+    data: { projectId, kind, name: pages[0]!.page, url: kind === "WEBSITE" ? pages[0]!.page : null, state: "READY", pages: pages.length },
+    select: { id: true },
+  });
+  for (const [position, { page, title, text, similarity }] of pages.entries()) {
+    const vector = `[${[...along(similarity), ...Array<number>(1534).fill(0)].join(",")}]`;
+    await prisma.$executeRaw`
+      INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
+      VALUES (gen_random_uuid()::text, ${source.id}, ${projectId}, ${page}, ${title}, ${position}, '', ${text}, 'fake', ${vector}::vector)`;
+  }
+  return source.id;
+}
+
 describe("answers", () => {
   test("from the closest published sections, citing them; the model is told to use only those, in the asker's language", async () => {
     const inviting = await write("Inviting your team", "Owners and admins invite people from the Team page.", 0.8);
@@ -218,6 +233,18 @@ paths:
     expect(await prisma.docsQuestion.findMany({ where: { projectId: project.id }, select: { operationIds: true } })).toEqual([{ operationIds: [operation] }]);
   });
 
+  test("while the help center is off, answers use and cite none of its articles or API references; the team's files still count", async () => {
+    await write("Inviting your team", "Owners and admins invite people from the Team page.", 0.9);
+    await addOperation(0.8);
+    await addSource("FILE", [{ page: "handbook.pdf", title: "handbook.pdf", text: "Invite a colleague from Settings.", similarity: 0.7 }]);
+    await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["HELP_CENTER"] } });
+    model.reply(reply("Invite a colleague from Settings.", ["s1"]));
+
+    expect((await ask()).sources).toEqual([{ slug: "handbook.pdf", title: "handbook.pdf", url: null, kind: "file" }]);
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: unknown[] };
+    expect(sent.sections).toEqual([{ id: "s1", file: "handbook.pdf", heading: "", text: "Invite a colleague from Settings." }]);
+  });
+
   test("a support reply drafted from it links its page", async () => {
     vi.stubEnv("TUTI_CONFIG", "");
     await addOperation(0.8);
@@ -231,20 +258,6 @@ paths:
 });
 
 describe("a knowledge source (a website's pages, a file)", () => {
-  /** A source, read: each of its pages one section, this similar to QUESTION (as readKnowledgeSource stores them; KS1's tests read them). */
-  async function addSource(kind: "WEBSITE" | "FILE", pages: { page: string; title: string; text: string; similarity: number }[], projectId = project.id) {
-    const source = await prisma.knowledgeSource.create({
-      data: { projectId, kind, name: pages[0]!.page, url: kind === "WEBSITE" ? pages[0]!.page : null, state: "READY", pages: pages.length },
-      select: { id: true },
-    });
-    for (const [position, { page, title, text, similarity }] of pages.entries()) {
-      const vector = `[${[...along(similarity), ...Array<number>(1534).fill(0)].join(",")}]`;
-      await prisma.$executeRaw`
-        INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
-        VALUES (gen_random_uuid()::text, ${source.id}, ${projectId}, ${page}, ${title}, ${position}, '', ${text}, 'fake', ${vector}::vector)`;
-    }
-    return source.id;
-  }
 
   test("answers cite a website's page by its address and a file by its name; the log's articleIds keep articles only", async () => {
     await addSource("WEBSITE", [{ page: "https://acme.example/pricing", title: "Pricing", text: "Teams invite colleagues on any plan.", similarity: 0.8 }]);
