@@ -5,7 +5,7 @@ export const SITE_URL = new URL(process.env.APP_URL || "https://tuti.so").origin
 
 export const HOME_TITLE = "Tuti: the open-source help center that stays in sync with your code";
 export const HOME_DESCRIPTION =
-  "Tuti is an open-source knowledge base with AI answers, an inbox, a feedback board, a roadmap and a changelog, kept in sync with the code you ship.";
+  "Tuti is an open-source knowledge base, inbox, feedback board, roadmap and changelog, with Tuti AI answering customers and keeping it in sync with the code you ship.";
 
 /**
  * A page's title, description and canonical address, for search results and for share cards (Open Graph, X). The

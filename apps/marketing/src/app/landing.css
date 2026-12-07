@@ -133,7 +133,7 @@
   .url { margin: 0 auto; font-size: 13px; color: var(--muted); background: #f2f0ea; border-radius: 7px; padding: 3px 14px; }
   .panel-wrap { animation: lp-fade 0.35s ease; }
 
-  /* Autopilot: four steps on a dashed line */
+  /* Code changes: four steps on a dashed line */
   .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 60px; position: relative; align-items: start; }
   .steps::before { content: ""; position: absolute; left: 4%; right: 4%; top: 23px; height: 2px; background: repeating-linear-gradient(90deg, var(--g) 0 8px, transparent 8px 14px); }
   .st { min-width: 0; }
@@ -387,7 +387,7 @@
   .sc-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; border-radius: 99px; padding: 2px 9px; white-space: nowrap; }
   .sc-pill.prog { background: #fbe9de; color: #a0461e; }
   .sc-pill.done { background: var(--g50); color: var(--g7); }
-  /* Autopilot's Updated: amber (docs/design.md, Autopilot). */
+  /* Code changes' Updated: amber (docs/design.md, Autopilot). */
   .sc-pill.upd { background: #f5ecd9; color: #7a5a17; }
   .sc-pill.plan { background: #e3edfb; color: #1f4f9a; }
   .sc-pill.open { background: #f1eee7; color: var(--muted); }
@@ -515,7 +515,7 @@
   .sc-rmh .card em { grid-area: 1 / 2 / span 2; padding: 2px 7px; border: 1px solid var(--line); border-radius: 8px; font-style: normal; font-weight: 700; font-size: 14px; line-height: 1.1; text-align: center; }
   .sc-rmh .card em small { display: block; font-size: 13px; font-weight: 500; }
 
-  /* In Autopilot's steps */
+  /* In Code changes' steps */
   .step-sc { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 20px; }
   .step-sc .sc-entry { margin-top: 6px; }
 
@@ -530,7 +530,7 @@
   .sc-from > :nth-child(3) { --d: 1.2s; }
   .sc-from > :nth-child(4) { --d: 1.35s; }
   .sc-hc .sc-ai { --d: 0.3s; }
-  /* The AI answers page's hero: the answer alone, centred under the help center's name (no portal frame). */
+  /* The Tuti AI page's hero: the answer alone, centred under the help center's name (no portal frame). */
   .sc-hc.solo { display: flex; flex-direction: column; align-items: center; }
   .sc-hc.solo .brand { font: 700 26px var(--font-heading); letter-spacing: -0.03em; margin-bottom: 18px; }
   .sc-hc.solo .sc-answer { width: min(620px, 100%); }
@@ -582,7 +582,7 @@
   .sc-mcp .p { color: #4cc27c; }
   .sc-mcp .m { color: #8ea596; }
 
-  /* The feature pages' (features/[slug]): two cards a row, a wide one alone; Autopilot's steps as a card's picture. */
+  /* The feature pages' (features/[slug]): two cards a row, a wide one alone; Code changes' steps as a card's picture. */
   .fp .cell { grid-column: span 3; }
   .fp .cell.wide { grid-column: span 6; }
   .cell > .step-sc { height: auto; margin-top: auto; padding: 24px 0 0; }

@@ -18,7 +18,6 @@ import {
   CellVerify,
   CellWidget,
   HeroAsk,
-  HeroAutopilot,
   HeroChangelog,
   HeroFeedback,
   HeroHelp,
@@ -40,7 +39,7 @@ export type FeatureContent = { headline: string; sub: string; url: string; hero:
 export const CONTENT: Record<string, FeatureContent> = {
   "help-center": {
     headline: "Answers customers find on their own.",
-    sub: "A fast help center on your domain, with search and AI answers in one box.",
+    sub: "A fast help center on your domain, with search and Tuti AI in one box.",
     url: "help.lumen.app",
     hero: <HeroHelp />,
     sections: [
@@ -49,36 +48,27 @@ export const CONTENT: Record<string, FeatureContent> = {
       { title: "On your domain.", line: "With your logo, colours and fonts.", picture: <CellDomain /> },
       { title: "Bring your articles with you.", line: "Import from Intercom, Ferndesk and more. Old links redirect.", picture: <CellImport /> },
     ],
-    related: ["ai-answers", "autopilot", "widget"],
+    related: ["tuti-ai", "widget", "inbox"],
   },
-  "ai-answers": {
-    headline: "Answers in seconds, from your help center.",
-    sub: "Customers ask in their own words, and Tuti answers from your articles.",
+  "tuti-ai": {
+    headline: "Answers customers. Keeps up with your code.",
+    sub: "Tuti AI answers from your help center, and updates it every time you ship.",
     url: "help.lumen.app",
     hero: <HeroAsk />,
     sections: [
       { title: "Every answer cited.", line: "Each one links the articles it came from.", picture: <CellHelp />, wide: true },
       { title: "Your team takes the rest.", line: "Ask a person, and it lands in your inbox.", picture: <CellInbox /> },
       { title: "Inside your app.", line: "The same answers in the widget.", picture: <CellWidget /> },
-    ],
-    related: ["help-center", "inbox", "widget"],
-  },
-  autopilot: {
-    headline: "Ship code. Everything customers see keeps up.",
-    sub: "When a pull request merges, Tuti updates your help center, feature requests and changelog.",
-    url: "tuti.so/app/lumen/autopilot",
-    hero: <HeroAutopilot />,
-    sections: [
-      { title: "Help center rewritten.", line: "The article now says what shipped.", picture: <StepArticle /> },
+      { title: "Help center rewritten.", line: "Code changes updates it from every merged pull request.", picture: <StepArticle /> },
       { title: "Feature request completed.", line: "Every voter gets the news.", picture: <StepRequest /> },
       { title: "Changelog drafted.", line: "Ready to publish, in your words.", picture: <StepChangelog /> },
       { title: "You stay in charge.", line: "Approve each change, or let it go out.", picture: <CellReview /> },
     ],
-    related: ["help-center", "feedback", "changelog"],
+    related: ["help-center", "inbox", "changelog"],
   },
   inbox: {
     headline: "Every conversation, one inbox.",
-    sub: "Widget messages and emails in one place, with AI answering first.",
+    sub: "Widget messages and emails in one place, with Tuti AI answering first.",
     url: "tuti.so/app/lumen/inbox",
     hero: <HeroInbox />,
     sections: [
@@ -86,7 +76,7 @@ export const CONTENT: Record<string, FeatureContent> = {
       { title: "Answer with an article.", line: "Drop a help article into any reply.", picture: <CellInsert /> },
       { title: "Link it to a feature request.", line: "See every customer who asked for it.", picture: <CellLinked />, wide: true },
     ],
-    related: ["ai-answers", "widget", "feedback"],
+    related: ["tuti-ai", "widget", "feedback"],
   },
   widget: {
     headline: "Help, right inside your app.",
@@ -94,7 +84,7 @@ export const CONTENT: Record<string, FeatureContent> = {
     url: "app.lumen.app",
     hero: <HeroWidget />,
     sections: [
-      { title: "Answers where they're stuck.", line: "Search and AI answers, without leaving your app.", picture: <CellHelp />, wide: true },
+      { title: "Answers where they're stuck.", line: "Search and Tuti AI, without leaving your app.", picture: <CellHelp />, wide: true },
       { title: "Messages to your team.", line: "They land in your inbox.", picture: <CellInbox /> },
       { title: "Feature requests and votes.", line: "Customers share ideas where they use them.", picture: <CellFeedback /> },
       { title: "What's new.", line: "Your latest changelog, one click away.", picture: <CellChangelog />, wide: true },
@@ -111,7 +101,7 @@ export const CONTENT: Record<string, FeatureContent> = {
       { title: "From every conversation.", line: "Link inbox conversations to the feature request.", picture: <CellLinked /> },
       { title: "Voters hear it shipped.", line: "Completing a feature request emails everyone who voted.", picture: <StepRequest />, wide: true },
     ],
-    related: ["roadmap", "changelog", "autopilot"],
+    related: ["roadmap", "changelog", "tuti-ai"],
   },
   roadmap: {
     headline: "Show customers what's coming.",
@@ -123,7 +113,7 @@ export const CONTENT: Record<string, FeatureContent> = {
       { title: "Shipped means told.", line: "Voters get an email when it's done.", picture: <StepRequest /> },
       { title: "Know who's waiting.", line: "Every vote and conversation, on each feature request.", picture: <CellLinked />, wide: true },
     ],
-    related: ["feedback", "changelog", "autopilot"],
+    related: ["feedback", "changelog", "tuti-ai"],
   },
   changelog: {
     headline: "Tell everyone it shipped.",
@@ -131,10 +121,10 @@ export const CONTENT: Record<string, FeatureContent> = {
     url: "help.lumen.app/changelog",
     hero: <HeroChangelog />,
     sections: [
-      { title: "Drafted from your merges.", line: "Autopilot writes the entry. You publish it.", picture: <StepChangelog />, wide: true },
+      { title: "Drafted from your merges.", line: "Tuti AI writes the entry. You publish it.", picture: <StepChangelog />, wide: true },
       { title: "In their inbox.", line: "Subscribers get each entry by email.", picture: <CellSubscribe /> },
       { title: "See what lands.", line: "Customers react to every entry.", picture: <CellReactions /> },
     ],
-    related: ["autopilot", "widget", "roadmap"],
+    related: ["tuti-ai", "widget", "roadmap"],
   },
 };

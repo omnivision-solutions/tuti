@@ -219,7 +219,7 @@ export function MobileNav() {
           Pricing
         </Link>
         <a href={DOCS} onClick={close} className={row}>
-          Docs
+          Help
         </a>
         <a href={REPO_URL} onClick={close} className={row}>
           GitHub

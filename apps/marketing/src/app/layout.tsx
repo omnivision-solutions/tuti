@@ -72,7 +72,7 @@ export default function MarketingLayout({ children }: LayoutProps<"/">) {
               <div className="flex flex-col gap-2.5">
                 <p className="mb-1 font-semibold text-foreground">Resources</p>
                 <a href={DOCS} className="hover:text-foreground">
-                  Docs
+                  Help
                 </a>
                 <a href={REPO_URL} className="hover:text-foreground">
                   GitHub

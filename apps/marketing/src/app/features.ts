@@ -1,4 +1,4 @@
-import { BookOpenIcon, InboxIcon, LightbulbIcon, type LucideIcon, MapIcon, MegaphoneIcon, MessageCircleIcon, SparklesIcon, ZapIcon } from "lucide-react";
+import { BookOpenIcon, InboxIcon, LightbulbIcon, type LucideIcon, MapIcon, MegaphoneIcon, MessageCircleIcon, SparklesIcon } from "lucide-react";
 
 /** Tuti's features, each with its own page (features/[slug]): the header's Features menu and the footer list them, by group. */
 export type Feature = { slug: string; name: string; icon: LucideIcon; line: string; group: (typeof GROUPS)[number] };
@@ -7,8 +7,7 @@ export const GROUPS = ["Help center", "Support", "Feedback"] as const;
 
 export const FEATURES: Feature[] = [
   { slug: "help-center", name: "Help center", icon: BookOpenIcon, line: "Answers on your domain, in your brand", group: "Help center" },
-  { slug: "ai-answers", name: "AI answers", icon: SparklesIcon, line: "Cited answers from your articles", group: "Help center" },
-  { slug: "autopilot", name: "Autopilot", icon: ZapIcon, line: "Everything customers see, kept in sync", group: "Help center" },
+  { slug: "tuti-ai", name: "Tuti AI", icon: SparklesIcon, line: "Answers customers, keeps up with your code", group: "Help center" },
   { slug: "inbox", name: "Inbox", icon: InboxIcon, line: "Widget messages and email, one place", group: "Support" },
   { slug: "widget", name: "Widget", icon: MessageCircleIcon, line: "Help, messages and news inside your app", group: "Support" },
   { slug: "feedback", name: "Feedback", icon: LightbulbIcon, line: "Feature requests customers vote on", group: "Feedback" },

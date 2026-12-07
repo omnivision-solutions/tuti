@@ -1604,7 +1604,7 @@ Pages, each on the redesign with its line and its rows' words:
 
 Outside the app:
 
-- [ ] ST34. tuti.so: "AI answers" and "Autopilot" become one Tuti AI feature page (`/features/ai-answers` and `/features/autopilot` redirect to `/features/tuti-ai`), the home page's section, window and questions, pricing's rows, Privacy and Terms
+- [x] ST34. tuti.so: "AI answers" and "Autopilot" become one Tuti AI feature page (`/features/ai-answers` and `/features/autopilot` redirect to `/features/tuti-ai`), the home page's section, window and questions, pricing's rows, Privacy and Terms
 - [ ] ST35. Before or with ST6: Tuti's own portal at `tuti.so/support` (its project's slug and the config file's `ownPortal.project`), `tuti.so/help/…` redirecting; our help center's articles on Autopilot and AI answers renamed, their old addresses redirecting
 - Tests: each PR updates the journeys and tests that name what it renames or moves, and adds one where behaviour changes (products off, one AI level, Export, Delete project, the `/docs` redirects)
 
