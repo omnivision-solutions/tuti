@@ -15,7 +15,7 @@ export type SettingsGroup = { title: string; pages: SettingsPage[] };
 const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: string[] }> = {
   general: { settings: ["Project name", "What you use", "Portal address"], words: ["name", "rename", "products"] },
   team: { words: ["members", "invites", "roles", "admins", "owners", "people", "leave"] },
-  billing: { settings: ["Usage"], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
+  billing: { settings: [{ name: "Usage", id: "usage" }], words: ["plan", "add-ons", "buy credits", "subscription", "invoices", "payment", "credits", "upgrade", "card", "license", "price"] },
   languages: { settings: ["Default language", "Other languages"], words: ["translating", "translations", "translate", "locale", "glossary", "terms"] },
   properties: { words: ["attributes", "custom fields", "user data", "traits", "formats"] },
   groups: { words: ["segments", "audiences", "user data", "readers"] },
@@ -62,7 +62,7 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
   screenshots: { words: ["your app", "app address", "residential proxy", "browser", "capture", "images", "login"] },
   integrations: { settings: ["GitHub", "Slack"], words: ["connect", "apps", "repositories"] },
   "mcp-api": { settings: ["API keys", "Webhooks"], words: ["keys", "webhooks", "token", "developers", "rest", "agents"] },
-  "import-export": { settings: ["From"], words: ["files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
+  "import-export": { words: ["from", "files", "import", "export", "migrate", "csv", "canny", "featurebase", "userjot", "backup"] },
 };
 
 /**

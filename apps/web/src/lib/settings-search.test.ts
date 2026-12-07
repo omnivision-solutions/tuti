@@ -19,6 +19,8 @@ test("the menu's search finds pages by name, by the settings on them and by the 
   // Its settings, named under it; a setting with a card to go to goes there.
   expect(search("LOGO")).toEqual([["Portal & widget", ["Branding", "Logo", "Dark mode logo"]]]);
   expect(searchSettings(settingsGroups("acme", true), "redirects")[0]!.pages[0]!.settings).toEqual([{ name: "Redirects", id: "redirects" }]);
+  // Billing's usage, whatever its cards are called (a month's each once there's usage): the section they're in.
+  expect(searchSettings(settingsGroups("acme", true), "usage").flatMap((group) => group.pages.flatMap((page) => page.settings))).toEqual([{ name: "Usage", id: "usage" }]);
   // Words a team might use: the page alone.
   expect(search("smtp")).toEqual([["Inbox", ["Inbox and email"]]]);
   expect(search("Webhöoks")).toEqual([["Connections", ["MCP & API", "Webhooks"]]]);
