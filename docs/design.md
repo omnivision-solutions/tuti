@@ -744,7 +744,7 @@ the list picks none to approve at once.
   (`shadow-card`, `ring-card-edge`) on the page's colour (`background`): "Send us a message" (when they usually reply, the
   team's faces, and a message box, 8px corners, "Message…", a square send button in the project's colour, that opens
   Messages with what they wrote), search for help (three suggested articles as rows under it), "Share feedback", the latest
-  update (its cover edge to edge under a dark "Latest update" badge, then its title, "2 new" when some are unread, and
+  update (its cover edge to edge under a "Latest update" badge in the text's colour, then its title, "2 new" when some are unread, and
   "See all"), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
   quick links.
   What's new is a section per update between lines (cover, date and tags, title, two lines, Read more
