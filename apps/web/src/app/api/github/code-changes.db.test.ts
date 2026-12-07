@@ -1819,6 +1819,18 @@ describe("plans", () => {
     expect(await changes()).toEqual([expect.objectContaining({ number: 52, state: "NOTHING_TO_DO" })]);
   });
 
+  test("on a plan without code changes since it merged, its run pauses it saying which plan it needs, not read as one paused before", async () => {
+    github.pullRequest(repo, pullRequest(56));
+    model.decide(INTERNAL);
+    model.fail(503);
+    // The AI provider didn't answer: kept to retry.
+    await merge(56);
+    const { id } = await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id, number: 56 }, select: { id: true } });
+    vi.stubEnv("BILLING_CONFIG", billingFile((_, plans) => (plans.free.features = [])));
+    expect(await handlers.codeChange({ codeChangeId: id, force: false, pastGate: false, resume: true }, log)).toMatchObject({ paused: true });
+    expect((await codeChangeList(project.id)).find((change) => change.number === 56)).toMatchObject({ state: "paused", reason: "Code changes from GitHub need the Pro plan." });
+  });
+
   test("self-hosted (no plans), every project has code changes", async () => {
     vi.stubEnv("BILLING_CONFIG", "");
     github.pullRequest(repo, pullRequest(53));
