@@ -18,7 +18,7 @@ export function UsageMonths({ months }: { months: inferRouterOutputs<AppRouter>[
       {months.length === 0 ? (
         <SettingsCard title="Usage">
           <SettingBlock>
-            <p className="text-muted-foreground">No usage yet.</p>
+            <p className="text-sm text-muted-foreground">No usage yet.</p>
           </SettingBlock>
         </SettingsCard>
       ) : (
