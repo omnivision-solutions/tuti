@@ -1,15 +1,20 @@
+import { mediaKeys } from "@tuti/content/media";
 import { type Prisma, prisma } from "@tuti/db";
+import { lockPlanLicense, releasePlanLicense } from "@tuti/jobs";
+import { log } from "@tuti/shared";
 import { z } from "zod";
 
 import { PROJECT_USE_KEYS, SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { MAX_PROPERTY_FORMATS, propertyFormat, type PropertyFormats, storedPropertyFormats } from "@/lib/property-formats";
 import { portalAddress } from "@/server/custom-domains";
 import { actorPostViewer, visibleComments } from "@/server/post-visibility";
+import { cancelSubscription, getSubscription } from "@/server/stripe";
 
 import { authorId, describedAuthor, guestDetails, noSuchComment, orNoSuchComment } from "./create";
 import { defineOperation, OperationError } from "./define";
 import { findVisiblePost, postNumber, postRef } from "./read";
 import { rememberPageLanguage } from "@/server/portal-language";
+import { person } from "./team";
 
 /** The project, its team, votes and duplicate suggestions. */
 
@@ -199,6 +204,66 @@ async function writeFormats(
   await tx.project.update({ where: { id: projectId }, data: { propertyFormats: formats as Prisma.InputJsonObject } });
   return storedPropertyFormats(formats);
 }
+
+/**
+ * Internal: Delete project, for good: its owners', in the app (never a key), with its name typed out. Its Stripe
+ * subscription ends first (one ended already counts, so a retry gets through), and nothing is deleted if that fails;
+ * then, in one transaction, its plan license goes back to its holder, its uploads' keys are saved for the hourly sweep
+ * (DeletedProject: @tuti/jobs sweepDeletedProjects), and its rows go.
+ */
+export const deleteProject = defineOperation({
+  name: "project.delete",
+  title: "Delete the project",
+  summary: "Delete the project and everything in it, for good, ending its plan first.",
+  method: "DELETE",
+  internal: true,
+  scope: "write",
+  access: "owner",
+  errors: [502],
+  input: z.object({ name: z.string().trim().max(200).describe("The project's name, typed out") }),
+  output: z.object({}),
+  run: async ({ actor, projectId }, input) => {
+    person(actor, "deletes a project");
+    const { name, stripeSubscriptionId } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true, stripeSubscriptionId: true } });
+    if (input.name !== name) {
+      throw new OperationError(400, "invalid_input", "Type the project's name as it is", "name");
+    }
+    if (stripeSubscriptionId) {
+      try {
+        if (!process.env.STRIPE_SECRET_KEY) {
+          throw new Error("Stripe isn't set up on this server");
+        }
+        if (!["canceled", "incomplete_expired"].includes((await getSubscription(stripeSubscriptionId)).status)) {
+          await cancelSubscription(stripeSubscriptionId);
+        }
+      } catch (error) {
+        log.error("Ending a project's subscription to delete it failed", { projectId, subscription: stripeSubscriptionId, error });
+        throw new OperationError(502, "billing_failed", "Ending the project's plan failed, so nothing was deleted. Try again in a moment.");
+      }
+    }
+    await prisma.$transaction(
+      async (tx) => {
+        // The license's row before the project's, as assigning one takes them.
+        const license = await tx.planLicense.findUnique({ where: { projectId }, select: { id: true } });
+        if (license && (await lockPlanLicense(tx, license.id))) {
+          await releasePlanLicense(tx, license.id);
+        }
+        // Nothing can be added to the project from here on (each insert waits on its row), so the uploads read next are all of them.
+        await tx.$queryRaw`SELECT id FROM project WHERE id = ${projectId} FOR UPDATE`;
+        const media = await tx.media.findMany({ where: { projectId }, select: { id: true, width: true } });
+        // Avatars uploaded in it go with it: their owners get their initials back (as release-media does for someone who left).
+        await tx.$executeRaw`
+          UPDATE "user" SET image = CASE WHEN image LIKE 'm/' || "imageId" || '/%' THEN NULL ELSE image END, "imageId" = NULL
+          WHERE "imageId" IN (SELECT id FROM media WHERE "projectId" = ${projectId})`;
+        await tx.deletedProject.create({ data: { id: projectId, keys: media.flatMap(mediaKeys) } });
+        await tx.project.delete({ where: { id: projectId } });
+      },
+      // ponytail: one transaction however big the project; batches if a huge one ever outlasts this.
+      { timeout: 120_000 },
+    );
+    return {};
+  },
+});
 
 export const updatePropertyFormats = defineOperation({
   name: "propertyFormats.update",

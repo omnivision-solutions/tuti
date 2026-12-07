@@ -9,7 +9,7 @@ export type S3Fake = {
   env: Record<string, string>;
   /** Stored objects by key. */
   objects: Map<string, { body: Buffer; contentType: string }>;
-  /** Keys whose DELETE answers 500, to test failures. */
+  /** Keys whose DELETE answers 500 (and a DeleteObjects lists as an error), to test failures. */
   failDeletes: Set<string>;
   /** Keys whose PUT answers 500, to test failures. */
   failPuts: Set<string>;
@@ -27,8 +27,8 @@ export type S3Fake = {
 
 /**
  * A local stand-in for S3-compatible storage: PUT (and copies), GET, HEAD and DELETE on
- * path-style URLs (reads honouring `response-content-type` and `response-content-disposition`), with
- * CORS so browsers can upload to it. Like the real (private)
+ * path-style URLs (reads honouring `response-content-type` and `response-content-disposition`), listing
+ * keys and deleting many at once on the bucket's own URL, with CORS so browsers can upload to it. Like the real (private)
  * bucket, it refuses requests that aren't signed, presigned or with a signed header, and presigned ones
  * past their expiry (by the clock as it is in tests); signatures themselves aren't checked.
  */
@@ -62,6 +62,31 @@ export async function startS3Fake(bucket = "tuti-media-test"): Promise<S3Fake> {
       }
     }
     const path = decodeURIComponent(url.pathname);
+    // The bucket's own: listing keys (ListObjectsV2, one page of them all) and deleting many (DeleteObjects).
+    if (path === `/${bucket}`) {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        if (req.method === "GET" && url.searchParams.get("list-type") === "2") {
+          const under = url.searchParams.get("prefix") ?? "";
+          const found = [...objects.keys()].filter((key) => key.startsWith(under)).sort();
+          res.writeHead(200, { "Content-Type": "application/xml" }).end(`<ListBucketResult><IsTruncated>false</IsTruncated>${found.map((key) => `<Contents><Key>${xml(key)}</Key></Contents>`).join("")}</ListBucketResult>`);
+          return;
+        }
+        if (req.method === "POST" && url.searchParams.has("delete")) {
+          const keys = [...Buffer.concat(chunks).toString().matchAll(/<Key>([^<]*)<\/Key>/g)].map(([, key]) => key!.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
+          const failed = keys.filter((key) => failDeletes.has(key));
+          for (const key of keys.filter((key) => !failDeletes.has(key))) {
+            objects.delete(key);
+          }
+          res.writeHead(200, { "Content-Type": "application/xml" }).end(`<DeleteResult>${failed.map((key) => `<Error><Key>${xml(key)}</Key><Code>InternalError</Code></Error>`).join("")}</DeleteResult>`);
+          return;
+        }
+        res.writeHead(405).end();
+      });
+      return;
+    }
     const prefix = `/${bucket}/`;
     if (!path.startsWith(prefix)) {
       res.writeHead(404).end();

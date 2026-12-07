@@ -1736,6 +1736,18 @@ enum InboundStatus {
   REFUSED
 }
 
+/// A deleted project's stored files (project.delete): its uploads' keys, saved in the deletion's transaction (none is
+/// fine: the row is saved all the same). For a day the hourly `deleted-projects-sweep` deletes them and everything under
+/// `attachments/<id>/` (what an upload, import or inbound email still running stores there), then this row.
+model DeletedProject {
+  /// The project's id (ids are never reused).
+  id        String   @id
+  keys      String[]
+  deletedAt DateTime @default(now())
+
+  @@map("deleted_project")
+}
+
 /// A project's support address's subdomain (<subdomain>.<SUPPORT_EMAIL_DOMAIN>), its for good: never
 /// given to another project, even after this one is deleted, so mail to an old address reaches nobody else.
 model MailSubdomain {

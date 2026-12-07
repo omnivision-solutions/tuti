@@ -1,0 +1,125 @@
+import { fileKey, imageKey, originalKey } from "@tuti/content/media";
+import { prisma } from "@tuti/db";
+import { handlers } from "@tuti/jobs";
+import { type S3Fake, startS3Fake, startStripeFake, type StripeFake } from "@tuti/testkit";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+
+import { call } from "@/test/call";
+import { createProject, signUp } from "@/test/helpers";
+
+import { deleteProject } from "./operations/more";
+
+let s3: S3Fake;
+let stripe: StripeFake;
+const quiet = { info: () => {}, warn: () => {} };
+
+beforeAll(async () => {
+  [s3, stripe] = await Promise.all([startS3Fake(), startStripeFake()]);
+  for (const [name, value] of Object.entries({ ...s3.env, ...stripe.env })) {
+    vi.stubEnv(name, value);
+  }
+});
+afterAll(() => Promise.all([s3.close(), stripe.close()]));
+
+async function ownedProject() {
+  const owner = await signUp();
+  const project = await createProject(owner);
+  return { owner, project, as: { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id } };
+}
+
+/** A live subscription in the Stripe fake, recorded on the project as its plan. */
+async function onPlan(projectId: string) {
+  const id = `sub_${crypto.randomUUID()}`;
+  const now = Math.floor(Date.now() / 1000);
+  stripe.subscriptions.set(id, {
+    id,
+    object: "subscription",
+    customer: "cus_delete",
+    status: "active",
+    metadata: { projectId },
+    description: null,
+    cancel_at_period_end: false,
+    cancel_at: null,
+    created: now,
+    ended_at: null,
+    items: { data: [{ id: `si_${id}`, price: { id: "price_pro_monthly" }, current_period_start: now, current_period_end: now + 2_592_000 }] },
+  });
+  await prisma.project.update({ where: { id: projectId }, data: { plan: "pro", planStatus: "active", stripeSubscriptionId: id } });
+  return id;
+}
+
+const file = { body: Buffer.from("x"), contentType: "application/octet-stream" };
+/** Every row in a table with a projectId column that's this project's. */
+async function rowsOf(projectId: string) {
+  const tables = await prisma.$queryRaw<{ name: string }[]>`SELECT table_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'projectId'`;
+  const counts = await Promise.all(tables.map(async ({ name }) => [name, Number((await prisma.$queryRawUnsafe<[{ n: bigint }]>(`SELECT count(*) AS n FROM "${name}" WHERE "projectId" = $1`, projectId))[0].n)] as const));
+  return Object.fromEntries(counts.filter(([, n]) => n > 0));
+}
+
+test("a wrong name, or Stripe failing to end the plan, deletes nothing; a plan Stripe already ended doesn't stop it", async () => {
+  const { project, as } = await ownedProject();
+  await expect(call(deleteProject, as, { name: "Not it" })).rejects.toMatchObject({ status: 400, message: "Type the project's name as it is" });
+  await prisma.project.update({ where: { id: project.id }, data: { stripeSubscriptionId: "sub_stripe_doesnt_know" } });
+  await expect(call(deleteProject, as, { name: project.name })).rejects.toMatchObject({ status: 502 });
+  expect(await prisma.project.count({ where: { id: project.id } })).toBe(1);
+  expect(await prisma.deletedProject.count({ where: { id: project.id } })).toBe(0);
+
+  const subscription = await onPlan(project.id);
+  stripe.update(subscription, { status: "canceled" });
+  await call(deleteProject, as, { name: project.name });
+  expect(await prisma.project.count({ where: { id: project.id } })).toBe(0);
+});
+
+test("deleting ends the plan and license, and the sweep leaves none of the project's data or files, late ones included, for a day", async () => {
+  const { owner, project, as } = await ownedProject();
+  const subscription = await onPlan(project.id);
+  const license = await prisma.planLicense.create({ data: { source: "manual", externalKey: crypto.randomUUID(), plan: "pro", userId: owner.id, projectId: project.id, assignedAt: new Date() } });
+  // An image (its sizes), a file, an upload still on its way, and the owner's avatar among them; a sent attachment.
+  const [image, attachment, uploading] = await Promise.all(
+    [{ status: "READY" as const, width: 1000 }, { status: "READY" as const, filename: "notes.pdf" }, {}].map((data) =>
+      prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 1, ...data } }),
+    ),
+  );
+  await prisma.user.update({ where: { id: owner.id }, data: { imageId: image!.id, image: imageKey(image!.id, 480) } });
+  await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Hi", origin: "EMAIL", email: "e2e-sender@example.com" } });
+  const sent = `attachments/${project.id}/sent`;
+  await prisma.conversationAttachment.create({ data: { projectId: project.id, key: sent, filename: "a.txt", contentType: "text/plain", size: 1 } });
+  await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 1, title: "Kept?", body: "" } });
+  const stored = [originalKey(image!.id), imageKey(image!.id, 480), imageKey(image!.id, 1000), fileKey(attachment!.id), sent];
+  // Another project's files stay.
+  const other = await ownedProject();
+  const theirs = [`attachments/${other.project.id}/theirs`, originalKey(`${other.project.id}-media`)];
+  for (const key of [...stored, ...theirs]) {
+    s3.objects.set(key, file);
+  }
+
+  await call(deleteProject, as, { name: project.name });
+  expect(stripe.subscriptions.get(subscription)!.status).toBe("canceled");
+  expect(await prisma.planLicense.findUniqueOrThrow({ where: { id: license.id } })).toMatchObject({ projectId: null, assignedAt: null });
+  expect(await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).toMatchObject({ imageId: null, image: null });
+  expect(await rowsOf(project.id)).toEqual({});
+  expect(await prisma.project.count({ where: { id: project.id } })).toBe(0);
+
+  await handlers.sweepDeletedProjects({}, quiet);
+  const left = () => [...s3.objects.keys()].filter((key) => [...stored, originalKey(uploading!.id)].includes(key) || key.includes(project.id));
+  expect(left()).toEqual([]);
+  // The upload on its way lands after the first sweep.
+  s3.objects.set(originalKey(uploading!.id), file);
+  await handlers.sweepDeletedProjects({}, quiet);
+  expect(left()).toEqual([]);
+  expect(theirs.every((key) => s3.objects.has(key))).toBe(true);
+
+  // A day on, the last sweep forgets it.
+  await prisma.deletedProject.update({ where: { id: project.id }, data: { deletedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
+  await handlers.sweepDeletedProjects({}, quiet);
+  expect(await prisma.deletedProject.count({ where: { id: project.id } })).toBe(0);
+});
+
+test("a project with no files is still swept: what an import stores under its prefix after it went goes", async () => {
+  const { project, as } = await ownedProject();
+  await call(deleteProject, as, { name: project.name });
+  expect(await prisma.deletedProject.findUniqueOrThrow({ where: { id: project.id } })).toMatchObject({ keys: [] });
+  s3.objects.set(`attachments/${project.id}/imported`, file);
+  await handlers.sweepDeletedProjects({}, quiet);
+  expect(s3.objects.has(`attachments/${project.id}/imported`)).toBe(false);
+});

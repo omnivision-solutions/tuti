@@ -527,6 +527,8 @@ type ProcedureCase = Omit<Case, "call" | "takesIds"> & {
   takesIds?: true;
   /** The allowed call comes from the mobile app: their app session's token, which the operation needs (a cookie is refused). */
   fromTheApp?: true;
+  /** The allowed call deletes the fixture's project, and its keys with it: the read and write key is tried before it. */
+  deletesProject?: true;
   call: (caller: Caller, slug: string, fixture: Fixture) => Promise<unknown>;
 };
 
@@ -1507,6 +1509,8 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "posts.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.posts.team({ project: slug, number: 1 }) },
   // A post's page, Feedback's pane and bulk bar, the Roadmap: its status, board, visibility, owner and ETA.
   "posts.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.posts.update({ project: slug, number: 1, eta: "2026-12" }) },
+  // Owners only, in the app: never a key (people only); typing its name.
+  "project.delete": { allowed: "OWNER", scope: "write", peopleOnly: true, deletesProject: true, call: (caller, slug) => caller.project.delete({ project: slug, name: `Project ${slug}` }) },
   "project.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.project.get({ project: slug }) },
   "project.shell": { allowed: "MEMBER", scope: "read", peopleOnly: true, call: (caller, slug) => caller.project.shell({ project: slug }) },
   "project.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.project.update({ project: slug, name: "Renamed by the matrix" }) },
@@ -1986,8 +1990,15 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule })))("p
     expect(await procedureOutcome(rule.call(await callerAs(allowed), fixture.slug, fixture))).toBe("FORBIDDEN");
     expect(await snapshot()).toEqual(asPortal);
   }
-  expect(await procedureOutcome(rule.call(await asPerson(allowed), fixture.slug, fixture))).toBe("ok");
   const byKey = rule.peopleOnly ? "FORBIDDEN" : "ok";
+  if (rule.deletesProject) {
+    expect(await procedureOutcome(rule.call(await callerAs(writeKey), fixture.slug, fixture))).toBe(byKey);
+    expect(await snapshot()).toEqual(asPortal);
+  }
+  expect(await procedureOutcome(rule.call(await asPerson(allowed), fixture.slug, fixture))).toBe("ok");
+  if (rule.deletesProject) {
+    return;
+  }
   if (rule.scope === "read") {
     expect(await procedureOutcome(rule.call(await callerAs(readKey), fixture.slug, fixture))).toBe(byKey);
   }

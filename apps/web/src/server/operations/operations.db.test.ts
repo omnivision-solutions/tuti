@@ -410,6 +410,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "posts.similar": () => ({ title: "Dark mode please" }),
   "posts.team": () => ({ number: 1 }),
   "posts.update": () => ({ number: 1, status: "planned" }),
+  // Internal (tRPC only): its own project, the owner's, typing its name (the next cases need the matrix's).
+  "project.delete": () => ({ project: doomed.slug, name: doomed.name }),
   "project.get": () => ({}),
   "project.shell": () => ({}),
   "project.update": () => ({ name: "Renamed by the matrix" }),
@@ -591,6 +593,8 @@ let featurebase: FeaturebaseFake;
 let receiver: WebhookReceiver;
 let keys: { read: string; write: string; otherWrite: string };
 let project: Awaited<ReturnType<typeof createProject>>;
+/** A project of the owner's for project.delete to delete. */
+let doomed: Awaited<ReturnType<typeof createProject>>;
 
 beforeAll(async () => {
   model = await startModelFake();
@@ -626,6 +630,7 @@ beforeAll(async () => {
   teammate = await signUp("Tess Teammate");
   actAs(owner);
   project = await createProject(owner);
+  doomed = await createProject(owner);
   // A Stripe customer (it had a plan once), for plan.manage.
   await prisma.project.update({ where: { id: project.id }, data: { stripeCustomerId: "cus_matrix" } });
   const other = await createProject(owner);
