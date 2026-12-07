@@ -316,7 +316,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   );
 
   // Updates, an update and back.
-  await visitor.getByRole("region", { name: "Latest update" }).getByRole("link", { name: "See all" }).click();
+  await visitor.getByRole("link", { name: /^Latest update/ }).click();
   await expect(visitor).toHaveURL(at("?tab=whats-new"));
   await visitor.getByRole("link", { name: "CSV export is here", exact: true }).click();
   await expect(visitor).toHaveURL(at("?tab=whats-new&entry=1"));

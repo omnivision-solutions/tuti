@@ -1257,7 +1257,7 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await expect(visitor.getByText("Hallo 👋")).toBeVisible();
   await expect(visitor.getByText("Wie können wir helfen?")).toBeVisible();
   await expect(visitor.getByRole("link", { name: /^Feedback geben/ })).toBeVisible();
-  await expect(visitor.getByRole("region", { name: "Neuestes Update" })).toContainText("Alle ansehen");
+  await expect(visitor.getByRole("link", { name: /^Neuestes Update/ })).toContainText("Alle ansehen");
   await expect(visitor.getByText("Schlag eine Funktion vor oder melde ein Problem")).toBeVisible();
   await expect(visitor.getByRole("button", { name: "Schließen" })).toBeAttached();
   await expect(visitor.getByRole("link", { name: /Bereitgestellt von/ })).toBeVisible();

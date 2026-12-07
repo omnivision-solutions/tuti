@@ -180,8 +180,8 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
     "https://tuti.so/?utm_source=widget&utm_medium=powered_by&utm_campaign=badge",
   );
   // Home's card: the latest update and how many are new to this browser (the announcement; quiet ones aren't news);
-  // See all opens Updates.
-  const whatsNewCard = widget.getByRole("region", { name: "Latest update" });
+  // it opens Updates.
+  const whatsNewCard = widget.getByRole("link", { name: /^Latest update/ });
   await expect(whatsNewCard).toContainText("Quiet fix 12");
   await expect(whatsNewCard).toContainText("2 new");
   await checkpoint(ada, "widget-home");
@@ -230,7 +230,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await Promise.all([visitor.context().close(), bea.context().close()]);
 
   await tabs.getByRole("link", { name: "Home" }).click();
-  await whatsNewCard.getByRole("link", { name: "See all" }).click();
+  await whatsNewCard.click();
   // A card per update: the date, its tag, the title, the cover and two lines of it; the announcement unread.
   const darkMode = widget.getByRole("article", { name: "Dark mode is here" });
   await expect(darkMode.getByText("Unread")).toBeAttached();
@@ -293,11 +293,6 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(widget.getByText("How can we help?")).toBeVisible();
   await expect.poll(answered).toBeGreaterThan(0);
   await expect(whatsNewCard).not.toContainText(/\d+ new/);
-  // The card itself opens the latest update in the panel.
-  await whatsNewCard.getByRole("link", { name: "Quiet fix 12" }).click();
-  await expect(widget.getByRole("heading", { level: 1, name: "Quiet fix 12" })).toBeVisible();
-  await widget.getByRole("link", { name: "Updates", exact: true }).click();
-  await backHome.click();
   await checkpoint(ada, "widget-home-dark");
   await ada.setViewportSize({ width: 390, height: 844 });
   await checkpoint(ada, "widget-home-phone-dark");
@@ -311,7 +306,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
     return element.scrollTop;
   });
   expect(scrolledBy).toBeGreaterThan(0);
-  await whatsNewCard.getByRole("link", { name: "See all" }).click();
+  await whatsNewCard.click();
   await expect(widget.getByRole("heading", { name: "Dark mode is here" })).toBeAttached();
   await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(0);
   await expect(widget.getByRole("article").first()).toBeInViewport();
@@ -793,7 +788,7 @@ test("a private portal's widget asks visitors to sign in; people the customer's 
   await visitor.reload();
   await expect(visitor.getByRole("button", { name: /^Feedback/ })).toHaveAccessibleName("Feedback, new updates");
   await visitor.getByRole("button", { name: /^Feedback/ }).click();
-  await expect(widget.getByRole("region", { name: "Latest update" })).toContainText("1 new");
+  await expect(widget.getByRole("link", { name: /^Latest update/ })).toContainText("1 new");
   await checkpoint(visitor, "widget-private-whats-new");
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
@@ -1000,8 +995,8 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await checkpoint(phone, "widget-new-for-signed-in-user");
   await launcher.click();
   const widget = phone.frameLocator('iframe[title="Feedback"]');
-  await expect(widget.getByRole("region", { name: "Latest update" })).toContainText("1 new");
-  await widget.getByRole("region", { name: "Latest update" }).getByRole("link", { name: "See all" }).click();
+  await expect(widget.getByRole("link", { name: /^Latest update/ })).toContainText("1 new");
+  await widget.getByRole("link", { name: /^Latest update/ }).click();
   await expect(widget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread")).toBeAttached();
   await expect(launcher).toHaveAttribute("aria-label", "Feedback");
   await checkpoint(phone, "widget-whats-new-seen");
@@ -1019,7 +1014,7 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await expect(laptopWidget.getByText("How can we help?")).toBeVisible();
   // Counting What's new's own answer: Home's (asked as it hydrates) says nothing about the list.
   const answered = await seenAnswers(laptop, "whats-new");
-  await laptopWidget.getByRole("region", { name: "Latest update" }).getByRole("link", { name: "See all" }).click();
+  await laptopWidget.getByRole("link", { name: /^Latest update/ }).click();
   await expect(laptopWidget.getByRole("article", { name: "Calendar sync is here" })).toBeVisible();
   await expect.poll(answered).toBeGreaterThan(0);
   await expect(laptopWidget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread")).toHaveCount(0);
@@ -1059,7 +1054,7 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await tablet.goto(site);
   await tablet.getByRole("button", { name: /^Feedback/ }).click();
   const tabletWidget = tablet.frameLocator('iframe[title="Feedback"]');
-  await tabletWidget.getByRole("region", { name: "Latest update" }).getByRole("link", { name: "See all" }).click();
+  await tabletWidget.getByRole("link", { name: /^Latest update/ }).click();
   await tabletWidget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
   await expect.poll(() => held).toBe(true);
   const tabletTada = tabletWidget.getByRole("button", { name: "React with 🎉 (1)" });
@@ -1091,7 +1086,7 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   await sam.goto(sitePage("customer.localhost", slug));
   await sam.getByRole("button", { name: /^Feedback/ }).click();
   const widget = sam.frameLocator('iframe[title="Feedback"]');
-  await widget.getByRole("region", { name: "Latest update" }).getByRole("link", { name: "See all" }).click();
+  await widget.getByRole("link", { name: /^Latest update/ }).click();
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
   const comments = widget.getByRole("region", { name: "Comments" });
   await expect(comments.getByRole("heading", { name: "0 comments" })).toBeVisible();
@@ -1148,7 +1143,7 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   });
   await sam.reload();
   await sam.getByRole("button", { name: /^Feedback/ }).click();
-  await widget.getByRole("region", { name: "Latest update" }).getByRole("link", { name: "See all" }).click();
+  await widget.getByRole("link", { name: /^Latest update/ }).click();
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
   const setup = comments.getByRole("listitem").filter({ hasText: "Here's my setup." });
   await setup.getByRole("button", { name: "Edit your comment" }).click();
@@ -1835,7 +1830,7 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   // Her visit is recorded on the server once What's new shows (changelog.seen). Still unread for the rest of this visit:
   // that time is stored, not shown.
   const recorded = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.seen"));
-  await widget.getByRole("region", { name: "Latest update" }).getByRole("link", { name: "See all" }).click();
+  await widget.getByRole("link", { name: /^Latest update/ }).click();
   const unread = widget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread");
   await expect(unread).toBeAttached();
   await recorded;
@@ -1850,7 +1845,7 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   expect((await saved).ok()).toBe(true);
   await ada.reload();
   await ada.getByRole("button", { name: /^Feedback/ }).click();
-  await widget.getByRole("region", { name: "Latest update" }).getByRole("link", { name: "See all" }).click();
+  await widget.getByRole("link", { name: /^Latest update/ }).click();
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toHaveAttribute("aria-pressed", "true");
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toBeEnabled();
@@ -3866,7 +3861,7 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   // Home's cards: writing to the team, searching for help, sharing feedback, the latest update.
   const card = (name: RegExp) => widget().getByRole("link", { name });
   await expect(card(/^Share feedback/)).toContainText("Suggest a feature or report a problem");
-  const latestCard = widget().getByRole("region", { name: "Latest update" });
+  const latestCard = widget().getByRole("link", { name: /^Latest update/ });
   await expect(latestCard).toContainText("Dark mode is here");
   await expect(latestCard).toContainText("See all");
   const top = async (locator: Locator) => (await locator.boundingBox())!.y;
@@ -3878,9 +3873,10 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await card(/^Share feedback/).click();
   await expect(tabs().getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
   await tabs().getByRole("link", { name: "Home" }).click();
-  // The card opens the update in the panel.
-  await latestCard.getByRole("link", { name: "Dark mode is here" }).click();
-  await expect(widget().getByRole("heading", { level: 1, name: "Dark mode is here" })).toBeVisible();
+  // The card opens Updates.
+  await latestCard.click();
+  await expect(tabs().getByRole("link", { name: "Updates" })).toHaveAttribute("aria-current", "page");
+  await expect(widget().getByRole("heading", { name: "Dark mode is here" })).toBeVisible();
 
   // Feedback and Help center switched off (Project.productsOff; Project › General's switches come later): their tabs and
   // Home's search and "Share an idea" go; Messages and Updates stay.
@@ -3888,7 +3884,7 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await switchOff(["FEEDBACK", "HELP_CENTER"]);
   await open();
   await expect(tabs().getByRole("link")).toHaveText(["Home", "Updates", "Messages"]);
-  await expect(widget().getByRole("region", { name: "Latest update" })).toBeVisible();
+  await expect(widget().getByRole("link", { name: /^Latest update/ })).toBeVisible();
   await expect(widget().getByRole("link", { name: /Send us a message/ })).toBeVisible();
   await expect(widget().getByRole("searchbox", { name: "Search for help" })).toHaveCount(0);
   await expect(widget().getByRole("link", { name: /Share feedback/ })).toHaveCount(0);
@@ -3899,7 +3895,7 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await switchOff(["FEEDBACK", "HELP_CENTER", "CHANGELOG"]);
   await open();
   await expect(tabs().getByRole("link")).toHaveText(["Home", "Messages"]);
-  await expect(widget().getByRole("region", { name: "Latest update" })).toHaveCount(0);
+  await expect(widget().getByRole("link", { name: /^Latest update/ })).toHaveCount(0);
   const status = widget().getByRole("navigation", { name: "Quick links" }).getByRole("link", { name: "Status" });
   expect((await widget().getByRole("link", { name: /^Send us a message/ }).boundingBox())!.y).toBeLessThan((await status.boundingBox())!.y);
   await expect(widget().getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Message…");
@@ -3909,8 +3905,7 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await switchOff(["FEEDBACK", "HELP_CENTER", "INBOX", "CHANGELOG"]);
   await open();
   await expect(tabs().getByRole("link")).toHaveText(["Home"]);
-  await expect(widget().getByRole("link", { name: /^Send us a message/ })).toHaveCount(0);
-  await expect(widget().getByRole("region", { name: "Latest update" })).toHaveCount(0);
+  await expect(widget().getByRole("link", { name: /^(Latest update|Send us a message)/ })).toHaveCount(0);
   await checkpoint(visitor!, "widget-every-product-off");
 });
 

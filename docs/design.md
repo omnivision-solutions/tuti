@@ -745,10 +745,10 @@ the list picks none to approve at once.
   team's faces, and a message box, 8px corners, "Message…", a square send button in the project's colour, that opens
   Messages with what they wrote), search for help (three suggested articles as rows under it), "Share feedback", the latest
   update (its cover edge to edge under a "Latest update" badge in the text's colour, then its title, "2 new" when some are unread, and
-  "See all"; the card opens the update, See all the Updates tab), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
+  "See all", opening Updates), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
   quick links.
   Updates (the changelog's tab, between Feedback and Help center) is Home's page colour with a white card per update
-  (`rounded-lg`, as Home's: its cover edge to edge, then the date and tags, the title and two lines; the whole card opens
+  (as Home's: its cover edge to edge, then the date and tags, the title and two lines; the whole card opens
   it in the panel), unread ones with the orange dot Messages uses; with none, "No updates yet".
   It grows out of the launcher's corner as it opens (a sidebar slides in from
   its edge; the first time, once its page has loaded, half a second at most, so it

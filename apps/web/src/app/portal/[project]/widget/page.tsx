@@ -370,10 +370,10 @@ async function Home({
       )}
       {latest && (
         <WidgetPart part="whatsNew">
-          {/* "2 new" once the widget's script says what this visitor has seen; the latest update either way. The card opens
-              it, See all the Updates tab. */}
+          {/* "2 new" once the widget's script says what this visitor has seen; the latest update either way. It opens
+              Updates (the list marks them seen). */}
           <WidgetUnread {...seen}>
-            <section aria-label={t("latestUpdate")} className={cn(CARD, "relative flex flex-col overflow-hidden px-0 transition-colors has-[a:hover]:bg-muted")}>
+            <Link href={at("/widget?tab=whats-new")} className={cn(CARD, "group flex flex-col overflow-hidden px-0 transition-colors hover:bg-muted")}>
               {latest.cover ? (
                 <div className="relative">
                   {/* Its title says what it is. */}
@@ -386,21 +386,16 @@ async function Home({
                 <span className="px-4 pt-3 text-xs font-medium text-muted-foreground">{t("latestUpdate")}</span>
               )}
               <span className={cn("flex items-center gap-3 px-4 pb-3", latest.cover ? "pt-3" : "pt-1")}>
-                {/* Its whole card (the link's area stretched over it, under See all). */}
-                <Link
-                  href={at(`/widget?tab=whats-new&entry=${latest.number}`)}
-                  lang={latest.lang ?? team}
-                  className="min-w-0 flex-1 font-semibold break-words outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
-                >
+                <span lang={latest.lang ?? team} className="min-w-0 flex-1 font-semibold break-words">
                   {latest.title}
-                </Link>
+                </span>
                 <UnreadCount />
-                <Link href={at("/widget?tab=whats-new")} className="relative flex shrink-0 items-center text-sm font-medium text-primary hover:underline">
+                <span className="flex shrink-0 items-center text-sm font-medium text-primary group-hover:underline">
                   {t("seeAll")}
                   <ChevronRightIcon aria-hidden className="size-4" />
-                </Link>
+                </span>
               </span>
-            </section>
+            </Link>
           </WidgetUnread>
         </WidgetPart>
       )}
@@ -557,7 +552,7 @@ async function WhatsNew({ slug }: { slug: string }) {
           <article
             key={entry.number}
             aria-labelledby={`entry-${entry.number}`}
-            className="relative flex flex-col overflow-hidden rounded-lg bg-card shadow-card ring-1 ring-card-edge transition-colors has-[a:hover]:bg-muted"
+            className="relative flex flex-col overflow-hidden rounded-xl bg-card shadow-card ring-1 ring-card-edge transition-colors has-[a:hover]:bg-muted"
           >
             {entry.cover && (
               <div aria-hidden>
@@ -577,7 +572,7 @@ async function WhatsNew({ slug }: { slug: string }) {
                 {/* The whole card opens it (the link's area stretched over it). */}
                 <Link
                   href={link(`/widget?tab=whats-new&entry=${entry.number}`)}
-                  className="outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+                  className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
                 >
                   {entry.title}
                 </Link>
