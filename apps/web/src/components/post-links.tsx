@@ -47,7 +47,7 @@ export function PostLinks({ projectSlug, number, links }: { projectSlug: string;
               </a>
               {link.codeChangeId && (
                 <Link href={`/app/${projectSlug}/autopilot/activity/${link.codeChangeId}`} className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground">
-                  From Autopilot
+                  From Tuti AI
                 </Link>
               )}
               <Button

@@ -36,7 +36,7 @@ function where(updates: Update[]) {
     return "Couldn't tell whether it went out: check it";
   }
   const applied = updates.find((update) => update.status === "applied");
-  return applied ? (applied.auto ? "Applied by Autopilot" : "Approved") : updates.some((update) => update.status === "undone") ? "Undone" : "Dismissed";
+  return applied ? (applied.auto ? "Applied by Tuti AI" : "Approved") : updates.some((update) => update.status === "undone") ? "Undone" : "Dismissed";
 }
 
 /**

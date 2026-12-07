@@ -171,7 +171,7 @@ test("Reviewed says what became of each post or article, in the past tense, who 
   expect(outcomes).toEqual({
     "Week numbers": { outcome: "completed", line: "Approved by Olive", at: at.toISOString() },
     "Shared team calendars": { outcome: "dismissed", line: "Dismissed by Olive", at: at.toISOString() },
-    "Download invoices": { outcome: "published", line: "Published by Autopilot", at: at.toISOString() },
+    "Download invoices": { outcome: "published", line: "Published by Tuti AI", at: at.toISOString() },
   });
   // One Autopilot couldn't tell went out (going out by itself): said, to check.
   const unsure = await article("Time zones");

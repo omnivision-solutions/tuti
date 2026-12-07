@@ -90,7 +90,7 @@ const newPost = async () => {
   return (await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: post.number } })).id;
 };
 
-const to = (user: TestUser) => mailbox.emails.filter((email) => email.to.includes(user.email) && email.from.startsWith('"Tuti Autopilot"'));
+const to = (user: TestUser) => mailbox.emails.filter((email) => email.to.includes(user.email) && email.from.startsWith('"Tuti AI"'));
 const later = () => new Date(Date.now() + 11 * MINUTE);
 
 test("who's told: owners, admins when the project says so, and the members it picks, each as they chose; owners always hear what goes out by itself", async () => {
@@ -134,7 +134,7 @@ test("the email: what goes out by itself and when, what needs you (Edit on its p
   expect(await sendAutopilotEmails()).toBe(0);
   expect(await sendAutopilotEmails(later())).toBe(1);
   const [email] = to(owner);
-  expect(email!.from).toBe('"Tuti Autopilot" <test@example.com>');
+  expect(email!.from).toBe('"Tuti AI" <test@example.com>');
   expect(email!.subject).toBe("1 needs you, 1 goes out in 24 hours · Add a dark theme");
   // Needs you first, each update with how sure and its kind, a comment it posts as an added line.
   expect(email!.text).toMatch(/✋ Needs your approval\s+Completes the post Dark mode \d+\s+90% sure[\s\S]*⏳ Auto-updating\s+Progress update Dark mode \d+\s+in 24 hours · 97% sure/);

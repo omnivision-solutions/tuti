@@ -813,7 +813,7 @@ async function textOnNewest(
   const autopilotChanged = new OperationError(
     409,
     "autopilot_changed",
-    "Autopilot changed the same part of the article since you opened it. Your text is kept: compare it with the newest version, then save again.",
+    "Tuti AI changed the same part of the article since you opened it. Your text is kept: compare it with the newest version, then save again.",
   );
   if (edited && text) {
     // The editor's save: it says which sections its user changed (`edited`, by key) since it last had the text. Only

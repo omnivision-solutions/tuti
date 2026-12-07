@@ -2067,7 +2067,7 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   // Asked first: what the team wrote in its line goes with it. Cancel leaves it all as it was.
   const takingOut = team.getByRole("alertdialog", { name: `Take out ${repo}#12?` });
   await section.getByRole("button", { name: `Take out ${repo}#12` }).click();
-  await expect(takingOut).toHaveAccessibleDescription("Its line leaves the text, with any changes you made to it. Add changes… puts it back with Autopilot's line or its title.");
+  await expect(takingOut).toHaveAccessibleDescription("Its line leaves the text, with any changes you made to it. Add changes… puts it back with Tuti AI's line or its title.");
   await takingOut.getByRole("button", { name: "Cancel" }).click();
   await expect(takingOut).toBeHidden();
   await expect(chip(12, "Export to CSV")).toBeVisible();

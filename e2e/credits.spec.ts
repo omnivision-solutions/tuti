@@ -54,7 +54,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   await owner.goto(`/app/${slug}/changelog/${entry.number}`);
   const strip = owner.getByRole("alert").filter({ hasText: "This project is out of credits" });
   await expect(strip).toContainText(
-    "AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Autopilot, Verify and AI images are paused",
+    "Tuti AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Code changes, Verify and AI images are paused",
   );
   // One strip across the top of the window, the sidebar and page under it, with Billing a click away.
   await expect(strip.getByRole("link", { name: "Add credits" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
@@ -129,7 +129,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   // Home says so, and lists what's paused.
   await owner.goto(`/app/${slug}`);
   await expect(owner.getByRole("alert").filter({ hasText: "This project is out of credits" })).toContainText(
-    "AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Autopilot, Verify and AI images are paused",
+    "Tuti AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Code changes, Verify and AI images are paused",
   );
   await expect(owner.getByRole("listitem").filter({ hasText: pr })).toContainText("Paused");
   await checkpoint(owner, "home-paused");

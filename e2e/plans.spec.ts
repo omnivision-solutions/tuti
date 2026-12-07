@@ -106,7 +106,7 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   await expect(pro.getByText("Everything in Free, plus")).toBeVisible();
   await expect(pro.getByRole("listitem")).toContainText(["Your own domain"]);
   const business = plans.getByRole("listitem").filter({ has: owner.getByRole("heading", { name: "Business", exact: true }) });
-  await expect(business.getByRole("listitem")).toContainText(["Subpath on your domain", "Private help center", "Fine-tune Autopilot", "Priority support"]);
+  await expect(business.getByRole("listitem")).toContainText(["Subpath on your domain", "Private help center", "Fine-tune Code changes", "Priority support"]);
   // Every feature is on Tuti's pricing page, linked only on Tuti's own cloud (tuti.so); this server opens each plan's lines here.
   await expect(owner.getByRole("link", { name: /Compare all features/ })).toHaveCount(0);
   expect(await primaries(plans)).toEqual(["Upgrade to Pro"]);
@@ -308,7 +308,7 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await owner.goto(`/app/${slug}/code-changes`);
   await expect(owner.getByText("Connect GitHub and add your repositories: each pull request merged there shows up here.")).toBeVisible();
   await expect(owner.getByRole("link", { name: "Connect GitHub" })).toHaveAttribute("href", `/app/${slug}/settings/integrations`);
-  await expect(owner.getByText("Autopilot needs the Pro plan.")).toHaveCount(0);
+  await expect(owner.getByText("Code changes from GitHub need the Pro plan.")).toHaveCount(0);
   await checkpoint(owner, "autopilot-free-plan");
   // On a phone, with nothing in its list: the page's heading first, then why there's nothing (no empty list too).
   await owner.setViewportSize({ width: 390, height: 844 });
@@ -638,6 +638,6 @@ test("out of credits on the free plan, the banner leaves emails out of what's pa
   await spendCredits(slug);
   await owner.goto(`/app/${slug}/settings/billing`);
   const banner = owner.getByRole("alert").filter({ hasText: "This project is out of credits" });
-  await expect(banner).toContainText("AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Autopilot, Verify and AI images are paused until it has more.");
+  await expect(banner).toContainText("Tuti AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Code changes, Verify and AI images are paused until it has more.");
   await expect(banner).not.toContainText("emails");
 });

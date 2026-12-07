@@ -154,9 +154,13 @@ test("Tuti's own emails name the part of Tuti they're from: Verify for Verify's,
       verifyAllEmail({ projectName: "Acme", checked: 2, total: 2, fixed: ["Export"], stopped: "", url }),
       creditsEmail({ projectName: "Acme", out: false, left: "120", url }),
       emailLimitEmail({ projectName: "Acme", planName: "Starter", limit: 1000, resets: "December 1", upgrade: "", url }),
-    ].map(async (email) => (await render(email.body)).match(/>(Verify|Billing|Autopilot|Inbox)<\/p>/)?.[1]),
+    ].map(async (email) => (await render(email.body)).match(/>(Verify|Billing|Code changes|Inbox)<\/p>/)?.[1]),
   );
   expect(labels).toEqual(["Verify", "Verify", "Billing", "Billing"]);
+  // Verify's emails come from Tuti AI, which wrote their fixes.
+  expect([verifyArticleEmail({ projectName: "Acme", articleTitle: "Export", counts: { current: 1, outdated: 1, unclear: 0 }, reason: "Moved.", url }), verifyAllEmail({ projectName: "Acme", checked: 2, total: 2, fixed: ["Export"], stopped: "", url })].map((email) => email.fromName)).toEqual(["Tuti AI", "Tuti AI"]);
+  // Out of credits, the inbox's preview names what stopped: Tuti AI.
+  expect(await render(creditsEmail({ projectName: "Acme", out: true, left: "0", url }).body)).toContain("Tuti AI is paused until Acme has more credits.");
 });
 
 test("every email to a project's customers drops Powered by tuti when the project hides it, and keeps it otherwise", async () => {
@@ -277,7 +281,7 @@ test("Tuti's emails to teams open with a line in green saying what it's about, t
     expect(await render(email.body)).toContain(`background-color:#fff4ea;color:${colors.onHighlight}`);
   }
   expect(await heads(verifyArticleEmail({ projectName: "Acme", articleTitle: "Export", counts: { current: 1, outdated: 1, unclear: 0 }, reason: "", url }))).toMatchObject({ eyebrow: "Help center · Verify", title: "“Export” is out of date" });
-  // Autopilot: one pull request is its title; several, what they need.
+  // Code changes: one pull request is its title; several, what they need.
   const change = { title: "Add CSV export", pullRequest: "acme/app#1", summary: "", reviewUrl: url, goesOut: [], wentOut: [], done: [], needsYou: [{ kind: "Out of date", title: "Export", fact: "Publishes this edit" }] };
   const autopilot = (changes: (typeof change)[], digest = false) =>
     heads(autopilotEmail({ projectName: "Acme", changes, digest, totals: { needsYou: changes.length, goesOut: 0, wentOut: 0, first: "" }, more: 0, autopilotUrl: url, emailsUrl: url }));
@@ -314,7 +318,7 @@ test("a title, an eyebrow and a note wrap a long word, so a phone's card never s
   }
 });
 
-test("the card itself wraps long words, so text in any email's body (an Autopilot update's title too) never makes a phone scroll", async () => {
+test("the card itself wraps long words, so text in any email's body (a code change update's title too) never makes a phone scroll", async () => {
   const html = await render(inviteEmail({ inviterName: "Ada", projectName: "Acme", roleLabel: "Member", url: "https://tuti.example/i" }).body);
   expect(html).toMatch(/border-radius:16px[^"]*overflow-wrap:anywhere/);
 });

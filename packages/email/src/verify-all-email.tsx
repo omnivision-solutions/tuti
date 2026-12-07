@@ -76,6 +76,6 @@ export function VerifyAllEmail({ projectName, checked, total, fixed, stopped, ur
 
 export const verifyAllEmail = (props: VerifyAllProps) => ({
   subject: `Verify all: ${articles(props.fixed.length)} out of date`,
-  fromName: "Tuti Autopilot",
+  fromName: "Tuti AI",
   body: <VerifyAllEmail {...props} />,
 });

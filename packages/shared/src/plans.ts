@@ -150,7 +150,8 @@ const NEEDS: Record<PlanFeature, string> = {
   customDomain: "A custom domain needs",
   sitePath: "A portal under a path of your site needs",
   privatePortal: "A private portal and reader groups need",
-  codeChanges: "Autopilot needs",
+  // Not "Code changes need": a pause stored with that reads as one from before every plan had it (code-changes.ts).
+  codeChanges: "Code changes from GitHub need",
   emailDomain: "Emailing from your own domain needs",
   launcherIcon: "Choosing the launcher's icon needs",
   reporting: "Reporting needs",

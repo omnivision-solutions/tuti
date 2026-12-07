@@ -580,9 +580,9 @@ async function actionViews(projectId: string, actions: ActionRow[]) {
       }),
       /** The pull request's line in the changelog (as proposed, or as written once applied). */
       ...(action.kind === "CHANGELOG_LINE" && { line: (payload as { line?: string }).line ?? "" }),
-      /** Who applied or dismissed it: "Autopilot" for a link it applied by itself (see `decisions.autoLink`, and `auto`). */
+      /** Who applied or dismissed it: "Tuti AI" for a link it applied by itself (see `decisions.autoLink`, and `auto`). */
       // Autopilot's only while what it applied stands: undone (its flag stays), whoever undid it, or nobody known.
-      decidedBy: action.decidedBy?.name ?? ((payload as { auto?: boolean }).auto && action.status === "APPLIED" ? "Autopilot" : null),
+      decidedBy: action.decidedBy?.name ?? ((payload as { auto?: boolean }).auto && action.status === "APPLIED" ? "Tuti AI" : null),
       /** Applied by Autopilot itself, nobody approving it. */
       auto: Boolean((payload as { auto?: boolean }).auto),
       /** Autopilot went to apply it by itself and couldn't tell whether it went out: someone should check. */
@@ -763,7 +763,7 @@ export async function autopilotTargets(projectId: string, { decided = false } = 
       badge: targetBadge(mine.filter((row) => row.status !== "DISMISSED" && row.status !== "UNDONE").map((row) => KINDS[row.kind])),
       /**
        * Decided: what became of it (`completed`, `in_progress`, `published`, `drafted`, `linked`, `dismissed` or
-       * `undone`), who decided it ("Approved by Olive", "Published by Autopilot") and when. Null while something waits.
+       * `undone`), who decided it ("Approved by Olive", "Published by Tuti AI") and when. Null while something waits.
        */
       outcome: decided
         ? (() => {
@@ -1231,7 +1231,7 @@ const actionFields = {
   decidedBy: z
     .string()
     .nullable()
-    .describe("Who applied, dismissed, undid or stopped it, or held a comment it wasn't sure of: \"Autopilot\" for one it applied by itself; null while nobody has")
+    .describe("Who applied, dismissed, undid or stopped it, or held a comment it wasn't sure of: \"Tuti AI\" for one it applied by itself; null while nobody has")
     .meta({ examples: [null] }),
   auto: z.boolean().describe("Applied by Autopilot itself, nobody approving it").meta({ examples: [false] }),
   unsure: z.boolean().describe("Autopilot went to apply it by itself and couldn't tell whether it went out: someone should check").meta({ examples: [false] }),
@@ -1283,7 +1283,7 @@ const targetOut = z
         outcome: z
           .enum(["completed", "in_progress", "published", "approved", "drafted", "linked", "dismissed", "undone"])
           .describe("What became of it (`approved`: an edit kept unpublished)"),
-        line: z.string().describe("Who decided it, as a row says it: \"Approved by Olive\", \"Published by Autopilot\""),
+        line: z.string().describe("Who decided it, as a row says it: \"Approved by Olive\", \"Published by Tuti AI\""),
         at: z.string().nullable().describe("When"),
       })
       .nullable()

@@ -23,7 +23,7 @@ export function CreditsEmail({ projectName, out, left, url, emails = false }: Cr
   return (
     <Layout
       label="Billing"
-      preview={out ? `${projectName}'s AI is paused until it has more credits.` : `${projectName} has ${creditsLeft(left)}.`}
+      preview={out ? `Tuti AI is paused until ${projectName} has more credits.` : `${projectName} has ${creditsLeft(left)}.`}
       footer={
         <>
           You get this as an owner or admin of {projectName}, once until the project gets more credits.

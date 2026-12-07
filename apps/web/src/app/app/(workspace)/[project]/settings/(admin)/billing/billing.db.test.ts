@@ -198,12 +198,12 @@ test("on a license, This month has what's left of its month's emails and credits
   expect(page).toMatch(meter("Credits", `0 of ${monthly} left`));
   expect(page).toContain(">Extra credits</h2>");
   // More owed than is left (the trial's 500): AI is paused, and the page says so.
-  expect(page).toContain("AI is paused: this project owes 700 credits.");
+  expect(page).toContain("Tuti AI is paused: this project owes 700 credits.");
   // Less owed than is left: it comes out of what's shown at the next AI use.
   await prisma.project.update({ where: { id: projectId }, data: { aiCreditDebt: 100 } });
   page = await billing();
-  expect(page).toContain("100 credits owed, taken at the next AI use.");
-  expect(page).not.toContain("AI is paused");
+  expect(page).toContain("100 credits owed, taken the next time Tuti AI runs.");
+  expect(page).not.toContain("Tuti AI is paused");
   // Its month over and the next not given yet (the hourly job late): the month's credits can't be spent, so they
   // aren't shown as left, nor as owed, and no day past is given as the reset.
   await prisma.project.update({ where: { id: projectId }, data: { aiCreditDebt: 0 } });
@@ -351,7 +351,7 @@ test("with no credits left and some owed, the balance says what the project owes
   await prisma.project.update({ where: { id: projectId }, data: { aiCreditDebt: 3.5 } });
   page = await billing();
   expect(page).toMatch(meter("Balance", "No credits left."));
-  expect(page).toContain("AI is paused: this project owes 3.5 credits.");
+  expect(page).toContain("Tuti AI is paused: this project owes 3.5 credits.");
 });
 
 test("owing more than the credits there, the balance shows none left, never below, and says what's owed; owing just what's there, too", async () => {
@@ -363,17 +363,17 @@ test("owing more than the credits there, the balance shows none left, never belo
   await prisma.creditGrant.create({ data: { projectId, source: "TOPUP", credits: 2, remaining: 2, note: "Top-up", expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60_000) } });
   let page = await billing();
   expect(page).toMatch(meter("Balance", "0 of 2 left"));
-  expect(page).toContain("AI is paused: this project owes 5 credits.");
+  expect(page).toContain("Tuti AI is paused: this project owes 5 credits.");
   // Owes exactly what's there: none over, AI paused, and said why.
   await prisma.project.update({ where: { id: projectId }, data: { aiCreditDebt: 2 } });
   page = await billing();
   expect(page).toMatch(meter("Balance", "0 of 2 left"));
-  expect(page).toContain("AI is paused: this project owes 2 credits.");
+  expect(page).toContain("Tuti AI is paused: this project owes 2 credits.");
   // Owes less than there is: AI goes on, and what's owed is said, taken at the next use.
   await prisma.creditGrant.create({ data: { projectId, source: "TOPUP", credits: 8, remaining: 8, note: "Top-up", expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60_000) } });
   await prisma.project.update({ where: { id: projectId }, data: { aiCreditDebt: 3 } });
   page = await billing();
   expect(page).toMatch(meter("Balance", "7 of 10 left"));
-  expect(page).toContain("3 credits owed, taken at the next AI use.");
-  expect(page).not.toContain("AI is paused");
+  expect(page).toContain("3 credits owed, taken the next time Tuti AI runs.");
+  expect(page).not.toContain("Tuti AI is paused");
 });

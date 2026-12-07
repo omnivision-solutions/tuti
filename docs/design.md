@@ -20,7 +20,7 @@ cute at the expense of clarity.
   for text, 4.5:1), on a neutral page in a system sans (Inter where it's installed). Tuti's credit is in the footer: the
   portal's "Powered by tuti" pill, its mark grey, under the reason for the email, hidden under the portal's rule.
   Emails from Tuti to a team have the parrot and the green wordmark at the top, with the part of Tuti they're from
-  (Inbox, Verify, Billing, Autopilot) muted beside it, on the cream page with green buttons, and always end with the
+  (Inbox, Verify, Billing, Code changes) muted beside it, on the cream page with green buttons, and always end with the
   pill in Tuti's colours. Both: a white card with 16px corners and a soft shadow, the reason under it.
   In the card (`packages/email`): a heading (`Title`), over it a line in the accent saying what the email is about
   (`Eyebrow`; none on sign-in links and passwords, whose heading says it), then the body. A support reply is the
@@ -112,7 +112,7 @@ of it, 4.5:1) at the end of the row, so a list
 can be skimmed: Completing green and In progress blue (the statuses they
 move a post to), Updated amber, New green. Under Reviewed the badge says what became of it, in the past
 tense: Completed green, In progress blue, Published amber, Drafted green, Linked, Dismissed and Undone grey; under
-the title, who decided it and when ("Approved by Olive · 2h", "Published by Autopilot · 3h"). Its page opens on the
+the title, who decided it and when ("Approved by Olive · 2h", "Published by Tuti AI · 3h"). Its page opens on the
 same (`Outcome`, "What happened"): the outcome, who and when, what went out (how many people completing it emailed,
 the team's comment) or why it was dismissed, then Undo while it can be put back and Open the post or article; a
 published article's Changes keep what its edits changed.
