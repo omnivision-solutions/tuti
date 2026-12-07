@@ -268,6 +268,10 @@ test("one level: every group on one level is on it, any mix is Custom; setting i
   vi.stubEnv("BILLING_CONFIG", billingFile());
   await onPlan("free");
   expect(await level()).toEqual({ level: "best", used: "balanced", available: ["balanced"] });
+  // And the plan refuses setting a level it lacks for every group, saving nothing.
+  await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "balanced" } } });
+  await expect(call(updateAiModels, as(), { level: "best" })).rejects.toMatchObject({ status: 402, code: "plan_required" });
+  expect(await saved()).toEqual({ answers: "balanced" });
   await onPlan("business");
   await prisma.project.update({ where: { id: project.id }, data: { aiLevels: { answers: "best" } } });
   expect((await call(getAiModels, as(), {})).level).toMatchObject({ level: "custom", used: "custom" });
