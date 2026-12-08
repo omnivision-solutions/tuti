@@ -136,6 +136,9 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
   const audiences = byGroup ? { everyone: SPAM_RULE_AUDIENCES.everyone } : SPAM_RULE_AUDIENCES;
   const groupItems = [{ value: null, label: "Pick a group" }, ...Object.entries(groups).map(([key, name]) => ({ value: key, label: name }))];
   const [appliesTo, setAppliesTo] = useState<SpamRuleAudience>("everyone");
+  // Find's text and whether Show all was pressed (past FIND_FROM rules).
+  const [query, setQuery] = useState("");
+  const [all, setAll] = useState(false);
   const update = useSpamUpdate(projectSlug, inOrder);
   const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
     if (byGroup && !group) {
@@ -151,6 +154,8 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
       toast.success("Rule added");
       form.current?.reset();
       setGroup(null);
+      // So the rule just added is listed, whatever Find held.
+      setQuery("");
     }
     return result;
   }, {});
@@ -158,8 +163,6 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
   /** A rule's value as it reads: a group's name for its key, or the key marked deleted. */
   const shownValue = (rule: SpamRuleRow) => (isGroupRule(rule) ? (Object.hasOwn(groups, rule.value) ? groups[rule.value] : `“${rule.value}” (deleted)`) : rule.value);
   const many = rules.length > FIND_FROM;
-  const [query, setQuery] = useState("");
-  const [all, setAll] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   // Find and Show all go with the field: down to FIND_FROM rules they're cleared, so a later rule past it isn't hidden.
   if (!many && (query || all)) {
