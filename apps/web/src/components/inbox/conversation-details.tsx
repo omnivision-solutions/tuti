@@ -125,6 +125,13 @@ export function DetailsToggle({ hidden: server }: { hidden: boolean }) {
             return;
           }
           sidebar.setOpen(false);
+          // Folding can reveal panes the estimate misses (the section pane): once the fold settles, a sheet if still no room.
+          requestAnimationFrame(() => {
+            const gap = document.querySelector("[data-slot=sidebar-gap]");
+            void Promise.allSettled((gap?.getAnimations() ?? []).map((animation) => animation.finished)).then(() => {
+              if (!wide()) window.dispatchEvent(new Event(OPEN_DETAILS));
+            });
+          });
         }
         document.cookie = !beside || hidden ? `${DETAILS_HIDDEN_COOKIE}=; path=/; max-age=0` : `${DETAILS_HIDDEN_COOKIE}=1; path=/; max-age=31536000; samesite=lax`;
         listeners.forEach((listener) => listener());

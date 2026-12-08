@@ -167,6 +167,17 @@ test("inbox cards keep triage in details, context folded, and phone details in a
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
   await deskSheet.getByRole("button", { name: "Close", exact: true }).click();
   await expect(deskSheet).toBeHidden();
+  // With larger text, folding the sidebar brings back the section pane and still leaves no room: the sheet opens on the same click.
+  await owner.setViewportSize({ width: 1480, height: 900 });
+  await owner.locator("html").evaluate((element) => { element.style.fontSize = "24px"; });
+  await owner.getByRole("button", { name: "Show details" }).click();
+  await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+  await expect(deskSheet).toHaveAttribute("data-side", "right");
+  await deskSheet.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(deskSheet).toBeHidden();
+  await owner.locator("html").evaluate((element) => { element.style.fontSize = ""; });
+  await owner.getByRole("button", { name: "Toggle Sidebar" }).first().click();
+  await expect(sidebar).toHaveAttribute("data-state", "expanded");
   // At 1440px with the sidebar open there's no room beside: Show details folds the sidebar and opens them beside, as before.
   await owner.setViewportSize({ width: 1440, height: 900 });
   await expect(details).toBeHidden();
