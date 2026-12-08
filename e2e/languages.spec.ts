@@ -1349,7 +1349,7 @@ test("the widget's panel in German framed by a page: a portal reader's named gre
   const panel = reader.frameLocator('iframe[title="Panel"]');
   await expect(panel.getByText("Hallo Rita 👋")).toBeVisible();
   const ideaNews = panel.getByRole("region", { name: "Deine Ideen" }).getByRole("link", { name: /Dark mode ist jetzt Geplant/ });
-  await expect(ideaNews).toHaveAttribute("href", `/de/feedback/feature-requests/dark-mode-${post.number}`);
+  await expect(ideaNews).toHaveAttribute("href", `/de/widget?tab=feedback&post=${post.number}&from=home`);
   // The idea's title is its people's words, in the default language.
   await expect(ideaNews.locator("[lang=en]")).toHaveText("Dark mode");
 

@@ -4449,13 +4449,13 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(samWidget.getByText("Feedback posted")).toBeVisible();
   await api("/posts/1", { status: "planned" }, "PATCH");
 
-  // Back on Home, Sam is greeted and told; the news opens the idea on the portal.
+  // Back on Home, Sam is greeted and told; the news opens the idea in the panel, Back returning to Home.
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(samWidget.getByText("Hi Sam 👋")).toBeVisible();
   const news = samWidget.getByRole("region", { name: "Your ideas" }).getByRole("link", { name: /Dark mode is now Planned/ });
   await expect(news).toBeVisible();
-  await expect(news).toHaveAttribute("href", "/feedback/feature-requests/dark-mode-1");
-  await expect(news).toHaveAttribute("target", "_blank");
+  await expect(news).toHaveAttribute("href", "/widget?tab=feedback&post=1&from=home");
+  await expect(news).not.toHaveAttribute("target");
   await news.scrollIntoViewIfNeeded();
   // Shot without the "Feedback posted" toast, which may still be showing.
   await checkpoint(sam, "widget-home-signed-in", { toasts: false });
@@ -4465,6 +4465,10 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await checkpoint(sam, "widget-home-signed-in-phone", { toasts: false });
   await sam.emulateMedia({ colorScheme: "light" });
   await sam.setViewportSize({ width: 1280, height: 720 });
+  await news.click();
+  await expect(samWidget.getByRole("heading", { name: "Dark mode", exact: true })).toBeVisible();
+  await samWidget.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(samWidget.getByText("Hi Sam 👋")).toBeVisible();
   // Feedback's ideas say where they stand once that isn't just open: Dark mode is planned.
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await samWidget.getByRole("button", { name: "New post" }).click();

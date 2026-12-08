@@ -267,6 +267,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             number={post}
             board={typeof boardParam === "string" ? boardParam : undefined}
             sort={typeof sortParam === "string" ? sortParam : undefined}
+            home={from === "home"}
             portalSignedIn={frame.signedIn}
           />
         )}
@@ -790,7 +791,7 @@ async function WhatsNewEntry({ slug, number }: { slug: string; number: number })
  * posted it and when, its text, and its comments with the box above them (WidgetPost: as on Feedback's list, the portal's
  * reader, the person the customer's page signs in, or a guest; else the way to sign in).
  */
-async function WidgetPostView({ slug, number, board, sort, portalSignedIn }: { slug: string; number: number; board?: string; sort?: string; portalSignedIn: boolean }) {
+async function WidgetPostView({ slug, number, board, sort, home, portalSignedIn }: { slug: string; number: number; board?: string; sort?: string; home: boolean; portalSignedIn: boolean }) {
   const list = (params: Record<string, string | undefined>) =>
     `/widget?${new URLSearchParams({ tab: "feedback", ...Object.fromEntries(Object.entries(params).filter(([, value]) => value)) })}`;
   const read = await unlessForbidden((caller) => caller.feedback.portalPost({ project: slug, number }));
@@ -802,8 +803,9 @@ async function WidgetPostView({ slug, number, board, sort, portalSignedIn }: { s
   const [{ t, language }, { t: f }, lang, at] = await Promise.all([pageTranslator("widget"), pageTranslator("feedback"), teamLanguage(), portalLinks()]);
   // Pinned at the top of what scrolls (WIDGET_PINNED), outside the post so it stays over its comments too.
   const backLink = (
-    <BackLink href={at(list({ board, sort }))} className="min-w-0">
-      <span className={WIDGET_BACK_LABEL}>{t("feedback")}</span>
+    // Opened from Home (its news of their ideas): Back there.
+    <BackLink href={at(home ? "/widget" : list({ board, sort }))} className="min-w-0">
+      <span className={WIDGET_BACK_LABEL}>{t(home ? "home" : "feedback")}</span>
     </BackLink>
   );
   const back = <div className={WIDGET_PINNED}>{backLink}</div>;

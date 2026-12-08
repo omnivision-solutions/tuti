@@ -439,7 +439,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await expect(panel.getByText("Hi Ada")).toBeVisible();
   await expect(panel.getByRole("region", { name: "Your ideas" }).getByRole("link", { name: /Dark mode is now Planned/ })).toHaveAttribute(
     "href",
-    "/support/feedback/feature-requests/dark-mode-1",
+    "/support/widget?tab=feedback&post=1&from=home",
   );
 
   // An article's links to others, at either address, stay under the path: on its page, and in the panel.
