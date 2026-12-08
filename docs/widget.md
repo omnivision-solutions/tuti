@@ -7,10 +7,10 @@ three of your team's faces (whoever answered most in the last 30 days, then thos
 reply over the last 30 days' conversations, once at least five were answered) and a message box: what the visitor writes there
 opens Messages with it in a new message; then a search of your docs, with the three articles read most across your docs in the last 30 days that
 the visitor may read; then "Share feedback", which opens Feedback; then the latest update, its cover and title ("See all" opens
-What's new). For people your page signs in ([Tuti.identify](sso.md#in-the-widget)), the header says "Hi <first name>", and under the cards come the news of ideas
+Updates). For people your page signs in ([Tuti.identify](sso.md#in-the-widget)), the header says "Hi <first name>", and under the cards come the news of ideas
 they posted or voted on ("Dark mode is now Planned": moves to Planned, In progress or Completed
 in the last 30 days, three at most), then your quick links. The tabs, Home,
-Feedback, Help center (your docs) and Messages, are at the bottom of the panel, with
+Feedback, Updates (your changelog, a card per update), Help center (your docs) and Messages, are at the bottom of the panel, with
 "Powered by tuti" under them unless your project hides it (Settings → Branding). Add one
 script tag anywhere in your pages:
 
@@ -50,8 +50,8 @@ And the **Panel**, what its Home shows:
 - **Greeting** and **Heading** (up to 60 characters each): the lines at its top. Left empty,
   they're "Hi there 👋" (with the person's first name once your page signs them in) and "How can
   we help?".
-- **Tabs**: **Help center**, **Feedback** and **What's new**, a switch each, on by default.
-  Turned off, a part's card leaves Home and its tab leaves the bar (What's new has no tab), and
+- **Tabs**: **Help center**, **Feedback** and **Updates**, a switch each, on by default.
+  Turned off, a part's card leaves Home and its tab leaves the bar, and
   it no longer lights the launcher's "new" dot. Your own code can still open it (`Tuti.open`), and
   it still counts in `Tuti.unseen()`, for a dot of your own. With Feedback off, the
   docs' assistant doesn't offer "Post this as feedback".
@@ -112,9 +112,8 @@ the panel (in `inline` mode, the floating one, as with `data-hide-launcher`).
 
 Every element with `data-tuti-inline` gets its own panel, in any display mode, so a page can
 have a launcher and an inline panel, or several inline ones (say Feedback on one side and
-What's new on the other). The attribute's value picks its tab: `home`, `messages`, `docs`,
-`feedback` or `whats-new` (`docs` is the panel's Help center tab; What's new isn't a tab, it opens
-from Home, and `whats-new` opens it there); empty (`<div data-tuti-inline>`) is Home, and so is an unknown one,
+Updates on the other). The attribute's value picks its tab: `home`, `messages`, `docs`,
+`feedback` or `whats-new` (`docs` is the panel's Help center tab, `whats-new` its Updates tab); empty (`<div data-tuti-inline>`) is Home, and so is an unknown one,
 with an error in the browser console. The panel fills the element's width and height, and is at least 500px tall; give the
 element a height to make it taller. It has no close button, since there's nothing to close.
 Elements added to the page later (single-page apps) get their panel when they appear.
@@ -199,13 +198,13 @@ An API reference's operation opens the same way, by its address after `/help/`:
 | Call | What it does |
 | --- | --- |
 | `Tuti.open()` | Opens the panel where it was (Home the first time). |
-| `Tuti.open({ tab })` | Opens it at a tab: `"home"`, `"messages"`, `"docs"` (Help center), `"feedback"` or `"whats-new"` (Home's What's new list). |
+| `Tuti.open({ tab })` | Opens it at a tab: `"home"`, `"messages"`, `"docs"` (Help center), `"feedback"` or `"whats-new"` (Updates). |
 | `Tuti.open({ article: "<id>" })` | Opens it at an article from your docs, by its ID (`a_…`, in the article's Settings) or its URL name; or at an API reference's operation, as `"<reference>/<operation>"` (its address after `/help/`). |
 | `Tuti.open({ ask: "<question>" })` | Where the server has Tuti AI on: opens it with the AI assistant answering the question (up to 300 characters; over Home the first time), following on from the visitor's conversation so far. `ask: true` opens the assistant as it was. Your portal's Ask AI uses this. |
 | `Tuti.close()` | Closes it (as do Escape and the panel's close button). Inline panels stay. |
 | `Tuti.setTheme(theme)` | `"light"`, `"dark"` or `"auto"` (your portal's default theme): every panel changes now, and the button unless it has its own colour (see [Light or dark](#light-or-dark)). |
 | `Tuti.identify(getToken)` | Signs your users in with SSO: see [sso.md](sso.md#in-the-widget). |
-| `Tuti.unseen()` | `true` when there's an announced changelog entry (from the last 30 days) this visitor hasn't seen in What's new, or, with Messages on, a reply from your team they haven't seen in Messages. Parts you turned off on Home (Settings → Widget) count too. |
+| `Tuti.unseen()` | `true` when there's an announced changelog entry (from the last 30 days) this visitor hasn't seen in Updates, or, with Messages on, a reply from your team they haven't seen in Messages. Parts you turned off on Home (Settings → Widget) count too. |
 | `Tuti.on("unseen", callback)` | Calls `callback(unseen)` once the status is known and whenever it changes, e.g. to put a dot on your own button. |
 
 ```js
@@ -227,7 +226,7 @@ With **Announcement popup** on (Settings → Changelog), a new announcement also
 above Tuti's button: its cover, title, two lines and Read more, which opens it in the panel and marks it seen. It shows only for an
 announcement published since this browser last loaded a page with the widget (`tuti:visit:<project>`), still unseen
 by the rule above, so a first visit or an announcement someone has ignored for a while gets just the dot. Closing it
-keeps it away for that entry in this browser (`tuti:popup:<project>`) and leaves the dot until What's new is opened.
+keeps it away for that entry in this browser (`tuti:popup:<project>`) and leaves the dot until Updates is opened.
 It isn't shown with `hideLauncher`, the sidebar or inline display, nor while the panel is open, nor on a private portal, nor while the newest announcement someone signed in may read is
 one for their reader groups (the card shows the newest one for everyone).
 
