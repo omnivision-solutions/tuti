@@ -4961,7 +4961,7 @@ function recordMoves() {
   } as typeof start;
 }
 
-test("moving between the widget's screens animates: Home's sections as it opens, another tab (its pill sliding), a row's chevron on hover, a vote box held, into a collection or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen", async ({ browser }) => {
+test("moving between the widget's screens animates: Home's sections as it opens, another tab (its pill sliding), a row's chevron on hover, a tab, a row, a small icon button and a vote box held, into a collection or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen", async ({ browser }) => {
   test.setTimeout(90_000);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -5008,6 +5008,18 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     // A row's chevron nudges right under the pointer.
     await widget.getByRole("link", { name: /^Share feedback/ }).hover();
     await expect(widget.getByRole("link", { name: /^Share feedback/ }).locator(".lucide-chevron-right")).toHaveCSS("translate", moving ? "3px" : "none");
+    // Held, a tab, a row and a small icon button give a little (the click let go of, so nothing opens or closes).
+    const held = async (control: Locator, scale: string) => {
+      await widget.locator("body").evaluate(() => addEventListener("click", (event) => (event.preventDefault(), event.stopPropagation()), { capture: true, once: true }));
+      await control.hover();
+      await page.mouse.down();
+      await expect(control).toHaveCSS("scale", moving ? scale : "none");
+      await page.mouse.up();
+    };
+    await held(tabs.getByRole("link", { name: "Feedback" }), "0.97");
+    await held(widget.getByRole("link", { name: /^Share feedback/ }), "0.98");
+    await held(widget.getByRole("button", { name: "Close" }), "0.92");
+    await expect(widget.getByText("How can we help?")).toBeVisible();
 
     // Another tab: a crossfade, the open tab's pill sliding to it. Once React has the link (hydrated): before, it loads a new page.
     const helpTab = tabs.getByRole("link", { name: "Help center" });

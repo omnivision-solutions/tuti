@@ -124,11 +124,11 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
   }
 }
 
-/* Press and hover in the widget's panel (its <main>, .widget-panel), with UserJot's timings: a button (the vote box is one
-   too) or a tab (.widget-press) shrinks a little while held, a small icon button (or a link drawn as one,
+/* Press and hover in the widget's panel (its <main>, .widget-panel), with UserJot's timings: a button, or a link drawn as
+   one (buttonVariants' `group/button`; the vote box is one too), or a tab (.widget-press) shrinks a little while held, a small icon button (or a link drawn as one,
    .widget-press-icon) more; a row or card (.widget-hover)
    takes its soft background, its chevron nudges 3px right, and held, it gives a touch. */
-.widget-panel [data-slot="button"],
+.widget-panel .group\/button,
 .widget-press,
 .widget-press-icon {
   transition-duration: 150ms;
@@ -137,10 +137,10 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
 .widget-press {
   transition-property: color, background-color, scale;
 }
-.widget-panel :is([data-slot="button"], .widget-press):active:not(:disabled, [aria-disabled="true"]) {
+.widget-panel :is(.group\/button, .widget-press):active:not(:disabled, [aria-disabled="true"]) {
   scale: 0.97;
 }
-.widget-panel [data-slot="button"][data-size^="icon"]:active:not(:disabled, [aria-disabled="true"]),
+.widget-panel .group\/button[data-size^="icon"]:active:not(:disabled, [aria-disabled="true"]),
 .widget-press-icon:active {
   scale: 0.92;
 }
@@ -182,7 +182,7 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
   .widget-rise > * {
     animation: none !important;
   }
-  .widget-panel :is([data-slot="button"], .widget-press):active,
+  .widget-panel :is(.group\/button, .widget-press):active,
   .widget-press-icon:active,
   .widget-hover:active,
   .widget-hover .lucide-chevron-right {
