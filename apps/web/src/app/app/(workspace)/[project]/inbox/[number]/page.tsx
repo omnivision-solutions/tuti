@@ -30,10 +30,10 @@ import { MessageAttachments } from "@/components/inbox/message-attachments";
 import { MessageDay } from "@/components/inbox/message-day";
 import { MessageText } from "@/components/inbox/message-text";
 import { MessageTranslation, TranslationRetries } from "@/components/inbox/message-translation";
-import { DetailSection } from "@/components/inbox/detail-section";
+import { DetailSection, DetailSections } from "@/components/inbox/detail-section";
 import { ConversationActivity } from "@/components/inbox/conversation-activity";
 import { ConversationMore } from "@/components/inbox/more-actions";
-import { PersonPanel } from "@/components/inbox/person-panel";
+import { PersonPanel, PersonSections } from "@/components/inbox/person-panel";
 import { RefreshAt } from "@/components/inbox/refresh-at";
 import { ReplyForm } from "@/components/inbox/reply-form";
 import { ScrollToEnd } from "@/components/scroll-to-end";
@@ -326,48 +326,48 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
           </div>
         </Pane>
         <DetailsPanel key={conversation.number}>
-          <div className="inbox-triage leading-normal grid grid-cols-[5.125rem_minmax(0,1fr)] items-center gap-x-1 gap-y-0.75 pb-4 text-xs [&>span]:text-muted-foreground group-[.inbox-details-sheet]/details:grid-cols-[6.5rem_minmax(0,1fr)] group-[.inbox-details-sheet]/details:text-[0.875rem]">
-            <span>Assignee</span>
-            <AssignMenu
-              projectSlug={slug}
-              number={conversation.number}
-              assigneeId={conversation.assigneeId}
-              me={me}
-              team={conversation.team}
-            />
-            <span>Status</span>
-            <ConversationStatusMenu projectSlug={slug} number={conversation.number} status={conversation.status} answered={answered} withAi={withAi} />
-            <span>{conversation.snoozedUntil ? "Waiting until" : "Snooze"}</span>
-            {conversation.canSnooze ? (
-              <SnoozeMenu projectSlug={slug} number={conversation.number} snoozedUntil={conversation.snoozedUntil?.toISOString() ?? null} />
-            ) : (
-              <span>Not snoozed</span>
-            )}
+          <div className="inbox-details-body flex flex-col gap-2">
+            <h3 className="px-0.5 text-xs text-muted-foreground">Triage</h3>
+            {/* Each row its name, then its picker at the end. */}
+            <div className="inbox-triage flex flex-col divide-y rounded-xl border bg-muted/30 text-xs leading-normal group-[.inbox-details-sheet]/details:text-[0.875rem] [&>div]:flex [&>div]:min-h-10 [&>div]:items-center [&>div]:gap-2 [&>div]:pr-1.5 [&>div]:pl-3 [&>div>span:first-child]:flex-none [&>div>span:first-child]:text-muted-foreground [&_.inbox-triage-value]:w-auto [&_.inbox-triage-value]:max-w-full [&>div>:last-child]:ml-auto [&>div>:last-child]:min-w-0">
+              <div>
+                <span>Status</span>
+                <ConversationStatusMenu projectSlug={slug} number={conversation.number} status={conversation.status} answered={answered} withAi={withAi} />
+              </div>
+              <div>
+                <span>Assignee</span>
+                <AssignMenu projectSlug={slug} number={conversation.number} assigneeId={conversation.assigneeId} me={me} team={conversation.team} />
+              </div>
+              <div>
+                <span>{conversation.snoozedUntil ? "Waiting until" : "Snooze"}</span>
+                {conversation.canSnooze ? (
+                  <SnoozeMenu projectSlug={slug} number={conversation.number} snoozedUntil={conversation.snoozedUntil?.toISOString() ?? null} />
+                ) : (
+                  <span className="px-1">Not snoozed</span>
+                )}
+              </div>
+            </div>
+            <h3 className="mt-2 px-0.5 text-xs text-muted-foreground">Customer</h3>
+            <PersonPanel slug={slug} details={conversation.panel} besides={conversation.number} inbox={{ view, pages, q }} />
+            <div className="mt-1">
+              <DetailSections>
+                <PersonSections slug={slug} details={conversation.panel} inbox={{ view, pages, q }} />
+                <ConversationActivity projectSlug={slug} number={conversation.number} count={conversation.activityCount} first={conversation.activity} />
+                <DetailSection title="Attributes & links" count={3 + posts.length} icon={ListIcon} open={posts.length > 0 || conversation.related.length > 0}>
+                  <dl aria-label="Attributes" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 py-2 text-[0.8125rem] [&>dt]:text-muted-foreground [&>dd]:text-right">
+                    <dt>Channel</dt>
+                    <dd>{ORIGINS[conversation.origin]}</dd>
+                    <dt>Started</dt>
+                    <dd><ViewerDate at={conversation.createdAt.toISOString()} year /></dd>
+                    <dt>Email verified</dt>
+                    <dd>{person.verified ? "Yes" : "No"}</dd>
+                  </dl>
+                  <ConversationPosts projectSlug={slug} number={conversation.number} personName={personName} posts={posts} related={conversation.related} />
+                </DetailSection>
+              </DetailSections>
+            </div>
           </div>
-          <PersonPanel
-            slug={slug}
-            details={conversation.panel}
-            besides={conversation.number}
-            inbox={{ view, pages, q }}
-          />
-          <ConversationActivity
-            projectSlug={slug}
-            number={conversation.number}
-            count={conversation.activityCount}
-            first={conversation.activity}
-          />
-          <ConversationPosts projectSlug={slug} number={conversation.number} personName={personName} posts={posts} related={conversation.related} />
-          <DetailSection title="Conversation attributes" count={3} icon={ListIcon}>
-            <dl className="grid grid-cols-[auto_1fr] gap-2 text-sm">
-              <dt>Channel</dt>
-              <dd>{ORIGINS[conversation.origin]}</dd>
-              <dt>Started</dt>
-              <dd><ViewerDate at={conversation.createdAt.toISOString()} year /></dd>
-              <dt>Email verified</dt>
-              <dd>{person.verified ? "Yes" : "No"}</dd>
-            </dl>
-          </DetailSection>
-          <p className="inbox-detail-foot border-t pt-3 text-xs leading-normal text-muted-foreground">
+          <p className="inbox-detail-foot mt-4 border-t pt-3 text-xs leading-normal text-muted-foreground">
             Started from {ORIGINS[conversation.origin]} · {timeAgo(conversation.createdAt)}
           </p>
         </DetailsPanel>

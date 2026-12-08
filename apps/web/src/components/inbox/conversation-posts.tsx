@@ -8,10 +8,9 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { PostPicker, usePostSearch } from "@/components/post-picker";
-import { PostStatusBadge } from "@/components/post-status-badge";
+import { STATUS_LABELS, StatusDot } from "@/components/post-status-badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { DetailSection } from "@/components/inbox/detail-section";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 
@@ -42,10 +41,9 @@ function useLink(projectSlug: string, number: number) {
 }
 
 /**
- * The posts a conversation is about, beside it, in a card (once there are some, or some look related): each opens the
- * post or is unlinked; "Looks related": open posts like it (postsLikeConversation), each linked in a click. Another is
- * linked from the top bar's menu (LinkPostButton). Kept mounted without a card, so what it does with the keyboard's focus
- * after the last one is unlinked still happens.
+ * The posts a conversation is about, in its details' Attributes & links: each opens the post or is unlinked; "Looks
+ * related": open posts like it (postsLikeConversation), each linked in a click. Another is linked with "Link a post" here
+ * or from the top bar's menu (LinkPostButton).
  */
 export function ConversationPosts({
   projectSlug,
@@ -67,7 +65,7 @@ export function ConversationPosts({
   // one before), else to its Link if it looks related, else (the card gone) to "More actions", where "Link a post…" is.
   // Only while the focus is still where it was (on the button, or lost with its row) and in the same conversation: not
   // after they've moved on (opened a post, another conversation, hid the details). A failed one leaves it on its button.
-  const section = useRef<HTMLElement>(null);
+  const section = useRef<HTMLDivElement>(null);
   const moved = useRef<{ conversation: number; post: number; linked: boolean; next: number | null; saved: boolean; from: Element | null } | null>(null);
   useEffect(() => {
     const change = moved.current;
@@ -112,21 +110,33 @@ export function ConversationPosts({
     });
   };
 
+  const row = (post: { number: number; title: string; status: PostStatus }) => (
+    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <Link href={`/app/${projectSlug}/p/${post.number}`} className="truncate text-[0.8125rem] font-medium hover:underline">
+        {post.title}
+      </Link>
+      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <StatusDot status={post.status} />
+        {STATUS_LABELS[post.status]} · #{post.number}
+      </span>
+    </span>
+  );
   return (
-    <div className="inbox-posts [&_a]:text-[0.875rem] [&_a]:font-medium">
-      {/* A region named Linked posts only once there are some: before, it holds only what looks related. */}
-      <section ref={section} aria-label={posts.length > 0 ? "Linked posts" : undefined}>
-        <DetailSection title="Linked posts" count={posts.length} icon={LinkIcon} open={posts.length > 0}>
+    <div ref={section} className="inbox-posts flex flex-col">
+      {/* A region named Linked posts only once there are some. */}
+      <section aria-label={posts.length > 0 ? "Linked posts" : undefined} className="flex flex-col gap-1.5 border-t py-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs text-muted-foreground">Linked posts</h3>
+          <LinkPostButton projectSlug={projectSlug} number={number} linked={posts.map((post) => post.number)} inline />
+        </div>
+        {posts.length === 0 ? (
+          <p className="text-[0.8125rem] text-muted-foreground">None</p>
+        ) : (
           <ul className="flex flex-col gap-2">
             {posts.map((post) => (
               <li key={post.number} className="flex items-start gap-2">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <Link href={`/app/${projectSlug}/p/${post.number}`} className="text-sm break-words hover:underline">
-                    {post.title}
-                  </Link>
-                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <PostStatusBadge status={post.status} />#{post.number}
-                  </span>
+                  {row(post)}
                   {post.byAi && (
                     <span className="flex items-start gap-1 text-xs text-muted-foreground [&>svg]:mt-0.5 [&>svg]:size-3 [&>svg]:shrink-0">
                       <SparklesIcon aria-hidden />
@@ -152,40 +162,35 @@ export function ConversationPosts({
               </li>
             ))}
           </ul>
-          <LinkPostButton projectSlug={projectSlug} number={number} linked={posts.map((post) => post.number)} inline />
-        </DetailSection>
-        <section aria-label="Looks related">
-          <DetailSection title="Looks related" count={related.length} icon={SparklesIcon} open={related.length > 0}>
-            <ul className="flex flex-col gap-2">
-              {related.map((post) => (
-                <li key={post.number} className="flex items-start gap-2">
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <Link href={`/app/${projectSlug}/p/${post.number}`} className="text-sm break-words hover:underline">
-                      {post.title}
-                    </Link>
-                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <PostStatusBadge status={post.status} />#{post.number}
-                    </span>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    className="inbox-related-link ml-auto self-end border-0 bg-transparent px-0 font-normal text-primary shadow-none [&>svg]:size-3.25"
-                    aria-label={`Link “${post.title}”`}
-                    data-link={post.number}
-                    // Keeps the keyboard's focus while it saves (and after, if it failed).
-                    focusableWhenDisabled
-                    disabled={pending}
-                    onClick={() => link(post.number, true)}
-                  >
-                    <LinkIcon aria-hidden />
-                    Link
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </DetailSection>
-        </section>
+        )}
+      </section>
+      <section aria-label="Looks related" className="flex flex-col gap-1.5 border-t pt-2.5">
+        <h3 className="text-xs text-muted-foreground">Looks related</h3>
+        {related.length === 0 ? (
+          <p className="text-[0.8125rem] text-muted-foreground">None</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {related.map((post) => (
+              <li key={post.number} className="flex items-center gap-2">
+                {row(post)}
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="inbox-related-link border-0 bg-transparent px-0 font-normal text-primary shadow-none [&>svg]:size-3.25"
+                  aria-label={`Link “${post.title}”`}
+                  data-link={post.number}
+                  // Keeps the keyboard's focus while it saves (and after, if it failed).
+                  focusableWhenDisabled
+                  disabled={pending}
+                  onClick={() => link(post.number, true)}
+                >
+                  <LinkIcon aria-hidden />
+                  Link
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );
@@ -216,7 +221,7 @@ export function LinkPostButton({ projectSlug, number, linked, inline = false }: 
               size="sm"
               disabled={pending}
               focusableWhenDisabled
-              className="inbox-link-post mt-2.5 flex h-auto min-h-6 w-fit p-0 text-xs leading-5 font-normal text-muted-foreground [&>svg]:size-3.5"
+              className="inbox-link-post h-6 rounded-md border px-1.5 text-xs font-normal text-muted-foreground [&>svg]:size-3.5"
               aria-label="Link a post to this conversation"
             />
           }

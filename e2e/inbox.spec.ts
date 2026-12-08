@@ -171,7 +171,7 @@ test("conversations from the API land in the inbox, where the team replies, assi
   const line = (await about.getByText("e2e-sam@example.com", { exact: true }).boundingBox())!.height;
   expect((await about.getByRole("definition").filter({ hasText: "enterprise" }).boundingBox())!.height).toBeLessThan(line * 1.5);
   await openPersonDetails(owner);
-  await expect(about.getByRole("region", { name: "Other conversations" })).toContainText("None.");
+  await expect(owner.getByRole("region", { name: "Other conversations" })).toContainText("None.");
 
   // The team replies (⌘/Ctrl+Enter sends): it's waiting on the user now, out of Needs reply, and stays open (only Send
   // and close moves on). The messages themselves (a message's attachments are a list of their own).
@@ -1540,7 +1540,7 @@ test("a view lists a hundred conversations, and a hundred more with each Load mo
   await expect(owner.getByRole("heading", { level: 1, name: "The newest question" })).toBeVisible();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox/102\\?page=2$`));
   await openPersonDetails(owner);
-  await owner.getByRole("complementary", { name: "About them" }).getByRole("link", { name: "The oldest question" }).click();
+  await owner.getByRole("region", { name: "Other conversations", exact: true }).getByRole("link", { name: "The oldest question" }).click();
   await expect(owner.getByRole("heading", { level: 1, name: "The oldest question" })).toBeVisible();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox/1\\?page=2$`));
   await expect(rows).toHaveCount(102);
@@ -1892,14 +1892,14 @@ test("only a conversation the list opens gets its row focused: not after a click
   await expect(owner).toHaveURL(/\/inbox\/1\?view=unassigned$/);
   // Sam's other conversation, opened from who they are, not from the list: beside the same view.
   await openPersonDetails(owner);
-  await owner.getByRole("complementary", { name: "About them" }).getByRole("link", { name: /And invoices\?/ }).click();
+  await owner.getByRole("region", { name: "Other conversations", exact: true }).getByRole("link", { name: /And invoices\?/ }).click();
   await expect(owner).toHaveURL(/\/inbox\/3\?view=unassigned$/);
   await expect(owner.getByRole("navigation", { name: "Inbox", exact: true }).getByRole("link", { name: "Unassigned 3" })).toHaveAttribute("aria-current", "true");
   await expect(list.getByRole("link", { name: /And invoices\?/ })).toHaveAttribute("aria-current", "page");
   await expect(list.getByRole("link", { name: /And invoices\?/ })).not.toBeFocused();
   // One that isn't in Unassigned opens in the first view, where it has its row.
   await openPersonDetails(owner);
-  await owner.getByRole("complementary", { name: "About them" }).getByRole("link", { name: /And refunds\?/ }).click();
+  await owner.getByRole("region", { name: "Other conversations", exact: true }).getByRole("link", { name: /And refunds\?/ }).click();
   await expect(owner).toHaveURL(/\/inbox\/4$/);
   await expect(list.getByRole("link", { name: /And refunds\?/ })).toHaveAttribute("aria-current", "page");
 });

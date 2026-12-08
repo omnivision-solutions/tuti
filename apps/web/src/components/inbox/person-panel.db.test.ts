@@ -7,12 +7,20 @@ import { upsertProjectUser } from "@/server/project-users";
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
-import { PersonPanel } from "./person-panel";
+import { createElement, Fragment } from "react";
+
+import { PersonPanel, PersonSections } from "./person-panel";
 import { type Person, personPanel } from "@/server/operations/conversation-person";
 
-/** The panel as a page renders it, its data built by personPanel (as the Users page does; the Inbox reads it with inbox.conversation). */
-const Panel = async ({ projectId, person, besides, page, ...props }: { projectId: string; slug: string; person: Person; besides?: number; page?: boolean }) =>
-  PersonPanel({ ...props, besides, page, details: await personPanel(projectId, person, { besides, all: page }) });
+/**
+ * The panel as a page renders it, its data built by personPanel (as the Users page does; the Inbox reads it with
+ * inbox.conversation): beside a conversation, its customer card and their sections.
+ */
+const Panel = async ({ projectId, person, besides, page, ...props }: { projectId: string; slug: string; person: Person; besides?: number; page?: boolean }) => {
+  const details = await personPanel(projectId, person, { besides, all: page });
+  const panel = PersonPanel({ ...props, besides, page, details });
+  return page ? panel : createElement(Fragment, null, panel, PersonSections({ slug: props.slug, details }));
+};
 
 test("the hint finds the project's user whatever the capitals in their saved address, and only in that project", async () => {
   const project = await createProject(await signUp());
@@ -67,20 +75,17 @@ test("someone who marked the project's email as spam says so: replies aren't ema
   expect(await panel(other, ids[1]!, true)).not.toContain(notice);
 });
 
-test("Inbox shows every property under an open Customer details, with no Company section, while Users shows them all", async () => {
+test("Inbox shows every property in its customer card, with no Company section, while Users shows them all", async () => {
   const project = await createProject(await signUp());
   const panel = async (externalId: string, properties: Record<string, string | number>) => {
     const userId = await upsertProjectUser(project.id, externalId, { name: externalId, properties });
     const props = { projectId: project.id, slug: project.slug, person: { userId, email: null, emailVerified: true }, besides: 1 };
     const html = renderToStaticMarkup(await Panel(props));
-    const sections = [...html.matchAll(/<details([^>]*)>([\s\S]*?)<\/details>/g)];
+    const card = html.match(/<aside aria-label="About them"[\s\S]*?<\/aside>/)![0];
     const values = (body: string) => [...body.matchAll(/<dd[^>]*>([^<]*)<\/dd>/g)].map((m) => m[1]);
-    expect(sections.map(([, , body]) => body!.match(/<span class="min-w-0 flex-1">([^<]*)</)?.[1])).toEqual(["Customer details", "Other conversations"]);
-    const [customer] = sections;
-    expect(customer![1]).toContain("open");
     const page = renderToStaticMarkup(await Panel({ ...props, page: true }));
     expect(values(page).sort()).toEqual(Object.values(properties).map(String).sort());
-    return values(customer![2]!);
+    return values(card);
   };
   // Company, plan and seats are properties like any other, in the order they're stored.
   expect((await panel("lee-1", { role: "admin", seats: 40, Company: "Initech", plan: "Business", region: "EU" })).sort()).toEqual(["40", "Business", "EU", "Initech", "admin"]);

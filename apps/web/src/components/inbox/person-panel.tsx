@@ -1,14 +1,16 @@
 import type { PostStatus } from "@tuti/db";
 import Link from "next/link";
-import { Building2Icon, UserIcon, MessagesSquareIcon } from "lucide-react";
-import { DetailSection } from "@/components/inbox/detail-section";
+import { Building2Icon, ChevronUpIcon, LightbulbIcon, MessagesSquareIcon } from "lucide-react";
+import { DetailSection, SCROLL_LIST } from "@/components/inbox/detail-section";
 import type { ReactNode } from "react";
 
 import { inboxHref, type View } from "@/components/inbox/inbox-panes";
-import { PostStatusBadge } from "@/components/post-status-badge";
+import { PostStatusBadge, STATUS_LABELS, StatusDot } from "@/components/post-status-badge";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ConversationStatusText } from "./conversation-status";
 import { CONVERSATION_STATUS_LABELS, CONVERSATION_STATUS_STYLES, type ConversationStatusName } from "@/lib/conversation-statuses";
+import { initial } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PersonPanelData } from "@/server/operations/conversation-person";
 import { ViewerDate } from "@/components/inbox/viewer-date";
@@ -89,8 +91,6 @@ export function PersonPanel({
     meta: <PostStatusBadge status={p.status} />,
   });
 
-  // Beside a conversation, under Details (on their own page, the header has the id).
-  const identity = id !== null && !page && <p className="text-xs break-all text-muted-foreground">id {id}</p>;
   const groupBadges = groups.length > 0 && (
     <div className="mt-1 flex flex-wrap gap-1">
       {groups.map((group) => (
@@ -205,82 +205,109 @@ export function PersonPanel({
       </div>
     </div>
   ) : (
-    <aside aria-label="About them">
-      <DetailSection
-        title="Customer details"
-        count={
-          Number(!!name) +
-          Number(!!shownEmail) +
-          Number(id !== null) +
-          details.companies.length +
-          panelProperties.length +
-          groups.length +
-          postCount +
-          voteCount
-        }
-        icon={UserIcon}
-        open
-      >
-        <div className="flex flex-col gap-3">
-          {profile}
-          {details.companies.length > 0 && (
-            // The companies they're at, each opening its page in Users.
-            <div role="group" aria-label="Company" className="-mt-2 flex min-w-0 items-baseline gap-1.5 text-sm">
-              <Building2Icon aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground" />
-              <span className="min-w-0 break-words">
-                {details.companies.map((company, i) => (
-                  <span key={company.name}>
-                    {i > 0 && ", "}
-                    <Link href={`/app/${slug}/users/companies/${encodeURIComponent(company.name)}`} className="hover:underline">
-                      {company.name}
-                    </Link>
-                  </span>
-                ))}
+    // Beside a conversation: who they are in a card; their conversations and feedback are sections (PersonSections).
+    <aside aria-label="About them" className="inbox-customer flex flex-col gap-3 rounded-xl border bg-muted/30 p-3">
+      <div className="flex min-w-0 items-start gap-2.5">
+        <Avatar className="size-9 flex-none" aria-hidden>
+          <AvatarFallback>{initial(name ?? shownEmail ?? "?")}</AvatarFallback>
+        </Avatar>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">{profile}</div>
+        {id !== null && <p className="max-w-[35%] flex-none truncate pt-0.5 text-[0.6875rem] text-muted-foreground" title={`id ${id}`}>id {id}</p>}
+      </div>
+      {details.companies.length > 0 && (
+        // The companies they're at, each opening its page in Users.
+        <div role="group" aria-label="Company" className="flex min-w-0 items-baseline gap-1.5 text-sm">
+          <Building2Icon aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground" />
+          <span className="min-w-0 break-words">
+            {details.companies.map((company, i) => (
+              <span key={company.name}>
+                {i > 0 && ", "}
+                <Link href={`/app/${slug}/users/companies/${encodeURIComponent(company.name)}`} className="hover:underline">
+                  {company.name}
+                </Link>
               </span>
-            </div>
-          )}
-          {identity}
-          {groupBadges}
-          {properties(panelProperties, "Properties")}
-          {user && (
-            <>
-              <Section title="Posts" count={postCount}>
-                <Links items={posts.map(postLink)} empty="No posts." />
-              </Section>
-              <Section title="Votes" count={voteCount}>
-                <Links items={votes.map(postLink)} empty="No votes on others' posts." />
-              </Section>
-            </>
-          )}
+            ))}
+          </span>
         </div>
-      </DetailSection>
-      <DetailSection title="Other conversations" count={otherCount} icon={MessagesSquareIcon}>
+      )}
+      {groupBadges}
+      {panelProperties.length > 0 && (
+        // Two to a row, each its name over its value.
+        <dl aria-label="Properties" className="grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3">
+          {panelProperties.map((property) => (
+            <div key={property.key} className="flex min-w-0 flex-col">
+              <dt className="truncate text-[0.6875rem] text-muted-foreground">{property.label}</dt>
+              <dd className="min-w-0 text-[0.8125rem] break-words">{property.text}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </aside>
+  );
+}
+
+/**
+ * Beside a conversation, the person's other conversations and their feedback (the posts they wrote, then those they voted
+ * on), as sections of the details: up to 20 of each (personPanel), in lists that scroll.
+ */
+export function PersonSections({ slug, details, inbox }: { slug: string; details: PersonPanelData; inbox?: { view: View; pages: number; q: string } }) {
+  const feedback = [...details.posts, ...details.votes];
+  return (
+    <>
+      <DetailSection title="Other conversations" count={details.conversationCount} icon={MessagesSquareIcon}>
         <section aria-label="Other conversations" className="inbox-other-conversations">
-          {others.length === 0 ? <p className="text-sm text-muted-foreground">None.</p> : (
-            // Their history with you, newest first: on a line, each a dot in its status's colour.
-            <ol className="flex min-w-0 flex-col">
-              {others.map((c) => (
-                <li
-                  key={c.number}
-                  className="relative flex min-w-0 flex-col items-start gap-0.5 pb-3 pl-4 text-xs after:absolute after:top-4 after:bottom-0 after:left-[0.1875rem] after:w-px after:bg-border last:after:hidden"
-                >
-                  <span aria-hidden className={cn("absolute top-1.25 left-0 size-[0.4375rem] rounded-full", CONVERSATION_STATUS_STYLES[c.status].dot)} />
-                  <p className="text-muted-foreground">
-                    <ViewerDate at={c.lastMessageAt.toISOString()} /> · {CONVERSATION_STATUS_LABELS[c.status.toLowerCase() as ConversationStatusName]} · #{c.number}
-                  </p>
+          {details.conversations.length === 0 ? (
+            <p className="py-1.5 text-sm text-muted-foreground">None.</p>
+          ) : (
+            <ol className={cn("-mx-1.5 flex min-w-0 flex-col", SCROLL_LIST)}>
+              {details.conversations.map((c) => (
+                <li key={c.number} className="min-w-0">
                   <Link
                     href={c.inView && inbox ? inboxHref(slug, inbox.view, c.number, inbox.pages, 1, inbox.q) : `/app/${slug}/inbox/${c.number}`}
-                    className="max-w-full text-[0.8125rem] leading-snug font-[550] wrap-anywhere hover:underline"
+                    className="flex min-w-0 flex-col gap-0.5 rounded-md px-1.5 py-1.5 transition-colors hover:bg-muted/60"
                   >
-                    {c.subject}
+                    <span className="truncate text-[0.8125rem] font-medium">{c.subject}</span>
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <span aria-hidden className={cn("size-1.5 flex-none rounded-full", CONVERSATION_STATUS_STYLES[c.status].dot)} />
+                      {CONVERSATION_STATUS_LABELS[c.status.toLowerCase() as ConversationStatusName]} · <ViewerDate at={c.lastMessageAt.toISOString()} />
+                    </span>
                   </Link>
-                  <p className="max-w-full truncate text-muted-foreground">{c.line}</p>
                 </li>
               ))}
             </ol>
           )}
         </section>
       </DetailSection>
-    </aside>
+      {details.account && (
+        <DetailSection title="Feedback" count={details.postCount + details.voteCount} icon={LightbulbIcon} open={feedback.length > 0}>
+          <section aria-label="Feedback" className="inbox-feedback">
+            {feedback.length === 0 ? (
+              <p className="py-1.5 text-sm text-muted-foreground">No posts or votes.</p>
+            ) : (
+              <ul className={cn("flex min-w-0 flex-col divide-y", SCROLL_LIST)}>
+                {feedback.slice(0, 20).map((post) => (
+                  <li key={post.number} className="min-w-0">
+                    <Link href={`/app/${slug}/p/${post.number}`} className="group/post flex min-w-0 items-center gap-2.5 py-2">
+                      <span className="flex w-9 flex-none flex-col items-center rounded-lg border bg-card py-0.5 text-xs leading-4 font-semibold tabular-nums">
+                        <ChevronUpIcon aria-hidden className="size-3.5 text-muted-foreground" />
+                        <span className="sr-only">Votes: </span>
+                        {post.voteCount}
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="truncate text-[0.8125rem] font-medium group-hover/post:underline">{post.title}</span>
+                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <StatusDot status={post.status} />
+                          {STATUS_LABELS[post.status]}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </DetailSection>
+      )}
+    </>
   );
 }
