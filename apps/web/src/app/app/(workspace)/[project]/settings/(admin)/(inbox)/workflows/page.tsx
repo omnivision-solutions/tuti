@@ -14,19 +14,16 @@ export default async function WorkflowsPage(props: PageProps<"/app/[project]/set
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
   // Owners and admins only (workflows.list, spam.get): anyone else gets a 404.
-  const [{ workflows }, { groups }, aiFirst, spam] = await Promise.all([
+  const [{ workflows }, aiFirst, spam] = await Promise.all([
     trpc.workflows.list({ project: slug }),
-    trpc.settings.workflowGroups({ project: slug }),
     trpc.aiFirst.get({ project: slug }),
     trpc.spam.get({ project: slug }),
   ]);
-  const groupNames = Object.fromEntries(groups.map((group) => [group.key, group.name]));
   return (
     <SettingsPane title="Workflows">
       <Workflows
         projectSlug={slug}
         workflows={workflows}
-        groupNames={groupNames}
         aiFirst={aiFirst.offFor.includes("no_ai_answers") ? null : aiFirst}
         spamRules={spam.rules.length}
       />

@@ -999,7 +999,7 @@ widths, in light and dark (in development only).
     to explain goes in `info` (an ⓘ beside the label, opening on hover or a press) or behind a link ("See
     details", "Show example"). No intro paragraphs, and no card title repeating the page's title or a field's label.
   - Don't overtell. Leave out text that says what the title, the label, the icon or the layout already shows, what
-    opening the thing shows (a row's summary of what's inside its editor), or what someone needs to know once, not each
+    opening the thing shows (a workflow's row is its name alone, no line on what's in its editor), or what someone needs to know once, not each
     visit. A line earns its place only if most people need it most times they look; the rest goes behind an ⓘ, in
     the help center, or nowhere. When unsure, cut it.
   - A page that connects the team's own code to Tuti (Access & sign-in's single sign-on): the round trip it makes is behind the switch's
@@ -1049,8 +1049,8 @@ widths, in light and dark (in development only).
     dialog: a tinted "Picked from …" row with Change, then muted labels above their fields, From and To side by side from
     34rem and Subject full width, the Message box, and under them a bar with the result ("Spam detected" or "Goes to
     Inbox", why under it) and Test (under the result on a phone). The email scrolls on its own above the bar.
-  - A workflow's editor (Settings → Workflows → a workflow) is a form of its own, not rows: Name full width with On
-    beside it, When a full-width select under its title (the trigger's hint behind the ⓘ), If a `Segmented` (Everyone,
+  - A workflow's editor (Settings → Workflows → a workflow) is a form of its own, not rows: its name is the
+    title and On is beside Save changes (One Save), When a full-width select under its title (the trigger's hint behind the ⓘ), If a `Segmented` (Everyone,
     Conditions; Everyone keeps what it cleared until the page is left, as an arrow key picks it) over one line per
     condition (what it reads, how, the group or text, ×: the value under the two selects on a phone), Then its actions
     numbered in the order they run, each its name, one line and ×, with a full-width dashed "Add action" at the card's

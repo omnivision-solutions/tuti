@@ -4120,9 +4120,7 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   await owner.getByRole("button", { name: "Save changes" }).click();
   await expect(owner.getByText("Added Enterprise stays with the AI")).toBeVisible();
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
-  await expect(main.getByRole("list", { name: "When a conversation is about to go to a person" }).getByRole("listitem")).toContainText(
-    "Enterprise stays with the AIIn Enterprise: reply with set text, don't hand over",
-  );
+  await expect(main.getByRole("list", { name: "When a conversation is about to go to a person" }).getByRole("listitem")).toHaveText("Enterprise stays with the AI");
 
   // Sam asks the docs' AI in the widget, then a person.
   const visitor = await (await browser.newContext()).newPage();

@@ -59,7 +59,7 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   const started = main.getByRole("list", { name: "When a conversation starts" });
   const replied = main.getByRole("list", { name: "When a user replies" });
   await expect(replied.getByRole("listitem")).toHaveCount(1);
-  await expect(replied.getByRole("listitem")).toContainText("Enterprise repliesIn Enterprise: mark priority");
+  await expect(replied.getByRole("listitem")).toHaveText("Enterprise replies");
   const names = () => started.getByRole("listitem").locator("[id$=-name]");
   await expect(names()).toHaveText(["First", "Second", "Third"]);
   await checkpoint(owner, "workflows");
