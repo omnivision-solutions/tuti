@@ -257,7 +257,14 @@ export const trySpamFilter = defineOperation({
   access: "admin",
   errors: [429],
   input: z.object({
-    sender: emailAddress.describe("The address it would come from").meta({ examples: ["e2e-kim@spam.example"] }),
+    // Any address an email can come from (inbound_email keeps From's as it was), so a picked email tries as it came.
+    sender: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .max(320, "Enter a valid email address")
+      .regex(/^[^\s@]+@[^\s@]+$/, "Enter a valid email address")
+      .describe("The address it would come from").meta({ examples: ["e2e-kim@spam.example"] }),
     subject: z.string().trim().max(200).default("").describe("Its subject"),
     text: z.string().trim().max(10_000).default("").describe("Its text"),
     name: z.string().trim().max(200).default("").describe("The sender's name, as in its From"),
@@ -380,13 +387,14 @@ export const listSpamTestMessages = defineOperation({
       messages: rows.flatMap((row) => {
         // As the filter read the email that started it (inbound.ts): its From address, and its subject without Re: and
         // Fwd: (whatever the conversation's says since). Its name as the conversation keeps it (fromName's, cleaned; an
-        // account's is no From name). Rows from before inbound_email: the conversation's.
+        // account's is no From name). Without an inbound_email row (imported, or from before it): the conversation's, its
+        // person proven as the Inbox shows them.
         const email = first.get(row.id);
         const sender = email?.sender || conversationPerson(row).email;
         const subject = email ? email.subject.replace(REPLY_PREFIXES, "").trim() : row.subject;
         // Within spam.try's limits, so a pick tries as it is.
         return sender
-          ? [{ number: row.number, name: (row.name ?? "").slice(0, 200), sender, to: email?.sentTo ?? [], dmarc: DMARC.catch("none").parse(email?.dmarc), subject: subject.slice(0, 200), text: (row.messages[0]?.body ?? "").slice(0, 10_000), createdAt: row.createdAt.toISOString() }]
+          ? [{ number: row.number, name: (row.name ?? "").slice(0, 200), sender, to: email?.sentTo ?? [], dmarc: email ? DMARC.catch("none").parse(email.dmarc) : conversationPerson(row).verified ? "pass" : "none", subject: subject.slice(0, 200), text: (row.messages[0]?.body ?? "").slice(0, 10_000), createdAt: row.createdAt.toISOString() }]
           : [];
       }),
     };
