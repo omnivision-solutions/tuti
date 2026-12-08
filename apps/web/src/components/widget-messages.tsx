@@ -657,12 +657,18 @@ const NEW_MESSAGE_SKELETON = <Skeleton aria-hidden className="h-10 w-full rounde
 /** What the conversations will look like, while they load; ListStatus says so. */
 function ListSkeleton() {
   return (
-    <div aria-hidden data-loading-skeleton className="flex flex-col divide-y">
+    <div aria-hidden data-loading-skeleton className="-mt-2 flex flex-col divide-y">
       {[0, 1, 2].map((row) => (
-        <div key={row} className="flex flex-col gap-1.5 py-3">
-          <Skeleton className="h-4 w-2/3" />
-          <Skeleton className="h-3.5 w-5/6" />
-          <Skeleton className="h-3 w-1/4" />
+        <div key={row} className="flex items-start gap-3 py-3">
+          <Skeleton className="size-9 shrink-0 rounded-full" />
+          <div className="flex flex-1 flex-col gap-1.5">
+            <div className="flex justify-between gap-2">
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-3 w-12" />
+            </div>
+            <Skeleton className="h-3.5 w-5/6" />
+            <Skeleton className="h-3 w-1/4" />
+          </div>
         </div>
       ))}
     </div>

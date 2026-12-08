@@ -3771,6 +3771,15 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await sam.getByRole("button", { name: "Feedback" }).click();
   const samWidget = sam.frameLocator('iframe[title="Feedback"]');
   await expect(samWidget.getByText("Hi Sam 👋")).toBeVisible();
+  // No messages yet: when the team usually replies under it, as on Home.
+  await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
+  const noMessages = samWidget.getByRole("heading", { name: "No messages yet" }).locator("..");
+  await expect(noMessages).toContainText("Usually replies in under an hour");
+  await expect(noMessages.locator('[data-slot="avatar"]')).toHaveCount(1);
+  await checkpoint(sam, "widget-messages-empty-replies");
+  await sam.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(sam, "widget-messages-empty-phone");
+  await sam.setViewportSize({ width: 1280, height: 720 });
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await expect(samWidget.getByText("Posting as Sam from Acme")).toBeVisible();
   await samWidget.getByLabel("Title").fill("Dark mode");
