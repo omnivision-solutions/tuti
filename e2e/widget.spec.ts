@@ -4598,6 +4598,7 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await expect(tabs().getByRole("link", { name: "Help" })).toHaveAttribute("aria-current", "page");
   const heights = await tabs().getByRole("link").evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height));
   expect(new Set(heights).size).toBe(1);
+  await checkpoint(visitor!, "widget-help-tab-open");
   await tabs().getByRole("link", { name: "Home" }).click();
   // The card opens Updates.
   await latestCard.click();
