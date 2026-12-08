@@ -743,8 +743,11 @@ the list picks none to approve at once.
   it, and a small sign-in line sits under it; Back to the list puts it on Send us a message; once sent, the
   conversation in Messages). A new post: Back to the list it came from, the board's words as its heading, its 8px
   boxes' placeholders and its full-width button, the similar posts under the title, and the post landing on the list. A post
-   opens in the panel too (`post` in its address, no tabs), as its portal page tightened: Back to the list it came from, pinned over its comments too
-   (board and order kept) with "Open in new tab" at the other end, its status pill and its title (`text-xl`) beside the
+   opens in the panel too (`post` in its address, no tabs), as its portal page tightened: its own header in place of the
+   tab's (`WidgetBar`, on the panel's surface with a hairline under it, pinned over its comments too): a ‹ icon Back to
+   the list it came from (board and order kept), a short title (the board's own words for posting, "Report a bug",
+   else "Request"), ↗ (its portal page in a new tab, an icon with a tooltip) and ×; the other screens under a tab take
+   that header in their own items, keeping their Back row (`WIDGET_PINNED`) until then. Then its status pill and its title (`text-xl`) beside the
    portal's vote square (`VoteButton`'s `box`), who posted it and when, its text (images no taller than 320px), then its
    comments under their count with the box above them (or the muted bar to sign in), "No comments yet." with none. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
