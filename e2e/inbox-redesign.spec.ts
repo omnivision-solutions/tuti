@@ -111,7 +111,7 @@ test("inbox cards keep triage in details, context folded, and phone details in a
   // their feedback open once they have some, what happened to it (Activity) open, Attributes & links open once posts are
   // linked or look related; Other conversations folded.
   // Every heading the same height, a line between each.
-  const sectionNamed = (within: typeof details, name: string) => within.locator("details").filter({ has: owner.locator("summary", { hasText: name }) });
+  const sectionNamed = (within: typeof details, name: string) => within.locator(".inbox-detail-sections > details").filter({ has: owner.locator("summary", { hasText: name }) });
   await expect(details.locator("summary > span")).toHaveText(["Other conversations", "Feedback", "Activity", "Attributes & links"]);
   await expect(sectionNamed(details, "Other conversations")).not.toHaveAttribute("open");
   await expect(sectionNamed(details, "Other conversations").locator("summary small")).toHaveText("1");
@@ -121,7 +121,7 @@ test("inbox cards keep triage in details, context folded, and phone details in a
   const customer = details.getByRole("complementary", { name: "About them" });
   await expect(customer.getByRole("group", { name: "Company" })).toHaveText("Northwind");
   await expect(customer.getByRole("definition")).toContainText(["Business", "12"]);
-  const heights = await details.locator("summary").evaluateAll((summaries) => summaries.map((summary) => summary.getBoundingClientRect().height));
+  const heights = await details.locator(".inbox-detail-sections > details > summary").evaluateAll((summaries) => summaries.map((summary) => summary.getBoundingClientRect().height));
   expect(new Set(heights).size).toBe(1);
   await expect(details.locator("details").first()).toHaveCSS("border-bottom-width", "1px");
   await expect(owner.locator('[data-inbox-conversation] [data-slot="pane-header"]').getByRole("button", { name: "Unassigned, assign conversation", exact: true })).toHaveCount(0);

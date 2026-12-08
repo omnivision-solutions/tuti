@@ -86,7 +86,7 @@ export type NewEvent = { [Kind in EventKind]: { kind: Kind; details: EventDetail
 };
 
 /** An event as told: who (bold in the panel), what they did, a short detail, and for a run each workflow it checked. */
-export type ToldEvent = { who: string | null; text: string; detail: string | null; lines: { name: string; what: string }[] };
+export type ToldEvent = { who: string | null; text: string; detail: string | null; lines: { name: string; matched: boolean; what: string }[] };
 
 /** Why the spam filter's AI check filed or let through a conversation it held (W4), by how sure the model was it's spam. */
 export const modelWhy = (probability = 0) => `the AI check was ${Math.floor(probability * 100)}% sure it's spam`;
@@ -134,6 +134,7 @@ export function tellEvent(
         detail: `${workflows.length} ${workflows.length === 1 ? "workflow" : "workflows"} checked${why ? ` · ${why}` : ""}`,
         lines: workflows.map((workflow) => ({
           name: workflow.name,
+          matched: workflow.matched,
           what: !workflow.matched
             ? workflow.notIn
               ? `didn't match (not in ${workflow.notIn})`
