@@ -4290,7 +4290,7 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await checkpoint(visitor, "widget-home-phone-dark");
   await visitor.emulateMedia({ colorScheme: "light" });
   // The greeting scrolls away with the cards: only the logo row and Close stay put.
-  await visitor.setViewportSize({ width: 390, height: 600 });
+  await visitor.setViewportSize({ width: 390, height: 480 });
   await widget.locator("[data-widget-scroll]").evaluate((panel) => panel.scrollTo(0, panel.scrollHeight));
   await expect(widget.getByText("Hi there 👋")).not.toBeInViewport();
   await expect(widget.getByRole("button", { name: "Close" })).toBeInViewport();
