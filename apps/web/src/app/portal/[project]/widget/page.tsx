@@ -35,7 +35,7 @@ import { UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
-import { WIDGET_BACK_LABEL, WIDGET_PINNED, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_PINNED, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsBack, docsHref } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
@@ -163,8 +163,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   // A new message, its own screen (`new` on Messages, no tabs): Back to Home or Messages, where it was opened from.
   const composing = tab === "messages" && typeof newParam === "string";
   const composeBack = composing ? (docsBack(from, undefined) ?? docsBack("messages", undefined)!) : null;
-  // A post: its own header in place of the tab's (WidgetBar, in what scrolls).
-  const ownHeader = post !== null;
+  // A post or a new message: its own header in place of the tab's (WidgetBar, in what scrolls).
+  const ownHeader = post !== null || composing;
 
   return (
     <PortalBaseProvider base={base} slug={slug} prefix={prefix}>
@@ -183,14 +183,6 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         // Home's own: on its page colour, the project's logo and name and Close (the greeting scrolls with the cards).
         <header className="flex items-center justify-between gap-2 bg-background px-4 py-2">
           <HomeLogo name={frame.name} brand={brand} />
-          <WidgetClose inline={display === "inline"} />
-        </header>
-      ) : composeBack ? (
-        // A new message's: Back and Close on the panel's surface.
-        <header className="flex items-center justify-between gap-2 px-4 py-2">
-          <BackLink href={withBase(base, withLanguage(prefix, composeBack.href))} className="min-w-0">
-            <span className={WIDGET_BACK_LABEL}>{t(composeBack.label)}</span>
-          </BackLink>
           <WidgetClose inline={display === "inline"} />
         </header>
       ) : ownHeader ? null : (
@@ -251,6 +243,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             messages={frame.messages}
           />
         )}
+        {composeBack && <WidgetBar back={withBase(base, withLanguage(prefix, composeBack.href))} backLabel={t(composeBack.label)} />}
         {tab === "messages" && (
           <Messages
             projectName={frame.name}
