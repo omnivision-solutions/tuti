@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -144,7 +145,9 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      {/* One 8px box: the search, and Ask AI at its end (the panel's assistant, when there is one). */}
+      <div className="flex items-center gap-2 rounded-lg border border-input bg-card pr-1 pl-2.5 transition-colors has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50 dark:bg-background">
+        <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <form
           role="search"
           action={at("/widget")}
@@ -156,7 +159,7 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
             setSent(q);
             router.push(at(docsHref({ q })));
           }}
-          className="flex min-w-0 flex-1 basis-60 gap-2"
+          className="flex min-w-0 flex-1 items-center gap-2"
         >
           <input type="hidden" name="tab" value="docs" />
           <Input
@@ -172,14 +175,18 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
               }
             }}
             maxLength={200}
-            placeholder={t("searchDocs")}
+            placeholder={w("searchPlaceholder")}
             aria-label={t("searchTheDocs")}
+            className="h-10 border-0 bg-transparent px-0 focus-visible:ring-0 dark:bg-transparent"
           />
           {/* Without the page's script, the only way to search. */}
-          {!enhanced && <Button type="submit">{w("search")}</Button>}
+          {!enhanced && (
+            <Button type="submit" size="sm">
+              {w("search")}
+            </Button>
+          )}
         </form>
-        {/* The assistant, in the panel (the page has one when AI answers are on). */}
-        <AskAIButton />
+        <AskAIButton className="h-8 gap-1 rounded-md px-2 text-xs" />
       </div>
       {!live ? (
         <>

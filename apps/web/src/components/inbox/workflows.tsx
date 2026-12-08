@@ -55,7 +55,7 @@ function aiFirstLine(aiFirst: AiFirstSettings | null) {
 /**
  * Settings → Workflows (docs/plan.md, Inbox automation, W9): the path a user's message takes, top to bottom, as a rail
  * of stops: the built-in ones grey and fixed, each trigger's green with its workflows under it and its Add, the team at
- * the end. Each stop's ⓘ says what it does. The spam filter's settings (`spam`) are its stop's (ST17); Tuti AI's stop
+ * the end. Each stop's ⓘ says what it does. The spam filter's stop counts its rules, its Edit opening its page (ST17); Tuti AI's stop
  * opens its settings (`aiFirst`: AI answers first's, W14), null where the server has no AI answers.
  */
 export function Workflows({
@@ -63,19 +63,29 @@ export function Workflows({
   workflows,
   groupNames,
   aiFirst,
-  spam,
+  spamRules,
 }: {
   projectSlug: string;
   workflows: WorkflowRow[];
   groupNames: Record<string, string>;
   aiFirst: AiFirstSettings | null;
-  spam: ReactNode;
+  /** The spam filter's block rules, counted on its step. */
+  spamRules: number;
 }) {
   return (
     <ol className="relative flex flex-col gap-3 pl-11 before:absolute before:inset-y-5 before:left-[15px] before:w-0.5 before:bg-border">
-      <Stop id="spam" icon={ShieldIcon} name="Spam filter" info="Stops spam before your workflows run.">
-        <div className="flex flex-col gap-8 pt-2">{spam}</div>
-      </Stop>
+      <Stop
+        id="spam"
+        icon={ShieldIcon}
+        name="Spam filter"
+        info="Stops spam before your workflows run."
+        status={spamRules === 0 ? "No rules" : spamRules === 1 ? "1 rule" : `${spamRules} rules`}
+        action={
+          <Link href={`/app/${projectSlug}/settings/workflows/spam`} aria-label="Edit spam filter" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Edit
+          </Link>
+        }
+      />
       {TRIGGER_KEYS.map((trigger) => (
         <Fragment key={trigger}>
           {/* After the message triggers, as the AI answers once they've run, and before the handover's. */}

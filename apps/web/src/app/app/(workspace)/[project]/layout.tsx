@@ -59,10 +59,17 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
         ["Reporting", "/reporting", "reporting"],
       ] as const
     ).map(([title, path, section]) => ({ title, group: "Pages" as const, section, href: `${base}${path}` })),
-    ...settingsGroups(project, admin, productsOff).flatMap((group) => group.pages.map((page) => ({
-      // Several groups have a General: each named by its group, so ⌘K tells them apart.
-      title: page.title === "General" ? `${group.title} › General` : page.title,
-      group: "Settings" as const, section: "settings" as const, href: page.href, settings: page.settings.map((setting) => setting.name) }))),
+    ...settingsGroups(project, admin, productsOff).flatMap((group) => group.pages.flatMap((page) => {
+      // Settings on a page of their own under this one (the spam filter's, under Workflows): an item of their own, named by the first.
+      const under = Map.groupBy(page.settings.filter((setting) => setting.href), (setting) => setting.href!);
+      return [
+        {
+          // Several groups have a General: each named by its group, so ⌘K tells them apart.
+          title: page.title === "General" ? `${group.title} › General` : page.title,
+          group: "Settings" as const, section: "settings" as const, href: page.href, settings: page.settings.filter((setting) => !setting.href).map((setting) => setting.name) },
+        ...[...under].map(([href, [first, ...rest]]) => ({ title: first!.name, group: "Settings" as const, section: "settings" as const, href, settings: rest.map((setting) => setting.name) })),
+      ];
+    })),
   ];
   const commands = offered.filter((command) => {
     const product = PRODUCT_OF[command.section];

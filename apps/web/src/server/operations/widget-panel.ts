@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { appWidgetProject } from "@/lib/app-portal";
 
-import { ACTIVE_STATUSES, parsePostFilters, TEAM_SORTS } from "@/lib/post-filters";
+import { ACTIVE_STATUSES, parsePostFilters, TEAM_SORTS, WIDGET_SORTS } from "@/lib/post-filters";
 import { REACTIONS, type Reaction } from "@/lib/reactions";
 
 import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
@@ -15,7 +15,7 @@ import { widgetToken } from "../auth/widget-session";
 import { guestKnown, guestsOn, handOverGuests } from "../guests";
 import { canActIn } from "../membership";
 import { boardPosts } from "../post-lists";
-import { actorPostViewer, postViewer } from "../post-visibility";
+import { actorPostViewer, postViewer, seesBoard } from "../post-visibility";
 import { ideaNews } from "../widget-home";
 import { type Actor, actingUserId, defineOperation } from "./define";
 
@@ -37,6 +37,9 @@ const idea = z.object({
   status: z.enum(["OPEN", "UNDER_REVIEW", "PLANNED", "IN_PROGRESS", "COMPLETED", "CLOSED"]),
   voteCount: z.number().int(),
   board: z.object({ slug: z.string() }),
+  /** Its text's start, as one line under the title shows it. */
+  body: z.string().optional(),
+  commentCount: z.number().int().optional(),
   voted: z.boolean(),
   /** Held for the team's approval: only its author (and the team) sees it. */
   held: z.boolean(),
@@ -122,10 +125,13 @@ export const widgetGuest = defineOperation({
   run: async ({ projectId }) => ({ token: projectId && (await guestsOn(projectId)) ? newGuestToken(projectId) : null }),
 });
 
+type WidgetSort = (typeof WIDGET_SORTS)[number];
+
 /**
- * The widget's ideas, across the project's boards: the trending ones not done yet, or `mine`, those its caller posted or
- * voted for, every status, newest first; with whether they voted for each. Someone who may not act in the project (a
- * token outlives a reader's access to a private portal) reads as nobody.
+ * The widget's ideas, across the project's boards (or `board`'s alone): those not done yet in `sort`'s order (Trending
+ * unless asked), or `mine`, those its caller posted or voted for, every status, newest first; with whether they voted for
+ * each. A board they may not see has none. Someone who may not act in the project (a token outlives a reader's access to
+ * a private portal) reads as nobody.
  */
 export const listWidgetIdeas = defineOperation({
   name: "widgetIdeas.list",
@@ -135,7 +141,7 @@ export const listWidgetIdeas = defineOperation({
   internal: true,
   scope: "read",
   access: "reader",
-  input: z.object({ mine: z.boolean().default(false) }),
+  input: z.object({ mine: z.boolean().default(false), board: z.string().max(200).optional(), sort: z.enum(WIDGET_SORTS).optional() }),
   output: z.object({
     ideas: z.array(idea),
     /** Signed out where the project takes guests (server/guests.ts): they may vote and post as one. */
@@ -143,26 +149,40 @@ export const listWidgetIdeas = defineOperation({
     /** They've been a guest here already: their name and email aren't asked for again. */
     guest: z.boolean(),
   }),
-  run: async (context, { mine }) => {
+  run: async (context, { mine, board, sort }) => {
     const { actor, projectId } = context;
     // Not by their guest key: a first visit's panel has no token yet (widgetSession.guest makes it on their first action).
     const guests = actor.kind === "visitor" && !actor.staleWidget && (await guestsOn(projectId));
     // As the widget's guest token's guest only: the panel says it's the panel (WIDGET_PANEL), so never the cookie's.
-    return { ideas: await ideasFor(actor, projectId, mine), guests, guest: guests && (await guestKnown(context)) };
+    return { ideas: await ideasFor(actor, projectId, mine, board, sort), guests, guest: guests && (await guestKnown(context)) };
   },
 });
 
-async function ideasFor(actor: Actor, projectId: string, mine: boolean): Promise<WidgetIdea[]> {
+/**
+ * Who's reading the widget's ideas and boards: the widget's person, a reader whatever their role (Actor's viaWidget); a
+ * visitor as the guest they've been here, if any (by the widget's token: their own posts, held ones too, and their votes).
+ * Someone who may not act in the project reads as nobody.
+ */
+export async function widgetViewer(actor: Actor, projectId: string) {
+  if (actor.kind === "visitor") {
+    return actorPostViewer(actor, projectId);
+  }
   const userId = actor.kind === "user" && (await canActIn(actor.userId, projectId)) ? actor.userId : null;
-  // The widget's person: a reader whatever their role (Actor's viaWidget); a visitor as the guest they've been here, if
-  // any (by the widget's token: their own posts, held ones too, and their votes).
-  const viewer =
-    actor.kind === "visitor" ? await actorPostViewer(actor, projectId) : await postViewer(projectId, userId, actor.kind === "user" && !!actor.viaWidget);
+  return postViewer(projectId, userId, actor.kind === "user" && !!actor.viaWidget);
+}
+
+async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlug?: string, sort?: WidgetSort): Promise<WidgetIdea[]> {
+  const viewer = await widgetViewer(actor, projectId);
   if (mine && !viewer.userId) {
     return [];
   }
-  const filters = parsePostFilters({}, TEAM_SORTS, mine ? "new" : "trending");
-  const { posts } = await boardPosts({ projectId }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, mine });
+  // One board: only one they may see (a Team only board, or one turned off, has none for them).
+  const board = boardSlug ? await prisma.board.findFirst({ where: { projectId, slug: boardSlug }, select: { slug: true, postVisibility: true, off: true } }) : null;
+  if (boardSlug && !(board && seesBoard(viewer, board))) {
+    return [];
+  }
+  const filters = parsePostFilters(mine ? {} : { sort }, TEAM_SORTS, mine ? "new" : "trending");
+  const { posts } = await boardPosts({ projectId, slug: board?.slug }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, mine });
   return posts.map((post) => ({
     id: post.id,
     number: post.number,
@@ -170,6 +190,9 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean): Promise
     status: post.status,
     voteCount: post.voteCount,
     board: { slug: post.board.slug },
+    // One line of it is all the list shows.
+    body: post.body.slice(0, 200),
+    commentCount: post.commentCount,
     voted: post.votes.length > 0,
     held: !!post.heldAt,
   }));

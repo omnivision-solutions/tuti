@@ -293,13 +293,13 @@ test("the changelog lists only an entry's public posts to readers; boards that a
   // A Team only board, older than the rest: never the portal's first.
   await prisma.board.create({ data: { projectId: project.id, slug: "security", name: "Security", postVisibility: "TEAM", createdAt: new Date(0) } });
   expect(await firstBoardPath(project.slug)).toBe("/feedback/feature-requests");
-  // The widget's Feedback tab posts on the portal's first board too.
+  // The widget's Feedback tab lists, and posts on, the portal's boards only.
   const widgetBoard = async () => {
     const find = (node: ReactNode): string | undefined =>
       Array.isArray(node)
         ? node.map(find).find(Boolean)
-        : isValidElement<{ board?: { slug: string }; children?: ReactNode }>(node)
-          ? (node.props.board?.slug ?? find(node.props.children))
+        : isValidElement<{ boards?: { slug: string }[]; children?: ReactNode }>(node)
+          ? (node.props.boards?.map((board) => board.slug).join() ?? find(node.props.children))
           : undefined;
     return find((await WidgetPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({ tab: "feedback" }) } as never)) as ReactNode);
   };

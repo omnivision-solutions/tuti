@@ -735,7 +735,7 @@ the list picks none to approve at once.
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
   the project's fonts (else Inter). Each tab is one white panel (`card`) of rows: hairlines between rows (`divide-y`,
   `WIDGET_ROW`: a muted hover reaching a little past them), group labels 13px muted sentence case (`WIDGET_LABEL`), a
-  row's icon on a neutral tile (`WIDGET_TILE`), no card around a list or a link; the accent only on the header, the
+  row's icon on a neutral tile (`WIDGET_TILE`), no card around a list or a link (but the Help center's collections); the accent only on the header, the
   launcher, the tab's one primary (Post, Send us a message), links and a vote cast. Vote boxes are the portal's (`VoteButton`'s
   `compact` shape: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs and Trending/Mine
   the portal's pills. Home is
@@ -747,6 +747,9 @@ the list picks none to approve at once.
   update (its cover edge to edge under a "Latest update" badge in the text's colour, then its title, "2 new" when some are unread, and
   "See all"), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
   quick links.
+  The Help center: one 8px search box ("Search…") with Ask AI at its end, then "Collections" as 8px cards with a
+  hairline (icon tile, name, description, the article count at the end), "Popular articles" and "More articles" as the
+  portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message, no box.
   What's new is a section per update between lines (cover, date and tags, title, two lines, Read more
   opening it in the panel), unread ones with the orange dot Messages uses.
   It grows out of the launcher's corner as it opens (a sidebar slides in from
@@ -1014,8 +1017,8 @@ widths, in light and dark (in development only).
     What can't be done says why when it's tried, not in a line that's always there (Team's "Leave project"
     for the only owner).
   - A page that shows an order things happen in (Workflows' path) is a rail of stops instead of cards: each stop a dot
-    on a line (grey for a built-in step, its settings under it (the spam filter's cards, their titles h3s) or "Open" to
-    their page (Tuti AI's); green with a ring where the team's own go,
+    on a line (grey for a built-in step, "Edit" or "Open" to its settings' page (the spam filter's, its rules counted
+    beside its name; Tuti AI's); green with a ring where the team's own go,
     "Add" dashed at its right; filled for the end), its name as the heading with an ⓘ saying what it does, at most a
     few words of status beside it, and what it holds as rows in one card under it. An empty stop shows no line and no
     count: the rail going on says it, and screen readers hear "No workflows".

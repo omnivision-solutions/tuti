@@ -15,7 +15,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -26,18 +25,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { keepingFields } from "@/lib/forms";
 import { count } from "@/lib/usage-format";
-import { type GroupCondition, LIST_OPERATORS, type Match, MATCHES, MAX_CONDITIONS, type Operator, OPERATORS, PRESENCE_OPERATORS, ruleSummary } from "@tuti/shared/group-conditions";
+import { type GroupCondition, LIST_OPERATORS, type Match, MATCHES, MAX_CONDITIONS, type Operator, OPERATORS, PRESENCE_OPERATORS } from "@tuti/shared/group-conditions";
 import type { FormState } from "@/server/form-state";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import type { OutputOf } from "@/server/operations/define";
 import type { previewGroup } from "@/server/operations/groups";
 import type { GroupView } from "@/server/operations/groups";
 
-const usersCount = (n: number) => `${count(n)} ${n === 1 ? "user" : "users"}`;
-
 /**
- * Settings → User data: the project's reader groups, each with how many users are in it now and its rule (who they are is
- * in Edit); Edit and Delete under the row's ⋯. `properties`: the names its users have, suggested in the dialog.
+ * Settings → User data: the project's reader groups, each with what it's for and how many users are in it now (its rule
+ * and who they are are in Edit); Edit and Delete under the row's ⋯. `properties`: the names its users have, suggested in the dialog.
  */
 export function ReaderGroups({ projectSlug, groups, properties }: { projectSlug: string; groups: GroupView[]; properties: string[] }) {
   if (groups.length === 0) {
@@ -45,30 +42,18 @@ export function ReaderGroups({ projectSlug, groups, properties }: { projectSlug:
   }
   return (
     <ul className="flex flex-col divide-y">
-      {groups.map((group) => {
-        const rule = ruleSummary(group);
-        return (
-          <li key={group.key} className="flex items-center gap-3 px-4 py-3.5 @min-[34rem]/settings:px-5">
-            {/* Under 34rem of card (phones) the rule goes under the name, on lines of its own. */}
-            <div className="flex min-w-0 flex-1 flex-col gap-x-5 gap-y-1.5 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center">
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="font-medium break-words">{group.name}</span>
-                <span className="text-sm break-words text-muted-foreground">{[usersCount(group.readers), group.description].filter(Boolean).join(" · ")}</span>
-              </div>
-              {rule && (
-                <Badge
-                  variant="secondary"
-                  title={rule}
-                  className="h-auto min-h-5 max-w-full shrink justify-start self-start py-0.5 break-words whitespace-normal @min-[34rem]/settings:max-w-[50%] @min-[34rem]/settings:self-center"
-                >
-                  <span className="line-clamp-2">{rule}</span>
-                </Badge>
-              )}
-            </div>
-            <GroupActions projectSlug={projectSlug} properties={properties} group={group} />
-          </li>
-        );
-      })}
+      {groups.map((group) => (
+        <li key={group.key} className="flex items-center gap-3 px-4 py-3 @min-[34rem]/settings:px-5">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="font-medium break-words">{group.name}</span>
+            {group.description && <span className="line-clamp-2 text-sm break-words text-muted-foreground">{group.description}</span>}
+          </div>
+          <span className="shrink-0 text-sm tabular-nums">
+            {count(group.readers)} <span className="text-muted-foreground">{group.readers === 1 ? "user" : "users"}</span>
+          </span>
+          <GroupActions projectSlug={projectSlug} properties={properties} group={group} />
+        </li>
+      ))}
     </ul>
   );
 }

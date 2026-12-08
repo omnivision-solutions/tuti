@@ -12,7 +12,7 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import ConversationPage from "@/app/app/(workspace)/[project]/inbox/[number]/page";
-import WorkflowsPage from "@/app/app/(workspace)/[project]/settings/(admin)/(inbox)/workflows/page";
+import SpamFilterPage from "@/app/app/(workspace)/[project]/settings/(admin)/(inbox)/workflows/spam/page";
 import { POST as due } from "@/app/api/inbox/due/route";
 import { SpamNotice } from "@/components/inbox/conversation-controls";
 import { SpamSettings } from "@/components/inbox/spam-settings";
@@ -588,7 +588,7 @@ test("Try a message's To starts as the team's own address once email forwarded f
   const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
   actAs(owner);
   const to = async () => {
-    const page = await WorkflowsPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/workflows">);
+    const page = await SpamFilterPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/workflows/spam">);
     return find(page, SpamSettings)!.props.supportAddress;
   };
   const support = await to();
@@ -600,14 +600,14 @@ test("Try a message's To starts as the team's own address once email forwarded f
   expect(await to()).toBe(`e2e-help@${slug}.example.com`);
 });
 
-test("the guidance is there (Settings → Workflows' spam filter card, spam.get) only where the server has the model for the filter", async () => {
+test("the guidance is there (Settings → Workflows → Spam filter, spam.get) only where the server has the model for the filter", async () => {
   const { owner, admin } = await setup();
   await call(updateSpamSettings, admin, { guidance: "SEO pitches are spam" });
   const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: admin.projectId }, select: { slug: true } });
   actAs(owner);
   // The card shows where the page gives the settings their guidance.
   const shown = async () => {
-    const page = await WorkflowsPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/workflows">);
+    const page = await SpamFilterPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/workflows/spam">);
     return (find(page, SpamSettings)!.props.settings as { guidance?: string }).guidance;
   };
   expect([await shown(), (await call(getSpamSettings, admin, {})).guidance]).toEqual(["SEO pitches are spam", "SEO pitches are spam"]);

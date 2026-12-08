@@ -311,9 +311,10 @@ test("a collection for one reader group: people the app signs in with that group
   await groupDialog.getByRole("button", { name: "Add group" }).click();
   await groupSaved;
   await expect(owner.getByText("Group added")).toBeVisible();
-  // How many are in it, what it's for and its rule.
-  await expect(groups).toContainText("0 users · On the Enterprise plan");
-  await expect(groups).toContainText("groups is enterprise");
+  // What it's for and how many are in it; its rule is in Edit, not the list.
+  await expect(groups).toContainText("On the Enterprise plan");
+  await expect(groups).toContainText("0 users");
+  await expect(groups).not.toContainText("groups is enterprise");
 
   // "Specific groups" on a new collection: the group, picked from the list.
   await owner.goto(`/app/${slug}/help-center`);
@@ -356,18 +357,16 @@ test("a collection for one reader group: people the app signs in with that group
 
   // The team sees Sam in the group, and can't delete it while the collection is for it.
   await owner.goto(`/app/${slug}/settings/user-data`);
-  await expect(groups).toContainText("1 user · On the Enterprise plan");
+  await expect(groups).toContainText("1 user");
   await groups.scrollIntoViewIfNeeded();
   await checkpoint(owner, "team-settings-groups", { fullPage: false });
-  // On a phone the rule goes under the name, and nothing is wider than the screen.
+  // On a phone nothing is wider than the screen.
   const desktop = owner.viewportSize()!;
   await owner.setViewportSize({ width: 390, height: 844 });
   await expect(groups.getByRole("button", { name: "New group" })).toBeVisible();
   // The pane's body scrolls what's too wide for it, so it's the one to measure.
   expect(await owner.getByRole("region", { name: "User data" }).locator('[data-slot="pane-body"]').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  const nameBox = (await groups.getByText("Enterprise customers", { exact: true }).boundingBox())!;
-  expect((await groups.getByText("groups is enterprise", { exact: true }).boundingBox())!.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
   await checkpoint(owner, "team-settings-groups-phone", { fullPage: false });
   await owner.setViewportSize(desktop);
   await groups.getByRole("button", { name: "Actions for Enterprise customers" }).click();
@@ -671,8 +670,8 @@ test("a group from conditions: readers whose properties match read its collectio
   await dialog.getByRole("button", { name: "Add group" }).click();
   await expect(owner.getByText("Group added")).toBeVisible();
   await expect(groups).toContainText("1 user");
-  await expect(groups).toContainText("plan is pro or enterprise");
-  // Who they are is in Edit, not the list.
+  // Its rule and who they are are in Edit, not the list.
+  await expect(groups).not.toContainText("plan is");
   await expect(groups).not.toContainText("Ada from Acme");
   await checkpoint(owner, "team-settings-groups-with-conditions", { fullPage: false });
 
@@ -692,7 +691,7 @@ test("a group from conditions: readers whose properties match read its collectio
   await checkpoint(ada, "portal-docs-condition-group-reader");
 });
 
-test("a group from conditions where any can match: saved, listed with \"or\", still \"any\" when edited, then deleted", async ({ browser }) => {
+test("a group from conditions where any can match: saved, still \"any\" when edited, then deleted", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -713,7 +712,7 @@ test("a group from conditions where any can match: saved, listed with \"or\", st
   const dialog = owner.getByRole("dialog");
   const preview = dialog.getByRole("status");
 
-  // Any one of its conditions: saved, listed with "or", and still "any" when it's opened and saved again.
+  // Any one of its conditions: saved, and still "any" when it's opened and saved again.
   await groups.getByRole("button", { name: "New group" }).click();
   await dialog.getByLabel("Name", { exact: true }).fill("Pro or seatless");
   await dialog.getByRole("group", { name: "Condition 1" }).getByLabel("Property").fill("plan");
@@ -728,7 +727,6 @@ test("a group from conditions where any can match: saved, listed with \"or\", st
   await expect(preview).toHaveText("2 matching users");
   await dialog.getByRole("button", { name: "Add group" }).click();
   await expect(groups).toContainText("2 users");
-  await expect(groups).toContainText("plan is pro or seats is not set");
   await groups.getByRole("button", { name: "Actions for Pro or seatless" }).click();
   await owner.getByRole("menuitem", { name: "Edit" }).click();
   await expect(dialog.getByRole("combobox", { name: "Which must match" })).toContainText("Any can match");
