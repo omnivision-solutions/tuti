@@ -329,7 +329,7 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
           <div className="inbox-details-body flex flex-col gap-2">
             <h3 className="px-0.5 text-xs text-muted-foreground">Triage</h3>
             {/* Each row its name, then its picker at the end. */}
-            <div className="inbox-triage flex flex-col divide-y rounded-xl border bg-muted/30 text-xs leading-normal group-[.inbox-details-sheet]/details:text-[0.875rem] [&>div]:flex [&>div]:min-h-10 [&>div]:items-center [&>div]:gap-2 [&>div]:pr-1.5 [&>div]:pl-3 [&>div>span:first-child]:flex-none [&>div>span:first-child]:text-muted-foreground [&_.inbox-triage-value]:w-auto [&_.inbox-triage-value]:max-w-full [&>div>:last-child]:ml-auto [&>div>:last-child]:min-w-0">
+            <div className="inbox-triage flex flex-col divide-y rounded-xl border bg-muted/30 text-xs leading-normal group-[.inbox-details-sheet]/details:text-[0.875rem] [&>div]:flex [&>div]:min-h-10 [&>div]:items-center [&>div]:gap-2 [&>div]:pr-1.5 [&>div]:pl-3 [&>div>span:first-child]:flex-none [&>div>span:first-child]:text-muted-foreground [&>div>:last-child]:min-w-0 [&>div>:last-child]:flex-1 [&>div>:last-child]:justify-end [&>div>:last-child]:text-right">
               <div>
                 <span>Status</span>
                 <ConversationStatusMenu projectSlug={slug} number={conversation.number} status={conversation.status} answered={answered} withAi={withAi} />
