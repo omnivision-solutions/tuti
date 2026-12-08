@@ -127,7 +127,7 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await expect(owner.getByText("Added Enterprise first")).toBeVisible();
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
   const started = main.getByRole("list", { name: "When a conversation starts" });
-  await expect(started.getByRole("listitem")).toContainText("Enterprise firstIn Enterprise, Body contains export: mark priority");
+  await expect(started.getByRole("listitem")).toHaveText("Enterprise first");
 
   // A user in the group writes: marked priority. One who isn't: not.
   expect(await writes("user-ent")).toBe(true);

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { ACTIONS, actionsFor, storedWorkflow, TRIGGER_KEYS, workflowConditions, workflowSummary } from "./workflows";
+import { ACTIONS, actionsFor, storedWorkflow, TRIGGER_KEYS, workflowConditions } from "./workflows";
 
 test("every action says which triggers offer it, and each trigger offers one", () => {
   for (const trigger of TRIGGER_KEYS) {
@@ -23,17 +23,6 @@ test("a stored workflow is read whole, or not at all", () => {
   expect(storedWorkflow({ ...stored, actions: [{ kind: "mark_priority" }, { kind: "close" }] })).toBeNull();
   expect(storedWorkflow({ ...stored, actions: [] })).toBeNull();
   expect(storedWorkflow({ ...stored, actions: null })).toBeNull();
-});
-
-test("a workflow's one line: who it's for, by the group's name, then what it does", () => {
-  expect(workflowSummary({ conditions: [{ kind: "in_group", group: "enterprise" }], actions: [{ kind: "mark_priority" }] }, { enterprise: "Enterprise" })).toBe("In Enterprise: mark priority");
-  expect(workflowSummary({ conditions: [], actions: [{ kind: "mark_priority" }] }, {})).toBe("Everyone: mark priority");
-  expect(
-    workflowSummary(
-      { conditions: [{ kind: "match", field: "subject", matcher: "contains", value: "refund" }, { kind: "in_group", group: "enterprise" }], actions: [{ kind: "mark_priority" }] },
-      { enterprise: "Enterprise" },
-    ),
-  ).toBe("Subject contains refund, In Enterprise: mark priority");
 });
 
 test("match conditions keep their values as block rules do, and refuse what would match nothing or anything", () => {
