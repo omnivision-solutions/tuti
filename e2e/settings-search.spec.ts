@@ -45,16 +45,16 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   await search.fill("webhooks");
   await search.press("Enter");
   await owner.waitForURL(`**/app/${slug}/settings/mcp-api`);
-  expect(opened.filter((path) => path.endsWith("/settings/workflows"))).toEqual([]);
+  expect(opened.filter((path) => path.endsWith("/settings/spam"))).toEqual([]);
   // A setting with a card of its own opens at that card.
   await search.fill("webhooks");
   await menu.getByRole("link", { name: "Webhooks" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/mcp-api#webhooks`);
   await expect(owner.locator("#webhooks")).toBeInViewport();
-  // One on a page of its own under its page (the spam filter's, under Workflows) opens that page.
+  // One with no card of its own (the spam filter's Test a message) opens its page.
   await search.fill("test a message");
   await menu.getByRole("link", { name: "Test a message" }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/workflows/spam`);
+  await owner.waitForURL(`**/app/${slug}/settings/spam`);
 
   // Nothing found says so; Escape brings the whole menu back.
   await search.fill("zzqx");
@@ -70,7 +70,7 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   await search.press("Enter");
   await search.fill("spam");
   await search.press("Enter");
-  await owner.waitForURL(`**/app/${slug}/settings/workflows`);
+  await owner.waitForURL(`**/app/${slug}/settings/spam`);
   expect(opened.filter((path) => path.endsWith("/settings/general"))).toEqual([]);
 
   // On a phone the same field tops the menu's drawer; Escape empties it before it closes the drawer.

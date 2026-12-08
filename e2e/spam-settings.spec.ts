@@ -11,7 +11,7 @@ import { nextDecision } from "./model";
 // Wide enough for the Inbox's four panes: its views, the list, the conversation and its details.
 test.use({ viewport: { width: 1440, height: 900 } });
 
-test("an owner adds block rules of a few kinds in Settings → Workflows → Spam filter, tries a message, and the next emails are filed by them; a rule removed lets its sender in again", async ({ browser }, testInfo) => {
+test("an owner adds block rules of a few kinds in Settings → Spam filter, tries a message, and the next emails are filed by them; a rule removed lets its sender in again", async ({ browser }, testInfo) => {
   // Four emails and as many page loads.
   test.setTimeout(120_000);
   const checkpoint = checkpoints(testInfo);
@@ -23,16 +23,16 @@ test("an owner adds block rules of a few kinds in Settings → Workflows → Spa
   await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
   const address = `support@${slug}.${SUPPORT_EMAIL_DOMAIN}`;
 
-  // Settings → Workflows → Spam filter, opened by the step's Edit, which counts the rules; the Spam page's old address opens it too.
+  // Settings → Inbox › Spam filter, in the menu and opened by Workflows' step's Edit, which counts the rules; its old address under Workflows opens it too.
   await owner.goto(`/app/${slug}/settings/workflows`);
   const step = owner.locator("li#spam");
   await expect(step).toContainText("No rules");
   await step.getByRole("link", { name: "Edit spam filter" }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/workflows/spam`);
+  await owner.waitForURL(`**/app/${slug}/settings/spam`);
   await expect(owner.getByRole("heading", { name: "Spam filter", level: 1 })).toBeVisible();
-  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Spam", exact: true })).toHaveCount(0);
-  await owner.goto(`/app/${slug}/settings/spam`);
-  await owner.waitForURL(`**/app/${slug}/settings/workflows/spam`);
+  await expect(owner.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Spam filter", exact: true })).toHaveAttribute("aria-current", "page");
+  await owner.goto(`/app/${slug}/settings/workflows/spam`);
+  await owner.waitForURL(`**/app/${slug}/settings/spam`);
   const main = owner.getByRole("main");
   const card = (title: string) => main.locator("section:not(:has(section))").filter({ has: owner.getByRole("heading", { name: new RegExp(`^${title}`), level: 2 }) });
   const rules = card("Block rules");
@@ -228,7 +228,7 @@ test("an owner adds block rules of a few kinds in Settings → Workflows → Spa
   // is added here.
   const api = await apiFor(owner, slug);
   await api("/spam", { allow: ["e2e-forms@relay.example"] }, "PATCH");
-  await owner.goto(`/app/${slug}/settings/workflows/spam`);
+  await owner.goto(`/app/${slug}/settings/spam`);
 
   // Test a message offers the emails that came, newest first: Spam's three; one picked fills the form, to test as it is.
   await owner.getByRole("button", { name: "Test" }).click();
@@ -270,14 +270,14 @@ test("an owner adds block rules of a few kinds in Settings → Workflows → Spa
   await expect(owner.getByRole("heading", { name: /^Allowed/ })).toHaveCount(0);
 });
 
-test("an owner blocks a reader group in Settings → Workflows → Spam filter: picked by name, read by name, and shown as deleted once the group is", async ({ browser }, testInfo) => {
+test("an owner blocks a reader group in Settings → Spam filter: picked by name, read by name, and shown as deleted once the group is", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   await api("/groups", { name: "Trial abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] });
-  await owner.goto(`/app/${slug}/settings/workflows/spam`);
+  await owner.goto(`/app/${slug}/settings/spam`);
   const rules = owner.getByRole("main").locator("section:not(:has(section))").filter({ has: owner.getByRole("heading", { name: /^Block rules/, level: 2 }) });
 
   // "User in group" makes the matcher "is" alone, and the value a list of the groups.
@@ -330,7 +330,7 @@ test("past 10 rules the spam filter lists the newest 8 with Show all, and Find a
   for (const value of values) {
     await api("/spam", { addRules: [{ field: "sender_domain", matcher: "is", value, appliesTo: "everyone" }] }, "PATCH");
   }
-  await owner.goto(`/app/${slug}/settings/workflows/spam`);
+  await owner.goto(`/app/${slug}/settings/spam`);
   const rules = owner.getByRole("main").locator("section:not(:has(section))").filter({ has: owner.getByRole("heading", { name: /^Block rules/, level: 2 }) });
   const listed = rules.getByRole("list", { name: "Block rules" }).getByRole("listitem");
   await expect(listed).toHaveText(values.toReversed().slice(0, 8).map((value) => `Sender domain · is · ${value}`));

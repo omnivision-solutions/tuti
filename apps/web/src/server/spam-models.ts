@@ -29,7 +29,7 @@ export const SPAM_AT = 0.97;
 export const SPAM_HOLD_MS = 2 * 60_000;
 /** The AI's turns the inbox-due job runs in a minute. */
 const AI_TURNS_AT_ONCE = 3;
-/** The team's guidance for the models (Settings → Workflows). */
+/** The team's guidance for the models (Settings → Spam filter). */
 export const MAX_SPAM_GUIDANCE = 500;
 
 /**
@@ -55,7 +55,7 @@ export type SpamInput = {
   text: string;
   /** What gives mail away: see spamSignals. */
   signals: string[];
-  /** The team's own words (Settings → Workflows). */
+  /** The team's own words (Settings → Spam filter). */
   guidance: string;
   /** The first messages of the latest conversations the team marked each way. */
   examples: { spam: Example[]; notSpam: Example[] };
@@ -202,7 +202,7 @@ export const TRY_SHARE = 0.1;
 
 /**
  * Check 6 on what someone wrote, outside a conversation: a post or comment while it's written (judgeWriting), or a
- * message the team tries on Settings → Workflows (spam.try). Null: no model here, or no answer (fails open, as a
+ * message the team tries on Settings → Spam filter (spam.try). Null: no model here, or no answer (fails open, as a
  * conversation's check). "capped": not asked, its share of the day's cap used (`share`, reserveFor).
  */
 export async function judgeMessage(

@@ -54,7 +54,7 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   await expect(main).toContainText("Off for now: No published articles");
   // The spam filter's step counts its rules; Edit opens its page (its own journey, spam-settings.spec.ts).
   await expect(main.locator("li#spam")).toContainText("Spam filterNo rules");
-  await expect(main.locator("li#spam").getByRole("link", { name: "Edit spam filter" })).toHaveAttribute("href", `/app/${slug}/settings/workflows/spam`);
+  await expect(main.locator("li#spam").getByRole("link", { name: "Edit spam filter" })).toHaveAttribute("href", `/app/${slug}/settings/spam`);
   const started = main.getByRole("list", { name: "When a conversation starts" });
   const replied = main.getByRole("list", { name: "When a user replies" });
   await expect(replied.getByRole("listitem")).toHaveCount(1);

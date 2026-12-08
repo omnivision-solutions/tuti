@@ -79,7 +79,7 @@ const PLACEHOLDERS: Record<SpamRuleField, string> = {
 };
 
 /**
- * Settings → Workflows → Spam filter (docs/plan.md, Inbox automation, W2 and W2b; ST17): the spam filter's block rules,
+ * Settings → Spam filter (docs/plan.md, Inbox automation, W2 and W2b; ST17): the spam filter's block rules,
  * its allowed list (shown only while it has entries, which can only be removed), the AI spam check's guidance, and Test a
  * message (a dialog). The rules and the list save as they're changed (see spam.update); the guidance with the page's
  * "Save changes".

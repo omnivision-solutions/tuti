@@ -141,7 +141,7 @@ test("an Everyone rule files anyone, trusted, allowed or marked Not spam; a Stra
   expect((await filed())[7]).toBe("rule");
   await call(updateConversation, admin, { number: 8, spam: false });
   await expect(call(updateConversation, admin, { number: 8, spam: false, removeRule: true })).rejects.toThrow(
-    new OperationError(409, "no_rule", "It's out of Spam already: remove the rule in Settings → Workflows → Spam filter"),
+    new OperationError(409, "no_rule", "It's out of Spam already: remove the rule in Settings → Spam filter"),
   );
 });
 
@@ -413,7 +413,7 @@ test("a group a spam rule is for can't be deleted; once the rule is removed, it 
   const { admin, update } = await setup();
   await call(createGroup, admin, { name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] });
   const { rules } = await update({ addRules: [rule("in_group", "is", "abusers")] });
-  await expect(call(deleteGroup, admin, { group: "abusers" })).rejects.toMatchObject({ status: 409, message: "Used by a spam rule in Settings → Workflows → Spam filter; remove it from them first" });
+  await expect(call(deleteGroup, admin, { group: "abusers" })).rejects.toMatchObject({ status: 409, message: "Used by a spam rule in Settings → Spam filter; remove it from them first" });
   await update({ removeRules: [rules[0]!.id] });
   expect(await call(deleteGroup, admin, { group: "abusers" })).toEqual({ deleted: "abusers" });
 });
@@ -494,7 +494,7 @@ test("trying a message says what the free checks would do with it and which rule
 test("Settings' Test a message takes From as a name and an address, and To as where it was sent", async () => {
   const { project, owner, update } = await setup();
   await update({ addRules: [rule("sender_name", "contains", "giveaway"), rule("sent_to", "is", "sales@acme.example")] });
-  // As Settings → Workflows' Test a message sends it: the From line as its name and address, To when given.
+  // As Settings → Spam filter's Test a message sends it: the From line as its name and address, To when given.
   const caller = await callerAs(owner);
   const attempt = (from: string, to = "") => caller.spam.try({ project: project.slug, ...parseFrom(from), to: to ? [to] : [], subject: "Hi", text: "Hello" });
   expect(await attempt('"Big Giveaway" <e2e-win@prizes.example>')).toMatchObject({ spam: true, aiCheck: false, why: "your rule “sender name contains giveaway”" });

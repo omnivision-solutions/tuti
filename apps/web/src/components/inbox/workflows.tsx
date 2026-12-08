@@ -81,7 +81,7 @@ export function Workflows({
         info="Stops spam before your workflows run."
         status={spamRules === 0 ? "No rules" : spamRules === 1 ? "1 rule" : `${spamRules} rules`}
         action={
-          <Link href={`/app/${projectSlug}/settings/workflows/spam`} aria-label="Edit spam filter" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <Link href={`/app/${projectSlug}/settings/spam`} aria-label="Edit spam filter" className={buttonVariants({ variant: "outline", size: "sm" })}>
             Edit
           </Link>
         }

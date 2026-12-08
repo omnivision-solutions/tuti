@@ -102,14 +102,13 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     settings: [{ name: "Support address", id: "address" }],
     words: ["send from your own address", "own address", "sending emails", "receiving emails", "smtp", "forwarding", "dkim", "spf", "dns", "email domain", "mailbox", "replies", "paused"],
   },
-  workflows: {
-    settings: [
-      { name: "Spam filter", href: "workflows/spam" },
-      { name: "Block rules", href: "workflows/spam" },
-      { name: "Test a message", href: "workflows/spam" },
-    ],
+  spam: {
+    settings: ["Block rules", "Test a message"],
     // The AI spam check only where the server has a model for it: words.
-    words: ["rules", "automation", "assign", "routing", "triggers", "auto close", "spam", "junk", "block", "blocklist", "allowed", "spam check", "answers first"],
+    words: ["junk", "block", "blocklist", "allowed", "spam check", "rules"],
+  },
+  workflows: {
+    words: ["rules", "automation", "assign", "routing", "triggers", "auto close", "answers first"],
   },
   feedback: {
     settings: [
@@ -219,7 +218,7 @@ const INBOX_LANGUAGES: SearchSetting[] = [
  * The rest serve the whole project, the portal and widget as a whole and Tuti AI.
  */
 export const PRODUCT_SETTINGS: Record<Product, string[]> = {
-  INBOX: ["support", "email", "workflows"],
+  INBOX: ["support", "email", "spam", "workflows"],
   FEEDBACK: ["feedback", "boards-tags"],
   CHANGELOG: ["changelog"],
   HELP_CENTER: ["help-center"],
@@ -280,6 +279,7 @@ export function settingsGroups(slug: string, admin: boolean, productsOff: readon
         page("General", "support"),
         // Only where the server receives email.
         ...(process.env.SUPPORT_EMAIL_DOMAIN?.trim() ? [page("Email", "email")] : []),
+        page("Spam filter", "spam"),
         page("Workflows", "workflows"),
       ],
     },
