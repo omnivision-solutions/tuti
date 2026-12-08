@@ -258,8 +258,8 @@ the list picks none to approve at once.
   and unblock <address>", "Not spam, and remove the rule").
   Close, More actions and the details toggle share the conversation's title row at every width. Assign lives in
   details, followed by Status and Snooze (Waiting until while snoozed). The details card collapses, with that choice
-  kept for the browser; without room for it (38rem beside a 480px conversation) its toggle opens the same controls and context in a sheet,
-  leaving room for the conversation even with the app sidebar open. The toggle uses the same rem threshold
+  kept for the browser; without room for it (38rem beside a 480px conversation) its toggle folds an open app sidebar when that
+  makes room, and otherwise opens the same controls and context in a sheet. The toggle uses the same rem threshold
   and current root font size as the CSS, so the sheet stays reachable with larger text.
   The sections, each with an icon, count and chevron and a line above it: Customer details (who they are; their
   companies under their address, comma-separated, each opening its page in Users; their properties, leaving out
@@ -797,7 +797,7 @@ Use these instead of hand-rolling layout:
 - **`PageActions`** (`children`, `more`, `pinned`): a page's actions in the app (a pane header's, Changelog's editor).
   On phones they're a "More actions" menu from the top bar; a page whose
   every visit needs them keeps them in reach. Inbox conversations keep Close, More actions and details in their pane header;
-  Assign and Snooze are in the details card or phone sheet. An editor whose
+  Assign and Snooze are in the details card or sheet. An editor whose
   main action must stay in reach (Save and Publish) pins them (`pinned`): to a
   bar at the bottom of the screen on phones, the menu keeping `more`, and in its pane header from tablet width up;
   the bar steps aside while text is being typed (the keyboard is up then).

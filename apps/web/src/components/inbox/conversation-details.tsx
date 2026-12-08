@@ -30,7 +30,8 @@ const fitsWithSidebarFolded = () => {
   const gap = document.querySelector<HTMLElement>("[data-slot=sidebar-gap]");
   if (!inbox || !gap) return false;
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return inbox.clientWidth + gap.offsetWidth - 3 * rem >= 480 + 38 * rem;
+  // Unrounded widths, as the container query compares them (zoom gives fractional pixels).
+  return inbox.getBoundingClientRect().width + gap.getBoundingClientRect().width - 3 * rem >= 480 + 38 * rem;
 };
 const subscribeWidth = (listener: () => void) => {
   const sizes = new ResizeObserver(listener);

@@ -158,14 +158,22 @@ test("inbox cards keep triage in details, context folded, and phone details in a
   await checkpoint(owner, "laptop-1280-details-dark", { fullPage: false });
   await deskSheet.getByRole("button", { name: "Close", exact: true }).click();
   await expect(deskSheet).toBeHidden();
-  await owner.setViewportSize({ width: 1440, height: 900 });
-  // With the sidebar open there's no room beside: Show details folds the sidebar and opens them beside, as before.
+  // With the sidebar open at 1280px, folding it wouldn't make room either: the sheet opens and the sidebar stays open.
+  const sidebar = owner.locator('[data-slot="sidebar"][data-state]');
   await owner.getByRole("button", { name: "Toggle Sidebar" }).first().click();
+  await expect(sidebar).toHaveAttribute("data-state", "expanded");
+  await owner.getByRole("button", { name: "Show details" }).click();
+  await expect(deskSheet).toHaveAttribute("data-side", "right");
+  await expect(sidebar).toHaveAttribute("data-state", "expanded");
+  await deskSheet.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(deskSheet).toBeHidden();
+  // At 1440px with the sidebar open there's no room beside: Show details folds the sidebar and opens them beside, as before.
+  await owner.setViewportSize({ width: 1440, height: 900 });
   await expect(details).toBeHidden();
   await owner.getByRole("button", { name: "Show details" }).click();
   await expect(details).toBeVisible();
   await expect(deskSheet).toBeHidden();
-  await expect(owner.locator('[data-slot="sidebar"][data-state="collapsed"]')).toHaveCount(1);
+  await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   await owner.getByRole("button", { name: "Hide details" }).click();
   await expect(details).toBeHidden();
   await assertTeamAtRight();
