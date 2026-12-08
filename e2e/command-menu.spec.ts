@@ -128,6 +128,11 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   await expect(menu.getByRole("option", { name: "Access & sign-in" })).toBeVisible();
   await box.press("Enter");
   await team.waitForURL(`**/app/${slug}/settings/access-sign-in`);
+  // The spam filter's settings, on their own page under Workflows: there, not Workflows.
+  await team.keyboard.press("ControlOrMeta+k");
+  await box.fill("try a message");
+  await menu.getByRole("option", { name: "Spam filter" }).click();
+  await team.waitForURL(`**/app/${slug}/settings/workflows/spam`);
   await team.keyboard.press("ControlOrMeta+k");
   await box.fill("roadmap");
   await menu.getByRole("option", { name: "Roadmap", exact: true }).click();

@@ -26,6 +26,7 @@ import {
 } from "./conversations";
 import { createPost } from "./create";
 import { type Actor, OperationError } from "./define";
+import { getInboxList } from "./inbox";
 import { mergePost } from "./manage";
 import { setVote } from "./more";
 
@@ -192,6 +193,29 @@ test("a list's rows say what the Inbox's do: the company, the latest message's f
 
   expect(await call(listConversations, context, { limit: 1 })).toMatchObject({ nextCursor: "1", total: 2 });
   expect(await call(listConversations, context, { status: "waiting" })).toMatchObject({ nextCursor: null, total: 1 });
+});
+
+// A team reads the Inbox's lists (the web's inbox.list, the app's conversations.list) in its own language: what Tuti
+// translated shows translated, the subject too where it was made from the first message. A real Subject stays.
+test("the Inbox's lists show a translated message's line, and a subject made from one, in the team's language", async () => {
+  const { context, owner, project } = await setup();
+  await call(createConversation, context, { user: sam, body: "hola buenas noches" });
+  await call(replyToConversation, context, { number: 1, body: "me gustar saber si se puede", author: { id: sam.id } });
+  await call(createConversation, context, { email: "e2e-asker@example.com", subject: "Factura", body: "¿dónde está?" });
+  const translate = (number: number, body: string, teamText: string) =>
+    prisma.conversationMessage.updateMany({ where: { conversation: { projectId: project.id, number }, body }, data: { teamText } });
+  await translate(1, "hola buenas noches", "good evening");
+  await translate(1, "me gustar saber si se puede", "I'd like to know if it's possible");
+  await translate(2, "¿dónde está?", "where is it?");
+
+  const expected = [
+    { number: 2, subject: "Factura", line: "where is it?" },
+    { number: 1, subject: "good evening", line: "I'd like to know if it's possible" },
+  ];
+  const { conversations } = await call(listConversations, context, {});
+  expect(conversations.map((c) => ({ number: c.number, subject: c.subject, line: c.latestMessage?.line }))).toEqual(expected);
+  const inbox = await call(getInboxList, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, {});
+  expect(inbox.conversations.map((c) => ({ number: c.number, subject: c.subject, line: c.line }))).toEqual(expected);
 });
 
 test("a conversation says what the Inbox shows with it: the company, unread, whether they're online, and how each reply went", async () => {

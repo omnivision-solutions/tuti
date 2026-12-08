@@ -55,9 +55,15 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await expect(save).toBeVisible();
   await settingsColumn.evaluate((column) => column.scrollTo(0, 0));
   await expect(brandingHeader).not.toHaveAttribute("data-compact");
+  // Grown back, its line under the title takes what it needs again: on a phone, more than the one line it had.
+  const line = brandingHeader.getByText("How your portal looks, in search results and shared links too.");
+  const oneLine = (await line.boundingBox())!.height;
+  const wide = owner.viewportSize()!;
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await line.boundingBox())!.height).toBeGreaterThan(oneLine * 1.5);
+  await owner.setViewportSize(wide);
   // Narrower (a tablet, the sidebar open), the preview comes after the settings and what holds both scrolls: the same.
   // Shrunk as the window narrows, the header grows back and the column gives up the room it had at its top.
-  const wide = owner.viewportSize()!;
   const padding = await settingsColumn.evaluate((column) => getComputedStyle(column).paddingTop);
   await settingsColumn.evaluate((column) => column.scrollTo(0, 200));
   await expect(brandingHeader).toHaveAttribute("data-compact", "true");
@@ -272,9 +278,9 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   // The window's scrolled there, so the header's shrunk to its title.
   await expect(paneHeader).toHaveAttribute("data-compact", "true");
   await checkpoint(owner, "branding-settings-phone", { fullPage: false });
-  // A short scroll from the top keeps the header: shrunk, it would pull the page up, the browser would scroll up as much
-  // to keep it in place, land at the top and grow it again. Where the window is each time it shrinks: first at a longer
-  // scroll, not at its 10px. (A wheel first: the page stops following the card's address.)
+  // From the top, the header shrinks step by step as the window scrolls, and the page stays where the scroll put it:
+  // after a short scroll it's still there (the browser keeping its place as the header shrank would scroll it back to
+  // the top). (A wheel first: the page stops following the card's address.)
   const scrollWindow = (y: number) => owner.evaluate((top) => new Promise((done) => {
     document.addEventListener("scroll", done, { capture: true, once: true });
     window.scrollTo(0, top);
@@ -284,19 +290,17 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await owner.addStyleTag({ content: "* { overflow-anchor: none }" });
   await scrollWindow(0);
   await expect(paneHeader).not.toHaveAttribute("data-compact");
-  await paneHeader.evaluate((element) => {
-    const shrunk: number[] = ((window as unknown as { shrunk: number[] }).shrunk = []);
-    new MutationObserver(() => element.hasAttribute("data-compact") && shrunk.push(window.scrollY)).observe(element, { attributes: true, attributeFilter: ["data-compact"] });
-  });
-  await scrollWindow(10);
-  expect(await owner.evaluate(() => window.scrollY)).toBe(10);
   const customCode = owner.locator("#custom-code");
   const cardTop = (await customCode.boundingBox())!.y;
+  const tall = (await paneHeader.boundingBox())!.height;
+  await scrollWindow(10);
+  expect(await owner.evaluate(() => window.scrollY)).toBe(10);
+  await expect(paneHeader).not.toHaveAttribute("data-compact");
+  expect((await paneHeader.boundingBox())!.height).toBeLessThan(tall - 3);
+  expect(Math.abs((await customCode.boundingBox())!.y - (cardTop - 10))).toBeLessThanOrEqual(1);
   await scrollWindow(600);
   await expect(paneHeader).toHaveAttribute("data-compact", "true");
-  // The page stays where the scroll put it as the header shrinks.
-  expect(Math.abs((await customCode.boundingBox())!.y - (cardTop - 590))).toBeLessThanOrEqual(1);
-  expect(await owner.evaluate(() => (window as unknown as { shrunk: number[] }).shrunk[0])).toBeGreaterThan(100);
+  expect(Math.abs((await customCode.boundingBox())!.y - (cardTop - 600))).toBeLessThanOrEqual(1);
   await owner.setViewportSize(viewport);
 
   // "Powered by tuti" (in Branding now; its old address lands there): hiding the badge needs a licence for the
@@ -365,12 +369,27 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
     await visitor.getByRole("button", { name: "New post" }).focus();
     await checkpoint(visitor, `branded-portal-${colorScheme}`);
 
-    // The widget's panel: its header in the team's colour, with text that reads on it.
+    // The widget's panel: Home's header white, with the logo for this mode (its text beside it, so the image says nothing)
+    // over the greeting.
     await visitor.goto("/widget");
     const header = visitor.locator("main > header");
+    await expect(header).toContainText("Acme Help");
+    await expect(header).toContainText("How can we help?");
+    const widgetLogo = header.locator("img:visible");
+    await expect(widgetLogo).toHaveCount(1);
+    await expect(widgetLogo).toHaveAttribute("alt", "");
+    // The light logo first, then the dark one: this mode's is the one shown.
+    const widgetLogos = header.locator("img");
+    await expect(widgetLogos).toHaveCount(2);
+    await expect(widgetLogo).toHaveAttribute("src", (await widgetLogos.nth(colorScheme === "light" ? 0 : 1).getAttribute("src"))!);
+    await expect.poll(() => widgetLogo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(header).toHaveCSS("background-image", "none");
+    await checkpoint(visitor, `branded-widget-home-${colorScheme}`);
+    // Another tab's header in the team's colour, with text that reads on it.
+    await visitor.goto("/widget?tab=feedback");
     await expect(header).toHaveCSS("background-image", /rgb\(37, 99, 235\)/);
     await expect(header).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(header).toContainText("How can we help?");
+    await expect(header).toContainText("Feedback");
     // Its close button's focus ring is in the header's text colour, not the header's own blue.
     await header.getByRole("button", { name: "Close" }).focus();
     await expect(header.getByRole("button", { name: "Close" })).toHaveCSS("border-color", "rgb(255, 255, 255)");

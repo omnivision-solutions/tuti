@@ -322,7 +322,7 @@ export function boardPosts(
 }
 
 /** A project's boards `viewer` sees, for a portal board's sidebar and Feedback's overview, oldest first, each with how many ideas on it they see aren't done yet. */
-export async function boardsWithCounts(projectId: string, viewer: PostViewer) {
+export async function boardsWithCounts(projectId: string, viewer: PostViewer, languages?: Parameters<typeof boardNames>[0]) {
   const [rows, named] = await Promise.all([
     prisma.board.findMany({
       where: { projectId, ...shownBoards(viewer) },
@@ -334,10 +334,12 @@ export async function boardsWithCounts(projectId: string, viewer: PostViewer) {
         description: true,
         translations: true,
         postButton: true,
+        titlePlaceholder: true,
+        detailsPlaceholder: true,
         _count: { select: { posts: { where: { duplicateOfId: null, status: { in: ACTIVE_STATUSES }, ...PUBLISHED, ...visiblePosts(viewer) } } } },
       },
     }),
-    boardNames(),
+    boardNames(languages),
   ]);
   // Their names and descriptions in the page's language where they're translated (docs/plan.md L14).
   return rows.map(named);

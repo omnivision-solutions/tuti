@@ -125,6 +125,7 @@ export const APP_ROUTES = [
   "[project]/settings/workflows/[id]",
   "[project]/settings/workflows/ai-first",
   "[project]/settings/workflows/new",
+  "[project]/settings/workflows/spam",
   "[project]/settings/writing-style",
   "[project]/setup",
   "[project]/team",

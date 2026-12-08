@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { type Segment, segmentOfText, translateSegments } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
-import { aiEnabled, complete, type JobInput, log as serverLog } from "@tuti/shared";
+import { aiEnabled, complete, type JobInput, log as serverLog, providerRefused } from "@tuti/shared";
 
 import { aiFor } from "./ai-usage";
 import { languageName, lostAfterMs, queueAll, retryDelay, translationInstructions } from "./article-translation";
@@ -202,7 +202,7 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
   }
   if (failed > 0) {
     log.warn(`Translating project ${projectId}'s labels into ${language}: ${failed} of ${labels.length} waiting (${(result.providerError ?? result.problems[0]?.reason ?? "").slice(0, 200)})`);
-    return { translated: written, ...(await waits(result.providerError ? "The translation provider didn't answer" : "The translation failed its checks")) };
+    return { translated: written, ...(await waits(result.providerError ? (providerRefused(result.providerError) ?? "The translation provider didn't answer") : "The translation failed its checks")) };
   }
   await settled({ labelsTries: 0, labelsRetryAt: null });
   return { translated: written };

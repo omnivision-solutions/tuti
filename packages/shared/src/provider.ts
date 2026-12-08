@@ -1,3 +1,6 @@
+import { billingConfig } from "./billing";
+import { log } from "./log";
+
 /**
  * The AI provider: one OpenAI-compatible endpoint for chat, embeddings and (on OpenRouter) decisions,
  * OPENAI_BASE_URL with OPENAI_API_KEY. Resolved in this order:
@@ -101,4 +104,25 @@ export async function askProvider<T>(url: string | URL, init: RequestInit): Prom
 export function requestFailed(what: string, status: number, details: string): Error {
   const message = `${what} (${status}): ${details}`;
   return status === 408 || status === 429 || status >= 500 ? new ProviderDidNotAnswer(message) : new Error(message);
+}
+
+/**
+ * An AI request the provider refused (any 4xx but 408 and 429: its terms, a budget, no credits), from its failure's
+ * message ("AI request failed (403): …"), as a project's team is shown it: "The AI provider refused it", with the
+ * provider's words (one line, trimmed) where the team runs the server (no BILLING_CONFIG). Where Tuti sells plans the
+ * account is the server's, not the team's (its budget, its key): its words go to the log only. Undefined for any other
+ * failure (no answer, or not a request's), which asked again may work.
+ */
+export function providerRefused(message: string): string | undefined {
+  const match = /^AI request failed \((4\d\d)\): ([^]*)$/.exec(message);
+  if (!match || match[1] === "408" || match[1] === "429") {
+    return undefined;
+  }
+  const said = match[2]!.replace(/\s+/g, " ").trim();
+  const shown = said.length > 200 ? `${said.slice(0, 199)}…` : said;
+  if (billingConfig()) {
+    log.warn(`The AI provider refused a request: ${shown}`);
+    return "The AI provider refused it";
+  }
+  return `The AI provider refused it: ${shown}`;
 }

@@ -140,7 +140,7 @@ test("an Everyone rule files anyone, trusted, allowed or marked Not spam; a Stra
   expect((await filed())[7]).toBe("rule");
   await call(updateConversation, admin, { number: 8, spam: false });
   await expect(call(updateConversation, admin, { number: 8, spam: false, removeRule: true })).rejects.toThrow(
-    new OperationError(409, "no_rule", "It's out of Spam already: remove the rule in Settings → Workflows"),
+    new OperationError(409, "no_rule", "It's out of Spam already: remove the rule in Settings → Workflows → Spam filter"),
   );
 });
 
@@ -412,7 +412,7 @@ test("a group a spam rule is for can't be deleted; once the rule is removed, it 
   const { admin, update } = await setup();
   await call(createGroup, admin, { name: "Abusers", conditions: [{ property: "plan", op: "is", value: "abuse" }] });
   const { rules } = await update({ addRules: [rule("in_group", "is", "abusers")] });
-  await expect(call(deleteGroup, admin, { group: "abusers" })).rejects.toMatchObject({ status: 409, message: "Used by a spam rule in Settings → Workflows; remove it from them first" });
+  await expect(call(deleteGroup, admin, { group: "abusers" })).rejects.toMatchObject({ status: 409, message: "Used by a spam rule in Settings → Workflows → Spam filter; remove it from them first" });
   await update({ removeRules: [rules[0]!.id] });
   expect(await call(deleteGroup, admin, { group: "abusers" })).toEqual({ deleted: "abusers" });
 });

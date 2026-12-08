@@ -46,8 +46,12 @@ export const widgetSignIn = (projectSlug: string, ssoToken: string) =>
 export const widgetSignOut = (projectSlug: string) => call(projectSlug, null, (c) => c.widgetSession.signOut({}));
 
 /** widgetIdeas.list's ideas; refused (a private portal they may not read), it rejects with the router's error. */
-export const widgetIdeas = (projectSlug: string, token: string | null, mine = false) =>
-  call(projectSlug, token, (c) => c.widgetIdeas.list({ project: projectSlug, mine })).then(({ ideas }) => ideas);
+export const widgetIdeas = (projectSlug: string, token: string | null, mine = false, list: { board?: string; sort?: "trending" | "top" | "new" } = {}) =>
+  call(projectSlug, token, (c) => c.widgetIdeas.list({ project: projectSlug, mine, ...list })).then(({ ideas }) => ideas);
+
+/** widget.frame's boards: each one they see, with its count and words. */
+export const widgetBoards = (projectSlug: string, token: string | null) =>
+  call(projectSlug, token, (c) => c.widget.frame({ project: projectSlug, tab: "feedback" })).then(({ boards }) => boards);
 
 /** widgetIdeas.news's news; refused (a token that doesn't check out), it rejects with the router's error. */
 export const widgetIdeaNews = (projectSlug: string, token: string) =>
