@@ -1658,6 +1658,7 @@ blind vote against both today's widget and UserJot's. One screen per item.
 - [ ] WM13. Updates: the latest as a card (its cover, date, "New" while it's new, title, two lines of text and its reactions), then the earlier ones under "Earlier" as title and date rows
 - [ ] WM14. Messages: the conversations as a list (a face, the name, the last line and when) with a floating "New message" pill; a visitor with none sees "No messages yet" and the pill, not a form
 - [ ] WM15. Home ends with the latest update as a small card, and the Help tab's label is "Help" so it never wraps
+- [ ] WM16. Home, as UserJot's: under the latest update, "Trending" and "In progress", each up to three posts as one card of rows (the author's face, the title, its status with its icon, the vote count in a pill on the right) with "See all"; a post opens in the panel, never a new tab, Back returning to Home
 
 ## Later
 
