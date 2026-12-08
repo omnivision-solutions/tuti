@@ -188,3 +188,25 @@ test("a picked email that failed DMARC shows by its address, says so, and is tri
   expect(document.querySelector<HTMLInputElement>("#spam-try-to")!.value).toBe("");
   expect(tryMutate).toHaveBeenLastCalledWith(expect.objectContaining({ sender: "e2e-forged@example.com", name: "Stripe Billing", dmarc: "fail", to: [] }));
 });
+
+test("a picked email with several recipients and quotes in its name is tried with each recipient and its sender", async () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const message = { number: 6, name: 'Kim "K" Lee', sender: "e2e-kim@example.com", to: ["e2e-a@example.com", "e2e-b@example.com"], dmarc: "pass", subject: "Hi", text: "Hello", createdAt: new Date().toISOString() };
+  messagesQuery.mockResolvedValueOnce({ messages: [message] });
+  await act(async () =>
+    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "e2e-support@example.com", groups: {} })),
+  );
+  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test")!.click());
+  const row = await vi.waitFor(() => {
+    const button = document.querySelector<HTMLButtonElement>('[aria-label="Messages"] button');
+    if (!button) throw new Error("No messages listed yet");
+    return button;
+  });
+  await act(async () => row.click());
+  // The name without its quotes, so From reads as a name and an address.
+  expect(document.querySelector<HTMLInputElement>("#spam-try-from")!.value).toBe("Kim K Lee <e2e-kim@example.com>");
+  expect(document.querySelector<HTMLInputElement>("#spam-try-to")!.value).toBe("e2e-a@example.com, e2e-b@example.com");
+  await submit(document.querySelector<HTMLInputElement>("#spam-try-from")!.form!);
+  expect(tryMutate).toHaveBeenLastCalledWith(expect.objectContaining({ sender: "e2e-kim@example.com", name: "Kim K Lee", to: ["e2e-a@example.com", "e2e-b@example.com"] }));
+});
