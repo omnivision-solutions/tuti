@@ -128,6 +128,7 @@ export function VoteButton({
         href={signInHref}
         target="_blank"
         rel="noreferrer"
+        data-slot="button"
         aria-label={t("signInToVoteLabel", { votes })}
         className={shape ? cn(buttonVariants({ variant: "secondary" }), SHAPES[shape], portalLook(shape, false)) : cn(buttonVariants({ variant: "outline" }), SHAPE)}
       >
@@ -175,6 +176,7 @@ function PortalSignInToVote({ count, votes, shape }: { count: number; votes: str
   return (
     <Link
       href={useSignInHref()}
+      data-slot="button"
       // The post's says "Upvote": its words first (voice control), then what it does.
       aria-label={shape === "upvote" ? t("upvoteSignInLabel", { votes }) : t("signInToVoteLabel", { votes })}
       className={cn(buttonVariants({ variant: shape === "upvote" ? "default" : shape ? "secondary" : "outline" }), shape ? cn(SHAPES[shape], portalLook(shape, false)) : SHAPE)}

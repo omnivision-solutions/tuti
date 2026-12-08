@@ -124,6 +124,56 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
   }
 }
 
+/* Press and hover in the widget's panel (its <main>, .widget-panel), with UserJot's timings: a button (the vote box is one
+   too) or a tab (.widget-press) shrinks a little while held, a small icon button (or a link drawn as one,
+   .widget-press-icon) more; a row or card (.widget-hover)
+   takes its soft background, its chevron nudges 3px right, and held, it gives a touch. */
+.widget-panel [data-slot="button"],
+.widget-press,
+.widget-press-icon {
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+}
+.widget-press {
+  transition-property: color, background-color, scale;
+}
+.widget-panel :is([data-slot="button"], .widget-press):active:not(:disabled, [aria-disabled="true"]) {
+  scale: 0.97;
+}
+.widget-panel [data-slot="button"][data-size^="icon"]:active:not(:disabled, [aria-disabled="true"]),
+.widget-press-icon:active {
+  scale: 0.92;
+}
+.widget-hover {
+  transition-property: color, background-color, border-color, scale;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+}
+:is(a, button).widget-hover:active {
+  scale: 0.98;
+}
+.widget-hover .lucide-chevron-right {
+  transition: translate 180ms cubic-bezier(0, 0, 0.2, 1);
+}
+.widget-hover:is(:hover, :has(a:hover)) .lucide-chevron-right {
+  translate: 3px 0;
+}
+/* The tab bar's lit pill: named only on the open tab, so a move between tabs slides it from the tab before (its own
+   group over the bar's), and it leaves and comes back with the bar. */
+[aria-current="page"] > .widget-tab-pill {
+  view-transition-name: widget-tab-pill;
+}
+::view-transition-group(widget-tab-pill) {
+  animation-duration: 200ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+::view-transition-old(widget-tab-pill):only-child {
+  animation: 280ms cubic-bezier(0.32, 0.72, 0, 1) both widget-tabs-hide;
+}
+::view-transition-new(widget-tab-pill):only-child {
+  animation: 280ms cubic-bezier(0.32, 0.72, 0, 1) both widget-tabs-show;
+}
+
 /* Less motion: screens swap at once, Home's sections are just there. */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
@@ -131,5 +181,12 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
   ::view-transition-new(*),
   .widget-rise > * {
     animation: none !important;
+  }
+  .widget-panel :is([data-slot="button"], .widget-press):active,
+  .widget-press-icon:active,
+  .widget-hover:active,
+  .widget-hover .lucide-chevron-right {
+    scale: none !important;
+    translate: none !important;
   }
 }
