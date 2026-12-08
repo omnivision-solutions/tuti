@@ -1385,7 +1385,7 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   await checkpoint(sam, "widget-entry-comments-phone");
   // Scrolled to its comments on a short phone, its way back stays at the top.
   await sam.setViewportSize({ width: 390, height: 400 });
-  await backPinned(widget.getByRole("link", { name: "What's new" }));
+  await backPinned(widget.getByRole("link", { name: "Updates" }));
   await sam.setViewportSize({ width: 1280, height: 720 });
 
   // The page signs Sam out: while that's done (held here), they're leaving, so their box and their comments' Edit go.
