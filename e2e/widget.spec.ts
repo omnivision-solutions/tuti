@@ -3472,7 +3472,7 @@ test("with the support inbox on, someone the page signs in messages the team fro
       await route.fallback();
     },
   );
-  await widget.getByRole("link", { name: /Send us a message/ }).click();
+  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
   const retryList = widget.getByRole("button", { name: /^Try(ing)? again/ });
   await retryList.focus();
   listReads = new Promise((resolve) => (passList = resolve));
@@ -3494,7 +3494,14 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "widget-messages-empty-dark");
   await visitor.emulateMedia({ colorScheme: "light" });
+  // A new message is its own screen, as from Home: no tabs, Back to Messages.
   await widget.getByRole("button", { name: "Send us a message" }).click();
+  await expect(widget.getByRole("navigation", { name: "Widget" })).toHaveCount(0);
+  await expect(widget.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await widget.getByRole("link", { name: "Messages" }).click();
+  // Sam writes from Home's card: once it's sent, the conversation opens in Messages.
+  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
+  await widget.getByRole("link", { name: /^Send us a message/ }).click();
   await widget.getByRole("textbox", { name: "Message" }).fill("How do I export my data? (I tried https://example.com/help/export.)");
   // With a screenshot: it uploads as it's attached, and goes with the message.
   const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -3502,6 +3509,7 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await expect(widget.getByRole("list", { name: "Files to send" })).toContainText(/screenshot\.png\s*1 KB/);
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(widget.getByRole("list", { name: "Messages" }).getByRole("listitem")).toHaveCount(1);
+  await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
   await expect(widget.getByRole("list", { name: "Messages" })).toContainText("You");
   await expect(widget.getByRole("img", { name: "screenshot.png" })).toBeVisible();
   // Its title was made from the message (shown in full below it): two lines at most.
@@ -4135,34 +4143,6 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   );
 });
 
-test("what's written in Home's message box goes with Home when another tab opens before Messages has loaded", async ({ browser }) => {
-  const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  const owner = await signUp(browser, APP_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug);
-  const api = await apiFor(owner, slug);
-  await api("/support", { inbox: true }, "PATCH");
-  const visitor = await newPerson(browser, portalUrl(slug));
-  // Messages' page held on its way (its router request, never answered until let go): Home stays until another tab opens.
-  const held: Route[] = [];
-  const messagesPage = (url: URL) => url.pathname.endsWith("/widget") && url.searchParams.get("tab") === "messages";
-  const hold = (route: Route) => (route.request().headers().rsc === "1" ? void held.push(route) : route.fallback());
-  await visitor.route(messagesPage, hold);
-  await visitor.goto("/widget");
-  const tabs = visitor.getByRole("navigation", { name: "Widget" });
-  await visitor.getByRole("textbox", { name: "Message" }).fill("Can I export to CSV?");
-  await visitor.getByRole("button", { name: "Continue in Messages" }).click();
-  await expect.poll(() => held.length).toBeGreaterThan(0);
-  await tabs.getByRole("link", { name: "Feedback" }).click();
-  await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
-  await visitor.unroute(messagesPage, hold);
-  await Promise.all(held.map((route) => route.fallback()));
-  // Messages, opened later from the tab bar: a new message, empty.
-  await tabs.getByRole("link", { name: "Messages" }).click();
-  await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
-  await expect(visitor.getByRole("textbox", { name: "Your email" })).toBeVisible();
-  await expect(visitor.getByRole("textbox", { name: "Message" })).toHaveValue("");
-});
-
 test("going Back to a visitor's conversation opens it for them, not for someone the customer's site signs in after", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -4278,6 +4258,11 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await visitor.setViewportSize({ width: 390, height: 844 });
   await checkpoint(visitor, "widget-home-phone-dark");
   await visitor.emulateMedia({ colorScheme: "light" });
+  // The greeting scrolls away with the cards: only the logo row and Close stay put.
+  await visitor.setViewportSize({ width: 390, height: 600 });
+  await widget.locator("[data-widget-scroll]").evaluate((panel) => panel.scrollTo(0, panel.scrollHeight));
+  await expect(widget.getByText("Hi there 👋")).not.toBeInViewport();
+  await expect(widget.getByRole("button", { name: "Close" })).toBeInViewport();
   await visitor.setViewportSize({ width: 1280, height: 720 });
 
   // A suggested article opens in the Help center; Home's search shows its results there.
@@ -4313,17 +4298,27 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await visitor.setViewportSize({ width: 1280, height: 720 });
   await back.click();
   await tabs.getByRole("link", { name: "Home" }).click();
-  // What they write in Home's message box opens Messages with it, for them to give their email first and send.
-  await widget.getByRole("textbox", { name: "Message" }).fill("Can I export to CSV?");
-  await widget.getByRole("button", { name: "Continue in Messages" }).click();
-  await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
-  await expect(widget.getByRole("textbox", { name: "Message" })).toHaveValue("Can I export to CSV?");
-  await expect(widget.getByRole("textbox", { name: "Your email" })).toBeFocused();
-  await checkpoint(visitor, "widget-messages-from-home");
-  await tabs.getByRole("link", { name: "Home" }).click();
-  // And "Send us a message" opens Messages.
+  // Home's message card only looks like a box: it opens a new message on a screen of its own, no tabs, the team's faces,
+  // when they usually reply and the box at the bottom with the focus in it; Back goes to Home.
+  await expect(message).toContainText("Write a message…");
   await message.click();
-  await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
+  const newMessage = widget.getByRole("region", { name: "What can we help you with?" });
+  await expect(newMessage).toContainText("Usually replies in under an hour");
+  await expect(newMessage.locator('[data-slot="avatar"]')).toHaveCount(1);
+  await expect(tabs).toHaveCount(0);
+  await expect(widget.getByRole("textbox", { name: "Message" })).toBeFocused();
+  expect(await top(newMessage)).toBeLessThan(await top(widget.getByRole("textbox", { name: "Your email" })));
+  await checkpoint(visitor, "widget-new-message");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "widget-new-message-dark");
+  await visitor.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(visitor, "widget-new-message-phone-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
+  await visitor.setViewportSize({ width: 1280, height: 720 });
+  await widget.getByRole("link", { name: "Home" }).click();
+  await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  // Messages, someone's first message there: the team atop it.
+  await tabs.getByRole("link", { name: "Messages" }).click();
   const theTeam = widget.getByRole("region", { name: "The team" });
   await expect(theTeam).toContainText("Usually replies in under an hour");
   // Away: office hours open only for a minute at midnight three days on (UTC), so closed now whatever the clock says;
@@ -4405,15 +4400,11 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await checkpoint(sam, "widget-feedback-status", { toasts: false });
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(news).toBeVisible();
-  // Sam writes in Home's message box: a new message opens with it, ready to send; left, the next new message starts empty.
-  await samWidget.getByRole("textbox", { name: "Message" }).fill("Is there an API?");
-  await samWidget.getByRole("textbox", { name: "Message" }).press("Enter");
+  // Sam opens a new message from Home's card (it takes files); Back goes to Home.
+  await samWidget.getByRole("link", { name: /^Send us a message/ }).click();
   await expect(samWidget.getByRole("button", { name: "Attach files" })).toBeVisible();
-  await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("Is there an API?");
-  await samWidget.getByRole("button", { name: "Messages" }).click();
-  await samWidget.getByRole("button", { name: "Send us a message" }).click();
-  await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("");
-  await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
+  await expect(samWidget.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await samWidget.getByRole("link", { name: "Home" }).click();
   await expect(news).toBeVisible();
 
   // The page signs Sam out, or someone else in: Home never shows Sam's greeting or ideas after that,
@@ -4449,17 +4440,16 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await signSamIn();
   await expect(greeting).toBeVisible();
   await expect(ideas).toBeVisible();
-  // What Sam writes on Home is Sam's: the page signing Sam out before it's sent leaves the next person's message empty.
-  await samWidget.getByRole("textbox", { name: "Message" }).fill("Refund for order 1234");
-  await samWidget.getByRole("button", { name: "Continue in Messages" }).click();
-  await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("Refund for order 1234");
+  // What Sam writes in a new message is Sam's: the page signing Sam out before it's sent leaves the next person's empty.
+  await samWidget.getByRole("link", { name: /^Send us a message/ }).click();
   // Sam's own new message (it takes files), once the page's sign-in is traded.
   await expect(samWidget.getByRole("button", { name: "Attach files" })).toBeVisible();
+  await samWidget.getByRole("textbox", { name: "Message" }).fill("Refund for order 1234");
   await sam.evaluate(() => (window as unknown as Identify).Tuti.identify(() => null));
   await expect(samWidget.getByRole("textbox", { name: "Your email" })).toBeVisible();
   await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("");
   await signSamIn();
-  await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
+  await samWidget.getByRole("link", { name: "Home" }).click();
   await expect(greeting).toBeVisible();
   await expect(ideas).toBeVisible();
   // While another tab is open the page signs Sam out, then its app is slow to say who's here: back on
@@ -4542,7 +4532,7 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await expect(widget().getByRole("link", { name: /^Latest update/ })).toHaveCount(0);
   const status = widget().getByRole("navigation", { name: "Quick links" }).getByRole("link", { name: "Status" });
   expect((await widget().getByRole("link", { name: /^Send us a message/ }).boundingBox())!.y).toBeLessThan((await status.boundingBox())!.y);
-  await expect(widget().getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Message…");
+  await expect(widget().getByRole("link", { name: /^Send us a message/ })).toContainText("Write a message…");
   await checkpoint(visitor!, "widget-home-messages-only");
 
   // Every product off: Home alone, its greeting and heading.

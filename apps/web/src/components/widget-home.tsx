@@ -1,13 +1,11 @@
 "use client";
 
-import { ArrowUpIcon, ExternalLinkIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { ExternalLinkIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
 
 import { usePortalHref } from "@/components/portal-base";
 import { StatusDot } from "@/components/post-status-badge";
 import { useWidgetSignIn } from "@/components/widget-feedback";
-import { carryToMessages } from "@/components/widget-messages";
 import { useWidgetLook } from "@/components/widget-look";
 import { timeAgo } from "@/lib/format";
 import { WIDGET_LABEL, WIDGET_ROW } from "@/lib/portal-look";
@@ -95,39 +93,6 @@ export function WidgetGreeting() {
 }
 
 const GREETING = "font-heading text-2xl font-bold tracking-[-0.02em] break-words";
-
-/**
- * Home's message box: what they write opens Messages with it in a new message (where someone signed out gives their email
- * first, and the AI may answer first), so sending is Messages' own. Empty, it just opens Messages.
- */
-export function WidgetHomeMessage({ href }: { href: string }) {
-  const router = useRouter();
-  const t = useTranslations("widget");
-  const [text, setText] = useState("");
-  // Home gone (to Messages, which read it as it rendered, before this runs; or anywhere else): nothing left to carry.
-  useEffect(() => () => carryToMessages(""), []);
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        carryToMessages(text.trim() ? text : "");
-        router.push(href);
-      }}
-      className="flex items-center gap-2 rounded-lg border border-input bg-card py-1 pr-1 pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-background"
-    >
-      <input
-        aria-label={t("message")}
-        placeholder={t("messagePlaceholder")}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        className="min-w-0 flex-1 bg-transparent py-1.5 outline-none placeholder:text-muted-foreground"
-      />
-      <button type="submit" aria-label={t("continueInMessages")} className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90">
-        <ArrowUpIcon aria-hidden className="size-4" />
-      </button>
-    </form>
-  );
-}
 
 /** The news of their ideas ("Dark mode is now Planned"), each opening its post on the portal in a new tab: a card on Home (`className`). */
 export function WidgetIdeaNews({ className }: { className?: string }) {

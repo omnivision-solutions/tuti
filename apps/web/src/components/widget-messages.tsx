@@ -2,6 +2,7 @@
 
 import { cn } from "cn";
 import { ArrowUpRightIcon, CheckIcon, ChevronLeftIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { AttachButton, type StartUpload, UploadList, useUploads } from "@/components/attachment-uploads";
@@ -44,15 +45,6 @@ const tellPage = (count: number) => window.parent.postMessage({ type: WIDGET_UNS
  * site, so the customer's page can't read it. The token expires by itself after 30 days. Kept in
  * memory too, so where storage is blocked or full they're still a visitor for this page view.
  */
-/**
- * What they wrote in Home's message box (carryToMessages), for Messages to start a new message with: Home opens Messages in
- * the same page (a client-side navigation), so it's never in an address or storage.
- */
-let homeDraft = "";
-export const carryToMessages = (text: string) => {
-  homeDraft = text;
-};
-
 export const visitorStore = {
   key: (projectSlug: string) => `tuti:visitor:${projectSlug}`,
   memory: new Map<string, string>(),
@@ -108,6 +100,8 @@ export function useVisitor(projectSlug: string): Visitor | null {
  * message at the bottom. `team` (who they are, their faces, when they usually reply) heads someone's first message; an
  * empty list has the `faces` and `replyLine` alone. With `aiFirst` (Settings → Tuti AI → Answers), a
  * new conversation is the AI's first (server/ai-turn.ts): its answers come in the thread, with Ask a person under them.
+ * With `newMessage` (what heads it), it's a new message's own screen (`new` in the panel's address, from Home or the list):
+ * the box at its bottom, and once sent the conversation opens in Messages.
  */
 export function WidgetMessages({
   projectSlug,
@@ -117,6 +111,7 @@ export function WidgetMessages({
   replyLine,
   aiFirst = false,
   conversation,
+  newMessage,
 }: {
   projectSlug: string;
   portalSignedIn: boolean;
@@ -126,14 +121,17 @@ export function WidgetMessages({
   aiFirst?: boolean;
   /** A conversation to open first (an article opened from its AI answer going back to it); one not theirs says so, as any. */
   conversation?: number;
+  newMessage?: ReactNode;
 }) {
   const t = useTranslations("widget");
-  // What they wrote in Home's message box, in the one new message Messages opens with (gone once it's sent or left).
-  const [draft, setDraft] = useState(() => homeDraft);
-  const draftUsed = () => setDraft("");
-  useEffect(() => {
-    homeDraft = "";
-  }, []);
+  const router = useRouter();
+  const at = usePortalHref();
+  // Sent from a new message's screen: its conversation, in Messages (in place of the screen, which is done).
+  const openStarted = (number: number) => {
+    if (newMessage) {
+      router.replace(at(`/widget?tab=messages&conversation=${number}`));
+    }
+  };
   const { signedIn, error, known: pageAnswered, pending: pageSigningIn } = useWidgetSignIn(projectSlug, !portalSignedIn);
   const visitor = useVisitor(projectSlug);
   const token = signedIn?.token ?? null;
@@ -172,15 +170,6 @@ export function WidgetMessages({
   const signingIn = !known && pageSigningIn;
   // Whose view is shown (Messages' own key below; "first" for someone new writing their first message), none while waiting.
   const person = waiting ? null : !known && !visitor ? "first" : auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal");
-  // The draft is for the view it first opens in: the page signing someone else in (or out) drops it before they see it.
-  const [draftFor, setDraftFor] = useState<string | null>(null);
-  if (draft && person !== null) {
-    if (draftFor === null) {
-      setDraftFor(person);
-    } else if (draftFor !== person) {
-      setDraft("");
-    }
-  }
   // The conversation in the address is for the view it first opens in too: not someone signed in after.
   const [conversationFor, setConversationFor] = useState<string | null>(null);
   if (conversation && person !== null && conversationFor === null) {
@@ -218,7 +207,7 @@ export function WidgetMessages({
     return (
       <div {...rootProps} className="flex flex-1 flex-col gap-3 outline-none">
         {status}
-        <ListSkeleton />
+        {newMessage ?? <ListSkeleton />}
         <Dock>{NEW_MESSAGE_SKELETON}</Dock>
       </div>
     );
@@ -230,16 +219,16 @@ export function WidgetMessages({
       <FirstMessage
         projectSlug={projectSlug}
         team={team}
+        intro={newMessage}
         aiFirst={aiFirst}
-        draft={draft}
         onStarted={(number) => {
-          draftUsed();
           setStarted(number);
+          openStarted(number);
         }}
         onSignedIn={(number) => {
-          draftUsed();
           setStarted(number);
           setSignedInSince(true);
+          openStarted(number);
         }}
       />
     ) : (
@@ -253,9 +242,12 @@ export function WidgetMessages({
         replyLine={replyLine}
         visitorEmail={known ? null : visitor!.email}
         opened={(known && !signedInSince ? null : started) ?? (conversationFor === person ? conversation : null) ?? null}
-        draft={draft}
-        onDraftUsed={draftUsed}
-        onNewVisitor={setStarted}
+        intro={newMessage}
+        onStarted={openStarted}
+        onNewVisitor={(number) => {
+          setStarted(number);
+          openStarted(number);
+        }}
         onStatus={setListStatus}
       />
     );
@@ -280,8 +272,8 @@ function Messages({
   replyLine,
   visitorEmail,
   opened,
-  draft,
-  onDraftUsed,
+  intro,
+  onStarted,
   onNewVisitor,
   onStatus,
 }: {
@@ -291,15 +283,17 @@ function Messages({
   replyLine: ReactNode;
   visitorEmail: string | null;
   opened: number | null;
-  /** Written on Home: a new message with it opens first. */
-  draft: string;
-  /** Its new message sent or left: the next one starts empty. */
-  onDraftUsed: () => void;
+  /** A new message's own screen, headed by this. */
+  intro?: ReactNode;
+  /** A conversation started here. */
+  onStarted: (number: number) => void;
   /** Their token had expired, so starting a conversation made them a new visitor: open it once they are. */
   onNewVisitor: (number: number) => void;
   onStatus: (text: string) => void;
 }) {
-  const [view, setView] = useState<View>(opened ? { kind: "conversation", number: opened } : draft ? { kind: "new" } : { kind: "list" });
+  const router = useRouter();
+  const at = usePortalHref();
+  const [view, setView] = useState<View>(opened ? { kind: "conversation", number: opened } : intro ? { kind: "new" } : { kind: "list" });
   const live = useLive(projectSlug, auth);
   useHere(projectSlug, auth);
   if (view.kind === "new") {
@@ -308,19 +302,12 @@ function Messages({
         projectSlug={projectSlug}
         auth={auth}
         visitorEmail={visitorEmail}
-        draft={draft}
-        onBack={() => {
-          onDraftUsed();
-          setView({ kind: "list" });
-        }}
+        intro={intro}
         onStarted={(number) => {
-          onDraftUsed();
           setView({ kind: "conversation", number });
+          onStarted(number);
         }}
-        onNewVisitor={(number) => {
-          onDraftUsed();
-          onNewVisitor(number);
-        }}
+        onNewVisitor={onNewVisitor}
       />
     );
   }
@@ -336,7 +323,8 @@ function Messages({
       live={live}
       onStatus={onStatus}
       onOpen={(number) => setView({ kind: "conversation", number })}
-      onNew={() => setView({ kind: "new" })}
+      // A new message is its own screen, Back to this list.
+      onNew={() => router.push(at("/widget?tab=messages&new=1"))}
     />
   );
 }
@@ -653,6 +641,16 @@ function TeamCard({ team }: { team: ReactNode }) {
   return <div className="flex flex-col gap-4 border-b pt-2 pb-5">{team}</div>;
 }
 
+/** A new message's own screen: what heads it (`intro`) low on the panel, the box docked at its bottom. */
+function NewMessageScreen({ intro, children }: { intro: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="flex flex-1 flex-col justify-end pb-4">{intro}</div>
+      <Dock>{children}</Dock>
+    </div>
+  );
+}
+
 /** At the bottom of the panel as what's above it scrolls under it (-mx-4, -mb-4 and -bottom-4: over the panel's padding). */
 const DOCK = "sticky -bottom-4 -mx-4 -mb-4 mt-auto border-t bg-card px-4 pt-3 pb-4";
 function Dock({ children }: { children: ReactNode }) {
@@ -683,22 +681,23 @@ function ListSkeleton() {
   );
 }
 
-/** A message box (⌘/Ctrl+Enter sends), with an email field first when `email` is given (someone signed out). */
-/** No attachments here: someone new isn't anyone yet (their visitor token comes with their first message). */
-
+/**
+ * A message box (⌘/Ctrl+Enter sends), with an email field first when `email` is given (someone signed out). Without
+ * `upload`, no attachments: someone new isn't anyone yet (their visitor token comes with their first message).
+ */
 function Composer({
   placeholder,
   label,
   email,
-  draft = "",
+  autoFocus = false,
   send,
   upload,
 }: {
   placeholder: string;
   label: string;
   email?: string;
-  /** What's in the box as it opens (written on Home), with the focus on the box, or on the email field before it. */
-  draft?: string;
+  /** The focus on the message box as it opens (a new message's own screen). */
+  autoFocus?: boolean;
   send: (text: string, email: string, attachments: string[]) => Promise<{ error?: string }>;
   /** Where files they attach upload (with "Attach files"); without it, there's no attaching. */
   upload?: StartUpload;
@@ -707,9 +706,7 @@ function Composer({
   // No attaching before the first message: what it says, in the panel's language.
   const noUploads: StartUpload = async () => ({ error: t("attachAfterFirst") });
   const files = useUploads(upload ?? noUploads);
-  const [text, setText] = useState(draft);
-  // A draft from Home: the email field first where it's still empty, else the message.
-  const focusEmail = !!draft && email !== undefined && !email;
+  const [text, setText] = useState("");
   const [address, setAddress] = useState(email ?? "");
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -741,7 +738,6 @@ function Composer({
           placeholder={t("yourEmail")}
           autoComplete="email"
           required
-          autoFocus={focusEmail}
           value={address}
           onChange={(event) => setAddress(event.target.value)}
         />
@@ -751,7 +747,7 @@ function Composer({
         placeholder={placeholder}
         value={text}
         rows={3}
-        autoFocus={!!draft && !focusEmail}
+        autoFocus={autoFocus}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !pending && !files.uploading) {
@@ -786,15 +782,16 @@ function BackButton({ onBack }: { onBack: () => void }) {
 function FirstMessage({
   projectSlug,
   team,
+  intro,
   onStarted,
   onSignedIn,
   aiFirst,
-  draft,
 }: {
   projectSlug: string;
   team: ReactNode;
+  /** On a new message's own screen: what heads it, in place of the team's card. */
+  intro?: ReactNode;
   aiFirst: boolean;
-  draft: string;
   onStarted: (number: number) => void;
   /** It turned out they'd signed in on the portal meanwhile (no visitor token came back): the conversation is theirs. */
   onSignedIn: (number: number) => void;
@@ -802,38 +799,51 @@ function FirstMessage({
   const { widgetStartConversation } = useMessages();
   const t = useTranslations("widget");
   const at = usePortalHref();
-  return (
+  const line = (
+    <p className="text-sm text-muted-foreground">
+      {aiFirst ? t("aiFirstLine") : t("leaveEmail")}{" "}
+      {t.rich("signInPast", {
+        link: (chunks) => (
+          <a href={at("/sign-in")} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+            {chunks}
+          </a>
+        ),
+      })}
+    </p>
+  );
+  const composer = (
+    <Composer
+      label={t("message")}
+      placeholder={t("howCanWeHelp")}
+      email=""
+      autoFocus={!!intro}
+      send={async (text, email) => {
+        const result = await widgetStartConversation(projectSlug, {}, text, email);
+        if ("error" in result) {
+          return result;
+        }
+        if (!result.visitor) {
+          onSignedIn(result.number);
+          return {};
+        }
+        onStarted(result.number);
+        visitorStore.write(projectSlug, { token: result.visitor, email: email.trim() });
+        return {};
+      }}
+    />
+  );
+  return intro ? (
+    <NewMessageScreen intro={intro}>
+      <div className="flex flex-col gap-3">
+        {line}
+        {composer}
+      </div>
+    </NewMessageScreen>
+  ) : (
     <div className="flex flex-col gap-4">
       <TeamCard team={team} />
-      <p className="text-sm text-muted-foreground">
-        {aiFirst ? t("aiFirstLine") : t("leaveEmail")}{" "}
-        {t.rich("signInPast", {
-          link: (chunks) => (
-            <a href={at("/sign-in")} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-              {chunks}
-            </a>
-          ),
-        })}
-      </p>
-      <Composer
-        label={t("message")}
-        placeholder={t("howCanWeHelp")}
-        email=""
-        draft={draft}
-        send={async (text, email) => {
-          const result = await widgetStartConversation(projectSlug, {}, text, email);
-          if ("error" in result) {
-            return result;
-          }
-          if (!result.visitor) {
-            onSignedIn(result.number);
-            return {};
-          }
-          onStarted(result.number);
-          visitorStore.write(projectSlug, { token: result.visitor, email: email.trim() });
-          return {};
-        }}
-      />
+      {line}
+      {composer}
     </div>
   );
 }
@@ -842,29 +852,26 @@ function NewConversation({
   projectSlug,
   auth,
   visitorEmail,
-  draft,
-  onBack,
+  intro,
   onStarted,
   onNewVisitor,
 }: {
   projectSlug: string;
   auth: WidgetAuth;
   visitorEmail: string | null;
-  draft: string;
-  onBack: () => void;
+  intro: ReactNode;
   onStarted: (number: number) => void;
   onNewVisitor: (number: number) => void;
 }) {
   const { widgetStartConversation, widgetUploadAttachment } = useMessages();
   const t = useTranslations("widget");
   return (
-    <div className="flex flex-col gap-3">
-      <BackButton onBack={onBack} />
+    <NewMessageScreen intro={intro}>
       <Composer
         label={t("message")}
         placeholder={t("howCanWeHelp")}
         email={visitorEmail ?? undefined}
-        draft={draft}
+        autoFocus
         upload={(file) => widgetUploadAttachment(projectSlug, auth, file)}
         send={async (text, email, attachments) => {
           const result = await widgetStartConversation(projectSlug, auth, text, visitorEmail === null ? undefined : email, attachments);
@@ -884,7 +891,7 @@ function NewConversation({
           return {};
         }}
       />
-    </div>
+    </NewMessageScreen>
   );
 }
 
