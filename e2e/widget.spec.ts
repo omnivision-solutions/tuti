@@ -4232,6 +4232,7 @@ test("the widget's Home: help first with suggested articles, a message to the te
         [slug, i + 1, minutes],
       );
     }
+    await db.query(`UPDATE project SET "conversationCount" = 5 WHERE slug = $1`, [slug]);
   } finally {
     await db.end();
   }
@@ -4350,6 +4351,17 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await api("/office-hours", { hours: null }, "PATCH");
   await reopenMessages("Usually replies in under an hour");
   await expect(theTeam).toContainText("Usually replies in under an hour");
+
+  // Their first message, written from Home's card (to the team: the AI's first answers have their own journey): once
+  // it's sent, the conversation opens in Messages.
+  await api("/ai-first", { widget: false }, "PATCH");
+  await tabs.getByRole("link", { name: "Home" }).click();
+  await message.click();
+  await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-visitor-${slug}@example.com`);
+  await widget.getByRole("textbox", { name: "Message" }).fill("Can I export to CSV?");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("list", { name: "Messages" })).toContainText("Can I export to CSV?");
+  await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
 
   // Someone the page signs in posts an idea; the team plans it.
   await owner.goto(`/app/${slug}/settings/access-sign-in`);
