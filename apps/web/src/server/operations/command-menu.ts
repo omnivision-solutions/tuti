@@ -12,7 +12,11 @@ const KINDS = ["post", "conversation", "article", "collection", "user"] as const
 const result = z.object({ kind: z.enum(KINDS), title: z.string(), meta: z.string(), href: z.string() });
 export type AppSearchResult = z.infer<typeof result>;
 
-/** subjectFrom in SQL, for a column: its first line, trimmed, cut to 80 characters. */
+/**
+ * subjectFrom in SQL, for a column: its first line, trimmed, cut to 80 characters. ponytail: counts characters, not
+ * UTF-16 units, and trims ASCII whitespace only; a long line with an emoji, or one edged with other spaces, misses here
+ * (it's found by its stored subject still).
+ */
 const subjectFromSql = (column: Prisma.Sql) => Prisma.sql`(SELECT CASE WHEN length(l) > 80 THEN left(l, 79) || '…' ELSE l END FROM btrim(split_part(${column}, E'\n', 1), E' \t\r') AS l)`;
 
 /** How many of each kind ⌘K lists. */
