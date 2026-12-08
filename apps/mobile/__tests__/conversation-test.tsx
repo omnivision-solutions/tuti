@@ -747,6 +747,27 @@ describe("a translated conversation", () => {
       expect(focus.mock.calls.filter(([, event]) => event === "focus")).toHaveLength(1);
     });
 
+    it("doesn't move a screen reader later when Try again's own refresh didn't show it Translating…", async () => {
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => {}).mockClear();
+      let fetches = 0;
+      mockApi.mockImplementation((path) => {
+        if (path !== "/conversations/12") {
+          return Promise.resolve({ retried: 1 });
+        }
+        fetches++;
+        // The first load shows it failed; Try again's refresh fails (a network blip); a later one brings it queued.
+        return fetches === 2
+          ? Promise.reject(new ApiError(0, "network", "Couldn't reach tuti.example.com."))
+          : Promise.resolve({ ...conversation([fetches === 1 ? failed : { ...failed, translationError: null }]), canRetryTranslation: true });
+      });
+      await render(<ConversationRoute />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+      await act(async () => mockFocus!());
+
+      expect(await screen.findByText("Translating…")).toBeTruthy();
+      expect(focus.mock.calls.filter(([, event]) => event === "focus")).toHaveLength(0);
+    });
+
     it("says why when Try again can't run", async () => {
       mockApi.mockImplementation((path) =>
         path === "/conversations/12"
