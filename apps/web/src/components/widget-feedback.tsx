@@ -382,33 +382,32 @@ export function WidgetFeedback({
   const posting = postingTo?.slug ?? null;
   const [startTitle, setStartTitle] = useState(defaultTitle);
   const opened = useRef(false);
-  // The form's entry in the panel's history is its own (its button pushed it): its Back link goes back to the list's.
-  const pushed = useRef(false);
   const bar = useRef<HTMLDivElement>(null);
+  // Where the list was scrolled to as the form opened: back there after it (the form starts at the top).
+  const listScroll = useRef(0);
   useEffect(() => {
     // Opened by its button (not by the address): the title takes the focus the button had; closed, the button takes it back.
     // By the board's slug, not its object: a refresh (someone signed in meanwhile) leaves the focus where it is.
+    const scroller = document.querySelector("[data-widget-scroll]");
     if (posting && opened.current) {
+      scroller?.scrollTo({ top: 0 });
       document.getElementById("post-title")?.focus();
     } else if (!posting && opened.current) {
-      bar.current?.querySelector("button")?.focus();
+      scroller?.scrollTo({ top: listScroll.current });
+      bar.current?.querySelector("button")?.focus({ preventScroll: true });
     }
   }, [posting]);
   const open = (slug: string) => {
     opened.current = true;
-    pushed.current = true;
+    listScroll.current = document.querySelector("[data-widget-scroll]")?.scrollTop ?? 0;
     go({ new: slug });
   };
-  // Back to the list (posted, or Back): to the entry before where the form's button pushed one, else out of this one's
-  // address, with a title from it, so a reload or Back doesn't start a post (with that title) again.
+  // Back to the list (posted, or Back): the form's entry becomes the list's, without a title from the address, so a reload
+  // or Back doesn't start a post (with that title) again. Replaced, not history.back(): in a frame that's the whole tab's
+  // history, and the customer's page may have added its own entry since.
   const close = () => {
     opened.current = true;
     setStartTitle(undefined);
-    if (pushed.current) {
-      pushed.current = false;
-      window.history.back();
-      return;
-    }
     const url = new URL(window.location.href);
     url.searchParams.delete("new");
     url.searchParams.delete("title");

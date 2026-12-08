@@ -593,6 +593,15 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(titles.last()).toBeFocused();
   const [focused, button] = [(await titles.last().boundingBox())!, (await bar.boundingBox())!];
   expect(focused.y + focused.height).toBeLessThanOrEqual(button.y - 8);
+
+  // No board to post on: an address asking for a new post shows Feedback's empty state, with the tabs to leave it.
+  const empty = `e2e-${randomUUID().slice(0, 8)}`;
+  await createProject(owner, "Empty", empty);
+  await query(`DELETE FROM board WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [empty]);
+  const stranger = await (await browser.newContext()).newPage();
+  await stranger.goto(`${portalUrl(empty)}/widget?tab=feedback&new=bugs`);
+  await expect(stranger.getByText("No boards yet")).toBeVisible();
+  await expect(stranger.getByRole("navigation", { name: "Widget" })).toBeVisible();
 });
 
 test("a customer's site signs its users in to the widget with SSO, and they post from it", async ({ browser }, testInfo) => {

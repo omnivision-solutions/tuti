@@ -234,8 +234,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       </div>
       <WidgetFooter
         reading={!!reading}
-        feedback={tab === "feedback"}
-        posting={tab === "feedback" && (typeof newParam === "string" || (typeof title === "string" && title !== ""))}
+        // A form only where there's a board to post on (no boards: Feedback's empty state, with the tabs).
+        feedback={tab === "feedback" && frame.boards.length > 0}
+        posting={tab === "feedback" && frame.boards.length > 0 && (typeof newParam === "string" || (typeof title === "string" && title !== ""))}
         poweredBy={!!brand.poweredBy}
         tabs={<nav aria-label={t("nav")} className="flex">
           {tabs.map(({ tab: key, href, name, Icon }) => {
