@@ -10,7 +10,7 @@ import { visibleEntry } from "@/lib/reader-groups";
 
 import { aiAvailable } from "../ai-turn";
 import { publishedEntries } from "../changelog-queries";
-import { articleById, articleNamed, articleTabs, type DocsCollection, docsContents, listedArticle, lockedForReader, movedArticle, publishedArticle, stillAsked } from "../docs-queries";
+import { articleById, articleNamed, articleTabs, type DocsCollection, docsContents, listedArticle, lockedForReader, movedArticle, popularArticles, publishedArticle, stillAsked } from "../docs-queries";
 import { articleLinkTargets } from "../article-link-targets";
 import { searchForReader } from "../docs-search";
 import { canActIn } from "../membership";
@@ -353,7 +353,7 @@ export const getWidgetWhatsNew = defineOperation({
  * The panel's Help center for whoever may read the portal: one article (`article`: its slug in any language, an old slug,
  * or its ID; one locked for them by its title alone; `missing` when there's none they may see), a search's results
  * (`q`: never counted here, the panel counts it from the browser), or the docs a level at a time (the docs' tabs with
- * articles, its collections and articles in none). As the portal's docs give them: never an article's ids, raw text or who
+ * articles, its collections and articles in none, and the most read of them lately: popularArticles). As the portal's docs give them: never an article's ids, raw text or who
  * may read it.
  */
 export const getWidgetDocs = defineOperation({
@@ -404,10 +404,15 @@ export const getWidgetDocs = defineOperation({
               uncollected: z.array(articleLink),
               locked: z.literal(true).optional(),
               lang: z.string().optional(),
+              // Its most read lately (as `popular`, for its articles).
+              popular: z.array(articleLink),
             }),
           ),
           signedIn: z.boolean(),
         }),
+        // The most read lately that this reader may open (the docs home's Popular articles), where the team shows them;
+        // with tabs, each tab's own instead.
+        popular: z.array(articleLink),
       }),
     ]),
   }),
@@ -439,15 +444,22 @@ export const getWidgetDocs = defineOperation({
     const docs = await docsContents(slug);
     // Each collection once: a tab's are the same objects as the top level's, which is how findCollection finds its tab.
     const shown = new Map(docs.collections.map((collection) => [collection, listed(collection)]));
-    const tabs = articleTabs(docs).map(({ slug, name, collections, uncollected, locked, lang }) => ({
-      slug,
-      name,
-      collections: collections.map((collection) => shown.get(collection) ?? listed(collection)),
-      uncollected,
-      locked,
-      lang,
-    }));
-    return { view: { kind: "list" as const, docs: { collections: [...shown.values()], uncollected: docs.uncollected, tabs, signedIn: docs.signedIn } } };
+    // Popular articles where the team shows them (Settings → Help center), per tab as on the portal: none in a locked one.
+    const { docsPopular } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { docsPopular: true } });
+    const popularIn = async (view: Parameters<typeof popularArticles>[1]) => (docsPopular ? popularArticles(slug, view) : []);
+    const tabs = await Promise.all(
+      articleTabs(docs).map(async ({ slug, name, collections, uncollected, locked, lang }) => ({
+        slug,
+        name,
+        collections: collections.map((collection) => shown.get(collection) ?? listed(collection)),
+        uncollected,
+        locked,
+        lang,
+        popular: await popularIn({ collections, uncollected }),
+      })),
+    );
+    const popular = tabs.length > 0 ? [] : await popularIn(docs);
+    return { view: { kind: "list" as const, docs: { collections: [...shown.values()], uncollected: docs.uncollected, tabs, signedIn: docs.signedIn }, popular } };
   },
 });
 
