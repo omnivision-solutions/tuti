@@ -587,6 +587,9 @@ function TryForm({
   const shownFrom = message ? (name ? `${name} <${message.sender}>` : message.sender) : undefined;
   const [state, action, pending] = useActionState<SpamTry, FormData>(async (_prev, formData) => {
     const from = String(formData.get("from") ?? "");
+    const parsed = parseFrom(from);
+    // Still the picked email's sender (its name may have changed): tried with its DMARC result.
+    const sameSender = message && parsed.sender.toLowerCase() === message.sender;
     const to = String(formData.get("to") ?? "")
       .split(",")
       .map((address) => address.trim())
@@ -597,10 +600,10 @@ function TryForm({
       await inOrder(async () => {});
       const { spam, why } = await trpc.spam.try.mutate({
         project: projectSlug,
-        ...(message && from === shownFrom ? { name: message.name, sender: message.sender } : parseFrom(from)),
+        ...(message && from === shownFrom ? { name: message.name, sender: message.sender } : parsed),
         to,
-        // A picked email as it came: tried with its DMARC result while From is its own; another sender's is passed.
-        ...(message && from === shownFrom && { dmarc: message.dmarc }),
+        // A picked email as it came: tried with its DMARC result while its address is From's; another sender's is passed.
+        ...(sameSender && { dmarc: message.dmarc }),
         subject: String(formData.get("subject") ?? ""),
         text: String(formData.get("text") ?? ""),
       });
