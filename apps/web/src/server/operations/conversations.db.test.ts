@@ -233,6 +233,8 @@ test("the team reads a translated message's line, and a subject made from one, i
   }
   // Not by a later message's: ⌘K searches subjects.
   expect((await call(searchApp, team, { q: "possible" })).results).toEqual([]);
+  // Translations from 3 characters (teamText's trigram index): 2 find only stored subjects.
+  expect((await call(searchApp, team, { q: "ev" })).results).toEqual([]);
   expect((await homeOverview(project.id, project.slug, "replies")).attention.map((a) => a.title)).toEqual(["good evening", "Factura"]);
   // Beside another of Sam's conversations, the panel lists this one so too.
   await call(createConversation, context, { user: sam, body: "otra pregunta" });

@@ -81,8 +81,9 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
       select: conversationSelect,
     }),
     // And by the subject the team reads (teamSubjects): one made from the first message (subjectFrom) where its
-    // translation's has it and the stored one doesn't (found above).
-    !inbox ? [] : prisma.$queryRaw<{ id: string; number: number; subject: string; status: ConversationStatus }[]>`
+    // translation's has it and the stored one doesn't (found above). From 3 characters, as teamText's trigram index
+    // needs: shorter, it would read every translated message on each keystroke.
+    !inbox || query.length < 3 ? [] : prisma.$queryRaw<{ id: string; number: number; subject: string; status: ConversationStatus }[]>`
       SELECT c.id, c.number, c.subject, c.status FROM conversation_message m JOIN conversation c ON c.id = m."conversationId"
       WHERE m."projectId" = ${projectId} AND m."teamText" ILIKE ${like} AND ${subjectFromSql(Prisma.raw(`m."teamText"`))} ILIKE ${like}
         AND NOT m.note AND NOT c.spam AND ${visibleConversationsSql(since)} AND c.number <> ${number ?? 0}
