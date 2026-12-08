@@ -380,6 +380,17 @@ export function WidgetFeedback({
   // opens it on the address's board or the first, and starts that one post only).
   const postingTo = postAsked === null ? undefined : (boards.find(({ slug }) => slug === postAsked) ?? board ?? boards[0]);
   const posting = postingTo?.slug ?? null;
+  // Each time a form opens (or the list shows), one more: a post that comes back after its form was left closes only that
+  // form, never one opened since (even the same board's) with a draft in it.
+  const [shown, setShown] = useState({ posting, opening: 0 });
+  if (shown.posting !== posting) {
+    setShown({ posting, opening: shown.opening + 1 });
+  }
+  const opening = shown.opening;
+  const openingNow = useRef(opening);
+  useEffect(() => {
+    openingNow.current = opening;
+  }, [opening]);
   const [startTitle, setStartTitle] = useState(defaultTitle);
   const opened = useRef(false);
   const bar = useRef<HTMLDivElement>(null);
@@ -517,7 +528,9 @@ export function WidgetFeedback({
             // Back to the list, with the post on it.
             onPosted={() => {
               setPosted((n) => n + 1);
-              close();
+              if (openingNow.current === opening) {
+                close();
+              }
             }}
             similarVote={(post) => voteFor({ ...post, board: { slug: post.boardSlug } })}
             widgetToken={token}

@@ -603,6 +603,30 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(0);
   await rita.getByRole("button", { name: "All boards" }).click();
   await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(scrolled);
+  // A post still sending when its form is left: it lands on the list, and a form opened since keeps its draft.
+  let releasePost!: () => void;
+  const postHeld = new Promise<void>((resolve) => (releasePost = resolve));
+  await rita.route(PANEL_CALLS, async (route) => {
+    if (callsTrpc(route.request(), "posts.create")) {
+      await postHeld;
+    }
+    await route.fallback();
+  });
+  await bar.click();
+  await rita.getByRole("menuitem", { name: /Report a bug/ }).click();
+  await rita.getByLabel("Title").fill("Slow to send");
+  const sent = rita.waitForRequest((request) => callsTrpc(request, "posts.create"));
+  await rita.getByRole("button", { name: "Report a bug" }).click();
+  await sent;
+  await rita.getByRole("button", { name: "All boards" }).click();
+  await bar.click();
+  await rita.getByRole("menuitem", { name: /^New post/ }).click();
+  await rita.getByLabel("Title").fill("Half-written idea");
+  releasePost();
+  await expect(rita.getByText("Feedback posted")).toBeVisible();
+  await expect(rita.getByLabel("Title")).toHaveValue("Half-written idea");
+  await expect(rita).toHaveURL(/[?&]new=feature-requests/);
+  await rita.unroute(PANEL_CALLS);
 
   // No board to post on: an address asking for a new post shows Feedback's empty state, with the tabs to leave it.
   const empty = `e2e-${randomUUID().slice(0, 8)}`;

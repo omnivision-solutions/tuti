@@ -369,7 +369,7 @@ export function NewPostForm({
               <div
                 className={cn(
                   boxed &&
-                    "rounded-lg border border-input px-2.5 py-2 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
+                    "rounded-lg border border-input bg-card px-2.5 py-2 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-background",
                 )}
               >
                 <RichEditor

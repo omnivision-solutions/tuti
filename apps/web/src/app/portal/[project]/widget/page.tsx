@@ -243,7 +243,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         feedback={tab === "feedback" && frame.boards.length > 0}
         posting={tab === "feedback" && frame.boards.length > 0 && (typeof newParam === "string" || (typeof title === "string" && title !== ""))}
         poweredBy={!!brand.poweredBy}
-        tabs={<nav aria-label={t("nav")} className="flex">
+        // None while one item is open (not even handed over).
+        tabs={!reading && <nav aria-label={t("nav")} className="flex">
           {tabs.map(({ tab: key, href, name, Icon }) => {
             const active = key === tab;
             const link = (
