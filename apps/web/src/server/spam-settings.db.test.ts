@@ -534,6 +534,9 @@ test("Test a message lists the newest emails in the Inbox or in Spam as spam.try
   await prisma.conversation.updateMany({ where: { projectId: project.id, number: 3 }, data: { status: "CLOSED", activeAt: new Date(Date.now() - 10 * 86_400_000), updatedAt: new Date(Date.now() - 10 * 86_400_000) } });
   expect((await list({ folder: "spam" })).map((m) => m.number)).toEqual([5]);
   expect((await list({})).map((m) => m.number)).toEqual([1]);
+  // One with no subject is tried with none, as the filter read it (not the conversation's, its body's start).
+  await mail("e2e-n@strangers.example", { subject: "", body: "Buy crypto now" }); // #6: the subject rule didn't file it
+  expect((await list({}))[0]).toMatchObject({ number: 6, subject: "", text: "Buy crypto now" });
 });
 
 test.each([

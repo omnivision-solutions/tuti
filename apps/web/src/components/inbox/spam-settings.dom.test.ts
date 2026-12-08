@@ -4,11 +4,14 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 const mutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({}));
+const messagesQuery = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({ messages: [] }));
 const tryMutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({ spam: true, why: "your rule" }));
+const client = { spam: { update: { mutate }, try: { mutate: tryMutate }, messages: { query: messagesQuery } } };
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/components/trpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/trpc")>()),
-  useTRPCClient: () => ({ spam: { update: { mutate }, try: { mutate: tryMutate }, messages: { query: async () => ({ messages: [] }) } } }),
+  // One client, as the app's provider gives: a new one each render would refetch Test a message's list each time.
+  useTRPCClient: () => client,
 }));
 
 const { SpamSettings } = await import("./spam-settings");
@@ -159,4 +162,27 @@ test("up to 10 rules: every one listed, no Find", async () => {
   );
   expect(box.querySelectorAll('[aria-label="Block rules"] li')).toHaveLength(10);
   expect(box.querySelector('[aria-label="Find a rule"]')).toBeNull();
+});
+
+test("a picked email that failed DMARC shows by its address, says so, and is tried with its DMARC result", async () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const forged = { number: 5, name: "Stripe Billing", sender: "e2e-x@evil.example", to: ["e2e-support@example.com"], dmarc: "fail", subject: "Invoice", text: "Pay now", createdAt: new Date().toISOString() };
+  messagesQuery.mockResolvedValueOnce({ messages: [forged] });
+  await act(async () =>
+    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
+  );
+  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test")!.click());
+  // The list comes once its query answers.
+  const row = await vi.waitFor(() => {
+    const button = document.querySelector<HTMLButtonElement>('[aria-label="Messages"] button');
+    if (!button) throw new Error("No messages listed yet");
+    return button;
+  });
+  expect(row.textContent).toContain("e2e-x@evil.example");
+  expect(row.textContent).not.toContain("Stripe Billing");
+  await act(async () => row.click());
+  expect(document.body.textContent).toContain("Picked from Inbox · sender not verified");
+  await submit(document.querySelector<HTMLInputElement>("#spam-try-from")!.form!);
+  expect(tryMutate).toHaveBeenLastCalledWith(expect.objectContaining({ sender: "e2e-x@evil.example", name: "Stripe Billing", dmarc: "fail" }));
 });

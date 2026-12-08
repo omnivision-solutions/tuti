@@ -534,7 +534,8 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                           <span className="ml-auto shrink-0 text-xs text-muted-foreground">{timeAgo(new Date(message.createdAt))}</span>
                         </span>
                         <span className="truncate text-sm">{message.subject}</span>
-                        <span className="truncate text-sm text-muted-foreground">{message.text}</span>
+                        {/* Its start: the row is a button, read out whole. */}
+                        <span className="truncate text-sm text-muted-foreground">{message.text.slice(0, 160)}</span>
                       </button>
                     </li>
                   ))}

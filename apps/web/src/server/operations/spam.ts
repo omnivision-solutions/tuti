@@ -1,5 +1,6 @@
 import { prisma } from "@tuti/db";
 import { historySince, visibleConversations } from "@tuti/jobs";
+import { REPLY_PREFIXES } from "@tuti/shared/email-quotes";
 import { getDomain } from "tldts";
 import { z } from "zod";
 
@@ -364,9 +365,9 @@ export const listSpamTestMessages = defineOperation({
         messages: { where: { author: "USER", note: false }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 1, select: { body: true } },
       },
     });
-    const sentTo = await prisma.inboundEmail.findMany({ where: { projectId, conversationId: { in: rows.map((row) => row.id) } }, orderBy: { createdAt: "asc" }, select: { conversationId: true, sentTo: true, dmarc: true } });
+    const sentTo = await prisma.inboundEmail.findMany({ where: { projectId, conversationId: { in: rows.map((row) => row.id) } }, orderBy: { createdAt: "asc" }, select: { conversationId: true, sender: true, subject: true, sentTo: true, dmarc: true } });
     // The email that started it: its conversation's first.
-    const first = new Map<string, { sentTo: string[]; dmarc: string }>();
+    const first = new Map<string, { sender: string; subject: string; sentTo: string[]; dmarc: string }>();
     for (const row of sentTo) {
       if (!first.has(row.conversationId!)) {
         first.set(row.conversationId!, row);
@@ -374,10 +375,15 @@ export const listSpamTestMessages = defineOperation({
     }
     return {
       messages: rows.flatMap((row) => {
-        const sender = conversationPerson(row).email;
+        // As the filter read the email that started it (inbound.ts): its From address, and its subject without Re: and
+        // Fwd: (none where it had none; the conversation's is the body's start then). Its name as the conversation keeps
+        // it (fromName's, cleaned; an account's is no From name). Rows from before inbound_email: the conversation's.
+        const email = first.get(row.id);
+        const sender = email?.sender || conversationPerson(row).email;
+        const subject = email && !email.subject.replace(REPLY_PREFIXES, "").trim() ? "" : row.subject;
         // Within spam.try's limits, so a pick tries as it is.
         return sender
-          ? [{ number: row.number, name: (row.name ?? row.user?.name ?? "").slice(0, 200), sender, to: (first.get(row.id)?.sentTo ?? []).slice(0, 10), dmarc: DMARC.catch("none").parse(first.get(row.id)?.dmarc), subject: row.subject.slice(0, 200), text: (row.messages[0]?.body ?? "").slice(0, 10_000), createdAt: row.createdAt.toISOString() }]
+          ? [{ number: row.number, name: (row.name ?? "").slice(0, 200), sender, to: (email?.sentTo ?? []).slice(0, 10), dmarc: DMARC.catch("none").parse(email?.dmarc), subject: subject.slice(0, 200), text: (row.messages[0]?.body ?? "").slice(0, 10_000), createdAt: row.createdAt.toISOString() }]
           : [];
       }),
     };
