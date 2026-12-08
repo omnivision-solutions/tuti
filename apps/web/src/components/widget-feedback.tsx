@@ -3,7 +3,7 @@
 import type { MediaUrls } from "@tuti/content";
 import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { CheckIcon, ChevronDownIcon, Clock3Icon, FlameIcon, PlusIcon, TrendingUpIcon, UserIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, Clock3Icon, FlameIcon, PlusIcon, TrendingUpIcon, UserIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { HeldBadge } from "@/components/sample-badge";
@@ -24,6 +24,7 @@ import { postPath } from "@/lib/post-urls";
 import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-messages";
 import type { WidgetIdea } from "@/server/operations/widget-panel";
 import { WIDGET_SORTS } from "@/lib/post-filters";
+import { cn } from "@/lib/utils";
 import { useLocale, useTranslations } from "next-intl";
 import { useTeamLanguage } from "@/components/portal-look";
 
@@ -213,11 +214,33 @@ const subscribeAddress = (changed: () => void) => {
 /** No store: what useSyncExternalStore reads is only whether the page's script has run (hydrated). */
 const noStore = () => () => {};
 
-/** The address's board and order, as one string (a snapshot useSyncExternalStore can compare). */
+/** The board a new post is being written on (`new`: its slug), "" for the address's board or the first (a title from Docs), else null. */
+const postingIn = (params: URLSearchParams) => params.get("new") ?? (params.get("title") ? "" : null);
+
+/** The address's board, order and new post, as one string (a snapshot useSyncExternalStore can compare). */
 const addressOf = (search: string) => {
   const params = new URLSearchParams(search);
-  return JSON.stringify([params.get("board"), params.get("sort")]);
+  return JSON.stringify([params.get("board"), params.get("sort"), postingIn(params)]);
 };
+
+/**
+ * The panel's footer: the tabs, and "Powered by tuti" under them. No tabs while one item is open (`reading`), nor while a
+ * new post is written on Feedback (its Back link the way out), which the panel's address says as it changes.
+ */
+export function WidgetFooter({ reading, feedback, posting: given, poweredBy, tabs, children }: { reading: boolean; feedback: boolean; posting: boolean; poweredBy: boolean; tabs: React.ReactNode; children: React.ReactNode }) {
+  const posting = useSyncExternalStore(
+    subscribeAddress,
+    () => feedback && postingIn(new URLSearchParams(window.location.search)) !== null,
+    () => given,
+  );
+  const alone = reading || posting;
+  return (
+    <footer className={cn("flex flex-col gap-1 border-t pb-2", alone && (poweredBy ? "pt-2" : "hidden"))}>
+      {!alone && tabs}
+      {children}
+    </footer>
+  );
+}
 
 /** The orders, as the portal's board page names them (Trending first); Mine after them, for someone it has ideas for. */
 const SORTS = [
@@ -264,8 +287,8 @@ export function WidgetFeedback({
    * here yet, so their first vote or post asks for a name and email (both optional); `known`, they have.
    */
   guests?: "ask" | "known";
-  /** The address's `board` and `sort` as the page was read (the panel reads its own address after that). */
-  address: { board?: string; sort?: string };
+  /** The address's `board`, `sort` and `new` (a new post's board) as the page was read (the panel reads its own address after that). */
+  address: { board?: string; sort?: string; new?: string };
 }) {
   const t = useTranslations("widget");
   const feedback = useTranslations("feedback");
@@ -312,9 +335,9 @@ export function WidgetFeedback({
   const address = useSyncExternalStore(
     subscribeAddress,
     () => addressOf(window.location.search),
-    () => JSON.stringify([given.board ?? null, given.sort ?? null]),
+    () => JSON.stringify([given.board ?? null, given.sort ?? null, given.new ?? (defaultTitle ? "" : null)]),
   );
-  const [boardAsked, asked] = JSON.parse(address) as [string | null, string | null];
+  const [boardAsked, asked, postAsked] = JSON.parse(address) as [string | null, string | null, string | null];
   const board = boards.length > 1 ? boards.find(({ slug }) => slug === boardAsked) : undefined;
   const mine = (viewer || guest === "known") && asked === "mine";
   const sort = mine ? "mine" : (WIDGET_SORTS.find((name) => name === asked) ?? "trending");
@@ -353,39 +376,54 @@ export function WidgetFeedback({
   const latest = useRef(0);
   // What the page's list was read as: nobody's guest (the server has no guest token), so a guest's is asked for again.
   const listed = useRef(`${readKey}:${null}:0`);
-  // The board whose form is open (its slug), if any: a title from Docs opens it, and starts that one post only.
-  const [posting, setPosting] = useState(defaultTitle ? (board ?? boards[0]!).slug : null);
+  // The board a new post is written on, its form in the panel in place of the list (the address's `new`; a title from Docs
+  // opens it on the address's board or the first, and starts that one post only).
+  const postingTo = postAsked === null ? undefined : (boards.find(({ slug }) => slug === postAsked) ?? board ?? boards[0]);
+  const posting = postingTo?.slug ?? null;
+  // Each time a form opens (or the list shows), one more: a post that comes back after its form was left closes only that
+  // form, never one opened since (even the same board's) with a draft in it.
+  const [shown, setShown] = useState({ posting, opening: 0 });
+  if (shown.posting !== posting) {
+    setShown({ posting, opening: shown.opening + 1 });
+  }
+  const opening = shown.opening;
+  const openingNow = useRef(opening);
+  useEffect(() => {
+    openingNow.current = opening;
+  }, [opening]);
   const [startTitle, setStartTitle] = useState(defaultTitle);
-  const postingTo = boards.find(({ slug }) => slug === posting);
   const opened = useRef(false);
   const bar = useRef<HTMLDivElement>(null);
+  // Where the list was scrolled to as the form opened: back there after it (the form starts at the top).
+  const listScroll = useRef(0);
   useEffect(() => {
     // Opened by its button (not by the address): the title takes the focus the button had; closed, the button takes it back.
     // By the board's slug, not its object: a refresh (someone signed in meanwhile) leaves the focus where it is.
+    const scroller = document.querySelector("[data-widget-scroll]");
     if (posting && opened.current) {
+      scroller?.scrollTo({ top: 0 });
       document.getElementById("post-title")?.focus();
     } else if (!posting && opened.current) {
-      bar.current?.querySelector("button")?.focus();
+      scroller?.scrollTo({ top: listScroll.current });
+      bar.current?.querySelector("button")?.focus({ preventScroll: true });
     }
   }, [posting]);
   const open = (slug: string) => {
     opened.current = true;
-    setPosting(slug);
+    listScroll.current = document.querySelector("[data-widget-scroll]")?.scrollTop ?? 0;
+    go({ new: slug });
   };
-  // A title from the address was used (posted, or set aside): out of it, so a reload doesn't start a post with it again.
-  const titleUsed = () => {
-    setStartTitle(undefined);
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("title")) {
-      url.searchParams.delete("title");
-      window.history.replaceState(null, "", url);
-    }
-  };
-  // Back to the list.
+  // Back to the list (posted, or Back): the form's entry becomes the list's, without a title from the address, so a reload
+  // or Back doesn't start a post (with that title) again. Replaced, not history.back(): in a frame that's the whole tab's
+  // history, and the customer's page may have added its own entry since.
   const close = () => {
     opened.current = true;
-    setPosting(null);
-    titleUsed();
+    setStartTitle(undefined);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("new");
+    url.searchParams.delete("title");
+    window.history.replaceState(null, "", url);
+    window.dispatchEvent(new Event(ADDRESS_CHANGED));
   };
 
   // Again for whoever the page signs in (their votes), for another board or order, and after posting; replies to older asks are ignored.
@@ -456,20 +494,27 @@ export function WidgetFeedback({
   const only = board ?? (boards.length === 1 ? boards[0] : undefined);
   return (
     <div className="flex min-h-full flex-1 flex-col gap-3">
-      {/* The board's form, in its own words (its button the heading, its placeholders the boxes'), above the list: it stays
-          open after posting, for the next one, while the list shows the post. */}
+      {error && <p className="text-sm text-destructive">{error}</p>}
       {postingTo ? (
-        <section aria-labelledby="suggest-idea" className="flex flex-col gap-3 border-b pb-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 id="suggest-idea" className="font-heading text-base font-semibold break-words">
-              {postingTo.button}
-            </h2>
-            <Button variant="ghost" size="sm" onClick={close}>
-              {feedback("cancel")}
-            </Button>
-          </div>
+        // A new post, in the panel in place of the list (no tabs: WidgetFooter): its board's own words as its heading, boxes
+        // and button, and Back to the list it came from.
+        <section aria-labelledby="suggest-idea" className="flex flex-col gap-3">
+          {/* Does nothing until the page's script runs: shown as such, as the bar's button. */}
+          <button
+            type="button"
+            onClick={close}
+            disabled={!hydrated}
+            className="inline-flex items-center gap-1.5 self-start text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 [&>svg]:size-4"
+          >
+            <ArrowLeftIcon aria-hidden />
+            <span lang={board?.lang} className="min-w-0">
+              {board ? board.name : boards.length > 1 ? feedback("allBoards") : t("feedback")}
+            </span>
+          </button>
+          <h2 id="suggest-idea" className="font-heading text-base font-semibold break-words">
+            {postingTo.button}
+          </h2>
           {signedIn && <p className="text-sm text-muted-foreground">{t("postingAs", { name: signedIn.name })}</p>}
-          {error && <p className="text-sm text-destructive">{error}</p>}
           <NewPostForm
             key={postingTo.slug}
             projectSlug={projectSlug}
@@ -480,10 +525,12 @@ export function WidgetFeedback({
             guest={guest}
             widgetGuest={widgetGuest}
             widgetGuestToken={sentGuest}
-            // The list again, with the post on it (the form emptied for the next one).
+            // Back to the list, with the post on it.
             onPosted={() => {
               setPosted((n) => n + 1);
-              titleUsed();
+              if (openingNow.current === opening) {
+                close();
+              }
             }}
             similarVote={(post) => voteFor({ ...post, board: { slug: post.boardSlug } })}
             widgetToken={token}
@@ -493,11 +540,11 @@ export function WidgetFeedback({
             postButton={postingTo.postButton}
             titlePlaceholder={postingTo.titlePlaceholder}
             detailsPlaceholder={postingTo.detailsPlaceholder}
+            boxed
           />
         </section>
       ) : (
-        error && <p className="text-sm text-destructive">{error}</p>
-      )}
+        <>
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2">
         {boards.length > 1 && (
           <DropdownMenu>
@@ -608,8 +655,8 @@ export function WidgetFeedback({
         )}
       </section>
 
-      {/* The tab's one primary, kept in view at the bottom: the board's own words, else a menu of every board's. Not while a form's open. */}
-      {!postingTo && <div ref={bar} className="sticky bottom-0 -mx-4 -mb-4 mt-auto bg-card px-4 pt-2 pb-4">
+      {/* The tab's one primary, kept in view at the bottom: the board's own words, else a menu of every board's. */}
+      <div ref={bar} className="sticky bottom-0 -mx-4 -mb-4 mt-auto bg-card px-4 pt-2 pb-4">
         {only ? (
           <Button className="w-full font-semibold" disabled={!hydrated} onClick={() => open(only.slug)}>
             <PlusIcon aria-hidden data-icon="inline-start" />
@@ -634,7 +681,9 @@ export function WidgetFeedback({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-      </div>}
+      </div>
+        </>
+      )}
     </div>
   );
 }
