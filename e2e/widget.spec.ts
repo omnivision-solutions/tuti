@@ -4596,7 +4596,8 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   // The open tab's label stays on one line like the others (it once wrapped only while open).
   await tabs().getByRole("link", { name: "Help" }).click();
   await expect(tabs().getByRole("link", { name: "Help" })).toHaveAttribute("aria-current", "page");
-  const heights = await tabs().getByRole("link").evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height));
+  // Its label, not the link: the bar stretches every link to its tallest.
+  const heights = await tabs().getByRole("link").locator("span:last-child").evaluateAll((labels) => labels.map((label) => label.getBoundingClientRect().height));
   expect(new Set(heights).size).toBe(1);
   await checkpoint(visitor!, "widget-help-tab-open");
   await tabs().getByRole("link", { name: "Home" }).click();
