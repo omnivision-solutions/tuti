@@ -241,7 +241,8 @@ test("an owner adds block rules of a few kinds in Settings → Workflows → Spa
   await messages.filter({ hasText: "A notice" }).getByRole("button").click();
   await expect(picker).toContainText("Picked from Spam");
   await expect(picker.getByLabel("From")).toHaveValue("Kim Lee <e2e-kim@strangers.example>");
-  await expect(picker.getByLabel("To")).toHaveValue(address);
+  // These emails named no To or Cc (rawEmail): none, as the filter read them, not the team's address.
+  await expect(picker.getByLabel("To")).toHaveValue("");
   await expect(picker.getByLabel("Subject")).toHaveValue("A notice");
   await expect(picker.getByLabel("Message")).toHaveValue("This is the FACEBOOK ADMIN: your page will be disabled.");
   await picker.getByRole("button", { name: "Test" }).click();
