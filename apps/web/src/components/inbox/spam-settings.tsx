@@ -58,7 +58,7 @@ function useSpamUpdate(projectSlug: string, inOrder: InOrder) {
   };
 }
 
-/** What Try a message says: the filter's verdict, or why it couldn't try. */
+/** What Test a message says: the filter's verdict, or why it couldn't try. */
 type SpamTry = { error?: string; spam?: boolean; why?: string };
 
 const aboutSender = (entry: string) => (entry.includes("@") ? null : "and its subdomains");
@@ -77,7 +77,7 @@ const PLACEHOLDERS: Record<SpamRuleField, string> = {
 
 /**
  * Settings → Workflows → Spam filter (docs/plan.md, Inbox automation, W2 and W2b; ST17): the spam filter's block rules,
- * its allowed list (shown only while it has entries, which can only be removed), the AI spam check's guidance, and Try a
+ * its allowed list (shown only while it has entries, which can only be removed), the AI spam check's guidance, and Test a
  * message (a dialog). The rules and the list save as they're changed (see spam.update); the guidance with the page's
  * "Save changes".
  */
@@ -95,7 +95,7 @@ export function SpamSettings({
   groups: Record<string, string>;
   maxValue: number;
   maxGuidance: number;
-  /** Try a message's To to start with: the team's own address once email forwarded from it has come, else the project's support address. */
+  /** Test a message's To to start with: the team's own address once email forwarded from it has come, else the project's support address. */
   supportAddress: string;
 }) {
   // Decided once per visit: removing the last entry leaves the card, with its empty line and the keyboard's focus in it.
@@ -397,7 +397,7 @@ function Guidance({ projectSlug, guidance, max, inOrder }: { projectSlug: string
 }
 
 /**
- * Try a message: one row whose "Try it" opens the form in a dialog (a rare tool, so it doesn't push the rules down).
+ * Test a message: one row whose "Test" opens the form in a dialog (a rare tool, so it doesn't push the rules down).
  * What the filter would do with this email, and why. From takes "Name <address>" or an address; To starts as the
  * team's address (SpamSettings' `supportAddress`). Nothing is saved. Kept mounted while closed, so what was typed and said stays.
  */
@@ -423,12 +423,12 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
   }, {});
   return (
     <SettingsCard>
-      <SettingRow label="Try a message" info="What the filter would do with a message, and why." inline>
+      <SettingRow label="Test a message" info="What the filter would do with a message, and why." inline>
         <Dialog>
-          <DialogTrigger render={<Button variant="outline" />}>Try it</DialogTrigger>
+          <DialogTrigger render={<Button variant="outline" />}>Test</DialogTrigger>
           <DialogContent keepMounted className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle>Try a message</DialogTitle>
+              <DialogTitle>Test a message</DialogTitle>
               <DialogDescription>Nothing is saved; Tuti AI may read it.</DialogDescription>
             </DialogHeader>
             <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex flex-col divide-y border-t">
@@ -456,7 +456,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                   {!pending && state.error && <FieldError>{state.error}</FieldError>}
                 </div>
                 <Button type="submit" disabled={pending} focusableWhenDisabled className="shrink-0 self-end @min-[34rem]/settings:self-center">
-                  {pending ? "Trying…" : "Try it"}
+                  {pending ? "Testing…" : "Test"}
                 </Button>
               </SettingBlock>
             </form>
