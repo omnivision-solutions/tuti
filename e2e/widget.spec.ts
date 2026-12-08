@@ -1843,7 +1843,7 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   // Turned off (Settings → Tuti AI → Answers, its own journey), a new message goes straight to the team.
   await api("/ai-first", { widget: false }, "PATCH");
   await widget.getByRole("button", { name: "Messages" }).click();
-  await widget.getByRole("button", { name: "New message" }).click();
+  await widget.getByRole("button", { name: "Send us a message" }).click();
   await widget.getByRole("textbox", { name: "Message" }).fill("Can I pay by invoice?");
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(thread).toContainText("Can I pay by invoice?");
@@ -1921,7 +1921,7 @@ test("a feature request in the widget's Messages gets the AI's card: someone the
   const sam = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   const asSam = await open(sam);
   await asks(samAsks);
-  await asSam.getByRole("button", { name: "New message" }).click();
+  await asSam.getByRole("button", { name: "Send us a message" }).click();
   await asSam.getByRole("textbox", { name: "Message" }).fill(samAsks);
   await asSam.getByRole("button", { name: "Send" }).click();
   const thread = asSam.getByRole("list", { name: "Messages" });
@@ -3149,9 +3149,44 @@ test("with the support inbox on, someone the page signs in messages the team fro
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   // Home's way in (no reply time yet, so nothing under it), then the tab.
   await expect(widget.getByRole("link", { name: /Send us a message/ })).not.toContainText(/repl/i);
+  // Their list fails to load at first; Try again from the keyboard brings an empty one, the focus on its Send us a message.
+  // Reads fail, then wait while Try again is pressed (a live update's too), then go through.
+  let passList!: () => void;
+  let listReads: "fail" | Promise<void> = "fail";
+  await visitor.route(
+    (url) => url.pathname === "/api/trpc/widgetMessages.list",
+    async (route) => {
+      if (listReads === "fail") {
+        await route.abort();
+        return;
+      }
+      await listReads;
+      await route.fallback();
+    },
+  );
   await widget.getByRole("link", { name: /Send us a message/ }).click();
-  await expect(widget.getByText("No messages yet")).toBeVisible();
-  await widget.getByRole("button", { name: "New message" }).click();
+  const retryList = widget.getByRole("button", { name: /^Try(ing)? again/ });
+  await retryList.focus();
+  listReads = new Promise((resolve) => (passList = resolve));
+  await visitor.keyboard.press("Enter");
+  await expect(retryList).toHaveText("Trying again…");
+  passList();
+  await expect(widget.getByRole("button", { name: "Send us a message" })).toBeFocused();
+  // None yet: the team's faces (Olive's), "No messages yet" and Send us a message, in the middle; no reply time yet, no
+  // line, and no list.
+  const empty = widget.getByRole("heading", { name: "No messages yet" });
+  await expect(empty).toBeVisible();
+  const emptyState = empty.locator("..");
+  await expect(emptyState.locator('[data-slot="avatar"]')).toHaveCount(1);
+  await expect(emptyState).not.toContainText(/repl/i);
+  await expect(emptyState.getByRole("button", { name: "Send us a message" })).toBeVisible();
+  await expect(widget.getByRole("button", { name: "Send us a message" })).toHaveCount(1);
+  await expect(widget.getByRole("list", { name: "Conversations" })).toHaveCount(0);
+  await checkpoint(visitor, "widget-messages-empty");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "widget-messages-empty-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
+  await widget.getByRole("button", { name: "Send us a message" }).click();
   await widget.getByRole("textbox", { name: "Message" }).fill("How do I export my data? (I tried https://example.com/help/export.)");
   // With a screenshot: it uploads as it's attached, and goes with the message.
   const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -3247,8 +3282,7 @@ test("with the support inbox on, someone the page signs in messages the team fro
     }).observe(document, { childList: true, subtree: true });
   });
   // Messages loads under a skeleton shaped like its list (its answers held here, from before the page
-  // loads: the panel may read it as soon as it opens), the team above it: Olive's face, and no reply line
-  // (fewer than five answered, so no time yet). Screen readers are told.
+  // loads: the panel may read it as soon as it opens). Screen readers are told.
   // Held reads go on as `release` says; reads after it as `reads` says.
   let reads: "hold" | "fail" | "pass" = "hold";
   let release!: (then: "fail" | "pass") => void;
@@ -3283,11 +3317,6 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await expect(visitor.getByRole("button", { name: "Feedback, new updates" })).toBeVisible();
   await visitor.getByRole("button", { name: "Feedback, new updates" }).click();
   await widget.getByRole("link", { name: "Messages" }).click();
-  const team = widget.getByRole("region", { name: "The team" });
-  await expect(team).toContainText("The Acme team");
-  // Too few answered conversations for a reply time: no line under the team's name.
-  await expect(team).not.toContainText(/repl/i);
-  await expect(team.locator('[data-slot="avatar"]')).toHaveCount(1);
   const skeleton = widget.locator("[data-loading-skeleton]");
   await expect(skeleton).toBeVisible();
   await expect(widget.getByRole("status").filter({ hasText: "Loading conversations…" })).toBeAttached();
@@ -3297,11 +3326,11 @@ test("with the support inbox on, someone the page signs in messages the team fro
   expect(added).not.toContain("Loading conversations…");
   await expect(widget.getByText("Loading…")).toHaveCount(0);
   await checkpoint(visitor, "widget-messages-loading");
-  // The team's card stays as the list comes (their photos don't blink back to initials): marked now, still marked then.
+  // What's on screen stays as the page signs the same person in again: marked now, still marked then.
   await expect.poll(() => listRead).toBe(true);
-  await team.evaluate((element) => element.setAttribute("data-kept", ""));
+  await skeleton.evaluate((element) => element.setAttribute("data-kept", ""));
   // The page signs the same person in again, as it does whenever a view asks it for their token (Messages did as it
-  // opened): a new widget token, their list read with it. Still them: the card stays. A token is signed to the second,
+  // opened): a new widget token, their list read with it. Still them: the list stays. A token is signed to the second,
   // so the clock past the latest one's second first: then the new token is certainly another.
   const tokensBefore = listTokens.size;
   await expect.poll(() => Math.floor(Date.now() / 1000)).toBeGreaterThan(Math.floor(lastTokenAt / 1000));
@@ -3310,8 +3339,8 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await panel.evaluate(() => window.parent.postMessage({ type: "tuti:ready" }, "*"));
   await traded;
   await expect.poll(() => listTokens.size).toBeGreaterThan(tokensBefore);
-  await expect(team).toHaveAttribute("data-kept", "");
-  // The list can't be read: not a skeleton for ever, but the error and Try again (New message still there).
+  await expect(skeleton).toHaveAttribute("data-kept", "");
+  // The list can't be read: not a skeleton for ever, but the error and Try again (Send us a message still there).
   reads = "fail";
   release("fail");
   await expect(widget.getByText("Couldn't load your conversations.").and(widget.locator(":not([role=status])"))).toBeVisible();
@@ -3319,8 +3348,7 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await expect(widget.getByRole("status").filter({ hasText: "Couldn't load your conversations." })).toBeAttached();
   await expect(skeleton).toHaveCount(0);
   await expect(widget.getByText("Loading conversations…")).toHaveCount(0);
-  await expect(widget.getByRole("button", { name: "New message" })).toBeVisible();
-  await expect(team).toHaveAttribute("data-kept", "");
+  await expect(widget.getByRole("button", { name: "Send us a message" })).toBeVisible();
   await checkpoint(visitor, "widget-messages-failed");
   // Try again from the keyboard, failing before the status speaks (its timers paused, so however long the
   // failure takes): it keeps its focus, and the status region says the failure, is emptied, then says it
@@ -3355,11 +3383,11 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await expect(status("Couldn't load your conversations.")).toHaveCount(0);
   await expect(skeleton).toHaveCount(0);
   await checkpoint(visitor, "widget-messages-retrying");
-  // It loads: the error and its button go, focus moves to New message, which stays, and the status empties.
+  // It loads: the error and its button go, focus moves to Send us a message, which stays, and the status empties.
   reads = "pass";
   release("pass");
   await expect(widget.getByRole("list", { name: "Conversations" })).toBeVisible();
-  await expect(widget.getByRole("button", { name: "New message" })).toBeFocused();
+  await expect(widget.getByRole("button", { name: "Send us a message" })).toBeFocused();
   await expect(tryAgain).toHaveCount(0);
   await expect(status("Loading conversations…")).toHaveCount(0);
   await expect(status("Couldn't load your conversations.")).toHaveCount(0);
@@ -3382,15 +3410,18 @@ test("with the support inbox on, someone the page signs in messages the team fro
   release("pass");
   await expect(widget.getByRole("list", { name: "Conversations" })).toBeVisible();
   await expect(siteField).toBeFocused();
-  // Their conversations, newest first: the one the team closed; then the team's latest line, that
-  // they replied, and the new reply's dot.
+  // Their conversations as a chat list, newest first: the one the team closed; then the team's latest line, that
+  // they replied, and the new reply's dot. Each its subject and when, then its latest line and its status.
   const row = widget.getByRole("list", { name: "Conversations" }).getByRole("listitem");
   await expect(row).toHaveCount(2);
-  await expect(row.first()).toContainText("Billing question");
-  await expect(row.first()).toContainText(/Closed · /);
-  await expect(row.last()).toContainText("How do I export my data?");
-  await expect(row.last()).toContainText("Did that work?");
-  await expect(row.last()).toContainText(/Replied · /);
+  await expect(row.first()).toContainText(/^Billing question.*(just now|ago)You: Can I pay yearly\?Closed$/);
+  await expect(row.last()).toContainText(/^How do I export my data\?.*(just now|ago)Did that work\?Replied/);
+  await expect(row.last().getByText("New reply")).toBeAttached();
+  // Send us a message under them, docked at the panel's bottom.
+  const send = widget.getByRole("button", { name: "Send us a message" });
+  const bottom = async (locator: Locator) => ((await locator.boundingBox())!.y + (await locator.boundingBox())!.height);
+  expect((await send.boundingBox())!.y).toBeGreaterThan(await bottom(row.last()));
+  expect(await bottom(widget.locator("[data-widget-scroll]")) - (await bottom(send))).toBeLessThan(24);
   await expect(row.last().getByText("New reply")).toBeAttached();
   await expect(widget.getByText("Couldn't load your conversations.")).toHaveCount(0);
   // Rows on the panel, not a card (docs/design.md → Portals → Widget): no edge around the list, a hairline between rows.
@@ -3400,6 +3431,15 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "widget-messages-list-dark");
   await visitor.emulateMedia({ colorScheme: "light" });
+  await visitor.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(visitor, "widget-messages-list-phone");
+  // On a short screen the rows scroll under Send us a message: one reached from the keyboard stays clear of it.
+  await visitor.setViewportSize({ width: 390, height: 300 });
+  await row.first().getByRole("button").focus();
+  await visitor.keyboard.press("Tab");
+  await expect(row.last().getByRole("button")).toBeFocused();
+  expect(await bottom(row.last())).toBeLessThanOrEqual((await send.locator("..").boundingBox())!.y);
+  await visitor.setViewportSize({ width: 1280, height: 720 });
   // A subject the team wrote is the conversation's title in full, however many lines it takes.
   await row.first().getByRole("button").click();
   const subject = widget.getByRole("heading", { level: 2, name: "Billing question: can we move the whole team to yearly invoices from next month?" });
@@ -3586,7 +3626,7 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await visitor.unroute(slowReads);
   // Theirs is the latest: waiting on the team.
   await expect(widget.getByRole("list", { name: "Conversations" })).toContainText("You: Thanks!");
-  await expect(widget.getByRole("list", { name: "Conversations" })).toContainText(/Waiting for a reply · /);
+  await expect(widget.getByRole("list", { name: "Conversations" })).toContainText("Waiting for a reply");
   // The page signs someone in after all, later than that: while their token's traded, the visitor
   // can't send (here Tuti never answers, so it stays that way), and what they'd typed stays.
   await widget.getByRole("button", { name: /Is there a nonprofit discount\?/ }).click();
@@ -3673,7 +3713,7 @@ test("with the support inbox on, “Ask a person” in the widget starts a conve
   await expect(widget.getByRole("list", { name: "Conversations" })).toContainText(question);
   // The AI's answer is the latest line, but it isn't the team's reply.
   await expect(widget.getByRole("list", { name: "Conversations" })).toContainText("Owners and admins send invites from the Team page.");
-  await expect(widget.getByRole("list", { name: "Conversations" })).toContainText(/Waiting for a reply · /);
+  await expect(widget.getByRole("list", { name: "Conversations" })).toContainText("Waiting for a reply");
 
   // The team sees the question, the AI's answer and, for them only, the AI's summary.
   await owner.goto(`/app/${slug}/inbox`);
@@ -3943,6 +3983,15 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await sam.getByRole("button", { name: "Feedback" }).click();
   const samWidget = sam.frameLocator('iframe[title="Feedback"]');
   await expect(samWidget.getByText("Hi Sam 👋")).toBeVisible();
+  // No messages yet: when the team usually replies under it, as on Home.
+  await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
+  const noMessages = samWidget.getByRole("heading", { name: "No messages yet" }).locator("..");
+  await expect(noMessages).toContainText("Usually replies in under an hour");
+  await expect(noMessages.locator('[data-slot="avatar"]')).toHaveCount(1);
+  await checkpoint(sam, "widget-messages-empty-replies");
+  await sam.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(sam, "widget-messages-empty-phone");
+  await sam.setViewportSize({ width: 1280, height: 720 });
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await samWidget.getByRole("button", { name: "New post" }).click();
   await expect(samWidget.getByText("Posting as Sam from Acme")).toBeVisible();
@@ -3983,7 +4032,7 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(samWidget.getByRole("button", { name: "Attach files" })).toBeVisible();
   await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("Is there an API?");
   await samWidget.getByRole("button", { name: "Messages" }).click();
-  await samWidget.getByRole("button", { name: "New message" }).click();
+  await samWidget.getByRole("button", { name: "Send us a message" }).click();
   await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("");
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(news).toBeVisible();
