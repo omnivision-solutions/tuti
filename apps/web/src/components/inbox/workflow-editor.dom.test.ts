@@ -1,35 +1,29 @@
 // @vitest-environment happy-dom
-import { act, createElement as h, type ReactNode } from "react";
+import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { WorkflowCondition } from "@/lib/workflows";
 
 const update = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({}));
-vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
+vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => "/app/acme/settings/workflows/w1" }));
 vi.mock("@/components/trpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/trpc")>()),
   useTRPCClient: () => ({ workflows: { update: { mutate: update }, create: { mutate: update } } }),
 }));
 
 const { WorkflowEditor } = await import("./workflow-editor");
-const { usePreviewPage } = await import("../customize-shell");
 
 afterEach(() => {
   document.body.replaceChildren();
   update.mockClear();
 });
 
-function Pane({ children }: { children: ReactNode }) {
-  const { provider } = usePreviewPage("Workflow");
-  return provider(children);
-}
-
 async function editor(conditions: WorkflowCondition[], groups: Record<string, string>) {
   const box = document.createElement("div");
   document.body.append(box);
   const workflow = { name: "Trial first", trigger: "conversation_started" as const, conditions, actions: ["mark_priority" as const], reply: "", enabled: true };
-  await act(async () => createRoot(box).render(h(Pane, null, h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow, groups }))));
+  await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow, groups })));
   return box;
 }
 
@@ -80,4 +74,21 @@ test("Enter in a condition's value saves, as in the name", async () => {
   });
   await act(async () => value.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
   expect(update).toHaveBeenCalledWith(expect.objectContaining({ conditions: [{ kind: "match", field: "subject", matcher: "contains", value: "refunds" }] }));
+});
+
+test("the name, in the header's title: Escape puts back what's saved, Enter saves", async () => {
+  const box = await editor([], {});
+  const name = box.querySelector<HTMLInputElement>("header h1 input")!;
+  const type = (text: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, text);
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const press = (key: string) => act(async () => name.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+  await type("Trial last");
+  await press("Escape");
+  expect(name.value).toBe("Trial first");
+  await type("Trial last");
+  await press("Enter");
+  expect(update).toHaveBeenCalledWith(expect.objectContaining({ name: "Trial last" }));
 });

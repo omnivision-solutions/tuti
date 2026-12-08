@@ -86,10 +86,12 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await who.getByText("Conditions").click();
   await expect(ifGroup).toContainText("Enterprise");
   await expect(owner.getByRole("textbox", { name: "Condition 2 value" })).toHaveValue("export");
-  await expect(main.getByText("Give it a name")).toBeVisible();
+  await expect(main.getByText("Give the workflow a name")).toBeVisible();
   await expect(main.getByText("Add an action: a workflow needs one")).toBeVisible();
-  await owner.getByRole("textbox", { name: "Name" }).fill("Enterprise first");
-  await expect(main.getByText("Give it a name")).toHaveCount(0);
+  // The name is the header's title, edited in place, On beside Save changes: no row of their own.
+  await owner.locator("header").getByRole("textbox", { name: "Name" }).fill("Enterprise first");
+  await expect(owner.locator("header").getByRole("switch", { name: "On" })).toBeChecked();
+  await expect(main.getByText("Give the workflow a name")).toHaveCount(0);
   await owner.getByRole("button", { name: "Add action" }).click();
   await owner.getByRole("menuitem", { name: "Mark priority" }).click();
   await expect(main.getByText("Add an action: a workflow needs one")).toHaveCount(0);
@@ -224,9 +226,10 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await main.getByRole("list", { name: "When a user replies" }).getByRole("link", { name: "Old group" }).click();
   await expect(ifGroup).toContainText("“gone” (deleted)");
   await expect(main.getByText("This group was deleted: pick another")).toBeVisible();
-  // Its name, longer than a phone is wide, keeps the header's title to one line, cut short.
-  const title = owner.getByRole("heading", { level: 1, name: "Old group, a workflow from before the move" });
-  expect(await title.evaluate((heading) => heading.scrollWidth > heading.clientWidth && heading.getClientRects()[0]!.height < 40)).toBe(true);
+  // Its name, longer than a phone is wide, keeps the header's title (the name's field) to one line, cut short.
+  const title = owner.getByRole("heading", { level: 1 }).getByRole("textbox", { name: "Name" });
+  await expect(title).toHaveValue("Old group, a workflow from before the move");
+  expect(await title.evaluate((field) => field.scrollWidth > field.clientWidth && field.getBoundingClientRect().height < 40)).toBe(true);
   await owner.getByRole("textbox", { name: "Name" }).fill("Old group, renamed");
   await save.click();
   await expect(main.getByText("This group was deleted: pick another")).toBeVisible();

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 
 import { WorkflowEditor } from "@/components/inbox/workflow-editor";
-import { SettingsPane } from "@/components/settings-card";
 import { TRIGGER_KEYS } from "@/lib/workflows";
 import { serverCaller } from "@/server/trpc/server";
 
@@ -14,13 +13,11 @@ export default async function NewWorkflowPage(props: PageProps<"/app/[project]/s
   // Owners and admins only (settings.access): anyone else gets a 404.
   const [, { groups }] = await Promise.all([trpc.settings.access({ project: slug }), trpc.settings.workflowGroups({ project: slug })]);
   return (
-    <SettingsPane title="New workflow" back={{ href: `/app/${slug}/settings/workflows`, label: "Workflows" }}>
-      <WorkflowEditor
-        projectSlug={slug}
-        id={null}
-        workflow={{ name: "", trigger: TRIGGER_KEYS.find((key) => key === trigger) ?? TRIGGER_KEYS[0], conditions: [], actions: [], reply: "", enabled: true }}
-        groups={Object.fromEntries(groups.map((group) => [group.key, group.name]))}
-      />
-    </SettingsPane>
+    <WorkflowEditor
+      projectSlug={slug}
+      id={null}
+      workflow={{ name: "", trigger: TRIGGER_KEYS.find((key) => key === trigger) ?? TRIGGER_KEYS[0], conditions: [], actions: [], reply: "", enabled: true }}
+      groups={Object.fromEntries(groups.map((group) => [group.key, group.name]))}
+    />
   );
 }
