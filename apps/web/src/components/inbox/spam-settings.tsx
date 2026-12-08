@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontalIcon } from "lucide-react";
+import { MoreHorizontalIcon, PencilIcon } from "lucide-react";
 import { type ReactNode, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
@@ -518,19 +518,26 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
               />
             ) : (
               <div className="-mx-4 -mb-4 flex flex-col">
-                <Segmented
-                  name="spam-try-folder"
-                  aria-label="Folder"
-                  options={FOLDERS}
-                  value={folder}
-                  onValueChange={(next) => {
-                    setList({});
-                    setFolder(next);
-                  }}
-                  className="mx-4 mb-3 self-start"
-                />
+                {/* Searching and writing your own above the list, in view however long it is; on a phone under the folders. */}
+                <div className="mx-4 mb-3 flex flex-wrap items-center gap-2">
+                  <Segmented
+                    name="spam-try-folder"
+                    aria-label="Folder"
+                    options={FOLDERS}
+                    value={folder}
+                    onValueChange={(next) => {
+                      setList({});
+                      setFolder(next);
+                    }}
+                  />
+                  <Input id="spam-try-search" type="search" autoFocus aria-label="Search messages" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={200} className="min-w-0 flex-1 sm:ml-auto sm:w-48 sm:flex-none" />
+                  <Button variant="outline" className="shrink-0" onClick={() => setPicked({ message: null, folder })}>
+                    <PencilIcon aria-hidden />
+                    Write your own
+                  </Button>
+                </div>
                 {/* One height loading, listed or empty, so the dialog doesn't jump as a folder's emails come. */}
-                <div className="h-[min(22rem,calc(100dvh-16rem))] overflow-y-auto border-y">
+                <div className="h-[min(24rem,calc(100dvh-16rem))] overflow-y-auto border-t">
                   <ul aria-label="Messages" aria-busy={!list.messages && !list.error} className="flex flex-col">
                     {list.messages?.map((message) => {
                       // Its name only where DMARC proved the address: anyone can put any name in From.
@@ -570,13 +577,6 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                   <p role="status" className="px-4 py-10 text-center text-sm text-muted-foreground empty:hidden">
                     {list.error ?? (list.messages?.length === 0 ? (query.trim() ? `No messages match “${query.trim()}”` : `No emails in ${folder === "spam" ? "Spam" : "the Inbox"} yet`) : "")}
                   </p>
-                </div>
-                {/* Searching and writing your own stay in view however long the list. */}
-                <div className="flex items-center gap-2 p-4">
-                  <Input id="spam-try-search" type="search" autoFocus aria-label="Search messages" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={200} className="min-w-0 flex-1" />
-                  <Button variant="outline" className="shrink-0" onClick={() => setPicked({ message: null, folder })}>
-                    Write your own
-                  </Button>
                 </div>
               </div>
             )}
