@@ -13,7 +13,7 @@ import { FilterPills } from "@/components/filter-pills";
 import { buttonVariants } from "@/components/ui/button";
 import { WidgetDocsSearch, WidgetNoResults, WidgetSearchResults } from "@/components/widget-docs-search";
 import { WidgetLocked } from "@/components/widget-locked";
-import { WIDGET_LABEL, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_BACK_LABEL, WIDGET_LABEL, WIDGET_PINNED, WIDGET_PINNED_LINK, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsHref } from "@/lib/widget-docs";
 import { articleCount, findCollection } from "@/lib/docs-tree";
@@ -47,6 +47,7 @@ export async function WidgetDocs({
   article,
   docsTab,
   collection,
+  from,
   messages,
 }: {
   projectSlug: string;
@@ -57,6 +58,8 @@ export async function WidgetDocs({
   docsTab?: string;
   /** The collection the list shows, or the article was opened from. */
   collection?: string;
+  /** Where the article was opened from outside the Help center (docsBack's: Home, a conversation): the way back. */
+  from?: { href: string; label: "home" | "messages" } | null;
   /** Whether the panel has Messages: the empty Help center's way on. */
   messages?: boolean;
 }) {
@@ -64,26 +67,34 @@ export async function WidgetDocs({
   const read = (input: { q?: string; article?: string }) => serverCaller().then((caller) => caller.widget.docs({ project: projectSlug, ...input }));
   // An API reference's operation ("<reference>/<operation>", as AI answers cite it and Tuti.open({ article }) takes it).
   const [reference, operation, ...rest] = article?.split("/") ?? [];
+  // Back to the list it was opened from, or to Home or the conversation that opened it.
+  const back = async () =>
+    from
+      ? { back: (await portalLinks())(from.href), backLabel: (await pageTranslator("widget")).t(from.label) }
+      : {
+          back: (await portalLinks())(docsHref(query ? { q: query } : { docsTab, collection })),
+          backLabel: (await pageTranslator("helpCenter")).t(query ? "searchResults" : "allArticles"),
+        };
   if (reference && operation && rest.length === 0) {
-    const link = await portalLinks();
+    const way = await back();
     return (
       <WidgetOperation
         found={await portalDocsOperation(projectSlug, reference, operation)}
         address={`${reference}/${operation}`}
-        back={link(docsHref(query ? { q: query } : { docsTab, collection }))}
-        backLabel={(await pageTranslator("helpCenter")).t(query ? "searchResults" : "allArticles")}
+        back={way.back}
+        backLabel={way.backLabel}
       />
     );
   }
   if (article) {
-    const link = await portalLinks();
+    const way = await back();
     return (
       <WidgetArticle
         // An address no article could have: none.
         view={docsName(article) ? (await read({ article })).view : { kind: "missing" }}
-        back={link(docsHref(query ? { q: query } : { docsTab, collection }))}
-        backLabel={(await pageTranslator("helpCenter")).t(query ? "searchResults" : "allArticles")}
-        from={query ? undefined : collection}
+        back={way.back}
+        backLabel={way.backLabel}
+        from={query || from ? undefined : collection}
       />
     );
   }
@@ -163,12 +174,14 @@ async function WidgetOperation({
   const { site, reference, operation, title } = found;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <BackLink href={back}>{backLabel}</BackLink>
+      <div className={WIDGET_PINNED}>
+        <BackLink href={back} className="min-w-0">
+          <span className={WIDGET_BACK_LABEL}>{backLabel}</span>
+        </BackLink>
         <Link
           href={await portalHref(`/help/${operation ? `${reference.reference.slug}/${operation.slug}` : address}`)}
           target="_blank"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4"
+          className={WIDGET_PINNED_LINK}
         >
           {w("openInNewTab")}
           <ExternalLinkIcon aria-hidden />
@@ -365,12 +378,20 @@ async function WidgetArticle({
   const { slug, article } = view;
   return (
     <article className="flex flex-col gap-4" aria-labelledby="article-title">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <BackLink href={back}>{from && article.collection?.slug === from ? <span lang={team}>{article.collection.name}</span> : backLabel}</BackLink>
+      <div className={WIDGET_PINNED}>
+        <BackLink href={back} className="min-w-0">
+          {from && article.collection?.slug === from ? (
+            <span lang={team} className={WIDGET_BACK_LABEL}>
+              {article.collection.name}
+            </span>
+          ) : (
+            <span className={WIDGET_BACK_LABEL}>{backLabel}</span>
+          )}
+        </BackLink>
         <Link
           href={await portalHref(`/help/${slug}`)}
           target="_blank"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4"
+          className={WIDGET_PINNED_LINK}
         >
           {w("openInNewTab")}
           <ExternalLinkIcon aria-hidden />

@@ -116,6 +116,7 @@ export function WidgetMessages({
   faces,
   replyLine,
   aiFirst = false,
+  conversation,
 }: {
   projectSlug: string;
   portalSignedIn: boolean;
@@ -123,6 +124,8 @@ export function WidgetMessages({
   faces: ReactNode;
   replyLine: ReactNode;
   aiFirst?: boolean;
+  /** A conversation to open first (an article opened from its AI answer going back to it); one not theirs says so, as any. */
+  conversation?: number;
 }) {
   const t = useTranslations("widget");
   // What they wrote in Home's message box, in the one new message Messages opens with (gone once it's sent or left).
@@ -177,6 +180,11 @@ export function WidgetMessages({
     } else if (draftFor !== person) {
       setDraft("");
     }
+  }
+  // The conversation in the address is for the view it first opens in too: not someone signed in after.
+  const [conversationFor, setConversationFor] = useState<string | null>(null);
+  if (conversation && person !== null && conversationFor === null) {
+    setConversationFor(person);
   }
   // The page signing someone in or out swaps what's here for another person's (or disables it while it's
   // traded): if that took the focus from something here, it stays with Messages, not lost to the panel's
@@ -244,7 +252,7 @@ export function WidgetMessages({
         faces={faces}
         replyLine={replyLine}
         visitorEmail={known ? null : visitor!.email}
-        opened={known && !signedInSince ? null : started}
+        opened={(known && !signedInSince ? null : started) ?? (conversationFor === person ? conversation : null) ?? null}
         draft={draft}
         onDraftUsed={draftUsed}
         onNewVisitor={setStarted}
@@ -983,7 +991,7 @@ function Conversation({
                     imported
                     words={{ attachments: t("attachments"), dropped: t("attachmentsDropped", { count: m.dropped }) }}
                   />
-                  {m.answer && <AiAnswerFooter projectSlug={projectSlug} answer={m.answer} />}
+                  {m.answer && <AiAnswerFooter projectSlug={projectSlug} number={number} answer={m.answer} />}
                   {m.card && <AiCardFooter projectSlug={projectSlug} auth={auth} number={number} message={m.id} card={m.card} reload={reload} />}
                 </div>
               </li>
@@ -1121,7 +1129,7 @@ function AiCardFooter({
 }
 
 /** Under the AI's answer in the thread: its sources, and thumbs up or down. */
-function AiAnswerFooter({ projectSlug, answer }: { projectSlug: string; answer: NonNullable<Opened["messages"][number]["answer"]> }) {
+function AiAnswerFooter({ projectSlug, number, answer }: { projectSlug: string; number: number; answer: NonNullable<Opened["messages"][number]["answer"]> }) {
   const { rateDocsAnswer } = useAskAi();
   const t = useTranslations("widget");
   const at = usePortalHref();
@@ -1138,8 +1146,8 @@ function AiAnswerFooter({ projectSlug, answer }: { projectSlug: string; answer: 
   return (
     <div className="mt-2 flex flex-col gap-2">
       {answer.sources.length > 0 && (
-        // An article, or an API reference's operation, opens in the panel's Help center.
-        <AnswerSources sources={answer.sources} href={(slug) => at(widgetSourceHref(slug))} />
+        // An article, or an API reference's operation, opens in the panel's Help center, its Back link to this conversation.
+        <AnswerSources sources={answer.sources} href={(slug) => at(widgetSourceHref(slug, { from: "messages", conversation: number }))} />
       )}
       {/* The thumbs stay (pressed once rated, and can be changed), so the focus stays on them. */}
       <div className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
