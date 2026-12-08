@@ -188,7 +188,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   }
   // In a tiny window (a laptop's at 400% zoom) the email keeps room for a field or two; the dialog scrolls instead.
   await owner.setViewportSize({ width: 320, height: 256 });
-  await expect.poll(() => email.evaluate((area) => area.clientHeight)).toBeGreaterThanOrEqual(128);
+  await expect.poll(() => email.evaluate((area) => area.getBoundingClientRect().height)).toBeGreaterThanOrEqual(128);
   await owner.setViewportSize({ width: 390, height: 844 });
   await message.fill("Can I export to CSV?");
   await checkpoint(owner, "spam-settings-phone");
