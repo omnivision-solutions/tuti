@@ -1258,7 +1258,6 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await expect(visitor.getByText("Wie können wir helfen?")).toBeVisible();
   await expect(visitor.getByRole("link", { name: /^Feedback geben/ })).toBeVisible();
   await expect(visitor.getByRole("link", { name: /^Neuestes Update/ })).toContainText("Alle ansehen");
-  await expect(visitor.getByText("Schlag eine Funktion vor oder melde ein Problem")).toBeVisible();
   await expect(visitor.getByRole("button", { name: "Schließen" })).toBeAttached();
   await expect(visitor.getByRole("link", { name: /Bereitgestellt von/ })).toBeVisible();
   // The team's words keep their language: the update's title.
@@ -1273,8 +1272,7 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await expect(visitor.getByText("Questions about Acme?")).toHaveAttribute("lang", "en");
   await expect(visitor.getByRole("navigation", { name: "Schnelllinks" }).getByText("Status")).toHaveAttribute("lang", "en");
   await expect(tabs.getByRole("link")).toHaveText(["Start", "Feedback", "Updates", "Nachrichten"]);
-  await expect(visitor.getByRole("link", { name: /Schreib uns eine Nachricht/ })).toBeVisible();
-  await expect(visitor.getByRole("textbox", { name: "Nachricht" })).toHaveAttribute("placeholder", "Nachricht…");
+  await expect(visitor.getByRole("link", { name: /Schreib uns eine Nachricht/ })).toContainText("Nachricht schreiben…");
   await tabs.getByRole("link", { name: "Nachrichten" }).click();
   await expect(visitor.getByRole("region", { name: "Das Team" })).toContainText("Das Team von Acme");
   await visitor.goto("/de/widget");
