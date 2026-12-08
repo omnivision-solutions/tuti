@@ -539,13 +539,6 @@ function ConversationList({
     return () => onStatus("");
   }, [status, onStatus]);
 
-  // Where the assistant's focus goes back to when what opened it is gone.
-  const sendButton = (className: string) => (
-    <Button ref={newMessage} size="lg" onClick={onNew} className={className} data-assistant-return>
-      {t("sendMessage")}
-      <ArrowUpRightIcon data-icon="inline-end" />
-    </Button>
-  );
   const empty = conversations?.length === 0;
   // A chat list, Send us a message docked at the bottom; none yet, the team's faces and Send us a message in the middle.
   return (
@@ -569,14 +562,6 @@ function ConversationList({
           >
             {retrying ? t("tryingAgain") : t("tryAgainButton")}
           </Button>
-        </div>
-      )}
-      {empty && (
-        <div className="my-auto flex flex-col items-center gap-1 py-8 text-center">
-          {faces}
-          <h2 className="mt-2 font-medium">{t("noMessages")}</h2>
-          {replyLine}
-          {sendButton("mt-3")}
         </div>
       )}
       {conversations && conversations.length > 0 && (
@@ -608,7 +593,21 @@ function ConversationList({
           ))}
         </ul>
       )}
-      {!empty && <Dock>{loading ? NEW_MESSAGE_SKELETON : sendButton("w-full")}</Dock>}
+      {/* One box for both, its button kept as the list empties or fills, so the focus on it stays. */}
+      <div className={empty ? "my-auto flex flex-col items-center gap-1 py-8 text-center" : DOCK}>
+        {empty && faces}
+        {empty && <h2 className="mt-2 font-medium">{t("noMessages")}</h2>}
+        {empty && replyLine}
+        {loading ? (
+          NEW_MESSAGE_SKELETON
+        ) : (
+          // Where the assistant's focus goes back to when what opened it is gone.
+          <Button ref={newMessage} size="lg" onClick={onNew} className={empty ? "mt-3" : "w-full"} data-assistant-return>
+            {t("sendMessage")}
+            <ArrowUpRightIcon data-icon="inline-end" />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -646,8 +645,9 @@ function TeamCard({ team }: { team: ReactNode }) {
 }
 
 /** At the bottom of the panel as what's above it scrolls under it (-mx-4, -mb-4 and -bottom-4: over the panel's padding). */
+const DOCK = "sticky -bottom-4 -mx-4 -mb-4 mt-auto border-t bg-card px-4 pt-3 pb-4";
 function Dock({ children }: { children: ReactNode }) {
-  return <div className="sticky -bottom-4 -mx-4 -mb-4 mt-auto border-t bg-card px-4 pt-3 pb-4">{children}</div>;
+  return <div className={DOCK}>{children}</div>;
 }
 
 /** Send us a message's place while the list loads. */

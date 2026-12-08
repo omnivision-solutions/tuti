@@ -2937,7 +2937,29 @@ test("with the support inbox on, someone the page signs in messages the team fro
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   // Home's way in (no reply time yet, so nothing under it), then the tab.
   await expect(widget.getByRole("link", { name: /Send us a message/ })).not.toContainText(/repl/i);
+  // Their list fails to load at first; Try again from the keyboard brings an empty one, the focus on its Send us a message.
+  // Reads fail, then wait while Try again is pressed (a live update's too), then go through.
+  let passList!: () => void;
+  let listReads: "fail" | Promise<void> = "fail";
+  await visitor.route(
+    (url) => url.pathname === "/api/trpc/widgetMessages.list",
+    async (route) => {
+      if (listReads === "fail") {
+        await route.abort();
+        return;
+      }
+      await listReads;
+      await route.fallback();
+    },
+  );
   await widget.getByRole("link", { name: /Send us a message/ }).click();
+  const retryList = widget.getByRole("button", { name: /^Try(ing)? again/ });
+  await retryList.focus();
+  listReads = new Promise((resolve) => (passList = resolve));
+  await visitor.keyboard.press("Enter");
+  await expect(retryList).toHaveText("Trying again…");
+  passList();
+  await expect(widget.getByRole("button", { name: "Send us a message" })).toBeFocused();
   // None yet: the team's faces (Olive's), "No messages yet" and Send us a message, in the middle; no reply time yet, no
   // line, and no list.
   const empty = widget.getByRole("heading", { name: "No messages yet" });
