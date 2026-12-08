@@ -524,7 +524,8 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
               />
             ) : (
               <div className="-mx-4 -mb-4 flex flex-col">
-                {/* Searching and writing your own above the list, in view however long it is; on a phone Write your own wraps under. */}
+                {/* Searching and writing your own above the list, in view however long it is; on a phone Write your own is a full-width
+                    button under them, never a stray one at the left. */}
                 <div className="mx-4 mb-3 flex flex-wrap items-center gap-2">
                   <Segmented
                     name="spam-try-folder"
@@ -537,7 +538,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                     }}
                   />
                   <Input id="spam-try-search" type="search" autoFocus aria-label="Search messages" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={200} className="min-w-0 flex-1 basis-40 sm:ml-auto sm:w-48 sm:flex-none" />
-                  <Button variant="outline" className="shrink-0" onClick={() => setPicked({ message: null, folder })}>
+                  <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setPicked({ message: null, folder })}>
                     <PencilIcon aria-hidden />
                     Write your own
                   </Button>
