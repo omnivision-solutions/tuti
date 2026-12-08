@@ -4,7 +4,9 @@ import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useSidebar } from "@/components/ui/sidebar";
 import { DETAILS_HIDDEN_COOKIE } from "@/lib/inbox-details";
 
 const listeners = new Set<() => void>();
@@ -21,6 +23,15 @@ const OPEN_DETAILS = "tuti:conversation-details";
 const wide = () => {
   const workspace = document.querySelector(".inbox-workspace");
   return !!workspace && getComputedStyle(workspace).getPropertyValue("--inbox-details-beside").trim() === "1";
+};
+// Whether folding the sidebar to its icons (3rem) would give the Inbox the room for details beside: 480px + 38rem, as in its CSS.
+const fitsWithSidebarFolded = () => {
+  const inbox = document.querySelector(".inbox-workspace")?.parentElement;
+  const gap = document.querySelector<HTMLElement>("[data-slot=sidebar-gap]");
+  if (!inbox || !gap) return false;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  // Unrounded widths, as the container query compares them (zoom gives fractional pixels).
+  return inbox.getBoundingClientRect().width + gap.getBoundingClientRect().width - 3 * rem >= 480 + 38 * rem;
 };
 const subscribeWidth = (listener: () => void) => {
   const sizes = new ResizeObserver(listener);
@@ -53,6 +64,8 @@ export function ConversationDetails({ hidden, children }: { hidden: boolean; chi
 export function DetailsPanel({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const beside = useSyncExternalStore(subscribeWidth, wide, () => true);
+  // Phones get a bottom sheet; wider screens without room beside the conversation get a panel from the right.
+  const phone = useIsMobile();
   // Reset during the breakpoint render so narrowing cannot resurrect a sheet from the previous phone view.
   if (beside && open) setOpen(false);
   useEffect(() => {
@@ -69,13 +82,22 @@ export function DetailsPanel({ children }: { children: ReactNode }) {
         <div className="inbox-details-scroll min-h-0 overflow-y-auto px-4.5 pt-3 pb-4.5 [scrollbar-width:thin]">{children}</div>
       </aside>
       <Sheet open={open && !beside} onOpenChange={setOpen}>
-        <SheetContent side="bottom" className="inbox-details-sheet group/details inset-x-2! top-17.5 bottom-2! h-auto gap-0 rounded-t-3xl rounded-b-xl border-0! bg-card [&>[data-slot=sheet-close]]:top-5 [&>[data-slot=sheet-close]]:right-4.5">
-          <div className="inbox-sheet-handle mx-auto mt-2.5 h-1 w-8.5 flex-none rounded-sm bg-input" />
-          <SheetHeader className="min-h-12 justify-center px-4.5 pt-2 pb-2.5">
-            <SheetTitle className="font-sans text-[1.0625rem] leading-[normal] font-semibold">Conversation details</SheetTitle>
-          </SheetHeader>
-          <div className="inbox-details-scroll min-h-0 overflow-y-auto px-4.5 pb-4.5 [scrollbar-width:thin] group-[.inbox-details-sheet]/details:px-5">{children}</div>
-        </SheetContent>
+        {phone ? (
+          <SheetContent side="bottom" className="inbox-details-sheet group/details inset-x-2! top-17.5 bottom-2! h-auto gap-0 rounded-t-3xl rounded-b-xl border-0! bg-card [&>[data-slot=sheet-close]]:top-5 [&>[data-slot=sheet-close]]:right-4.5">
+            <div className="inbox-sheet-handle mx-auto mt-2.5 h-1 w-8.5 flex-none rounded-sm bg-input" />
+            <SheetHeader className="min-h-12 justify-center px-4.5 pt-2 pb-2.5">
+              <SheetTitle className="font-sans text-[1.0625rem] leading-[normal] font-semibold">Conversation details</SheetTitle>
+            </SheetHeader>
+            <div className="inbox-details-scroll min-h-0 overflow-y-auto px-4.5 pb-4.5 [scrollbar-width:thin] group-[.inbox-details-sheet]/details:px-5">{children}</div>
+          </SheetContent>
+        ) : (
+          <SheetContent side="right" className="group/details w-[22rem]! gap-0 bg-card [&>[data-slot=sheet-close]]:top-3.5 [&>[data-slot=sheet-close]]:right-3.5">
+            <SheetHeader className="h-15 shrink-0 justify-center border-b px-4.5 py-0">
+              <SheetTitle className="font-sans text-[1.0625rem] font-semibold tracking-[-0.01em]">Conversation details</SheetTitle>
+            </SheetHeader>
+            <div className="inbox-details-scroll min-h-0 overflow-y-auto px-4.5 pt-3 pb-4.5 [scrollbar-width:thin]">{children}</div>
+          </SheetContent>
+        )}
       </Sheet>
     </>
   );
@@ -83,6 +105,7 @@ export function DetailsPanel({ children }: { children: ReactNode }) {
 
 export function DetailsToggle({ hidden: server }: { hidden: boolean }) {
   const hidden = useHidden(server);
+  const sidebar = useSidebar();
   const beside = useSyncExternalStore(subscribeWidth, wide, () => true);
   const label = !beside || hidden ? "Show details" : "Hide details";
   return (
@@ -96,10 +119,21 @@ export function DetailsToggle({ hidden: server }: { hidden: boolean }) {
       aria-controls={beside ? "conversation-details" : undefined}
       onClick={() => {
         if (!beside) {
-          window.dispatchEvent(new Event(OPEN_DETAILS));
-          return;
+          // On a desktop, fold an open sidebar when that makes room for the details beside; otherwise they slide in from the right.
+          if (sidebar.isMobile || !sidebar.open || !fitsWithSidebarFolded()) {
+            window.dispatchEvent(new Event(OPEN_DETAILS));
+            return;
+          }
+          sidebar.setOpen(false);
+          // Folding can reveal panes the estimate misses (the section pane): once the fold settles, a sheet if still no room.
+          requestAnimationFrame(() => {
+            const gap = document.querySelector("[data-slot=sidebar-gap]");
+            void Promise.allSettled((gap?.getAnimations() ?? []).map((animation) => animation.finished)).then(() => {
+              if (!wide()) window.dispatchEvent(new Event(OPEN_DETAILS));
+            });
+          });
         }
-        document.cookie = hidden ? `${DETAILS_HIDDEN_COOKIE}=; path=/; max-age=0` : `${DETAILS_HIDDEN_COOKIE}=1; path=/; max-age=31536000; samesite=lax`;
+        document.cookie = !beside || hidden ? `${DETAILS_HIDDEN_COOKIE}=; path=/; max-age=0` : `${DETAILS_HIDDEN_COOKIE}=1; path=/; max-age=31536000; samesite=lax`;
         listeners.forEach((listener) => listener());
       }}
     >

@@ -288,16 +288,14 @@ test("Inbox keeps the conversation usable as an opened sidebar reduces its room"
   await expect(team.getByRole("textbox", { name: "Reply", exact: true })).toBeInViewport();
   expect(await team.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   await checkpoint(team, "inbox-opened-sidebar-small-laptop", { fullPage: false });
-  // At a wider viewport the list fits, but details still belong in a sheet.
+  // At a wider viewport the list fits, but not the details beside: Show details folds the sidebar to make room for them.
   await team.setViewportSize({ width: 1440, height: 768 });
   await expect(list).toBeVisible();
   await expect.poll(async () => (await conversation.boundingBox())!.width).toBeGreaterThanOrEqual(480);
+  await expect(team.getByRole("complementary", { name: "Conversation details", exact: true })).toBeHidden();
   await team.getByRole("button", { name: "Show details", exact: true }).click();
-  await expect(team.getByRole("dialog", { name: "Conversation details", exact: true })).toBeVisible();
-  await team.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-  await expect(team.getByRole("dialog")).toBeHidden();
-  // Collapsing the sidebar makes room for inline details; the control must follow the container too.
-  await sidebar.locator('[data-slot="sidebar-trigger"]').click();
+  await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+  // The control follows the container too.
   await expect(team.getByRole("complementary", { name: "Conversation details", exact: true })).toBeVisible();
   await team.getByRole("button", { name: "Hide details", exact: true }).click();
   await expect(team.getByRole("complementary", { name: "Conversation details", exact: true })).toBeHidden();

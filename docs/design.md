@@ -188,7 +188,8 @@ the list picks none to approve at once.
   A page of three panes (the sidebar, a column of its own, the page: Settings (Panes),
   Reporting, every Docs page with the docs' tree, Code changes, the Inbox) takes the whole
   width. The app sidebar starts collapsed to the same icon rail on every page. Only its toggle, Ctrl/⌘+B,
-  or App navigation in the Docs sheet can open it. The toggle and shortcut also collapse it; that choice stays
+  or App navigation in the Docs sheet can open it. The toggle and shortcut also collapse it, as does the Inbox's Show details
+  when folding makes room for the details beside the conversation; that choice stays
   across navigation, screen widths and reloads (the existing `sidebar_state`
   cookie, kept for seven days). Phones keep their off-canvas sheet, which closes on navigation.
   Inset thresholds translated from viewport breakpoints subtract the 3rem rail: 64rem becomes 61rem,
@@ -257,8 +258,8 @@ the list picks none to approve at once.
   and unblock <address>", "Not spam, and remove the rule").
   Close, More actions and the details toggle share the conversation's title row at every width. Assign lives in
   details, followed by Status and Snooze (Waiting until while snoozed). The details card collapses, with that choice
-  kept for the browser; without room for it (38rem beside a 480px conversation) its toggle opens the same controls and context in a sheet,
-  leaving room for the conversation even with the app sidebar open. The toggle uses the same rem threshold
+  kept for the browser; without room for it (38rem beside a 480px conversation) its toggle folds an open app sidebar when that
+  makes room, and otherwise opens the same controls and context in a sheet. The toggle uses the same rem threshold
   and current root font size as the CSS, so the sheet stays reachable with larger text.
   The sections, each with an icon, count and chevron and a line above it: Customer details (who they are; their
   companies under their address, comma-separated, each opening its page in Users; their properties, leaving out
@@ -280,8 +281,9 @@ the list picks none to approve at once.
   defaulting to the minimum) resize from a 10px handle centred in their gap. Hover, focus and dragging highlight its line in primary; dragging keeps the resize cursor and
   prevents selection across the page. The Inbox maximum also shrinks to keep the conversation at least 480px wide beside visible
   details, recomputing as the window or details change without replacing the saved preference. Details keep a 15rem
-  minimum; when the Inbox's actual container cannot fit the list, conversation, details and gaps, their toggle opens
-  the details sheet instead. Conversation actions stay
+  minimum; when the Inbox's actual container cannot fit the list, conversation, details and gaps, their toggle first folds
+  an open sidebar if that makes room (left folded), and otherwise opens the details in a sheet: a full-height 22rem sheet from
+  the right, over the dimmed page, on tablets and desktops, from the bottom on phones. Conversation actions stay
   beside the subject, which shows its full text on hover (and wraps in full on phones). A Docs page's header is one row that never wraps: a narrow article editor drops its state's details, never its actions. Arrow keys resize by 10px, Home/End pick the limits, and double-click resets.
   Each width is remembered in the browser and restored before paint; folded trees and smaller screens have no handle.
   The conversation title stays in view as its messages scroll, and the composer stays at the bottom.
@@ -795,7 +797,7 @@ Use these instead of hand-rolling layout:
 - **`PageActions`** (`children`, `more`, `pinned`): a page's actions in the app (a pane header's, Changelog's editor).
   On phones they're a "More actions" menu from the top bar; a page whose
   every visit needs them keeps them in reach. Inbox conversations keep Close, More actions and details in their pane header;
-  Assign and Snooze are in the details card or phone sheet. An editor whose
+  Assign and Snooze are in the details card or sheet. An editor whose
   main action must stay in reach (Save and Publish) pins them (`pinned`): to a
   bar at the bottom of the screen on phones, the menu keeping `more`, and in its pane header from tablet width up;
   the bar steps aside while text is being typed (the keyboard is up then).
