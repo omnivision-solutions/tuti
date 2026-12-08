@@ -114,8 +114,13 @@ export const WIDGET_TILE = "grid size-9 shrink-0 place-items-center rounded-[0.6
  * One item read in the panel (an article or API operation, an update): its Back link's row pinned at the top of what
  * scrolls, on the panel's own surface, so a long item's way out stays in view (on a phone, where the panel is the whole
  * screen, as anywhere). It starts where the row stood and sticks at the very top, the scroller's padding taken into it.
+ * One line (Back's label truncated, `WIDGET_BACK_LABEL`), so the scroller's fixed scroll padding clears it.
  */
-export const WIDGET_PINNED = "sticky -top-4 z-10 -mx-4 -mt-4 self-stretch bg-card px-4 pt-4 pb-2";
+export const WIDGET_PINNED = "sticky -top-4 z-10 -mx-4 -mt-4 flex items-center justify-between gap-2 self-stretch bg-card px-4 pt-4 pb-2";
+/** The pinned row's Back label, cut short rather than wrapping (a long collection's name beside Open in new tab). */
+export const WIDGET_BACK_LABEL = "block truncate";
+/** The pinned row's other link: never shrunk or wrapped. */
+export const WIDGET_PINNED_LINK = "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4";
 
 /** `titleLang`, `greetingLang`: their language where they're a translation (else the team's). */
 export type WidgetLook = { links: LookLink[]; title: string; greeting: string; titleLang?: string; greetingLang?: string; hidden: WidgetPart[] };

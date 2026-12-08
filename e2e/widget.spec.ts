@@ -3979,6 +3979,42 @@ test("what's written in Home's message box goes with Home when another tab opens
   await expect(visitor.getByRole("textbox", { name: "Message" })).toHaveValue("");
 });
 
+test("going Back to a visitor's conversation opens it for them, not for someone the customer's site signs in after", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await turnOnMessages(owner, slug);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
+  await owner.getByRole("switch", { name: "Single sign-on" }).click();
+  const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
+
+  // A visitor writes to the team: their conversation, number 1.
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(sitePage("customer.localhost", slug));
+  await visitor.getByRole("button", { name: "Feedback" }).click();
+  const widget = visitor.frameLocator('iframe[title="Feedback"]');
+  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
+  await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-visitor-${slug}@example.com`);
+  await widget.getByRole("textbox", { name: "Message" }).fill("Where's my invoice?");
+  await widget.getByRole("button", { name: "Send" }).click();
+  const thread = widget.getByRole("list", { name: "Messages" });
+  await expect(thread).toContainText("Where's my invoice?");
+
+  // Back from an article opened from its AI answer: the address names the conversation, which opens for them.
+  const panel = visitor.frames().find((frame) => frame.url().includes("/widget"))!;
+  const address = new URL(panel.url());
+  address.searchParams.set("tab", "messages");
+  address.searchParams.set("conversation", "1");
+  await panel.goto(address.toString());
+  await expect(thread).toContainText("Where's my invoice?");
+
+  // The customer's site signs Sam in now: their own Messages, not the visitor's conversation.
+  ssoSecrets.set(slug, secret);
+  await visitor.evaluate((project) => (window as unknown as { Tuti: { identify(getToken: () => Promise<string>): void } }).Tuti.identify(() => fetch(`/token/${project}`).then((r) => r.text())), slug);
+  await expect(widget.getByText("No messages yet")).toBeVisible();
+  await expect(widget.getByText("Where's my invoice?")).toHaveCount(0);
+});
+
 test("the widget's Home: help first with suggested articles, a message to the team with when it usually replies, and news of a signed-in visitor's ideas", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
@@ -3989,9 +4025,20 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await api("/support", { inbox: true }, "PATCH");
   const articles: string[] = [];
   for (const title of ["Inviting your team", "Exporting your data", "Billing", "Webhooks"]) {
-    // Webhooks' runs past a phone's screen.
-    const long = title === "Webhooks" ? `${"\n\nEach delivery is signed, retried and logged.".repeat(40)}\n\nThe last word on webhooks.` : "";
-    const article = await api("/articles", { title, body: `All about ${title.toLowerCase()}.${long}` });
+    // Webhooks' runs past a phone's screen, with a heading halfway.
+    const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const many = Array.from({ length: 20 }, () => paragraph("Each delivery is signed, retried and logged."));
+    const long = {
+      type: "doc",
+      content: [
+        paragraph("All about webhooks."),
+        ...many,
+        { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Retries" }] },
+        ...many,
+        paragraph("The last word on webhooks."),
+      ],
+    };
+    const article = await api("/articles", title === "Webhooks" ? { title, content: long } : { title, body: `All about ${title.toLowerCase()}.` });
     await api(`/articles/${article.slug}/publish`, {});
     articles.push(article.slug);
   }
@@ -4065,6 +4112,16 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(widget.getByText("The last word on webhooks.")).toBeAttached();
   await backPinned(back);
   await expect(widget.getByText("The last word on webhooks.")).toBeInViewport();
+  // A heading scrolled to (as from "In this article", or a link the keyboard reaches) lands below the pinned row, not under it.
+  const retries = widget.getByRole("heading", { name: "Retries" });
+  const clear = await retries.evaluate(
+    (heading, link) => {
+      heading.scrollIntoView();
+      return heading.getBoundingClientRect().top - link!.parentElement!.getBoundingClientRect().bottom;
+    },
+    await back.elementHandle(),
+  );
+  expect(clear).toBeGreaterThanOrEqual(0);
   await checkpoint(visitor, "widget-article-phone-scrolled");
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "widget-article-phone-scrolled-dark");

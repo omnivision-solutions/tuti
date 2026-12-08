@@ -13,7 +13,7 @@ import { FilterPills } from "@/components/filter-pills";
 import { buttonVariants } from "@/components/ui/button";
 import { WidgetDocsSearch, WidgetNoResults, WidgetSearchResults } from "@/components/widget-docs-search";
 import { WidgetLocked } from "@/components/widget-locked";
-import { WIDGET_LABEL, WIDGET_PINNED, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_BACK_LABEL, WIDGET_LABEL, WIDGET_PINNED, WIDGET_PINNED_LINK, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsHref } from "@/lib/widget-docs";
 import { articleCount, findCollection } from "@/lib/docs-tree";
@@ -174,12 +174,14 @@ async function WidgetOperation({
   const { site, reference, operation, title } = found;
   return (
     <div className="flex flex-col gap-4">
-      <div className={cn("flex flex-wrap items-center justify-between gap-2", WIDGET_PINNED)}>
-        <BackLink href={back}>{backLabel}</BackLink>
+      <div className={WIDGET_PINNED}>
+        <BackLink href={back} className="min-w-0">
+          <span className={WIDGET_BACK_LABEL}>{backLabel}</span>
+        </BackLink>
         <Link
           href={await portalHref(`/help/${operation ? `${reference.reference.slug}/${operation.slug}` : address}`)}
           target="_blank"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4"
+          className={WIDGET_PINNED_LINK}
         >
           {w("openInNewTab")}
           <ExternalLinkIcon aria-hidden />
@@ -376,12 +378,20 @@ async function WidgetArticle({
   const { slug, article } = view;
   return (
     <article className="flex flex-col gap-4" aria-labelledby="article-title">
-      <div className={cn("flex flex-wrap items-center justify-between gap-2", WIDGET_PINNED)}>
-        <BackLink href={back}>{from && article.collection?.slug === from ? <span lang={team}>{article.collection.name}</span> : backLabel}</BackLink>
+      <div className={WIDGET_PINNED}>
+        <BackLink href={back} className="min-w-0">
+          {from && article.collection?.slug === from ? (
+            <span lang={team} className={WIDGET_BACK_LABEL}>
+              {article.collection.name}
+            </span>
+          ) : (
+            <span className={WIDGET_BACK_LABEL}>{backLabel}</span>
+          )}
+        </BackLink>
         <Link
           href={await portalHref(`/help/${slug}`)}
           target="_blank"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4"
+          className={WIDGET_PINNED_LINK}
         >
           {w("openInNewTab")}
           <ExternalLinkIcon aria-hidden />

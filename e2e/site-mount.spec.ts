@@ -312,7 +312,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await expect(visitor.getByRole("link", { name: /^Share feedback/ })).toHaveAttribute("href", "/support/widget?tab=feedback");
   await expect(visitor.getByRole("list", { name: "Suggested articles" }).getByRole("link", { name: "Exporting your data" })).toHaveAttribute(
     "href",
-    `/support/widget?tab=docs&article=${exporting.slug}`,
+    `/support/widget?tab=docs&article=${exporting.slug}&from=home`,
   );
 
   // Updates, an update and back.
