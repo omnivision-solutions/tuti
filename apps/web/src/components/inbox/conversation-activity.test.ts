@@ -1,0 +1,40 @@
+import { expect, test } from "vitest";
+
+import { span, steps } from "./conversation-activity";
+
+const event = (over: Partial<Parameters<typeof steps>[0]>): Parameters<typeof steps>[0] => ({
+  id: "e1",
+  kind: "status",
+  actor: "teammate",
+  who: "Olive Owner",
+  text: "closed it",
+  detail: null,
+  workflows: [],
+  createdAt: "2026-12-08T10:00:00.000Z",
+  ...over,
+});
+
+test("each step is one line: a run as the workflows that matched, the spam filter as its verdict, the rest as their sentence", () => {
+  const run = event({
+    kind: "workflows_ran",
+    actor: "workflow",
+    who: "A conversation starts",
+    text: "ran",
+    workflows: [
+      { name: "No LTDs support", matched: true, what: "handed it to the team" },
+      { name: "Enterprise goes first", matched: false, what: "didn't match (not in Enterprise)" },
+    ],
+  });
+  // Its detail is what that workflow did.
+  expect(steps(run).map((step) => [step.text, step.detail])).toEqual([["“No LTDs support” ran", "handed it to the team"]]);
+  // None matched: nothing to show.
+  expect(steps({ ...run, workflows: [run.workflows[1]!] })).toEqual([]);
+  expect(steps(event({ kind: "spam_filter", actor: "spam_filter", who: "Spam filter", text: "let it through" })).map((step) => step.text)).toEqual(["Spam check passed"]);
+  expect(steps(event({ kind: "spam_filter", actor: "spam_filter", who: "Spam filter", text: "filed it as spam" })).map((step) => step.text)).toEqual(["Spam filter filed it as spam"]);
+  expect(steps(event({ kind: "handed_over", actor: "tuti", who: null, text: "Handed to the team" })).map((step) => step.text)).toEqual(["Handed to the team"]);
+  expect(steps(event({})).map((step) => step.text)).toEqual(["Olive Owner closed it"]);
+});
+
+test("the time between steps, short", () => {
+  expect([2_000, 40_000, 3 * 60_000, 6 * 3_600_000, 2 * 86_400_000].map(span)).toEqual(["2 s", "40 s", "3 min", "6 h", "2 d"]);
+});

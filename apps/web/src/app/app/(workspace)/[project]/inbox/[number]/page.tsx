@@ -352,7 +352,14 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
             <div className="mt-1">
               <DetailSections>
                 <PersonSections slug={slug} details={conversation.panel} inbox={{ view, pages, q }} />
-                <ConversationActivity projectSlug={slug} number={conversation.number} count={conversation.activityCount} first={conversation.activity} />
+                <ConversationActivity
+                  projectSlug={slug}
+                  number={conversation.number}
+                  count={conversation.activityCount}
+                  first={conversation.activity}
+                  started={{ at: conversation.createdAt.toISOString(), from: ORIGINS[conversation.origin] }}
+                  waiting={conversation.status === "OPEN" && !withAi && !conversation.spam && !conversation.snoozedUntil && conversation.waitingSince ? conversation.waitingSince.toISOString() : null}
+                />
                 <DetailSection title="Attributes & links" count={3 + posts.length} icon={ListIcon} open={posts.length > 0 || conversation.related.length > 0}>
                   <dl aria-label="Attributes" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 py-2 text-[0.8125rem] [&>dt]:text-muted-foreground [&>dd]:text-right">
                     <dt>Channel</dt>

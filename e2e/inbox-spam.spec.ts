@@ -227,13 +227,17 @@ test("with guidance written, the AI check holds a stranger's email: one it's uns
   // The pitch is in Spam, saying why, its Activity with how sure the AI check was.
   await owner.goto(`/app/${slug}/inbox/2?view=spam`);
   await expect(owner.locator(".inbox-spam-notice")).toContainText("Marked as spam: the spam filter judged this spam");
-  await expect(activity.locator("li[data-event]").first()).toContainText("Spam filter filed it as spam");
-  await expect(activity.locator("li[data-event]").first()).toContainText("the AI check was 99% sure it's spam");
+  // Its step one line, why on hover (and read out with it).
+  const filed = activity.locator("li[data-step]").filter({ hasText: "Spam filter filed it as spam" });
+  await expect(filed.locator("[title]")).toHaveAttribute("title", "the AI check was 99% sure it's spam");
+  await expect(filed).toContainText("Spam filter filed it as spam · the AI check was 99% sure it's spam");
+  // Filed as spam, nobody owes it a reply.
+  await expect(activity).not.toContainText("Waiting for a reply");
   await checkpoint(owner, "filed-by-the-ai-check");
 
   // The customer's is in the inbox, its Activity saying the check let it through, then that it was handed to the team.
   await owner.goto(`/app/${slug}/inbox/1`);
   await expect(owner.locator(".inbox-spam-notice")).toHaveCount(0);
-  await expect(activity.locator("li[data-event]").first()).toContainText("Handed to the team");
-  await expect(activity.locator("li[data-event]").filter({ hasText: "Spam filter let it through" })).toHaveCount(1);
+  await expect(activity.locator("li[data-step]").last()).toContainText("Handed to the team");
+  await expect(activity.locator("li[data-step]").filter({ hasText: "Spam check passed" })).toHaveCount(1);
 });

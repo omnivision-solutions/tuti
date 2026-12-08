@@ -272,13 +272,17 @@ the list picks none to approve at once.
   on, each row its votes in a box on the left (as the Feedback list's), the title on one line and the status (its dot
   and name) under it. Attributes & links: Channel, Started and Email verified, then Linked posts ("Link a post" beside
   its heading; "None" while there are none) and Looks related. Activity and, once they have some, Feedback start open,
-  and Attributes & links once posts are linked or look related; Other conversations starts folded. Activity is a timeline, newest first:
-  All, Workflows and People as small pills (buttons, `aria-pressed`) above it; each row a dot by who
-  did it (blue `status-in-progress` the workflows and built-in steps, green `status-completed` the spam filter, violet
-  `status-planned` the AI, orange `highlight-foreground` a teammate or API key, grey `status-open` the person, light grey
-  Tuti), the sentence with who in semibold, a muted line with the time (the viewer's) and a short detail, and for a
-  workflow run each workflow it checked on a muted tint under it ("Priority for everyone · marked this priority"); "Show
-  earlier" under the last, the next row taking focus. A snooze's time in a row is the API's words, in UTC. A section opened or folded by
+  and Attributes & links once posts are linked or look related; Other conversations starts folded. Activity is a timeline, oldest first, each step one line: an icon in a
+  tint by who did it (green `status-completed` the spam filter, violet `status-planned` a workflow or the AI, blue
+  `status-in-progress` the handover, orange `highlight` a teammate or API key, muted the person and Tuti), the step and
+  its time (the viewer's) at the end. A run is each workflow that matched ("“No LTDs support” ran"; one that didn't
+  match isn't shown), the spam filter its verdict ("Spam check passed"), the rest their sentence, wrapping when long; its detail (why, how, or what the workflow did) on hover and read out with it. Between two steps a
+  dashed line as long as the time between them (on a log scale) with that time ("2 s", "40 s", "6 h"), and after the
+  last a line down to Now (with its time): amber, "Waiting for a reply · 6 h", while they wait for the team (open, not with
+  the AI, not spam or snoozed), counted from their oldest unanswered message, not the last step.
+  "Started from <where>" is the first step once there's nothing earlier; "Show earlier" above the first loads the
+  ones before, the step that was first keeping its place and the focus. A snooze's time in a step is the API's words,
+  in UTC. A section opened or folded by
   hand stays so in that browser for every conversation.
   Day dividers group each message by its own day in the viewer’s time zone, with "Today · <date>" or "Yesterday · <date>" when applicable. The widget-off notice is
   13px muted text. Inbox layout uses component Tailwind utilities; its message bubbles' fills use
