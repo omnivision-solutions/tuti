@@ -5053,6 +5053,8 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     // Back once the panel has widened (after the move): a move while it changes size is cut short.
     await expect.poll(() => widget.locator("body").evaluate(() => innerWidth)).toBeGreaterThan(400);
     await expect.poll(() => page.evaluate(() => document.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "width").length)).toBe(0);
+    // The header's Back, a link drawn as a small icon button, gives as Close does.
+    await held(widget.getByRole("link", { name: "Back" }), "0.92");
     // Back: the list fades in, dropping into place, as the panel narrows.
     await widget.getByRole("link", { name: "Back" }).click();
     await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();

@@ -309,8 +309,10 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
                 )}
               >
                 {/* The open tab: a neutral pill behind its icon (the accent is the header's). */}
-                <span className={cn("widget-tab-pill grid h-7 w-11 place-items-center rounded-full transition-colors", active ? "bg-accent" : "group-hover:bg-muted")}>
-                  <Icon aria-hidden className="size-5" />
+                <span className={cn("relative grid h-7 w-11 place-items-center rounded-full transition-colors", !active && "group-hover:bg-muted")}>
+                  {/* Its own box, so a move between tabs slides only the pill (globals.css), the icons staying in the bar. */}
+                  {active && <span className="widget-tab-pill absolute inset-0 rounded-full bg-accent" />}
+                  <Icon aria-hidden className="relative size-5" />
                 </span>
                 {/* Five tabs leave a label about 70px: a long one ("Centro de ayuda") wraps at its space, a single long word is hyphenated, never cut. */}
                 <span className="max-w-full text-center leading-4 break-words hyphens-auto">{t(name)}</span>

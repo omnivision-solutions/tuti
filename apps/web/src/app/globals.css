@@ -140,8 +140,7 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
 .widget-panel :is(.group\/button, .widget-press):active:not(:disabled, [aria-disabled="true"]) {
   scale: 0.97;
 }
-.widget-panel .group\/button[data-size^="icon"]:active:not(:disabled, [aria-disabled="true"]),
-.widget-press-icon:active {
+.widget-panel :is(.group\/button[data-size^="icon"], .widget-press-icon):active:not(:disabled, [aria-disabled="true"]) {
   scale: 0.92;
 }
 .widget-hover {
@@ -158,14 +157,19 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
 .widget-hover:is(:hover, :has(a:hover)) .lucide-chevron-right {
   translate: 3px 0;
 }
-/* The tab bar's lit pill: named only on the open tab, so a move between tabs slides it from the tab before (its own
-   group over the bar's), and it leaves and comes back with the bar. */
-[aria-current="page"] > .widget-tab-pill {
+/* The tab bar's lit pill (only the open tab has one): a move between tabs slides it from the tab before, and it leaves
+   and comes back with the bar. Its group is drawn over the bar's, so it blends (darker in light mode, lighter in dark)
+   to leave the icons it passes visible. */
+.widget-tab-pill {
   view-transition-name: widget-tab-pill;
 }
 ::view-transition-group(widget-tab-pill) {
   animation-duration: 200ms;
   animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  mix-blend-mode: darken;
+}
+.dark::view-transition-group(widget-tab-pill) {
+  mix-blend-mode: lighten;
 }
 ::view-transition-old(widget-tab-pill):only-child {
   animation: 280ms cubic-bezier(0.32, 0.72, 0, 1) both widget-tabs-hide;
