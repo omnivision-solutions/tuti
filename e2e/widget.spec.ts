@@ -823,10 +823,17 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(rita.getByText("That post isn't available any more.")).toBeVisible();
   await expect(rita.getByText("Secret plan")).toHaveCount(0);
   await expect(tabBar).toBeHidden();
+  // Its header is the way out: Back to the list and Close, nothing to open in a new tab.
+  const goneHeader = rita.locator("header", { hasText: "Request" });
+  await expect(goneHeader.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/widget?tab=feedback");
+  await expect(goneHeader.getByRole("link", { name: "Open in new tab" })).toHaveCount(0);
+  await expect(rita.getByRole("button", { name: "Close" })).toHaveCount(1);
   const visitor = await (await browser.newContext()).newPage();
   await visitor.goto(`${portalUrl(slug)}/widget?tab=feedback&post=${secret.number}`);
   await expect(visitor.getByText("That post isn't available any more.")).toBeVisible();
   await expect(visitor.getByRole("link", { name: "Sign in" })).toHaveAttribute("target", "_blank");
+  await expect(visitor.locator("header", { hasText: "Request" }).getByRole("link", { name: "Back" })).toHaveAttribute("href", "/widget?tab=feedback");
+  await expect(visitor.getByRole("button", { name: "Close" })).toHaveCount(1);
   // Signed out on one they may see: the box is the way to sign in (a new tab), coming back to the post.
   await visitor.goto(`${portalUrl(slug)}/widget?tab=feedback&post=${darkMode.number}`);
   const signIn = visitor.getByRole("region", { name: "Comments" }).getByRole("link", { name: "Sign in" });
