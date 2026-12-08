@@ -1,5 +1,5 @@
 import { RichText } from "@tuti/content/react";
-import { ExternalLinkIcon, LanguagesIcon } from "lucide-react";
+import { ChevronRightIcon, ExternalLinkIcon, LanguagesIcon } from "lucide-react";
 import Link from "next/link";
 
 import { articleLinkRenderer } from "@/components/article-links";
@@ -203,36 +203,49 @@ async function WidgetOperation({
 }
 
 /**
- * Collections as cards that open them (8px corners, a hairline), each with its icon on a neutral tile, its description
- * and, at its end, how many articles this reader may open in it (none in a locked one, which shows nothing), as the
- * portal's docs count them.
+ * Collections as one list of rows that open them (as UserJot's): each its icon on a neutral tile, its name and, at its
+ * end, how many articles this reader may open in it as a bare number (none in a locked one, which shows nothing; the
+ * full "N articles" for a screen reader), as the portal's docs count them, and a chevron. Hairlines between rows start
+ * under the text, not the tile; a row takes a soft background on hover and keyboard focus. The description is the
+ * link's accessible description only.
  */
 async function CollectionLinks({ collections, label, href }: { collections: DocsCollection[]; label: string; href: (slug: string) => string }) {
   const [{ t }, team] = await Promise.all([pageTranslator("helpCenter"), teamLanguage()]);
   return (
-    <ul aria-label={label} className="flex flex-col gap-2">
+    <ul aria-label={label} className="flex flex-col">
       {collections.map((collection) => {
         const count = articleCount(collection);
+        const described = `collection-description-${collection.slug}`;
         return (
-          <li key={collection.slug}>
-            <Link href={href(collection.slug)} className="flex items-center gap-3 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-muted">
+          <li key={collection.slug} className="group/row">
+            <Link
+              href={href(collection.slug)}
+              aria-describedby={collection.description ? described : undefined}
+              className="group -mx-2 flex items-center gap-3 rounded-[0.625rem] px-2 text-left transition-colors duration-140 hover:bg-muted focus-visible:bg-muted"
+            >
               <span className={cn(WIDGET_TILE, "empty:hidden")}>
                 <CollectionIcon name={collection.icon} />
               </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                {/* Its name and description: translated into the page's language (L9, its own lang), else the team's. */}
-                <span lang={collection.lang ?? team} className="text-[0.9375rem] font-medium break-words">
+              <span className="flex min-h-14 min-w-0 flex-1 items-center gap-2 self-stretch border-b py-3 group-hover:border-transparent group-focus-visible:border-transparent group-last/row:border-transparent">
+                {/* Translated into the page's language (L9, its own lang), else the team's. */}
+                <span lang={collection.lang ?? team} className="min-w-0 flex-1 text-[0.9375rem] font-medium break-words">
                   {collection.name}
                   {collection.locked && <LockedMark />}
                 </span>
-                {collection.description && (
-                  <span lang={collection.lang ?? team} className="text-[0.8125rem] break-words text-muted-foreground">
-                    {collection.description}
+                {count > 0 && (
+                  <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+                    <span aria-hidden>{count}</span>
+                    <span className="sr-only"> {t("articleCount", { count })}</span>
                   </span>
                 )}
+                <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               </span>
-              {count > 0 && <span className="shrink-0 text-xs text-muted-foreground">{t("articleCount", { count })}</span>}
             </Link>
+            {collection.description && (
+              <span id={described} lang={collection.lang ?? team} hidden>
+                {collection.description}
+              </span>
+            )}
           </li>
         );
       })}

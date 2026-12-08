@@ -675,8 +675,8 @@ export function WidgetFeedback({
             ))}
           </div>
         ) : list.ideas.length > 0 ? (
-          // A focused title or vote box scrolls clear of the bar at the bottom: its 60px, the 16px it sticks above the
-          // panel's edge (the scroll area's padding), and the focus ring.
+          // A focused title or vote box scrolls clear of the bar at the bottom (about 64px, down to the panel's edge) and
+          // its focus ring with room to spare.
           <ul className="flex flex-col divide-y [&_:is(a,button)]:scroll-mb-22">
             {list.ideas.map((idea) => {
               const on = nameOf.get(idea.board.slug);
@@ -736,8 +736,9 @@ export function WidgetFeedback({
         )}
       </section>
 
-      {/* The tab's one primary, kept in view at the bottom: the board's own words, else a menu of every board's. */}
-      <div ref={bar} className="sticky bottom-0 -mx-4 -mb-4 mt-auto bg-card px-4 pt-2 pb-4">
+      {/* The tab's one primary, kept in view at the bottom: the board's own words, else a menu of every board's. Pinned to the
+          panel's edge (-bottom-4, past the scroll area's padding), so nothing in the list shows under it. */}
+      <div ref={bar} className="sticky -bottom-4 -mx-4 -mb-4 mt-auto bg-card px-4 pt-2 pb-4">
         {only ? (
           <Button className="w-full font-semibold" disabled={!hydrated} onClick={() => open(only.slug)}>
             <PlusIcon aria-hidden data-icon="inline-start" />

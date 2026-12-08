@@ -129,7 +129,7 @@ export function WidgetPreview({
           ))}
         </div>
       </div>
-      {/* The panel takes up to 600px of the window's height under its bar, above the launcher. */}
+      {/* The panel takes up to 720px of the window's height under its bar, above the launcher. */}
       <div className={cn("absolute top-14 bottom-5 flex flex-col justify-end gap-3", left ? "left-5 items-start" : "right-5 items-end")}>
         {open && hydrated && (
           <iframe
@@ -140,7 +140,7 @@ export function WidgetPreview({
             name={PREVIEW_FRAME}
             title="Widget panel preview"
             src={src}
-            className="h-[600px] min-h-0 w-[min(400px,calc(100vw-5rem))] rounded-[14px] border bg-background shadow-lg"
+            className="h-[720px] min-h-0 w-[min(400px,calc(100vw-5rem))] rounded-[14px] border bg-background shadow-lg"
           />
         )}
         <button

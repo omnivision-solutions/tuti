@@ -705,7 +705,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     backdrop.style.display = narrow && narrow.matches && opened && !held ? "block" : "none";
   }
   // Bigger while it shows one item (an article, an API operation, a changelog entry: WIDGET_WIDE_MESSAGE), back as it
-  // goes: a little wider, and as tall as the window allows rather than 600px at most, so there's room to read without
+  // goes: a little wider, and as tall as the window allows rather than 720px at most, so there's room to read without
   // covering much more of the page (on a portal, its own search box beside it).
   var wide = false;
   function panelWidth(room) {
@@ -713,7 +713,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   }
   function panelHeight(screen) {
     var room = "max(min(360px, calc(" + screen + " - 112px)), calc(" + screen + " - 112px - var(--portal-header-height, 0px)))";
-    return wide ? room : "min(600px, " + room + ")";
+    return wide ? room : "min(720px, " + room + ")";
   }
   function widen(to) {
     if (to === wide) return;

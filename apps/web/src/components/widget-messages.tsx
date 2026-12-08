@@ -1015,7 +1015,7 @@ function Conversation({
       )}
       {/* Waiting for the team's reply, theirs the latest: where it comes, and when. A live region on the page from the
           start (empty until then), so screen readers hear it appear once they've sent a message. */}
-      <p ref={status} tabIndex={-1} role="status" className="text-center text-sm break-words text-muted-foreground outline-none">
+      <p ref={status} tabIndex={-1} role="status" className="text-center text-xs break-words text-muted-foreground outline-none">
         {opened?.answering
           ? t("answering")
           : opened?.awaitingReply && !opened.withAi && opened.messages.findLast((m) => !m.ai)?.fromTeam === false

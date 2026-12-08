@@ -621,6 +621,9 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(titles.last()).toBeFocused();
   const [focused, button] = [(await titles.last().boundingBox())!, (await bar.boundingBox())!];
   expect(focused.y + focused.height).toBeLessThanOrEqual(button.y - 8);
+  // The bar reaches the panel's edge (its 16px under the button), so no idea shows beneath it.
+  const area = (await rita.locator("[data-widget-scroll]").boundingBox())!;
+  expect(area.y + area.height - (button.y + button.height)).toBeCloseTo(16, 0);
   // The form starts at the top, and Back finds the list where it was.
   const scroller = rita.locator("[data-widget-scroll]");
   const scrolled = await scroller.evaluate((element) => element.scrollTop);
@@ -2441,10 +2444,14 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(search).toHaveAttribute("placeholder", "Search…");
   await expect(widget.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
   const collections = widget.getByRole("list", { name: "Collections" });
-  await expect(collections).toContainText("The basics, in five minutes.");
-  // A card, as on Home, with how many articles are in it.
-  await expect(collections.getByRole("link", { name: /Getting started/ })).toContainText("1 article");
-  await expect(collections.getByRole("link", { name: /Getting started/ })).toHaveCSS("border-top-style", "solid");
+  // One list, no card per collection: each row its name, how many articles are in it as a bare number ("1 article"
+  // to a screen reader) and a chevron; the description only as the link's description, not shown in the row.
+  const gettingStarted = collections.getByRole("link", { name: /Getting started/ });
+  await expect(gettingStarted).toHaveAccessibleName("Getting started 1 article");
+  await expect(gettingStarted).toHaveAccessibleDescription("The basics, in five minutes.");
+  await expect(gettingStarted.getByText("1", { exact: true })).toBeVisible();
+  await expect(collections.getByText("The basics, in five minutes.")).toBeHidden();
+  await expect(gettingStarted).toHaveCSS("border-top-width", "0px");
   // With its icon, drawn on the server.
   await expect(collections.getByRole("listitem").filter({ hasText: "Getting started" }).locator("svg.lucide-rocket")).toBeVisible();
   await expect(widget.getByRole("region", { name: "Popular articles" }).getByRole("link")).toHaveText(["Inviting your team"]);
@@ -3511,9 +3518,9 @@ test("with the support inbox on, someone the page signs in messages the team fro
   // Its title was made from the message (shown in full below it): two lines at most.
   const title = widget.getByRole("heading", { level: 2, name: "How do I export my data? (I tried https://example.com/help/export.)" });
   expect(await title.evaluate((h) => [getComputedStyle(h).webkitLineClamp, h.clientHeight <= parseFloat(getComputedStyle(h).lineHeight) * 2.5])).toEqual(["2", true]);
-  // Where the reply comes: here, and by email if Sam has left (turning Messages on gave the project its support address). No reply time yet.
+  // Where the reply comes: here, and by email (turning Messages on gave the project its support address). No reply time yet.
   const replyWhere = widget.getByText(/^We'll reply here/);
-  await expect(replyWhere).toHaveText(`We'll reply here. If you've left, we'll email you at ${samEmail(slug)}.`);
+  await expect(replyWhere).toHaveText("We'll reply here, or by email if you've left");
   // Said to screen readers as it appears: a polite live region.
   await expect(replyWhere).toHaveRole("status");
   // The reply box at the bottom of the panel, above its tabs, though there's one short message.
@@ -3847,7 +3854,7 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await expect(messages).toHaveCount(1);
   // Where the reply comes: here, or by email to the address they gave once they've left.
   const replyWhere = widget.getByText(/^We'll reply here/);
-  await expect(replyWhere).toHaveText(`We'll reply here. If you've left, we'll email you at ${kim}.`);
+  await expect(replyWhere).toHaveText("We'll reply here, or by email if you've left");
   await checkpoint(visitor, "widget-message-sent-email");
   // Closed by the team, there's no reply to wait for; open again, there is.
   await api("/conversations/1", { status: "closed" }, "PATCH");
@@ -4599,7 +4606,7 @@ test("someone who emailed the team sees that conversation in the widget's Messag
   await widget.getByRole("textbox", { name: "Reply" }).fill("Found it, thanks!");
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(messages).toHaveCount(3);
-  await expect(widget.getByText(/^We'll reply here/)).toHaveText(`We'll reply here. If you've left, we'll email you at ${samEmail(slug)}.`);
+  await expect(widget.getByText(/^We'll reply here/)).toHaveText("We'll reply here, or by email if you've left");
   await checkpoint(sam, "widget-emailed-conversation-answered");
 
   // The team sees Sam's answer in the same conversation, still with the address, and its reply reaches the open widget live.
