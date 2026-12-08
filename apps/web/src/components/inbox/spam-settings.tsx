@@ -505,9 +505,9 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
             keepMounted
             // The search, or From once a message is picked (autoFocus does it on each step's first showing).
             initialFocus={() => document.getElementById(picked ? "spam-try-from" : "spam-try-search")}
-            className="max-h-[calc(100dvh-2rem)] scroll-pb-20 grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-xl"
+            className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto sm:max-w-xl"
           >
-            <DialogHeader>
+            <DialogHeader className="shrink-0">
               <DialogTitle>Test a message</DialogTitle>
               <DialogDescription>{picked ? "Nothing is saved; Tuti AI may read it." : "Pick a message to see where it would land."}</DialogDescription>
             </DialogHeader>
@@ -645,45 +645,47 @@ function TryForm({
     }
   }, {});
   return (
-    <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex flex-col divide-y border-t">
-      <SettingBlock className="flex-row items-center gap-2 bg-muted/50 py-2 text-sm text-muted-foreground">
-        <span className="flex-1">{from ? `Picked from ${from}${message?.dmarc === "pass" ? "" : " · sender not verified"}` : "Your own message"}</span>
-        <Button variant="link" size="sm" className="px-0" onClick={change}>
-          Change
-        </Button>
-      </SettingBlock>
-      {/* Labels above, From and To side by side: the whole email fits in a short dialog. */}
-      <SettingBlock className="grid gap-3 @min-[34rem]/settings:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor="spam-try-from" className="text-sm text-muted-foreground">
-            From
+    // The email scrolls on its own above the bar with Test, which stays in view below it however short the window, and
+    // however tall its result.
+    <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex min-h-0 flex-col divide-y border-t">
+      <div className="flex min-h-0 flex-col divide-y overflow-y-auto">
+        <SettingBlock className="flex-row items-center gap-2 bg-muted/50 py-2 text-sm text-muted-foreground">
+          <span className="flex-1">{from ? `Picked from ${from}${message?.dmarc === "pass" ? "" : " · sender not verified"}` : "Your own message"}</span>
+          <Button variant="link" size="sm" className="px-0" onClick={change}>
+            Change
+          </Button>
+        </SettingBlock>
+        {/* Labels above, From and To side by side: the whole email fits in a short dialog. */}
+        <SettingBlock className="grid gap-3 @min-[34rem]/settings:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor="spam-try-from" className="text-sm text-muted-foreground">
+              From
+            </label>
+            <Input id="spam-try-from" name="from" autoFocus required maxLength={540} defaultValue={shownFrom} placeholder="Kim Lee <kim@acme.example>" autoComplete="off" />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor="spam-try-to" className="text-sm text-muted-foreground">
+              To
+            </label>
+            <Input id="spam-try-to" name="to" defaultValue={message ? message.to.join(", ") : supportAddress} maxLength={16_500} placeholder="support@acme.example" autoComplete="off" />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5 @min-[34rem]/settings:col-span-2">
+            <label htmlFor="spam-try-subject" className="text-sm text-muted-foreground">
+              Subject
+            </label>
+            <Input id="spam-try-subject" name="subject" defaultValue={message?.subject} maxLength={200} autoComplete="off" />
+          </div>
+        </SettingBlock>
+        <SettingBlock className="gap-1.5">
+          <label htmlFor="spam-try-text" className="text-sm text-muted-foreground">
+            Message
           </label>
-          <Input id="spam-try-from" name="from" autoFocus required maxLength={540} defaultValue={shownFrom} placeholder="Kim Lee <kim@acme.example>" autoComplete="off" />
-        </div>
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor="spam-try-to" className="text-sm text-muted-foreground">
-            To
-          </label>
-          <Input id="spam-try-to" name="to" defaultValue={message ? message.to.join(", ") : supportAddress} maxLength={16_500} placeholder="support@acme.example" autoComplete="off" />
-        </div>
-        <div className="flex min-w-0 flex-col gap-1.5 @min-[34rem]/settings:col-span-2">
-          <label htmlFor="spam-try-subject" className="text-sm text-muted-foreground">
-            Subject
-          </label>
-          <Input id="spam-try-subject" name="subject" defaultValue={message?.subject} maxLength={200} autoComplete="off" />
-        </div>
-      </SettingBlock>
-      <SettingBlock className="gap-1.5">
-        <label htmlFor="spam-try-text" className="text-sm text-muted-foreground">
-          Message
-        </label>
-        {/* A long email scrolls inside the box, so Test stays in view. */}
-        <Textarea id="spam-try-text" name="text" defaultValue={message?.text} rows={3} maxLength={10_000} className="max-h-[min(10rem,25dvh)]" />
-      </SettingBlock>
-      <SettingBlock className="sticky -bottom-4 flex-row items-center gap-3 bg-popover py-3">
-        {/* The decision as a tag and why beside it, or an error; the dialog's one (primary) button at its right. Kept at the
-            dialog's bottom edge (past its padding) while it scrolls, so Test is in view however short the window; the dialog's
-            scroll padding keeps a field tabbed to out from under it. */}
+          {/* A long email scrolls inside the box, so Test stays in view. */}
+          <Textarea id="spam-try-text" name="text" defaultValue={message?.text} rows={3} maxLength={10_000} className="max-h-[min(10rem,25dvh)]" />
+        </SettingBlock>
+      </div>
+      <SettingBlock className="shrink-0 flex-row items-center gap-3 py-3">
+        {/* The decision as a tag and why beside it, or an error; the dialog's one (primary) button at its right. */}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground wrap-anywhere">
             {!pending && state.why && (
