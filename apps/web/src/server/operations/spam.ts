@@ -1,4 +1,5 @@
 import { prisma } from "@tuti/db";
+import { historySince, visibleConversations } from "@tuti/jobs";
 import { getDomain } from "tldts";
 import { z } from "zod";
 
@@ -11,6 +12,7 @@ import { userWithAddress } from "../inbound";
 import { addSpamRule, allowSender, blockableDomain, lockSpamRules, spamVerdict } from "../spam";
 import { judgeMessage, MAX_SPAM_GUIDANCE, spamModelsOn, TRY_SHARE } from "../spam-models";
 import { emailAddress } from "./assistant";
+import { conversationPerson, conversationsMatching, MAX_SEARCH_LENGTH, stillHeld } from "./conversations";
 import { defineOperation, OperationError } from "./define";
 
 /**
@@ -295,6 +297,80 @@ export const trySpamFilter = defineOperation({
         : verdict.spam
           ? spamWhy(verdict.reason)!
           : spamPassedWhy(verdict.check),
+    };
+  },
+});
+
+/** How many of a folder's emails Test a message offers. */
+const MESSAGES_SHOWN = 20;
+
+export const listSpamTestMessages = defineOperation({
+  name: "spam.messages",
+  title: "List emails to try",
+  summary: "List the newest emails that started a conversation, in the Inbox or in Spam, as spam.try takes them: who sent it, to whom, its subject and its first message",
+  method: "GET",
+  path: "/spam/messages",
+  scope: "read",
+  access: "admin",
+  input: z.object({
+    folder: z.enum(["inbox", "spam"]).default("inbox").describe("inbox: those that reached the Inbox; spam: those filed as spam").meta({ examples: ["spam"] }),
+    q: z.string().trim().max(MAX_SEARCH_LENGTH).optional().describe("Only those with this text, as conversations.list's `q` finds it").meta({ examples: ["invoice"] }),
+  }),
+  output: z.object({
+    messages: z
+      .array(
+        z.object({
+          number: z.number().int().describe("Its conversation's number").meta({ examples: [12] }),
+          name: z.string().describe("The sender's name, as in its From; empty when it gave none").meta({ examples: ["Kim Lee"] }),
+          sender: z.string().describe("The address it came from").meta({ examples: ["e2e-kim@spam.example"] }),
+          to: z.array(z.string()).describe("The addresses it was sent to (its To and Cc)").meta({ examples: [["support@acme.example"]] }),
+          subject: z.string().describe("Its subject").meta({ examples: ["Partnership for your SaaS"] }),
+          text: z.string().describe("Its first message's text").meta({ examples: ["We help SaaS teams grow."] }),
+          createdAt: z.string().describe("When it came (ISO 8601)").meta({ examples: ["2026-11-18T09:30:00.000Z"] }),
+        }),
+      )
+      .describe(`The newest ${MESSAGES_SHOWN}, newest first`),
+  }).describe("Emails to try against the filter"),
+  example: { folder: "spam" },
+  run: async ({ projectId }, { folder, q }) => {
+    const rows = await prisma.conversation.findMany({
+      where: {
+        projectId,
+        origin: "EMAIL",
+        // As the Inbox's lists have them: Spam without those the filter still holds; neither past the plan's history.
+        ...(folder === "spam" ? { spam: true, NOT: stillHeld } : { spam: false }),
+        AND: [visibleConversations(await historySince(projectId)), ...(q ? [await conversationsMatching(projectId, q)] : [])],
+      },
+      orderBy: [{ createdAt: "desc" }, { number: "desc" }],
+      take: MESSAGES_SHOWN,
+      select: {
+        id: true,
+        number: true,
+        subject: true,
+        email: true,
+        name: true,
+        emailVerified: true,
+        createdAt: true,
+        user: { select: { name: true, email: true, deletedAt: true, ssoIdentity: { select: { externalId: true, email: true } } } },
+        messages: { where: { author: "USER", note: false }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 1, select: { body: true } },
+      },
+    });
+    const sentTo = await prisma.inboundEmail.findMany({ where: { projectId, conversationId: { in: rows.map((row) => row.id) } }, orderBy: { createdAt: "asc" }, select: { conversationId: true, sentTo: true } });
+    // The email that started it: its conversation's first.
+    const to = new Map<string, string[]>();
+    for (const row of sentTo) {
+      if (!to.has(row.conversationId!)) {
+        to.set(row.conversationId!, row.sentTo.slice(0, 10));
+      }
+    }
+    return {
+      messages: rows.flatMap((row) => {
+        const sender = conversationPerson(row).email;
+        // Within spam.try's limits, so a pick tries as it is.
+        return sender
+          ? [{ number: row.number, name: (row.name ?? row.user?.name ?? "").slice(0, 200), sender, to: to.get(row.id) ?? [], subject: row.subject.slice(0, 200), text: (row.messages[0]?.body ?? "").slice(0, 10_000), createdAt: row.createdAt.toISOString() }]
+          : [];
+      }),
     };
   },
 });

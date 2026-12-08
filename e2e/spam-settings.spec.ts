@@ -119,11 +119,15 @@ test("an owner adds block rules of a few kinds in Settings → Workflows → Spa
   await expect(card("AI spam check").getByLabel("Describe your spam")).toHaveValue("Agencies offering SEO work are spam");
   await expect(card("AI spam check").getByRole("heading", { level: 2 })).toHaveText("AI spam check On");
 
-  // Test a message: a row whose Test opens the form in a dialog, focus in it. What the filter would do with it, and
-  // which rule. What was typed stays, to change and try again.
+  // Test a message: a row whose Test opens a dialog listing the newest emails, the Inbox's or Spam's (none yet), or
+  // Write your own: the form, focus in it. What the filter would do with it, and which rule. What was typed stays, to
+  // change and try again.
   const open = owner.getByRole("button", { name: "Test" });
   await open.click();
   const attempt = owner.getByRole("dialog", { name: "Test a message" });
+  await expect(attempt.getByRole("radiogroup", { name: "Folder" }).getByRole("radio")).toHaveCount(2);
+  await expect(attempt.getByRole("status")).toHaveText("No emails in the Inbox yet");
+  await attempt.getByRole("button", { name: "Write your own" }).click();
   await expect(attempt).toContainText("Nothing is saved; Tuti AI may read it.");
   await expect(attempt.getByLabel("From")).toBeFocused();
   // To starts as the project's support address.
@@ -223,6 +227,32 @@ test("an owner adds block rules of a few kinds in Settings → Workflows → Spa
   const api = await apiFor(owner, slug);
   await api("/spam", { allow: ["e2e-forms@relay.example"] }, "PATCH");
   await owner.goto(`/app/${slug}/settings/workflows/spam`);
+
+  // Test a message offers the emails that came, newest first: Spam's three; one picked fills the form, to test as it is.
+  await owner.getByRole("button", { name: "Test" }).click();
+  const picker = owner.getByRole("dialog", { name: "Test a message" });
+  await expect(picker.getByRole("list", { name: "Messages" }).getByRole("listitem")).toHaveCount(2);
+  await picker.getByRole("radio", { name: "Spam" }).check({ force: true });
+  const messages = picker.getByRole("list", { name: "Messages" }).getByRole("listitem");
+  await expect(messages).toHaveCount(3);
+  await expect(messages.nth(0)).toContainText("You won");
+  await messages.filter({ hasText: "A notice" }).getByRole("button").click();
+  await expect(picker).toContainText("Picked from Spam");
+  await expect(picker.getByLabel("From")).toHaveValue("Kim Lee <e2e-kim@strangers.example>");
+  await expect(picker.getByLabel("To")).toHaveValue(address);
+  await expect(picker.getByLabel("Subject")).toHaveValue("A notice");
+  await expect(picker.getByLabel("Message")).toHaveValue("This is the FACEBOOK ADMIN: your page will be disabled.");
+  await picker.getByRole("button", { name: "Test" }).click();
+  await expect(picker.getByRole("status")).toHaveText("This would go to Spam: your rule “subject or body contains Facebook Admin”.");
+  await checkpoint(owner, "spam-test-picked", { fullPage: false });
+  // Change goes back to the list, to search it.
+  await picker.getByRole("button", { name: "Change" }).click();
+  await picker.getByRole("searchbox", { name: "Search messages" }).fill("won");
+  await expect(messages).toHaveCount(1);
+  await expect(messages).toContainText("You won");
+  await checkpoint(owner, "spam-test-list", { fullPage: false });
+  await owner.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
   await expect(card("Allowed")).toContainText("Rules on their domain don't apply to them.");
   await expect(card("Allowed").getByRole("listitem")).toHaveText(["e2e-forms@relay.example"]);
   await expect(card("Allowed").getByRole("textbox")).toHaveCount(0);

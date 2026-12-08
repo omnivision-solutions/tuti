@@ -13,10 +13,10 @@ import { actAs, addMember, callerAs, createProject, signUp } from "@/test/helper
 import { postEmail, rawEmail } from "@/test/inbound";
 
 import { mailSubdomain, supportAddress } from "./inbound";
-import { updateConversation } from "./operations/conversations";
+import { createConversation, updateConversation } from "./operations/conversations";
 import { OperationError } from "./operations/define";
 import { createGroup, deleteGroup } from "./operations/groups";
-import { getSpamSettings, trySpamFilter, updateSpamSettings } from "./operations/spam";
+import { getSpamSettings, listSpamTestMessages, trySpamFilter, updateSpamSettings } from "./operations/spam";
 import { upsertProjectUser } from "./project-users";
 import { arrivalOf, lockSpamRules, spamChoices, spamVerdict } from "./spam";
 import type { SpamRuleField, SpamRuleMatcher } from "@/lib/spam-rules";
@@ -500,6 +500,23 @@ test("Settings' Test a message takes From as a name and an address, and To as wh
   expect(await attempt("e2e-win@prizes.example", "Sales@acme.example")).toMatchObject({ spam: true, aiCheck: false, why: "your rule “sent to is sales@acme.example”" });
   expect(await attempt("Kim <e2e-kim@strangers.example>")).toMatchObject({ spam: false, aiCheck: false, why: "no check filed it" });
   await expect(attempt("Kim <not an address>")).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Enter a valid email address" });
+});
+
+test("Test a message lists the newest emails in the Inbox or in Spam as spam.try takes them: From, To, subject and first message", async () => {
+  const { admin, update, mail } = await setup();
+  await update({ addRules: [rule("subject", "contains", "crypto")] });
+  await mail("Kim Lee <e2e-kim@strangers.example>", { subject: "Export", body: "How do I export?", headers: { Cc: "Sales <e2e-sales@acme.example>" } }); // #1
+  await mail("e2e-b@strangers.example", { subject: "Free crypto", body: "Buy now" }); // #2: Spam
+  await mail("e2e-lee@strangers.example", { subject: "Again", body: "Hello again" }); // #3
+  // One that didn't come by email isn't offered: no From or To to try.
+  await call(createConversation, admin, { email: "e2e-api@example.com", body: "From the API" }); // #4
+  const list = async (input: z.input<typeof listSpamTestMessages.input>) => (await call(listSpamTestMessages, admin, input)).messages;
+  const inbox = await list({});
+  expect(inbox.map((m) => m.number)).toEqual([3, 1]);
+  expect(inbox[1]).toMatchObject({ name: "Kim Lee", sender: "e2e-kim@strangers.example", subject: "Export", text: "How do I export?" });
+  expect(inbox[1]!.to).toEqual(expect.arrayContaining(["e2e-sales@acme.example"]));
+  expect(await list({ folder: "spam" })).toMatchObject([{ number: 2, name: "", sender: "e2e-b@strangers.example", subject: "Free crypto", text: "Buy now" }]);
+  expect((await list({ q: "export" })).map((m) => m.number)).toEqual([1]);
 });
 
 test.each([

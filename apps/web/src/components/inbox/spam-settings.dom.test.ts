@@ -8,7 +8,7 @@ const tryMutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(asy
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/components/trpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/trpc")>()),
-  useTRPCClient: () => ({ spam: { update: { mutate }, try: { mutate: tryMutate } } }),
+  useTRPCClient: () => ({ spam: { update: { mutate }, try: { mutate: tryMutate }, messages: { query: async () => ({ messages: [] }) } } }),
 }));
 
 const { SpamSettings } = await import("./spam-settings");
@@ -53,6 +53,7 @@ test("Test a message waits for a rule still saving: it's tried against the rules
   await submit(value.form!);
   // …then a message tried, in its dialog: it waits for the rule.
   await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test")!.click());
+  await act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent === "Write your own")!.click());
   const from = document.querySelector<HTMLInputElement>("#spam-try-from")!;
   from.value = "e2e-kim@example.com";
   await submit(from.form!);

@@ -493,6 +493,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "slack.remove": () => ({}),
   "slack.status": () => ({}),
   "spam.get": () => ({}),
+  "spam.messages": () => ({ folder: "spam" }),
   "spam.try": () => ({ sender: "e2e-matrix-kim@example.com", subject: "Facebook Admin", text: "Your page will be disabled." }),
   "spam.update": () => ({ addRules: [{ field: "subject_or_body", matcher: "contains", value: "facebook admin" }], block: ["spam.example"], allow: ["e2e-matrix-forms@example.com"] }),
   "sso.disable": () => ({}),

@@ -14,11 +14,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { keepingFields } from "@/lib/forms";
 import { parseFrom } from "@/lib/email-from";
+import { timeAgo } from "@/lib/format";
 import {
   describeSpamRule,
   isGroupRule,
@@ -34,8 +36,8 @@ import {
   spamRuleValue,
 } from "@/lib/spam-rules";
 import type { FormState } from "@/server/form-state";
-import type { InputOf } from "@/server/operations/define";
-import type { SpamRuleRow, SpamSettings as Settings, updateSpamSettings } from "@/server/operations/spam";
+import type { InputOf, OutputOf } from "@/server/operations/define";
+import type { listSpamTestMessages, SpamRuleRow, SpamSettings as Settings, updateSpamSettings } from "@/server/operations/spam";
 
 /** The screen's saves, one queue for all of them (useInOrder). */
 type InOrder = ReturnType<typeof useInOrder>;
@@ -447,15 +449,136 @@ function Guidance({ projectSlug, guidance, max, inOrder }: { projectSlug: string
   );
 }
 
+/** An email Test a message offers (spam.messages). */
+type TestMessage = OutputOf<typeof listSpamTestMessages>["messages"][number];
+
+const FOLDERS = [
+  { value: "inbox", label: "Inbox" },
+  { value: "spam", label: "Spam" },
+] as const;
+
 /**
- * Test a message: one row whose "Test" opens the form in a dialog (a rare tool, so it doesn't push the rules down).
- * What the filter would do with this email, and why. From takes "Name <address>" or an address; To starts as the
- * team's address (SpamSettings' `supportAddress`). Nothing is saved. Kept mounted while closed, so what was typed and said stays.
+ * Test a message: one row whose "Test" opens a dialog (a rare tool, so it doesn't push the rules down). It lists the
+ * newest emails in the Inbox or in Spam to pick one, or "Write your own"; then the form, the pick's or empty, to edit and
+ * Test: what the filter would do with this email, and why. Nothing is saved. Kept mounted while closed, so what was
+ * picked, typed and said stays.
  */
 function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: string; supportAddress: string; inOrder: InOrder }) {
   const trpc = useTRPCClient();
+  const [open, setOpen] = useState(false);
+  // The list, or the form with what was picked ("own" for Write your own).
+  const [picked, setPicked] = useState<{ message: TestMessage | null; folder: "inbox" | "spam" } | null>(null);
+  const [folder, setFolder] = useState<"inbox" | "spam">("inbox");
+  const [query, setQuery] = useState("");
+  const [list, setList] = useState<{ messages?: TestMessage[]; error?: string }>({});
+  const listing = open && !picked;
+  useEffect(() => {
+    if (!listing) return;
+    let current = true;
+    // Typing waits a moment; the folder's first list doesn't.
+    const timer = setTimeout(
+      () =>
+        trpc.spam.messages.query({ project: projectSlug, folder, q: query.trim() || undefined }).then(
+          ({ messages }) => current && setList({ messages }),
+          (error: unknown) => current && setList({ error: errorMessage(error) }),
+        ),
+      query ? 250 : 0,
+    );
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [listing, folder, query, projectSlug, trpc]);
+  return (
+    <SettingsCard>
+      <SettingRow label="Test a message" info="What the filter would do with a message, and why." inline>
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger render={<Button variant="outline" />}>Test</DialogTrigger>
+          <DialogContent keepMounted className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Test a message</DialogTitle>
+              <DialogDescription>{picked ? "Nothing is saved; Tuti AI may read it." : "Pick a message to see where it would land."}</DialogDescription>
+            </DialogHeader>
+            {picked ? (
+              <TryForm
+                key={picked.message?.number ?? "own"}
+                projectSlug={projectSlug}
+                supportAddress={supportAddress}
+                inOrder={inOrder}
+                message={picked.message}
+                from={picked.message ? FOLDERS.find((f) => f.value === picked.folder)!.label : null}
+                change={() => setPicked(null)}
+              />
+            ) : (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Segmented
+                    name="spam-try-folder"
+                    aria-label="Folder"
+                    options={FOLDERS}
+                    value={folder}
+                    onValueChange={(next) => {
+                      setList({});
+                      setFolder(next);
+                    }}
+                  />
+                  <Input type="search" autoFocus aria-label="Search messages" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={200} className="min-w-0 flex-1" />
+                </div>
+                <ul aria-label="Messages" aria-busy={!list.messages && !list.error} className="-mx-4 flex flex-col border-y">
+                  {list.messages?.map((message) => (
+                    <li key={message.number} className="border-b last:border-b-0">
+                      <button type="button" onClick={() => setPicked({ message, folder })} className="flex w-full min-w-0 flex-col gap-0.5 px-4 py-2.5 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none">
+                        <span className="flex min-w-0 items-baseline gap-2">
+                          <span className="truncate font-medium">{message.name || message.sender}</span>
+                          <span className="ml-auto shrink-0 text-xs text-muted-foreground">{timeAgo(new Date(message.createdAt))}</span>
+                        </span>
+                        <span className="truncate text-sm">{message.subject}</span>
+                        <span className="truncate text-sm text-muted-foreground">{message.text}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p role="status" className="text-sm text-muted-foreground empty:hidden">
+                  {list.error ?? (list.messages?.length === 0 ? (query.trim() ? `No messages match “${query.trim()}”` : `No emails in ${folder === "spam" ? "Spam" : "the Inbox"} yet`) : "")}
+                </p>
+                <Button variant="link" className="self-start px-0" onClick={() => setPicked({ message: null, folder })}>
+                  Write your own
+                </Button>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+      </SettingRow>
+    </SettingsCard>
+  );
+}
+
+/**
+ * Test a message's form: a picked email's From, To, Subject and Message to edit (`from` names its folder, with Change
+ * back to the list), or empty with To as the team's address (SpamSettings' `supportAddress`). From takes "Name
+ * <address>" or an address; To one or more, comma-separated.
+ */
+function TryForm({
+  projectSlug,
+  supportAddress,
+  inOrder,
+  message,
+  from,
+  change,
+}: {
+  projectSlug: string;
+  supportAddress: string;
+  inOrder: InOrder;
+  message: TestMessage | null;
+  from: string | null;
+  change: () => void;
+}) {
+  const trpc = useTRPCClient();
   const [state, action, pending] = useActionState<SpamTry, FormData>(async (_prev, formData) => {
-    const to = String(formData.get("to") ?? "").trim();
+    const to = String(formData.get("to") ?? "")
+      .split(",")
+      .map((address) => address.trim())
+      .filter(Boolean);
     try {
       // Tried against the rules once the changes made before it are saved; out of the queue itself, as the AI may take a
       // while and a save made meanwhile needn't wait for it.
@@ -463,7 +586,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
       const { spam, why } = await trpc.spam.try.mutate({
         project: projectSlug,
         ...parseFrom(String(formData.get("from") ?? "")),
-        to: to ? [to] : [],
+        to,
         subject: String(formData.get("subject") ?? ""),
         text: String(formData.get("text") ?? ""),
       });
@@ -472,48 +595,43 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
       return { error: errorMessage(error) };
     }
   }, {});
+  // A name with quotes or angle brackets would read as part of the address.
+  const name = message?.name.replace(/["<>]/g, "").trim();
   return (
-    <SettingsCard>
-      <SettingRow label="Test a message" info="What the filter would do with a message, and why." inline>
-        <Dialog>
-          <DialogTrigger render={<Button variant="outline" />}>Test</DialogTrigger>
-          <DialogContent keepMounted className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Test a message</DialogTitle>
-              <DialogDescription>Nothing is saved; Tuti AI may read it.</DialogDescription>
-            </DialogHeader>
-            <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex flex-col divide-y border-t">
-              <SettingRow label="From" htmlFor="spam-try-from">
-                <Input id="spam-try-from" name="from" required maxLength={540} placeholder="Kim Lee <kim@acme.example>" autoComplete="off" className="@min-[34rem]/settings:w-80" />
-              </SettingRow>
-              <SettingRow label="To" htmlFor="spam-try-to">
-                <Input id="spam-try-to" name="to" type="email" defaultValue={supportAddress} maxLength={320} placeholder="support@acme.example" autoComplete="off" className="@min-[34rem]/settings:w-80" />
-              </SettingRow>
-              <SettingRow label="Subject" htmlFor="spam-try-subject">
-                <Input id="spam-try-subject" name="subject" maxLength={200} autoComplete="off" className="@min-[34rem]/settings:w-80" />
-              </SettingRow>
-              <SettingBlock className="gap-2">
-                <label htmlFor="spam-try-text" className="font-medium">
-                  Message
-                </label>
-                <Textarea id="spam-try-text" name="text" rows={3} maxLength={10_000} />
-              </SettingBlock>
-              <SettingBlock className="gap-2 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center">
-                {/* The result and any error on the left; the dialog's one (primary) button at its right. */}
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <p role="status" className="text-sm wrap-anywhere">
-                    {!pending && state.why && (state.spam ? `This would go to Spam: ${state.why}.` : `This would reach the Inbox: ${state.why}.`)}
-                  </p>
-                  {!pending && state.error && <FieldError>{state.error}</FieldError>}
-                </div>
-                <Button type="submit" disabled={pending} focusableWhenDisabled className="shrink-0 self-end @min-[34rem]/settings:self-center">
-                  {pending ? "Testing…" : "Test"}
-                </Button>
-              </SettingBlock>
-            </form>
-          </DialogContent>
-        </Dialog>
+    <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex flex-col divide-y border-t">
+      <SettingBlock className="flex-row items-center gap-2 py-2 text-sm text-muted-foreground">
+        <span className="flex-1">{from ? `Picked from ${from}` : "Your own message"}</span>
+        <Button variant="link" size="sm" className="px-0" onClick={change}>
+          Change
+        </Button>
+      </SettingBlock>
+      <SettingRow label="From" htmlFor="spam-try-from">
+        <Input id="spam-try-from" name="from" autoFocus required maxLength={540} defaultValue={message ? (name ? `${name} <${message.sender}>` : message.sender) : undefined} placeholder="Kim Lee <kim@acme.example>" autoComplete="off" className="@min-[34rem]/settings:w-80" />
       </SettingRow>
-    </SettingsCard>
+      <SettingRow label="To" htmlFor="spam-try-to">
+        <Input id="spam-try-to" name="to" type="email" multiple defaultValue={message?.to.length ? message.to.join(", ") : supportAddress} maxLength={3300} placeholder="support@acme.example" autoComplete="off" className="@min-[34rem]/settings:w-80" />
+      </SettingRow>
+      <SettingRow label="Subject" htmlFor="spam-try-subject">
+        <Input id="spam-try-subject" name="subject" defaultValue={message?.subject} maxLength={200} autoComplete="off" className="@min-[34rem]/settings:w-80" />
+      </SettingRow>
+      <SettingBlock className="gap-2">
+        <label htmlFor="spam-try-text" className="font-medium">
+          Message
+        </label>
+        <Textarea id="spam-try-text" name="text" defaultValue={message?.text} rows={3} maxLength={10_000} />
+      </SettingBlock>
+      <SettingBlock className="gap-2 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center">
+        {/* The result and any error on the left; the dialog's one (primary) button at its right. */}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <p role="status" className="text-sm wrap-anywhere">
+            {!pending && state.why && (state.spam ? `This would go to Spam: ${state.why}.` : `This would reach the Inbox: ${state.why}.`)}
+          </p>
+          {!pending && state.error && <FieldError>{state.error}</FieldError>}
+        </div>
+        <Button type="submit" disabled={pending} focusableWhenDisabled className="shrink-0 self-end @min-[34rem]/settings:self-center">
+          {pending ? "Testing…" : "Test"}
+        </Button>
+      </SettingBlock>
+    </form>
   );
 }

@@ -1698,6 +1698,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   },
   "slack.status": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.slack.status({ project: slug }) },
   "spam.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.spam.get({ project: slug }) },
+  "spam.messages": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.spam.messages({ project: slug }) },
   "spam.try": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.spam.try({ project: slug, name: "Kim", sender: "e2e-matrix-kim@example.com", subject: "Hi", text: "Hello" }) },
   // Removing a rule by its id: the fixture's, put back before each call that may remove it.
   "spam.update": {

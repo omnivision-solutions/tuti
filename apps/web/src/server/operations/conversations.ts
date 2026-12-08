@@ -385,7 +385,7 @@ export const awake = (now = new Date()): Prisma.ConversationWhereInput => ({
 export const teamMemberId = (actor: Actor) => actingUserId(actor);
 
 /** Held while the spam filter's AI check runs (W4): `spamHeldAt` with no teammate's mark yet (Mark as spam keeps it, see conversations.update). */
-const stillHeld = { spamHeldAt: { not: null }, spamMarkedAt: null } satisfies Prisma.ConversationWhereInput;
+export const stillHeld = { spamHeldAt: { not: null }, spamMarkedAt: null } satisfies Prisma.ConversationWhereInput;
 
 /** The Inbox's views, in its order (what needs an answer first, then the rest), each by its name there. */
 export const INBOX_VIEWS = {
