@@ -1624,7 +1624,7 @@ Three models rated our widget against UserJot's, screen by screen and blind: Use
 - [ ] WR7c. A post opens in the panel, not a new tab (no tab bar): its status, title, vote box, text, comments and a comment box
 - [ ] WR8. Messages: the conversations as a chat list, "Send us a message" at the bottom
 - [ ] WR9. Help: search with Ask AI, collections as cards with their article counts, then popular articles
-- [x] WR10. Updates as its own tab (today Home opens What's new): a card per update (cover, date, title, two lines) Done
+- [x] WR10. Updates as its own tab (today Home opens What's new): a card per update (cover, date, title, two lines). Done (#1731)
 - [ ] WR11. Empty states, each one line and one next step in the same words as its main button: Messages ("No messages yet", the team's faces, Send us a message), Feedback on All boards ("No ideas yet", New post ▾) and on one board ("No posts yet", then the board's own button, or New post where it has none), Help with no articles (Ask AI, Send us a message), Updates ("No updates yet"), a post with no comments ("No comments yet"); each lands with its screen's PR
 - Big buttons keep the portal's pill shape; input boxes have 8px corners and short placeholders ("Message…", "Search…", "Comment…")
 - Tests: each screen's PR updates its widget journeys and checkpoints
