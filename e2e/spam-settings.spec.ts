@@ -139,17 +139,17 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   const tried = trpcRequest(owner, "spam.try");
   await attempt.getByRole("button", { name: "Test" }).click();
   await tried;
-  await expect(attempt.getByRole("status")).toHaveText("This would go to Spam: your rule “subject or body contains Facebook Admin”.");
+  await expect(attempt.getByRole("status")).toHaveText("Would land in Spam. Your rule “subject or body contains Facebook Admin”.");
   await attempt.getByLabel("From").fill("e2e-lee@mail.spam-corp.example");
   await attempt.getByLabel("Message").fill("Buy 10,000 followers today.");
   await attempt.getByRole("button", { name: "Test" }).click();
-  await expect(attempt.getByRole("status")).toHaveText("This would go to Spam: your rule “sender domain is spam-corp.example”.");
+  await expect(attempt.getByRole("status")).toHaveText("Would land in Spam. Your rule “sender domain is spam-corp.example”.");
   await expect(attempt.getByLabel("Subject")).toHaveValue("A notice");
   // The name in From, for rules on the sender's name.
   await attempt.getByLabel("From").fill("Big GIVEAWAY team <e2e-win@prizes.example>");
   await attempt.getByLabel("Message").fill("Claim your prize.");
   await attempt.getByRole("button", { name: "Test" }).click();
-  await expect(attempt.getByRole("status")).toHaveText("This would go to Spam: your rule “sender name matches pattern *giveaway* (strangers only)”.");
+  await expect(attempt.getByRole("status")).toHaveText("Would land in Spam. Your rule “sender name matches pattern *giveaway* (strangers only)”.");
   // The screen and the dialog with its result in one picture: the window is made tall enough for both.
   await owner.setViewportSize({ width: 1440, height: 1300 });
   await checkpoint(owner, "spam-settings", { fullPage: false });
@@ -160,7 +160,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   await attempt.getByLabel("From").fill(stranger);
   await attempt.getByLabel("Message").fill("Can I export to CSV?");
   await attempt.getByRole("button", { name: "Test" }).click();
-  await expect(attempt.getByRole("status")).toHaveText("This would reach the Inbox: the AI check was 12% sure it's spam.");
+  await expect(attempt.getByRole("status")).toHaveText("Would land in Inbox. The AI check was 12% sure it's spam.");
   // On a phone nothing is wider than the screen.
   const desktop = owner.viewportSize()!;
   await owner.setViewportSize({ width: 390, height: 844 });
@@ -172,7 +172,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   // A long email scrolls inside its box: from the top of the form, Test is in view.
   await message.fill("Hi,\n\nWe would like to place a banner on your website.\n".repeat(30));
   await attempt.getByLabel("From").focus();
-  await expect(attempt.getByRole("button", { name: "Test" })).toBeInViewport();
+  await expect(attempt.getByRole("button", { name: "Test" })).toBeInViewport({ ratio: 1 });
   await message.fill("Can I export to CSV?");
   await checkpoint(owner, "spam-settings-phone");
   // Closed, focus is back on Test; opened again, what was typed and said is still there.
@@ -183,7 +183,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   await owner.setViewportSize(desktop);
   await open.click();
   await expect(attempt.getByLabel("From")).toBeFocused();
-  await expect(attempt.getByRole("status")).toHaveText("This would reach the Inbox: the AI check was 12% sure it's spam.");
+  await expect(attempt.getByRole("status")).toHaveText("Would land in Inbox. The AI check was 12% sure it's spam.");
   await expect(attempt.getByLabel("From")).toHaveValue(stranger);
   await expect(attempt.getByLabel("Message")).toHaveValue("Can I export to CSV?");
   await owner.keyboard.press("Escape");
@@ -238,7 +238,8 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   await owner.getByRole("button", { name: "Test" }).click();
   const picker = owner.getByRole("dialog", { name: "Test a message" });
   await expect(picker.getByRole("list", { name: "Messages" }).getByRole("listitem")).toHaveCount(2);
-  await picker.getByRole("radio", { name: "Spam" }).check({ force: true });
+  // The folder switch as a person uses it: its label, not the 1px radio inside, whose point can fall outside the window.
+  await picker.getByRole("radiogroup", { name: "Folder" }).getByText("Spam", { exact: true }).click();
   const messages = picker.getByRole("list", { name: "Messages" }).getByRole("listitem");
   await expect(messages).toHaveCount(3);
   await expect(messages.nth(0)).toContainText("You won");
@@ -250,7 +251,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   await expect(picker.getByLabel("Subject")).toHaveValue("A notice");
   await expect(picker.getByLabel("Message")).toHaveValue("This is the FACEBOOK ADMIN: your page will be disabled.");
   await picker.getByRole("button", { name: "Test" }).click();
-  await expect(picker.getByRole("status")).toHaveText("This would go to Spam: your rule “subject or body contains Facebook Admin”.");
+  await expect(picker.getByRole("status")).toHaveText("Would land in Spam. Your rule “subject or body contains Facebook Admin”.");
   await checkpoint(owner, "spam-test-picked", { fullPage: false });
   // Change goes back to the list, to search it.
   await picker.getByRole("button", { name: "Change" }).click();
