@@ -152,8 +152,6 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         askAPerson: frame.assistant.askAPerson,
       }
     : null;
-  // Messages' AI first (Settings → Tuti AI → Answers) where the AI can answer a new conversation now (widget.frame, on Messages).
-  const aiFirst = tab === "messages" && frame.aiFirst;
   // Home's own (widget.home): the latest update, suggested articles, what's new to them, the portal's reader's news.
   const home = tab === "home" ? await caller.widget.home({ project: slug, docs: hasDocs }) : null;
   // One item open (an article or API operation, a changelog entry): the panel widens for it and drops the tab bar (its
@@ -254,7 +252,6 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           <Messages
             projectName={frame.name}
             slug={slug}
-            aiFirst={aiFirst}
             team={frame.team}
             portalSignedIn={frame.signedIn}
             composing={composing}
@@ -516,12 +513,12 @@ type LogoImage = { url: string; width: number; height: number };
 type Team = { faces: { initial: string; image: string | null }[]; replyMs: number | null; backAt: string | null };
 
 /** Up to three of the team's faces (teamFaces): on Home's "Send us a message", and atop Messages. */
-function TeamFaces({ faces }: { faces: Team["faces"] }) {
+function TeamFaces({ faces, size }: { faces: Team["faces"]; size?: "sm" }) {
   return (
     faces.length > 0 && (
       <AvatarGroup aria-hidden className="-space-x-0.5">
         {faces.map((face, i) => (
-          <Avatar key={i}>
+          <Avatar key={i} size={size}>
             {face.image && <AvatarImage src={face.image} alt="" />}
             <AvatarFallback>{face.initial}</AvatarFallback>
           </Avatar>
@@ -599,7 +596,6 @@ async function Feedback({
 async function Messages({
   projectName,
   slug,
-  aiFirst,
   team: { faces, replyMs, backAt },
   portalSignedIn,
   composing,
@@ -607,7 +603,6 @@ async function Messages({
 }: {
   projectName: string;
   slug: string;
-  aiFirst: boolean;
   team: Team;
   portalSignedIn: boolean;
   /** A new message's own screen: the team's faces, what they're asked and when they usually reply, over the box. */
@@ -628,12 +623,12 @@ async function Messages({
     </section>
   );
   const intro = composing && (
-    <section aria-labelledby="new-message" className="flex flex-col items-start gap-2">
-      <TeamFaces faces={faces} />
-      <span className="flex max-w-full flex-col">
-        <h1 id="new-message" className="font-heading text-xl font-bold tracking-tight break-words">
-          {t("helpWith")}
-        </h1>
+    <section aria-labelledby="new-message" className="flex flex-col items-start gap-3">
+      <h1 id="new-message" className="font-heading text-lg font-bold tracking-tight break-words">
+        {t("helpWith")}
+      </h1>
+      <span className="flex max-w-full items-center gap-2.5">
+        <TeamFaces faces={faces} size="sm" />
         {replyLine}
       </span>
     </section>
@@ -645,7 +640,6 @@ async function Messages({
       team={team}
       faces={<TeamFaces faces={faces} />}
       replyLine={replyLine}
-      aiFirst={aiFirst}
       conversation={conversation}
       newMessage={intro || undefined}
     />
