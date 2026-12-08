@@ -77,7 +77,7 @@ Never hard-code a colour in a component; add a token if one is missing.
 | `divider`, `card-edge` | A hairline between rows, a card's ring: `border` in the app; on the portal lighter, and no card ring in light (Layout → Portals → Surfaces) |
 | `secondary-hover` | A secondary (grey) button's hover and open state on the portal: the grey a step toward the text |
 | `secondary`, `accent` | Neutral fills and hover backgrounds |
-| `destructive` | Delete, remove, errors |
+| `destructive` | Delete, remove, errors; the spam filter's Test a message result "Spam detected" (its "Goes to Inbox" `primary`) |
 | `destructive-foreground` | Text on the destructive tint (a destructive badge or button, the picked Breaking tag), dark enough for 4.5:1 at small sizes; a tint under it stays light enough to keep that (a destructive button hovers at 15% in light mode, 25% in dark, also on a dialog's muted footer) |
 | `series-1`, `series-2` | Reporting's charts (`DailyChart`): the first series (what went well) the brand's green, the second (what needs the team) orange, a lightness step (≥0.15) apart so colour-blind readers tell them apart (`colours.test.ts`), checked against the card in light and dark; a period still under way (today, the month so far) a dashed outline in its colour around a light fill of it, said "so far". Never a status's colour |
 

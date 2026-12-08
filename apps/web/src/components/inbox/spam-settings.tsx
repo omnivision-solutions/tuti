@@ -1,6 +1,7 @@
 "use client";
 
-import { MoreHorizontalIcon, PencilIcon } from "lucide-react";
+import { CheckIcon, MoreHorizontalIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
+import { cn } from "cn";
 import { type ReactNode, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
@@ -687,15 +688,16 @@ function TryForm({
       <SettingBlock className="shrink-0 flex-row items-center gap-3 py-3">
         {/* The decision as a tag and why beside it, or an error; the dialog's one (primary) button at its right. */}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground wrap-anywhere">
+          {/* The decision on one line, in green or red with its icon; why in small print under it. */}
+          <p role="status" className="flex flex-col gap-0.5 wrap-anywhere">
             {!pending && state.why && (
               <>
-                <span className="sr-only">Would land in </span>
-                <Badge variant={state.spam ? "secondary" : "soft"} className="mt-px">
-                  {state.spam ? "Spam" : "Inbox"}
-                </Badge>
+                <span className={cn("flex items-center gap-1.5 text-sm font-semibold", state.spam ? "text-destructive" : "text-primary")}>
+                  {state.spam ? <TriangleAlertIcon aria-hidden className="size-4 shrink-0" /> : <CheckIcon aria-hidden className="size-4 shrink-0" />}
+                  {state.spam ? "Spam detected" : "Goes to Inbox"}
+                </span>
                 <span className="sr-only">. </span>
-                <span>{state.why.charAt(0).toUpperCase() + state.why.slice(1)}.</span>
+                <span className="text-xs text-muted-foreground">{state.why.charAt(0).toUpperCase() + state.why.slice(1)}.</span>
               </>
             )}
           </p>
