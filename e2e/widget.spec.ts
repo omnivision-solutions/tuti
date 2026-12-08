@@ -188,7 +188,8 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   // Feedback: anyone may read the trending ideas; voting and posting sign in on the portal, in a new tab.
   await tabs.getByRole("link", { name: "Feedback" }).click();
   const ideas = widget.getByRole("region", { name: "Ideas" });
-  await expect(ideas.getByRole("link", { name: "Dark mode" })).toHaveAttribute("target", "_blank");
+  // An idea opens in the panel; its vote box signs in on the portal, in a new tab.
+  await expect(ideas.getByRole("link", { name: "Dark mode" })).not.toHaveAttribute("target");
   await expect(ideas.getByRole("link", { name: "Sign in to vote (1 vote)" })).toHaveAttribute("target", "_blank");
   await checkpoint(ada, "widget-feedback-signed-out");
   // Typing an idea shows the similar ones, to vote on instead. One board without words of its own: "New post" opens its form.
@@ -636,6 +637,100 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await stranger.goto(`${portalUrl(empty)}/widget?tab=feedback&new=bugs`);
   await expect(stranger.getByText("No boards yet")).toBeVisible();
   await expect(stranger.getByRole("navigation", { name: "Widget" })).toBeVisible();
+});
+
+test("a post opens in the widget's panel: its status, text and comments, voting and commenting there, Back to the list it came from", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await query(
+    `INSERT INTO board (id, "projectId", slug, name, "postButton", "createdAt", "updatedAt")
+       SELECT $2, id, 'bugs', 'Bugs', 'Report a bug', now() + interval '1 second', now() FROM project WHERE slug = $1`,
+    [slug, randomUUID()],
+  );
+  const darkMode = await api("/posts", { board: "feature-requests", title: "Dark mode", body: "Easier on the eyes at night." });
+  const crash = await api("/posts", { board: "bugs", title: "Crash on save", body: "The editor freezes when a file is large." });
+  await api("/posts", { board: "bugs", title: "Typo in the footer" });
+  await api(`/posts/${crash.number}`, { status: "planned" }, "PATCH");
+  await api(`/posts/${crash.number}/comments`, { body: "We're on it." });
+  // Only its author (the owner) and the team see it.
+  const secret = await api("/posts", { board: "feature-requests", title: "Secret plan", visibility: "private" });
+
+  // Signed in on the portal: its panel, on one board in New's order.
+  const rita = await signUp(browser, portalUrl(slug), "Rita Reader");
+  await rita.goto("/widget?tab=feedback&board=bugs&sort=new");
+  const ideas = rita.getByRole("region", { name: "Ideas" });
+  const tabBar = rita.getByRole("navigation", { name: "Widget" });
+  await ideas.getByRole("link", { name: "Crash on save" }).click();
+  // In the panel, in its address, no tabs: its status, title, vote box, text and the team's comment.
+  const post = rita.getByRole("article", { name: "Crash on save" });
+  await expect(rita).toHaveURL(new RegExp(`[?&]post=${crash.number}(&|$)`));
+  await expect(post.getByRole("heading", { level: 1 })).toHaveText("Crash on save");
+  await expect(post).toContainText("Planned");
+  await expect(post).toContainText("The editor freezes when a file is large.");
+  await expect(tabBar).toBeHidden();
+  await expect(post.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("target", "_blank");
+  await expect(post.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", new RegExp(`/feedback/bugs/crash-on-save-${crash.number}$`));
+  const comments = rita.getByRole("region", { name: "Comments" });
+  await expect(comments.getByRole("heading", { name: "1 comment" })).toBeVisible();
+  await expect(comments).toContainText("We're on it.");
+  await checkpoint(rita, "widget-post");
+  await rita.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(rita, "widget-post-dark");
+  await rita.emulateMedia({ colorScheme: "light" });
+  // Voting, as on the list (its author's vote was the first).
+  await post.getByRole("button", { name: "Upvote (1 vote)" }).click();
+  await expect(post.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  // Commenting.
+  await comments.getByRole("textbox", { name: "Comment" }).fill("Happens to me too.");
+  await comments.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(rita.getByText("Comment posted")).toBeVisible();
+  await expect(comments.getByRole("heading", { name: "2 comments" })).toBeVisible();
+  await expect(comments.getByRole("listitem").filter({ hasText: "Happens to me too." })).toContainText("Rita Reader");
+  // A reload keeps it, with the vote.
+  await rita.reload();
+  await expect(post.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  await expect(tabBar).toBeHidden();
+  // Back: the board and order it came from, with the tabs.
+  await rita.getByRole("link", { name: "Feedback" }).click();
+  await expect(rita.getByRole("button", { name: "Board: Bugs 2" })).toBeVisible();
+  await expect(rita.getByRole("group", { name: "Show" }).getByRole("button", { name: "New" })).toHaveAttribute("aria-pressed", "true");
+  await expect(ideas.getByRole("listitem").getByRole("link")).toHaveText(["Typo in the footer", "Crash on save"]);
+  await expect(tabBar).toBeVisible();
+  // The vote shows on the list too.
+  await expect(ideas.getByRole("listitem").filter({ hasText: "Crash on save" }).getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+
+  // From All boards: an idea nobody's commented on says so; Back is All boards.
+  await rita.goto("/widget?tab=feedback");
+  await ideas.getByRole("link", { name: "Dark mode" }).click();
+  await expect(rita.getByRole("article", { name: "Dark mode" })).toContainText("Easier on the eyes at night.");
+  await expect(rita.getByRole("region", { name: "Comments" })).toContainText("No comments yet.");
+  await rita.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(rita, "widget-post-phone");
+  await rita.setViewportSize({ width: 1280, height: 720 });
+  await rita.getByRole("link", { name: "Feedback" }).click();
+  await expect(rita.getByRole("button", { name: "Board: All boards 3" })).toBeVisible();
+  await expect(rita).not.toHaveURL(/[?&]post=/);
+
+  // A post she may not see says so, with no tabs; signed out, the way to sign in.
+  await rita.goto(`/widget?tab=feedback&post=${secret.number}`);
+  await expect(rita.getByText("That post isn't available any more.")).toBeVisible();
+  await expect(rita.getByText("Secret plan")).toHaveCount(0);
+  await expect(tabBar).toBeHidden();
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(`${portalUrl(slug)}/widget?tab=feedback&post=${secret.number}`);
+  await expect(visitor.getByText("That post isn't available any more.")).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "Sign in" })).toHaveAttribute("target", "_blank");
+  // Signed out on one they may see: the box is the way to sign in (a new tab), coming back to the post.
+  await visitor.goto(`${portalUrl(slug)}/widget?tab=feedback&post=${darkMode.number}`);
+  const signIn = visitor.getByRole("region", { name: "Comments" }).getByRole("link", { name: "Sign in" });
+  await expect(visitor.getByText("Sign in to comment.")).toBeVisible();
+  await expect(signIn).toHaveAttribute("target", "_blank");
+  expect(new URL((await signIn.getAttribute("href"))!, portalUrl(slug)).searchParams.get("next")).toBe(`/feedback/feature-requests/dark-mode-${darkMode.number}`);
+  await checkpoint(visitor, "widget-post-signed-out");
+  await visitor.context().close();
 });
 
 test("a customer's site signs its users in to the widget with SSO, and they post from it", async ({ browser }, testInfo) => {

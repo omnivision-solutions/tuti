@@ -1,0 +1,178 @@
+"use client";
+
+import { MessageCircleIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { createContext, startTransition, use, useEffect, useState } from "react";
+
+import { CommentForm } from "@/components/comment-form";
+import { guestDetailsOf } from "@/components/guest-details";
+import { usePortalHref } from "@/components/portal-base";
+import type { EditorUploads } from "@/components/rich-editor";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
+import { buttonVariants } from "@/components/ui/button";
+import { VoteButton } from "@/components/vote-button";
+import { signInTo, useWidgetVoter } from "@/components/widget-feedback";
+import type { FormState } from "@/server/form-state";
+
+type Voter = ReturnType<typeof useWidgetVoter>;
+
+const Post = createContext<{ projectSlug: string; number: number; postId: string; path: string; portalSignedIn: boolean; voter: Voter | null; uploads?: EditorUploads }>({
+  projectSlug: "",
+  number: 0,
+  postId: "",
+  path: "",
+  portalSignedIn: false,
+  voter: null,
+});
+
+/**
+ * A post opened in the widget's panel (`children`: the page's read of it, feedback.portalPost, as the portal's post page
+ * has it): who votes and comments on it, as on Feedback's list (useWidgetVoter): the portal's signed-in reader, the person
+ * the customer's page signs in, or a guest where the project takes them; anyone else signs in on the portal in a new tab.
+ */
+export function WidgetPost({
+  projectSlug,
+  number,
+  postId,
+  path,
+  portalSignedIn,
+  guests,
+  uploads,
+  children,
+}: {
+  projectSlug: string;
+  number: number;
+  postId: string;
+  /** Its address on the portal (postPath): where signing in comes back to. */
+  path: string;
+  portalSignedIn: boolean;
+  /** As the page was read (feedback.portalPost's `guests` and `guest`). */
+  guests?: "ask" | "known";
+  /** Images in a comment: the portal's signed-in reader's only (uploads need its session). */
+  uploads?: EditorUploads;
+  children: React.ReactNode;
+}) {
+  const voter = useWidgetVoter(projectSlug, portalSignedIn, guests);
+  return <Post value={{ projectSlug, number, postId, path, portalSignedIn, voter, uploads }}>{children}</Post>;
+}
+
+/**
+ * The post's vote box, the portal's square: its count and whether they voted as the page read them (the portal's session),
+ * then as the server says for whoever the customer's page signs in, or their guest (widgetIdeas.list's `post`).
+ */
+export function WidgetPostVote({ count, voted }: { count: number; voted: boolean }) {
+  const { projectSlug, number, path, voter, portalSignedIn } = use(Post);
+  const { known, pending, viewer, guest, identity, sentGuest, as, vote } = voter!;
+  const client = useTRPCClient();
+  const link = usePortalHref();
+  // As the server last answered, for whom (the page's read is the portal session's: nobody's token or guest).
+  const [shown, setShown] = useState<{ for: string; count: number; voted: boolean }>({ for: "", count, voted });
+  const asking = portalSignedIn || (!identity && !sentGuest) ? "" : `${identity}:${sentGuest}`;
+  useEffect(() => {
+    if (!asking) {
+      return;
+    }
+    let current = true;
+    client.widgetIdeas.list.query({ project: projectSlug, post: number }, as()).then(
+      ({ ideas: [idea] }) => current && idea && setShown({ for: asking, count: idea.voteCount, voted: idea.voted }),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `asking` has who's asking; `as` with their tokens.
+  }, [client, projectSlug, number, asking]);
+  const now = shown.for === asking ? shown : { count, voted: asking ? false : voted };
+  return (
+    <VoteButton
+      // A fresh box per person: one's vote in flight is never another's.
+      key={asking}
+      project={projectSlug}
+      number={number}
+      count={now.count}
+      voted={now.voted}
+      shape="box"
+      disabled={!known || pending}
+      guest={guest}
+      vote={async (next, details) => {
+        const result = await vote(number, next, details);
+        if ("error" in result) {
+          return result;
+        }
+        setShown({ for: asking, count: result.votes, voted: next });
+        return {};
+      }}
+      signInHref={known && !viewer ? link(signInTo(path)) : undefined}
+    />
+  );
+}
+
+/**
+ * The post's comment box, as on its portal page: for the portal's signed-in reader, the person the customer's page signs
+ * in (comments.create with their token), or a guest; else the way to sign in on the portal (a new tab), as an update's.
+ */
+export function WidgetPostComment() {
+  const t = useTranslations("widget");
+  const { projectSlug, number, postId, path, portalSignedIn, voter, uploads } = use(Post);
+  const { signedIn, known, pending, signingOut, token, guest, widgetGuest, as, setGuests } = voter!;
+  const client = useTRPCClient();
+  const router = useRouter();
+  const link = usePortalHref();
+  const SIGNING_IN = { error: t("signingInRetry"), waiting: true };
+  // As the widget's person (their token), or a guest (their guest's token, made on their first comment).
+  const send = async (_prev: FormState, formData: FormData): Promise<FormState> => {
+    if (pending || signingOut) {
+      return SIGNING_IN;
+    }
+    const guestNow = guest ? await widgetGuest() : null;
+    if (guest && !guestNow) {
+      return { error: t("couldntSend") };
+    }
+    const field = (name: string) => {
+      const value = formData.get(name);
+      return typeof value === "string" ? value : undefined;
+    };
+    const details = guest === "ask" ? guestDetailsOf(formData) : undefined;
+    return client.comments.create.mutate({ project: projectSlug, number, content: field("content") || undefined, body: field("body"), ...(details && { guest: details }) }, as(guestNow)).then(
+      () => {
+        startTransition(() => {
+          if (guest) {
+            setGuests("known");
+          }
+          router.refresh();
+        });
+        return {};
+      },
+      (error: unknown) => ({ error: errorMessage(error) }),
+    );
+  };
+  if (portalSignedIn) {
+    return <CommentForm postId={`${postId}:portal`} post={{ project: projectSlug, number }} signedIn uploads={uploads} />;
+  }
+  if (signedIn) {
+    // Theirs: one person's draft is never another's box.
+    return <CommentForm key={signedIn.id} postId={`${postId}:${signedIn.id}`} waiting={!token} action={send} signedIn />;
+  }
+  if (guest) {
+    return <CommentForm key="guest" postId={`${postId}:guest`} action={send} signedIn guest={guest} />;
+  }
+  return (
+    known &&
+    !pending &&
+    !signingOut && (
+      <div className="flex items-center gap-3 rounded-xl bg-muted p-4">
+        <MessageCircleIcon aria-hidden className="size-[1.125rem] shrink-0 text-muted-foreground" />
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("signInToComment")}</p>
+        <a
+          href={link(signInTo(path))}
+          target="_blank"
+          rel="noreferrer"
+          className={buttonVariants({ variant: "outline", className: "font-semibold portal:bg-card portal:hover:bg-card/70" })}
+        >
+          {t("signIn")}
+        </a>
+      </div>
+    )
+  );
+}

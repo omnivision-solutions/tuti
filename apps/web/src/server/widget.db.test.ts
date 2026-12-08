@@ -502,6 +502,39 @@ test("with guests on, the widget makes a visitor a guest's token, and its list t
   expect(await prisma.user.count({ where: { guestProjectId: project.id } })).toBe(0);
 });
 
+/** The panel's post view asks for one post's vote box as whoever the page signs in: as its portal page (canSeePost) shows it. */
+test("widgetIdeas.list's `post` is that idea alone, any status, with its person's vote; none they may not see", async () => {
+  onPortalHost(project.slug);
+  const as = async (headers: Record<string, string> = {}) =>
+    createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", ...headers })));
+  const fan = await signUp("Fan");
+  const asFan = await as({ authorization: `Widget ${widgetToken(project.id, fan.id)}` });
+  const one = async (number: number, caller = asFan) => (await caller.widgetIdeas.list({ project: project.slug, post: number })).ideas.map((idea) => [idea.title, idea.voted, idea.held]);
+
+  const shipped = await post("Shipped", { status: "COMPLETED", voteCount: 0 });
+  await asFan.votes.set({ project: project.slug, number: shipped.number, voted: true });
+  expect(await one(shipped.number)).toEqual([["Shipped", true, false]]);
+  // Nobody's vote for anyone else.
+  expect(await one(shipped.number, await as())).toEqual([["Shipped", false, false]]);
+  // Private: its author's; held: its author's too.
+  const theirs = await post("Their secret", { authorId: fan.id });
+  const others = await post("Someone's secret");
+  await prisma.post.updateMany({ where: { id: { in: [theirs.id, others.id] } }, data: { visibility: "PRIVATE" } });
+  const held = await post("Held", { authorId: fan.id });
+  await prisma.post.update({ where: { id: held.id }, data: { heldAt: new Date() } });
+  expect(await one(theirs.number)).toEqual([["Their secret", false, false]]);
+  expect(await one(held.number)).toEqual([["Held", false, true]]);
+  expect(await one(others.number)).toEqual([]);
+  expect(await one(held.number, await as())).toEqual([]);
+  // Merged, on a board turned off, or not there: none.
+  const merged = await post("Merged");
+  await prisma.post.update({ where: { id: merged.id }, data: { duplicateOfId: shipped.id } });
+  expect(await one(merged.number)).toEqual([]);
+  expect(await one(9999)).toEqual([]);
+  await prisma.board.update({ where: { id: project.boards[0]!.id }, data: { off: true } });
+  expect(await one(shipped.number)).toEqual([]);
+});
+
 /** A widget guest's token lasts as the portal's reader cookie does (a year): an active guest stays the same guest. */
 test("a month after their guest token was made, a widget guest still lists their vote and their held post", async () => {
   await post("Dark mode", { voteCount: 0 });
