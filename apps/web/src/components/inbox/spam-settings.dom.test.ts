@@ -39,7 +39,7 @@ test("the screen's saves land in the order made: one waits for the one before it
   expect(sent()).toEqual([["guidance"], ["addRules"]]);
 });
 
-test("Try a message waits for a rule still saving: it's tried against the rules as they'll be", async () => {
+test("Test a message waits for a rule still saving: it's tried against the rules as they'll be", async () => {
   const box = document.createElement("div");
   document.body.append(box);
   await act(async () =>
@@ -52,7 +52,7 @@ test("Try a message waits for a rule still saving: it's tried against the rules 
   value.value = "spam.example";
   await submit(value.form!);
   // …then a message tried, in its dialog: it waits for the rule.
-  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Try it")!.click());
+  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test")!.click());
   const from = document.querySelector<HTMLInputElement>("#spam-try-from")!;
   from.value = "e2e-kim@example.com";
   await submit(from.form!);
