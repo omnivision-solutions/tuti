@@ -317,11 +317,12 @@ test("past 10 rules the spam filter lists the newest 8 with Show all, and Find a
   await expect(listed).toHaveCount(12);
   await expect(rules.getByRole("button", { name: "Actions for Sender domain is e2e-3.example" })).toBeFocused();
   // Two removed, down to 10: Find goes.
-  for (const value of ["e2e-3.example", "e2e-2.example"]) {
+  // Each removal waited for by the count left (the menu hides the list from role queries while it's open: a check for
+  // none could pass early).
+  for (const [value, left] of [["e2e-3.example", 11], ["e2e-2.example", 10]] as const) {
     await rules.getByRole("button", { name: `Actions for Sender domain is ${value}` }).click();
     await owner.getByRole("menuitem", { name: "Remove" }).click();
-    await expect(listed.filter({ hasText: value })).toHaveCount(0);
+    await expect(listed).toHaveCount(left);
   }
-  await expect(listed).toHaveCount(10);
   await expect(find).toHaveCount(0);
 });
