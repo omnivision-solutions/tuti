@@ -679,6 +679,29 @@ describe("a translated conversation", () => {
       expect(screen.queryByText("Translating…")).toBeNull();
     });
 
+    it("ends Translating… once the job settles the message's language without translating it, or after 45 minutes", async () => {
+      const unknown = { ...failed, language: null };
+      let shown = { ...conversation([unknown, { ...unknown, id: "m2" }]), canRetryTranslation: true };
+      mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(shown) : Promise.resolve({ retried: 2 })));
+      await render(<ConversationRoute />);
+      jest.useFakeTimers();
+      try {
+        shown = { ...shown, messages: shown.messages.map((one) => ({ ...one, translationError: null })) };
+        await fireEvent.press((await screen.findAllByRole("button", { name: "Try again" }))[0]!);
+        expect(await screen.findAllByText("Translating…")).toHaveLength(2);
+
+        // m1: nothing to translate after all (in the team's language).
+        shown = { ...shown, messages: [{ ...shown.messages[0]!, language: "en" }, shown.messages[1]!] };
+        await act(async () => mockFocus!());
+        expect(screen.getAllByText("Translating…")).toHaveLength(1);
+
+        await act(async () => jest.advanceTimersByTime(45 * 60_000));
+        expect(screen.queryByText("Translating…")).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it("says why when Try again can't run", async () => {
       mockApi.mockImplementation((path) =>
         path === "/conversations/12"

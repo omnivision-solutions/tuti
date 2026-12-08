@@ -350,6 +350,10 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
       setNotice(why);
     } else {
       setRetried(new Map(failed.map((message) => [message.id, message.language])));
+      // VoiceOver has no live regions: the line that took Try again's place is said.
+      if (IOS) {
+        AccessibilityInfo.announceForAccessibility("Translating…");
+      }
       refresh();
     }
   };
