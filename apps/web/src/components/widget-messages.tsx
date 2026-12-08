@@ -109,7 +109,20 @@ export function useVisitor(projectSlug: string): Visitor | null {
  * (their faces and when they usually reply) heads the list and the first message. With `aiFirst` (Settings → Tuti AI → Answers), a
  * new conversation is the AI's first (server/ai-turn.ts): its answers come in the thread, with Ask a person under them.
  */
-export function WidgetMessages({ projectSlug, portalSignedIn, team, aiFirst = false }: { projectSlug: string; portalSignedIn: boolean; team: ReactNode; aiFirst?: boolean }) {
+export function WidgetMessages({
+  projectSlug,
+  portalSignedIn,
+  team,
+  aiFirst = false,
+  conversation,
+}: {
+  projectSlug: string;
+  portalSignedIn: boolean;
+  team: ReactNode;
+  aiFirst?: boolean;
+  /** A conversation to open first (an article opened from its AI answer going back to it); one not theirs says so, as any. */
+  conversation?: number;
+}) {
   const t = useTranslations("widget");
   // What they wrote in Home's message box, in the one new message Messages opens with (gone once it's sent or left).
   const [draft, setDraft] = useState(() => homeDraft);
@@ -231,7 +244,7 @@ export function WidgetMessages({ projectSlug, portalSignedIn, team, aiFirst = fa
         auth={auth}
         team={team}
         visitorEmail={known ? null : visitor!.email}
-        opened={known && !signedInSince ? null : started}
+        opened={(known && !signedInSince ? null : started) ?? conversation ?? null}
         draft={draft}
         onDraftUsed={draftUsed}
         onNewVisitor={setStarted}
@@ -951,7 +964,7 @@ function Conversation({
                     imported
                     words={{ attachments: t("attachments"), dropped: t("attachmentsDropped", { count: m.dropped }) }}
                   />
-                  {m.answer && <AiAnswerFooter projectSlug={projectSlug} answer={m.answer} />}
+                  {m.answer && <AiAnswerFooter projectSlug={projectSlug} number={number} answer={m.answer} />}
                   {m.card && <AiCardFooter projectSlug={projectSlug} auth={auth} number={number} message={m.id} card={m.card} reload={reload} />}
                 </div>
               </li>
@@ -1090,7 +1103,7 @@ function AiCardFooter({
 }
 
 /** Under the AI's answer in the thread: its sources, and thumbs up or down. */
-function AiAnswerFooter({ projectSlug, answer }: { projectSlug: string; answer: NonNullable<Opened["messages"][number]["answer"]> }) {
+function AiAnswerFooter({ projectSlug, number, answer }: { projectSlug: string; number: number; answer: NonNullable<Opened["messages"][number]["answer"]> }) {
   const { rateDocsAnswer } = useAskAi();
   const t = useTranslations("widget");
   const at = usePortalHref();
@@ -1107,8 +1120,8 @@ function AiAnswerFooter({ projectSlug, answer }: { projectSlug: string; answer: 
   return (
     <div className="mt-2 flex flex-col gap-2">
       {answer.sources.length > 0 && (
-        // An article, or an API reference's operation, opens in the panel's Help center.
-        <AnswerSources sources={answer.sources} href={(slug) => at(widgetSourceHref(slug))} />
+        // An article, or an API reference's operation, opens in the panel's Help center, its Back link to this conversation.
+        <AnswerSources sources={answer.sources} href={(slug) => at(widgetSourceHref(slug, { from: "messages", conversation: number }))} />
       )}
       {/* The thumbs stay (pressed once rated, and can be changed), so the focus stays on them. */}
       <div className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">

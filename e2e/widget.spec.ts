@@ -1795,6 +1795,13 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await answer.getByRole("button", { name: "Helpful", exact: true }).click();
   await expect(answer.getByText("Thanks for letting us know.")).toBeVisible();
   await checkpoint(visitor, "widget-messages-ai-answer");
+  // Its source opens in the Help center, and the way back is to this conversation.
+  await answer.getByRole("list", { name: "Sources" }).getByRole("link", { name: "Inviting your team" }).click();
+  await expect(widget.getByRole("article", { name: "Inviting your team" })).toBeVisible();
+  await checkpoint(visitor, "widget-article-from-messages");
+  await widget.getByRole("link", { name: "Messages" }).click();
+  await expect(thread).toContainText(question);
+  await expect(answer).toBeVisible();
 
   // A follow-up in the reply box: answered in the thread too, Ask a person under it.
   await nextDecision({ person: 0.05, reply: 0.9, feature: 0.05 }, followUp);
@@ -3820,7 +3827,9 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await api("/support", { inbox: true }, "PATCH");
   const articles: string[] = [];
   for (const title of ["Inviting your team", "Exporting your data", "Billing", "Webhooks"]) {
-    const article = await api("/articles", { title, body: `All about ${title.toLowerCase()}.` });
+    // Webhooks' runs past a phone's screen.
+    const long = title === "Webhooks" ? `${"\n\nEach delivery is signed, retried and logged.".repeat(40)}\n\nThe last word on webhooks.` : "";
+    const article = await api("/articles", { title, body: `All about ${title.toLowerCase()}.${long}` });
     await api(`/articles/${article.slug}/publish`, {});
     articles.push(article.slug);
   }
@@ -3881,14 +3890,33 @@ test("the widget's Home: help first with suggested articles, a message to the te
   // A suggested article opens in the Help center; Home's search shows its results there.
   await suggested.getByRole("link", { name: "Billing" }).click();
   await expect(widget.getByRole("article", { name: "Billing" }).getByText("All about billing.")).toBeVisible();
-  // Reading it, no tab bar: its way back is to the Help center's articles.
+  // Reading it, no tab bar: its way back is to Home, where it was opened from.
   await expect(tabs).toHaveCount(0);
-  await widget.getByRole("link", { name: "All articles" }).click();
-  await expect(tabs.getByRole("link", { name: "Help center" })).toHaveAttribute("aria-current", "page");
-  await tabs.getByRole("link", { name: "Home" }).click();
+  await widget.getByRole("link", { name: "Home" }).click();
+  await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await search.fill("webhooks");
   await search.press("Enter");
-  await expect(widget.getByRole("list", { name: "Search results" }).getByRole("link", { name: "Webhooks" })).toBeVisible();
+  await widget.getByRole("list", { name: "Search results" }).getByRole("link", { name: "Webhooks" }).click();
+  // On a phone, at the bottom of a long article, its way back is still in view: pinned at the top of what scrolls.
+  await visitor.setViewportSize({ width: 390, height: 700 });
+  const back = widget.getByRole("link", { name: "Search results" });
+  const end = widget.getByText("The last word on webhooks.");
+  await end.scrollIntoViewIfNeeded();
+  await expect(end).toBeInViewport();
+  await expect(back).toBeInViewport();
+  // Flush with the panel's top: nothing scrolls into view above it.
+  const atTop = await widget.locator("[data-widget-scroll]").evaluate((panel) => {
+    const { left, top, width } = panel.getBoundingClientRect();
+    const row = panel.querySelector('a[href*="q=webhooks"]')!.parentElement!;
+    return row.contains(document.elementFromPoint(left + width / 2, top + 2));
+  });
+  expect(atTop).toBe(true);
+  await checkpoint(visitor, "widget-article-phone-scrolled");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "widget-article-phone-scrolled-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
+  await visitor.setViewportSize({ width: 1280, height: 720 });
+  await back.click();
   await tabs.getByRole("link", { name: "Home" }).click();
   // What they write in Home's message box opens Messages with it, for them to give their email first and send.
   await widget.getByRole("textbox", { name: "Message" }).fill("Can I export to CSV?");

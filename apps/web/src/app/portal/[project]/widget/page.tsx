@@ -33,9 +33,9 @@ import { UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
-import { WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_PINNED, WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
-import { docsHref } from "@/lib/widget-docs";
+import { docsBack, docsHref } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
 import { brandCss, widgetHeaderStyle } from "@/lib/colors";
 import { MAX_POST_TITLE } from "@/server/operations/create";
@@ -74,7 +74,7 @@ const TABS = [
  * page that other sites may frame (see proxy.ts). Links that leave it open a new tab.
  */
 export default async function WidgetPage(props: PageProps<"/portal/[project]/widget">) {
-  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry, board: boardParam, sort: sortParam }] = await Promise.all([props.params, props.searchParams]);
+  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry, board: boardParam, sort: sortParam, from, conversation }] = await Promise.all([props.params, props.searchParams]);
   // What anyone on the portal's address sees (portal.shell: its look and languages), and the panel for whoever may read it
   // (widget.frame); a private portal shows nothing until whoever's here may read it.
   const caller = await serverCaller();
@@ -216,10 +216,20 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             article={typeof article === "string" ? article : undefined}
             docsTab={typeof docsTab === "string" ? docsTab : undefined}
             collection={typeof collection === "string" ? collection : undefined}
+            from={docsBack(from, conversation)}
             messages={frame.messages}
           />
         )}
-        {tab === "messages" && <Messages projectName={frame.name} slug={slug} aiFirst={aiFirst} team={frame.team} portalSignedIn={frame.signedIn} />}
+        {tab === "messages" && (
+          <Messages
+            projectName={frame.name}
+            slug={slug}
+            aiFirst={aiFirst}
+            team={frame.team}
+            portalSignedIn={frame.signedIn}
+            conversation={typeof conversation === "string" && /^[1-9]\d{0,8}$/.test(conversation) ? Number(conversation) : undefined}
+          />
+        )}
         {tab === "feedback" && (
           <Feedback
             slug={slug}
@@ -340,7 +350,7 @@ async function Home({
               <ul aria-label={t("suggestedArticles")} className="flex flex-col divide-y border-t pb-1">
                 {suggested.map((article) => (
                   <li key={article.slug}>
-                    <Link href={at(docsHref({ article: article.slug }))} className={cn(WIDGET_ROW, "break-words")}>
+                    <Link href={at(docsHref({ article: article.slug, opener: { from: "home" } }))} className={cn(WIDGET_ROW, "break-words")}>
                       <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                       <span lang={article.lang ?? team} className="min-w-0 flex-1 text-sm">
                         {article.title}
@@ -520,12 +530,15 @@ async function Messages({
   aiFirst,
   team: { faces, replyMs, backAt },
   portalSignedIn,
+  conversation,
 }: {
   projectName: string;
   slug: string;
   aiFirst: boolean;
   team: Team;
   portalSignedIn: boolean;
+  /** The conversation to open (an article opened from its AI answer going back to it). */
+  conversation?: number;
 }) {
   const { t } = await pageTranslator("widget");
   const team = (
@@ -538,7 +551,7 @@ async function Messages({
       </span>
     </section>
   );
-  return <WidgetMessages projectSlug={slug} portalSignedIn={portalSignedIn} team={team} aiFirst={aiFirst} />;
+  return <WidgetMessages projectSlug={slug} portalSignedIn={portalSignedIn} team={team} aiFirst={aiFirst} conversation={conversation} />;
 }
 
 /**
@@ -608,7 +621,7 @@ async function WhatsNewEntry({ slug, number }: { slug: string; number: number })
   // its own site; elsewhere whoever the customer's page signs in (WidgetReactions). None it may not see.
   const read = await unlessForbidden((caller) => caller.changelog.portalEntry({ project: slug, number }));
   const [{ t, language }, teamLang] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
-  const back = <BackLink href={await portalHref("/widget?tab=whats-new")}>{t("whatsNew")}</BackLink>;
+  const back = <BackLink href={await portalHref("/widget?tab=whats-new")} className={WIDGET_PINNED}>{t("whatsNew")}</BackLink>;
   if (!read) {
     return (
       <>
