@@ -357,11 +357,13 @@ for (const pane of [
       if (await details.isVisible()) {
         expect((await details.boundingBox())!.width).toBeGreaterThanOrEqual(240);
       } else {
+        // Show details folds the sidebar to make room beside (inbox-redesign.spec.ts owns that); reopen it for the steps below.
         await team.getByRole("button", { name: "Show details", exact: true }).click();
-        const sheet = team.getByRole("dialog", { name: "Conversation details" });
-        await expect(sheet).toBeVisible();
-        await sheet.getByRole("button", { name: "Close", exact: true }).click();
-        await expect(sheet).toBeHidden();
+        await expect(details).toBeVisible();
+        await team.getByRole("button", { name: "Toggle Sidebar", exact: true }).first().click();
+        await expect(team.locator('[data-slot="sidebar"][data-state]')).toHaveAttribute("data-state", "expanded");
+        await expect(team.locator('[data-slot="sidebar-gap"]')).toHaveCSS("width", "240px");
+        await expect(details).toBeHidden();
       }
       const detailsWidth = await details.isVisible() ? (await details.boundingBox())!.width : 0;
       const availableMax = Math.min(pane.max, Math.max(pane.min, (await team.locator(".inbox-workspace").boundingBox())!.width - 480 - 8 - (detailsWidth ? detailsWidth + 8 : 0)));
