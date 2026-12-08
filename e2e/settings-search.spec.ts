@@ -70,7 +70,7 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   await search.press("Enter");
   await search.fill("spam");
   await search.press("Enter");
-  await owner.waitForURL(`**/app/${slug}/settings/workflows`);
+  await owner.waitForURL(`**/app/${slug}/settings/spam`);
   expect(opened.filter((path) => path.endsWith("/settings/general"))).toEqual([]);
 
   // On a phone the same field tops the menu's drawer; Escape empties it before it closes the drawer.
