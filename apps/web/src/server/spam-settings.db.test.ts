@@ -546,6 +546,13 @@ test("Test a message lists the newest emails in the Inbox or in Spam as spam.try
   await mail("e2e-r@example.com", { subject: "Re: Refund", body: "Hello" }); // #7
   await prisma.conversation.updateMany({ where: { projectId: project.id, number: 7 }, data: { subject: "Renamed" } });
   expect((await list({}))[0]).toMatchObject({ number: 7, subject: "Refund" });
+  // Every address it was sent to, as the filter's "Sent to" rules read them (inbound_email keeps 50), not 10.
+  const cc = Array.from({ length: 15 }, (_, i) => `e2e-cc${i}@example.com`);
+  await update({ addRules: [rule("sent_to", "is", "e2e-cc12@example.com")] });
+  await mail("e2e-blast@example.com", { subject: "Blast", headers: { Cc: cc.join(", ") } }); // #8: Spam, by the 13th Cc
+  const blast = (await list({ folder: "spam" }))[0]!;
+  expect(blast.to).toEqual(expect.arrayContaining(cc));
+  expect(await caller.spam.try({ project: project.slug, sender: blast.sender, to: blast.to, subject: blast.subject, text: blast.text, dmarc: blast.dmarc })).toMatchObject({ spam: true, reason: "rule" });
 });
 
 test.each([

@@ -261,7 +261,7 @@ export const trySpamFilter = defineOperation({
     subject: z.string().trim().max(200).default("").describe("Its subject"),
     text: z.string().trim().max(10_000).default("").describe("Its text"),
     name: z.string().trim().max(200).default("").describe("The sender's name, as in its From"),
-    to: z.array(emailAddress).max(10).default([]).describe("The addresses it was sent to (its To and Cc)"),
+    to: z.array(emailAddress).max(50).default([]).describe("The addresses it was sent to (its To and Cc)"),
     dmarc: DMARC.default("pass").describe("What the receiver's DMARC check would say of it, as spam.messages gives an email's"),
   }),
   output: z.object({
@@ -385,7 +385,7 @@ export const listSpamTestMessages = defineOperation({
         const subject = email ? email.subject.replace(REPLY_PREFIXES, "").trim() : row.subject;
         // Within spam.try's limits, so a pick tries as it is.
         return sender
-          ? [{ number: row.number, name: (row.name ?? "").slice(0, 200), sender, to: (email?.sentTo ?? []).slice(0, 10), dmarc: DMARC.catch("none").parse(email?.dmarc), subject: subject.slice(0, 200), text: (row.messages[0]?.body ?? "").slice(0, 10_000), createdAt: row.createdAt.toISOString() }]
+          ? [{ number: row.number, name: (row.name ?? "").slice(0, 200), sender, to: email?.sentTo ?? [], dmarc: DMARC.catch("none").parse(email?.dmarc), subject: subject.slice(0, 200), text: (row.messages[0]?.body ?? "").slice(0, 10_000), createdAt: row.createdAt.toISOString() }]
           : [];
       }),
     };
