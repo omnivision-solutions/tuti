@@ -675,6 +675,18 @@ function TeamCard({ team }: { team: ReactNode }) {
   return <div className="flex flex-col gap-4 border-b pt-2 pb-5">{team}</div>;
 }
 
+/** Whether the component is still on screen, for what an answer does once it comes. */
+function useMounted() {
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  return mounted;
+}
+
 /** A new message's own screen: what heads it (`intro`) low on the panel, the box docked at its bottom. */
 function NewMessageScreen({ intro, children }: { intro: ReactNode; children: ReactNode }) {
   return (
@@ -745,26 +757,28 @@ function Composer({
   const focusEmail = autoFocus && email === "";
   const [address, setAddress] = useState(email ?? "");
   const [error, setError] = useState<string>();
-  const [pending, startTransition] = useTransition();
-  const submit = () =>
-    startTransition(async () => {
-      // Offline, or the server failing: say so by the form, and keep what they wrote.
-      const sent = text;
-      const attached = files.ids;
-      const result = await send(sent, address, attached).catch(() => ({ error: t("couldntSend") }));
-      setError(result.error);
-      if (!result.error) {
-        // Only what was sent: anything typed meanwhile stays.
-        setText((now) => (now === sent ? "" : now));
-        files.sent(attached);
-      }
-    });
+  // Not a transition: one pending would hold the panel's navigations (Back while it sends) until it's done.
+  const [pending, setPending] = useState(false);
+  const submit = async () => {
+    setPending(true);
+    // Offline, or the server failing: say so by the form, and keep what they wrote.
+    const sent = text;
+    const attached = files.ids;
+    const result = await send(sent, address, attached).catch(() => ({ error: t("couldntSend") }));
+    setPending(false);
+    setError(result.error);
+    if (!result.error) {
+      // Only what was sent: anything typed meanwhile stays.
+      setText((now) => (now === sent ? "" : now));
+      files.sent(attached);
+    }
+  };
   return (
     <form
       className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        void submit();
       }}
     >
       {email !== undefined && (
@@ -836,6 +850,7 @@ function FirstMessage({
   const { widgetStartConversation } = useMessages();
   const t = useTranslations("widget");
   const at = usePortalHref();
+  const mounted = useMounted();
   const line = (
     <p className="text-sm text-muted-foreground">
       {aiFirst ? t("aiFirstLine") : t("leaveEmail")}{" "}
@@ -859,11 +874,16 @@ function FirstMessage({
         if ("error" in result) {
           return result;
         }
+        // Gone meanwhile (Back, or the page signing someone in): it's sent, and nothing here opens it.
         if (!result.visitor) {
-          onSignedIn(result.number);
+          if (mounted.current) {
+            onSignedIn(result.number);
+          }
           return {};
         }
-        onStarted(result.number);
+        if (mounted.current) {
+          onStarted(result.number);
+        }
         visitorStore.write(projectSlug, { token: result.visitor, email: email.trim() });
         return {};
       }}
@@ -902,6 +922,7 @@ function NewConversation({
 }) {
   const { widgetStartConversation, widgetUploadAttachment } = useMessages();
   const t = useTranslations("widget");
+  const mounted = useMounted();
   return (
     <NewMessageScreen intro={intro}>
       <Composer
@@ -917,14 +938,19 @@ function NewConversation({
           }
           // A new token: theirs had expired. It's who they are now, and the conversation opens once they are.
           if (result.visitor) {
-            onNewVisitor(result.number);
+            if (mounted.current) {
+              onNewVisitor(result.number);
+            }
             visitorStore.write(projectSlug, { token: result.visitor, email: email.trim() });
             return {};
           }
           if (visitorEmail !== null && auth.visitor) {
             visitorStore.write(projectSlug, { token: auth.visitor, email: email.trim() });
           }
-          onStarted(result.number);
+          // Gone meanwhile (Back, or the page signing someone else in): it's sent, and nothing here opens it.
+          if (mounted.current) {
+            onStarted(result.number);
+          }
           return {};
         }}
       />

@@ -4372,6 +4372,31 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
   // The focus stays in Messages, not dropped to the panel's body as the address catches up.
   await expect(widget.getByRole("region", { name: "Messages" })).toBeFocused();
+  // Back to Home while the next one is on its way: it's sent, and the panel stays at Home.
+  let sendStarted!: () => void;
+  const sending = new Promise<void>((resolve) => (sendStarted = resolve));
+  let releaseSend!: () => void;
+  const sendHeld = new Promise<void>((resolve) => (releaseSend = resolve));
+  const isStart = (url: URL) => url.pathname === "/api/trpc/widgetMessages.start";
+  await visitor.route(isStart, async (route) => {
+    sendStarted();
+    await sendHeld;
+    await route.fallback();
+  });
+  await tabs.getByRole("link", { name: "Home" }).click();
+  await message.click();
+  await widget.getByRole("textbox", { name: "Message" }).fill("And to Excel?");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await sending;
+  await widget.getByRole("link", { name: "Home" }).click();
+  const sent = visitor.waitForResponse((response) => isStart(new URL(response.url())));
+  releaseSend();
+  await sent;
+  await visitor.unroute(isStart);
+  await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  await expect(widget.getByText("Hi there 👋")).toBeVisible();
+  await tabs.getByRole("link", { name: "Messages" }).click();
+  await expect(widget.getByRole("list", { name: "Conversations" }).getByRole("listitem")).toHaveCount(2);
 
   // Someone the page signs in posts an idea; the team plans it.
   await owner.goto(`/app/${slug}/settings/access-sign-in`);
