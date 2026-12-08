@@ -379,7 +379,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await expect(visitor).toHaveURL((url) => under({ tab: "feedback" })(url) && url.searchParams.has("post"));
   await expect(visitor.getByRole("heading", { name: "Dark mode", level: 1 })).toBeVisible();
   await expect(visitor.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", /^\/support\/feedback\/feature-requests\/dark-mode-\d+$/);
-  await visitor.getByRole("link", { name: "Feedback" }).click();
+  await visitor.getByRole("link", { name: "Back" }).click();
   await expect(visitor).toHaveURL(at("?tab=feedback"));
   await tabs.getByRole("link", { name: "Messages" }).click();
   await expect(visitor).toHaveURL(at("?tab=messages"));

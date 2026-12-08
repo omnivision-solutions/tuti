@@ -712,6 +712,8 @@
     "articleNotFound": "Article not found",
     "articleNotFoundLine": "It may have been moved or unpublished.",
     "openInNewTab": "Open in new tab",
+    "back": "Back",
+    "request": "Request",
     "tryingAgain": "Trying again…",
     "tryAgainButton": "Try again",
     "noMessages": "No messages yet",
