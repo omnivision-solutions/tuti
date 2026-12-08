@@ -1018,7 +1018,7 @@ widths, in light and dark (in development only).
     then that choice, with Replace and × under its name.
   - A list (people, groups, keys, webhooks; redirects' two fields are one line in their card, as are
     the block rules' field and matcher selects and value on Inbox › Spam filter's Block rules card, which wrap to two lines on a phone;
-    the step's Allowed list takes no new entries, its rows only Remove under ⋯) has its count beside the
+    its Allowed list takes no new entries, its rows only Remove under ⋯) has its count beside the
     card's title (`count`), its "Add"
     button at the title's right (`action`) opening a dialog, and each row's actions under one ⋯ menu. An empty list
     is one muted line in the card, not an `EmptyState`. A page that is one list has no card title, which would
