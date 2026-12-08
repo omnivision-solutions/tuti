@@ -1031,6 +1031,10 @@ widths, in light and dark (in development only).
     "Add" dashed at its right; filled for the end), its name as the heading with an ⓘ saying what it does, at most a
     few words of status beside it, and what it holds as rows in one card under it. An empty stop shows no line and no
     count: the rail going on says it, and screen readers hear "No workflows".
+  - The spam filter's Test a message form (in its dialog) is a form of its own, not rows, so the whole email fits a short
+    dialog: a tinted "Picked from …" row with Change, then muted labels above their fields, From and To side by side from
+    34rem and Subject full width, the Message box, and under them a bar with the result ("Spam detected" or "Goes to
+    Inbox", why under it) and Test (under the result on a phone). The email scrolls on its own above the bar.
   - A workflow's editor (Settings → Workflows → a workflow) is a form of its own, not rows: Name full width with On
     beside it, When a full-width select under its title (the trigger's hint behind the ⓘ), If a `Segmented` (Everyone,
     Conditions; Everyone keeps what it cleared until the page is left, as an arrow key picks it) over one line per
