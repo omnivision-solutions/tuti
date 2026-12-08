@@ -105,6 +105,7 @@ const conversation = (messages: Message[], status: Conversation["status"] = "ope
   url: "https://tuti.example.com/app/acme/inbox/12",
   lastMessageAt: "2026-11-25T09:00:00.000Z",
   handBack: false,
+  canRetryTranslation: false,
   posts: [],
   messages,
 });
@@ -633,5 +634,213 @@ describe("a translated conversation", () => {
 
     expect(screen.getByText("Sí, hasta 10.000 filas.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show yours" })).toBeTruthy();
+  });
+  it("names the language on a phone without Intl.DisplayNames (Hermes on Android)", async () => {
+    // The phone's Intl lacks it.
+    const displayNames = Object.getOwnPropertyDescriptor(Intl, "DisplayNames")!;
+    Reflect.deleteProperty(Intl, "DisplayNames");
+    try {
+      const translated = message({ id: "m1", body: "¿Puedo exportar más filas?", teamText: "Can I export more rows?", language: "es" });
+      const reply = message({ id: "m2", author: "team", name: "Olive", body: "Sí, hasta 10.000 filas.", teamText: "Yes, up to 10,000 rows.", language: "es" });
+      // A regional variant by its base language's name.
+      const regional = message({ id: "m3", body: "¿Y en PDF?", teamText: "And as a PDF?", language: "es-419" });
+      mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(conversation([translated, reply, regional])) : Promise.resolve({})));
+      await render(<ConversationRoute />);
+
+      expect(await screen.findByText("Sent in Español ·")).toBeTruthy();
+      expect(screen.getAllByText("Translated from Español ·")).toHaveLength(2);
+    } finally {
+      Object.defineProperty(Intl, "DisplayNames", displayNames);
+    }
+  });
+
+  describe("a message whose translation failed", () => {
+    const failed = message({ id: "m1", body: "Hola", language: "es", translationError: "the provider timed out" });
+
+    it("has Try again, which translates the conversation's failed messages again: Translating… till the result is in", async () => {
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => {}).mockClear();
+      let shown = conversation([failed]);
+      shown.canRetryTranslation = true;
+      mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(shown) : Promise.resolve({ retried: 1 })));
+      await render(<ConversationRoute />);
+      expect(await screen.findByText("Couldn't translate it: the provider timed out ·")).toBeTruthy();
+
+      // Queued again, the server cleared why it failed.
+      shown = { ...shown, messages: [{ ...failed, translationError: null }] };
+      await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+      expect(mockApi).toHaveBeenCalledWith("/conversations/12/translation-retries", { method: "POST", body: {} });
+      expect(await screen.findByText("Translating…")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      // VoiceOver hears it, and a screen reader's focus, on the button that's gone, is on the line.
+      expect(announce).toHaveBeenCalledWith("Translating…");
+      expect(focus).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ children: "Translating…" }) }), "focus");
+
+      // The live refresh brings the translation.
+      shown = { ...shown, messages: [{ ...failed, translationError: null, teamText: "Hello" }] };
+      await act(async () => mockFocus!());
+      expect(await screen.findByText("Hello")).toBeTruthy();
+      expect(screen.queryByText("Translating…")).toBeNull();
+    });
+
+    it("ends Translating… once the job settles the message's language without translating it, or after 45 minutes", async () => {
+      const unknown = { ...failed, language: null };
+      let shown = { ...conversation([unknown, { ...unknown, id: "m2" }]), canRetryTranslation: true };
+      mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(shown) : Promise.resolve({ retried: 2 })));
+      await render(<ConversationRoute />);
+      jest.useFakeTimers();
+      try {
+        shown = { ...shown, messages: shown.messages.map((one) => ({ ...one, translationError: null })) };
+        await fireEvent.press((await screen.findAllByRole("button", { name: "Try again" }))[0]!);
+        expect(await screen.findAllByText("Translating…")).toHaveLength(2);
+
+        // m1: nothing to translate after all (in the team's language).
+        shown = { ...shown, messages: [{ ...shown.messages[0]!, language: "en" }, shown.messages[1]!] };
+        await act(async () => mockFocus!());
+        expect(screen.getAllByText("Translating…")).toHaveLength(1);
+
+        await act(async () => jest.advanceTimersByTime(45 * 60_000));
+        expect(screen.queryByText("Translating…")).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("stays Translating… till the messages come back queued: no second Try again meanwhile", async () => {
+      let answer: ((value: Conversation) => void) | null = null;
+      mockApi.mockImplementation((path) =>
+        path !== "/conversations/12"
+          ? Promise.resolve({ retried: 1 })
+          : answer === null
+            ? Promise.resolve({ ...conversation([failed]), canRetryTranslation: true })
+            : new Promise((resolve) => (answer = resolve as never)),
+      );
+      await render(<ConversationRoute />);
+      const button = await screen.findByRole("button", { name: "Try again" });
+      answer = () => {};
+      await fireEvent.press(button);
+
+      expect(screen.getByRole("button", { name: "Translating…" })).toBeTruthy();
+      await act(async () => answer!({ ...conversation([{ ...failed, translationError: null }]), canRetryTranslation: true }));
+      expect(screen.getByText("Translating…")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(mockApi.mock.calls.filter(([path]) => path === "/conversations/12/translation-retries")).toHaveLength(1);
+    });
+
+    it("moves a screen reader's focus once: not when a teammate's Try again brings Translating… back", async () => {
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => {}).mockClear();
+      const queued = { ...failed, translationError: null };
+      let shown = { ...conversation([failed]), canRetryTranslation: true };
+      mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(shown) : Promise.resolve({ retried: 1 })));
+      await render(<ConversationRoute />);
+      shown = { ...shown, messages: [queued] };
+      await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+      expect(await screen.findByText("Translating…")).toBeTruthy();
+
+      // It failed again, then a teammate's Try again queued it again.
+      shown = { ...shown, messages: [failed] };
+      await act(async () => mockFocus!());
+      shown = { ...shown, messages: [queued] };
+      await act(async () => mockFocus!());
+
+      expect(screen.getByText("Translating…")).toBeTruthy();
+      expect(focus.mock.calls.filter(([, event]) => event === "focus")).toHaveLength(1);
+    });
+
+    it("doesn't move a screen reader later when Try again's own refresh didn't show it Translating…", async () => {
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => {}).mockClear();
+      let fetches = 0;
+      mockApi.mockImplementation((path) => {
+        if (path !== "/conversations/12") {
+          return Promise.resolve({ retried: 1 });
+        }
+        fetches++;
+        // The first load shows it failed; Try again's refresh fails (a network blip); a later one brings it queued.
+        return fetches === 2
+          ? Promise.reject(new ApiError(0, "network", "Couldn't reach tuti.example.com."))
+          : Promise.resolve({ ...conversation([fetches === 1 ? failed : { ...failed, translationError: null }]), canRetryTranslation: true });
+      });
+      await render(<ConversationRoute />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+      await act(async () => mockFocus!());
+
+      expect(await screen.findByText("Translating…")).toBeTruthy();
+      expect(focus.mock.calls.filter(([, event]) => event === "focus")).toHaveLength(0);
+    });
+
+    it("doesn't move a screen reader later when a newer refresh was shown instead of Try again's own", async () => {
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => {}).mockClear();
+      const queued = { ...conversation([{ ...failed, translationError: null }]), canRetryTranslation: true };
+      const stillFailed = { ...conversation([failed]), canRetryTranslation: true };
+      let fetches = 0;
+      let answerRetry: ((value: Conversation) => void) | null = null;
+      mockApi.mockImplementation((path) => {
+        if (path !== "/conversations/12") {
+          return Promise.resolve({ retried: 1 });
+        }
+        fetches++;
+        // 1: the first load; 2: Try again's own, answering last; 3: a live refresh meanwhile, shown; 4: later, queued.
+        return fetches === 2 ? new Promise((resolve) => (answerRetry = resolve as never)) : Promise.resolve(fetches === 3 ? stillFailed : fetches === 1 ? stillFailed : queued);
+      });
+      await render(<ConversationRoute />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+      await act(async () => mockFocus!());
+      await act(async () => answerRetry!(queued));
+      await act(async () => mockFocus!());
+
+      expect(await screen.findByText("Translating…")).toBeTruthy();
+      expect(focus.mock.calls.filter(([, event]) => event === "focus")).toHaveLength(0);
+    });
+
+    it("moves a screen reader to Translating… when a live refresh started meanwhile is the one shown", async () => {
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => {}).mockClear();
+      const queued = { ...conversation([{ ...failed, translationError: null }]), canRetryTranslation: true };
+      let fetches = 0;
+      const answers: ((value: Conversation) => void)[] = [];
+      mockApi.mockImplementation((path) => {
+        if (path !== "/conversations/12") {
+          return Promise.resolve({ retried: 1 });
+        }
+        fetches++;
+        // 1: the first load; then Try again's own and the stream's refresh for the same change, both on their way.
+        return fetches === 1 ? Promise.resolve({ ...conversation([failed]), canRetryTranslation: true }) : new Promise((resolve) => answers.push(resolve as never));
+      });
+      await render(<ConversationRoute />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+      await act(async () => mockFocus!());
+      // Try again's answers first (it started first), then the stream's, the one shown.
+      await act(async () => answers[0]!(queued));
+      // Not shown yet: no second Try again meanwhile.
+      expect(screen.getByRole("button", { name: "Translating…" })).toBeTruthy();
+      await act(async () => answers[1]!(queued));
+
+      expect(await screen.findByText("Translating…")).toBeTruthy();
+      expect(focus.mock.calls.filter(([, event]) => event === "focus")).toHaveLength(1);
+    });
+
+    it("says why when Try again can't run", async () => {
+      mockApi.mockImplementation((path) =>
+        path === "/conversations/12"
+          ? Promise.resolve({ ...conversation([failed]), canRetryTranslation: true })
+          : Promise.reject(new ApiError(409, "translation_off", "This project doesn't translate conversations")),
+      );
+      await render(<ConversationRoute />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+      expect(await screen.findByText("This project doesn't translate conversations")).toBeTruthy();
+      expect(screen.getByText("Couldn't translate it: the provider timed out ·")).toBeTruthy();
+      expect(announce).not.toHaveBeenCalledWith("Translating…");
+    });
+
+    it("has no Try again where it can't run, or from a server that doesn't say", async () => {
+      const { canRetryTranslation: _, ...older } = conversation([failed]);
+      for (const shown of [conversation([failed]), older]) {
+        mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(shown) : Promise.resolve({})));
+        const { unmount } = await render(<ConversationRoute />);
+        expect(await screen.findByText("Couldn't translate it: the provider timed out")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+        await unmount();
+      }
+    });
   });
 });

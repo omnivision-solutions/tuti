@@ -6,7 +6,7 @@ import { githubConfig } from "@/lib/github";
 import { type ProjectUse, SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { progressWarning, treeOrder } from "@/lib/autopilot-words";
 import { autopilotTargets, emailedOnCompletion, emailedOnMove } from "@/server/operations/code-changes";
-import { awake } from "@/server/operations/conversations";
+import { awake, teamSubjects } from "@/server/operations/conversations";
 import { portalAddress } from "@/server/custom-domains";
 import type { HomeKind } from "@/server/operations/home";
 import { failedSearchesSql, insightsSince } from "@/server/operations/docs-insights";
@@ -71,7 +71,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
   const base = `/app/${slug}`;
   // What waits for a reply: the Inbox's Open view (and the sidebar's count).
   const needsReply = { projectId, spam: false, sample: false, handledBy: "TEAM" as const, status: "OPEN" as const, ...awake() };
-  const conversationSelect = { number: true, subject: true, waitingSince: true, lastMessageAt: true } as const;
+  const conversationSelect = { id: true, number: true, subject: true, waitingSince: true, lastMessageAt: true } as const;
   // Not held ones (heldAt): they wait for approval, not triage.
   const toTriage = { projectId, sample: false, duplicateOfId: null, heldAt: null, status: "OPEN" as const };
   // As Feedback's Possible duplicates lists them: neither post merged since; neither held.
@@ -163,6 +163,8 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     emailedOnMove(projectId, progressing.flatMap((action) => (action.post && !completing.has(action.post.id) ? [action.post] : []))),
   ]);
 
+  // In the team's language where Tuti translated it, as the Inbox's list says it.
+  const replySubjects = await teamSubjects(replies);
   // Each kind with the list that has them all (`link`: "See all" unless it says otherwise); kinds with nothing waiting are left out.
   const everyKind: { key: HomeKind; title: string; total: number; href: string; link?: string; items: AttentionItem[] }[] = [
     {
@@ -171,7 +173,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
       total: replyCount,
       href: `${base}/inbox`,
       items: replies
-        .map((c): AttentionItem => ({ key: `c${c.number}`, kind: "replies", at: c.waitingSince ?? c.lastMessageAt, title: c.subject, action: "Reply", href: `${base}/inbox/${c.number}` }))
+        .map((c): AttentionItem => ({ key: `c${c.number}`, kind: "replies", at: c.waitingSince ?? c.lastMessageAt, title: replySubjects.get(c.id) ?? c.subject, action: "Reply", href: `${base}/inbox/${c.number}` }))
         .sort((a, b) => a.at.getTime() - b.at.getTime())
         // All takes the newest of every kind below.
         .slice(0, show ? ATTENTION : undefined),

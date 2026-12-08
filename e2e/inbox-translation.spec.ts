@@ -83,6 +83,8 @@ test("a German conversation: the customer's message read in English, the reply p
   await expect(messages).toContainText(english);
   await expect(messages).toContainText("Translated from Deutsch");
   await expect(messages).not.toContainText(german);
+  // Its subject, made from that message, in the team's language too: the header's and the tab's.
+  await expect(owner).toHaveTitle(/The export button on the reports page/);
   await checkpoint(owner, "translated-message");
   await messages.getByRole("button", { name: "Show original" }).click();
   await expect(messages).toContainText(german);
@@ -217,7 +219,7 @@ test("in the widget, a German customer gets the team's reply in German, with wha
   await needsTranslation(slug);
   await nextModelReply(translated(`Where do I find my invoices (${slug})?`, "de"), slug);
   await kai.goto(`${portalUrl(slug)}/widget?tab=messages`);
-  await kai.getByRole("button", { name: "New message" }).click();
+  await kai.getByRole("button", { name: "Send us a message" }).click();
   await kai.getByRole("textbox", { name: "Message" }).fill(german);
   await kai.getByRole("button", { name: "Send" }).click();
   const thread = kai.getByRole("list", { name: "Messages" });

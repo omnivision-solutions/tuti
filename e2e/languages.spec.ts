@@ -1488,10 +1488,9 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await checkpoint(visitor, "widget-messages-in-german-phone", { fullPage: false });
   // Back to the list: the conversation, waiting for a reply.
   await visitor.getByRole("button", { name: "Nachrichten" }).click();
-  await expect(visitor.getByRole("heading", { name: "Deine Unterhaltungen" })).toBeVisible();
   await expect(visitor.getByRole("list", { name: "Unterhaltungen" })).toContainText("Wartet auf Antwort");
   // A new message, now that they're known here: attaching files, in German.
-  await visitor.getByRole("button", { name: "Neue Nachricht" }).click();
+  await visitor.getByRole("button", { name: "Schreib uns eine Nachricht" }).click();
   await expect(visitor.getByRole("button", { name: "Dateien anhängen" })).toBeVisible();
 });
 

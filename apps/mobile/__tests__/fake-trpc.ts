@@ -19,6 +19,7 @@ const ROUTES: Record<string, [method: string, path: string]> = {
   "conversations.markRead": ["POST", "/conversations/{number}/read"],
   "conversations.person": ["GET", "/conversations/{number}/person"],
   "conversations.reply": ["POST", "/conversations/{number}/messages"],
+  "conversations.retryTranslation": ["POST", "/conversations/{number}/translation-retries"],
   "conversations.suggestReply": ["POST", "/conversations/{number}/suggested-reply"],
   "conversations.update": ["PATCH", "/conversations/{number}"],
   "conversations.upload": ["POST", "/inbox/uploads"],
