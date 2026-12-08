@@ -305,14 +305,23 @@ test("past 10 rules the spam filter lists the newest 8 with Show all, and Find a
   await find.fill("gmail");
   await expect(rules.getByRole("status")).toHaveText("3 of 11");
   await expect(listed).toHaveCount(3);
-  await find.fill("");
+  // A rule added clears Find: the new rule is listed, on top.
+  await rules.getByLabel("Value").fill("e2e-new.example");
+  await rules.getByRole("button", { name: "Add rule" }).click();
+  await expect(owner.getByText("Rule added")).toBeVisible();
+  await expect(find).toHaveValue("");
+  await expect(rules.getByRole("status")).toHaveText("");
+  await expect(listed.first()).toHaveText("Sender domain · is · e2e-new.example");
   // Show all goes; focus is on the first rule it brought.
-  await rules.getByRole("button", { name: "Show all 11" }).click();
-  await expect(listed).toHaveCount(11);
-  await expect(rules.getByRole("button", { name: "Actions for Sender domain is e2e-2.example" })).toBeFocused();
-  await owner.keyboard.press("Enter");
-  await owner.getByRole("menuitem", { name: "Remove" }).click();
-  await expect(owner.getByText("Rule removed")).toBeVisible();
+  await rules.getByRole("button", { name: "Show all 12" }).click();
+  await expect(listed).toHaveCount(12);
+  await expect(rules.getByRole("button", { name: "Actions for Sender domain is e2e-3.example" })).toBeFocused();
+  // Two removed, down to 10: Find goes.
+  for (const value of ["e2e-3.example", "e2e-2.example"]) {
+    await rules.getByRole("button", { name: `Actions for Sender domain is ${value}` }).click();
+    await owner.getByRole("menuitem", { name: "Remove" }).click();
+    await expect(listed.filter({ hasText: value })).toHaveCount(0);
+  }
   await expect(listed).toHaveCount(10);
   await expect(find).toHaveCount(0);
 });

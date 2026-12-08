@@ -169,9 +169,11 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
     setQuery("");
     setAll(false);
   }
-  const words = many ? query.trim().toLowerCase() : "";
+  // Without the row's " · " (typed or pasted, or not), and its spaces as one.
+  const plain = (text: string) => text.toLowerCase().replaceAll("·", " ").replace(/\s+/g, " ").trim();
+  const words = many ? plain(query) : "";
   const readsAs = (rule: SpamRuleRow) =>
-    `${SPAM_RULE_FIELDS[rule.field]} ${SPAM_RULE_MATCHERS[rule.matcher]} ${shownValue(rule)}${rule.fromReport ? " from a report" : ""}${rule.appliesTo === "strangers" ? " strangers only" : ""}`.toLowerCase();
+    plain(`${SPAM_RULE_FIELDS[rule.field]} ${SPAM_RULE_MATCHERS[rule.matcher]} ${shownValue(rule)}${rule.fromReport ? " from a report" : ""}${rule.appliesTo === "strangers" ? " strangers only" : ""}`);
   const found = words ? rules.filter((rule) => readsAs(rule).includes(words)) : rules;
   const listed = words || all || !many ? found : found.slice(0, SHOWN);
   return (

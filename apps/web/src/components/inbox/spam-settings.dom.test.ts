@@ -99,12 +99,12 @@ test("the allowed list takes no new entries: those a project has show with their
 test("past 10 rules the list shows the newest 8 with Show all, and Find narrows it to the rules that read as typed", async () => {
   const box = document.createElement("div");
   document.body.append(box);
-  // Newest first, as spam.get sends them: 12 addresses, the last 4 at gmail, one from a report.
+  // Newest first, as spam.get sends them: 12 addresses, the last 4 with gmail in them, one from a report.
   const rules = Array.from({ length: 12 }, (_, i) => ({
     id: `r${i}`,
     field: "sender_address" as const,
     matcher: "is" as const,
-    value: i < 8 ? `e2e-${i}@spam.example` : `e2e-${i}@gmail.com`,
+    value: i < 8 ? `e2e-${i}@example.com` : `e2e-gmail-${i}@example.com`,
     appliesTo: "everyone" as const,
     fromReport: i === 3,
   }));
@@ -126,7 +126,10 @@ test("past 10 rules the list shows the newest 8 with Show all, and Find narrows 
   expect(listed()).toHaveLength(4);
   expect(status()).toBe("4 of 12");
   await type("from a report");
-  expect(listed()).toEqual(["Sender address · is · e2e-3@spam.example · from a report"]);
+  expect(listed()).toEqual(["Sender address · is · e2e-3@example.com · from a report"]);
+  // The row's " · " typed in, or not.
+  await type("is · e2e-3");
+  expect(listed()).toHaveLength(1);
   await type("zebra");
   expect(listed()).toEqual([]);
   expect(box.textContent).toContain("No rules match “zebra”");
@@ -136,7 +139,7 @@ test("past 10 rules the list shows the newest 8 with Show all, and Find narrows 
   await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Show all 12")!.click());
   expect(listed()).toHaveLength(12);
   // Focus on the first rule it brought (the button is gone).
-  expect(document.activeElement?.getAttribute("aria-label")).toBe("Actions for Sender address is e2e-8@gmail.com");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Actions for Sender address is e2e-gmail-8@example.com");
   expect([...box.querySelectorAll("button")].some((button) => button.textContent?.startsWith("Show all"))).toBe(false);
   // Down to 10 rules Find goes, and what was typed with it: past 10 again, the newest 8 and an empty Find.
   await type("gmail");
