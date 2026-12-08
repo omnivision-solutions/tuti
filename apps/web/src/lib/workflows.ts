@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { matchText } from "./match-text";
-import { describeSpamRule, MAX_PATTERN, SPAM_RULE_MATCHER_KEYS, SPAM_RULE_MATCHERS, type SpamRuleField, type SpamRuleMatcher, spamRuleValue } from "./spam-rules";
+import { MAX_PATTERN, SPAM_RULE_MATCHER_KEYS, SPAM_RULE_MATCHERS, type SpamRuleField, type SpamRuleMatcher, spamRuleValue } from "./spam-rules";
 
 /**
  * Workflows (docs/plan.md, Inbox automation): what the team sets to happen on its own in the inbox. A workflow is a
@@ -135,10 +135,6 @@ export const workflowConditionOutput = z.discriminatedUnion("kind", [CONDITIONS.
 /** A workflow's conditions, all of which must match, or none, which is everyone. */
 export const workflowConditions = z.array(workflowCondition).max(MAX_WORKFLOW_CONDITIONS, `Up to ${MAX_WORKFLOW_CONDITIONS} conditions`);
 
-/** A condition in words: "In Enterprise", "Subject contains refund". `groupNames`: the groups' names by key. */
-export const describeCondition = (condition: WorkflowCondition, groupNames: Record<string, string>) =>
-  condition.kind === "in_group" ? `In ${groupNames[condition.group] ?? condition.group}` : describeSpamRule(condition);
-
 /** The actions, each kind with its own schema: the list grows. */
 const ACTION_SCHEMAS = {
   mark_priority: z.object({ kind: z.literal("mark_priority").describe("`mark_priority`: marks the conversation priority").meta({ examples: ["mark_priority"] }) }),
@@ -225,11 +221,3 @@ export function storedWorkflow(workflow: { trigger: string; conditions: unknown;
   return conditions && actions?.every((action) => offered.includes(action.kind)) ? { conditions, actions } : null;
 }
 
-/**
- * A workflow in one line, as Settings → Workflows lists it: who it's for, then what it does ("Subject contains refund,
- * In Enterprise: mark priority"). `groupNames`: the groups' names by key.
- */
-export function workflowSummary(workflow: { conditions: WorkflowCondition[]; actions: WorkflowAction[] }, groupNames: Record<string, string>) {
-  const who = workflow.conditions.map((condition) => describeCondition(condition, groupNames)).join(", ") || "Everyone";
-  return `${who}: ${workflow.actions.map((action) => ACTIONS[action.kind].label.toLowerCase()).join(", ")}`;
-}
