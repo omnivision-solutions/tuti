@@ -2755,6 +2755,11 @@ test("the team sets up the launcher; a customer's site shows it, opens articles 
   await expect(previewPanel.getByText("Questions about Acme?")).toBeVisible();
   await expect(previewPanel.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Updates", "Help center"]);
   await expect(previewPanel.getByRole("link", { name: /Share feedback/ })).toHaveCount(0);
+  // Updates off: its tab goes too (back on for the rest).
+  await owner.getByRole("switch", { name: "Updates", exact: true }).click();
+  await expect(previewPanel.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Help center"]);
+  await owner.getByRole("switch", { name: "Updates", exact: true }).click();
+  await expect(previewPanel.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Updates", "Help center"]);
   await owner.getByLabel("Heading").scrollIntoViewIfNeeded();
   await checkpoint(owner, "widget-home-settings", { fullPage: false });
   await owner.getByRole("button", { name: "Save changes" }).click();

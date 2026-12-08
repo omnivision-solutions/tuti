@@ -589,7 +589,7 @@ async function WhatsNew({ slug }: { slug: string }) {
                 {/* The whole card opens it (the link's area stretched over it). */}
                 <Link
                   href={link(`/widget?tab=whats-new&entry=${entry.number}`)}
-                  className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+                  className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
                 >
                   {entry.title}
                 </Link>
