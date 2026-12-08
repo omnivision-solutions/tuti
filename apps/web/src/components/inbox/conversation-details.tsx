@@ -90,7 +90,7 @@ export function DetailsPanel({ children }: { children: ReactNode }) {
             <div className="inbox-details-scroll min-h-0 overflow-y-auto px-4.5 pb-4.5 [scrollbar-width:thin] group-[.inbox-details-sheet]/details:px-5">{children}</div>
           </SheetContent>
         ) : (
-          <SheetContent side="right" overlayClassName="bg-transparent supports-backdrop-filter:backdrop-blur-none" className="group/details inset-y-2! right-2! h-auto! w-[18.75rem]! gap-0 overflow-hidden rounded-2xl border-0! bg-card ring-1 ring-border [&>[data-slot=sheet-close]]:top-3.5 [&>[data-slot=sheet-close]]:right-3.5">
+          <SheetContent side="right" className="group/details w-[22rem]! gap-0 bg-card [&>[data-slot=sheet-close]]:top-3.5 [&>[data-slot=sheet-close]]:right-3.5">
             <SheetHeader className="h-15 shrink-0 justify-center border-b px-4.5 py-0">
               <SheetTitle className="font-sans text-[1.0625rem] font-semibold tracking-[-0.01em]">Conversation details</SheetTitle>
             </SheetHeader>

@@ -282,8 +282,8 @@ the list picks none to approve at once.
   prevents selection across the page. The Inbox maximum also shrinks to keep the conversation at least 480px wide beside visible
   details, recomputing as the window or details change without replacing the saved preference. Details keep a 15rem
   minimum; when the Inbox's actual container cannot fit the list, conversation, details and gaps, their toggle first folds
-  an open sidebar if that makes room (left folded), and otherwise opens the details in a sheet: a 300px card from the right
-  on tablets and desktops, from the bottom on phones. Conversation actions stay
+  an open sidebar if that makes room (left folded), and otherwise opens the details in a sheet: a full-height 22rem sheet from
+  the right, over the dimmed page, on tablets and desktops, from the bottom on phones. Conversation actions stay
   beside the subject, which shows its full text on hover (and wraps in full on phones). A Docs page's header is one row that never wraps: a narrow article editor drops its state's details, never its actions. Arrow keys resize by 10px, Home/End pick the limits, and double-click resets.
   Each width is remembered in the browser and restored before paint; folded trees and smaller screens have no handle.
   The conversation title stays in view as its messages scroll, and the composer stays at the bottom.
