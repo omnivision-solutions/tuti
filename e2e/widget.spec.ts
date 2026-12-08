@@ -4869,12 +4869,15 @@ function recordMoves() {
   } as typeof start;
 }
 
-test("moving between the widget's screens animates: Home's sections as it opens, another tab, into a post and Back, a new post; none of it with less motion", async ({ browser }) => {
+test("moving between the widget's screens animates: Home's sections as it opens, another tab, into a collection or a post and Back, a new post; none of it with less motion", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   await api("/posts", { board: "feature-requests", title: "Dark mode" });
+  const collection = await api("/collections", { name: "Getting started" });
+  const article = await api("/articles", { title: "Inviting your team", body: "Owners send invites from the Team page.", collection: collection.slug });
+  await api(`/articles/${article.slug}/publish`, {});
 
   for (const reducedMotion of ["no-preference", "reduce"] as const) {
     const context = await browser.newContext({ reducedMotion });
@@ -4883,8 +4886,10 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await page.goto(sitePage("customer.localhost", slug));
     await page.getByRole("button", { name: "Feedback" }).click();
     const widget = page.frameLocator('iframe[title="Feedback"]');
+    const tabs = widget.getByRole("navigation", { name: "Widget" });
     const recorded = () => widget.locator("body").evaluate(() => (window as unknown as { recorded: Moves }).recorded);
-    // The move the panel made last, once it's done: its animations (none with less motion), whether they ran to their end.
+    // The move the panel made last (the `count`th), once it's done: its animations (none with less motion), whether they
+    // ran to their end.
     const lastMove = async (count: number) => {
       await expect.poll(async () => (await recorded()).moves.filter(({ done }) => done !== null).length).toBe(count);
       const { animations, done } = (await recorded()).moves.at(-1)!;
@@ -4892,34 +4897,48 @@ test("moving between the widget's screens animates: Home's sections as it opens,
       return { animations: [...new Set(animations.filter((name) => name?.startsWith("widget-")))].sort(), done };
     };
     const moving = reducedMotion === "no-preference";
+    const [crossfade, into, back] = moving ? [["widget-fade"], ["widget-fade", "widget-rise"], ["widget-drop", "widget-fade"]] : [[], [], []];
     await expect(widget.getByText("How can we help?")).toBeVisible();
-    // Home's sections rise into place, one after another (here Share feedback alone).
+    // Home's sections rise into place, one after another.
     const rises = async () => (await recorded()).started.filter((name) => name === "widget-panel-rise").length;
-    await expect.poll(rises).toBe(moving ? 1 : 0);
+    if (moving) {
+      await expect.poll(rises).toBeGreaterThan(0);
+    }
 
     // Another tab: a crossfade, the header staying put. Once React has the link (hydrated): before, it loads a new page.
-    const feedbackTab = widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" });
-    await expect.poll(() => feedbackTab.evaluate((link) => Object.keys(link).some((key) => key.startsWith("__reactProps")))).toBe(true);
-    await feedbackTab.click();
-    expect(await lastMove(1)).toEqual({ animations: moving ? ["widget-fade"] : [], done: "finished" });
+    const helpTab = tabs.getByRole("link", { name: "Help center" });
+    await expect.poll(() => helpTab.evaluate((link) => Object.keys(link).some((key) => key.startsWith("__reactProps")))).toBe(true);
+    await helpTab.click();
+    expect(await lastMove(1)).toEqual({ animations: crossfade, done: "finished" });
+    // (Home's rise is over by now, played again as the loader showed the panel if its page was still hidden then.)
+    const rose = await rises();
+    expect(rose > 0).toBe(moving);
+    // Into a collection; from there another tab is still a crossfade.
+    await widget.getByRole("link", { name: /Getting started/ }).click();
+    await expect(widget.getByRole("heading", { name: "Getting started" })).toBeVisible();
+    expect(await lastMove(2)).toEqual({ animations: into, done: "finished" });
+    await tabs.getByRole("link", { name: "Feedback" }).click();
+    expect(await lastMove(3)).toEqual({ animations: crossfade, done: "finished" });
     // Into a post: the list fades out, the post rises in, to its end though the panel widens for it.
     await widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
     await expect(widget.getByRole("article", { name: "Dark mode" })).toBeVisible();
-    expect(await lastMove(2)).toEqual({ animations: moving ? ["widget-fade", "widget-rise"] : [], done: "finished" });
-    // Back: the list fades in, dropping into place.
+    expect(await lastMove(4)).toEqual({ animations: into, done: "finished" });
+    // Back: the list fades in, dropping into place, as the panel narrows.
     await widget.getByRole("link", { name: "Feedback" }).click();
     await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
-    expect(await lastMove(3)).toEqual({ animations: moving ? ["widget-drop", "widget-fade"] : [], done: "finished" });
-    // A new post's form, in the panel's own state: as into a post.
+    expect(await lastMove(5)).toEqual({ animations: back, done: "finished" });
+    // A new post's form, in the panel's own state: as into a post, and back.
     await widget.getByRole("button", { name: "New post" }).click();
     await expect(widget.getByLabel("Title")).toBeFocused();
-    expect(await lastMove(4)).toEqual({ animations: moving ? ["widget-fade", "widget-rise"] : [], done: "finished" });
-    // Back on Home, its sections are just there.
+    expect(await lastMove(6)).toEqual({ animations: into, done: "finished" });
     await widget.getByRole("button", { name: "Feedback" }).click();
     await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
-    await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
+    expect(await lastMove(7)).toEqual({ animations: back, done: "finished" });
+    // Back on Home, its sections are just there.
+    await tabs.getByRole("link", { name: "Home" }).click();
     await expect(widget.getByText("How can we help?")).toBeVisible();
-    expect(await rises()).toBe(moving ? 1 : 0);
+    expect(await lastMove(8)).toEqual({ animations: crossfade, done: "finished" });
+    expect(await rises()).toBe(rose);
     await context.close();
   }
 });
