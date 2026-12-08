@@ -734,7 +734,10 @@ the list picks none to approve at once.
   out (pinned at the top of what scrolls, on the panel's surface, `WIDGET_PINNED`, so a long item's stays in view on a
   phone: the header keeps the tab's name and Close in the project's colour, the same on every tab, and Back sits
   where it always does; it goes where the item was opened from, Home or a conversation too), and an update's cover is capped at 192px tall (cropped), so its title and text show under it. A new post is its own
-  screen too (`new` in the panel's address, no tabs): Back to the list it came from, the board's words as its heading, its 8px
+  screen too (`new` in the panel's address, no tabs), and so is a new message (`new` on Messages, from Home's card or
+  Messages' Send us a message: Back and Close in a header on the panel's surface, the team's faces, "What can we help you
+  with?" and when they usually reply low on the panel, the box docked at its bottom with the focus in it (on the email field first while someone new hasn't given one); Back to the list puts it on Send us a message; once sent, the
+  conversation in Messages). A new post: Back to the list it came from, the board's words as its heading, its 8px
   boxes' placeholders and its full-width button, the similar posts under the title, and the post landing on the list. A post
    opens in the panel too (`post` in its address, no tabs), as its portal page tightened: Back to the list it came from, pinned over its comments too
    (board and order kept) with "Open in new tab" at the other end, its status pill and its title (`text-xl`) beside the
@@ -747,11 +750,12 @@ the list picks none to approve at once.
   launcher, the tab's one primary (Post, Send us a message), links and a vote cast. Vote boxes are the portal's (`VoteButton`'s
   `compact` shape: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs and Trending/Mine
   the portal's pills. Home is
-  the exception: a white header (the portal's logo, else a square of the name's first letter, and the name; Close) with
-  the greeting ("Hi <first name>" for someone the page signs in) over the muted heading, then stacked white cards
-  (`shadow-card`, `ring-card-edge`) on the page's colour (`background`): "Send us a message" (when they usually reply, the
-  team's faces, and a message box, 8px corners, "Message…", a square send button in the project's colour, that opens
-  Messages with what they wrote), search for help (three suggested articles as rows under it), "Share feedback", the latest
+  the exception: all on the page's colour (`background`), only its header fixed (the portal's logo, else a square of the
+  name's first letter, and the name; Close), the greeting ("Hi <first name>" for someone the page signs in) over the muted
+  heading scrolling with the stacked white cards (`shadow-card`, `ring-card-edge`) under it: "Send us a message" (when they
+  usually reply, the team's faces, and what looks like a message box, 8px corners, "Write a message…", a square arrow in the
+  project's colour; the whole card one link to a new message's screen), search for help (three suggested articles as rows under it), "Share feedback" (one row: its tile, name and chevron),
+  each card's rows reaching its edges so a hover fills it to its rounded corners, the latest
   update (its cover edge to edge under a "Latest update" badge in the text's colour, then its title, "2 new" when some are unread, and
   "See all", opening Updates), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
   quick links.
@@ -1007,7 +1011,9 @@ widths, in light and dark (in development only).
     on" after a green dot, one line on what that means), then "Set up" (`SetupSteps`): a few steps as rows, "N of M
     done" at the title's right, a done one saying Done after a tick, the rest a small outline button to where it's done.
   - One Save: "Save changes" in the pane's header, there once the page has a form (`useCustomizeForm`), enabled once
-    something differs. A switch that acts alone saves at once.
+    something differs. A switch that acts alone saves at once. A page's tool that opens a dialog and changes nothing
+    (the spam filter's Test a message) is an outline button left of it, not a row of its own under the cards; on a phone
+    its icon alone (as the changelog's New entry), so the title isn't cut.
   - A choice of two to five short options is a `Segmented` (`components/ui/segmented.tsx`); more, or long ones, a
     `Select`. No radios with a sentence each, no native `<select>`. A choice that saves as it's picked and changes
     who can see something (Access's Public or Private) stays a `Select`: in a `Segmented`, an arrow key would pick it.
