@@ -20,9 +20,10 @@ test("every message in every language formats (its ICU syntax holds, plurals inc
     const t = createTranslator({ locale: code, messages: MESSAGES[code], onError: (error) => errors.push(error.message) });
     for (const path of paths(MESSAGES[code])) {
       for (const count of [1, 2, 5, 22]) {
-        const shown = t.rich(path as never, { ...VALUES, count } as never);
+        // Its text, tags' parts too (each tag's value hands back its chunks).
+        const shown = [t.rich(path as never, { ...VALUES, count } as never)].flat(Infinity).join("");
         // A straight apostrophe before an argument ('{button}') escapes it: the reader would see "{button}".
-        if (typeof shown === "string" && /\{\w+\}/.test(shown)) {
+        if (/\{\w+\}/.test(shown)) {
           errors.push(`${path}: ${shown}`);
         }
       }
