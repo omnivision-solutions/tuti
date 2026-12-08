@@ -28,12 +28,16 @@ test("a conversation's Activity: a timeline of its steps, one line each, down to
   await owner.goto(`/app/${slug}/inbox/1`);
   const activity = owner.getByRole("complementary", { name: "Conversation details" }).getByRole("region", { name: "Activity" });
   const steps = activity.locator("li[data-step]");
-  await expect(steps).toHaveText([/^Started from the API(\d+ \w+, )?\d\d:\d\d/, /^“Priority for everyone” ran · marked this priority(\d+ \w+, )?\d\d:\d\d/, /^Handed to the team( · .+)?\d\d:\d\d/]);
+  await expect(steps).toHaveText([/^Started from the API.*\d\d:\d\d/, /^“Priority for everyone” ran.*\d\d:\d\d/, /^Handed to the team.*\d\d:\d\d/]);
   await expect(activity).toContainText(/Waiting for a reply · \d+ (s|min)/);
   await expect(activity.getByText("Now", { exact: true })).toBeVisible();
-  // Nothing about it in the thread: what the workflow did is its step's detail, on hover and read out with it.
+  // Nothing about it in the thread: what the workflow did is its step's detail, on hover, or opened below it.
   await expect(owner.getByText("Priority for everyone marked this priority")).toHaveCount(0);
   await expect(steps.nth(1).locator("[title]")).toHaveAttribute("title", "marked this priority");
+  const detail = steps.nth(1).getByText("marked this priority", { exact: true });
+  await expect(detail).toBeHidden();
+  await steps.nth(1).getByText("“Priority for everyone” ran").click();
+  await expect(detail).toBeVisible();
   await checkpoint(owner, "activity");
 
   // An API key's and a teammate's changes, as they make them; handed to the AI, it no longer waits for the team.

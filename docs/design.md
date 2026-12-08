@@ -276,7 +276,7 @@ the list picks none to approve at once.
   tint by who did it (green `status-completed` the spam filter, violet `status-planned` a workflow or the AI, blue
   `status-in-progress` the handover, orange `highlight` a teammate or API key, muted the person and Tuti), the step and
   its time (the viewer's) at the end. A run is each workflow that matched ("“No LTDs support” ran"; one that didn't
-  match isn't shown), the spam filter its verdict ("Spam check passed"), the rest their sentence, wrapping when long; its detail (why, how, or what the workflow did) on hover and read out with it. Between two steps a
+  match isn't shown), the spam filter its verdict ("Spam check passed"), the rest their sentence, wrapping when long; its detail (why, how, or what the workflow did) on hover, or opened below it with a tap, a click or the keyboard. Between two steps a
   dashed line as long as the time between them (on a log scale) with that time ("2 s", "40 s", "6 h"), and after the
   last a line down to Now (with its time): amber, "Waiting for a reply · 6 h", while they wait for the team (open, not with
   the AI, not spam or snoozed), counted from their oldest unanswered message, not the last step.

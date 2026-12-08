@@ -227,10 +227,12 @@ test("with guidance written, the AI check holds a stranger's email: one it's uns
   // The pitch is in Spam, saying why, its Activity with how sure the AI check was.
   await owner.goto(`/app/${slug}/inbox/2?view=spam`);
   await expect(owner.locator(".inbox-spam-notice")).toContainText("Marked as spam: the spam filter judged this spam");
-  // Its step one line, why on hover (and read out with it).
+  // Its step one line, why on hover, or opened from the keyboard.
   const filed = activity.locator("li[data-step]").filter({ hasText: "Spam filter filed it as spam" });
   await expect(filed.locator("[title]")).toHaveAttribute("title", "the AI check was 99% sure it's spam");
-  await expect(filed).toContainText("Spam filter filed it as spam · the AI check was 99% sure it's spam");
+  await filed.getByText("Spam filter filed it as spam").focus();
+  await owner.keyboard.press("Enter");
+  await expect(filed.getByText("the AI check was 99% sure it's spam", { exact: true })).toBeVisible();
   // Filed as spam, nobody owes it a reply.
   await expect(activity).not.toContainText("Waiting for a reply");
   await checkpoint(owner, "filed-by-the-ai-check");

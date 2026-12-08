@@ -24,7 +24,7 @@ const LOOKS: Record<Event["actor"], { icon: LucideIcon; tint: string }> = {
   tuti: { icon: ClockIcon, tint: "bg-muted text-muted-foreground" },
 };
 
-/** A step, one line (wrapping when long); its detail (why, or how) on hover and for screen readers. */
+/** A step, one line (wrapping when long); its detail (why, or how) on hover, or opened below it. */
 type Step = { id: string; at: string; text: string; detail?: string | null; icon: LucideIcon; tint: string };
 
 /**
@@ -177,7 +177,7 @@ export function ConversationActivity({
         {next && (
           <Button
             variant="outline"
-            size="xs"
+            size="sm"
             className="self-start"
             disabled={pending}
             focusableWhenDisabled
@@ -203,10 +203,17 @@ export function ConversationActivity({
                     <span aria-hidden className={cn("grid size-5 flex-none place-items-center rounded-full", step.tint)}>
                       <step.icon className="size-3" />
                     </span>
-                    <span className="min-w-0 flex-1 font-medium break-words" title={step.detail ?? undefined}>
-                      {step.text}
-                      {step.detail && <span className="sr-only"> · {step.detail}</span>}
-                    </span>
+                    {step.detail ? (
+                      // One line until opened (a tap, a click or the keyboard); the detail then on a second line.
+                      <details className="min-w-0 flex-1">
+                        <summary title={step.detail} className="cursor-pointer list-none rounded-sm font-medium break-words outline-none focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                          {step.text}
+                        </summary>
+                        <p className="text-muted-foreground">{step.detail}</p>
+                      </details>
+                    ) : (
+                      <span className="min-w-0 flex-1 font-medium break-words">{step.text}</span>
+                    )}
                     <When at={step.at} />
                   </div>
                   {between !== null && (
