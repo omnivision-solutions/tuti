@@ -76,20 +76,24 @@ export async function WidgetDocs({
           backLabel: (await pageTranslator("helpCenter")).t(query ? "searchResults" : "allArticles"),
         };
   if (reference && operation && rest.length === 0) {
+    const way = await back();
     return (
       <WidgetOperation
         found={await portalDocsOperation(projectSlug, reference, operation)}
         address={`${reference}/${operation}`}
-        {...await back()}
+        back={way.back}
+        backLabel={way.backLabel}
       />
     );
   }
   if (article) {
+    const way = await back();
     return (
       <WidgetArticle
         // An address no article could have: none.
         view={docsName(article) ? (await read({ article })).view : { kind: "missing" }}
-        {...await back()}
+        back={way.back}
+        backLabel={way.backLabel}
         from={query || from ? undefined : collection}
       />
     );
