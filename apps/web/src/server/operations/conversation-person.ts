@@ -13,6 +13,7 @@ import {
   type InboxView,
   inInboxView,
   latestMessages,
+  teamSubjects,
   toApiStatus,
 } from "./conversations";
 import { conversationCompanyRecords } from "../inbox-companies";
@@ -105,7 +106,12 @@ async function personDetails(projectId: string, person: Person, { besides, all =
     prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { propertyFormats: true } }),
   ]);
   const formats = storedPropertyFormats(propertyFormats);
-  const otherMessages: Map<string, { body: string }> = all ? new Map() : await latestMessages(others.map((c) => c.id));
+  // In the team's language where Tuti translated them, as the Inbox's list says them (teamSubjects, teamText).
+  const [latest, subjects] = await Promise.all([
+    all ? new Map<string, { body: string; teamText: string | null }>() : latestMessages(others.map((c) => c.id)),
+    teamSubjects(others),
+  ]);
+  const otherMessages = new Map([...latest].map(([id, m]) => [id, m.teamText ?? m.body]));
   const lookalike = !userId && email ? await maybeUser(projectId, email) : null;
   const sso = user?.ssoIdentity;
   const view = sso && user ? (await viewsOf(projectId, [{ ...sso, user: { name: user.name, image: user.image } }]))[0]! : null;
@@ -151,7 +157,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
     blocked: !!blocked,
     companies: companies.get("") ?? [],
     lookalike,
-    others,
+    others: others.map((c) => ({ ...c, subject: subjects.get(c.id) ?? c.subject })),
     otherCount,
     otherMessages,
     posts,
@@ -238,10 +244,10 @@ export const getConversationPerson = defineOperation({
         .array(
           z.object({
             number: z.number().int().describe("The conversation's number").meta({ examples: [9] }),
-            subject: z.string().describe("Its subject").meta({ examples: ["Invoices"] }),
+            subject: z.string().describe("Its subject, in the team's language where Tuti translated the first message it was made from").meta({ examples: ["Invoices"] }),
             status: z.enum(CONVERSATION_STATUSES).describe("open, waiting or closed").meta({ examples: ["closed"] }),
             lastMessageAt: z.string().describe("When its latest message was written (ISO 8601)").meta({ examples: ["2026-11-18T09:30:00.000Z"] }),
-            line: z.string().nullable().describe("Its latest message's first line (never a note), up to 140 characters").meta({ examples: ["Where do I find last month's invoice?"] }),
+            line: z.string().nullable().describe("Its latest message's first line (never a note), up to 140 characters, in the team's language where Tuti translated it").meta({ examples: ["Where do I find last month's invoice?"] }),
           }),
         )
         .describe("Their latest 5 other conversations, newest first: not this one, nor spam"),
@@ -272,7 +278,7 @@ export const getConversationPerson = defineOperation({
         subject: c.subject,
         status: toApiStatus(c.status),
         lastMessageAt: c.lastMessageAt,
-        line: firstLine(details.otherMessages.get(c.id)?.body ?? "") ?? null,
+        line: firstLine(details.otherMessages.get(c.id) ?? "") ?? null,
       })),
       conversationCount: details.otherCount,
     };
@@ -313,7 +319,7 @@ export async function personPanel(
       subject: c.subject,
       status: c.status,
       lastMessageAt: c.lastMessageAt,
-      line: firstLine(details.otherMessages.get(c.id)?.body ?? "") ?? null,
+      line: firstLine(details.otherMessages.get(c.id) ?? "") ?? null,
       inView: inView.has(c.number),
     })),
     conversationCount: details.otherCount,
