@@ -752,7 +752,8 @@ async function WidgetPostView({ slug, number, board, sort, portalSignedIn }: { s
     return (
       <>
         {back}
-        {portalSignedIn ? <EmptyState title={t("chatCardGone")} /> : (
+        {/* Signed in: the portal's reader, or the person the customer's page signs in (the panel's reader cookie). */}
+        {portalSignedIn || read?.signedIn ? <EmptyState title={t("chatCardGone")} /> : (
           <div className="flex flex-col gap-3">
             <p className="font-medium">{t("chatCardGone")}</p>
             <WidgetLocked />
@@ -783,7 +784,10 @@ async function WidgetPostView({ slug, number, board, sort, portalSignedIn }: { s
       <article aria-labelledby="post-title" className="flex flex-col gap-4">
         <div className="flex items-start gap-3">
           <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
-            <StatusPill status={post.status} />
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill status={post.status} />
+              {post.sample && <SampleBadge />}
+            </div>
             <h1 id="post-title" lang={lang} className="font-heading text-xl font-bold tracking-tight break-words">
               {post.title}
             </h1>

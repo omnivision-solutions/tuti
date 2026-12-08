@@ -65,7 +65,7 @@ export function WidgetPost({
  */
 export function WidgetPostVote({ count, voted }: { count: number; voted: boolean }) {
   const { projectSlug, number, path, voter, portalSignedIn } = use(Post);
-  const { known, pending, viewer, guest, identity, sentGuest, as, vote } = voter!;
+  const { known, pending, viewer, guest, identity, sentGuest, as, vote, setGuests } = voter!;
   const client = useTRPCClient();
   const link = usePortalHref();
   const asking = portalSignedIn || (!identity && !sentGuest) ? "" : `${identity}:${sentGuest}`;
@@ -85,7 +85,17 @@ export function WidgetPostVote({ count, voted }: { count: number; voted: boolean
     const ask = ++latest.current;
     client.widgetIdeas.list.query({ project: projectSlug, post: number }, as()).then(
       // This post's only (an older server, mid-deploy, would answer with the whole list).
-      ({ ideas: [idea] }) => ask === latest.current && idea?.number === number && setShown({ for: asking, count: idea.voteCount, voted: idea.voted }),
+      ({ ideas: [idea], guests: on, guest: been }) => {
+        if (ask !== latest.current) {
+          return;
+        }
+        // Whether they're a guest here already, by their token (the page's read knows only the portal's cookie's), as the
+        // list does: known stays known once a vote or comment of theirs went through.
+        setGuests((before) => (on ? (been || before === "known" ? "known" : "ask") : undefined));
+        if (idea?.number === number) {
+          setShown({ for: asking, count: idea.voteCount, voted: idea.voted });
+        }
+      },
       () => {},
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `asking` has who's asking (`as` their tokens); `count` and `voted` are the page's newer read.

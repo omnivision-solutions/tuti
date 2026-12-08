@@ -302,6 +302,28 @@ export function useWidgetVoter(projectSlug: string, portalSignedIn: boolean, ini
   return { signedIn, error, known, pending, signingOut, token, viewer, guest, setGuests, widgetGuest, sentGuest, as, identity, vote };
 }
 
+/**
+ * Where the list was left for a post opened from it (its address, the post and the scroll), kept in this tab while the post
+ * is open (a reload too), taken once as a list shows again. Storage refused (a frame's, by the browser): nothing's kept.
+ */
+const LEFT_FOR_POST = "tuti:widget-left-for-post";
+const leftForPost = {
+  keep(left: { list: string; post: number; scroll: number }) {
+    try {
+      sessionStorage.setItem(LEFT_FOR_POST, JSON.stringify(left));
+    } catch {}
+  },
+  take(): { list: string; post: number; scroll: number } | null {
+    try {
+      const left = sessionStorage.getItem(LEFT_FOR_POST);
+      sessionStorage.removeItem(LEFT_FOR_POST);
+      return left ? JSON.parse(left) : null;
+    } catch {
+      return null;
+    }
+  },
+};
+
 /** The orders, as the portal's board page names them (Trending first); Mine after them, for someone it has ideas for. */
 const SORTS = [
   ["trending", "trending", FlameIcon],
@@ -483,6 +505,21 @@ export function WidgetFeedback({
   }, [projectSlug, listKey, sentGuest, posted]);
   // Until the list asked for comes, or while someone's being signed in, nobody's list (or votes) shows.
   const loading = pending || list.for !== listKey;
+  // Back from a post opened here (its Back link, or the browser's): the list as it was left, scrolled there, the focus on
+  // that idea's link, as after the new-post form. Once, as the list first shows; only for the list it was opened from.
+  const cameBack = useRef(false);
+  useEffect(() => {
+    if (loading || cameBack.current) {
+      return;
+    }
+    cameBack.current = true;
+    const left = leftForPost.take();
+    if (left?.list !== address) {
+      return;
+    }
+    document.querySelector<HTMLElement>(`[data-post-link="${left.post}"]`)?.focus({ preventScroll: true });
+    document.querySelector("[data-widget-scroll]")?.scrollTo({ top: left.scroll });
+  }, [loading, address]);
   const nameOf = new Map(boards.map((one) => [one.slug, one]));
   // A post in the panel (`post`), with the address's board and order to come back to.
   const postHref = (number: number) =>
@@ -641,7 +678,13 @@ export function WidgetFeedback({
                       </span>
                     ) : (
                       // Opens in the panel, Back coming to this board and order.
-                      <Link href={postHref(idea.number)} lang={team} className="text-[0.9375rem] leading-snug font-semibold break-words hover:underline">
+                      <Link
+                        href={postHref(idea.number)}
+                        data-post-link={idea.number}
+                        onClick={() => leftForPost.keep({ list: address, post: idea.number, scroll: document.querySelector("[data-widget-scroll]")?.scrollTop ?? 0 })}
+                        lang={team}
+                        className="text-[0.9375rem] leading-snug font-semibold break-words hover:underline"
+                      >
                         {idea.title}
                       </Link>
                     )}

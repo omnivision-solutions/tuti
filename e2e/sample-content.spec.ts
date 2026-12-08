@@ -201,5 +201,9 @@ test("sample content is labelled Sample on the portal and in the widget, and a s
   const sampleCard = owner.getByRole("article", { name: "Welcome to our changelog" });
   await expect(sampleCard.getByText("Sample", { exact: true })).toBeVisible();
   await checkpoint(owner, "widget-whats-new-sample");
-
+  // The widget's Feedback: a sample post opened in the panel says Sample beside its status.
+  await owner.goto(`${portalUrl(slug)}/widget?tab=feedback`);
+  await owner.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
+  await expect(owner.getByRole("article", { name: "Dark mode" }).getByText("Sample", { exact: true })).toBeVisible();
+  await checkpoint(owner, "widget-post-sample");
 });
