@@ -2452,7 +2452,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
 
   // And it has a Docs tab: a search box with Ask AI in it, the collections (each opens its own list), the most read
   // articles, and the articles in none.
-  await tabs.getByRole("link", { name: "Help center" }).click();
+  await tabs.getByRole("link", { name: "Help" }).click();
   const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await expect(search).toHaveAttribute("placeholder", "Search…");
   await expect(widget.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
@@ -2478,7 +2478,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await phone.goto(sitePage("customer.localhost", slug));
   await phone.getByRole("button", { name: "Feedback" }).click();
   const phoneWidget = phone.frameLocator('iframe[title="Feedback"]');
-  await phoneWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+  await phoneWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
   await expect(phoneWidget.getByRole("list", { name: "Collections" }).getByRole("link", { name: /Getting started/ })).toBeVisible();
   await checkpoint(phone, "widget-docs-phone");
   await collections.getByRole("link", { name: "Getting started" }).click();
@@ -2538,7 +2538,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await visitor.unroute(panelPages, holdSearch);
   await expect(widget.getByText("No articles match “refunds”", { exact: true })).toBeVisible();
   await tabs.getByRole("link", { name: "Home" }).click();
-  await tabs.getByRole("link", { name: "Help center" }).click();
+  await tabs.getByRole("link", { name: "Help" }).click();
   await expect(collections).toBeVisible();
   // What they type before the panel gets to a search's address stays.
   await search.pressSequentially("billing");
@@ -2652,7 +2652,7 @@ test("a visitor who may read none of the docs sees an empty Help center in the w
   const openHelp = async () => {
     await visitor.goto(sitePage("customer.localhost", slug));
     await visitor.getByRole("button", { name: "Feedback" }).click();
-    await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+    await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
     await expect(widget.getByText("No articles yet", { exact: true })).toBeVisible();
   };
   // One line and where else to ask, no search box with nothing to find: Ask AI, and no Send us a message without Messages.
@@ -2706,7 +2706,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await visitor.goto(sitePage("customer.localhost", slug));
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
-  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
   const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await search.fill(question);
   await search.press("Enter");
@@ -2800,7 +2800,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   const openAssistant = async () => {
     await visitor.reload();
     await visitor.getByRole("button", { name: "Feedback" }).click();
-    await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+    await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
     // Opening it asks the site who's signed in, which the panel trades for a widget token.
     const signedIn = visitor.waitForResponse((response) => callsTrpc(response.request(), "widgetSession.signIn"));
     await widget.getByRole("button", { name: "Ask AI", exact: true }).click();
@@ -2898,7 +2898,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   });
   await visitor.reload();
   await visitor.getByRole("button", { name: "Feedback" }).click();
-  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
   await widget.getByRole("button", { name: "Ask AI", exact: true }).click();
   const invoice = "Can I pay by invoice?";
   await assistant.getByRole("textbox", { name: "Ask a question" }).fill(invoice);
@@ -2944,7 +2944,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await visitor.route("**/token/**", (route) => route.fulfill({ contentType: "text/plain", body: "" }));
   await visitor.reload();
   await visitor.getByRole("button", { name: "Feedback" }).click();
-  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
   await widget.getByRole("button", { name: "Ask AI", exact: true }).click();
   const earlier = "Do you have a status page?";
   await assistant.getByRole("textbox", { name: "Ask a question" }).fill(earlier);
@@ -2960,7 +2960,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   });
   await visitor.reload();
   await visitor.getByRole("button", { name: "Feedback" }).click();
-  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
   await widget.getByRole("button", { name: "Ask AI", exact: true }).click();
   await expect(ai.getByText(earlier)).toBeVisible();
   const later = "Do you have an API?";
@@ -3144,13 +3144,13 @@ test("the team sets up the launcher; a customer's site shows it, opens articles 
   await owner.getByRole("switch", { name: "Feedback", exact: true }).click();
   await expect(previewPanel.getByText("Welcome to Acme")).toBeVisible();
   await expect(previewPanel.getByText("Questions about Acme?")).toBeVisible();
-  await expect(previewPanel.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Updates", "Help center"]);
+  await expect(previewPanel.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Updates", "Help"]);
   await expect(previewPanel.getByRole("link", { name: /Share feedback/ })).toHaveCount(0);
   // Updates off: its tab goes too (back on for the rest).
   await owner.getByRole("switch", { name: "Updates", exact: true }).click();
-  await expect(previewPanel.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Help center"]);
+  await expect(previewPanel.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Help"]);
   await owner.getByRole("switch", { name: "Updates", exact: true }).click();
-  await expect(previewPanel.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Updates", "Help center"]);
+  await expect(previewPanel.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Updates", "Help"]);
   await owner.getByLabel("Heading").scrollIntoViewIfNeeded();
   await checkpoint(owner, "widget-home-settings", { fullPage: false });
   await owner.getByRole("button", { name: "Save changes" }).click();
@@ -3200,7 +3200,7 @@ test("the team sets up the launcher; a customer's site shows it, opens articles 
   // The panel is named after its button, and opens at the team's Home: their words, without Feedback.
   const widget = visitor.frameLocator('iframe[title="Help & ideas"]');
   await expect(widget.getByText("Questions about Acme?")).toBeVisible();
-  await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Updates", "Help center"]);
+  await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Updates", "Help"]);
   const status = widget.getByRole("navigation", { name: "Quick links" }).getByRole("link", { name: "Status" });
   await expect(status).toHaveAttribute("href", "https://status.example.com");
   await expect(status).toHaveAttribute("target", "_blank");
@@ -4032,8 +4032,8 @@ test("with the support inbox on, “Ask a person” in the widget starts a conve
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   // With docs and the inbox on, all five tabs; the docs are the Help center here.
-  await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Feedback", "Updates", "Help center", "Messages"]);
-  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+  await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Feedback", "Updates", "Help", "Messages"]);
+  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
   const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await search.fill(question);
   await search.press("Enter");
@@ -4129,7 +4129,7 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   await visitor.goto(sitePage("customer.localhost", slug));
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
-  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
   const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await search.fill(question);
   await search.press("Enter");
@@ -4567,7 +4567,7 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
     await expect(widget().getByText("How can we help?")).toBeVisible();
   };
   await open();
-  await expect(tabs().getByRole("link")).toHaveText(["Home", "Feedback", "Updates", "Help center", "Messages"]);
+  await expect(tabs().getByRole("link")).toHaveText(["Home", "Feedback", "Updates", "Help", "Messages"]);
   // Home's cards: writing to the team, searching for help, sharing feedback, the latest update.
   const card = (name: RegExp) => widget().getByRole("link", { name });
   // Share feedback: one row, its tile, name and chevron; it reaches the card's edges, so its hover fills the card.
@@ -4593,6 +4593,11 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await checkpoint(visitor!, "widget-home-share-feedback-hover");
   await card(/^Share feedback/).click();
   await expect(tabs().getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
+  // The open tab's label stays on one line like the others (it once wrapped only while open).
+  await tabs().getByRole("link", { name: "Help" }).click();
+  await expect(tabs().getByRole("link", { name: "Help" })).toHaveAttribute("aria-current", "page");
+  const heights = await tabs().getByRole("link").evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height));
+  expect(new Set(heights).size).toBe(1);
   await tabs().getByRole("link", { name: "Home" }).click();
   // The card opens Updates.
   await latestCard.click();
@@ -4986,7 +4991,7 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     }
 
     // Another tab: a crossfade. Once React has the link (hydrated): before, it loads a new page.
-    const helpTab = tabs.getByRole("link", { name: "Help center" });
+    const helpTab = tabs.getByRole("link", { name: "Help" });
     await expect.poll(() => helpTab.evaluate((link) => Object.keys(link).some((key) => key.startsWith("__reactProps")))).toBe(true);
     await helpTab.click();
     expect(await lastMove(1)).toEqual({ animations: crossfade, done: "finished" });
