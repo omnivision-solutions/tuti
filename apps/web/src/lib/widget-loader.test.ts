@@ -367,7 +367,8 @@ test("the launcher shows the team's name, colour, corner and icon once the app h
     new Function(
       `return ${page.panel.style.height!.replaceAll("min(", "Math.min(").replaceAll("max(", "Math.max(").replaceAll("calc(", "(").replaceAll("100dvh", String(window)).replaceAll("var(--portal-header-height, 0px)", String(header ?? 0)).replaceAll("px", "")};`,
     )() as number;
-  expect(height(900, null)).toBe(600); // a customer's site: as before
+  expect(height(900, null)).toBe(720); // a customer's site: 720px at most
+  expect(height(700, null)).toBe(588); // a shorter window: all it leaves above the launcher (700 - 112)
   expect(height(720, 65)).toBe(543); // a laptop on the portal: 720 - 112 - 65, clear of the header
   expect(height(500, 65)).toBe(360); // a phone on its side: usable rather than 323px
   expect(height(420, 65)).toBe(308); // shorter still: all the window leaves (420 - 112)
@@ -951,14 +952,14 @@ test("the panel widens, animated, while its page shows one item, and narrows as 
   expect(page.panel.style.width).toBe("min(400px, calc(100vw - 40px))");
   page.message(panel(), { type: "tuti:wide", wide: true });
   expect(page.panel.style).toMatchObject({ width: "min(560px, calc(100vw - 40px))", transition: "width 0.25s ease, height 0.25s ease" });
-  // As tall as the window allows, not 600px at most.
+  // As tall as the window allows, not 720px at most.
   expect(page.panel.style.height).toBe("max(min(360px, calc(100dvh - 112px)), calc(100dvh - 112px - var(--portal-header-height, 0px)))");
   // Only the floating panel's own page says so: an inline panel's article isn't the floating panel's.
   page.message(page.inlineFrames[0]!.contentWindow, { type: "tuti:wide", wide: false });
   expect(page.panel.style.width).toBe("min(560px, calc(100vw - 40px))");
   page.message(panel(), { type: "tuti:wide", wide: false });
   expect(page.panel.style.width).toBe("min(400px, calc(100vw - 40px))");
-  expect(page.panel.style.height).toMatch(/^min\(600px, /);
+  expect(page.panel.style.height).toMatch(/^min\(720px, /);
 
   const sidebar = loadWidget({ motion: "reduced", attributes: { "data-display": "sidebar" } });
   sidebar.Tuti.open();
