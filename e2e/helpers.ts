@@ -233,7 +233,7 @@ export async function afterIntersections(page: Page) {
 /** Opens every section of a conversation's details (their conversations and feedback, Activity, Attributes & links). */
 export async function openPersonDetails(page: Page) {
   await page
-    .locator(".inbox-detail-sections details")
+    .locator(".inbox-detail-sections > details")
     .evaluateAll((sections) => sections.forEach((section) => { (section as HTMLDetailsElement).open = true; }));
 }
 
