@@ -126,6 +126,31 @@ test("an open widget's Home leaves out what an off product would show: the lates
   expect(await home()).toMatchObject({ latest: null, seen: { fresh: [] }, suggested: [] });
 });
 
+test("the widget's Help center lists each tab's most read articles, none in another tab's, and none once the team hides popular articles", async () => {
+  const { project } = await widget();
+  // Two tabs, the most read article in the second.
+  const [guides, partners] = await Promise.all(
+    ["guides", "partners"].map((slug) => prisma.docsTab.create({ data: { projectId: project.id, slug, name: slug } })),
+  );
+  for (const [slug, tab] of [
+    ["getting-started", guides],
+    ["single-sign-on", partners],
+  ] as const) {
+    const collection = await prisma.collection.create({ data: { projectId: project.id, tabId: tab.id, slug: `in-${slug}`, name: slug } });
+    await prisma.article.updateMany({ where: { projectId: project.id, slug }, data: { collectionId: collection.id, access: "INHERIT", noAccess: "INHERIT" } });
+  }
+  const { id } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: "single-sign-on" }, select: { id: true } });
+  await prisma.articleViewDay.create({ data: { articleId: id, day: new Date(), views: 5 } });
+  const list = async () => {
+    const { view } = await (await caller()).widget.docs({ project: project.slug });
+    return view.kind === "list" ? { popular: view.popular, tabs: Object.fromEntries(view.docs.tabs.map((tab) => [tab.slug, tab.popular.map((a) => a.slug)])) } : null;
+  };
+  expect(await list()).toEqual({ popular: [], tabs: { guides: [], partners: ["single-sign-on"] } });
+  // Settings › Help center: popular articles off.
+  await prisma.project.update({ where: { id: project.id }, data: { docsPopular: false } });
+  expect(await list()).toEqual({ popular: [], tabs: { guides: [], partners: [] } });
+});
+
 test("an off product goes from the panel: its tab, Home's way into it and its address (which opens Home), the others staying", async () => {
   const { project } = await widget();
   // The panel at `searchParams`, its server components rendered: its links and the components in it, as text.

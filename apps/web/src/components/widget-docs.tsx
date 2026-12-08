@@ -1,5 +1,5 @@
 import { RichText } from "@tuti/content/react";
-import { ChevronRightIcon, ExternalLinkIcon, LanguagesIcon } from "lucide-react";
+import { ExternalLinkIcon, LanguagesIcon } from "lucide-react";
 import Link from "next/link";
 
 import { articleLinkRenderer } from "@/components/article-links";
@@ -8,11 +8,12 @@ import { BackLink } from "@/components/back-link";
 import { CollectionIcon } from "@/components/collection-icon";
 import { EmptyState } from "@/components/empty-state";
 import { ArticleLinks, LockedMark } from "@/components/docs-collections";
+import { AskAIButton } from "@/components/docs-assistant";
 import { FilterPills } from "@/components/filter-pills";
 import { buttonVariants } from "@/components/ui/button";
 import { WidgetDocsSearch, WidgetNoResults, WidgetSearchResults } from "@/components/widget-docs-search";
 import { WidgetLocked } from "@/components/widget-locked";
-import { WIDGET_LABEL, WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_LABEL, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsHref } from "@/lib/widget-docs";
 import { articleCount, findCollection } from "@/lib/docs-tree";
@@ -46,6 +47,7 @@ export async function WidgetDocs({
   article,
   docsTab,
   collection,
+  messages,
 }: {
   projectSlug: string;
   /** The search (docsSearchQuery's: no NUL, 200 characters at most), or "". */
@@ -55,6 +57,8 @@ export async function WidgetDocs({
   docsTab?: string;
   /** The collection the list shows, or the article was opened from. */
   collection?: string;
+  /** Whether the panel has Messages: the empty Help center's way on. */
+  messages?: boolean;
 }) {
   // What the Help center shows this reader (widget.docs): an article, a search's results, or the docs a level at a time.
   const read = (input: { q?: string; article?: string }) => serverCaller().then((caller) => caller.widget.docs({ project: projectSlug, ...input }));
@@ -84,6 +88,26 @@ export async function WidgetDocs({
     );
   }
   const results = query ? await read({ q: query }).then(({ view }) => (view.kind === "search" ? view.results : [])) : null;
+  const list = results ? null : await read({}).then(({ view }) => (view.kind === "list" ? view : null));
+  // Nothing this reader may see (every article hidden from them): one line, and where else to ask.
+  if (list && list.docs.collections.length === 0 && list.docs.uncollected.length === 0 && list.docs.tabs.length === 0) {
+    const [link, { t: w }] = await Promise.all([portalLinks(), pageTranslator("widget")]);
+    return (
+      <EmptyState
+        title={w("noArticles")}
+        action={
+          <div className="flex flex-wrap justify-center gap-2 empty:hidden">
+            <AskAIButton />
+            {messages && (
+              <Link href={link("/widget?tab=messages")} className={buttonVariants()}>
+                {w("sendMessage")}
+              </Link>
+            )}
+          </div>
+        }
+      />
+    );
+  }
   return (
     <div className="flex flex-col gap-6">
       {/* The URL's search, counted in the team's insights from the browser (the read changes nothing): the results it found
@@ -98,7 +122,7 @@ export async function WidgetDocs({
             <WidgetSearchResults query={query} results={results} />
           )
         ) : (
-          <Collections docs={await read({}).then(({ view }) => (view.kind === "list" ? view.docs : null))} docsTab={docsTab} collection={collection} />
+          <Collections docs={list?.docs ?? null} popular={list?.popular ?? []} docsTab={docsTab} collection={collection} />
         )}
       </WidgetDocsSearch>
     </div>
@@ -166,35 +190,35 @@ async function WidgetOperation({
 }
 
 /**
- * Collections as rows that open them, each with its icon on a neutral tile, its description and how many articles
- * this reader may open in it (none in a locked one, which shows nothing), as the portal's docs count them.
+ * Collections as cards that open them (8px corners, a hairline), each with its icon on a neutral tile, its description
+ * and, at its end, how many articles this reader may open in it (none in a locked one, which shows nothing), as the
+ * portal's docs count them.
  */
 async function CollectionLinks({ collections, label, href }: { collections: DocsCollection[]; label: string; href: (slug: string) => string }) {
   const [{ t }, team] = await Promise.all([pageTranslator("helpCenter"), teamLanguage()]);
   return (
-    <ul aria-label={label} className="flex flex-col divide-y">
+    <ul aria-label={label} className="flex flex-col gap-2">
       {collections.map((collection) => {
         const count = articleCount(collection);
         return (
           <li key={collection.slug}>
-            <Link href={href(collection.slug)} className={WIDGET_ROW}>
+            <Link href={href(collection.slug)} className="flex items-center gap-3 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-muted">
               <span className={cn(WIDGET_TILE, "empty:hidden")}>
                 <CollectionIcon name={collection.icon} />
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
                 {/* Its name and description: translated into the page's language (L9, its own lang), else the team's. */}
-                <span lang={collection.lang ?? team} className="font-medium break-words">
+                <span lang={collection.lang ?? team} className="text-[0.9375rem] font-medium break-words">
                   {collection.name}
                   {collection.locked && <LockedMark />}
                 </span>
                 {collection.description && (
-                  <span lang={collection.lang ?? team} className="text-sm break-words text-muted-foreground">
+                  <span lang={collection.lang ?? team} className="text-[0.8125rem] break-words text-muted-foreground">
                     {collection.description}
                   </span>
                 )}
-                {count > 0 && <span className="text-xs text-muted-foreground">{t("articleCount", { count })}</span>}
               </span>
-              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              {count > 0 && <span className="shrink-0 text-xs text-muted-foreground">{t("articleCount", { count })}</span>}
             </Link>
           </li>
         );
@@ -205,10 +229,20 @@ async function CollectionLinks({ collections, label, href }: { collections: Docs
 
 /**
  * The portal's docs a level at a time, so any depth fits the panel: with tabs, the first by
- * default; the tab's collections (each opens its own list) and, on the first, the articles in
- * none. A collection's list (`collection`): the way back, its articles, then the collections in it.
+ * default; the tab's collections (each opens its own list), the most read articles (`popular`) and, on the first, the
+ * articles in none. A collection's list (`collection`): the way back, its articles, then the collections in it.
  */
-async function Collections({ docs, docsTab, collection: slug }: { docs: Extract<DocsView, { kind: "list" }>["docs"] | null; docsTab?: string; collection?: string }) {
+async function Collections({
+  docs,
+  popular,
+  docsTab,
+  collection: slug,
+}: {
+  docs: Extract<DocsView, { kind: "list" }>["docs"] | null;
+  popular: Extract<DocsView, { kind: "list" }>["popular"];
+  docsTab?: string;
+  collection?: string;
+}) {
   const [link, { t }, { t: w }, team] = await Promise.all([portalLinks(), pageTranslator("helpCenter"), pageTranslator("widget"), teamLanguage()]);
   if (!docs) {
     return null;
@@ -265,14 +299,31 @@ async function Collections({ docs, docsTab, collection: slug }: { docs: Extract<
     );
   }
   const { collections, uncollected } = tab ?? docs;
+  // The open tab's own, as on the portal.
+  const mostRead = tab ? tab.popular : popular;
   return (
     <>
       {tabs}
       {tab?.locked && <LockedMessage signedIn={docs.signedIn} />}
-      {collections.length > 0 && <CollectionLinks collections={collections} label={t("collections")} href={(c) => link(docsHref({ ...at, collection: c }))} />}
+      {collections.length > 0 && (
+        <section aria-labelledby="collections" className="flex flex-col gap-2">
+          <h2 id="collections" className={WIDGET_LABEL}>
+            {t("collections")}
+          </h2>
+          <CollectionLinks collections={collections} label={t("collections")} href={(c) => link(docsHref({ ...at, collection: c }))} />
+        </section>
+      )}
+      {mostRead.length > 0 && (
+        <section aria-labelledby="popular-articles" className="flex flex-col gap-2">
+          <h2 id="popular-articles" className={WIDGET_LABEL}>
+            {t("popular")}
+          </h2>
+          <ArticleLinks articles={mostRead} lang={team} href={(article) => link(docsHref({ ...at, article }))} />
+        </section>
+      )}
       {uncollected.length > 0 && (
-        <section aria-labelledby={collections.length > 0 ? "more-articles" : undefined} className="flex flex-col gap-2">
-          {collections.length > 0 && (
+        <section aria-labelledby={collections.length > 0 || mostRead.length > 0 ? "more-articles" : undefined} className="flex flex-col gap-2">
+          {(collections.length > 0 || mostRead.length > 0) && (
             <h2 id="more-articles" className={WIDGET_LABEL}>
               {t("moreArticles")}
             </h2>

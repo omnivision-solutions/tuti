@@ -353,7 +353,10 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await tabs.getByRole("link", { name: "Help center" }).click();
   await expect(visitor).toHaveURL(at("?tab=docs"));
   await expect(visitor.getByRole("navigation", { name: "Help center tabs" }).getByRole("link", { name: "API" })).toHaveAttribute("href", "/support/widget?tab=docs&docsTab=api");
-  await expect(visitor.getByRole("link", { name: "Exporting your data" })).toHaveAttribute("href", `/support/widget?tab=docs&docsTab=guides&article=${exporting.slug}`);
+  await expect(visitor.getByRole("region", { name: "More articles" }).getByRole("link", { name: "Exporting your data" })).toHaveAttribute(
+    "href",
+    `/support/widget?tab=docs&docsTab=guides&article=${exporting.slug}`,
+  );
   await visitor.getByRole("link", { name: /^Getting started/ }).click();
   await expect(visitor).toHaveURL(under({ tab: "docs", collection: collection.slug }));
   await expect(visitor.getByRole("link", { name: /^Advanced/ })).toHaveAttribute("href", `/support/widget?tab=docs&docsTab=guides&collection=${advanced.slug}`);

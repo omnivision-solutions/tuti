@@ -2114,6 +2114,11 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await api(`/articles/${inviting.slug}/publish`, {});
   const exporting = await api("/articles", { title: "Exporting your data", body: "Download a CSV of every post from the board's menu." });
   await api(`/articles/${exporting.slug}/publish`, {});
+  // Someone reads one on the portal: it's the most read lately.
+  const reader = await (await browser.newContext()).newPage();
+  const viewed = reader.waitForResponse((response) => response.url().includes("readerDocs.view"));
+  await reader.goto(`${portalUrl(slug)}/help/${inviting.slug}`);
+  expect((await viewed).ok()).toBe(true);
 
   // Now Home searches the docs: its box opens the Docs tab with the results.
   await visitor.reload();
@@ -2122,8 +2127,12 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await widget.getByRole("searchbox", { name: "Search for help" }).press("Enter");
   await expect(widget.getByRole("list", { name: "Search results" }).getByRole("link", { name: "Exporting your data" })).toBeVisible();
 
-  // And it has a Docs tab: the collections (each opens its own list) and the articles in none.
+  // And it has a Docs tab: a search box with Ask AI in it, the collections (each opens its own list), the most read
+  // articles, and the articles in none.
   await tabs.getByRole("link", { name: "Help center" }).click();
+  const search = widget.getByRole("searchbox", { name: "Search the help center" });
+  await expect(search).toHaveAttribute("placeholder", "Search…");
+  await expect(widget.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
   const collections = widget.getByRole("list", { name: "Collections" });
   await expect(collections).toContainText("The basics, in five minutes.");
   // A card, as on Home, with how many articles are in it.
@@ -2131,8 +2140,20 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(collections.getByRole("link", { name: /Getting started/ })).toHaveCSS("border-top-style", "solid");
   // With its icon, drawn on the server.
   await expect(collections.getByRole("listitem").filter({ hasText: "Getting started" }).locator("svg.lucide-rocket")).toBeVisible();
+  await expect(widget.getByRole("region", { name: "Popular articles" }).getByRole("link")).toHaveText(["Inviting your team"]);
   await expect(widget.getByRole("region", { name: "More articles" }).getByRole("link", { name: "Exporting your data" })).toBeVisible();
   await checkpoint(visitor, "widget-docs");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "widget-docs-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
+  // On a phone the panel takes the screen, the Help center as in the floating panel.
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await phone.goto(sitePage("customer.localhost", slug));
+  await phone.getByRole("button", { name: "Feedback" }).click();
+  const phoneWidget = phone.frameLocator('iframe[title="Feedback"]');
+  await phoneWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+  await expect(phoneWidget.getByRole("list", { name: "Collections" }).getByRole("link", { name: /Getting started/ })).toBeVisible();
+  await checkpoint(phone, "widget-docs-phone");
   await collections.getByRole("link", { name: "Getting started" }).click();
   await expect(widget.getByRole("heading", { name: "Getting started", level: 2 })).toBeVisible();
   await widget.getByRole("link", { name: "Inviting your team" }).click();
@@ -2144,8 +2165,6 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(collections).toBeVisible();
 
   // Search: results come as the visitor types, with no button to press. Cleared, the docs are back.
-  const search = widget.getByRole("searchbox", { name: "Search the help center" });
-  await expect(search).toHaveAttribute("placeholder", "Search the help center");
   await expect(widget.getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
   await search.pressSequentially("invi");
   const results = widget.getByRole("list", { name: "Search results" });
@@ -2275,6 +2294,47 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
     await widget.getByRole("link", { name: "All articles" }).click();
     await expect(widget.getByText("Article not found")).toBeHidden();
   }
+
+});
+
+test("a visitor who may read none of the docs sees an empty Help center in the widget, with Ask AI and Send us a message", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const key = await createApiKey(owner, slug, "Widget empty help test");
+  const api = async (method: string, path: string, body: object) => {
+    const response = await fetch(`${APP_URL}/api/v1${path}`, {
+      method,
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(response.ok).toBe(true);
+    return (await response.json()) as { slug: string };
+  };
+  // The only article is for signed-in readers, hidden from others.
+  const article = await api("POST", "/articles", { title: "Partner pricing", body: "Ask your account manager.", access: "signed_in", noAccess: "hide" });
+  await api("POST", `/articles/${article.slug}/publish`, {});
+
+  const visitor = await (await browser.newContext()).newPage();
+  const widget = visitor.frameLocator('iframe[title="Feedback"]');
+  const openHelp = async () => {
+    await visitor.goto(sitePage("customer.localhost", slug));
+    await visitor.getByRole("button", { name: "Feedback" }).click();
+    await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
+    await expect(widget.getByText("No articles yet", { exact: true })).toBeVisible();
+  };
+  // One line and where else to ask, no search box with nothing to find: Ask AI, and no Send us a message without Messages.
+  await openHelp();
+  await expect(widget.getByRole("searchbox")).toHaveCount(0);
+  await expect(widget.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
+  await expect(widget.getByRole("link", { name: "Send us a message" })).toHaveCount(0);
+  // With Messages on, Send us a message too.
+  await api("PATCH", "/support", { inbox: true });
+  await openHelp();
+  await checkpoint(visitor, "widget-docs-empty");
+  await widget.getByRole("link", { name: "Send us a message" }).click();
+  await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
 });
 
 test("a visitor asks the docs' AI in the widget's assistant: an answer with its source, asking a person after a thumbs-down, a follow-up, or “I don't know” and posting it from the widget", async ({ browser }, testInfo) => {

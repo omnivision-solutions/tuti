@@ -735,7 +735,7 @@ the list picks none to approve at once.
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
   the project's fonts (else Inter). Each tab is one white panel (`card`) of rows: hairlines between rows (`divide-y`,
   `WIDGET_ROW`: a muted hover reaching a little past them), group labels 13px muted sentence case (`WIDGET_LABEL`), a
-  row's icon on a neutral tile (`WIDGET_TILE`), no card around a list or a link; the accent only on the header, the
+  row's icon on a neutral tile (`WIDGET_TILE`), no card around a list or a link (but the Help center's collections); the accent only on the header, the
   launcher, the tab's one primary (Post, New message), links and a vote cast. Vote boxes are the portal's (`VoteButton`'s
   `compact` shape: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs and Trending/Mine
   the portal's pills. Home is
@@ -747,6 +747,9 @@ the list picks none to approve at once.
   update (its cover edge to edge under a "Latest update" badge in the text's colour, then its title, "2 new" when some are unread, and
   "See all", opening Updates), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
   quick links.
+  The Help center: one 8px search box ("Search…") with Ask AI at its end, then "Collections" as 8px cards with a
+  hairline (icon tile, name, description, the article count at the end), "Popular articles" and "More articles" as the
+  portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message, no box.
   Updates (the changelog's tab, between Feedback and Help center) is Home's page colour with a white card per update
   (as Home's: its cover edge to edge, then the date and tags, the title and two lines; the whole card opens
   it in the panel), unread ones with the orange dot Messages uses; with none, "No updates yet".
