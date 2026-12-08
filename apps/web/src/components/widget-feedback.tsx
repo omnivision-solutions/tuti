@@ -488,10 +488,12 @@ export function WidgetFeedback({
         // A new post, in the panel in place of the list (no tabs: WidgetFooter): its board's own words as its heading, boxes
         // and button, and Back to the list it came from.
         <section aria-labelledby="suggest-idea" className="flex flex-col gap-3">
+          {/* Does nothing until the page's script runs: shown as such, as the bar's button. */}
           <button
             type="button"
             onClick={close}
-            className="inline-flex items-center gap-1.5 self-start text-sm text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4"
+            disabled={!hydrated}
+            className="inline-flex items-center gap-1.5 self-start text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 [&>svg]:size-4"
           >
             <ArrowLeftIcon aria-hidden />
             <span lang={board?.lang} className="min-w-0">

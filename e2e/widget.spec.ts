@@ -593,6 +593,16 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(titles.last()).toBeFocused();
   const [focused, button] = [(await titles.last().boundingBox())!, (await bar.boundingBox())!];
   expect(focused.y + focused.height).toBeLessThanOrEqual(button.y - 8);
+  // The form starts at the top, and Back finds the list where it was.
+  const scroller = rita.locator("[data-widget-scroll]");
+  const scrolled = await scroller.evaluate((element) => element.scrollTop);
+  expect(scrolled).toBeGreaterThan(0);
+  await bar.click();
+  await rita.getByRole("menuitem", { name: /Report a bug/ }).click();
+  await expect(rita.getByLabel("Title")).toBeFocused();
+  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(0);
+  await rita.getByRole("button", { name: "All boards" }).click();
+  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(scrolled);
 
   // No board to post on: an address asking for a new post shows Feedback's empty state, with the tabs to leave it.
   const empty = `e2e-${randomUUID().slice(0, 8)}`;
@@ -670,13 +680,16 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   await visitor.route("**/token/**", (route) =>
     route.fulfill({ contentType: "text/plain", body: ssoToken(secret, { sub: "app-user-8", name: "Kim from Acme", email: `e2e-kim-${slug}@example.com` }) }),
   );
+  // The form open (its similar ideas Sam's) as they're signed in.
+  await newPost();
+  await expect(similarIdeas.getByRole("button", { name: "Remove vote (1 vote)" })).toBeVisible();
   await visitor.evaluate((slug) => (window as unknown as Identify).Tuti.identify(() => fetch(`/token/${slug}`).then((r) => r.text())), slug);
+  await expect(widget.getByText("Posting as Kim from Acme")).toBeVisible();
+  await expect(similarIdeas.getByRole("button", { name: "Upvote (1 vote)" })).toBeVisible();
+  await backToList();
   await expect(ideas.getByText("Nothing of yours yet")).toBeVisible();
   await widget.getByRole("button", { name: "Trending" }).click();
   await expect(ideas.getByRole("button", { name: "Upvote (1 vote)" })).toBeVisible();
-  await newPost();
-  await expect(widget.getByText("Posting as Kim from Acme")).toBeVisible();
-  await expect(similarIdeas.getByRole("button", { name: "Upvote (1 vote)" })).toBeVisible();
   await visitor.unroute("**/token/**");
 
   // Someone votes on the portal meanwhile: the similar ideas' newer answer shows, in both lists.
@@ -686,6 +699,7 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   // Saved once it's enabled again (the count changes at once): closing before then can drop the vote.
   await expect(bea.getByRole("button", { name: "Remove vote (2 votes)" })).toBeEnabled();
   await bea.context().close();
+  await newPost();
   await widget.getByLabel("Title").fill("Calendar");
   await widget.getByLabel("Title").fill("Calendar sync");
   await expect(similarIdeas.getByRole("button", { name: "Upvote (2 votes)" })).toBeVisible();
