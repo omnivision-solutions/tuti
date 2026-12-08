@@ -474,6 +474,11 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
   const [query, setQuery] = useState("");
   const [list, setList] = useState<{ messages?: TestMessage[]; error?: string }>({});
   const listing = open && !picked;
+  // A new list (another folder, a search) starts at its top.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [list]);
   useEffect(() => {
     if (!listing) return;
     let current = true;
@@ -530,14 +535,14 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                       setFolder(next);
                     }}
                   />
-                  <Input id="spam-try-search" type="search" autoFocus aria-label="Search messages" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={200} className="min-w-0 flex-1 sm:ml-auto sm:w-48 sm:flex-none" />
+                  <Input id="spam-try-search" type="search" autoFocus aria-label="Search messages" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={200} className="min-w-0 flex-1 basis-40 sm:ml-auto sm:w-48 sm:flex-none" />
                   <Button variant="outline" className="shrink-0" onClick={() => setPicked({ message: null, folder })}>
                     <PencilIcon aria-hidden />
                     Write your own
                   </Button>
                 </div>
                 {/* One height loading, listed or empty, so the dialog doesn't jump as a folder's emails come; at least 10rem in a short (zoomed) window, the dialog scrolling. */}
-                <div className="h-[max(10rem,min(24rem,calc(100dvh-16rem)))] overflow-y-auto border-t">
+                <div ref={scroller} className="h-[max(10rem,min(24rem,calc(100dvh-16rem)))] overflow-y-auto border-t">
                   <ul aria-label="Messages" aria-busy={!list.messages && !list.error} className="flex flex-col">
                     {list.messages?.map((message) => {
                       // Its name only where DMARC proved the address: anyone can put any name in From.

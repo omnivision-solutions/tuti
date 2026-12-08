@@ -220,7 +220,7 @@ test("a picked email with several recipients and quotes in its name is tried wit
   expect(tryMutate).toHaveBeenLastCalledWith(expect.objectContaining({ sender: "e2e-kim@example.com", name: 'Kim "K" Lee', to: ["e2e-a@example.com", "e2e-b@example.com"] }));
 });
 
-test("Test a message's list loads as placeholder rows under its folder, the one picked, and again on switching", async () => {
+test("Test a message's list loads as placeholder rows under its folder, the one picked, and again on switching, from the top", async () => {
   const box = document.createElement("div");
   document.body.append(box);
   const answers: ((value: object) => void)[] = [];
@@ -237,9 +237,12 @@ test("Test a message's list loads as placeholder rows under its folder, the one 
   const email = { number: 1, name: "Kim", sender: "e2e-kim@example.com", to: [], dmarc: "pass", subject: "Hi", text: "Hello", createdAt: new Date().toISOString() };
   await act(async () => answers[0]!({ messages: [email] }));
   expect([placeholders(), list().querySelectorAll("button").length]).toEqual([0, 1]);
+  // Scrolled down Inbox's list, Spam's starts at its top.
+  const scroller = list().parentElement!;
+  scroller.scrollTop = 120;
   await act(async () => document.querySelector<HTMLInputElement>('[name="spam-try-folder"][value="spam"]')!.click());
   await vi.waitFor(() => expect(answers).toHaveLength(2));
-  expect([folder(), placeholders(), list().querySelectorAll("button").length]).toEqual(["spam", 5, 0]);
+  expect([folder(), placeholders(), list().querySelectorAll("button").length, scroller.scrollTop]).toEqual(["spam", 5, 0, 0]);
   messagesQuery.mockReset();
   messagesQuery.mockResolvedValue({ messages: [] });
 });
