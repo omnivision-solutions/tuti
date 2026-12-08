@@ -1944,7 +1944,7 @@ export function ChangelogStyleForm({
   return (
     // Locked while saving: an edit made then wouldn't be in what's saved. `inert`, not disabled fields: those would
     // drop out of what the form holds, which "Save changes" compares with what's saved.
-    <form {...form} inert={pending} className="flex flex-col gap-8">
+    <form {...form} inert={pending} className="flex flex-col gap-7">
       {drafting && (
         <SettingsCard id="drafting" title="Drafting with AI">
           <SettingBlock className="gap-2">

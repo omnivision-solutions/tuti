@@ -14,7 +14,7 @@ export function UsageMonths({ months }: { months: inferRouterOutputs<AppRouter>[
   const inCredits = creditsEnabled();
 
   return (
-    <div id="usage" className="flex scroll-mt-8 flex-col gap-8">
+    <div id="usage" className="flex scroll-mt-8 flex-col gap-7">
       {months.length === 0 ? (
         <SettingsCard title="Usage">
           <SettingBlock>
