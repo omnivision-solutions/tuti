@@ -50,6 +50,11 @@ async function backPinned(back: Locator) {
   await expect(back).toBeInViewport();
 }
 
+/** Once the panel's move to another view (its animation) has finished. */
+async function moved(page: Page) {
+  await expect.poll(() => page.evaluate(() => document.activeViewTransition === null)).toBe(true);
+}
+
 async function closeWithEscape(page: Page, panel: Locator) {
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
@@ -606,6 +611,8 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(rita.getByLabel("Title")).toBeFocused();
   await checkpoint(rita, "widget-new-post-phone");
   await rita.getByRole("button", { name: "All boards" }).click();
+  // Back on the list once its move has run (the browser scrolls a list focused mid-move again as it ends).
+  await moved(rita);
   // Short enough that the list scrolls: tabbing to the last idea scrolls it clear of the bar at the bottom, not under it.
   await rita.setViewportSize({ width: 390, height: 520 });
   const bar = rita.getByRole("button", { name: "New post" });
@@ -4824,4 +4831,88 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await upvote.click();
   await expect(askedAgain).toBeVisible();
   await Promise.all([visitor.context().close(), other.context().close()]);
+});
+
+/**
+ * What moves in the panel, recorded in its page from the start: each view transition (its animations and
+ * whether they ran to their end) and the animations its elements start (Home's sections rising).
+ */
+type Moves = { moves: { animations: string[]; done: string | null }[]; started: string[] };
+function recordMoves() {
+  const recorded = { moves: [], started: [] } as Moves;
+  (window as unknown as { recorded: Moves }).recorded = recorded;
+  addEventListener("animationstart", (event) => recorded.started.push(event.animationName), true);
+  const start = Document.prototype.startViewTransition;
+  Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<typeof start>) {
+    const transition = start.apply(this, args);
+    const move: Moves["moves"][number] = { animations: [], done: null };
+    recorded.moves.push(move);
+    transition.ready.then(
+      () => {
+        const animations = document.documentElement.getAnimations({ subtree: true }).filter((animation) => (animation.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition"));
+        move.animations = animations.map((animation) => (animation as CSSAnimation).animationName);
+        Promise.all(animations.map((animation) => animation.finished)).then(
+          () => void (move.done = "finished"),
+          () => void (move.done = "cut short"),
+        );
+      },
+      () => void (move.done = "skipped"),
+    );
+    return transition;
+  } as typeof start;
+}
+
+test("moving between the widget's screens animates: Home's sections as it opens, another tab, into a post and Back, a new post; none of it with less motion", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/posts", { board: "feature-requests", title: "Dark mode" });
+
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    const context = await browser.newContext({ reducedMotion });
+    await context.addInitScript(recordMoves);
+    const page = await context.newPage();
+    await page.goto(sitePage("customer.localhost", slug));
+    await page.getByRole("button", { name: "Feedback" }).click();
+    const widget = page.frameLocator('iframe[title="Feedback"]');
+    const recorded = () => widget.locator("body").evaluate(() => (window as unknown as { recorded: Moves }).recorded);
+    // The move the panel made last, once it's done: its animations (none with less motion), whether they ran to their end.
+    const lastMove = async (count: number) => {
+      await expect.poll(async () => (await recorded()).moves.filter(({ done }) => done !== null).length).toBe(count);
+      const { animations, done } = (await recorded()).moves.at(-1)!;
+      // The screens' own (globals.css), not the browser's crossfade of the rest.
+      return { animations: [...new Set(animations.filter((name) => name?.startsWith("widget-")))].sort(), done };
+    };
+    const moving = reducedMotion === "no-preference";
+    await expect(widget.getByText("How can we help?")).toBeVisible();
+    // Home's sections rise into place, one after another (here Share feedback alone).
+    const rises = async () => (await recorded()).started.filter((name) => name === "widget-panel-rise").length;
+    await expect.poll(rises).toBe(moving ? 1 : 0);
+
+    // Another tab: a crossfade, the header staying put. Once React has the link (hydrated): before, it loads a new page.
+    const feedbackTab = widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" });
+    await expect.poll(() => feedbackTab.evaluate((link) => Object.keys(link).some((key) => key.startsWith("__reactProps")))).toBe(true);
+    await feedbackTab.click();
+    expect(await lastMove(1)).toEqual({ animations: moving ? ["widget-fade"] : [], done: "finished" });
+    // Into a post: the list fades out, the post rises in, to its end though the panel widens for it.
+    await widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
+    await expect(widget.getByRole("article", { name: "Dark mode" })).toBeVisible();
+    expect(await lastMove(2)).toEqual({ animations: moving ? ["widget-fade", "widget-rise"] : [], done: "finished" });
+    // Back: the list fades in, dropping into place.
+    await widget.getByRole("link", { name: "Feedback" }).click();
+    await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
+    expect(await lastMove(3)).toEqual({ animations: moving ? ["widget-drop", "widget-fade"] : [], done: "finished" });
+    // A new post's form, in the panel's own state: as into a post.
+    await widget.getByRole("button", { name: "New post" }).click();
+    await expect(widget.getByLabel("Title")).toBeFocused();
+    expect(await lastMove(4)).toEqual({ animations: moving ? ["widget-fade", "widget-rise"] : [], done: "finished" });
+    // Back on Home, its sections are just there.
+    await widget.getByRole("button", { name: "Feedback" }).click();
+    await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
+    await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
+    await expect(widget.getByText("How can we help?")).toBeVisible();
+    expect(await rises()).toBe(moving ? 1 : 0);
+    await context.close();
+  }
 });

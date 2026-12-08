@@ -24,6 +24,7 @@ import { askedBy, loadOrder } from "@/lib/load-order";
 import { WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
 import { widgetSourceHref } from "@/lib/widget-docs";
 import { WIDGET_SHOWN_MESSAGE, WIDGET_UNSEEN_MESSAGES } from "@/lib/widget-messages";
+import { moveScreen } from "@/components/widget-screen";
 import { useAskAi } from "@/components/ask-ai-calls";
 import { type MessagesCalls, useMessages } from "@/components/widget-messages-calls";
 import type { WidgetAuth } from "@/server/widget-person";
@@ -311,11 +312,11 @@ function Messages({
         draft={draft}
         onBack={() => {
           onDraftUsed();
-          setView({ kind: "list" });
+          moveScreen("back", () => setView({ kind: "list" }));
         }}
         onStarted={(number) => {
           onDraftUsed();
-          setView({ kind: "conversation", number });
+          moveScreen("forward", () => setView({ kind: "conversation", number }));
         }}
         onNewVisitor={(number) => {
           onDraftUsed();
@@ -325,7 +326,7 @@ function Messages({
     );
   }
   if (view.kind === "conversation") {
-    return <Conversation key={view.number} projectSlug={projectSlug} auth={auth} live={live} number={view.number} onBack={() => setView({ kind: "list" })} />;
+    return <Conversation key={view.number} projectSlug={projectSlug} auth={auth} live={live} number={view.number} onBack={() => moveScreen("back", () => setView({ kind: "list" }))} />;
   }
   return (
     <ConversationList
@@ -335,8 +336,8 @@ function Messages({
       replyLine={replyLine}
       live={live}
       onStatus={onStatus}
-      onOpen={(number) => setView({ kind: "conversation", number })}
-      onNew={() => setView({ kind: "new" })}
+      onOpen={(number) => moveScreen("forward", () => setView({ kind: "conversation", number }))}
+      onNew={() => moveScreen("forward", () => setView({ kind: "new" }))}
     />
   );
 }

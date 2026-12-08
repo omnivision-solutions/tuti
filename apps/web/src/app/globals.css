@@ -21,3 +21,91 @@ html[data-selection-bar]:has([aria-label="Selected posts"] [aria-expanded="true"
 html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-open], [role="alertdialog"][data-open])) [data-sonner-toaster] {
   z-index: 40 !important;
 }
+
+/* The widget panel's moves between views (widget-screen.tsx): the one before fades out; into one, it fades in rising 8px;
+   back, dropping a little; to another tab or part, a crossfade. The header stays put; the rest (the tab bar) crossfades
+   with the page. Clicks go through to the page meanwhile. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(widget-header) {
+  animation: none;
+}
+::view-transition-old(widget-header) {
+  display: none;
+}
+::view-transition-new(widget-header) {
+  animation: none;
+}
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 150ms;
+}
+::view-transition-group(.widget-forward),
+::view-transition-group(.widget-back),
+::view-transition-group(.widget-tab) {
+  animation-duration: 200ms;
+}
+::view-transition-old(.widget-leave),
+::view-transition-old(.widget-forward),
+::view-transition-old(.widget-back),
+::view-transition-old(.widget-tab) {
+  animation: 150ms ease-out both widget-fade reverse;
+}
+::view-transition-new(.widget-forward) {
+  animation: 200ms ease-out both widget-rise;
+}
+::view-transition-new(.widget-back) {
+  animation: 200ms ease-out both widget-drop;
+}
+::view-transition-new(.widget-tab) {
+  animation: 150ms ease-out both widget-fade;
+}
+@keyframes widget-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes widget-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes widget-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Home's sections as the panel first shows (widget-home.tsx's WidgetHomeRise): rising into place one after another. */
+.widget-rise > * {
+  animation: 270ms cubic-bezier(0.22, 1, 0.36, 1) both widget-panel-rise;
+}
+.widget-rise > :nth-child(2) {
+  animation-delay: 60ms;
+}
+.widget-rise > :nth-child(3) {
+  animation-delay: 120ms;
+}
+.widget-rise > :nth-child(n + 4) {
+  animation-delay: 180ms;
+}
+@keyframes widget-panel-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* Less motion: screens swap at once, Home's sections are just there. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  .widget-rise > * {
+    animation: none !important;
+  }
+}

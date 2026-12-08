@@ -15,6 +15,7 @@ import { PortalBaseProvider } from "@/components/portal-base";
 import { ChangelogSeen } from "@/components/changelog-seen";
 import { EmptyState } from "@/components/empty-state";
 import { WidgetWide } from "@/components/widget-wide";
+import { WidgetScreen } from "@/components/widget-screen";
 import { WidgetClose } from "@/components/widget-close";
 import { WidgetReactions } from "@/components/widget-reactions";
 import { WidgetComment, WidgetComments } from "@/components/widget-comments";
@@ -24,7 +25,7 @@ import { displayDoc } from "@/lib/display-doc";
 import { mediaStorage } from "@tuti/shared/storage";
 import { WidgetThemeScript } from "@/components/widget-theme-script";
 import { WidgetFeedback, WidgetFooter } from "@/components/widget-feedback";
-import { WidgetGreeting, WidgetHomeMessage, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
+import { WidgetGreeting, WidgetHomeMessage, WidgetHomeRise, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
 import { WidgetDocs } from "@/components/widget-docs";
 import { WidgetLocked } from "@/components/widget-locked";
 import { WidgetBodyFonts, WidgetLookProvider, WidgetPart, WidgetQuickLinks, WidgetTitle } from "@/components/widget-look";
@@ -176,7 +177,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       {css && <style>{css}</style>}
       {home ? (
         // Home's own: white, the project's logo and name, then the greeting.
-        <header className="flex flex-col gap-4 px-4 pt-2 pb-5">
+        <header style={{ viewTransitionName: "widget-header" }} className="flex flex-col gap-4 px-4 pt-2 pb-5">
           <div className="flex items-center justify-between gap-2">
             <HomeLogo name={frame.name} brand={brand} />
             <WidgetClose inline={display === "inline"} />
@@ -187,7 +188,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           </div>
         </header>
       ) : (
-      <header style={widgetHeaderStyle(brand.color)} className="flex flex-col gap-5 px-4 py-2">
+      <header style={{ ...widgetHeaderStyle(brand.color), viewTransitionName: "widget-header" }} className="flex flex-col gap-5 px-4 py-2">
         <div className="flex items-center justify-between gap-2">
           {/* Not a heading: an article in Docs has the page's. */}
           <p className="truncate font-heading text-base font-semibold">{t(TABS.find(({ tab: key }) => key === tab)!.name)}</p>
@@ -204,8 +205,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       {reading && <WidgetWide />}
       {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, an update opened from
           Updates, an article, from another's link too) starts at its top: the same element would keep the scroll from the
-          one before. Home's and Updates' cards are white on the page colour. */}
-      <div
+          one before. Home's and Updates' cards are white on the page colour. Moving from one view to another animates
+          (WidgetScreen), whichever way it's done: its place in the panel, its tab and what's open in it, and how deep. */}
+      <WidgetScreen
         key={
           tab === "whats-new"
             ? `whats-new-${typeof entry === "string" ? entry : ""}`
@@ -215,6 +217,11 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
                 ? `post-${post}`
                 : tab
         }
+        screen={[tab, post, entry, article, collection, docsSearchQuery(q), docsTab, conversation].map((part) => (typeof part === "string" || typeof part === "number" ? part : "")).join("\n")}
+        tab={tab}
+        depth={reading ? 2 : (tab === "docs" && (typeof collection === "string" || docsSearchQuery(q))) || (tab === "messages" && typeof conversation === "string") ? 1 : 0}
+      >
+      <div
         data-widget-scroll
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row (WIDGET_PINNED).
         className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", reading && "scroll-pt-14")}>
@@ -268,6 +275,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           />
         )}
       </div>
+      </WidgetScreen>
       <WidgetFooter
         reading={!!reading}
         // A form only where there's a board to post on (no boards: Feedback's empty state, with the tabs).
@@ -347,7 +355,7 @@ async function Home({
   const at = await portalLinks();
   const [{ t }, team] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
   return (
-    <div className="flex flex-col gap-3">
+    <WidgetHomeRise className="flex flex-col gap-3">
       {messages && (
         <WidgetPart part="messages">
           <section aria-label={t("sendMessage")} className={cn(CARD, "flex flex-col gap-1 pb-4")}>
@@ -448,7 +456,7 @@ async function Home({
         <WidgetIdeaNews className={cn(CARD, "py-3")} />
       </WidgetPart>
       <WidgetQuickLinks className={CARD} />
-    </div>
+    </WidgetHomeRise>
   );
 }
 
