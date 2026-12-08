@@ -2434,10 +2434,14 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(search).toHaveAttribute("placeholder", "Search…");
   await expect(widget.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
   const collections = widget.getByRole("list", { name: "Collections" });
-  await expect(collections).toContainText("The basics, in five minutes.");
-  // A card, as on Home, with how many articles are in it.
-  await expect(collections.getByRole("link", { name: /Getting started/ })).toContainText("1 article");
-  await expect(collections.getByRole("link", { name: /Getting started/ })).toHaveCSS("border-top-style", "solid");
+  // One list, no card per collection: each row its name, how many articles are in it as a bare number ("1 article"
+  // to a screen reader) and a chevron; the description only as the link's description, not shown in the row.
+  const gettingStarted = collections.getByRole("link", { name: /Getting started/ });
+  await expect(gettingStarted).toHaveAccessibleName("Getting started 1 article");
+  await expect(gettingStarted).toHaveAccessibleDescription("The basics, in five minutes.");
+  await expect(gettingStarted.getByText("1", { exact: true })).toBeVisible();
+  await expect(collections.getByText("The basics, in five minutes.")).toBeHidden();
+  await expect(gettingStarted).toHaveCSS("border-top-width", "0px");
   // With its icon, drawn on the server.
   await expect(collections.getByRole("listitem").filter({ hasText: "Getting started" }).locator("svg.lucide-rocket")).toBeVisible();
   await expect(widget.getByRole("region", { name: "Popular articles" }).getByRole("link")).toHaveText(["Inviting your team"]);
