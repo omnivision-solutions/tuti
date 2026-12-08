@@ -30,6 +30,26 @@ function ssoToken(secret: string, claims: Record<string, unknown>) {
 const ssoSecrets = new Map<string, string>();
 
 /** Escape closes the panel (before its page's scripts have run too). */
+/**
+ * One long item read in the panel, scrolled to its end: its Back link still in view, flush with the panel's top (its
+ * row's what's there, not the item's text scrolled under it).
+ */
+async function backPinned(back: Locator) {
+  const pinned = () =>
+    back.evaluate((link) => {
+      const panel = link.closest("[data-widget-scroll]")!;
+      // Long enough to scroll away from it.
+      if (panel.scrollHeight - panel.clientHeight < 100) {
+        return "too short";
+      }
+      panel.scrollTo(0, panel.scrollHeight);
+      const { left, top, width } = panel.getBoundingClientRect();
+      return link.parentElement!.contains(document.elementFromPoint(left + width / 2, top + 2)) ? "pinned" : "covered";
+    });
+  await expect.poll(pinned).toBe("pinned");
+  await expect(back).toBeInViewport();
+}
+
 async function closeWithEscape(page: Page, panel: Locator) {
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
@@ -1363,6 +1383,9 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   await checkpoint(sam, "widget-entry-comments-phone-dark");
   await sam.emulateMedia({ colorScheme: "light" });
   await checkpoint(sam, "widget-entry-comments-phone");
+  // Scrolled to its comments on a short phone, its way back stays at the top.
+  await sam.setViewportSize({ width: 390, height: 400 });
+  await backPinned(widget.getByRole("link", { name: "What's new" }));
   await sam.setViewportSize({ width: 1280, height: 720 });
 
   // The page signs Sam out: while that's done (held here), they're leaving, so their box and their comments' Edit go.
@@ -2281,6 +2304,10 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(widget.getByRole("button", { name: "Copy page" })).toHaveCount(0);
   await expect.poll(panelWidth).toBe(560);
   await checkpoint(visitor, "widget-docs-api-operation");
+  // On a short phone, scrolled to its end, its way back stays at the top.
+  await visitor.setViewportSize({ width: 390, height: 400 });
+  await backPinned(widget.getByRole("link", { name: "All articles" }));
+  await visitor.setViewportSize({ width: 1280, height: 720 });
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect.poll(panelWidth).toBe(400);
   // One in a tab for signed-in readers only, shown locked: its title, and how to read it.
@@ -3900,17 +3927,9 @@ test("the widget's Home: help first with suggested articles, a message to the te
   // On a phone, at the bottom of a long article, its way back is still in view: pinned at the top of what scrolls.
   await visitor.setViewportSize({ width: 390, height: 700 });
   const back = widget.getByRole("link", { name: "Search results" });
-  const end = widget.getByText("The last word on webhooks.");
-  await end.scrollIntoViewIfNeeded();
-  await expect(end).toBeInViewport();
-  await expect(back).toBeInViewport();
-  // Flush with the panel's top: nothing scrolls into view above it.
-  const atTop = await widget.locator("[data-widget-scroll]").evaluate((panel) => {
-    const { left, top, width } = panel.getBoundingClientRect();
-    const row = panel.querySelector('a[href*="q=webhooks"]')!.parentElement!;
-    return row.contains(document.elementFromPoint(left + width / 2, top + 2));
-  });
-  expect(atTop).toBe(true);
+  await expect(widget.getByText("The last word on webhooks.")).toBeAttached();
+  await backPinned(back);
+  await expect(widget.getByText("The last word on webhooks.")).toBeInViewport();
   await checkpoint(visitor, "widget-article-phone-scrolled");
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "widget-article-phone-scrolled-dark");

@@ -177,6 +177,11 @@ export function WidgetMessages({
       setDraft("");
     }
   }
+  // The conversation in the address is for the view it first opens in too: not someone signed in after.
+  const [conversationFor, setConversationFor] = useState<string | null>(null);
+  if (conversation && person !== null && conversationFor === null) {
+    setConversationFor(person);
+  }
   // The page signing someone in or out swaps what's here for another person's (or disables it while it's
   // traded): if that took the focus from something here, it stays with Messages, not lost to the panel's
   // body. Only while the panel has the focus: someone working on the customer's page keeps it there.
@@ -244,7 +249,7 @@ export function WidgetMessages({
         auth={auth}
         team={team}
         visitorEmail={known ? null : visitor!.email}
-        opened={(known && !signedInSince ? null : started) ?? conversation ?? null}
+        opened={(known && !signedInSince ? null : started) ?? (conversationFor === person ? conversation : null) ?? null}
         draft={draft}
         onDraftUsed={draftUsed}
         onNewVisitor={setStarted}

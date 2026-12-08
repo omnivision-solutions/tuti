@@ -201,7 +201,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
               ? `docs-${article}`
               : tab
         }
-        data-widget-scroll className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background")}>
+        data-widget-scroll
+        // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row (WIDGET_PINNED).
+        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background", reading && "scroll-pt-14")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {whatsNew &&
           (typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry) ? (
@@ -621,7 +623,11 @@ async function WhatsNewEntry({ slug, number }: { slug: string; number: number })
   // its own site; elsewhere whoever the customer's page signs in (WidgetReactions). None it may not see.
   const read = await unlessForbidden((caller) => caller.changelog.portalEntry({ project: slug, number }));
   const [{ t, language }, teamLang] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
-  const back = <BackLink href={await portalHref("/widget?tab=whats-new")} className={WIDGET_PINNED}>{t("whatsNew")}</BackLink>;
+  const back = (
+    <div className={WIDGET_PINNED}>
+      <BackLink href={await portalHref("/widget?tab=whats-new")}>{t("whatsNew")}</BackLink>
+    </div>
+  );
   if (!read) {
     return (
       <>
