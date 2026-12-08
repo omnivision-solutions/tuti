@@ -231,8 +231,12 @@ test("the team reads a translated message's line, and a subject made from one, i
   for (const q of ["evening", "buenas"]) {
     expect((await call(searchApp, team, { q })).results.map((r) => [r.kind, r.title])).toEqual([["conversation", "good evening"]]);
   }
-  // Not by a later message's: ⌘K searches subjects.
+  // Not by a later message's: ⌘K searches subjects. Even one that repeats the first line, translated otherwise.
   expect((await call(searchApp, team, { q: "possible" })).results).toEqual([]);
+  const again = await call(replyToConversation, context, { number: 1, body: "hola buenas noches", author: { id: sam.id } });
+  await prisma.conversationMessage.update({ where: { id: again.id }, data: { teamText: "good night" } });
+  expect((await call(searchApp, team, { q: "night" })).results).toEqual([]);
+  await prisma.conversationMessage.delete({ where: { id: again.id } });
   // Translations from 3 characters (teamText's trigram index): 2 find only stored subjects.
   expect((await call(searchApp, team, { q: "ev" })).results).toEqual([]);
   expect((await homeOverview(project.id, project.slug, "replies")).attention.map((a) => a.title)).toEqual(["good evening", "Factura"]);
