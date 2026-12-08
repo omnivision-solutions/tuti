@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { prisma } from "@tuti/db";
 import { lockProject } from "@tuti/jobs";
+import { billingFile } from "@tuti/testkit";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
@@ -13,10 +14,10 @@ import { actAs, addMember, callerAs, createProject, signUp } from "@/test/helper
 import { postEmail, rawEmail } from "@/test/inbound";
 
 import { mailSubdomain, supportAddress } from "./inbound";
-import { updateConversation } from "./operations/conversations";
+import { createConversation, updateConversation } from "./operations/conversations";
 import { OperationError } from "./operations/define";
 import { createGroup, deleteGroup } from "./operations/groups";
-import { getSpamSettings, trySpamFilter, updateSpamSettings } from "./operations/spam";
+import { getSpamSettings, listSpamTestMessages, trySpamFilter, updateSpamSettings } from "./operations/spam";
 import { upsertProjectUser } from "./project-users";
 import { arrivalOf, lockSpamRules, spamChoices, spamVerdict } from "./spam";
 import type { SpamRuleField, SpamRuleMatcher } from "@/lib/spam-rules";
@@ -500,6 +501,84 @@ test("Settings' Test a message takes From as a name and an address, and To as wh
   expect(await attempt("e2e-win@prizes.example", "Sales@acme.example")).toMatchObject({ spam: true, aiCheck: false, why: "your rule “sent to is sales@acme.example”" });
   expect(await attempt("Kim <e2e-kim@strangers.example>")).toMatchObject({ spam: false, aiCheck: false, why: "no check filed it" });
   await expect(attempt("Kim <not an address>")).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Enter a valid email address" });
+});
+
+test("Test a message lists the newest emails in the Inbox or in Spam as spam.try takes them: From, To, subject, first message and DMARC", async () => {
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  const { project, owner, admin, update, mail } = await setup();
+  await update({ addRules: [rule("subject", "contains", "crypto")] });
+  await mail("Kim Lee <e2e-kim@strangers.example>", { subject: "Export", body: "How do I export?", headers: { Cc: "Sales <e2e-sales@acme.example>" } }); // #1
+  await mail("e2e-b@strangers.example", { subject: "Free crypto", body: "Buy now" }); // #2: Spam, by the rule
+  await mail("e2e-lee@strangers.example", { subject: "Again", body: "Hello again" }); // #3
+  // One that didn't come by email isn't offered: no From or To to try.
+  await call(createConversation, admin, { email: "e2e-api@example.com", body: "From the API" }); // #4
+  await mail("Stripe Billing <e2e-x@evil.example>", { subject: "Invoice", body: "Pay now", auth: FAIL }); // #5: Spam, failed DMARC
+  const list = async (input: z.input<typeof listSpamTestMessages.input>) => (await call(listSpamTestMessages, admin, input)).messages;
+  const inbox = await list({});
+  expect(inbox.map((m) => m.number)).toEqual([3, 1]);
+  expect(inbox[1]).toMatchObject({ name: "Kim Lee", sender: "e2e-kim@strangers.example", subject: "Export", text: "How do I export?", dmarc: "pass" });
+  expect(inbox[1]!.to).toEqual(expect.arrayContaining(["e2e-sales@acme.example"]));
+  const spam = await list({ folder: "spam" });
+  expect(spam).toMatchObject([
+    { number: 5, name: "Stripe Billing", sender: "e2e-x@evil.example", dmarc: "fail" },
+    { number: 2, name: "", sender: "e2e-b@strangers.example", subject: "Free crypto", text: "Buy now", dmarc: "pass" },
+  ]);
+  expect((await list({ q: "export" })).map((m) => m.number)).toEqual([1]);
+  // Tried as it came, the forged one goes to Spam again for its DMARC; as a proven sender's, it wouldn't.
+  const caller = await callerAs(owner);
+  const forged = { project: project.slug, sender: spam[0]!.sender, name: spam[0]!.name, subject: spam[0]!.subject, text: spam[0]!.text };
+  expect(await caller.spam.try({ ...forged, dmarc: spam[0]!.dmarc })).toMatchObject({ spam: true, reason: "dmarc_failed" });
+  expect(await caller.spam.try(forged)).toMatchObject({ spam: false });
+  // Unproven (more than one From), the address isn't taken as the sender's: a rule blocking it doesn't file it, as
+  // inbound.ts reads such an email; passed, it does.
+  await update({ addRules: [rule("sender_address", "is", "e2e-x@evil.example")] });
+  expect(await caller.spam.try({ ...forged, dmarc: "pass" })).toMatchObject({ spam: true, reason: "blocked_address" });
+  expect(await caller.spam.try({ ...forged, dmarc: "unproven" })).toMatchObject({ spam: false });
+  // Not one the filter still holds (as the Spam view), nor one past the plan's history (Free: 7 days).
+  await prisma.conversation.updateMany({ where: { projectId: project.id, number: 2 }, data: { spamHeldAt: new Date() } });
+  await prisma.conversation.updateMany({ where: { projectId: project.id, number: 3 }, data: { status: "CLOSED", activeAt: new Date(Date.now() - 10 * 86_400_000), updatedAt: new Date(Date.now() - 10 * 86_400_000) } });
+  expect((await list({ folder: "spam" })).map((m) => m.number)).toEqual([5]);
+  expect((await list({})).map((m) => m.number)).toEqual([1]);
+  // One with no subject is tried with none, as the filter read it (not the conversation's, its body's start).
+  await mail("e2e-n@example.com", { subject: "", body: "Buy crypto now" }); // #6: the subject rule didn't file it
+  expect((await list({}))[0]).toMatchObject({ number: 6, subject: "", text: "Buy crypto now" });
+  // The subject it came with (without Re:), whatever the conversation's says since.
+  await mail("e2e-r@example.com", { subject: "Re: Refund", body: "Hello" }); // #7
+  await prisma.conversation.updateMany({ where: { projectId: project.id, number: 7 }, data: { subject: "Renamed" } });
+  expect((await list({}))[0]).toMatchObject({ number: 7, subject: "Refund" });
+  // Every address it was sent to, as the filter's "Sent to" rules read them (inbound_email keeps 50), not 10.
+  const cc = Array.from({ length: 15 }, (_, i) => `e2e-cc${i}@example.com`);
+  await update({ addRules: [rule("sent_to", "is", "e2e-cc12@example.com")] });
+  await mail("e2e-blast@example.com", { subject: "Blast", headers: { Cc: cc.join(", ") } }); // #8: Spam, by the 13th Cc
+  const blast = (await list({ folder: "spam" }))[0]!;
+  expect(blast.to).toEqual(expect.arrayContaining(cc));
+  expect(await caller.spam.try({ project: project.slug, sender: blast.sender, to: blast.to, subject: blast.subject, text: blast.text, dmarc: blast.dmarc })).toMatchObject({ spam: true, reason: "rule" });
+  // An address no email check takes is still one the email came to: tried as it is.
+  await mail("e2e-odd@example.com", { subject: "Odd", headers: { Cc: "e2e-ops@mail_relay.example.com" } }); // #9
+  const odd = (await list({}))[0]!;
+  expect(odd.to).toContain("e2e-ops@mail_relay.example.com");
+  expect(await caller.spam.try({ project: project.slug, sender: odd.sender, to: odd.to, subject: odd.subject, text: odd.text, dmarc: odd.dmarc })).toMatchObject({ spam: false });
+  // A sender no email check takes is still who it came from: tried as it is.
+  await mail("e2e-news@mail_relay.example.com", { subject: "News" }); // #10
+  const news = (await list({}))[0]!;
+  expect(news.sender).toBe("e2e-news@mail_relay.example.com");
+  expect(await caller.spam.try({ project: project.slug, sender: news.sender, to: news.to, subject: news.subject, text: news.text, dmarc: news.dmarc })).toMatchObject({ spam: false });
+  // One with no inbound_email row (an import's): its person as the Inbox shows them, an account proven.
+  const importedId = await upsertProjectUser(project.id, "user-imported", { name: "Ida", email: "e2e-ida@example.com" });
+  await prisma.conversation.create({
+    data: { projectId: project.id, number: 200, subject: "Imported", origin: "EMAIL", userId: importedId, messages: { create: { projectId: project.id, author: "USER", channel: "EMAIL", body: "From before" } } },
+  });
+  expect((await list({}))[0]).toMatchObject({ number: 200, sender: "e2e-ida@example.com", to: [], dmarc: "pass", text: "From before" });
+  // One of the project's users is one only where DMARC proved the address (as inbound.ts): the team's reply in their
+  // conversation (by their account) trusts them then, and not where it didn't, when a Strangers-only rule files them.
+  const kimId = await upsertProjectUser(project.id, "user-kim", { name: "Kim", email: "e2e-kim-user@example.com" });
+  await prisma.conversation.create({
+    data: { projectId: project.id, number: 100, subject: "Hello", origin: "WIDGET", userId: kimId, messages: { create: { projectId: project.id, author: "TEAM", channel: "WIDGET", body: "Hi Kim" } } },
+  });
+  await update({ addRules: [rule("subject", "contains", "strangers only", "strangers")] });
+  const kim = { project: project.slug, sender: "e2e-kim-user@example.com", subject: "Strangers only", text: "Hi" };
+  expect(await caller.spam.try({ ...kim, dmarc: "pass" })).toMatchObject({ spam: false });
+  expect(await caller.spam.try({ ...kim, dmarc: "none" })).toMatchObject({ spam: true, reason: "rule" });
 });
 
 test.each([

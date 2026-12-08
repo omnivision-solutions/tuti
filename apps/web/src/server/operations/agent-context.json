@@ -192,6 +192,7 @@
   "site.set": ["address","custom","domain","everything","example","first","forward","https","lower","make","otherwise","path","paths","plan","plans","portal","project","remove","replacing","scripts","served","site","sold","styles","tuti","under","verify"],
   "site.verify": ["address","answers","check","every","expects","fetches","forwards","known","link","makes","path","portal","project","site","token","tuti","uses","well"],
   "spam.get": ["allowed","filter","spam","team"],
+  "spam.messages": ["conversation","emails","first","inbox","list","message","newest","sent","spam","started","subject","takes","whom"],
   "spam.try": ["against","changes","check","dmarc","email","filter","message","nothing","passed","sender","spam","stored","whether"],
   "spam.update": ["address","addresses","allowed","blocked","conversations","decides","domain","domains","entry","every","filter","list","mark","sender","spam","subdomains","take","team"],
   "subscriptions.set": ["emailed","follow","followers","forward","moves","post","ships","stop","voters","voting"],

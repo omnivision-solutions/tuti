@@ -4,11 +4,14 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 const mutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({}));
+const messagesQuery = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({ messages: [] }));
 const tryMutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({ spam: true, why: "your rule" }));
+const client = { spam: { update: { mutate }, try: { mutate: tryMutate }, messages: { query: messagesQuery } } };
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/components/trpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/trpc")>()),
-  useTRPCClient: () => ({ spam: { update: { mutate }, try: { mutate: tryMutate } } }),
+  // One client, as the app's provider gives: a new one each render would refetch Test a message's list each time.
+  useTRPCClient: () => client,
 }));
 
 const { SpamSettings } = await import("./spam-settings");
@@ -53,6 +56,7 @@ test("Test a message waits for a rule still saving: it's tried against the rules
   await submit(value.form!);
   // …then a message tried, in its dialog: it waits for the rule.
   await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test")!.click());
+  await act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent === "Write your own")!.click());
   const from = document.querySelector<HTMLInputElement>("#spam-try-from")!;
   from.value = "e2e-kim@example.com";
   await submit(from.form!);
@@ -158,4 +162,60 @@ test("up to 10 rules: every one listed, no Find", async () => {
   );
   expect(box.querySelectorAll('[aria-label="Block rules"] li')).toHaveLength(10);
   expect(box.querySelector('[aria-label="Find a rule"]')).toBeNull();
+});
+
+test("a picked email that failed DMARC shows by its address, says so, and is tried with its DMARC result", async () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const forged = { number: 5, name: "Stripe Billing", sender: "e2e-forged@example.com", to: [], dmarc: "fail", subject: "Invoice", text: "Pay now", createdAt: new Date().toISOString() };
+  messagesQuery.mockResolvedValueOnce({ messages: [forged] });
+  await act(async () =>
+    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "e2e-support@example.com", groups: {} })),
+  );
+  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test")!.click());
+  // The list comes once its query answers.
+  const row = await vi.waitFor(() => {
+    const button = document.querySelector<HTMLButtonElement>('[aria-label="Messages"] button');
+    if (!button) throw new Error("No messages listed yet");
+    return button;
+  });
+  expect(row.textContent).toContain("e2e-forged@example.com");
+  expect(row.textContent).not.toContain("Stripe Billing");
+  await act(async () => row.click());
+  expect(document.body.textContent).toContain("Picked from Inbox · sender not verified");
+  await submit(document.querySelector<HTMLInputElement>("#spam-try-from")!.form!);
+  // Sent by Bcc (no To or Cc): tried with none, not the team's address (a "Sent to" rule didn't see one).
+  expect(document.querySelector<HTMLInputElement>("#spam-try-to")!.value).toBe("");
+  expect(tryMutate).toHaveBeenLastCalledWith(expect.objectContaining({ sender: "e2e-forged@example.com", name: "Stripe Billing", dmarc: "fail", to: [] }));
+  // Only its name changed (and a space), it's still this sender's email: its DMARC result goes with it.
+  const from = document.querySelector<HTMLInputElement>("#spam-try-from")!;
+  from.value = "Stripe <E2E-forged@example.com> ";
+  await submit(from.form!);
+  expect(tryMutate).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Stripe", dmarc: "fail" }));
+  // Its address changed, it's another sender's email: their DMARC isn't this one's.
+  from.value = "e2e-other@example.com";
+  await submit(from.form!);
+  expect(tryMutate.mock.lastCall![0]).not.toHaveProperty("dmarc");
+});
+
+test("a picked email with several recipients and quotes in its name is tried with each recipient and its sender", async () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const message = { number: 6, name: 'Kim "K" Lee', sender: "e2e-kim@example.com", to: ["e2e-a@example.com", "e2e-b@example.com"], dmarc: "pass", subject: "Hi", text: "Hello", createdAt: new Date().toISOString() };
+  messagesQuery.mockResolvedValueOnce({ messages: [message] });
+  await act(async () =>
+    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "e2e-support@example.com", groups: {} })),
+  );
+  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test")!.click());
+  const row = await vi.waitFor(() => {
+    const button = document.querySelector<HTMLButtonElement>('[aria-label="Messages"] button');
+    if (!button) throw new Error("No messages listed yet");
+    return button;
+  });
+  await act(async () => row.click());
+  // Shown without its quotes, so From reads as a name and an address; sent as it came while From is as shown.
+  expect(document.querySelector<HTMLInputElement>("#spam-try-from")!.value).toBe("Kim K Lee <e2e-kim@example.com>");
+  expect(document.querySelector<HTMLInputElement>("#spam-try-to")!.value).toBe("e2e-a@example.com, e2e-b@example.com");
+  await submit(document.querySelector<HTMLInputElement>("#spam-try-from")!.form!);
+  expect(tryMutate).toHaveBeenLastCalledWith(expect.objectContaining({ sender: "e2e-kim@example.com", name: 'Kim "K" Lee', to: ["e2e-a@example.com", "e2e-b@example.com"] }));
 });

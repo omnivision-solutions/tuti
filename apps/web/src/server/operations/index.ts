@@ -505,6 +505,7 @@ import {
 } from "./slack";
 import {
   getSpamSettings,
+  listSpamTestMessages,
   trySpamFilter,
   updateSpamSettings,
 } from "./spam";
@@ -760,6 +761,7 @@ export const all = [
   getOfficeHours,
   updateOfficeHours,
   trySpamFilter,
+  listSpamTestMessages,
   getSupportSettings,
   updateSupportSettings,
   setEmailDomain,
