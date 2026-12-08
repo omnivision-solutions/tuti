@@ -273,7 +273,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
                 <span className={cn("grid h-7 w-11 place-items-center rounded-full transition-colors", active ? "bg-accent" : "group-hover:bg-muted")}>
                   <Icon aria-hidden className="size-5" />
                 </span>
-                <span className="max-w-full truncate">{t(name)}</span>
+                {/* Five tabs leave a label about 70px: a long one ("Centro de ayuda") wraps at its space, a single long word is hyphenated, never cut. */}
+                <span className="max-w-full text-center leading-4 break-words hyphens-auto">{t(name)}</span>
               </Link>
             );
             // Home is always there; the others unless the team turned them off.
