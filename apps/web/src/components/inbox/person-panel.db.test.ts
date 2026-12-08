@@ -135,3 +135,22 @@ test("beside a conversation, the `company` property isn't listed again when the 
   expect(beaPanel).toContain("/users/companies/Hooli");
   expect(beaPanel).toMatch(/<dt[^>]*>Company<\/dt><dd[^>]*>Initech<\/dd>/);
 });
+
+test("beside a conversation in the Inbox, up to 20 of their posts, votes and other conversations; conversations.person's 5", async () => {
+  const owner = await signUp();
+  const project = await createProject(owner);
+  const userId = await upsertProjectUser(project.id, "pat-6", { name: "Pat" });
+  const author = (await signUp()).id;
+  for (let number = 1; number <= 24; number++) {
+    await prisma.conversation.create({ data: { projectId: project.id, number, subject: `Question ${number}`, origin: "WIDGET", userId } });
+    const mine = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: userId, number, title: `Mine ${number}` } });
+    const theirs = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: author, number: 100 + number, title: `Theirs ${number}` } });
+    await prisma.vote.createMany({ data: [mine, theirs].map((post) => ({ projectId: project.id, postId: post.id, userId })) });
+  }
+  const person = { userId, email: null, emailVerified: true };
+  const beside = await personPanel(project.id, person, { besides: 1, inbox: { userId: owner.id, view: "open", q: "" } });
+  expect([beside.conversations.length, beside.posts.length, beside.votes.length]).toEqual([20, 20, 20]);
+  expect([beside.conversationCount, beside.postCount, beside.voteCount]).toEqual([23, 24, 24]);
+  const api = await personPanel(project.id, person, { besides: 1 });
+  expect([api.conversations.length, api.posts.length, api.votes.length]).toEqual([5, 5, 5]);
+});

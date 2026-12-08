@@ -7,8 +7,8 @@ export function DetailSections({ children }: { children: ReactNode }) {
   return <div className="inbox-detail-sections flex flex-col divide-y overflow-hidden rounded-xl border bg-muted/30">{children}</div>;
 }
 
-/** A list in a section that scrolls past its height, its last row fading while there's more. */
-export const SCROLL_LIST = "max-h-60 overflow-y-auto [scrollbar-width:thin] [mask-image:linear-gradient(to_bottom,#000_calc(100%-1.5rem),transparent)]";
+/** A list in a section that scrolls past its height, its last row fading while there's more (`inbox-scroll-fade`). */
+export const SCROLL_LIST = "inbox-scroll-fade max-h-60 overflow-y-auto [scrollbar-width:thin]";
 
 /**
  * A part of a conversation's details, folded or open as this browser last left it; until then, `open`. Its count shows

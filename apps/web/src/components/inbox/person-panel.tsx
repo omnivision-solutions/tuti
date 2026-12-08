@@ -211,8 +211,10 @@ export function PersonPanel({
         <Avatar className="size-9 flex-none" aria-hidden>
           <AvatarFallback>{initial(name ?? shownEmail ?? "?")}</AvatarFallback>
         </Avatar>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">{profile}</div>
-        {id !== null && <p className="max-w-[35%] flex-none truncate pt-0.5 text-[0.6875rem] text-muted-foreground" title={`id ${id}`}>id {id}</p>}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          {profile}
+          {id !== null && <p className="text-xs break-all text-muted-foreground">id {id}</p>}
+        </div>
       </div>
       {details.companies.length > 0 && (
         // The companies they're at, each opening its page in Users.
@@ -236,7 +238,7 @@ export function PersonPanel({
         <dl aria-label="Properties" className="grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3">
           {panelProperties.map((property) => (
             <div key={property.key} className="flex min-w-0 flex-col">
-              <dt className="truncate text-[0.6875rem] text-muted-foreground">{property.label}</dt>
+              <dt className="text-[0.6875rem] break-all text-muted-foreground">{property.label}</dt>
               <dd className="min-w-0 text-[0.8125rem] break-words">{property.text}</dd>
             </div>
           ))}
