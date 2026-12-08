@@ -331,8 +331,12 @@ function WithAssistant({ assistant, children }: { assistant: Omit<React.Componen
 
 /** Home's cards: white on the panel's page colour, as the portal's cards. */
 const CARD = "rounded-xl bg-card px-4 shadow-card ring-1 ring-card-edge";
-/** A row of a card (`overflow-hidden`) reaching its edges, so its hover fills the card to its rounded corners. */
-const CARD_ROW = "flex items-center gap-3 px-4 text-left transition-colors duration-140 hover:bg-muted focus-visible:bg-muted";
+/**
+ * A row of a card (`overflow-hidden`) reaching its edges, so its hover fills the card to its rounded corners; its focus ring
+ * inside it, where the card doesn't clip it.
+ */
+const CARD_ROW =
+  "flex items-center gap-3 px-4 text-left outline-none transition-colors duration-140 hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset";
 
 /**
  * The panel's home, as cards: writing to the team (a few of their faces, when they usually reply, and a message box that
@@ -373,9 +377,10 @@ async function Home({
               </span>
               <TeamFaces faces={faces} />
             </span>
-            <span aria-hidden className="flex items-center gap-2 rounded-lg border border-input bg-card py-1 pr-1 pl-3 text-muted-foreground dark:bg-background">
+            {/* Its words in the link's name too, so "click Write a message" finds it; the arrow is only drawn. */}
+            <span className="flex items-center gap-2 rounded-lg border border-input bg-card py-1 pr-1 pl-3 text-muted-foreground dark:bg-background">
               <span className="min-w-0 flex-1 truncate py-1.5">{t("writeMessage")}</span>
-              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
+              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
                 <ArrowUpIcon className="size-4" />
               </span>
             </span>

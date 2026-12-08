@@ -4311,7 +4311,8 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await tabs.getByRole("link", { name: "Home" }).click();
   // Home's message card only looks like a box: it opens a new message on a screen of its own, no tabs, the team's faces,
   // when they usually reply and the box at the bottom with the focus in it; Back goes to Home.
-  await expect(message).toContainText("Write a message…");
+  // Its box's words are in its name, so voice control's "click Write a message" finds it.
+  await expect(widget.getByRole("link", { name: /Write a message…/ })).toHaveAttribute("href", /tab=messages&new=1&from=home/);
   await message.click();
   const newMessage = widget.getByRole("region", { name: "What can we help you with?" });
   await expect(newMessage).toContainText("Usually replies in under an hour");
@@ -4523,6 +4524,12 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await expect(card(/^Share feedback/)).toHaveText("Share feedback");
   const [row, edges] = await card(/^Share feedback/).evaluate((link) => [link.getBoundingClientRect().toJSON(), link.parentElement!.getBoundingClientRect().toJSON()]);
   expect(row).toEqual(edges);
+  // Reached from the keyboard, its focus ring is inside it, where the card's rounded edge doesn't clip it.
+  await card(/^Share feedback/).focus();
+  await visitor!.keyboard.press("Shift+Tab");
+  await visitor!.keyboard.press("Tab");
+  await expect(card(/^Share feedback/)).toBeFocused();
+  await expect(card(/^Share feedback/)).toHaveCSS("box-shadow", /inset/);
   const latestCard = widget().getByRole("link", { name: /^Latest update/ });
   await expect(latestCard).toContainText("Dark mode is here");
   await expect(latestCard).toContainText("See all");

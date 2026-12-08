@@ -207,8 +207,15 @@ export function WidgetMessages({
     return (
       <div {...rootProps} className="flex flex-1 flex-col gap-3 outline-none">
         {status}
-        {newMessage ?? <ListSkeleton />}
-        <Dock>{NEW_MESSAGE_SKELETON}</Dock>
+        {/* A new message's screen laid out as it will be, so its heading doesn't move down once it's loaded. */}
+        {newMessage ? (
+          <NewMessageScreen intro={newMessage}>{NEW_MESSAGE_SKELETON}</NewMessageScreen>
+        ) : (
+          <>
+            <ListSkeleton />
+            <Dock>{NEW_MESSAGE_SKELETON}</Dock>
+          </>
+        )}
       </div>
     );
   }
