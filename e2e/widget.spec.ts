@@ -374,10 +374,20 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
 
   // On the portal's own site (another port of the same host) the session comes along:
   // post, with suggestions while typing.
+  await ada.context().addInitScript(recordMoves);
   await ada.goto(sitePage(`${slug}.localhost`, slug));
   await ada.getByRole("button", { name: "Feedback" }).click();
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+  const moves = () => widget.locator("body").evaluate(() => (window as unknown as { recorded: Moves }).recorded);
+  await expect(widget.getByRole("button", { name: "New post" })).toBeVisible();
+  await expect.poll(() => widget.locator("body").evaluate(() => document.activeViewTransition === null)).toBe(true);
+  const movesBefore = (await moves()).moves.length;
   await widget.getByRole("button", { name: "New post" }).click();
+  // The form's own move, then none as the router follows the address it set (changing only what's inside the screen):
+  // a move then would hold that commit, and what's typed meanwhile wouldn't reach the form.
+  await expect.poll(async () => (await moves()).replaced.some((address) => address.includes("new="))).toBe(true);
+  await expect.poll(() => widget.locator("body").evaluate(() => document.activeViewTransition === null)).toBe(true);
+  expect((await moves()).moves).toHaveLength(movesBefore + 1);
   await widget.getByLabel("Title").fill("Dark mode");
   const suggestions = widget.getByRole("status").filter({ hasText: "Already posted? Vote on it instead:" });
   await expect(suggestions.getByRole("link", { name: /Dark mode/ })).toHaveAttribute("target", "_blank");
@@ -4900,11 +4910,17 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
  * What moves in the panel, recorded in its page from the start: each view transition (its animations and
  * whether they ran to their end) and the animations its elements start (Home's sections rising).
  */
-type Moves = { moves: { animations: string[]; done: string | null }[]; started: string[] };
+type Moves = { moves: { animations: string[]; done: string | null }[]; started: string[]; replaced: string[] };
 function recordMoves() {
-  const recorded = { moves: [], started: [] } as Moves;
+  const recorded = { moves: [], started: [], replaced: [] } as Moves;
   (window as unknown as { recorded: Moves }).recorded = recorded;
   addEventListener("animationstart", (event) => recorded.started.push(event.animationName), true);
+  // The addresses the router settles on (it replaces the entry as its commit lands, after any move it starts for it).
+  const replace = History.prototype.replaceState;
+  History.prototype.replaceState = function (this: History, ...args: Parameters<typeof replace>) {
+    recorded.replaced.push(String(args[2] ?? ""));
+    return replace.apply(this, args);
+  };
   const start = Document.prototype.startViewTransition;
   Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<typeof start>) {
     const transition = start.apply(this, args);
