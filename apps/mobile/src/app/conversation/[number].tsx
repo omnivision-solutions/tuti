@@ -330,6 +330,8 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   // until the live refresh brings the result, or one known since settles it, as on the web.
   const [retried, setRetried] = useState<ReadonlyMap<string, string | null>>(new Map());
   const [retrying, setRetrying] = useState(false);
+  // The message whose Try again was pressed: a screen reader's focus, on the button that's gone, goes to its "Translating…".
+  const [retriedFrom, setRetriedFrom] = useState<string | null>(null);
   useEffect(() => {
     if (retried.size === 0) {
       return;
@@ -337,7 +339,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     const timer = setTimeout(() => setRetried(new Map()), RETRY_SHOWN_MS);
     return () => clearTimeout(timer);
   }, [retried]);
-  const retry = async () => {
+  const retry = async (from: string) => {
     if (retrying || !conversation) {
       return;
     }
@@ -345,17 +347,19 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     setRetrying(true);
     setNotice(null);
     const why = await retryTranslation(client, number);
-    setRetrying(false);
     if (why) {
       setNotice(why);
     } else {
       setRetried(new Map(failed.map((message) => [message.id, message.language])));
+      setRetriedFrom(from);
       // VoiceOver has no live regions: the line that took Try again's place is said.
       if (IOS) {
         AccessibilityInfo.announceForAccessibility("Translating…");
       }
-      refresh();
+      // "Translating…" on the button till the messages come back queued: no second Try again meanwhile.
+      await load().catch(() => {});
     }
+    setRetrying(false);
   };
   const translating = (message: Message) => retried.has(message.id) && !(retried.get(message.id) === null && message.language !== null);
 
@@ -547,8 +551,9 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
                 colors={colors}
                 translating={translating(item.message)}
                 // An older server doesn't say: no Try again.
-                onRetry={conversation.canRetryTranslation === true ? () => void retry() : undefined}
+                onRetry={conversation.canRetryTranslation === true ? () => void retry(item.message.id) : undefined}
                 retrying={retrying}
+                retriedHere={retriedFrom === item.message.id}
               />
             )
           }
@@ -741,6 +746,7 @@ function Bubble({
   translating,
   onRetry,
   retrying,
+  retriedHere,
 }: {
   message: Message;
   person: string;
@@ -751,6 +757,8 @@ function Bubble({
   /** Try again on a failed translation; none where it can't run. */
   onRetry?: () => void;
   retrying: boolean;
+  /** Its own Try again was pressed: its "Translating…" takes the screen reader's focus. */
+  retriedHere: boolean;
 }) {
   const fromTeam = message.author !== "user";
   const who = writer(message, person);
@@ -764,6 +772,13 @@ function Bubble({
   const translated = message.teamText != null;
   const failed = !fromTeam && !translated && message.translationError;
   const name = message.language && nativeLanguageName(message.language);
+  const translatingShown = !fromTeam && !translated && !failed && translating;
+  const translatingLine = useRef<ComponentRef<typeof Text>>(null);
+  useEffect(() => {
+    if (translatingShown && retriedHere && translatingLine.current) {
+      AccessibilityInfo.sendAccessibilityEvent(translatingLine.current, "focus");
+    }
+  }, [translatingShown, retriedHere]);
   return (
     <View style={[styles.message, { alignItems: fromTeam ? "flex-end" : "flex-start" }, runs && styles.run]}>
       <View
@@ -808,10 +823,8 @@ function Bubble({
             )}
           </View>
         ) : (
-          !fromTeam &&
-          !translated &&
-          translating && (
-            <Text style={[styles.meta, styles.translation, { color: line }]} accessibilityLiveRegion="polite">
+          translatingShown && (
+            <Text ref={translatingLine} style={[styles.meta, styles.translation, { color: line }]} accessibilityLiveRegion="polite">
               Translating…
             </Text>
           )
