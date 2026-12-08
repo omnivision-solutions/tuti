@@ -267,6 +267,13 @@ test("an admin picks the cover drawn first from the designs drawn with the porta
   // The Changelog's status, then its titled cards: the announcement popup is here, not on Widget.
   await expect(team.getByRole("region", { name: "Changelog status" })).toContainText("Changelog is on");
   await expect(team.getByRole("region", { name: "Changelog" }).getByRole("heading", { level: 2 })).toHaveText(["Drafting with AI", "Cover", "Announcements"]);
+  // Cards in the page's own form sit 40px apart with no line between them, as cards straight in the column do.
+  const parting = await team.locator("section", { has: team.getByRole("heading", { level: 2, name: "Cover", exact: true }) }).last().evaluate((card) => {
+    const above = card.previousElementSibling!.getBoundingClientRect().bottom;
+    const style = getComputedStyle(card);
+    return { gap: Math.round(card.getBoundingClientRect().top + parseFloat(style.paddingTop) - above), line: style.borderTopWidth };
+  });
+  expect(parting).toEqual({ gap: 40, line: "0px" });
   // Automatic until the team picks; each design a picture drawn for this project; Your background is an upload till there's one.
   await expect(cover.locator("label")).toHaveText(["Automatic", "Title", "Screenshot", "Sections", "Pattern"]);
   await expect(design("Automatic")).toBeChecked();

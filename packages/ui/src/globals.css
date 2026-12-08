@@ -361,13 +361,17 @@
   @apply text-[0.75rem] leading-4 font-semibold tracking-[0.06em] text-muted-foreground uppercase;
 }
 
-/* Settings' page column (SettingsPane): a line between its cards (and what holds them, a page's own form, and the cards
-   in it), not between notices or a line of text. */
+/* Settings' page column (SettingsPane): a little more room between its cards (and what holds them, a page's own form,
+   and the cards in it, however deep) than between notices or a line of text: 40px, whatever gap what holds them has.
+   No line: the cards' titles and edges part them. */
 @utility settings-cards {
+  & :not(section):has(> section + section) {
+    row-gap: 2rem;
+  }
   & > :is(section, :has(> section)) + :is(section, :has(> section)),
-  & > :has(> section) > section + section {
-    border-top-width: 1px;
-    padding-top: 2rem;
+  & :not(section) > section + section,
+  & :not(section) > section + .contents > section:first-child {
+    padding-top: 0.5rem;
   }
 }
 

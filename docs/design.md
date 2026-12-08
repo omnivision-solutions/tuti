@@ -747,13 +747,14 @@ the list picks none to approve at once.
   team's faces, and a message box, 8px corners, "Message…", a square send button in the project's colour, that opens
   Messages with what they wrote), search for help (three suggested articles as rows under it), "Share feedback", the latest
   update (its cover edge to edge under a "Latest update" badge in the text's colour, then its title, "2 new" when some are unread, and
-  "See all"), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
+  "See all", opening Updates), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
   quick links.
   The Help center: one 8px search box ("Search…") with Ask AI at its end, then "Collections" as 8px cards with a
   hairline (icon tile, name, description, the article count at the end), "Popular articles" and "More articles" as the
   portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message, no box.
-  What's new is a section per update between lines (cover, date and tags, title, two lines, Read more
-  opening it in the panel), unread ones with the orange dot Messages uses.
+  Updates (the changelog's tab, between Feedback and Help center) is Home's page colour with a white card per update
+  (as Home's: its cover edge to edge, then the date and tags, the title and two lines; the whole card opens
+  it in the panel), unread ones with the orange dot Messages uses; with none, "No updates yet".
   It grows out of the launcher's corner as it opens (a sidebar slides in from
   its edge; the first time, once its page has loaded, half a second at most, so it
   never grows in empty) and shrinks back as it closes; with reduced motion it just appears.
@@ -975,8 +976,8 @@ widths, in light and dark (in development only).
 - **`ItemGroup`**: a list's group (posts by status): a tinted (`muted`) bar with its icon, title and count that folds
   what's under it.
 - **`SettingsCard`** (`title`, `count`, `info`, `action`) + **`SettingRow`** (`label`, `description`, `info`, `htmlFor`,
-  `inline`): settings as one card of rows (12px corners), the card's title an `accent-label` over it, a line across
-  the column between cards; each row's label 15px semibold, its line 13px muted, a faint fill on hover; the label on
+  `inline`): settings as one card of rows (12px corners), the card's title an `accent-label` over it, no line between
+  cards, just a 40px gap; each row's label 15px semibold, its line 13px muted, a faint fill on hover; the label on
   the left, the control on the right. In a card under 34rem wide
   the control goes under them at the card's width; `inline` keeps a short control (a switch, a button) on the right.
   **Settings rows**, the rules every settings page follows:
