@@ -3,6 +3,7 @@
 import { MoreHorizontalIcon } from "lucide-react";
 import { type ReactNode, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
 import { useCustomizeForm } from "@/components/customize-shell";
@@ -159,7 +160,12 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
   const many = rules.length > FIND_FROM;
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);
-  // Find goes with the field: down to FIND_FROM rules, none is applied.
+  const list = useRef<HTMLUListElement>(null);
+  // Find and Show all go with the field: down to FIND_FROM rules they're cleared, so a later rule past it isn't hidden.
+  if (!many && (query || all)) {
+    setQuery("");
+    setAll(false);
+  }
   const words = many ? query.trim().toLowerCase() : "";
   const readsAs = (rule: SpamRuleRow) =>
     `${SPAM_RULE_FIELDS[rule.field]} ${SPAM_RULE_MATCHERS[rule.matcher]} ${shownValue(rule)}${rule.fromReport ? " from a report" : ""}${rule.appliesTo === "strangers" ? " strangers only" : ""}`.toLowerCase();
@@ -267,7 +273,7 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
         {words && found.length === 0 && <p className="text-sm text-muted-foreground">No rules match “{query.trim()}”</p>}
       </SettingBlock>
       {listed.length > 0 && (
-        <ul aria-label="Block rules" className="flex flex-col divide-y">
+        <ul ref={list} aria-label="Block rules" className="flex flex-col divide-y">
           {listed.map((rule) => (
             <Entry
               key={rule.id}
@@ -287,7 +293,15 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
       )}
       {listed.length < found.length && (
         <SettingBlock className="py-2 @min-[34rem]/settings:py-2">
-          <Button variant="link" className="h-auto self-start p-0" onClick={() => setAll(true)}>
+          <Button
+            variant="link"
+            className="h-auto self-start p-0"
+            onClick={() => {
+              // The button goes: focus on the first rule it brought, its ⋯.
+              flushSync(() => setAll(true));
+              list.current?.children[listed.length]?.querySelector("button")?.focus();
+            }}
+          >
             Show all {rules.length}
           </Button>
         </SettingBlock>

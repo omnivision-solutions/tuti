@@ -108,14 +108,15 @@ test("past 10 rules the list shows the newest 8 with Show all, and Find narrows 
     appliesTo: "everyone" as const,
     fromReport: i === 3,
   }));
-  await act(async () =>
-    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules, allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
-  );
+  const root = createRoot(box);
+  const show = (shown: typeof rules) =>
+    act(async () => root.render(h(SpamSettings, { projectSlug: "acme", settings: { rules: shown, allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })));
+  await show(rules);
   const listed = () => [...box.querySelectorAll('[aria-label="Block rules"] li')].map((li) => li.querySelector("span")!.textContent);
   const status = () => box.querySelector('[role="status"]')!.textContent;
-  const find = box.querySelector<HTMLInputElement>('[aria-label="Find a rule"]')!;
   const type = (text: string) =>
     act(async () => {
+      const find = box.querySelector<HTMLInputElement>('[aria-label="Find a rule"]')!;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(find, text);
       find.dispatchEvent(new Event("input", { bubbles: true }));
     });
@@ -134,7 +135,15 @@ test("past 10 rules the list shows the newest 8 with Show all, and Find narrows 
   expect(listed()).toHaveLength(8);
   await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Show all 12")!.click());
   expect(listed()).toHaveLength(12);
+  // Focus on the first rule it brought (the button is gone).
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Actions for Sender address is e2e-8@gmail.com");
   expect([...box.querySelectorAll("button")].some((button) => button.textContent?.startsWith("Show all"))).toBe(false);
+  // Down to 10 rules Find goes, and what was typed with it: past 10 again, the newest 8 and an empty Find.
+  await type("gmail");
+  await show(rules.slice(2));
+  await show(rules);
+  expect(box.querySelector<HTMLInputElement>('[aria-label="Find a rule"]')!.value).toBe("");
+  expect(listed()).toHaveLength(8);
 });
 
 test("up to 10 rules: every one listed, no Find", async () => {
