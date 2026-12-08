@@ -998,6 +998,10 @@ widths, in light and dark (in development only).
   - A setting is one row. Under its label, at most one short line; a label that says it needs none. What takes longer
     to explain goes in `info` (an ⓘ beside the label, opening on hover or a press) or behind a link ("See
     details", "Show example"). No intro paragraphs, and no card title repeating the page's title or a field's label.
+  - Don't overtell. Leave out text that says what the title, the label, the icon or the layout already shows, what
+    opening the thing shows (a row's summary of what's inside its editor), or what someone needs to know once, not each
+    visit. A line earns its place only if most people need it most times they look; the rest goes behind an ⓘ, in
+    the help center, or nowhere. When unsure, cut it.
   - A page that connects the team's own code to Tuti (Access & sign-in's single sign-on): the round trip it makes is behind the switch's
     ⓘ, and a card gives a prompt for the team's coding agent with Copy (no secret in it) and the code as the other
     tab. The rows to fill in by hand follow.
@@ -1005,9 +1009,8 @@ widths, in light and dark (in development only).
     agent.", with "It will:" and two or three short steps only where the page doesn't already say them (Sub-folder),
     Copy prompt, and the full text only behind "Show full prompt". It's the first tab; doing it by hand (code, rules)
     is the other.
-  - Under the page's title, one line on what the page decides (`SettingsPane`'s `description`): in a menu this size
-    it's what tells pages apart. Each page gets its line as it's redone (docs/plan.md, Settings, renamed and
-    regrouped). A page with a preview (`PortalSettingsPane`) keeps its title to one line, as its scroll padding allows
+  - Under the page's title, a line on what the page decides (`SettingsPane`'s `description`) only where the title
+    and what's on the page don't already say it (Workflows' rail of stops says it: no line). A page with a preview (`PortalSettingsPane`) keeps its title to one line, as its scroll padding allows
     for. A rule someone may need goes behind an ⓘ on its card or row, or in the help center.
   - A product's first page (Feedback › General) opens on its status (`ProductStatus`: a soft green card, "<Product> is
     on" after a green dot, one line on what that means), then "Set up" (`SetupSteps`): a few steps as rows, "N of M

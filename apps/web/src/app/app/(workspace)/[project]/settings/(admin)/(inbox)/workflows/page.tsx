@@ -22,7 +22,7 @@ export default async function WorkflowsPage(props: PageProps<"/app/[project]/set
   ]);
   const groupNames = Object.fromEntries(groups.map((group) => [group.key, group.name]));
   return (
-    <SettingsPane title="Workflows" description="What happens to a new message, from spam to your team.">
+    <SettingsPane title="Workflows">
       <Workflows
         projectSlug={slug}
         workflows={workflows}
