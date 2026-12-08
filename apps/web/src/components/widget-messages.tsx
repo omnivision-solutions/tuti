@@ -1,12 +1,11 @@
 "use client";
 
 import { cn } from "cn";
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { ArrowUpRightIcon, CheckIcon, ChevronLeftIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { AttachButton, type StartUpload, UploadList, useUploads } from "@/components/attachment-uploads";
 import { AnswerSources } from "@/components/docs-answer";
-import { EmptyState } from "@/components/empty-state";
 import { MessageAttachments } from "@/components/inbox/message-attachments";
 import { MessageText } from "@/components/inbox/message-text";
 import { usePortalHref } from "@/components/portal-base";
@@ -22,7 +21,7 @@ import { backAtParts, replyTimeUnit, replyWhere, subjectFrom, timeAgo } from "@/
 import { useLocale, useTranslations } from "next-intl";
 import { keepFocus } from "@/lib/keep-focus";
 import { askedBy, loadOrder } from "@/lib/load-order";
-import { WIDGET_LABEL, WIDGET_ROW } from "@/lib/portal-look";
+import { WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
 import { widgetSourceHref } from "@/lib/widget-docs";
 import { WIDGET_SHOWN_MESSAGE, WIDGET_UNSEEN_MESSAGES } from "@/lib/widget-messages";
 import { useAskAi } from "@/components/ask-ai-calls";
@@ -105,20 +104,25 @@ export function useVisitor(projectSlug: string): Visitor | null {
 /**
  * The widget's Messages tab: someone's conversations with the team. Signed in by the customer's
  * page (Tuti.identify) or on the portal itself (`portalSignedIn`); signed out, they give their
- * email to write, and the panel keeps a visitor token to show them their conversations. `team`
- * (their faces and when they usually reply) heads the list and the first message. With `aiFirst` (Settings → Tuti AI → Answers), a
+ * email to write, and the panel keeps a visitor token to show them their conversations, as a chat list with Send us a
+ * message at the bottom. `team` (who they are, their faces, when they usually reply) heads someone's first message; an
+ * empty list has the `faces` and `replyLine` alone. With `aiFirst` (Settings → Tuti AI → Answers), a
  * new conversation is the AI's first (server/ai-turn.ts): its answers come in the thread, with Ask a person under them.
  */
 export function WidgetMessages({
   projectSlug,
   portalSignedIn,
   team,
+  faces,
+  replyLine,
   aiFirst = false,
   conversation,
 }: {
   projectSlug: string;
   portalSignedIn: boolean;
   team: ReactNode;
+  faces: ReactNode;
+  replyLine: ReactNode;
   aiFirst?: boolean;
   /** A conversation to open first (an article opened from its AI answer going back to it); one not theirs says so, as any. */
   conversation?: number;
@@ -214,10 +218,8 @@ export function WidgetMessages({
     return (
       <div {...rootProps} className="flex flex-1 flex-col gap-3 outline-none">
         {status}
-        <div className="flex flex-col gap-4">
-          <TeamCard team={team}>{NEW_MESSAGE_SKELETON}</TeamCard>
-          <ListSkeleton />
-        </div>
+        <ListSkeleton />
+        <Dock>{NEW_MESSAGE_SKELETON}</Dock>
       </div>
     );
   }
@@ -247,7 +249,8 @@ export function WidgetMessages({
         key={auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal")}
         projectSlug={projectSlug}
         auth={auth}
-        team={team}
+        faces={faces}
+        replyLine={replyLine}
         visitorEmail={known ? null : visitor!.email}
         opened={(known && !signedInSince ? null : started) ?? (conversationFor === person ? conversation : null) ?? null}
         draft={draft}
@@ -273,7 +276,8 @@ export function WidgetMessages({
 function Messages({
   projectSlug,
   auth,
-  team,
+  faces,
+  replyLine,
   visitorEmail,
   opened,
   draft,
@@ -283,7 +287,8 @@ function Messages({
 }: {
   projectSlug: string;
   auth: WidgetAuth;
-  team: ReactNode;
+  faces: ReactNode;
+  replyLine: ReactNode;
   visitorEmail: string | null;
   opened: number | null;
   /** Written on Home: a new message with it opens first. */
@@ -326,7 +331,8 @@ function Messages({
     <ConversationList
       projectSlug={projectSlug}
       auth={auth}
-      team={team}
+      faces={faces}
+      replyLine={replyLine}
       live={live}
       onStatus={onStatus}
       onOpen={(number) => setView({ kind: "conversation", number })}
@@ -474,7 +480,8 @@ function usePolling(load: (isLatest: () => boolean, isCurrent: () => boolean) =>
 function ConversationList({
   projectSlug,
   auth,
-  team,
+  faces,
+  replyLine,
   live,
   onStatus,
   onOpen,
@@ -482,7 +489,8 @@ function ConversationList({
 }: {
   projectSlug: string;
   auth: WidgetAuth;
-  team: ReactNode;
+  faces: ReactNode;
+  replyLine: ReactNode;
   live: Live;
   onStatus: (text: string) => void;
   onOpen: (number: number) => void;
@@ -539,20 +547,10 @@ function ConversationList({
     return () => onStatus("");
   }, [status, onStatus]);
 
-  // One tree loading or not: the team's card stays mounted, so their photos don't blink as the list comes.
+  const empty = conversations?.length === 0;
+  // A chat list, Send us a message docked at the bottom; none yet, the team's faces and Send us a message in the middle.
   return (
-    <div className="flex flex-col gap-4">
-      <TeamCard team={team}>
-        {loading ? (
-          NEW_MESSAGE_SKELETON
-        ) : (
-          // Where the assistant's focus goes back to when what opened it is gone.
-          <Button ref={newMessage} size="lg" onClick={onNew} className="w-full" data-assistant-return>
-            <SquarePenIcon data-icon="inline-start" />
-            {t("newMessage")}
-          </Button>
-        )}
-      </TeamCard>
+    <div className="flex flex-1 flex-col gap-4">
       {loading && <ListSkeleton />}
       {error && <p lang="en" className="text-sm text-destructive">{error}</p>}
       {failed && !conversations && (
@@ -574,34 +572,51 @@ function ConversationList({
           </Button>
         </div>
       )}
-      {conversations?.length === 0 && <EmptyState title={t("noMessages")} description={t("noMessagesLine")} />}
       {conversations && conversations.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <h2 className={WIDGET_LABEL}>{t("yourConversations")}</h2>
-          <ul className="flex flex-col divide-y" aria-label={t("conversations")}>
-            {conversations.map((c) => (
-              <li key={c.number}>
-                <button type="button" onClick={() => onOpen(c.number)} className={cn(WIDGET_ROW, "w-[calc(100%+1rem)]")}>
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className={cn("truncate text-sm", c.unseen > 0 ? "font-semibold" : "font-medium")}>{c.subject}</span>
-                    {/* The latest message's first line, theirs marked as such. */}
-                    {c.line && <span className="truncate text-sm text-muted-foreground">{c.yours ? t("youLine", { line: c.line }) : c.line}</span>}
-                    <span className="text-xs text-muted-foreground">
-                      {c.closed ? t("closed") : c.replied ? t("replied") : t("waiting")} · {timeAgo(new Date(c.lastMessageAt), new Date(), language)}
-                    </span>
+        // Each row scrolled into view clear of Send us a message docked over the panel's bottom (scroll-mb-20).
+        <ul className="-mt-2 flex flex-col divide-y" aria-label={t("conversations")}>
+          {conversations.map((c) => (
+            <li key={c.number}>
+              <button type="button" onClick={() => onOpen(c.number)} className={cn(WIDGET_ROW, "w-[calc(100%+1rem)] scroll-mb-20 items-start")}>
+                <span aria-hidden className={cn(WIDGET_TILE, "rounded-full")}>
+                  <MessageCircleIcon />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-baseline gap-2">
+                    <span className={cn("flex-1 truncate text-sm", c.unseen > 0 ? "font-semibold" : "font-medium")}>{c.subject}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(new Date(c.lastMessageAt), new Date(), language)}</span>
                   </span>
-                  {c.unseen > 0 && (
-                    <span className="size-2.5 shrink-0 rounded-full bg-unread">
-                      <span className="sr-only">{t("newReply")}</span>
-                    </span>
+                  {/* The latest message's first line, theirs marked as such. */}
+                  {c.line && (
+                    <span className={cn("truncate text-sm", c.unseen > 0 ? "text-foreground" : "text-muted-foreground")}>{c.yours ? t("youLine", { line: c.line }) : c.line}</span>
                   )}
-                  <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+                  <span className="text-xs text-muted-foreground">{c.closed ? t("closed") : c.replied ? t("replied") : t("waiting")}</span>
+                </span>
+                {c.unseen > 0 && (
+                  <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-unread">
+                    <span className="sr-only">{t("newReply")}</span>
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
+      {/* One box for both, its button kept as the list empties or fills, so the focus on it stays. */}
+      <div className={empty ? "my-auto flex flex-col items-center gap-1 py-8 text-center" : DOCK}>
+        {empty && faces}
+        {empty && <h2 className="mt-2 font-medium">{t("noMessages")}</h2>}
+        {empty && replyLine}
+        {loading ? (
+          NEW_MESSAGE_SKELETON
+        ) : (
+          // Where the assistant's focus goes back to when what opened it is gone.
+          <Button ref={newMessage} size="lg" onClick={onNew} className={empty ? "mt-3" : "w-full"} data-assistant-return>
+            {t("sendMessage")}
+            <ArrowUpRightIcon data-icon="inline-end" />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -633,28 +648,35 @@ export function TeamReplyLine({ replyMs, backAt }: { replyMs: number | null; bac
 
 const noChanges = () => () => {};
 
-/** The team (their faces, when they reply) atop the panel, with what to do next under them and a line below. */
-function TeamCard({ team, children }: { team: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-4 border-b pt-2 pb-5">
-      {team}
-      {children}
-    </div>
-  );
+/** The team (their faces, when they reply) atop someone's first message, a line below. */
+function TeamCard({ team }: { team: ReactNode }) {
+  return <div className="flex flex-col gap-4 border-b pt-2 pb-5">{team}</div>;
 }
 
-/** New message's place in the team's card while the list loads. */
-const NEW_MESSAGE_SKELETON = <Skeleton aria-hidden className="h-9 w-full rounded-lg" />;
+/** At the bottom of the panel as what's above it scrolls under it (-mx-4, -mb-4 and -bottom-4: over the panel's padding). */
+const DOCK = "sticky -bottom-4 -mx-4 -mb-4 mt-auto border-t bg-card px-4 pt-3 pb-4";
+function Dock({ children }: { children: ReactNode }) {
+  return <div className={DOCK}>{children}</div>;
+}
+
+/** Send us a message's place while the list loads. */
+const NEW_MESSAGE_SKELETON = <Skeleton aria-hidden className="h-10 w-full rounded-[var(--button-radius,var(--radius))]" />;
 
 /** What the conversations will look like, while they load; ListStatus says so. */
 function ListSkeleton() {
   return (
-    <div aria-hidden data-loading-skeleton className="flex flex-col divide-y">
+    <div aria-hidden data-loading-skeleton className="-mt-2 flex flex-col divide-y">
       {[0, 1, 2].map((row) => (
-        <div key={row} className="flex flex-col gap-1.5 py-3">
-          <Skeleton className="h-4 w-2/3" />
-          <Skeleton className="h-3.5 w-5/6" />
-          <Skeleton className="h-3 w-1/4" />
+        <div key={row} className="flex items-start gap-3 py-3">
+          <Skeleton className="size-9 shrink-0 rounded-full" />
+          <div className="flex flex-1 flex-col gap-1.5">
+            <div className="flex justify-between gap-2">
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-3 w-12" />
+            </div>
+            <Skeleton className="h-3.5 w-5/6" />
+            <Skeleton className="h-3 w-1/4" />
+          </div>
         </div>
       ))}
     </div>
@@ -1001,8 +1023,7 @@ function Conversation({
       </p>
       {opened && (
         <>
-          {/* At the bottom of the panel as the messages scroll under it (-mx-4, -mb-4 and -bottom-4: over the panel's padding). */}
-          <div className="sticky -bottom-4 -mx-4 -mb-4 mt-auto border-t bg-card px-4 pt-3 pb-4">
+          <Dock>
             <Composer
               label={t("reply")}
               placeholder={t("writeReply")}
@@ -1015,7 +1036,7 @@ function Conversation({
                 return result;
               }}
             />
-          </div>
+          </Dock>
         </>
       )}
     </div>

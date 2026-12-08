@@ -55,6 +55,7 @@ const CONVERSATION: Conversation = {
   url: "https://tuti.example.com/app/acme/inbox/12",
   lastMessageAt: "2026-11-25T09:00:00.000Z",
   handBack: false,
+  canRetryTranslation: false,
   posts: [],
   messages: [],
 };

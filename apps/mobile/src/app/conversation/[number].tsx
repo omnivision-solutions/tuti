@@ -24,6 +24,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { isLanguage, LANGUAGES } from "@tuti/shared/languages";
 
 import {
   type Conversation,
@@ -59,6 +60,7 @@ import {
   type Message,
   personName,
   type Picked,
+  retryTranslation,
   runsOn,
   sendUnsent,
   subscribeDraft,
@@ -83,6 +85,8 @@ const TAKE_OVER_FIRST = "Take over first, then Edit.";
 type Row = { message: Message; index: number } | { unsent: Unsent };
 
 const IOS = Platform.OS === "ios";
+/** How long "Translating…" shows after Try again, at most, as on the web (message-translation.tsx). */
+const RETRY_SHOWN_MS = 45 * 60_000;
 
 // A conversation, opened from the Inbox or a link (`tuti://conversation/12`), in the signed-in teammate's project. In a
 // wide window it's shown beside the Inbox instead: whatever opened it (a row, a notification, a link, the details), and
@@ -155,6 +159,13 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   // The newest fetch wins: an older one answering late doesn't put back what it had. Rejects when it can't (the screen's
   // own calls go through `refresh`).
   const asked = useRef(0);
+  // The message whose Try again was pressed: a screen reader's focus, on the button that's gone, goes to its "Translating…".
+  const [retriedFrom, setRetriedFrom] = useState<string | null>(null);
+  // Until the first fetch shown after Try again (its own or a live refresh started meanwhile): that one decides whether the
+  // focus moves (not showing it queued, a network blip or a job failing fast, it doesn't, then or later), and the button
+  // stays "Translating…" till then: no second Try again meanwhile.
+  const focusDecidedBy = useRef<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   // When what's shown last came from the server (null: it didn't): offline, it stays (what was kept may be older), said
   // to be offline since then.
   const loadedAt = useRef<number | null>(null);
@@ -172,6 +183,14 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
         afterFetch(draftKey, loaded, since);
         if (ask === asked.current) {
           setConversation(loaded);
+          if (focusDecidedBy.current !== null) {
+            const pressed = loaded.messages.find((message) => message.id === focusDecidedBy.current);
+            if (!pressed || pressed.teamText != null || pressed.translationError) {
+              setRetriedFrom(null);
+            }
+            focusDecidedBy.current = null;
+            setRetrying(false);
+          }
           loadedAt.current = Date.now();
           // Not over a change the details sheet made while this was on its way.
           showTriage(draftKey, loaded, triageSince);
@@ -184,6 +203,11 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
       },
       (e: Error) => {
         if (ask === asked.current) {
+          if (focusDecidedBy.current !== null) {
+            setRetriedFrom(null);
+            focusDecidedBy.current = null;
+            setRetrying(false);
+          }
           // No connection: what's shown stays, or it's as it was last kept, if it was, saying so.
           const saved = isOffline(e) ? cached<Conversation>(cacheKey, session!.owner) : null;
           if (isOffline(e) && loadedAt.current !== null) {
@@ -321,6 +345,41 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
       setTaking(false);
     }
   };
+
+  // Try again's messages (every one whose translation had failed), with their language then: "Translating…" on them
+  // until the live refresh brings the result, or one known since settles it, as on the web.
+  const [retried, setRetried] = useState<ReadonlyMap<string, string | null>>(new Map());
+  useEffect(() => {
+    if (retried.size === 0) {
+      return;
+    }
+    const timer = setTimeout(() => setRetried(new Map()), RETRY_SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [retried]);
+  const retry = async (from: string) => {
+    if (retrying || !conversation) {
+      return;
+    }
+    const failed = conversation.messages.filter((message) => message.author === "user" && message.teamText == null && message.translationError);
+    setRetrying(true);
+    setNotice(null);
+    const why = await retryTranslation(client, number);
+    if (why) {
+      setNotice(why);
+      setRetrying(false);
+    } else {
+      setRetried(new Map(failed.map((message) => [message.id, message.language])));
+      setRetriedFrom(from);
+      focusDecidedBy.current = from;
+      // VoiceOver has no live regions: the line that took Try again's place is said.
+      if (IOS) {
+        AccessibilityInfo.announceForAccessibility("Translating…");
+      }
+      // The first fetch shown from here (this one, or a live refresh started meanwhile) ends `retrying` (in `load`).
+      await load().catch(() => {});
+    }
+  };
+  const translating = (message: Message) => retried.has(message.id) && !(retried.get(message.id) === null && message.language !== null);
 
   const deliver = async (unsent: Unsent) => {
     const sent = await sendUnsent(client, draftKey, number, unsent, load);
@@ -503,7 +562,19 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
                 onDiscard={() => discard(item.unsent)}
               />
             ) : (
-              <Bubble message={item.message} person={person} runs={runsOn(conversation.messages, item.index, person)} colors={colors} />
+              <Bubble
+                message={item.message}
+                person={person}
+                runs={runsOn(conversation.messages, item.index, person)}
+                colors={colors}
+                translating={translating(item.message)}
+                // An older server doesn't say: no Try again.
+                onRetry={conversation.canRetryTranslation === true ? () => void retry(item.message.id) : undefined}
+                retrying={retrying}
+                retriedHere={retriedFrom === item.message.id}
+                // Once: not again when a teammate's Try again, or the list redrawing it, brings the line back.
+                onFocusedTranslating={() => setRetriedFrom(null)}
+              />
             )
           }
         />
@@ -687,17 +758,50 @@ function Standing({ triage, colors, onPress }: { triage: Triage; colors: Colors;
 }
 
 /** A message as the web's Inbox shows it: the user's on the left, the team's on the right in green, notes in the note colour. */
-function Bubble({ message, person, runs, colors }: { message: Message; person: string; runs: boolean; colors: Colors }) {
+function Bubble({
+  message,
+  person,
+  runs,
+  colors,
+  translating,
+  onRetry,
+  retrying,
+  retriedHere,
+  onFocusedTranslating,
+}: {
+  message: Message;
+  person: string;
+  runs: boolean;
+  colors: Colors;
+  /** Queued again by Try again: "Translating…" until the result is in. */
+  translating: boolean;
+  /** Try again on a failed translation; none where it can't run. */
+  onRetry?: () => void;
+  retrying: boolean;
+  /** Its own Try again was pressed: its "Translating…" takes the screen reader's focus. */
+  retriedHere: boolean;
+  onFocusedTranslating: () => void;
+}) {
   const fromTeam = message.author !== "user";
   const who = writer(message, person);
   const sent = delivery(message);
   const tone = message.note ? colors.text : fromTeam ? colors.onPrimary : colors.text;
+  // The line under a translated message: muted, and on the team's green bubble in its text colour, as on the web.
+  const line = fromTeam ? colors.onPrimary : colors.muted;
   // The other side of a translated message: the original, or for a reply the translation the customer got.
   const [other, setOther] = useState(false);
   // `!= null`: an older server, or a conversation kept from before, has no teamText at all.
   const translated = message.teamText != null;
   const failed = !fromTeam && !translated && message.translationError;
   const name = message.language && nativeLanguageName(message.language);
+  const translatingShown = !fromTeam && !translated && !failed && translating;
+  const translatingLine = useRef<ComponentRef<typeof Text>>(null);
+  useEffect(() => {
+    if (translatingShown && retriedHere && translatingLine.current) {
+      AccessibilityInfo.sendAccessibilityEvent(translatingLine.current, "focus");
+      onFocusedTranslating();
+    }
+  }, [translatingShown, retriedHere, onFocusedTranslating]);
   return (
     <View style={[styles.message, { alignItems: fromTeam ? "flex-end" : "flex-start" }, runs && styles.run]}>
       <View
@@ -719,19 +823,34 @@ function Bubble({ message, person, runs, colors }: { message: Message; person: s
         {translated && (
           // The toggle its own control, not a span in the line: screen readers and keyboards reach it.
           <View style={[styles.translation, styles.translationRow]}>
-            <Text style={[styles.meta, { color: tone }]}>{fromTeam ? (name ? `Sent in ${name}` : "Sent translated") : name ? `Translated from ${name}` : "Translated"} ·</Text>
+            <Text style={[styles.meta, { color: line }]}>{fromTeam ? (name ? `Sent in ${name}` : "Sent translated") : name ? `Translated from ${name}` : "Translated"} ·</Text>
             <Pressable onPress={() => setOther(!other)} accessibilityRole="button" hitSlop={8}>
-              <Text style={[styles.meta, styles.toggle, { color: tone }]}>
+              <Text style={[styles.meta, styles.toggle, { color: line }]}>
                 {other ? (fromTeam ? "Show yours" : "Show translation") : fromTeam ? "Show translation" : "Show original"}
               </Text>
             </Pressable>
           </View>
         )}
-        {failed && (
-          <Text style={[styles.meta, styles.translation, { color: tone }]}>
-            {/* Some reasons say it already ("Couldn't queue its translation"). */}
-            {failed.startsWith("Couldn't") ? failed : `Couldn't translate it: ${failed}`}
-          </Text>
+        {failed ? (
+          <View style={[styles.translation, styles.translationRow]}>
+            <Text style={[styles.meta, { color: line }]}>
+              {/* Some reasons say it already ("Couldn't queue its translation"). */}
+              {failed.startsWith("Couldn't") ? failed : `Couldn't translate it: ${failed}`}
+              {onRetry && " ·"}
+            </Text>
+            {onRetry && (
+              // Not `disabled`, which would drop focus while it's asked: a press is ignored then.
+              <Pressable onPress={onRetry} accessibilityRole="button" accessibilityState={{ busy: retrying }} hitSlop={8}>
+                <Text style={[styles.meta, styles.toggle, { color: line }]}>{retrying ? "Translating…" : "Try again"}</Text>
+              </Pressable>
+            )}
+          </View>
+        ) : (
+          translatingShown && (
+            <Text ref={translatingLine} style={[styles.meta, styles.translation, { color: line }]} accessibilityLiveRegion="polite">
+              Translating…
+            </Text>
+          )
         )}
         <Attachments message={message} colors={colors} tone={tone} />
       </View>
@@ -782,14 +901,23 @@ function UnsentBubble({ unsent, sending, colors, onRetry, onEdit, onDiscard }: {
   );
 }
 
-/** A language's name in itself ("Español" for es); null where the phone's Intl can't say (Hermes may lack DisplayNames). */
+/**
+ * A language's name in itself ("Español" for es): the portal's languages by their list, as Hermes on Android lacks
+ * Intl.DisplayNames; others by Intl where the phone has it, else by their base language's ("Español" for es-419); null
+ * where neither can say.
+ */
 function nativeLanguageName(code: string): string | null {
+  if (isLanguage(code)) {
+    return LANGUAGES[code].native;
+  }
   try {
     const name = new Intl.DisplayNames([code], { type: "language" }).of(code);
-    return name ? name.charAt(0).toLocaleUpperCase(code) + name.slice(1) : null;
-  } catch {
-    return null;
-  }
+    if (name) {
+      return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
+    }
+  } catch {}
+  const base = code.split("-")[0]!;
+  return isLanguage(base) ? LANGUAGES[base].native : null;
 }
 
 /** Plain text, its web addresses tappable. */
@@ -910,7 +1038,7 @@ const styles = StyleSheet.create({
   body: { fontSize: 16, lineHeight: 21 },
   link: { textDecorationLine: "underline" },
   meta: { fontSize: 12.5, lineHeight: 17 },
-  translation: { marginTop: 4, opacity: 0.8 },
+  translation: { marginTop: 4 },
   translationRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 },
   toggle: { fontWeight: "600", textDecorationLine: "underline" },
   by: { marginTop: 3, paddingHorizontal: 4, maxWidth: "90%" },

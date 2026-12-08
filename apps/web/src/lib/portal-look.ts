@@ -87,7 +87,7 @@ export const DEFAULT_LOOK: PortalLook = {
   customCss: "",
 };
 
-/** Parts of the widget's panel the team can turn off: Home's card for each, and its tab (What's new has none). */
+/** Parts of the widget's panel the team can turn off: Home's card for each, and its tab (whatsNew's is Updates). */
 export const WIDGET_PARTS = ["docs", "messages", "feedback", "whatsNew"] as const;
 export type WidgetPart = (typeof WIDGET_PARTS)[number];
 /**

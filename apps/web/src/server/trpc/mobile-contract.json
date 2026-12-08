@@ -361,7 +361,7 @@
         },
         "subject": {
           "type": "string",
-          "description": "Its subject: the one it was started with, or the start of its first message",
+          "description": "Its subject: the one it was started with, or the start of its first message, in the team's language where Tuti translated that message",
           "examples": [
             "Can't export to CSV"
           ]
@@ -561,6 +561,13 @@
         "handBack": {
           "type": "boolean",
           "description": "Whether Hand back to the AI is offered: the team has it, nobody waits on the team, and the AI would answer its user's next message (it can answer here, and its answer reaches them). Send conversations.update with `handledBy: ai` and `ifNobodyWaits: true`",
+          "examples": [
+            false
+          ]
+        },
+        "canRetryTranslation": {
+          "type": "boolean",
+          "description": "Whether conversations.retryTranslation can translate its messages whose translation failed (`translationError`) again: the project translates conversations and the server has AI",
           "examples": [
             false
           ]
@@ -805,6 +812,7 @@
         "unread",
         "onlineUntil",
         "handBack",
+        "canRetryTranslation",
         "posts",
         "messages"
       ],
@@ -1920,7 +1928,7 @@
               },
               "subject": {
                 "type": "string",
-                "description": "Its subject",
+                "description": "Its subject, in the team's language where Tuti translated the first message it was made from",
                 "examples": [
                   "Invoices"
                 ]
@@ -1945,7 +1953,7 @@
                 ]
               },
               "line": {
-                "description": "Its latest message's first line (never a note), up to 140 characters",
+                "description": "Its latest message's first line (never a note), up to 140 characters, in the team's language where Tuti translated it",
                 "examples": [
                   "Where do I find last month's invoice?"
                 ],
@@ -2315,6 +2323,48 @@
           "description": "A file a message came with, kept in the media storage"
         }
       }
+    }
+  },
+  "conversations.retryTranslation": {
+    "method": "POST",
+    "access": "team",
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The conversation's number in the project",
+          "examples": [
+            12
+          ]
+        }
+      },
+      "required": [
+        "number"
+      ]
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "retried": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "How many messages are being translated again",
+          "examples": [
+            1
+          ]
+        }
+      },
+      "required": [
+        "retried"
+      ],
+      "additionalProperties": false,
+      "description": "What's being translated again"
     }
   },
   "conversations.suggestReply": {

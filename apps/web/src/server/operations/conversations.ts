@@ -126,6 +126,12 @@ const fromYou = z
   .describe("Whether the teammate asking wrote it; for an API key, the teammate who created it")
   .meta({ examples: [false] });
 
+/** A conversation's subject as the team reads it (teamSubjects). */
+const teamSubjectOutput = z
+  .string()
+  .describe("Its subject: the one it was started with, or the start of its first message, in the team's language where Tuti translated that message")
+  .meta({ examples: ["Can't export to CSV"] });
+
 const latestMessageOutput = z
   .object({
     author: z.enum(["user", "team", "ai", "tuti"]).describe("Who wrote it").meta({ examples: ["user"] }),
@@ -678,10 +684,7 @@ export const listConversations = defineOperation({
             .object({
               ...conversationFields,
               ...inboxFields,
-              subject: z
-                .string()
-                .describe("Its subject: the one it was started with, or the start of its first message, in the team's language where Tuti translated that message")
-                .meta({ examples: ["Can't export to CSV"] }),
+              subject: teamSubjectOutput,
               latestMessage: latestMessageOutput.nullable().describe("Its latest message, as the Inbox's list shows it; null when it has none but notes"),
               match: matchOutput
                 .nullable()
@@ -769,12 +772,17 @@ export const getConversation = defineOperation({
     .object({
       ...conversationFields,
       ...inboxFields,
+      subject: teamSubjectOutput,
       onlineUntil: at("Till when they count as online: they have the widget's Messages open, or had in the last 2 minutes; null when they aren't").nullable(),
       handBack: z
         .boolean()
         .describe(
           "Whether Hand back to the AI is offered: the team has it, nobody waits on the team, and the AI would answer its user's next message (it can answer here, and its answer reaches them). Send conversations.update with `handledBy: ai` and `ifNobodyWaits: true`",
         )
+        .meta({ examples: [false] }),
+      canRetryTranslation: z
+        .boolean()
+        .describe("Whether conversations.retryTranslation can translate its messages whose translation failed (`translationError`) again: the project translates conversations and the server has AI")
         .meta({ examples: [false] }),
       posts: z.array(linkedPostOutput).describe("The posts it's linked to, the first linked first"),
       messages: z
@@ -827,9 +835,11 @@ export const getConversation = defineOperation({
     const me = teamMemberId(actor);
     return {
       ...view(conversation, await projectSlug(projectId)),
+      subject: (await teamSubjects([conversation])).get(conversation.id) ?? conversation.subject,
       ...(await inboxDetails(projectId, me, [conversation.id])).get(conversation.id)!,
       onlineUntil: online,
       handBack: await handBackOffered(projectId, conversation),
+      canRetryTranslation: (await translationSettings(projectId)).translate && aiEnabled(),
       posts: await linkedPosts(conversation.id),
       messages: messages.map((message) => {
         const shown = messageView(message);

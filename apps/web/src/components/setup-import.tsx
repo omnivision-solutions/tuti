@@ -407,6 +407,11 @@ export function SetupImport({
       <form className="contents" onSubmit={onSubmit}>
         {languageDialog}
         <RefreshWhile on={running} />
+        {/* On the page before there's anything in it, so screen readers hear the import start and end. Above the cards, so it
+            doesn't part them (settings-cards spaces adjacent cards). */}
+        <p role="status" className="sr-only">
+          {source && shown ? (running ? importTitle(shown) : `${importTitle(shown)}. ${importSummary(shown)}`) : ""}
+        </p>
         {/* While an import runs only its progress shows: one runs at a time, so there's nothing to pick until it ends. */}
         {source && !running && (
           <SettingsCard title="From" info="Run it again any time: only what's new comes across.">
@@ -470,10 +475,6 @@ export function SetupImport({
             )}
           </SettingsCard>
         )}
-        {/* On the page before there's anything in it, so screen readers hear the import start and end. */}
-        <p role="status" className="sr-only">
-          {source && shown ? (running ? importTitle(shown) : `${importTitle(shown)}. ${importSummary(shown)}`) : ""}
-        </p>
         {source && shown && (
           <div ref={progressRef} tabIndex={-1} className="scroll-mt-2 rounded-xl bg-card p-4 ring-1 ring-border outline-none sm:px-5">
             <p className="mb-3 text-sm font-medium">
@@ -481,12 +482,6 @@ export function SetupImport({
               <span className="block font-normal text-muted-foreground">{[importNote(shown), running && "It goes on in the background; Home shows how it's going."].filter(Boolean).join(" ")}</span>
             </p>
             <ImportProgress projectSlug={projectSlug} run={shown} invitations={shown.invitationsToSend} />
-          </div>
-        )}
-        {/* Kept while another tool is picked, so its files, mappings and any refusal are there on coming back. */}
-        {!running && tools.some(([key]) => key === "csv") && (
-          <div className={from === "csv" ? "contents" : "hidden"}>
-            <CsvImport projectSlug={projectSlug} onStarted={setStarted} again={shown?.state === "done"} pending={pending} startTransition={startTransition} />
           </div>
         )}
         {source && !running && from !== "csv" && (
@@ -498,6 +493,13 @@ export function SetupImport({
               </Button>
             </div>
           </>
+        )}
+        {/* Kept while another tool is picked, so its files, mappings and any refusal are there on coming back. After
+            the cards, so it doesn't part them. */}
+        {!running && tools.some(([key]) => key === "csv") && (
+          <div className={from === "csv" ? "contents" : "hidden"}>
+            <CsvImport projectSlug={projectSlug} onStarted={setStarted} again={shown?.state === "done"} pending={pending} startTransition={startTransition} />
+          </div>
         )}
       </form>
     );

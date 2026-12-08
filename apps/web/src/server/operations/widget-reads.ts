@@ -169,7 +169,7 @@ export const getWidgetFrame = defineOperation({
     const docs = project.articles.length > 0 && !off.includes("docs");
     const messages = messagesOn(project) && !off.includes("messages");
     // Who's on the team (faces, how soon they reply) only where it shows: Home and Messages. Not a tab that never shows
-    // Home (Feedback, What's new, the Help center when there are docs); an unknown one, or an off product's, falls back to
+    // Home (Feedback, Updates, the Help center when there are docs); an unknown one, or an off product's, falls back to
     // Home, so it counts.
     const showsTeam =
       messages &&
