@@ -369,12 +369,12 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
     await visitor.getByRole("button", { name: "New post" }).focus();
     await checkpoint(visitor, `branded-portal-${colorScheme}`);
 
-    // The widget's panel: Home's header white, with the logo for this mode (its text beside it, so the image says nothing)
-    // over the greeting.
+    // The widget's panel: Home's header white, with the logo for this mode (its text beside it, so the image says nothing);
+    // the greeting scrolls below it.
     await visitor.goto("/widget");
     const header = visitor.locator("main > header");
     await expect(header).toContainText("Acme Help");
-    await expect(header).toContainText("How can we help?");
+    await expect(visitor.getByText("How can we help?")).toBeVisible();
     const widgetLogo = header.locator("img:visible");
     await expect(widgetLogo).toHaveCount(1);
     await expect(widgetLogo).toHaveAttribute("alt", "");

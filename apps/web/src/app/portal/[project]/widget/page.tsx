@@ -1,5 +1,5 @@
 import { TrpcProvider } from "@/components/trpc";
-import { BellIcon, BookOpenIcon, ChevronRightIcon, ExternalLinkIcon, FileTextIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
+import { ArrowUpIcon, BellIcon, BookOpenIcon, ChevronRightIcon, ExternalLinkIcon, FileTextIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -24,7 +24,7 @@ import { displayDoc } from "@/lib/display-doc";
 import { mediaStorage } from "@tuti/shared/storage";
 import { WidgetThemeScript } from "@/components/widget-theme-script";
 import { WidgetFeedback, WidgetFooter } from "@/components/widget-feedback";
-import { WidgetGreeting, WidgetHomeMessage, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
+import { WidgetGreeting, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
 import { WidgetDocs } from "@/components/widget-docs";
 import { WidgetLocked } from "@/components/widget-locked";
 import { WidgetBodyFonts, WidgetLookProvider, WidgetPart, WidgetQuickLinks, WidgetTitle } from "@/components/widget-look";
@@ -33,7 +33,7 @@ import { UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
-import { WIDGET_BACK_LABEL, WIDGET_PINNED, WIDGET_PINNED_LINK, WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_BACK_LABEL, WIDGET_PINNED, WIDGET_PINNED_LINK, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsBack, docsHref } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
@@ -160,6 +160,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   // A post opened from Feedback (its number, `post`).
   const post = tab === "feedback" && frame.boards.length > 0 && typeof postParam === "string" && /^[1-9]\d{0,8}$/.test(postParam) ? Number(postParam) : null;
   const reading = (tab === "docs" && typeof article === "string" && article !== "") || (tab === "whats-new" && typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry)) || post !== null;
+  // A new message, its own screen (`new` on Messages, no tabs): Back to Home or Messages, where it was opened from.
+  const composing = tab === "messages" && typeof newParam === "string";
+  const composeBack = composing ? (docsBack(from, undefined) ?? docsBack("messages", undefined)!) : null;
 
   return (
     <PortalBaseProvider base={base} slug={slug} prefix={prefix}>
@@ -175,16 +178,18 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <WidgetBodyFonts style={fonts} />
       {css && <style>{css}</style>}
       {home ? (
-        // Home's own: white, the project's logo and name, then the greeting.
-        <header className="flex flex-col gap-4 px-4 pt-2 pb-5">
-          <div className="flex items-center justify-between gap-2">
-            <HomeLogo name={frame.name} brand={brand} />
-            <WidgetClose inline={display === "inline"} />
-          </div>
-          <div className="flex flex-col">
-            <WidgetGreeting />
-            <WidgetTitle />
-          </div>
+        // Home's own: on its page colour, the project's logo and name and Close (the greeting scrolls with the cards).
+        <header className="flex items-center justify-between gap-2 bg-background px-4 py-2">
+          <HomeLogo name={frame.name} brand={brand} />
+          <WidgetClose inline={display === "inline"} />
+        </header>
+      ) : composeBack ? (
+        // A new message's: Back and Close on the panel's surface.
+        <header className="flex items-center justify-between gap-2 px-4 py-2">
+          <BackLink href={withBase(base, withLanguage(prefix, composeBack.href))} className="min-w-0">
+            <span className={WIDGET_BACK_LABEL}>{t(composeBack.label)}</span>
+          </BackLink>
+          <WidgetClose inline={display === "inline"} />
         </header>
       ) : (
       <header style={widgetHeaderStyle(brand.color)} className="flex flex-col gap-5 px-4 py-2">
@@ -204,7 +209,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       {reading && <WidgetWide />}
       {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, an update opened from
           Updates, an article, from another's link too) starts at its top: the same element would keep the scroll from the
-          one before. Home's and Updates' cards are white on the page colour. */}
+          one before. A new message keeps Messages' (the conversation it starts opens in place, keeping the focus). Home's and
+          Updates' cards are white on the page colour. */}
       <div
         key={
           tab === "whats-new"
@@ -243,6 +249,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             aiFirst={aiFirst}
             team={frame.team}
             portalSignedIn={frame.signedIn}
+            composing={composing}
             conversation={typeof conversation === "string" && /^[1-9]\d{0,8}$/.test(conversation) ? Number(conversation) : undefined}
           />
         )}
@@ -269,13 +276,13 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         )}
       </div>
       <WidgetFooter
-        reading={!!reading}
+        reading={!!reading || composing}
         // A form only where there's a board to post on (no boards: Feedback's empty state, with the tabs).
         feedback={tab === "feedback" && frame.boards.length > 0}
         posting={tab === "feedback" && frame.boards.length > 0 && (typeof newParam === "string" || (typeof title === "string" && title !== ""))}
         poweredBy={!!brand.poweredBy}
         // None while one item is open (not even handed over).
-        tabs={!reading && <nav aria-label={t("nav")} className="flex">
+        tabs={!reading && !composing && <nav aria-label={t("nav")} className="flex">
           {tabs.map(({ tab: key, href, name, Icon }) => {
             const active = key === tab;
             const link = (
@@ -324,6 +331,12 @@ function WithAssistant({ assistant, children }: { assistant: Omit<React.Componen
 
 /** Home's cards: white on the panel's page colour, as the portal's cards. */
 const CARD = "rounded-xl bg-card px-4 shadow-card ring-1 ring-card-edge";
+/**
+ * A row of a card (`overflow-hidden`) reaching its edges, so its hover fills the card to its rounded corners; its focus ring
+ * inside it, where the card doesn't clip it.
+ */
+const CARD_ROW =
+  "flex items-center gap-3 px-4 text-left outline-none transition-colors duration-140 hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset";
 
 /**
  * The panel's home, as cards: writing to the team (a few of their faces, when they usually reply, and a message box that
@@ -348,25 +361,37 @@ async function Home({
   const [{ t }, team] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
   return (
     <div className="flex flex-col gap-3">
+      {/* The greeting scrolls with the cards: only the logo row stays put. */}
+      <div className="flex flex-col pt-1 pb-2">
+        <WidgetGreeting />
+        <WidgetTitle />
+      </div>
       {messages && (
         <WidgetPart part="messages">
-          <section aria-label={t("sendMessage")} className={cn(CARD, "flex flex-col gap-1 pb-4")}>
-            <Link href={at("/widget?tab=messages")} className={WIDGET_ROW}>
+          {/* One link, the whole card: its box only looks like one, and opens a new message's own screen. */}
+          <Link href={at("/widget?tab=messages&new=1&from=home")} className={cn(CARD, "group flex flex-col gap-3 py-4 transition-colors hover:bg-muted")}>
+            <span className="flex items-center gap-3">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-semibold">{t("sendMessage")}</span>
                 <TeamReplyLine replyMs={replyMs} backAt={backAt} />
               </span>
               <TeamFaces faces={faces} />
-            </Link>
-            <WidgetHomeMessage href={at("/widget?tab=messages")} />
-          </section>
+            </span>
+            {/* Its words in the link's name too, so "click Write a message" finds it; the arrow is only drawn. */}
+            <span className="flex items-center gap-2 rounded-lg border border-input bg-card py-1 pr-1 pl-3 text-muted-foreground dark:bg-background">
+              <span className="min-w-0 flex-1 truncate py-1.5">{t("writeMessage")}</span>
+              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
+                <ArrowUpIcon className="size-4" />
+              </span>
+            </span>
+          </Link>
         </WidgetPart>
       )}
       {docs && (
         <WidgetPart part="docs">
-          <div className={CARD}>
+          <div className={cn(CARD, "overflow-hidden")}>
             {/* A plain GET form: the Help center tab searches as it opens. */}
-            <form action={at("/widget")} role="search" aria-label={t("helpCenter")} className="-mx-4 flex items-center gap-3 rounded-xl px-4 focus-within:ring-3 focus-within:ring-ring/50">
+            <form action={at("/widget")} role="search" aria-label={t("helpCenter")} className="-mx-4 flex items-center gap-3 rounded-xl px-4 focus-within:ring-3 focus-within:ring-ring/50 focus-within:ring-inset">
               <input type="hidden" name="tab" value="docs" />
               {/* Enter searches. */}
               <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -380,15 +405,18 @@ async function Home({
               />
             </form>
             {suggested.length > 0 && (
-              <ul aria-label={t("suggestedArticles")} className="flex flex-col divide-y border-t pb-1">
+              // Rows to the card's edges, so a hover fills it to its rounded corners; hairlines inset under the text.
+              <ul aria-label={t("suggestedArticles")} className="-mx-4 flex flex-col">
                 {suggested.map((article) => (
                   <li key={article.slug}>
-                    <Link href={at(docsHref({ article: article.slug, opener: { from: "home" } }))} className={cn(WIDGET_ROW, "break-words")}>
+                    <Link href={at(docsHref({ article: article.slug, opener: { from: "home" } }))} className={CARD_ROW}>
                       <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                      <span lang={article.lang ?? team} className="min-w-0 flex-1 text-sm">
-                        {article.title}
+                      <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-t py-3">
+                        <span lang={article.lang ?? team} className="min-w-0 flex-1 text-sm break-words">
+                          {article.title}
+                        </span>
+                        <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                       </span>
-                      <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                     </Link>
                   </li>
                 ))}
@@ -399,15 +427,12 @@ async function Home({
       )}
       {feedback && (
         <WidgetPart part="feedback">
-          <div className={CARD}>
-            <Link href={at("/widget?tab=feedback")} className={WIDGET_ROW}>
-              <span className={WIDGET_TILE}>
+          <div className={cn(CARD, "overflow-hidden px-0")}>
+            <Link href={at("/widget?tab=feedback")} className={cn(CARD_ROW, "py-2.5")}>
+              <span className={cn(WIDGET_TILE, "size-8")}>
                 <LightbulbIcon aria-hidden />
               </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="font-semibold">{t("shareFeedback")}</span>
-                <span className="text-sm text-muted-foreground">{t("shareIdeaLine")}</span>
-              </span>
+              <span className="min-w-0 flex-1 font-semibold">{t("shareFeedback")}</span>
               <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             </Link>
           </div>
@@ -568,6 +593,7 @@ async function Messages({
   aiFirst,
   team: { faces, replyMs, backAt },
   portalSignedIn,
+  composing,
   conversation,
 }: {
   projectName: string;
@@ -575,6 +601,8 @@ async function Messages({
   aiFirst: boolean;
   team: Team;
   portalSignedIn: boolean;
+  /** A new message's own screen: the team's faces, what they're asked and when they usually reply, over the box. */
+  composing: boolean;
   /** The conversation to open (an article opened from its AI answer going back to it). */
   conversation?: number;
 }) {
@@ -590,7 +618,29 @@ async function Messages({
       </span>
     </section>
   );
-  return <WidgetMessages projectSlug={slug} portalSignedIn={portalSignedIn} team={team} faces={<TeamFaces faces={faces} />} replyLine={replyLine} aiFirst={aiFirst} conversation={conversation} />;
+  const intro = composing && (
+    <section aria-labelledby="new-message" className="flex flex-col items-start gap-2">
+      <TeamFaces faces={faces} />
+      <span className="flex max-w-full flex-col">
+        <h1 id="new-message" className="font-heading text-xl font-bold tracking-tight break-words">
+          {t("helpWith")}
+        </h1>
+        {replyLine}
+      </span>
+    </section>
+  );
+  return (
+    <WidgetMessages
+      projectSlug={slug}
+      portalSignedIn={portalSignedIn}
+      team={team}
+      faces={<TeamFaces faces={faces} />}
+      replyLine={replyLine}
+      aiFirst={aiFirst}
+      conversation={conversation}
+      newMessage={intro || undefined}
+    />
+  );
 }
 
 /**

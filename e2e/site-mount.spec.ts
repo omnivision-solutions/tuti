@@ -308,7 +308,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
     url.origin === siteUrl() && url.pathname === "/support/widget" && Object.entries(params).every(([key, value]) => url.searchParams.get(key) === value);
 
   // Home's cards and suggested article.
-  await expect(visitor.getByRole("link", { name: /^Send us a message/ })).toHaveAttribute("href", "/support/widget?tab=messages");
+  await expect(visitor.getByRole("link", { name: /^Send us a message/ })).toHaveAttribute("href", "/support/widget?tab=messages&new=1&from=home");
   await expect(visitor.getByRole("link", { name: /^Share feedback/ })).toHaveAttribute("href", "/support/widget?tab=feedback");
   await expect(visitor.getByRole("list", { name: "Suggested articles" }).getByRole("link", { name: "Exporting your data" })).toHaveAttribute(
     "href",
