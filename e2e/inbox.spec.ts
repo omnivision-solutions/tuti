@@ -529,7 +529,7 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await checkpoint(owner, "team-reporting-inbox");
 });
 
-test("unlinking a post moves the keyboard's focus to the next one's Unlink, and after the last to More actions, where Link a post is; not once they've moved on", async ({ browser }) => {
+test("unlinking a post moves the keyboard's focus to the next one's Unlink, and after the last to Link a post beside it; not once they've moved on", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -549,11 +549,12 @@ test("unlinking a post moves the keyboard's focus to the next one's Unlink, and 
   await expect(owner.getByText("Unlinked #1")).toBeVisible();
   await expect(linkedPosts.getByRole("link")).toHaveText(["Shared calendars"]);
   await expect(linkedPosts.getByRole("button", { name: "Unlink “Shared calendars”" })).toBeFocused();
-  // The last one: the card goes, and the focus is on More actions, where Link a post… is.
+  // The last one: the focus is on Link a post, beside where the posts were.
   await owner.keyboard.press("Enter");
   await expect(owner.getByText("Unlinked #2")).toBeVisible();
   await expect(linkedPosts).toHaveCount(0);
-  await expect(more).toBeFocused();
+  await expect(owner.getByRole("button", { name: "Link a post to this conversation" })).toBeFocused();
+  await more.focus();
   await owner.keyboard.press("Enter");
   // Link a post… closes More actions as its dialog opens: closed, or once it links, the focus is back on More actions.
   const dialog = owner.getByRole("dialog", { name: "Link a post" });

@@ -62,7 +62,8 @@ export function ConversationPosts({
   const { pending, link: save } = useLink(projectSlug, number);
   // Where the keyboard's focus goes once a link or unlink saved and the refreshed list has it: one linked from "Looks
   // related" moves up into the linked posts, so to its Unlink; one unlinked leaves its row, so to the next Unlink (or the
-  // one before), else to its Link if it looks related, else (the card gone) to "More actions", where "Link a post…" is.
+  // one before), else to its Link if it looks related, else to "Link a post" beside the heading (or, with that gone,
+  // "More actions", where "Link a post…" is).
   // Only while the focus is still where it was (on the button, or lost with its row) and in the same conversation: not
   // after they've moved on (opened a post, another conversation, hid the details). A failed one leaves it on its button.
   const section = useRef<HTMLDivElement>(null);
@@ -84,7 +85,7 @@ export function ConversationPosts({
     }
     const targets = change.linked
       ? [`[data-unlink="${change.post}"]`]
-      : [...(change.next === null ? [] : [`[data-unlink="${change.next}"]`]), `[data-link="${change.post}"]`];
+      : [...(change.next === null ? [] : [`[data-unlink="${change.next}"]`]), `[data-link="${change.post}"]`, ".inbox-link-post"];
     const target = targets.map((selector) => section.current?.querySelector<HTMLButtonElement>(selector)).find(Boolean);
     // Folded (this browser keeps it so), its section opens to show where the focus went.
     const folded = target?.closest("details");
@@ -112,7 +113,7 @@ export function ConversationPosts({
 
   const row = (post: { number: number; title: string; status: PostStatus }) => (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <Link href={`/app/${projectSlug}/p/${post.number}`} className="truncate text-[0.8125rem] font-medium hover:underline">
+      <Link href={`/app/${projectSlug}/p/${post.number}`} title={post.title} className="truncate text-[0.8125rem] font-medium hover:underline">
         {post.title}
       </Link>
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">

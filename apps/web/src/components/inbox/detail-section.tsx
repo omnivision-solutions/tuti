@@ -29,10 +29,10 @@ export function DetailSection({
 }) {
   return (
     <RememberedDetails title={title} open={open} className="inbox-detail-section group/section">
-      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3 py-2.5 text-[0.8125rem] leading-5 font-medium transition-colors hover:bg-muted/60 [&::-webkit-details-marker]:hidden group-[.inbox-details-sheet]/details:py-3 group-[.inbox-details-sheet]/details:text-[0.875rem]">
+      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3 py-2.5 text-[0.8125rem] leading-5 font-medium transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden group-[.inbox-details-sheet]/details:py-3 group-[.inbox-details-sheet]/details:text-[0.875rem]">
         <Icon aria-hidden className="size-4 flex-none text-muted-foreground" />
         <span className="min-w-0 flex-1">{title}</span>
-        <small className="rounded-full bg-muted px-1.75 text-[0.6875rem] leading-4.5 font-normal text-muted-foreground tabular-nums">{count}</small>
+        <small className="rounded-full bg-muted px-1.75 text-xs leading-4.5 font-normal text-muted-foreground tabular-nums">{count}</small>
         <ChevronRightIcon aria-hidden className="section-chevron size-3.5 flex-none text-muted-foreground transition-transform duration-200 group-open/section:rotate-90" />
       </summary>
       <div className="inbox-section-body border-t bg-card/60 px-3 pt-1 pb-2.5">{children}</div>

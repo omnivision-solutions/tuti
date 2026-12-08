@@ -238,7 +238,7 @@ export function PersonPanel({
         <dl aria-label="Properties" className="grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3">
           {panelProperties.map((property) => (
             <div key={property.key} className="flex min-w-0 flex-col">
-              <dt className="text-[0.6875rem] break-all text-muted-foreground">{property.label}</dt>
+              <dt className="text-xs break-all text-muted-foreground">{property.label}</dt>
               <dd className="min-w-0 text-[0.8125rem] break-words">{property.text}</dd>
             </div>
           ))}
@@ -266,7 +266,8 @@ export function PersonSections({ slug, details, inbox }: { slug: string; details
                 <li key={c.number} className="min-w-0">
                   <Link
                     href={c.inView && inbox ? inboxHref(slug, inbox.view, c.number, inbox.pages, 1, inbox.q) : `/app/${slug}/inbox/${c.number}`}
-                    className="flex min-w-0 flex-col gap-0.5 rounded-md px-1.5 py-1.5 transition-colors hover:bg-muted/60"
+                    title={c.subject}
+                    className="flex min-w-0 flex-col gap-0.5 rounded-md px-1.5 py-1.5 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                   >
                     <span className="truncate text-[0.8125rem] font-medium">{c.subject}</span>
                     <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -289,7 +290,7 @@ export function PersonSections({ slug, details, inbox }: { slug: string; details
               <ul className={cn("flex min-w-0 flex-col divide-y", SCROLL_LIST)}>
                 {feedback.map((post) => (
                   <li key={post.number} className="min-w-0">
-                    <Link href={`/app/${slug}/p/${post.number}`} className="group/post flex min-w-0 items-center gap-2.5 py-2">
+                    <Link href={`/app/${slug}/p/${post.number}`} title={post.title} className="group/post flex min-w-0 items-center gap-2.5 rounded-md py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                       <span className="flex w-9 flex-none flex-col items-center rounded-lg border bg-card py-0.5 text-xs leading-4 font-semibold tabular-nums">
                         <ChevronUpIcon aria-hidden className="size-3.5 text-muted-foreground" />
                         <span className="sr-only">Votes: </span>
