@@ -1,8 +1,8 @@
 import { TrpcProvider } from "@/components/trpc";
-import { BellIcon, BookOpenIcon, ChevronRightIcon, FileTextIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
+import { BellIcon, BookOpenIcon, ChevronRightIcon, ExternalLinkIcon, FileTextIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { BackLink } from "@/components/back-link";
 import { ChangelogEntryView } from "@/components/changelog-entry";
@@ -33,7 +33,7 @@ import { UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
-import { WIDGET_PINNED, WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_BACK_LABEL, WIDGET_PINNED, WIDGET_PINNED_LINK, WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsBack, docsHref } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
@@ -51,6 +51,12 @@ import { postButtonText } from "@/components/new-post-menu";
 import { WIDGET_SORTS } from "@/lib/post-filters";
 import { formatDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
+import { isEmptyDoc } from "@tuti/content";
+import { PortalAvatar } from "@/components/portal-avatar";
+import { StatusPill } from "@/components/post-status-badge";
+import { WidgetPost, WidgetPostComment, WidgetPostVote } from "@/components/widget-post";
+import { postNumberFromParam, postPath } from "@/lib/post-urls";
+import { timeAgo } from "@/lib/format";
 
 export const metadata: Metadata = { robots: { index: false } };
 
@@ -74,7 +80,7 @@ const TABS = [
  * page that other sites may frame (see proxy.ts). Links that leave it open a new tab.
  */
 export default async function WidgetPage(props: PageProps<"/portal/[project]/widget">) {
-  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry, board: boardParam, sort: sortParam, new: newParam, from, conversation }] = await Promise.all([props.params, props.searchParams]);
+  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry, board: boardParam, sort: sortParam, new: newParam, from, conversation, post: postParam }] = await Promise.all([props.params, props.searchParams]);
   // What anyone on the portal's address sees (portal.shell: its look and languages), and the panel for whoever may read it
   // (widget.frame); a private portal shows nothing until whoever's here may read it.
   const caller = await serverCaller();
@@ -151,7 +157,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   const home = tab === "home" ? await caller.widget.home({ project: slug, docs: hasDocs }) : null;
   // One item open (an article or API operation, a changelog entry): the panel widens for it and drops the tab bar (its
   // Back link is the way out).
-  const reading = (tab === "docs" && typeof article === "string" && article !== "") || (tab === "whats-new" && typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry));
+  // A post opened from Feedback (its number, `post`).
+  const post = tab === "feedback" && frame.boards.length > 0 && typeof postParam === "string" && /^[1-9]\d{0,8}$/.test(postParam) ? Number(postParam) : null;
+  const reading = (tab === "docs" && typeof article === "string" && article !== "") || (tab === "whats-new" && typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry)) || post !== null;
 
   return (
     <PortalBaseProvider base={base} slug={slug} prefix={prefix}>
@@ -203,7 +211,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             ? `whats-new-${typeof entry === "string" ? entry : ""}`
             : tab === "docs" && typeof article === "string"
               ? `docs-${article}`
-              : tab
+              : post !== null
+                ? `post-${post}`
+                : tab
         }
         data-widget-scroll
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row (WIDGET_PINNED).
@@ -236,7 +246,16 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             conversation={typeof conversation === "string" && /^[1-9]\d{0,8}$/.test(conversation) ? Number(conversation) : undefined}
           />
         )}
-        {tab === "feedback" && (
+        {post !== null && (
+          <WidgetPostView
+            slug={slug}
+            number={post}
+            board={typeof boardParam === "string" ? boardParam : undefined}
+            sort={typeof sortParam === "string" ? sortParam : undefined}
+            portalSignedIn={frame.signedIn}
+          />
+        )}
+        {tab === "feedback" && post === null && (
           <Feedback
             slug={slug}
             boards={frame.boards}
@@ -703,5 +722,106 @@ async function WhatsNewEntry({ slug, number }: { slug: string; number: number })
         </WidgetComments>
       </section>
     </div>
+  );
+}
+
+/**
+ * A post opened from Feedback, in the panel (its tab bar gone): Back to the list it came from (its board and order), and the
+ * post as its portal page has it (feedback.portalPost: none they may not see, as there): its status, title and vote box, who
+ * posted it and when, its text, and its comments with the box above them (WidgetPost: as on Feedback's list, the portal's
+ * reader, the person the customer's page signs in, or a guest; else the way to sign in).
+ */
+async function WidgetPostView({ slug, number, board, sort, portalSignedIn }: { slug: string; number: number; board?: string; sort?: string; portalSignedIn: boolean }) {
+  const list = (params: Record<string, string | undefined>) =>
+    `/widget?${new URLSearchParams({ tab: "feedback", ...Object.fromEntries(Object.entries(params).filter(([, value]) => value)) })}`;
+  const read = await unlessForbidden((caller) => caller.feedback.portalPost({ project: slug, number }));
+  // Merged into another: that one, here too.
+  const merged = read?.merged ? postNumberFromParam(read.merged.split("/").pop() ?? "") : null;
+  if (merged !== null) {
+    redirect(await portalHref(list({ board, sort, post: String(merged) })));
+  }
+  const [{ t, language }, { t: f }, lang, at] = await Promise.all([pageTranslator("widget"), pageTranslator("feedback"), teamLanguage(), portalLinks()]);
+  // Pinned at the top of what scrolls (WIDGET_PINNED), outside the post so it stays over its comments too.
+  const backLink = (
+    <BackLink href={at(list({ board, sort }))} className="min-w-0">
+      <span className={WIDGET_BACK_LABEL}>{t("feedback")}</span>
+    </BackLink>
+  );
+  const back = <div className={WIDGET_PINNED}>{backLink}</div>;
+  if (!read?.post || !read.standing) {
+    // As a locked article: signed in, that they may not; signed out, the way to sign in (a new tab).
+    return (
+      <>
+        {back}
+        {/* Signed in: the portal's reader, or the person the customer's page signs in (the panel's reader cookie). */}
+        {portalSignedIn || read?.signedIn ? <EmptyState title={t("chatCardGone")} /> : (
+          <div className="flex flex-col gap-3">
+            <p className="font-medium">{t("chatCardGone")}</p>
+            <WidgetLocked />
+          </div>
+        )}
+      </>
+    );
+  }
+  const { post, comments, events, standing, voter, media, guests, guest } = read;
+  const path = postPath(post);
+  return (
+    <WidgetPost
+      projectSlug={slug}
+      number={post.number}
+      postId={post.id}
+      path={path}
+      portalSignedIn={portalSignedIn}
+      guests={guests ? (guest ? "known" : "ask") : undefined}
+      uploads={voter && read.uploads ? { projectSlug: slug, mediaUrls: {} } : undefined}
+    >
+      <div className={WIDGET_PINNED}>
+        {backLink}
+        <Link href={at(path)} target="_blank" className={WIDGET_PINNED_LINK}>
+          {t("openInNewTab")}
+          <ExternalLinkIcon aria-hidden />
+        </Link>
+      </div>
+      <article aria-labelledby="post-title" className="flex flex-col gap-4">
+        <div className="flex items-start gap-3">
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill status={post.status} />
+              {post.sample && <SampleBadge />}
+            </div>
+            <h1 id="post-title" lang={lang} className="font-heading text-xl font-bold tracking-tight break-words">
+              {post.title}
+            </h1>
+          </div>
+          <WidgetPostVote count={post.voteCount} voted={standing.voted} />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+          <PortalAvatar person={post.author} className="size-6 text-xs" />
+          <span className="text-foreground">{post.author.name}</span>
+          <span aria-hidden>·</span>
+          <time dateTime={post.createdAt.toISOString()}>{timeAgo(post.createdAt, undefined, language)}</time>
+        </div>
+        {!isEmptyDoc(displayDoc(post)) && (
+          // Images no wider than the panel, and no taller than most of it.
+          <RichText lang={lang} doc={displayDoc(post)} mediaUrls={media?.post ?? null} className="rich-text break-words [&_img]:max-h-80 [&_img]:w-auto [&_img]:max-w-full" />
+        )}
+      </article>
+      <section className="flex flex-col gap-3 border-t pt-5" aria-label={f("commentsLabel")}>
+        <h2 className="font-heading font-semibold">{f("comments", { count: comments.length })}</h2>
+        <WidgetPostComment />
+        <div className="pt-2">
+          <CommentList
+            portal
+            lang={lang}
+            language={language}
+            comments={comments}
+            events={events}
+            mediaUrls={media?.comments ?? null}
+            // Reply and Like for the portal's signed-in reader, as its page; the widget's person only comments.
+            ability={voter ? { can: "act", postId: post.id, project: slug, number: post.number, portal: true } : undefined}
+          />
+        </div>
+      </section>
+    </WidgetPost>
   );
 }

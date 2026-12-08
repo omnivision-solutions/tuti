@@ -2,10 +2,12 @@
 
 import type { MediaUrls } from "@tuti/content";
 import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, Clock3Icon, FlameIcon, PlusIcon, TrendingUpIcon, UserIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import type { GuestDetails } from "@/components/guest-details";
 import { HeldBadge } from "@/components/sample-badge";
 import { NewPostForm } from "@/components/new-post-form";
 import { usePortalHref } from "@/components/portal-base";
@@ -242,6 +244,86 @@ export function WidgetFooter({ reading, feedback, posting: given, poweredBy, tab
   );
 }
 
+/**
+ * Who votes and comments in the panel, and voting as them: the portal's signed-in reader (`portalSignedIn`, on the portal's
+ * own site), else the person the customer's page signs in (useWidgetSignIn, by their token); where the project takes
+ * guests (server/guests.ts) and nobody's signed in, a guest, by the panel's own guest token, made on their first action.
+ * `initialGuests`: as the page was read (`ask`, their first vote or comment asks for a name and email; `known`, it doesn't).
+ */
+export function useWidgetVoter(projectSlug: string, portalSignedIn: boolean, initialGuests?: "ask" | "known") {
+  const t = useTranslations("widget");
+  const { signedIn, error, known, pending, signingOut } = useWidgetSignIn(projectSlug, !portalSignedIn);
+  const client = useTRPCClient();
+  const token = signedIn?.token ?? null;
+  const viewer = portalSignedIn || !!signedIn;
+  // As the list last answered; known once they've voted as one. Someone signed in or out: asked again until the list says
+  // (their guest may have become an account's).
+  const [guests, setGuests] = useState(initialGuests);
+  const [guestsFor, setGuestsFor] = useState(token);
+  if (token !== guestsFor) {
+    setGuestsFor(token);
+    setGuests((before) => (before === "known" ? "ask" : before));
+  }
+  // Their guest's token: kept from before (none as the page is read), here or in another tab, or made on their first vote
+  // or post (one at a time here; guestTokenFor keeps one another tab made meanwhile).
+  const guestToken = useSyncExternalStore(subscribeGuestTokens, () => readGuestToken(projectSlug), () => null);
+  const making = useRef<Promise<string | null> | null>(null);
+  const widgetGuest = () =>
+    (making.current ??= guestTokenFor(projectSlug, () => client.widgetSession.guest.mutate({}, alone).then(({ token: made }) => made))
+      // Failed (the network, the server): nothing's sent (see `vote`, and the form's); the next try asks again.
+      .catch(() => null)
+      .finally(() => {
+        making.current = null;
+      }));
+  // Each call as the page's person (their token), else as their guest's token where they have one.
+  const sentGuest = guestTokenToSend({ token, portalSignedIn, guestToken });
+  const as = (guestNow = sentGuest) => widgetCall(token, guestTokenToSend({ token, portalSignedIn, guestToken: guestNow }));
+  // Nobody's signed in (as far as the page said, or didn't within its time), and guests are welcome: they act as one.
+  const guest = known && !viewer ? guests : undefined;
+  // Who votes here: what's known of their votes is theirs only.
+  const identity = portalSignedIn ? "portal" : (signedIn?.id ?? null);
+  // A vote as the widget's person: their token, or (on the portal's own site) its signed-in session; else as a guest.
+  const vote = async (number: number, voted: boolean, details?: GuestDetails): Promise<{ error: string } | { votes: number }> => {
+    const guestNow = guest ? await widgetGuest() : null;
+    // No token (it couldn't be made): not sent, rather than as whoever the panel's cookie is.
+    if (guest && !guestNow) {
+      return { error: t("couldntSend") };
+    }
+    return client.votes.set.mutate({ project: projectSlug, number, voted, ...(details && { guest: details }) }, as(guestNow)).then(
+      (result) => {
+        if (guest) {
+          setGuests("known");
+        }
+        return { votes: result.votes };
+      },
+      (error: unknown) => ({ error: errorMessage(error) }),
+    );
+  };
+  return { signedIn, error, known, pending, signingOut, token, viewer, guest, setGuests, widgetGuest, sentGuest, as, identity, vote };
+}
+
+/**
+ * Where the list was left for a post opened from it (its address, the post and the scroll), kept in this tab while the post
+ * is open (a reload too), taken once as a list shows again. Storage refused (a frame's, by the browser): nothing's kept.
+ */
+const LEFT_FOR_POST = "tuti:widget-left-for-post";
+const leftForPost = {
+  keep(left: { list: string; post: number; scroll: number }) {
+    try {
+      sessionStorage.setItem(LEFT_FOR_POST, JSON.stringify(left));
+    } catch {}
+  },
+  take(): { list: string; post: number; scroll: number } | null {
+    try {
+      const left = sessionStorage.getItem(LEFT_FOR_POST);
+      sessionStorage.removeItem(LEFT_FOR_POST);
+      return left ? JSON.parse(left) : null;
+    } catch {
+      return null;
+    }
+  },
+};
+
 /** The orders, as the portal's board page names them (Trending first); Mine after them, for someone it has ideas for. */
 const SORTS = [
   ["trending", "trending", FlameIcon],
@@ -295,37 +377,9 @@ export function WidgetFeedback({
   const locale = useLocale();
   // Ideas' titles: their people's words, in the default language (L3).
   const team = useTeamLanguage();
-  const { signedIn, error, known, pending } = useWidgetSignIn(projectSlug, !portalSignedIn);
+  const { signedIn, error, known, pending, token, viewer, guest, setGuests, widgetGuest, sentGuest, as, identity, vote } = useWidgetVoter(projectSlug, portalSignedIn, initialGuests);
   const link = usePortalHref();
   const client = useTRPCClient();
-  const token = signedIn?.token ?? null;
-  const viewer = portalSignedIn || !!signedIn;
-  // As the list last answered; known once they've voted as one. Someone signed in or out: asked again until the list says
-  // (their guest may have become an account's).
-  const [guests, setGuests] = useState(initialGuests);
-  const [guestsFor, setGuestsFor] = useState(token);
-  if (token !== guestsFor) {
-    setGuestsFor(token);
-    setGuests((before) => (before === "known" ? "ask" : before));
-  }
-  // Their guest's token: kept from before (none as the page is read), here or in another tab, or made on their first vote
-  // or post (one at a time here; guestTokenFor keeps one another tab made meanwhile).
-  const guestToken = useSyncExternalStore(subscribeGuestTokens, () => readGuestToken(projectSlug), () => null);
-  const making = useRef<Promise<string | null> | null>(null);
-  const widgetGuest = () =>
-    (making.current ??= guestTokenFor(projectSlug, () => client.widgetSession.guest.mutate({}, alone).then(({ token: made }) => made))
-      // Failed (the network, the server): nothing's sent (see `vote`, and the form's); the next try asks again.
-      .catch(() => null)
-      .finally(() => {
-        making.current = null;
-      }));
-  // Each call as the page's person (their token), else as their guest's token where they have one.
-  const sentGuest = guestTokenToSend({ token, portalSignedIn, guestToken });
-  const as = (guestNow = sentGuest) => widgetCall(token, guestTokenToSend({ token, portalSignedIn, guestToken: guestNow }));
-  // Nobody's signed in (as far as the page said, or didn't within its time), and guests are welcome: they act as one.
-  const guest = known && !viewer ? guests : undefined;
-  // Who votes here: what's known of their votes is theirs only.
-  const identity = portalSignedIn ? "portal" : (signedIn?.id ?? null);
   const identityNow = useRef(identity);
   useEffect(() => {
     identityNow.current = identity;
@@ -376,6 +430,8 @@ export function WidgetFeedback({
   const latest = useRef(0);
   // What the page's list was read as: nobody's guest (the server has no guest token), so a guest's is asked for again.
   const listed = useRef(`${readKey}:${null}:0`);
+  // What the list shown was last answered for (whose, with their guest's token, which order and board, after which post).
+  const [answeredFor, setAnsweredFor] = useState(`${readKey}:${null}:0`);
   // The board a new post is written on, its form in the panel in place of the list (the address's `new`; a title from Docs
   // opens it on the address's board or the first, and starts that one post only).
   const postingTo = postAsked === null ? undefined : (boards.find(({ slug }) => slug === postAsked) ?? board ?? boards[0]);
@@ -440,6 +496,7 @@ export function WidgetFeedback({
       ({ ideas: found, guests: on, guest: been }) => {
         if (ask === latest.current) {
           setList({ for: listKey, ideas: found });
+          setAnsweredFor(key);
           // Known stays known: an answer read before their first vote came back doesn't ask again.
           setGuests((before) => (on ? (been || before === "known" ? "known" : "ask") : undefined));
           answered(at, found, sent);
@@ -451,7 +508,28 @@ export function WidgetFeedback({
   }, [projectSlug, listKey, sentGuest, posted]);
   // Until the list asked for comes, or while someone's being signed in, nobody's list (or votes) shows.
   const loading = pending || list.for !== listKey;
+  // Back from a post opened here (its Back link, or the browser's): the list as it was left, scrolled there, the focus on
+  // that idea's link, as after the new-post form. Once, as their own list first shows (it's known who's here, and their
+  // list, with their guest's token, has come: the page's read, nobody's, may give way to it); only for the list it was
+  // opened from.
+  const cameBack = useRef(false);
+  const theirs = known && !loading && answeredFor === `${listKey}:${sentGuest}:${posted}`;
+  useEffect(() => {
+    if (!theirs || cameBack.current) {
+      return;
+    }
+    cameBack.current = true;
+    const left = leftForPost.take();
+    if (left?.list !== address) {
+      return;
+    }
+    document.querySelector<HTMLElement>(`[data-post-link="${left.post}"]`)?.focus({ preventScroll: true });
+    document.querySelector("[data-widget-scroll]")?.scrollTo({ top: left.scroll });
+  }, [theirs, address]);
   const nameOf = new Map(boards.map((one) => [one.slug, one]));
+  // A post in the panel (`post`), with the address's board and order to come back to.
+  const postHref = (number: number) =>
+    link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), post: String(number) })}`);
 
   const voteFor = (post: { id: string; number: number; title: string; board: { slug: string }; voteCount: number; voted: boolean }) => {
     const shown = (votes.identity === identity && votes.ideas[post.id]) || post;
@@ -466,22 +544,12 @@ export function WidgetFeedback({
         guest={guest}
         vote={async (voted, details) => {
           const at = identity;
-          // As the widget's person: their token, or (on the portal's own site) its signed-in session; else as a guest.
-          const guestNow = guest ? await widgetGuest() : null;
-          // No token (it couldn't be made): not sent, rather than as whoever the panel's cookie is.
-          if (guest && !guestNow) {
-            return { error: t("couldntSend") };
+          const result = await vote(post.number, voted, details);
+          if ("error" in result) {
+            return result;
           }
-          return client.votes.set.mutate({ project: projectSlug, number: post.number, voted, ...(details && { guest: details }) }, as(guestNow)).then(
-            (result) => {
-              answered(at, [{ id: post.id, voteCount: result.votes, voted }], performance.now());
-              if (guest) {
-                setGuests("known");
-              }
-              return {};
-            },
-            (error: unknown) => ({ error: errorMessage(error) }),
-          );
+          answered(at, [{ id: post.id, voteCount: result.votes, voted }], performance.now());
+          return {};
         }}
         signInHref={known && !viewer ? link(signInTo(postPath(post))) : undefined}
       />
@@ -608,21 +676,23 @@ export function WidgetFeedback({
                   <div className="flex min-w-0 flex-1 flex-col items-start">
                     {/* Where it stands, above the title, once that says something: open ideas leave it out (most are), Mine doesn't. */}
                     {(mine || idea.status !== "OPEN") && <StatusLabel status={idea.status} className="mb-1 text-xs [&>svg]:size-3.5" />}
-                    {/* Held: its page on the portal is only theirs where they're this guest, which a new tab isn't. */}
-                    {idea.held ? (
+                    {/* Held or private: only its author's, whom the page's read of a post knows by the portal's session or the
+                        panel's reader cookie (the person the page signs in), never by a guest's token. */}
+                    {!viewer && (idea.held || idea.private) ? (
                       <span lang={team} className="text-[0.9375rem] leading-snug font-semibold break-words">
                         {idea.title}
                       </span>
                     ) : (
-                      <a
-                        href={link(postPath(idea))}
-                        target="_blank"
-                        rel="noreferrer"
+                      // Opens in the panel, Back coming to this board and order.
+                      <Link
+                        href={postHref(idea.number)}
+                        data-post-link={idea.number}
+                        onClick={() => leftForPost.keep({ list: address, post: idea.number, scroll: document.querySelector("[data-widget-scroll]")?.scrollTop ?? 0 })}
                         lang={team}
                         className="text-[0.9375rem] leading-snug font-semibold break-words hover:underline"
                       >
                         {idea.title}
-                      </a>
+                      </Link>
                     )}
                     {idea.body && (
                       <p lang={team} className="mt-0.5 w-full truncate text-sm text-muted-foreground">
