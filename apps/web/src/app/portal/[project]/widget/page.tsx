@@ -23,7 +23,7 @@ import { COMMENTS_HEADING } from "@/lib/comment-threads";
 import { displayDoc } from "@/lib/display-doc";
 import { mediaStorage } from "@tuti/shared/storage";
 import { WidgetThemeScript } from "@/components/widget-theme-script";
-import { WidgetFeedback } from "@/components/widget-feedback";
+import { WidgetFeedback, WidgetFooter } from "@/components/widget-feedback";
 import { WidgetGreeting, WidgetHomeMessage, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
 import { WidgetDocs } from "@/components/widget-docs";
 import { WidgetLocked } from "@/components/widget-locked";
@@ -74,7 +74,7 @@ const TABS = [
  * page that other sites may frame (see proxy.ts). Links that leave it open a new tab.
  */
 export default async function WidgetPage(props: PageProps<"/portal/[project]/widget">) {
-  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry, board: boardParam, sort: sortParam }] = await Promise.all([props.params, props.searchParams]);
+  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry, board: boardParam, sort: sortParam, new: newParam }] = await Promise.all([props.params, props.searchParams]);
   // What anyone on the portal's address sees (portal.shell: its look and languages), and the panel for whoever may read it
   // (widget.frame); a private portal shows nothing until whoever's here may read it.
   const caller = await serverCaller();
@@ -225,14 +225,19 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             boards={frame.boards}
             board={typeof boardParam === "string" ? boardParam : undefined}
             sort={typeof sortParam === "string" ? sortParam : undefined}
+            posting={typeof newParam === "string" ? newParam : undefined}
             portalSignedIn={frame.signedIn}
             uploads={frame.uploads}
             title={typeof title === "string" ? title.slice(0, MAX_POST_TITLE) : undefined}
           />
         )}
       </div>
-      <footer className={cn("flex flex-col gap-1 border-t pb-2", reading && (brand.poweredBy ? "pt-2" : "hidden"))}>
-        {!reading && <nav aria-label={t("nav")} className="flex">
+      <WidgetFooter
+        reading={!!reading}
+        feedback={tab === "feedback"}
+        posting={tab === "feedback" && (typeof newParam === "string" || (typeof title === "string" && title !== ""))}
+        poweredBy={!!brand.poweredBy}
+        tabs={<nav aria-label={t("nav")} className="flex">
           {tabs.map(({ tab: key, href, name, Icon }) => {
             const active = key === tab;
             const link = (
@@ -261,8 +266,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             );
           })}
         </nav>}
+      >
         {brand.poweredBy && <PoweredByTuti source="widget" className="self-center" />}
-      </footer>
+      </WidgetFooter>
     </main>
       </WidgetLookProvider>
       </WidgetHomeVisitor>
@@ -462,6 +468,7 @@ async function Feedback({
   boards,
   board,
   sort,
+  posting,
   portalSignedIn,
   uploads,
   title,
@@ -472,6 +479,8 @@ async function Feedback({
   /** The address's board and order (`?board=`, `?sort=`), as WidgetFeedback reads them. */
   board?: string;
   sort?: string;
+  /** A new post's board (`?new=`), its form open in place of the list. */
+  posting?: string;
   /** Whoever's signed in on the portal itself, and may act in it (widget.frame). */
   portalSignedIn: boolean;
   uploads: React.ComponentProps<typeof WidgetFeedback>["mediaUrls"];
@@ -504,7 +513,7 @@ async function Feedback({
       ideas={read?.ideas ?? []}
       guests={read?.guests ? (read.guest ? "known" : "ask") : undefined}
       defaultTitle={title}
-      address={{ board, sort }}
+      address={{ board, sort, new: posting }}
     />
   );
 }
