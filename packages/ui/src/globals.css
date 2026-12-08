@@ -369,7 +369,8 @@
     row-gap: 2rem;
   }
   & > :is(section, :has(> section)) + :is(section, :has(> section)),
-  & :not(section) > section + section {
+  & :not(section) > section + section,
+  & :not(section) > section + .contents > section:first-child {
     padding-top: 0.5rem;
   }
 }
