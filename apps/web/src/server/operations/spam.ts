@@ -9,7 +9,7 @@ import { SPAM_REASON_KEYS, spamPassedWhy, spamWhy } from "@/lib/spam-reasons";
 import { SPAM_RULE_FIELD_KEYS, SPAM_RULE_FIELDS, SPAM_RULE_MATCHER_KEYS, SPAM_RULE_MATCHERS, type SpamRuleAudience, type SpamRuleField, type SpamRuleMatcher, MAX_PATTERN, MAX_PATTERN_RULES, MAX_SPAM_RULES, SPAM_RULE_AUDIENCE_KEYS, spamRuleValue } from "@/lib/spam-rules";
 
 import { userWithAddress } from "../inbound";
-import { addSpamRule, allowSender, blockableDomain, lockSpamRules, spamVerdict } from "../spam";
+import { addSpamRule, allowSender, blockableDomain, lockSpamRules, senderCounts, spamVerdict } from "../spam";
 import { judgeMessage, MAX_SPAM_GUIDANCE, spamModelsOn, TRY_SHARE } from "../spam-models";
 import { emailAddress } from "./assistant";
 import { conversationPerson, conversationsMatching, MAX_SEARCH_LENGTH, stillHeld } from "./conversations";
@@ -242,11 +242,14 @@ export const updateSpamSettings = defineOperation({
   },
 });
 
+/** What the receiver's DMARC check said of an email (`inbound_email.dmarc`): "unproven" where it named more than one From. */
+const DMARC = z.enum(["pass", "fail", "none", "unproven"]).meta({ examples: ["pass"] });
+
 export const trySpamFilter = defineOperation({
   name: "spam.try",
   title: "Try the spam filter",
   summary:
-    "Check a message against the spam filter as an email from this sender that passed DMARC: whether it would go to Spam, and why. Where no rule decides, the AI spam check is asked: a tenth of the day's cap is for tries. It changes nothing; only the AI request is stored, never charged",
+    "Check a message against the spam filter as an email from this sender that passed DMARC (or as `dmarc` says): if it would go to Spam, and why. Where no rule decides, the AI spam check is asked: a tenth of the day's cap is for tries. It changes nothing; only the AI request is stored, never charged",
   method: "POST",
   path: "/spam/try",
   scope: "read",
@@ -258,6 +261,7 @@ export const trySpamFilter = defineOperation({
     text: z.string().trim().max(10_000).default("").describe("Its text"),
     name: z.string().trim().max(200).default("").describe("The sender's name, as in its From"),
     to: z.array(emailAddress).max(10).default([]).describe("The addresses it was sent to (its To and Cc)"),
+    dmarc: DMARC.default("pass").describe("What the receiver's DMARC check would say of it, as spam.messages gives an email's"),
   }),
   output: z.object({
     spam: z.boolean().describe("Whether it would go to Spam").meta({ examples: [true] }),
@@ -270,12 +274,16 @@ export const trySpamFilter = defineOperation({
     why: z.string().describe("The same in words: the reason it would go to Spam (the rule that matched, where one did), or what let it through").meta({ examples: ["your rule “subject or body contains facebook admin”"] }),
   }).describe("What the filter would do with the message"),
   example: { sender: "e2e-kim@spam.example", subject: "Facebook Admin", text: "Your page will be disabled." },
-  run: async ({ projectId }, { sender: address, subject, text, name, to }) => {
-    const userId = await userWithAddress(projectId, address);
-    const verdict = await spamVerdict(prisma, { projectId, address, userId, proven: true, email: { sender: address, dmarc: "pass" }, subject, text, name: name || null, sentTo: to });
+  run: async ({ projectId }, { sender, subject, text, name, to, dmarc }) => {
+    // As inbound.ts reads an email: its sender proven, and one of the project's users, only where DMARC passed; its
+    // address counted only where the check doesn't say it's forged.
+    const proven = dmarc === "pass";
+    const address = senderCounts(dmarc) ? sender : null;
+    const userId = proven ? await userWithAddress(projectId, sender) : null;
+    const verdict = await spamVerdict(prisma, { projectId, address, userId, proven, email: { sender, dmarc }, subject, text, name: name || null, sentTo: to });
     if (verdict.askModels) {
       // Asked as a held email's check would be; one that doesn't answer is let through, as the email would be.
-      const judgement = await judgeMessage(projectId, { sender: address, name: name || null, subject, text }, TRY_SHARE, "spam_tries");
+      const judgement = await judgeMessage(projectId, { sender, name: name || null, subject, text }, TRY_SHARE, "spam_tries");
       if (judgement === "capped") {
         // An email would still be checked (the Inbox has the rest of the cap): no verdict to give.
         throw new OperationError(429, "rate_limited", "Today's AI checks for trying messages are used up. Try again tomorrow.");
@@ -324,6 +332,7 @@ export const listSpamTestMessages = defineOperation({
           name: z.string().describe("The sender's name, as in its From; empty when it gave none").meta({ examples: ["Kim Lee"] }),
           sender: z.string().describe("The address it came from").meta({ examples: ["e2e-kim@spam.example"] }),
           to: z.array(z.string()).describe("The addresses it was sent to (its To and Cc)").meta({ examples: [["support@acme.example"]] }),
+          dmarc: DMARC.describe("What the receiver's DMARC check said of it: only a pass proves the sender (and their name) theirs"),
           subject: z.string().describe("Its subject").meta({ examples: ["Partnership for your SaaS"] }),
           text: z.string().describe("Its first message's text").meta({ examples: ["We help SaaS teams grow."] }),
           createdAt: z.string().describe("When it came (ISO 8601)").meta({ examples: ["2026-11-18T09:30:00.000Z"] }),
@@ -355,12 +364,12 @@ export const listSpamTestMessages = defineOperation({
         messages: { where: { author: "USER", note: false }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 1, select: { body: true } },
       },
     });
-    const sentTo = await prisma.inboundEmail.findMany({ where: { projectId, conversationId: { in: rows.map((row) => row.id) } }, orderBy: { createdAt: "asc" }, select: { conversationId: true, sentTo: true } });
+    const sentTo = await prisma.inboundEmail.findMany({ where: { projectId, conversationId: { in: rows.map((row) => row.id) } }, orderBy: { createdAt: "asc" }, select: { conversationId: true, sentTo: true, dmarc: true } });
     // The email that started it: its conversation's first.
-    const to = new Map<string, string[]>();
+    const first = new Map<string, { sentTo: string[]; dmarc: string }>();
     for (const row of sentTo) {
-      if (!to.has(row.conversationId!)) {
-        to.set(row.conversationId!, row.sentTo.slice(0, 10));
+      if (!first.has(row.conversationId!)) {
+        first.set(row.conversationId!, row);
       }
     }
     return {
@@ -368,7 +377,7 @@ export const listSpamTestMessages = defineOperation({
         const sender = conversationPerson(row).email;
         // Within spam.try's limits, so a pick tries as it is.
         return sender
-          ? [{ number: row.number, name: (row.name ?? row.user?.name ?? "").slice(0, 200), sender, to: to.get(row.id) ?? [], subject: row.subject.slice(0, 200), text: (row.messages[0]?.body ?? "").slice(0, 10_000), createdAt: row.createdAt.toISOString() }]
+          ? [{ number: row.number, name: (row.name ?? row.user?.name ?? "").slice(0, 200), sender, to: (first.get(row.id)?.sentTo ?? []).slice(0, 10), dmarc: DMARC.catch("none").parse(first.get(row.id)?.dmarc), subject: row.subject.slice(0, 200), text: (row.messages[0]?.body ?? "").slice(0, 10_000), createdAt: row.createdAt.toISOString() }]
           : [];
       }),
     };

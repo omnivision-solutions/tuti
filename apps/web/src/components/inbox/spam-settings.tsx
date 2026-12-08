@@ -529,7 +529,8 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                     <li key={message.number} className="border-b last:border-b-0">
                       <button type="button" onClick={() => setPicked({ message, folder })} className="flex w-full min-w-0 flex-col gap-0.5 px-4 py-2.5 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none">
                         <span className="flex min-w-0 items-baseline gap-2">
-                          <span className="truncate font-medium">{message.name || message.sender}</span>
+                          {/* Its name only where DMARC proved the address: anyone can put any name in From. */}
+                          <span className="truncate font-medium">{(message.dmarc === "pass" && message.name) || message.sender}</span>
                           <span className="ml-auto shrink-0 text-xs text-muted-foreground">{timeAgo(new Date(message.createdAt))}</span>
                         </span>
                         <span className="truncate text-sm">{message.subject}</span>
@@ -587,6 +588,8 @@ function TryForm({
         project: projectSlug,
         ...parseFrom(String(formData.get("from") ?? "")),
         to,
+        // A picked email as it came: tried with its DMARC result.
+        ...(message && { dmarc: message.dmarc }),
         subject: String(formData.get("subject") ?? ""),
         text: String(formData.get("text") ?? ""),
       });
@@ -600,7 +603,7 @@ function TryForm({
   return (
     <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex flex-col divide-y border-t">
       <SettingBlock className="flex-row items-center gap-2 py-2 text-sm text-muted-foreground">
-        <span className="flex-1">{from ? `Picked from ${from}` : "Your own message"}</span>
+        <span className="flex-1">{from ? `Picked from ${from}${message?.dmarc === "pass" ? "" : " · sender not verified"}` : "Your own message"}</span>
         <Button variant="link" size="sm" className="px-0" onClick={change}>
           Change
         </Button>
