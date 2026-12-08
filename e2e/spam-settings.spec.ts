@@ -169,6 +169,10 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   const message = attempt.getByLabel("Message");
   await message.fill(`Visit https://prizes.example/${"claim".repeat(40)} now`);
   expect(await attempt.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBeLessThanOrEqual(0);
+  // A long email scrolls inside its box: from the top of the form, Test is in view.
+  await message.fill("Hi,\n\nWe would like to place a banner on your website.\n".repeat(30));
+  await attempt.getByLabel("From").focus();
+  await expect(attempt.getByRole("button", { name: "Test" })).toBeInViewport();
   await message.fill("Can I export to CSV?");
   await checkpoint(owner, "spam-settings-phone");
   // Closed, focus is back on Test; opened again, what was typed and said is still there.

@@ -665,7 +665,8 @@ function TryForm({
         <label htmlFor="spam-try-text" className="font-medium">
           Message
         </label>
-        <Textarea id="spam-try-text" name="text" defaultValue={message?.text} rows={3} maxLength={10_000} />
+        {/* A long email scrolls inside the box, so Test stays in view. */}
+        <Textarea id="spam-try-text" name="text" defaultValue={message?.text} rows={3} maxLength={10_000} className="max-h-[min(16rem,30dvh)]" />
       </SettingBlock>
       <SettingBlock className="gap-2 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center">
         {/* The result and any error on the left; the dialog's one (primary) button at its right. */}
