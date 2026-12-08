@@ -181,10 +181,11 @@ export function ConversationActivity({
     const row = kept.id ? list.current?.querySelector<HTMLElement>(`[data-step="${CSS.escape(kept.id)}"]`) : [...(list.current?.querySelectorAll<HTMLElement>("[data-step]") ?? [])].at(-1);
     if (!row) return;
     const scroller = row.closest(".inbox-details-scroll");
+    // Kept: it stays where it was on screen. None kept: the newest that came scrolls into view as it takes the focus.
     if (scroller && kept.id) scroller.scrollTop += row.getBoundingClientRect().top - kept.top;
     // Only from the button (or nothing, once it's gone): where they've gone on meanwhile, focus stays.
     const active = document.activeElement;
-    if (!active || active === document.body || list.current?.parentElement?.contains(active)) row.focus({ preventScroll: true });
+    if (!active || active === document.body || list.current?.parentElement?.contains(active)) row.focus({ preventScroll: !!kept.id });
   }, [pages]);
 
   const at = useNow();
