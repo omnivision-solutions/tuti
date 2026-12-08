@@ -1437,7 +1437,7 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await visitor.goto("/de/widget?tab=docs");
   // All five tabs on a phone, each label in full (the long ones on two lines), none cut short.
   const tabLinks = visitor.getByRole("navigation", { name: "Widget" }).getByRole("link");
-  await expect(tabLinks).toHaveText(["Start", "Feedback", "Updates", "Hilfe-Center", "Nachrichten"]);
+  await expect(tabLinks).toHaveText(["Start", "Feedback", "Updates", "Hilfe", "Nachrichten"]);
   for (const label of await tabLinks.locator("span:last-child").all()) {
     expect(await label.evaluate((span) => span.scrollWidth <= span.clientWidth && span.scrollHeight <= span.clientHeight), (await label.textContent()) ?? "").toBe(true);
   }

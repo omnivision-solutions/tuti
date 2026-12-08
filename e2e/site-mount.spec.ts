@@ -350,7 +350,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await expect(visitor).toHaveURL(at("?tab=docs"));
 
   // The tabs, a collection, an article and the ways back.
-  await tabs.getByRole("link", { name: "Help center" }).click();
+  await tabs.getByRole("link", { name: "Help" }).click();
   await expect(visitor).toHaveURL(at("?tab=docs"));
   await expect(visitor.getByRole("navigation", { name: "Help center tabs" }).getByRole("link", { name: "API" })).toHaveAttribute("href", "/support/widget?tab=docs&docsTab=api");
   await expect(visitor.getByRole("region", { name: "More articles" }).getByRole("link", { name: "Exporting your data" })).toHaveAttribute(
@@ -388,7 +388,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await expect(visitor).toHaveURL(at(""));
 
   // The docs' AI: its sources open in the panel there, and after asking a person, so does Messages.
-  await tabs.getByRole("link", { name: "Help center" }).click();
+  await tabs.getByRole("link", { name: "Help" }).click();
   await visitor.getByRole("searchbox", { name: "Search the help center" }).fill(question);
   await visitor.getByRole("searchbox", { name: "Search the help center" }).press("Enter");
   await nextModelReply(JSON.stringify({ answer: "Owners send invites from the Team page.", sources: ["s1"] }), question);

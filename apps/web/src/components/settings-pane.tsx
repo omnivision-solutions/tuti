@@ -110,8 +110,8 @@ export const SETTINGS_SHEET = "settings-sheet rounded-3xl shadow-sheet";
 const SETTINGS_COLUMN = "mx-auto w-full max-w-200";
 
 /**
- * A settings page (Settings', beside its section pane): a pane titled by the page under its menu group, with one line
- * under the title on what the page decides (`description`), then its cards in one centred column lined up under the title,
+ * A settings page (Settings', beside its section pane): a pane titled by the page under its menu group, with a line
+ * under the title on what the page decides (`description`) only where the page doesn't already say it, then its cards in one centred column lined up under the title,
  * a line between cards.
  * `back`: the page it's a part of (Advanced tuning's Code changes), in place of the group. `field` and `below`: PaperPaneHeader's
  * (a workflow's name, edited in the title's place).
