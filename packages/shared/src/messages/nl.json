@@ -707,6 +707,8 @@
     "nothingMineLine": "Ideeën die je voorstelt of waarop je stemt, verschijnen hier.",
     "noIdeas": "Nog geen ideeën",
     "noIdeasLine": "Stel als eerste er een voor.",
+    "noPosts": "Nog geen berichten",
+    "noPostsLine": "Wees de eerste met ‘{button}’ hieronder.",
     "collectionsIn": "Collecties in {name}",
     "articleNotFound": "Artikel niet gevonden",
     "articleNotFoundLine": "Het is misschien verplaatst of niet meer gepubliceerd.",

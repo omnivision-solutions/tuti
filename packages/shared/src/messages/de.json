@@ -707,6 +707,8 @@
     "nothingMineLine": "Ideen, die du vorschlägst oder für die du stimmst, erscheinen hier.",
     "noIdeas": "Noch keine Ideen",
     "noIdeasLine": "Schlag als Erste oder Erster eine vor.",
+    "noPosts": "Noch keine Beiträge",
+    "noPostsLine": "Mach den Anfang mit „{button}“ unten.",
     "collectionsIn": "Sammlungen in {name}",
     "articleNotFound": "Artikel nicht gefunden",
     "articleNotFoundLine": "Er wurde vielleicht verschoben oder nicht mehr veröffentlicht.",

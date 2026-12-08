@@ -707,6 +707,8 @@
     "nothingMineLine": "你提出或投票的想法会显示在这里。",
     "noIdeas": "还没有想法",
     "noIdeasLine": "来提出第一个想法吧。",
+    "noPosts": "还没有帖子",
+    "noPostsLine": "用下方的“{button}”发第一个帖子。",
     "collectionsIn": "{name} 中的合集",
     "articleNotFound": "找不到文章",
     "articleNotFoundLine": "它可能已被移动或取消发布。",

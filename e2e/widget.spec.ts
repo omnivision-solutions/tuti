@@ -649,7 +649,19 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(rita).toHaveURL(/[?&]new=feature-requests/);
   await rita.unroute(PANEL_CALLS);
 
-  // No board to post on: an address asking for a new post shows Feedback's empty state, with the tabs to leave it.
+  // A board with nothing on it yet: its empty state names its own button, the one at the bottom.
+  await query(
+    `INSERT INTO board (id, "projectId", slug, name, "postButton", "createdAt", "updatedAt")
+       SELECT $2, id, 'questions', 'Questions', 'Ask a question', now() + interval '2 seconds', now() FROM project WHERE slug = $1`,
+    [slug, randomUUID()],
+  );
+  await rita.goto("/widget?tab=feedback&board=questions");
+  await expect(ideas.getByText("No posts yet")).toBeVisible();
+  await expect(ideas.getByText("Be the first: use “Ask a question” below.")).toBeVisible();
+  await expect(rita.getByRole("button", { name: "Ask a question" })).toBeVisible();
+  await checkpoint(rita, "widget-feedback-empty-board-phone");
+
+  // No board to post on:an address asking for a new post shows Feedback's empty state, with the tabs to leave it.
   const empty = `e2e-${randomUUID().slice(0, 8)}`;
   await createProject(owner, "Empty", empty);
   await query(`DELETE FROM board WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [empty]);
