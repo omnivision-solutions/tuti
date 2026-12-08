@@ -1,6 +1,7 @@
 "use client";
 
-import { MoreHorizontalIcon, PencilIcon } from "lucide-react";
+import { CheckIcon, MoreHorizontalIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
+import { cn } from "cn";
 import { type ReactNode, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
@@ -505,9 +506,9 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
             keepMounted
             // The search, or From once a message is picked (autoFocus does it on each step's first showing).
             initialFocus={() => document.getElementById(picked ? "spam-try-from" : "spam-try-search")}
-            className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-xl"
+            className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto sm:max-w-xl"
           >
-            <DialogHeader>
+            <DialogHeader className="shrink-0">
               <DialogTitle>Test a message</DialogTitle>
               <DialogDescription>{picked ? "Nothing is saved; Tuti AI may read it." : "Pick a message to see where it would land."}</DialogDescription>
             </DialogHeader>
@@ -523,7 +524,8 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
               />
             ) : (
               <div className="-mx-4 -mb-4 flex flex-col">
-                {/* Searching and writing your own above the list, in view however long it is; on a phone Write your own wraps under. */}
+                {/* Searching and writing your own above the list, in view however long it is; on a phone Write your own is a full-width
+                    button under them, never a stray one at the left. */}
                 <div className="mx-4 mb-3 flex flex-wrap items-center gap-2">
                   <Segmented
                     name="spam-try-folder"
@@ -536,7 +538,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                     }}
                   />
                   <Input id="spam-try-search" type="search" autoFocus aria-label="Search messages" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={200} className="min-w-0 flex-1 basis-40 sm:ml-auto sm:w-48 sm:flex-none" />
-                  <Button variant="outline" className="shrink-0" onClick={() => setPicked({ message: null, folder })}>
+                  <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setPicked({ message: null, folder })}>
                     <PencilIcon aria-hidden />
                     Write your own
                   </Button>
@@ -645,34 +647,61 @@ function TryForm({
     }
   }, {});
   return (
-    <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex flex-col divide-y border-t">
-      <SettingBlock className="flex-row items-center gap-2 py-2 text-sm text-muted-foreground">
-        <span className="flex-1">{from ? `Picked from ${from}${message?.dmarc === "pass" ? "" : " · sender not verified"}` : "Your own message"}</span>
-        <Button variant="link" size="sm" className="px-0" onClick={change}>
-          Change
-        </Button>
-      </SettingBlock>
-      <SettingRow label="From" htmlFor="spam-try-from">
-        <Input id="spam-try-from" name="from" autoFocus required maxLength={540} defaultValue={shownFrom} placeholder="Kim Lee <kim@acme.example>" autoComplete="off" className="@min-[34rem]/settings:w-80" />
-      </SettingRow>
-      <SettingRow label="To" htmlFor="spam-try-to">
-        <Input id="spam-try-to" name="to" defaultValue={message ? message.to.join(", ") : supportAddress} maxLength={16_500} placeholder="support@acme.example" autoComplete="off" className="@min-[34rem]/settings:w-80" />
-      </SettingRow>
-      <SettingRow label="Subject" htmlFor="spam-try-subject">
-        <Input id="spam-try-subject" name="subject" defaultValue={message?.subject} maxLength={200} autoComplete="off" className="@min-[34rem]/settings:w-80" />
-      </SettingRow>
-      <SettingBlock className="gap-2">
-        <label htmlFor="spam-try-text" className="font-medium">
-          Message
-        </label>
-        {/* A long email scrolls inside the box, so Test stays in view. */}
-        <Textarea id="spam-try-text" name="text" defaultValue={message?.text} rows={3} maxLength={10_000} className="max-h-[min(16rem,30dvh)]" />
-      </SettingBlock>
-      <SettingBlock className="gap-2 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center">
-        {/* The result and any error on the left; the dialog's one (primary) button at its right. */}
+    // The email scrolls on its own above the bar with Test, which stays in view below it however short the window, and
+    // however tall its result.
+    <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex min-h-0 flex-col divide-y border-t">
+      {/* Never less than about two fields' height: below that (a tiny window, a long result) the dialog scrolls instead. */}
+      <div className="flex min-h-32 flex-col divide-y overflow-y-auto">
+        <SettingBlock className="flex-row items-center gap-2 bg-muted/50 py-2 text-sm text-muted-foreground">
+          <span className="flex-1">{from ? `Picked from ${from}${message?.dmarc === "pass" ? "" : " · sender not verified"}` : "Your own message"}</span>
+          <Button variant="link" size="sm" className="px-0" onClick={change}>
+            Change
+          </Button>
+        </SettingBlock>
+        {/* Labels above, From and To side by side: the whole email fits in a short dialog. */}
+        <SettingBlock className="grid gap-3 @min-[34rem]/settings:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor="spam-try-from" className="text-sm text-muted-foreground">
+              From
+            </label>
+            <Input id="spam-try-from" name="from" autoFocus required maxLength={540} defaultValue={shownFrom} placeholder="Kim Lee <kim@acme.example>" autoComplete="off" />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor="spam-try-to" className="text-sm text-muted-foreground">
+              To
+            </label>
+            <Input id="spam-try-to" name="to" defaultValue={message ? message.to.join(", ") : supportAddress} maxLength={16_500} placeholder="support@acme.example" autoComplete="off" />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5 @min-[34rem]/settings:col-span-2">
+            <label htmlFor="spam-try-subject" className="text-sm text-muted-foreground">
+              Subject
+            </label>
+            <Input id="spam-try-subject" name="subject" defaultValue={message?.subject} maxLength={200} autoComplete="off" />
+          </div>
+        </SettingBlock>
+        <SettingBlock className="gap-1.5">
+          <label htmlFor="spam-try-text" className="text-sm text-muted-foreground">
+            Message
+          </label>
+          {/* A long email scrolls inside the box, so Test stays in view. */}
+          <Textarea id="spam-try-text" name="text" defaultValue={message?.text} rows={3} maxLength={10_000} className="max-h-[min(10rem,25dvh)]" />
+        </SettingBlock>
+      </div>
+      <SettingBlock className="shrink-0 gap-2 py-3 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center @min-[34rem]/settings:gap-3">
+        {/* The decision and why, or an error; the dialog's one (primary) button at its right, under them on a phone. */}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <p role="status" className="text-sm wrap-anywhere">
-            {!pending && state.why && (state.spam ? `This would go to Spam: ${state.why}.` : `This would reach the Inbox: ${state.why}.`)}
+          {/* The decision on one line, in green or red with its icon; why in small print under it. */}
+          <p role="status" className="flex flex-col gap-0.5 wrap-anywhere">
+            {!pending && state.why && (
+              <>
+                <span className={cn("flex items-center gap-1.5 text-sm font-semibold", state.spam ? "text-destructive" : "text-primary")}>
+                  {state.spam ? <TriangleAlertIcon aria-hidden className="size-4 shrink-0" /> : <CheckIcon aria-hidden className="size-4 shrink-0" />}
+                  {state.spam ? "Spam detected" : "Goes to Inbox"}
+                </span>
+                <span className="sr-only">. </span>
+                <span className="text-xs text-muted-foreground">{state.why.charAt(0).toUpperCase() + state.why.slice(1)}.</span>
+              </>
+            )}
           </p>
           {!pending && state.error && <FieldError>{state.error}</FieldError>}
         </div>

@@ -49,7 +49,7 @@ cute at the expense of clarity.
   and details; the composer card; Docs' tree, page and article tools), are a step larger, `rounded-2xl` (~14px), so they read as panes, not as cards inside one.
 - **Controls:** 36px tall (`h-9`: `Button`, `Input`, `SelectTrigger`), 32px in dense rows (`size="sm"`).
   Fields (`Input`, `Textarea`, `SelectTrigger`) sit on the card's colour in light (white) and on the
-  page's in dark (a step below the card), with the `input` border, their placeholder lighter than a value; a textarea grows with its text and has no resize grip (the spam filter's Test a message stops its Message box at `min(16rem, 30dvh)` and scrolls inside, so Test stays in view). A card's footer (`CardFooter`) is a
+  page's in dark (a step below the card), with the `input` border, their placeholder lighter than a value; a textarea grows with its text and has no resize grip (the spam filter's Test a message stops its Message box at `min(10rem, 25dvh)` and scrolls inside, so Test stays in view). A card's footer (`CardFooter`) is a
   line above its buttons, never a grey band. The primary
   button is flat: one fill, its border the same colour, a soft shadow; no bevel or edge.
 - **Portal board search:** a filled field (`BoardSearch`) with its search icon inside on the left and the page's fill in
@@ -77,7 +77,7 @@ Never hard-code a colour in a component; add a token if one is missing.
 | `divider`, `card-edge` | A hairline between rows, a card's ring: `border` in the app; on the portal lighter, and no card ring in light (Layout → Portals → Surfaces) |
 | `secondary-hover` | A secondary (grey) button's hover and open state on the portal: the grey a step toward the text |
 | `secondary`, `accent` | Neutral fills and hover backgrounds |
-| `destructive` | Delete, remove, errors |
+| `destructive` | Delete, remove, errors; the spam filter's Test a message result "Spam detected" (its "Goes to Inbox" `primary`) |
 | `destructive-foreground` | Text on the destructive tint (a destructive badge or button, the picked Breaking tag), dark enough for 4.5:1 at small sizes; a tint under it stays light enough to keep that (a destructive button hovers at 15% in light mode, 25% in dark, also on a dialog's muted footer) |
 | `series-1`, `series-2` | Reporting's charts (`DailyChart`): the first series (what went well) the brand's green, the second (what needs the team) orange, a lightness step (≥0.15) apart so colour-blind readers tell them apart (`colours.test.ts`), checked against the card in light and dark; a period still under way (today, the month so far) a dashed outline in its colour around a light fill of it, said "so far". Never a status's colour |
 
@@ -1036,6 +1036,10 @@ widths, in light and dark (in development only).
     "Add" dashed at its right; filled for the end), its name as the heading with an ⓘ saying what it does, at most a
     few words of status beside it, and what it holds as rows in one card under it. An empty stop shows no line and no
     count: the rail going on says it, and screen readers hear "No workflows".
+  - The spam filter's Test a message form (in its dialog) is a form of its own, not rows, so the whole email fits a short
+    dialog: a tinted "Picked from …" row with Change, then muted labels above their fields, From and To side by side from
+    34rem and Subject full width, the Message box, and under them a bar with the result ("Spam detected" or "Goes to
+    Inbox", why under it) and Test (under the result on a phone). The email scrolls on its own above the bar.
   - A workflow's editor (Settings → Workflows → a workflow) is a form of its own, not rows: Name full width with On
     beside it, When a full-width select under its title (the trigger's hint behind the ⓘ), If a `Segmented` (Everyone,
     Conditions; Everyone keeps what it cleared until the page is left, as an arrow key picks it) over one line per
