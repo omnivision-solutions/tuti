@@ -3880,12 +3880,15 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await widget.getByRole("button", { name: "Send" }).click();
   await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(kim);
   await widget.getByRole("button", { name: "Send" }).click();
-  await expect(widget.getByText("That's too long")).toBeVisible();
   await expect(widget.getByRole("textbox", { name: "Message" })).toHaveValue(tooLong);
   await expect(widget.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toHaveAccessibleDescription("That's too long");
+  // An address the server won't take keeps them on it, saying why.
   await widget.getByRole("textbox", { name: "Message" }).fill("Is there a nonprofit discount?");
   await widget.getByRole("button", { name: "Send" }).click();
-  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toBeFocused();
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill("kim@localhost");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toHaveAccessibleDescription("Enter a valid email address");
   await expect(widget.getByRole("textbox", { name: "Message" })).toHaveCount(0);
   await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(kim);
   await checkpoint(visitor, "widget-signed-out-message");

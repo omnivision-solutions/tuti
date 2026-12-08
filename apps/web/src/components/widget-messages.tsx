@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { ArrowUpRightIcon, CheckIcon, ChevronLeftIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { MAX_MESSAGE_LENGTH } from "@tuti/shared/collections";
 
 import { AttachButton, type StartUpload, UploadList, useUploads } from "@/components/attachment-uploads";
 import { AnswerSources } from "@/components/docs-answer";
@@ -756,6 +757,7 @@ function Composer({
   const files = useUploads(upload ?? noUploads);
   const [text, setText] = useState("");
   const emailId = useId();
+  const errorId = useId();
   // Their email asked for, once they've pressed Send on a message.
   const [emailStep, setEmailStep] = useState(false);
   const [address, setAddress] = useState(askEmail ?? "");
@@ -772,7 +774,9 @@ function Composer({
     const result = await send(sent, address, attached).catch(() => ({ error: t("couldntSend") }));
     setPending(false);
     setError(result.error);
-    if (result.error && emailStep) {
+    // The message the trouble (none, or too long): the box again to fix it. Else it's the address, and the step stays.
+    const trimmed = sent.trim();
+    if (result.error && emailStep && (!trimmed || trimmed.length > MAX_MESSAGE_LENGTH)) {
       setEmailStep(false);
       setReturned(true);
     }
@@ -807,6 +811,7 @@ function Composer({
             autoComplete="email"
             required
             autoFocus
+            aria-describedby={error ? errorId : undefined}
             value={address}
             onChange={(event) => setAddress(event.target.value)}
           />
@@ -819,6 +824,7 @@ function Composer({
           rows={3}
           required={askEmail !== undefined}
           autoFocus={autoFocus || returned}
+          aria-describedby={error ? errorId : undefined}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !pending && !files.uploading) {
@@ -828,7 +834,7 @@ function Composer({
           }}
         />
       )}
-      {error && <SendError error={error} />}
+      {error && <SendError id={errorId} error={error} />}
       {upload && <UploadList uploads={files.uploads} remove={files.remove} />}
       <div className={upload ? "flex items-center justify-between gap-2" : "flex justify-end"}>
         {upload && <AttachButton attach={files.attach} />}
