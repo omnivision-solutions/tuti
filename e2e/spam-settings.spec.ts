@@ -169,10 +169,22 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   const message = attempt.getByLabel("Message");
   await message.fill(`Visit https://prizes.example/${"claim".repeat(40)} now`);
   expect(await attempt.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBeLessThanOrEqual(0);
-  // A long email scrolls inside its box: from the top of the form, Test is in view.
+  // A long email scrolls inside its box. In a short window the dialog scrolls with Test kept at its bottom: in view from
+  // the top of the form, and a field tabbed to is never left behind it.
   await message.fill("Hi,\n\nWe would like to place a banner on your website.\n".repeat(30));
+  await owner.setViewportSize({ width: 390, height: 420 });
   await attempt.getByLabel("From").focus();
-  await expect(attempt.getByRole("button", { name: "Test" })).toBeInViewport({ ratio: 1 });
+  // Once laid out again at the new height.
+  await expect.poll(() => attempt.evaluate((dialog) => dialog.scrollHeight - dialog.clientHeight)).toBeGreaterThan(0);
+  const testButton = attempt.getByRole("button", { name: "Test" });
+  await expect(testButton).toBeInViewport({ ratio: 1 });
+  for (const field of ["To", "Subject"]) {
+    await owner.keyboard.press("Tab");
+    await expect(attempt.getByLabel(field)).toBeFocused();
+    const box = (await attempt.getByLabel(field).boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual((await testButton.locator("xpath=..").boundingBox())!.y);
+  }
+  await owner.setViewportSize({ width: 390, height: 844 });
   await message.fill("Can I export to CSV?");
   await checkpoint(owner, "spam-settings-phone");
   // Closed, focus is back on Test; opened again, what was typed and said is still there.

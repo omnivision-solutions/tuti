@@ -505,7 +505,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
             keepMounted
             // The search, or From once a message is picked (autoFocus does it on each step's first showing).
             initialFocus={() => document.getElementById(picked ? "spam-try-from" : "spam-try-search")}
-            className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-xl"
+            className="max-h-[calc(100dvh-2rem)] scroll-pb-20 grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-xl"
           >
             <DialogHeader>
               <DialogTitle>Test a message</DialogTitle>
@@ -680,9 +680,10 @@ function TryForm({
         {/* A long email scrolls inside the box, so Test stays in view. */}
         <Textarea id="spam-try-text" name="text" defaultValue={message?.text} rows={3} maxLength={10_000} className="max-h-[min(10rem,25dvh)]" />
       </SettingBlock>
-      <SettingBlock className="sticky bottom-0 flex-row items-center gap-3 bg-popover py-3">
+      <SettingBlock className="sticky -bottom-4 flex-row items-center gap-3 bg-popover py-3">
         {/* The decision as a tag and why beside it, or an error; the dialog's one (primary) button at its right. Kept at the
-            dialog's bottom while it scrolls, so Test is in view however short the window. */}
+            dialog's bottom edge (past its padding) while it scrolls, so Test is in view however short the window; the dialog's
+            scroll padding keeps a field tabbed to out from under it. */}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground wrap-anywhere">
             {!pending && state.why && (
