@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { expect, type Locator, type Page, type Route, test } from "./fixtures";
+import { expect, type Locator, type Page, type Request, type Route, test } from "./fixtures";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
@@ -4386,17 +4386,22 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await tabs.getByRole("link", { name: "Home" }).click();
   await message.click();
   await widget.getByRole("textbox", { name: "Message" }).fill("And to Excel?");
+  // Every address the panel asks for from here: a late send opening its conversation would ask for one.
+  const opened: string[] = [];
+  const recordOpened = (request: Request) => void (new URL(request.url()).searchParams.has("conversation") && opened.push(request.url()));
+  visitor.on("request", recordOpened);
   await widget.getByRole("button", { name: "Send" }).click();
   await sending;
   await widget.getByRole("link", { name: "Home" }).click();
+  await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   const sent = visitor.waitForResponse((response) => isStart(new URL(response.url())));
   releaseSend();
   await sent;
   await visitor.unroute(isStart);
-  await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-  await expect(widget.getByText("Hi there 👋")).toBeVisible();
   await tabs.getByRole("link", { name: "Messages" }).click();
   await expect(widget.getByRole("list", { name: "Conversations" }).getByRole("listitem")).toHaveCount(2);
+  visitor.off("request", recordOpened);
+  expect(opened).toEqual([]);
 
   // Someone the page signs in posts an idea; the team plans it.
   await owner.goto(`/app/${slug}/settings/access-sign-in`);
