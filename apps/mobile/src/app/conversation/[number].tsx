@@ -162,8 +162,10 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   // The message whose Try again was pressed: a screen reader's focus, on the button that's gone, goes to its "Translating…".
   const [retriedFrom, setRetriedFrom] = useState<string | null>(null);
   // Until the first fetch shown after Try again (its own or a live refresh started meanwhile): that one decides whether the
-  // focus moves. Not showing it queued (a network blip, a job failing fast), it doesn't, then or later.
+  // focus moves (not showing it queued, a network blip or a job failing fast, it doesn't, then or later), and the button
+  // stays "Translating…" till then: no second Try again meanwhile.
   const focusDecidedBy = useRef<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   // When what's shown last came from the server (null: it didn't): offline, it stays (what was kept may be older), said
   // to be offline since then.
   const loadedAt = useRef<number | null>(null);
@@ -187,6 +189,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
               setRetriedFrom(null);
             }
             focusDecidedBy.current = null;
+            setRetrying(false);
           }
           loadedAt.current = Date.now();
           // Not over a change the details sheet made while this was on its way.
@@ -203,6 +206,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
           if (focusDecidedBy.current !== null) {
             setRetriedFrom(null);
             focusDecidedBy.current = null;
+            setRetrying(false);
           }
           // No connection: what's shown stays, or it's as it was last kept, if it was, saying so.
           const saved = isOffline(e) ? cached<Conversation>(cacheKey, session!.owner) : null;
@@ -345,7 +349,6 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   // Try again's messages (every one whose translation had failed), with their language then: "Translating…" on them
   // until the live refresh brings the result, or one known since settles it, as on the web.
   const [retried, setRetried] = useState<ReadonlyMap<string, string | null>>(new Map());
-  const [retrying, setRetrying] = useState(false);
   useEffect(() => {
     if (retried.size === 0) {
       return;
@@ -363,6 +366,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     const why = await retryTranslation(client, number);
     if (why) {
       setNotice(why);
+      setRetrying(false);
     } else {
       setRetried(new Map(failed.map((message) => [message.id, message.language])));
       setRetriedFrom(from);
@@ -371,10 +375,9 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
       if (IOS) {
         AccessibilityInfo.announceForAccessibility("Translating…");
       }
-      // "Translating…" on the button till the messages come back queued: no second Try again meanwhile.
+      // The first fetch shown from here (this one, or a live refresh started meanwhile) ends `retrying` (in `load`).
       await load().catch(() => {});
     }
-    setRetrying(false);
   };
   const translating = (message: Message) => retried.has(message.id) && !(retried.get(message.id) === null && message.language !== null);
 

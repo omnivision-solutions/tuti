@@ -810,6 +810,8 @@ describe("a translated conversation", () => {
       await act(async () => mockFocus!());
       // Try again's answers first (it started first), then the stream's, the one shown.
       await act(async () => answers[0]!(queued));
+      // Not shown yet: no second Try again meanwhile.
+      expect(screen.getByRole("button", { name: "Translating…" })).toBeTruthy();
       await act(async () => answers[1]!(queued));
 
       expect(await screen.findByText("Translating…")).toBeTruthy();
