@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { SpamSettings } from "@/components/inbox/spam-settings";
+import { SpamSettings, SpamTest } from "@/components/inbox/spam-settings";
 import { SettingsPane } from "@/components/settings-card";
 import { MAX_SPAM_GUIDANCE, MAX_SPAM_RULE_VALUE } from "@/server/operations/spam";
 import { serverCaller } from "@/server/trpc/server";
@@ -21,14 +21,17 @@ export default async function SpamFilterPage(props: PageProps<"/app/[project]/se
     trpc.support.get({ project: slug }),
   ]);
   return (
-    <SettingsPane title="Spam filter" description="Stops spam before your workflows run.">
+    <SettingsPane
+      title="Spam filter"
+      description="Stops spam before your workflows run."
+      // The team's own address once email forwarded from it has come (it's addressed to it, so rules on who it was sent to see that).
+      actions={<SpamTest projectSlug={slug} supportAddress={(support.email?.ownDomain?.receivedAt && support.email.ownDomain.address) || support.email?.address || ""} />}
+    >
       <SpamSettings
         projectSlug={slug}
         settings={spam}
         maxValue={MAX_SPAM_RULE_VALUE}
         maxGuidance={MAX_SPAM_GUIDANCE}
-        // The team's own address once email forwarded from it has come (it's addressed to it, so rules on who it was sent to see that).
-        supportAddress={(support.email?.ownDomain?.receivedAt && support.email.ownDomain.address) || support.email?.address || ""}
         groups={Object.fromEntries(groups.map((group) => [group.key, group.name]))}
       />
     </SettingsPane>

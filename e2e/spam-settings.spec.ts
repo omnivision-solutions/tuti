@@ -119,10 +119,11 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   await expect(card("AI spam check").getByLabel("Describe your spam")).toHaveValue("Agencies offering SEO work are spam");
   await expect(card("AI spam check").getByRole("heading", { level: 2 })).toHaveText("AI spam check On");
 
-  // Test a message: a row whose Test opens a dialog listing the newest emails, the Inbox's or Spam's (none yet), or
+  // Test a message: in the page's header, beside Save changes (no row under the cards), it opens a dialog listing the newest emails, the Inbox's or Spam's (none yet), or
   // Write your own: the form, focus in it. What the filter would do with it, and which rule. What was typed stays, to
   // change and try again.
-  const open = owner.getByRole("button", { name: "Test" });
+  const open = owner.locator("header").getByRole("button", { name: "Test a message" });
+  await expect(open).toHaveText("Test a message");
   await open.click();
   const attempt = owner.getByRole("dialog", { name: "Test a message" });
   await expect(attempt.getByRole("radiogroup", { name: "Folder" }).getByRole("radio")).toHaveCount(2);
@@ -191,10 +192,12 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   await owner.setViewportSize({ width: 390, height: 844 });
   await message.fill("Can I export to CSV?");
   await checkpoint(owner, "spam-settings-phone");
-  // Closed, focus is back on Test; opened again, what was typed and said is still there.
+  // Closed, focus is back on Test a message; opened again, what was typed and said is still there.
   await owner.keyboard.press("Escape");
   await expect(attempt).toBeHidden();
   await expect(open).toBeFocused();
+  // On a phone the header's button is its flask alone, leaving the title its room: whole, not cut short with an ellipsis.
+  expect(await owner.getByRole("heading", { level: 1, name: "Spam filter" }).evaluate((title) => title.scrollWidth <= title.clientWidth)).toBe(true);
   await checkpoint(owner, "spam-settings-phone-closed");
   await owner.setViewportSize(desktop);
   await open.click();
@@ -251,7 +254,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   await owner.goto(`/app/${slug}/settings/spam`);
 
   // Test a message offers the emails that came, newest first: Spam's three; one picked fills the form, to test as it is.
-  await owner.getByRole("button", { name: "Test" }).click();
+  await owner.getByRole("button", { name: "Test a message" }).click();
   const picker = owner.getByRole("dialog", { name: "Test a message" });
   await expect(picker.getByRole("list", { name: "Messages" }).getByRole("listitem")).toHaveCount(2);
   // The folder switch as a person uses it: its label, not the 1px radio inside, whose point can fall outside the window.

@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, MoreHorizontalIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
+import { CheckIcon, FlaskConicalIcon, MoreHorizontalIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "cn";
 import { type ReactNode, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -8,7 +8,7 @@ import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
 import { useCustomizeForm } from "@/components/customize-shell";
-import { SettingBlock, SettingRow, SettingsCard } from "@/components/settings-card";
+import { SettingBlock, SettingsCard } from "@/components/settings-card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -83,8 +83,8 @@ const PLACEHOLDERS: Record<SpamRuleField, string> = {
 
 /**
  * Settings → Spam filter (docs/plan.md, Inbox automation, W2 and W2b; ST17): the spam filter's block rules,
- * its allowed list (shown only while it has entries, which can only be removed), the AI spam check's guidance, and Test a
- * message (a dialog). The rules and the list save as they're changed (see spam.update); the guidance with the page's
+ * its allowed list (shown only while it has entries, which can only be removed) and the AI spam check's guidance (Test a
+ * message, SpamTest, is in the page's header). The rules and the list save as they're changed (see spam.update); the guidance with the page's
  * "Save changes".
  */
 export function SpamSettings({
@@ -92,7 +92,6 @@ export function SpamSettings({
   settings,
   maxValue,
   maxGuidance,
-  supportAddress,
   groups,
 }: {
   projectSlug: string;
@@ -101,8 +100,6 @@ export function SpamSettings({
   groups: Record<string, string>;
   maxValue: number;
   maxGuidance: number;
-  /** Test a message's To to start with: the team's own address once email forwarded from it has come, else the project's support address. */
-  supportAddress: string;
 }) {
   // Decided once per visit: removing the last entry leaves the card, with its empty line and the keyboard's focus in it.
   const [showAllowed] = useState(settings.allowed.length > 0);
@@ -115,7 +112,6 @@ export function SpamSettings({
       {showAllowed && <AllowedList entries={settings.allowed} remove={(entry) => update({ remove: [entry] })} />}
       {/* Only where the server has a model for the filter (spamSettings): elsewhere nothing would read it. */}
       {settings.guidance !== undefined && <Guidance projectSlug={projectSlug} guidance={settings.guidance} max={maxGuidance} inOrder={inOrder} />}
-      <TryMessage projectSlug={projectSlug} supportAddress={supportAddress} inOrder={inOrder} />
     </>
   );
 }
@@ -461,13 +457,22 @@ const FOLDERS = [
 ] as const;
 
 /**
- * Test a message: one row whose "Test" opens a dialog (a rare tool, so it doesn't push the rules down). It lists the
+ * Test a message: a button in the page's header, beside "Save changes" (no row of its own under the cards), opening a
+ * dialog; on a phone it's its flask alone (the header's room goes to the title). It lists the
  * newest emails in the Inbox or in Spam to pick one, or "Write your own"; then the form, the pick's or empty, to edit and
  * Test: what the filter would do with this email, and why. Nothing is saved. Kept mounted while closed, so what was
- * picked, typed and said stays.
+ * picked, typed and said stays. A test waits for the page's saves before it, a rule's too (one queue: SettingsPane's InOrderProvider).
  */
-function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: string; supportAddress: string; inOrder: InOrder }) {
+export function SpamTest({
+  projectSlug,
+  supportAddress,
+}: {
+  projectSlug: string;
+  /** Its To to start with: the team's own address once email forwarded from it has come, else the project's support address. */
+  supportAddress: string;
+}) {
   const trpc = useTRPCClient();
+  const inOrder = useInOrder();
   const [open, setOpen] = useState(false);
   // The list, or the form with what was picked ("own" for Write your own).
   const [picked, setPicked] = useState<{ message: TestMessage | null; folder: "inbox" | "spam" } | null>(null);
@@ -498,99 +503,99 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
     };
   }, [listing, folder, query, projectSlug, trpc]);
   return (
-    <SettingsCard>
-      <SettingRow label="Test a message" info="What the filter would do with a message, and why." inline>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger render={<Button variant="outline" />}>Test</DialogTrigger>
-          <DialogContent
-            keepMounted
-            // The search, or From once a message is picked (autoFocus does it on each step's first showing).
-            initialFocus={() => document.getElementById(picked ? "spam-try-from" : "spam-try-search")}
-            className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto sm:max-w-xl"
-          >
-            <DialogHeader className="shrink-0">
-              <DialogTitle>Test a message</DialogTitle>
-              <DialogDescription>{picked ? "Nothing is saved; Tuti AI may read it." : "Pick a message to see where it would land."}</DialogDescription>
-            </DialogHeader>
-            {picked ? (
-              <TryForm
-                key={picked.message?.number ?? "own"}
-                projectSlug={projectSlug}
-                supportAddress={supportAddress}
-                inOrder={inOrder}
-                message={picked.message}
-                from={picked.message ? FOLDERS.find((f) => f.value === picked.folder)!.label : null}
-                change={() => setPicked(null)}
+    <Dialog open={open} onOpenChange={setOpen}>
+      {/* A round flask on phones, as the changelog's New entry: the header's room goes to the title. */}
+      <DialogTrigger render={<Button variant="outline" className="@max-[48rem]/app:size-9 @max-[48rem]/app:px-0" />}>
+        <FlaskConicalIcon aria-hidden />
+        <span className="@max-[48rem]/app:sr-only">Test a message</span>
+      </DialogTrigger>
+      <DialogContent
+        keepMounted
+        // The search, or From once a message is picked (autoFocus does it on each step's first showing).
+        initialFocus={() => document.getElementById(picked ? "spam-try-from" : "spam-try-search")}
+        className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto sm:max-w-xl"
+      >
+        <DialogHeader className="shrink-0">
+          <DialogTitle>Test a message</DialogTitle>
+          <DialogDescription>{picked ? "Nothing is saved; Tuti AI may read it." : "Pick a message to see where it would land."}</DialogDescription>
+        </DialogHeader>
+        {picked ? (
+          <TryForm
+            key={picked.message?.number ?? "own"}
+            projectSlug={projectSlug}
+            supportAddress={supportAddress}
+            inOrder={inOrder}
+            message={picked.message}
+            from={picked.message ? FOLDERS.find((f) => f.value === picked.folder)!.label : null}
+            change={() => setPicked(null)}
+          />
+        ) : (
+          <div className="-mx-4 -mb-4 flex flex-col">
+            {/* Searching and writing your own above the list, in view however long it is; on a phone Write your own is a full-width
+                button under them, never a stray one at the left. */}
+            <div className="mx-4 mb-3 flex flex-wrap items-center gap-2">
+              <Segmented
+                name="spam-try-folder"
+                aria-label="Folder"
+                options={FOLDERS}
+                value={folder}
+                onValueChange={(next) => {
+                  setList({});
+                  setFolder(next);
+                }}
               />
-            ) : (
-              <div className="-mx-4 -mb-4 flex flex-col">
-                {/* Searching and writing your own above the list, in view however long it is; on a phone Write your own is a full-width
-                    button under them, never a stray one at the left. */}
-                <div className="mx-4 mb-3 flex flex-wrap items-center gap-2">
-                  <Segmented
-                    name="spam-try-folder"
-                    aria-label="Folder"
-                    options={FOLDERS}
-                    value={folder}
-                    onValueChange={(next) => {
-                      setList({});
-                      setFolder(next);
-                    }}
-                  />
-                  <Input id="spam-try-search" type="search" autoFocus aria-label="Search messages" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={200} className="min-w-0 flex-1 basis-40 sm:ml-auto sm:w-48 sm:flex-none" />
-                  <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setPicked({ message: null, folder })}>
-                    <PencilIcon aria-hidden />
-                    Write your own
-                  </Button>
-                </div>
-                {/* One height loading, listed or empty, so the dialog doesn't jump as a folder's emails come; at least 10rem in a short (zoomed) window, the dialog scrolling. */}
-                <div ref={scroller} className="h-[max(10rem,min(24rem,calc(100dvh-16rem)))] overflow-y-auto border-t">
-                  <ul aria-label="Messages" aria-busy={!list.messages && !list.error} className="flex flex-col">
-                    {list.messages?.map((message) => {
-                      // Its name only where DMARC proved the address: anyone can put any name in From.
-                      const shown = (message.dmarc === "pass" && message.name) || message.sender;
-                      return (
-                        <li key={message.number} className="border-b last:border-b-0">
-                          <button type="button" onClick={() => setPicked({ message, folder })} className="flex w-full min-w-0 items-start gap-3 px-4 py-2.5 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-                            <Avatar aria-hidden className="mt-0.5 size-8 text-xs">
-                              <AvatarFallback>{initial(shown)}</AvatarFallback>
-                            </Avatar>
-                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                              <span className="flex min-w-0 items-baseline gap-2">
-                                <span className="truncate font-medium">{shown}</span>
-                                <span className="ml-auto shrink-0 text-xs text-muted-foreground">{timeAgo(new Date(message.createdAt))}</span>
-                              </span>
-                              <span className="truncate text-sm">{message.subject}</span>
-                              {/* Its start: the row is a button, read out whole. */}
-                              <span className="truncate text-sm text-muted-foreground">{message.text.slice(0, 160)}</span>
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                    {!list.messages &&
-                      !list.error &&
-                      [0, 1, 2, 3, 4].map((row) => (
-                        <li key={row} aria-hidden className="flex items-start gap-3 border-b px-4 py-3 last:border-b-0">
-                          <Skeleton className="size-8 shrink-0 rounded-full" />
-                          <span className="flex flex-1 flex-col gap-2 pt-0.5">
-                            <Skeleton className="h-3.5 w-1/3" />
-                            <Skeleton className="h-3.5 w-2/3" />
-                            <Skeleton className="h-3.5 w-5/6" />
+              <Input id="spam-try-search" type="search" autoFocus aria-label="Search messages" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={200} className="min-w-0 flex-1 basis-40 sm:ml-auto sm:w-48 sm:flex-none" />
+              <Button variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => setPicked({ message: null, folder })}>
+                <PencilIcon aria-hidden />
+                Write your own
+              </Button>
+            </div>
+            {/* One height loading, listed or empty, so the dialog doesn't jump as a folder's emails come; at least 10rem in a short (zoomed) window, the dialog scrolling. */}
+            <div ref={scroller} className="h-[max(10rem,min(24rem,calc(100dvh-16rem)))] overflow-y-auto border-t">
+              <ul aria-label="Messages" aria-busy={!list.messages && !list.error} className="flex flex-col">
+                {list.messages?.map((message) => {
+                  // Its name only where DMARC proved the address: anyone can put any name in From.
+                  const shown = (message.dmarc === "pass" && message.name) || message.sender;
+                  return (
+                    <li key={message.number} className="border-b last:border-b-0">
+                      <button type="button" onClick={() => setPicked({ message, folder })} className="flex w-full min-w-0 items-start gap-3 px-4 py-2.5 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+                        <Avatar aria-hidden className="mt-0.5 size-8 text-xs">
+                          <AvatarFallback>{initial(shown)}</AvatarFallback>
+                        </Avatar>
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="flex min-w-0 items-baseline gap-2">
+                            <span className="truncate font-medium">{shown}</span>
+                            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{timeAgo(new Date(message.createdAt))}</span>
                           </span>
-                        </li>
-                      ))}
-                  </ul>
-                  <p role="status" className="px-4 py-10 text-center text-sm text-muted-foreground empty:hidden">
-                    {list.error ?? (list.messages?.length === 0 ? (query.trim() ? `No messages match “${query.trim()}”` : `No emails in ${folder === "spam" ? "Spam" : "the Inbox"} yet`) : "")}
-                  </p>
-                </div>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
-      </SettingRow>
-    </SettingsCard>
+                          <span className="truncate text-sm">{message.subject}</span>
+                          {/* Its start: the row is a button, read out whole. */}
+                          <span className="truncate text-sm text-muted-foreground">{message.text.slice(0, 160)}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+                {!list.messages &&
+                  !list.error &&
+                  [0, 1, 2, 3, 4].map((row) => (
+                    <li key={row} aria-hidden className="flex items-start gap-3 border-b px-4 py-3 last:border-b-0">
+                      <Skeleton className="size-8 shrink-0 rounded-full" />
+                      <span className="flex flex-1 flex-col gap-2 pt-0.5">
+                        <Skeleton className="h-3.5 w-1/3" />
+                        <Skeleton className="h-3.5 w-2/3" />
+                        <Skeleton className="h-3.5 w-5/6" />
+                      </span>
+                    </li>
+                  ))}
+              </ul>
+              <p role="status" className="px-4 py-10 text-center text-sm text-muted-foreground empty:hidden">
+                {list.error ?? (list.messages?.length === 0 ? (query.trim() ? `No messages match “${query.trim()}”` : `No emails in ${folder === "spam" ? "Spam" : "the Inbox"} yet`) : "")}
+              </p>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

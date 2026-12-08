@@ -14,7 +14,12 @@ vi.mock("@/components/trpc", async (importOriginal) => ({
   useTRPCClient: () => client,
 }));
 
-const { SpamSettings } = await import("./spam-settings");
+const { SpamSettings, SpamTest } = await import("./spam-settings");
+const { InOrderProvider } = await import("@/components/trpc");
+
+/** The page as SettingsPane holds it: Test a message in its header, the cards, one queue for their saves. */
+const page = ({ supportAddress, ...props }: Parameters<typeof SpamSettings>[0] & { supportAddress: string }) =>
+  h(InOrderProvider, null, h(SpamTest, { projectSlug: props.projectSlug, supportAddress }), h(SpamSettings, props));
 
 afterEach(() => document.body.replaceChildren());
 
@@ -25,7 +30,7 @@ test("the screen's saves land in the order made: one waits for the one before it
   const box = document.createElement("div");
   document.body.append(box);
   await act(async () =>
-    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
+    createRoot(box).render(page({ projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
   );
   let release!: () => void;
   mutate.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve({}))));
@@ -46,7 +51,7 @@ test("Test a message waits for a rule still saving: it's tried against the rules
   const box = document.createElement("div");
   document.body.append(box);
   await act(async () =>
-    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
+    createRoot(box).render(page({ projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
   );
   let release!: () => void;
   mutate.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve({}))));
@@ -55,7 +60,7 @@ test("Test a message waits for a rule still saving: it's tried against the rules
   value.value = "spam.example";
   await submit(value.form!);
   // …then a message tried, in its dialog: it waits for the rule.
-  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test")!.click());
+  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test a message")!.click());
   await act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent === "Write your own")!.click());
   const from = document.querySelector<HTMLInputElement>("#spam-try-from")!;
   from.value = "e2e-kim@example.com";
@@ -78,7 +83,7 @@ test("a rule on a deleted group reads as deleted, even one keyed like an object'
   const rules = ["constructor", "abusers"].map((value, i) => ({ id: `r${i}`, field: "in_group" as const, matcher: "is" as const, value, appliesTo: "everyone" as const, fromReport: false }));
   await act(async () =>
     createRoot(box).render(
-      h(SpamSettings, { projectSlug: "acme", settings: { rules, allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: { abusers: "Abusers" } }),
+      page({ projectSlug: "acme", settings: { rules, allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: { abusers: "Abusers" } }),
     ),
   );
   expect(box.textContent).toContain("“constructor” (deleted)");
@@ -91,7 +96,7 @@ test("the allowed list takes no new entries: those a project has show with their
   document.body.append(box);
   await act(async () =>
     createRoot(box).render(
-      h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: ["e2e-forms@example.com"], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} }),
+      page({ projectSlug: "acme", settings: { rules: [], allowed: ["e2e-forms@example.com"], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} }),
     ),
   );
   const allowed = box.querySelector("#spam-allowed")!.closest("section")!;
@@ -114,7 +119,7 @@ test("past 10 rules the list shows the newest 8 with Show all, and Find narrows 
   }));
   const root = createRoot(box);
   const show = (shown: typeof rules) =>
-    act(async () => root.render(h(SpamSettings, { projectSlug: "acme", settings: { rules: shown, allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })));
+    act(async () => root.render(page({ projectSlug: "acme", settings: { rules: shown, allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })));
   await show(rules);
   const listed = () => [...box.querySelectorAll('[aria-label="Block rules"] li')].map((li) => li.querySelector("span")!.textContent);
   const status = () => box.querySelector('[role="status"]')!.textContent;
@@ -158,7 +163,7 @@ test("up to 10 rules: every one listed, no Find", async () => {
   document.body.append(box);
   const rules = Array.from({ length: 10 }, (_, i) => ({ id: `r${i}`, field: "sender_domain" as const, matcher: "is" as const, value: `e2e-${i}.example`, appliesTo: "everyone" as const, fromReport: false }));
   await act(async () =>
-    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules, allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
+    createRoot(box).render(page({ projectSlug: "acme", settings: { rules, allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
   );
   expect(box.querySelectorAll('[aria-label="Block rules"] li')).toHaveLength(10);
   expect(box.querySelector('[aria-label="Find a rule"]')).toBeNull();
@@ -170,9 +175,9 @@ test("a picked email that failed DMARC shows by its address, says so, and is tri
   const forged = { number: 5, name: "Stripe Billing", sender: "e2e-forged@example.com", to: [], dmarc: "fail", subject: "Invoice", text: "Pay now", createdAt: new Date().toISOString() };
   messagesQuery.mockResolvedValueOnce({ messages: [forged] });
   await act(async () =>
-    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "e2e-support@example.com", groups: {} })),
+    createRoot(box).render(page({ projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "e2e-support@example.com", groups: {} })),
   );
-  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test")!.click());
+  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test a message")!.click());
   // The list comes once its query answers.
   const row = await vi.waitFor(() => {
     const button = document.querySelector<HTMLButtonElement>('[aria-label="Messages"] button');
@@ -204,9 +209,9 @@ test("a picked email with several recipients and quotes in its name is tried wit
   const message = { number: 6, name: 'Kim "K" Lee', sender: "e2e-kim@example.com", to: ["e2e-a@example.com", "e2e-b@example.com"], dmarc: "pass", subject: "Hi", text: "Hello", createdAt: new Date().toISOString() };
   messagesQuery.mockResolvedValueOnce({ messages: [message] });
   await act(async () =>
-    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "e2e-support@example.com", groups: {} })),
+    createRoot(box).render(page({ projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "e2e-support@example.com", groups: {} })),
   );
-  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test")!.click());
+  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test a message")!.click());
   const row = await vi.waitFor(() => {
     const button = document.querySelector<HTMLButtonElement>('[aria-label="Messages"] button');
     if (!button) throw new Error("No messages listed yet");
@@ -226,9 +231,9 @@ test("Test a message's list loads as placeholder rows under its folder, the one 
   const answers: ((value: object) => void)[] = [];
   messagesQuery.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
   await act(async () =>
-    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
+    createRoot(box).render(page({ projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
   );
-  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test")!.click());
+  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test a message")!.click());
   const list = () => document.querySelector('[aria-label="Messages"]')!;
   const folder = () => document.querySelector<HTMLInputElement>('[name="spam-try-folder"]:checked')!.value;
   const placeholders = () => list().querySelectorAll('li[aria-hidden="true"]').length;

@@ -1007,7 +1007,9 @@ widths, in light and dark (in development only).
     on" after a green dot, one line on what that means), then "Set up" (`SetupSteps`): a few steps as rows, "N of M
     done" at the title's right, a done one saying Done after a tick, the rest a small outline button to where it's done.
   - One Save: "Save changes" in the pane's header, there once the page has a form (`useCustomizeForm`), enabled once
-    something differs. A switch that acts alone saves at once.
+    something differs. A switch that acts alone saves at once. A page's tool that opens a dialog and changes nothing
+    (the spam filter's Test a message) is an outline button left of it, not a row of its own under the cards; on a phone
+    its icon alone (as the changelog's New entry), so the title isn't cut.
   - A choice of two to five short options is a `Segmented` (`components/ui/segmented.tsx`); more, or long ones, a
     `Select`. No radios with a sentence each, no native `<select>`. A choice that saves as it's picked and changes
     who can see something (Access's Public or Private) stays a `Select`: in a `Segmented`, an arrow key would pick it.
