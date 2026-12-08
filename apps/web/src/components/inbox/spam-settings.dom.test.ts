@@ -187,6 +187,11 @@ test("a picked email that failed DMARC shows by its address, says so, and is tri
   // Sent by Bcc (no To or Cc): tried with none, not the team's address (a "Sent to" rule didn't see one).
   expect(document.querySelector<HTMLInputElement>("#spam-try-to")!.value).toBe("");
   expect(tryMutate).toHaveBeenLastCalledWith(expect.objectContaining({ sender: "e2e-forged@example.com", name: "Stripe Billing", dmarc: "fail", to: [] }));
+  // From changed, it's another sender's email: their DMARC isn't this one's.
+  const from = document.querySelector<HTMLInputElement>("#spam-try-from")!;
+  from.value = "e2e-other@example.com";
+  await submit(from.form!);
+  expect(tryMutate.mock.lastCall![0]).not.toHaveProperty("dmarc");
 });
 
 test("a picked email with several recipients and quotes in its name is tried with each recipient and its sender", async () => {

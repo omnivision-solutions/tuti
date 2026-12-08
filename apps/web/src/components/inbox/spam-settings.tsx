@@ -599,8 +599,8 @@ function TryForm({
         project: projectSlug,
         ...(message && from === shownFrom ? { name: message.name, sender: message.sender } : parseFrom(from)),
         to,
-        // A picked email as it came: tried with its DMARC result.
-        ...(message && { dmarc: message.dmarc }),
+        // A picked email as it came: tried with its DMARC result while From is its own; another sender's is passed.
+        ...(message && from === shownFrom && { dmarc: message.dmarc }),
         subject: String(formData.get("subject") ?? ""),
         text: String(formData.get("text") ?? ""),
       });
