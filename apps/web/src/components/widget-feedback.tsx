@@ -633,8 +633,9 @@ export function WidgetFeedback({
                   <div className="flex min-w-0 flex-1 flex-col items-start">
                     {/* Where it stands, above the title, once that says something: open ideas leave it out (most are), Mine doesn't. */}
                     {(mine || idea.status !== "OPEN") && <StatusLabel status={idea.status} className="mb-1 text-xs [&>svg]:size-3.5" />}
-                    {/* Held: only theirs where they're this guest, which the page's read of a post (the portal's session) isn't. */}
-                    {idea.held ? (
+                    {/* Held or private: only its author's, whom the page's read of a post knows by the portal's session or the
+                        panel's reader cookie (the person the page signs in), never by a guest's token. */}
+                    {!viewer && (idea.held || idea.private) ? (
                       <span lang={team} className="text-[0.9375rem] leading-snug font-semibold break-words">
                         {idea.title}
                       </span>

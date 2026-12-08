@@ -43,6 +43,8 @@ const idea = z.object({
   voted: z.boolean(),
   /** Held for the team's approval: only its author (and the team) sees it. */
   held: z.boolean(),
+  /** Only its author and the team see it (PRIVATE). */
+  private: z.boolean().optional(),
 });
 export type WidgetIdea = z.infer<typeof idea>;
 
@@ -213,6 +215,7 @@ async function ideaFor(actor: Actor, projectId: string, number: number): Promise
       commentCount: post.commentCount,
       voted: post.votes.length > 0,
       held: !!post.heldAt,
+      private: post.visibility === "PRIVATE",
     },
   ];
 }
@@ -241,6 +244,7 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlu
     commentCount: post.commentCount,
     voted: post.votes.length > 0,
     held: !!post.heldAt,
+    private: post.visibility === "PRIVATE",
   }));
 }
 

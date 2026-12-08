@@ -66,8 +66,15 @@ export function WidgetPostVote({ count, voted }: { count: number; voted: boolean
   const { known, pending, viewer, guest, identity, sentGuest, as, vote } = voter!;
   const client = useTRPCClient();
   const link = usePortalHref();
-  // As the server last answered, for whom (the page's read is the portal session's: nobody's token or guest).
-  const [shown, setShown] = useState<{ for: string; count: number; voted: boolean }>({ for: "", count, voted });
+  // As the server last answered, for whom: the page's read until then (the portal's session, or the person the page signs
+  // in by the panel's reader cookie), but a guest's vote is their token's.
+  const [shown, setShown] = useState<{ for: string; count: number; voted: boolean } | null>(null);
+  // A newer read of the page (after a comment, a sign-in): its count, not an answer from before it.
+  const [read, setRead] = useState({ count, voted });
+  if (read.count !== count || read.voted !== voted) {
+    setRead({ count, voted });
+    setShown(null);
+  }
   const asking = portalSignedIn || (!identity && !sentGuest) ? "" : `${identity}:${sentGuest}`;
   useEffect(() => {
     if (!asking) {
@@ -75,7 +82,8 @@ export function WidgetPostVote({ count, voted }: { count: number; voted: boolean
     }
     let current = true;
     client.widgetIdeas.list.query({ project: projectSlug, post: number }, as()).then(
-      ({ ideas: [idea] }) => current && idea && setShown({ for: asking, count: idea.voteCount, voted: idea.voted }),
+      // This post's only (an older server, mid-deploy, would answer with the whole list).
+      ({ ideas: [idea] }) => current && idea?.number === number && setShown({ for: asking, count: idea.voteCount, voted: idea.voted }),
       () => {},
     );
     return () => {
@@ -83,7 +91,7 @@ export function WidgetPostVote({ count, voted }: { count: number; voted: boolean
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `asking` has who's asking; `as` with their tokens.
   }, [client, projectSlug, number, asking]);
-  const now = shown.for === asking ? shown : { count, voted: asking ? false : voted };
+  const now = shown?.for === asking ? shown : { count, voted };
   return (
     <VoteButton
       // A fresh box per person: one's vote in flight is never another's.
@@ -121,7 +129,7 @@ export function WidgetPostComment() {
   const link = usePortalHref();
   const SIGNING_IN = { error: t("signingInRetry"), waiting: true };
   // As the widget's person (their token), or a guest (their guest's token, made on their first comment).
-  const send = async (_prev: FormState, formData: FormData): Promise<FormState> => {
+  const send = async (_prev: FormState, formData: FormData): Promise<FormState & { held?: boolean }> => {
     if (pending || signingOut) {
       return SIGNING_IN;
     }
@@ -135,14 +143,15 @@ export function WidgetPostComment() {
     };
     const details = guest === "ask" ? guestDetailsOf(formData) : undefined;
     return client.comments.create.mutate({ project: projectSlug, number, content: field("content") || undefined, body: field("body"), ...(details && { guest: details }) }, as(guestNow)).then(
-      () => {
+      (created) => {
         startTransition(() => {
           if (guest) {
             setGuests("known");
           }
           router.refresh();
         });
-        return {};
+        // Held for the team's approval: the box says so, as the portal's.
+        return { held: "held" in created && !!created.held };
       },
       (error: unknown) => ({ error: errorMessage(error) }),
     );

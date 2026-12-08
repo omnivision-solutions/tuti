@@ -640,11 +640,15 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
 });
 
 test("a post opens in the widget's panel: its status, text and comments, voting and commenting there, Back to the list it came from", async ({ browser }, testInfo) => {
+  test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
+  await owner.getByRole("switch", { name: "Single sign-on" }).click();
+  ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
   await query(
     `INSERT INTO board (id, "projectId", slug, name, "postButton", "createdAt", "updatedAt")
        SELECT $2, id, 'bugs', 'Bugs', 'Report a bug', now() + interval '1 second', now() FROM project WHERE slug = $1`,
@@ -731,6 +735,24 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   expect(new URL((await signIn.getAttribute("href"))!, portalUrl(slug)).searchParams.get("next")).toBe(`/feedback/feature-requests/dark-mode-${darkMode.number}`);
   await checkpoint(visitor, "widget-post-signed-out");
   await visitor.context().close();
+
+  // Sam, whom the customer's site signs in: votes and comments on a post in the panel as himself.
+  const sam = await (await browser.newContext()).newPage();
+  await sam.goto(sitePage("customer.localhost", slug));
+  await sam.getByRole("button", { name: /^Feedback/ }).click();
+  const widget = sam.frameLocator('iframe[title="Feedback"]');
+  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+  await widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
+  const samPost = widget.getByRole("article", { name: "Dark mode" });
+  await samPost.getByRole("button", { name: "Upvote (1 vote)" }).click();
+  await expect(samPost.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  const samComments = widget.getByRole("region", { name: "Comments" });
+  await samComments.getByRole("textbox", { name: "Comment" }).fill("Sent from the app.");
+  await samComments.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(samComments.getByRole("listitem").filter({ hasText: "Sent from the app." })).toContainText("Sam from Acme");
+  // His vote stays his after the page reads the post again.
+  await expect(samPost.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  await sam.context().close();
 });
 
 test("a customer's site signs its users in to the widget with SSO, and they post from it", async ({ browser }, testInfo) => {
