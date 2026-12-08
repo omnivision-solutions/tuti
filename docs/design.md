@@ -729,7 +729,7 @@ the list picks none to approve at once.
   header, `--portal-header-height`, so the header's buttons stay in reach): a
   header in the project's colour (a gradient shading it away from the text
   on it, black or white, so that reads everywhere) with the tab's name and Close, the tab scrolling under
-  it, the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent) and "Powered by tuti"
+  it, the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; 11px labels, a long one on two lines, never cut) and "Powered by tuti"
   under them. While one item is open (an article or API operation, an update) the tabs are hidden, its Back link the way
   out (pinned at the top of what scrolls, on the panel's surface, `WIDGET_PINNED`, so a long item's stays in view on a
   phone: the header keeps the tab's name and Close in the project's colour, the same on every tab, and Back sits

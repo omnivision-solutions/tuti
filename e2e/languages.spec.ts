@@ -1437,6 +1437,13 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await visitor.setViewportSize({ width: 390, height: 700 });
   // The Help center: its collections and the articles in none, the team's names in theirs.
   await visitor.goto("/de/widget?tab=docs");
+  // All five tabs on a phone, each label in full (the long ones on two lines), none cut short.
+  const tabLinks = visitor.getByRole("navigation", { name: "Widget" }).getByRole("link");
+  await expect(tabLinks).toHaveText(["Start", "Feedback", "Updates", "Hilfe-Center", "Nachrichten"]);
+  for (const label of await tabLinks.locator("span:last-child").all()) {
+    expect(await label.evaluate((span) => span.scrollWidth <= span.clientWidth && span.scrollHeight <= span.clientHeight), (await label.textContent()) ?? "").toBe(true);
+  }
+  await checkpoint(visitor, "widget-tabs-in-german-phone", { fullPage: false });
   const collections = visitor.getByRole("list", { name: "Sammlungen" });
   await expect(collections.getByText("Basics")).toHaveAttribute("lang", "en");
   await expect(collections).toContainText("1 Artikel");
