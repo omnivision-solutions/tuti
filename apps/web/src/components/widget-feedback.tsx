@@ -649,8 +649,10 @@ export function WidgetFeedback({
           </ul>
         ) : (
           <EmptyState
-            title={list.failed ? t("couldntLoad") : mine ? t("nothingMine") : t("noIdeas")}
-            description={list.failed ? t("tryAgain") : mine ? t("nothingMineLine") : t("noIdeasLine")}
+            title={list.failed ? t("couldntLoad") : mine ? t("nothingMine") : only ? t("noPosts") : t("noIdeas")}
+            description={
+              list.failed ? t("tryAgain") : mine ? t("nothingMineLine") : only ? t("noPostsLine", { button: only.button }) : t("noIdeasLine")
+            }
           />
         )}
       </section>

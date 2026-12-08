@@ -707,6 +707,8 @@
     "nothingMineLine": "提案したアイデアや投票したアイデアがここに表示されます。",
     "noIdeas": "まだアイデアがありません",
     "noIdeasLine": "最初のアイデアを提案しましょう。",
+    "noPosts": "まだ投稿がありません",
+    "noPostsLine": "最初の投稿は下の「{button}」から。",
     "collectionsIn": "{name} のコレクション",
     "articleNotFound": "記事が見つかりません",
     "articleNotFoundLine": "移動されたか、公開が取り消された可能性があります。",

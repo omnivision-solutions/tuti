@@ -707,6 +707,8 @@
     "nothingMineLine": "제안하거나 투표한 아이디어가 여기에 표시됩니다.",
     "noIdeas": "아직 아이디어가 없습니다",
     "noIdeasLine": "첫 번째 아이디어를 제안해 보세요.",
+    "noPosts": "아직 게시물이 없습니다",
+    "noPostsLine": "아래 '{button}'(으)로 첫 게시물을 남겨 보세요.",
     "collectionsIn": "{name}의 컬렉션",
     "articleNotFound": "문서를 찾을 수 없습니다",
     "articleNotFoundLine": "이동되었거나 게시가 취소되었을 수 있습니다.",
