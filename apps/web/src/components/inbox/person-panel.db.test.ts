@@ -151,6 +151,9 @@ test("beside a conversation in the Inbox, up to 20 of their posts, votes and oth
   const beside = await personPanel(project.id, person, { besides: 1, inbox: { userId: owner.id, view: "open", q: "" } });
   expect([beside.conversations.length, beside.posts.length, beside.votes.length]).toEqual([20, 20, 20]);
   expect([beside.conversationCount, beside.postCount, beside.voteCount]).toEqual([23, 24, 24]);
+  // Feedback lists all 20 of their posts and all 20 votes, not 20 between them.
+  const feedback = renderToStaticMarkup(PersonSections({ slug: project.slug, details: beside })).match(/<section aria-label="Feedback"[\s\S]*?<\/section>/)![0];
+  expect(feedback.match(/href="[^"]*\/p\/\d+"/g)).toHaveLength(40);
   const api = await personPanel(project.id, person, { besides: 1 });
   expect([api.conversations.length, api.posts.length, api.votes.length]).toEqual([5, 5, 5]);
 });

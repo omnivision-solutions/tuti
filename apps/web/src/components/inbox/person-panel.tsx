@@ -287,7 +287,7 @@ export function PersonSections({ slug, details, inbox }: { slug: string; details
               <p className="py-1.5 text-sm text-muted-foreground">No posts or votes.</p>
             ) : (
               <ul className={cn("flex min-w-0 flex-col divide-y", SCROLL_LIST)}>
-                {feedback.slice(0, 20).map((post) => (
+                {feedback.map((post) => (
                   <li key={post.number} className="min-w-0">
                     <Link href={`/app/${slug}/p/${post.number}`} className="group/post flex min-w-0 items-center gap-2.5 py-2">
                       <span className="flex w-9 flex-none flex-col items-center rounded-lg border bg-card py-0.5 text-xs leading-4 font-semibold tabular-nums">

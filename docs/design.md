@@ -266,8 +266,8 @@ the list picks none to approve at once.
   app's id at the end; their companies under it, comma-separated, each opening its page in Users; their groups; their
   properties two to a row, each name over its value, leaving out `company` when it names one of those companies). Then one
   card of sections, a line between each, each heading an icon, its name, a count pill and a chevron: Other conversations,
-  Feedback (signed-in people only), Activity and Attributes & links. Other conversations and Feedback list up to 20,
-  in a list that scrolls past 15rem, its last row fading while there's more. Other conversations: each row its title on one
+  Feedback (signed-in people only), Activity and Attributes & links. Other conversations lists up to 20 and Feedback
+  up to 20 posts and 20 votes, each in a list that scrolls past 15rem, its last row fading while there's more. Other conversations: each row its title on one
   line, then a dot in the status's colour, the status and the date. Feedback: the posts they wrote, then those they voted
   on, each row its votes in a box on the left (as the Feedback list's), the title on one line and the status (its dot
   and name) under it. Attributes & links: Channel, Started and Email verified, then Linked posts ("Link a post" beside
