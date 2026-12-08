@@ -315,15 +315,15 @@ test("the widget's panel under a path of the team's site keeps the path in its t
     `/support/widget?tab=docs&article=${exporting.slug}`,
   );
 
-  // What's new, an update and back.
+  // Updates, an update and back.
   await visitor.getByRole("link", { name: /^Latest update/ }).click();
   await expect(visitor).toHaveURL(at("?tab=whats-new"));
-  await visitor.getByRole("link", { name: /^Read more/ }).click();
+  await visitor.getByRole("link", { name: "CSV export is here", exact: true }).click();
   await expect(visitor).toHaveURL(at("?tab=whats-new&entry=1"));
   await expect(visitor.getByRole("link", { name: "CSV export", exact: true })).toHaveAttribute("href", "/support/feedback/feature-requests/csv-export-2");
-  await visitor.getByRole("link", { name: "What's new" }).click();
+  await visitor.getByRole("link", { name: "Updates" }).click();
   await expect(visitor).toHaveURL(at("?tab=whats-new"));
-  await visitor.getByRole("link", { name: "Home" }).first().click();
+  await visitor.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(visitor).toHaveURL(at(""));
 
   // Home's search, a plain form, searches in the Help center there; so does the Help center's own.
@@ -353,7 +353,10 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await tabs.getByRole("link", { name: "Help center" }).click();
   await expect(visitor).toHaveURL(at("?tab=docs"));
   await expect(visitor.getByRole("navigation", { name: "Help center tabs" }).getByRole("link", { name: "API" })).toHaveAttribute("href", "/support/widget?tab=docs&docsTab=api");
-  await expect(visitor.getByRole("link", { name: "Exporting your data" })).toHaveAttribute("href", `/support/widget?tab=docs&docsTab=guides&article=${exporting.slug}`);
+  await expect(visitor.getByRole("region", { name: "More articles" }).getByRole("link", { name: "Exporting your data" })).toHaveAttribute(
+    "href",
+    `/support/widget?tab=docs&docsTab=guides&article=${exporting.slug}`,
+  );
   await visitor.getByRole("link", { name: /^Getting started/ }).click();
   await expect(visitor).toHaveURL(under({ tab: "docs", collection: collection.slug }));
   await expect(visitor.getByRole("link", { name: /^Advanced/ })).toHaveAttribute("href", `/support/widget?tab=docs&docsTab=guides&collection=${advanced.slug}`);

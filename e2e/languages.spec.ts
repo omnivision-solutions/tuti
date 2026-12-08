@@ -1252,7 +1252,7 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await visitor.goto("/de/widget");
   await expect(visitor.locator("html")).toHaveAttribute("lang", "de");
   const tabs = visitor.getByRole("navigation", { name: "Widget" });
-  await expect(tabs.getByRole("link")).toHaveText(["Start", "Feedback"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Start", "Feedback", "Updates"]);
   await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("href", "/de/widget?tab=feedback");
   await expect(visitor.getByText("Hallo 👋")).toBeVisible();
   await expect(visitor.getByText("Wie können wir helfen?")).toBeVisible();
@@ -1272,7 +1272,7 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await expect(visitor.getByText("Welcome to Acme")).toHaveAttribute("lang", "en");
   await expect(visitor.getByText("Questions about Acme?")).toHaveAttribute("lang", "en");
   await expect(visitor.getByRole("navigation", { name: "Schnelllinks" }).getByText("Status")).toHaveAttribute("lang", "en");
-  await expect(tabs.getByRole("link")).toHaveText(["Start", "Feedback", "Nachrichten"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Start", "Feedback", "Updates", "Nachrichten"]);
   await expect(visitor.getByRole("link", { name: /Schreib uns eine Nachricht/ })).toBeVisible();
   await expect(visitor.getByRole("textbox", { name: "Nachricht" })).toHaveAttribute("placeholder", "Nachricht…");
   await tabs.getByRole("link", { name: "Nachrichten" }).click();
@@ -1282,28 +1282,28 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   // Feedback: suggesting an idea, and the ideas (the post's title the team's words).
   await tabs.getByRole("link", { name: "Feedback" }).click();
   await expect(visitor).toHaveURL(/\/de\/widget\?tab=feedback$/);
-  await expect(visitor.getByRole("heading", { name: "Schlag eine Idee vor" })).toBeVisible();
-  await expect(visitor.getByRole("heading", { name: "Beliebt" })).toBeVisible();
-  // The board's words for posting, the team hasn't set its own: the page's language's.
-  await expect(visitor.getByPlaceholder("Kurzer, aussagekräftiger Titel")).toBeVisible();
+  await expect(visitor.getByRole("group", { name: "Anzeigen" }).getByRole("button")).toHaveText(["Im Trend", "Top", "Neu"]);
   await expect(visitor.getByRole("region", { name: "Ideen" }).getByRole("link", { name: "Offline mode" })).toHaveAttribute("lang", "en");
   await checkpoint(visitor, "widget-feedback-in-german-phone", { fullPage: false });
-  // Signed in on the portal: Trending or theirs.
+  // The board's words for posting, the team hasn't set its own: the page's language's.
+  await visitor.getByRole("button", { name: "Neuer Beitrag" }).click();
+  await expect(visitor.getByRole("heading", { name: "Neuer Beitrag" })).toBeVisible();
+  await expect(visitor.getByPlaceholder("Kurzer, aussagekräftiger Titel")).toBeVisible();
+  await expect(visitor.getByRole("button", { name: "Abbrechen" })).toBeVisible();
+  // Signed in on the portal: the orders, or theirs.
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
   await reader.goto("/de/widget?tab=feedback");
-  await expect(reader.getByRole("group", { name: "Anzeigen" }).getByRole("button")).toHaveText(["Beliebt", "Meine"]);
+  await expect(reader.getByRole("group", { name: "Anzeigen" }).getByRole("button")).toHaveText(["Im Trend", "Top", "Neu", "Meine"]);
 
-  // What's new: the update, its title the team's words, Read more in German.
+  // Updates: the update, its title the team's words, the tab's name in German.
   await visitor.goto("/de/widget?tab=whats-new");
-  await expect(visitor.getByText("Neuigkeiten", { exact: true }).first()).toBeVisible();
+  await expect(visitor.getByText("Updates", { exact: true }).first()).toBeVisible();
   await expect(visitor.getByRole("heading", { name: "CSV export is here" })).toHaveAttribute("lang", "en");
-  const readMore = visitor.getByRole("link", { name: "Weiterlesen über CSV export is here" });
-  await expect(readMore.locator("[lang=en]")).toHaveText("CSV export is here");
-  await expect(visitor.getByRole("link", { name: "Start" }).first()).toBeVisible();
+  const readMore = visitor.getByRole("link", { name: "CSV export is here", exact: true });
   // The update's page: the way back, its comments, and signing in to comment (nobody signed in here).
   await readMore.click();
   await expect(visitor).toHaveURL(/\/de\/widget\?tab=whats-new&entry=1$/);
-  await expect(visitor.getByRole("link", { name: "Neuigkeiten" })).toHaveAttribute("href", "/de/widget?tab=whats-new");
+  await expect(visitor.getByRole("link", { name: "Updates" })).toHaveAttribute("href", "/de/widget?tab=whats-new");
   await expect(visitor.getByRole("heading", { name: "0 Kommentare" })).toBeVisible();
   // The entry's date and its empty comments in German; its title the team's words.
   await expect(visitor.getByRole("heading", { level: 1, name: "CSV export is here" })).toHaveAttribute("lang", "en");
@@ -1440,7 +1440,7 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await expect(collections.getByText("Basics")).toHaveAttribute("lang", "en");
   await expect(collections).toContainText("1 Artikel");
   await expect(visitor.getByRole("heading", { name: "Weitere Artikel" })).toBeVisible();
-  await expect(visitor.getByRole("searchbox", { name: "Das Hilfe-Center durchsuchen" })).toHaveAttribute("placeholder", "Hilfe-Center durchsuchen");
+  await expect(visitor.getByRole("searchbox", { name: "Das Hilfe-Center durchsuchen" })).toHaveAttribute("placeholder", "Suchen…");
   // A collection, then its article: the way back, Open in new tab, the title the team's words.
   await collections.getByRole("link", { name: /Basics/ }).click();
   await expect(visitor.getByRole("link", { name: "Alle Artikel" })).toBeVisible();

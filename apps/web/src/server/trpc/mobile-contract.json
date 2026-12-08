@@ -361,7 +361,7 @@
         },
         "subject": {
           "type": "string",
-          "description": "Its subject: the one it was started with, or the start of its first message",
+          "description": "Its subject: the one it was started with, or the start of its first message, in the team's language where Tuti translated that message",
           "examples": [
             "Can't export to CSV"
           ]
@@ -1928,7 +1928,7 @@
               },
               "subject": {
                 "type": "string",
-                "description": "Its subject",
+                "description": "Its subject, in the team's language where Tuti translated the first message it was made from",
                 "examples": [
                   "Invoices"
                 ]
@@ -1953,7 +1953,7 @@
                 ]
               },
               "line": {
-                "description": "Its latest message's first line (never a note), up to 140 characters",
+                "description": "Its latest message's first line (never a note), up to 140 characters, in the team's language where Tuti translated it",
                 "examples": [
                   "Where do I find last month's invoice?"
                 ],

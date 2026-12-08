@@ -27,6 +27,9 @@ export const SORTS = { top: "Most votes", new: "Newest" } as const;
 export const TEAM_SORTS = { ...SORTS, trending: "Trending" } as const;
 export type Sort = keyof typeof TEAM_SORTS;
 
+/** The widget's orders for its ideas, as the portal's board page has them (Trending first). */
+export const WIDGET_SORTS = ["trending", "top", "new"] as const satisfies readonly Sort[];
+
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }

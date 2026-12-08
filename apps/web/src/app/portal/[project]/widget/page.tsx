@@ -1,5 +1,5 @@
 import { TrpcProvider } from "@/components/trpc";
-import { BookOpenIcon, ChevronRightIcon, FileTextIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
+import { BellIcon, BookOpenIcon, ChevronRightIcon, FileTextIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -47,6 +47,8 @@ import { DEFAULT_LANGUAGE } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@/components/ui/avatar";
 import { boardTexts } from "@/lib/board-texts";
+import { postButtonText } from "@/components/new-post-menu";
+import { WIDGET_SORTS } from "@/lib/post-filters";
 import { formatDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 
@@ -54,25 +56,25 @@ export const metadata: Metadata = { robots: { index: false } };
 
 /**
  * The panel's tabs, in the order of the bar at its bottom. Docs is "Help center" here (inside a product,
- * people look for help); the portal's part stays Docs.
+ * people look for help); the portal's part stays Docs. Updates is the changelog (its part and address stay What's new's).
  */
 const TABS = [
   { tab: "home", href: "/widget", name: "home", Icon: HouseIcon },
   { tab: "feedback", href: "/widget?tab=feedback", name: "feedback", Icon: LightbulbIcon },
+  { tab: "whats-new", href: "/widget?tab=whats-new", name: "updates", Icon: BellIcon },
   { tab: "docs", href: "/widget?tab=docs", name: "helpCenter", Icon: BookOpenIcon },
   { tab: "messages", href: "/widget?tab=messages", name: "messages", Icon: MessageCircleIcon },
 ] as const;
 
 /**
  * What the widget script shows in its iframe on customers' sites: a home with a way into each
- * part (and the changelog, What's new, which opens from it), feedback, the docs (once they have
- * articles) and messages with the team.
+ * part, feedback, the changelog (Updates), the docs (once they have articles) and messages with the team.
  * The panel's own frame: a header, the tab's content scrolling under it, the tabs at the bottom and
  * "Powered by tuti" (unless the project may hide it). Outside the portal's (site) layout; the only
  * page that other sites may frame (see proxy.ts). Links that leave it open a new tab.
  */
 export default async function WidgetPage(props: PageProps<"/portal/[project]/widget">) {
-  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry }] = await Promise.all([props.params, props.searchParams]);
+  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry, board: boardParam, sort: sortParam }] = await Promise.all([props.params, props.searchParams]);
   // What anyone on the portal's address sees (portal.shell: its look and languages), and the panel for whoever may read it
   // (widget.frame); a private portal shows nothing until whoever's here may read it.
   const caller = await serverCaller();
@@ -124,9 +126,13 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   const settings = frame.settings!;
   // An off product's part (widget.frame's `off`) never opens, not even by its address.
   const hasDocs = frame.docs || (tabParam === "docs" && typeof article === "string" && !frame.off.includes("docs"));
-  const tabs = TABS.filter(({ tab }) => (tab !== "docs" || hasDocs) && (tab !== "messages" || frame.messages) && (tab !== "feedback" || !frame.off.includes("feedback")));
-  // What's new isn't a tab: Home opens it (so does `?tab=whats-new`, from Tuti.open and inline mounts), with Home lit in the bar.
-  const whatsNew = tabParam === "whats-new" && !frame.off.includes("whatsNew");
+  const tabs = TABS.filter(
+    ({ tab }) =>
+      (tab !== "docs" || hasDocs) &&
+      (tab !== "messages" || frame.messages) &&
+      (tab !== "feedback" || !frame.off.includes("feedback")) &&
+      (tab !== "whats-new" || !frame.off.includes("whatsNew")),
+  );
   const tab = tabs.find(({ tab }) => tab === tabParam)?.tab ?? "home";
   // The docs' assistant, in the panel, when the server has AI answers (asked from the Help center, Messages, and the page
   // around the panel: the portal's Ask AI).
@@ -142,10 +148,10 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   // Messages' AI first (Settings → Tuti AI → Answers) where the AI can answer a new conversation now (widget.frame, on Messages).
   const aiFirst = tab === "messages" && frame.aiFirst;
   // Home's own (widget.home): the latest update, suggested articles, what's new to them, the portal's reader's news.
-  const home = tab === "home" && !whatsNew ? await caller.widget.home({ project: slug, docs: hasDocs }) : null;
+  const home = tab === "home" ? await caller.widget.home({ project: slug, docs: hasDocs }) : null;
   // One item open (an article or API operation, a changelog entry): the panel widens for it and drops the tab bar (its
   // Back link is the way out).
-  const reading = (tab === "docs" && typeof article === "string" && article !== "") || (whatsNew && typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry));
+  const reading = (tab === "docs" && typeof article === "string" && article !== "") || (tab === "whats-new" && typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry));
 
   return (
     <PortalBaseProvider base={base} slug={slug} prefix={prefix}>
@@ -153,7 +159,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <TrpcProvider base={base}>
       {intl(
       <WithAssistant assistant={assistant}>
-      <WidgetHomeVisitor projectSlug={slug} enabled={tab === "home" && !whatsNew} portalReader={home?.portalReader ?? null}>
+      <WidgetHomeVisitor projectSlug={slug} enabled={tab === "home"} portalReader={home?.portalReader ?? null}>
       <WidgetLookProvider saved={settings} appOrigin={appUrl().origin}>
     <main {...look} className={cn("flex h-dvh flex-col bg-card", PORTAL_FONT_CLASSES)}>
       {/* First, before anything shows. */}
@@ -176,7 +182,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <header style={widgetHeaderStyle(brand.color)} className="flex flex-col gap-5 px-4 py-2">
         <div className="flex items-center justify-between gap-2">
           {/* Not a heading: an article in Docs has the page's. */}
-          <p className="truncate font-heading text-base font-semibold">{whatsNew ? t("whatsNew") : t(TABS.find(({ tab: key }) => key === tab)!.name)}</p>
+          <p className="truncate font-heading text-base font-semibold">{t(TABS.find(({ tab: key }) => key === tab)!.name)}</p>
           {/* In the header's text colour: the page's focus ring is the project's colour, the header's too. */}
           <WidgetClose
             inline={display === "inline"}
@@ -188,20 +194,20 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       {/* One item (an article or API operation, a changelog entry): the floating panel widens for it. Outside the keyed
           view below, so going from one item to another keeps it wide rather than narrowing it in between. */}
       {reading && <WidgetWide />}
-      {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, What's new, an
-          update opened from it, an article, from another's link too) starts at its top: the same element would keep the
-          scroll from the one before. */}
+      {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, an update opened from
+          Updates, an article, from another's link too) starts at its top: the same element would keep the scroll from the
+          one before. Home's and Updates' cards are white on the page colour. */}
       <div
         key={
-          whatsNew
+          tab === "whats-new"
             ? `whats-new-${typeof entry === "string" ? entry : ""}`
             : tab === "docs" && typeof article === "string"
               ? `docs-${article}`
               : tab
         }
-        data-widget-scroll className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background")}>
+        data-widget-scroll className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
-        {whatsNew &&
+        {tab === "whats-new" &&
           (typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry) ? (
             <WhatsNewEntry slug={slug} number={Number(entry)} />
           ) : (
@@ -214,13 +220,16 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             article={typeof article === "string" ? article : undefined}
             docsTab={typeof docsTab === "string" ? docsTab : undefined}
             collection={typeof collection === "string" ? collection : undefined}
+            messages={frame.messages}
           />
         )}
         {tab === "messages" && <Messages projectName={frame.name} slug={slug} aiFirst={aiFirst} team={frame.team} portalSignedIn={frame.signedIn} />}
         {tab === "feedback" && (
           <Feedback
             slug={slug}
-            board={frame.board ?? undefined}
+            boards={frame.boards}
+            board={typeof boardParam === "string" ? boardParam : undefined}
+            sort={typeof sortParam === "string" ? sortParam : undefined}
             portalSignedIn={frame.signedIn}
             uploads={frame.uploads}
             title={typeof title === "string" ? title.slice(0, MAX_POST_TITLE) : undefined}
@@ -235,8 +244,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
               <Link
                 key={key}
                 href={withBase(base, withLanguage(prefix, href))}
-                // In What's new, Home is lit as its section, not the page they're on.
-                aria-current={active ? (whatsNew ? "true" : "page") : undefined}
+                aria-current={active ? "page" : undefined}
                 className={cn(
                   "group flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 text-xs transition-colors",
                   active ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -251,7 +259,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             );
             // Home is always there; the others unless the team turned them off.
             return key === "home" ? link : (
-              <WidgetPart key={key} part={key}>
+              <WidgetPart key={key} part={key === "whats-new" ? "whatsNew" : key}>
                 {link}
               </WidgetPart>
             );
@@ -367,7 +375,8 @@ async function Home({
       )}
       {latest && (
         <WidgetPart part="whatsNew">
-          {/* "2 new" once the widget's script says what this visitor has seen; the latest update either way. */}
+          {/* "2 new" once the widget's script says what this visitor has seen; the latest update either way. It opens
+              Updates (the list marks them seen). */}
           <WidgetUnread {...seen}>
             <Link href={at("/widget?tab=whats-new")} className={cn(CARD, "group flex flex-col overflow-hidden px-0 transition-colors hover:bg-muted")}>
               {latest.cover ? (
@@ -449,45 +458,58 @@ function TeamFaces({ faces }: { faces: Team["faces"] }) {
 }
 
 /**
- * Suggesting an idea (starting with `title`, a question from Docs' "Post this as feedback") and the
- * trending ideas, for anyone; voting and posting once they're signed in, or as a guest (see WidgetFeedback).
+ * The ideas on every board or one (`board`), in `sort`'s order or Mine, and posting one (starting with `title`, a question
+ * from Docs' "Post this as feedback"), for anyone; voting and posting once they're signed in, or as a guest (see
+ * WidgetFeedback).
  */
 async function Feedback({
   slug,
+  boards,
   board,
+  sort,
   portalSignedIn,
   uploads,
   title,
 }: {
   slug: string;
-  board?: { slug: string; postButton: string | null; titlePlaceholder: string | null; detailsPlaceholder: string | null };
+  /** Every board they see (widget.frame's). */
+  boards: { slug: string; name: string; lang?: string; count: number; postButton: string | null; titlePlaceholder: string | null; detailsPlaceholder: string | null }[];
+  /** The address's board and order (`?board=`, `?sort=`), as WidgetFeedback reads them. */
+  board?: string;
+  sort?: string;
   /** Whoever's signed in on the portal itself, and may act in it (widget.frame). */
   portalSignedIn: boolean;
   uploads: React.ComponentProps<typeof WidgetFeedback>["mediaUrls"];
   title?: string;
 }) {
-  if (!board) {
+  if (boards.length === 0) {
     const { t } = await pageTranslator("widget");
     return <EmptyState title={t("noBoards")} description={t("noBoardsLine")} />;
   }
   // Portal sessions are per host and their cookies aren't sent to an iframe on another site:
   // there, the customer's page signs people in (Tuti.identify), or they sign in in a new tab.
-  // The board's own words where the team set them, else the page's language's (as the portal's board page).
+  // Each board's own words where the team set them, else the page's language's (as the portal's board page).
   const { t } = await pageTranslator("feedback");
+  const defaults = { postButton: t("submitPost"), titlePlaceholder: t("titlePlaceholder"), detailsPlaceholder: t("detailsPlaceholder") };
+  // As WidgetFeedback asks as it first shows: Mine only for the portal's signed-in reader, a board only of several.
+  const mine = portalSignedIn && sort === "mine";
+  const shown = boards.length > 1 ? boards.find((one) => one.slug === board)?.slug : undefined;
+  const order = WIDGET_SORTS.find((name) => name === sort);
   // Its person is told on the page (useWidgetSignIn): as the page is read, only the portal's session, if any.
-  const read = await unlessForbidden((caller) => caller.widgetIdeas.list({ project: slug }));
+  const read = await unlessForbidden((caller) =>
+    caller.widgetIdeas.list({ project: slug, mine, ...(shown && { board: shown }), ...(!mine && order && order !== "trending" && { sort: order }) }),
+  );
   return (
     <WidgetFeedback
       projectSlug={slug}
-      boardSlug={board.slug}
+      boards={boards.map((one) => ({ slug: one.slug, name: one.name, lang: one.lang, count: one.count, button: postButtonText(one, t("newPost")), ...boardTexts(one, defaults) }))}
       portalSignedIn={portalSignedIn}
       mediaUrls={uploads}
       screenshots={!!mediaStorage()}
       ideas={read?.ideas ?? []}
       guests={read?.guests ? (read.guest ? "known" : "ask") : undefined}
       defaultTitle={title}
-      // The board's own words, as on the portal's box.
-      {...boardTexts(board, { postButton: t("submitPost"), titlePlaceholder: t("titlePlaceholder"), detailsPlaceholder: t("detailsPlaceholder") })}
+      address={{ board, sort }}
     />
   );
 }
@@ -524,9 +546,8 @@ async function Messages({
 }
 
 /**
- * The changelog, opened from Home's What's new row, with the way back to Home: a section per entry between lines (its
- * cover, date, tags, title, two lines and Read more), the ones published since the visitor last looked marked unread.
- * Showing them marks them seen.
+ * Updates, the changelog's tab: a card per entry (its cover, date, title and two lines; the whole card opens it), the ones
+ * published since the visitor last looked marked unread. Showing them marks them seen.
  */
 async function WhatsNew({ slug }: { slug: string }) {
   // The updates as cards (widget.whatsNew): the latest announcement and every one that may be unread are in the list,
@@ -538,27 +559,26 @@ async function WhatsNew({ slug }: { slug: string }) {
     pageTranslator("widget"),
     teamLanguage(),
   ]);
-  const back = <BackLink href={link("/widget")}>{t("home")}</BackLink>;
   if (entries.length === 0) {
-    return (
-      <>
-        {back}
-        <EmptyState title={t("nothingNew")} description={t("nothingNewLine")} />
-      </>
-    );
+    return <EmptyState title={t("noUpdates")} className="my-auto border-0" />;
   }
   return (
     <WidgetUnread {...seen} at={at}>
       <ChangelogSeen projectSlug={slug} at={at} signedIn={signedIn} />
-      <div className="flex flex-col">
-        {back}
+      <div className="flex flex-col gap-3">
         {entries.map((entry) => (
-          <article key={entry.number} aria-labelledby={`entry-${entry.number}`} className="flex flex-col gap-3 border-b py-4 last:border-b-0">
+          <article
+            key={entry.number}
+            aria-labelledby={`entry-${entry.number}`}
+            className="relative flex flex-col overflow-hidden rounded-xl bg-card shadow-card ring-1 ring-card-edge transition-colors has-[a:hover]:bg-muted"
+          >
             {entry.cover && (
-              <RichText doc={entry.cover} mediaUrls={media} className="overflow-hidden rounded-lg [&_img]:aspect-[2/1] [&_img]:w-full [&_img]:object-cover" />
+              <div aria-hidden>
+                <RichText doc={entry.cover} mediaUrls={media} className="[&_img]:aspect-[2/1] [&_img]:w-full [&_img]:rounded-none [&_img]:border-0 [&_img]:object-cover" />
+              </div>
             )}
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <div className="flex flex-col gap-1 px-4 pt-3 pb-4">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <UnreadDot number={entry.number} />
                 <time dateTime={entry.publishedAt.toISOString()}>{formatDate(entry.publishedAt, language)}</time>
                 {entry.tags.map((tag) => (
@@ -567,14 +587,17 @@ async function WhatsNew({ slug }: { slug: string }) {
                 {entry.sample && <SampleBadge />}
               </div>
               <h2 id={`entry-${entry.number}`} lang={entry.lang ?? team} className="font-heading font-semibold break-words">
-                {entry.title}
+                {/* The whole card opens it (the link's area stretched over it). */}
+                <Link
+                  href={link(`/widget?tab=whats-new&entry=${entry.number}`)}
+                  className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+                >
+                  {entry.title}
+                </Link>
               </h2>
               <p lang={entry.lang ?? team} className="line-clamp-2 text-sm break-words text-muted-foreground">
                 {entry.summary}
               </p>
-              <Link href={link(`/widget?tab=whats-new&entry=${entry.number}`)} className="self-start text-sm font-medium text-primary hover:underline">
-                {t.rich("readMore", { title: (<span lang={entry.lang ?? team}>{entry.title}</span>) as never, hidden: (chunks) => <span className="sr-only">{chunks}</span> })}
-              </Link>
             </div>
           </article>
         ))}
@@ -583,14 +606,14 @@ async function WhatsNew({ slug }: { slug: string }) {
   );
 }
 
-/** One entry, from its card's Read more, with the way back to the list. */
+/** One entry, from its card in Updates (or Home's), with the way back to Updates. */
 async function WhatsNewEntry({ slug, number }: { slug: string; number: number }) {
   // As on its portal page (changelog.portalEntry): the entry with its reactions, its comments (the team's marked, the
   // reader's own theirs to edit, no one's id), and whether the portal's signed-in reader may comment and react here, on
   // its own site; elsewhere whoever the customer's page signs in (WidgetReactions). None it may not see.
   const read = await unlessForbidden((caller) => caller.changelog.portalEntry({ project: slug, number }));
   const [{ t, language }, teamLang] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
-  const back = <BackLink href={await portalHref("/widget?tab=whats-new")}>{t("whatsNew")}</BackLink>;
+  const back = <BackLink href={await portalHref("/widget?tab=whats-new")}>{t("updates")}</BackLink>;
   if (!read) {
     return (
       <>

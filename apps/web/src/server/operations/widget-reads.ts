@@ -10,13 +10,14 @@ import { visibleEntry } from "@/lib/reader-groups";
 
 import { aiAvailable } from "../ai-turn";
 import { publishedEntries } from "../changelog-queries";
-import { articleById, articleNamed, articleTabs, type DocsCollection, docsContents, listedArticle, lockedForReader, movedArticle, publishedArticle, stillAsked } from "../docs-queries";
+import { articleById, articleNamed, articleTabs, type DocsCollection, docsContents, listedArticle, lockedForReader, movedArticle, popularArticles, publishedArticle, stillAsked } from "../docs-queries";
 import { articleLinkTargets } from "../article-link-targets";
 import { searchForReader } from "../docs-search";
 import { canActIn } from "../membership";
 import { mediaUrls } from "../media-urls";
 import { currentReader } from "../portal-access";
 import { linksIn } from "../portal-labels";
+import { boardsWithCounts } from "../post-lists";
 import { PORTAL_BOARDS } from "../post-visibility";
 import { getSession } from "../session";
 import { backAt, portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "../widget-home";
@@ -25,6 +26,7 @@ import { productsOff } from "./products";
 import { askAPerson } from "./docs-escalate";
 import { MAX_DOCS_SLUG } from "./docs-portal";
 import { widgetSettings } from "./widget";
+import { widgetViewer } from "./widget-panel";
 
 /** Signed links to the images and files shown, by their storage key (mediaUrls); null where the server has no uploads. */
 const media = z.record(z.string(), z.string()).nullable();
@@ -86,7 +88,7 @@ const faces = async (projectId: string) => (await teamFaces(projectId)).map(({ n
 
 /**
  * The widget's panel for whoever may read the portal: the project's name, its first board on the portal (its words for
- * posting), whether there are docs to list, Messages and its AI-first line (on `messages`), the team's settings for the
+ * posting) and every board they see (Feedback's switcher: each with its count and words), whether there are docs to list, Messages and its AI-first line (on `messages`), the team's settings for the
  * panel (its links, title, greeting and the parts it turned off), the docs' assistant (where the server has AI answers),
  * whoever's signed in on the portal itself (voting, posting, their uploads), and who's on the team (faces, how soon they
  * usually reply: on `tab`s that show Home or Messages). Never anyone's id but the signed-in person's own, the assistant's key for their conversation.
@@ -105,6 +107,22 @@ export const getWidgetFrame = defineOperation({
   output: z.object({
     name: z.string(),
     board: z.object({ slug: z.string(), postButton: z.string().nullable(), titlePlaceholder: z.string().nullable(), detailsPlaceholder: z.string().nullable() }).nullable(),
+    /**
+     * Every board the reader sees, oldest first: its name (in the panel's language where it's translated, `lang`), how many
+     * of its ideas they see aren't done yet, and its own words for posting (null: the defaults). None where Feedback is off.
+     */
+    boards: z
+      .array(
+        z.object({
+          slug: z.string(),
+          name: z.string(),
+          lang: z.string().optional(),
+          count: z.number().int(),
+          postButton: z.string().nullable(),
+          titlePlaceholder: z.string().nullable(),
+          detailsPlaceholder: z.string().nullable(),
+        }),
+      ),
     docs: z.boolean(),
     messages: z.boolean(),
     off: z.array(z.enum(WIDGET_PARTS)),
@@ -144,20 +162,21 @@ export const getWidgetFrame = defineOperation({
         widgetAiFirst: true,
         widgetTranslations: true,
         productsOff: true,
+        language: true,
       },
     });
     const off = WIDGET_PARTS.filter((part) => project.productsOff.some((product) => PART_OF[product] === part));
     const docs = project.articles.length > 0 && !off.includes("docs");
     const messages = messagesOn(project) && !off.includes("messages");
     // Who's on the team (faces, how soon they reply) only where it shows: Home and Messages. Not a tab that never shows
-    // Home (Feedback, What's new, the Help center when there are docs); an unknown one, or an off product's, falls back to
+    // Home (Feedback, Updates, the Help center when there are docs); an unknown one, or an off product's, falls back to
     // Home, so it counts.
     const showsTeam =
       messages &&
       !(tab === "feedback" && !off.includes("feedback")) &&
       !(tab === "whats-new" && !off.includes("whatsNew")) &&
       !(tab === "docs" && docs);
-    const [settings, person, session, ask, team, replyMs, away, aiFirst, { language }] = await Promise.all([
+    const [settings, person, session, ask, team, replyMs, away, aiFirst, { language }, boards] = await Promise.all([
       widgetSettings({ id: projectId }),
       portalPerson(projectId),
       answersEnabled() ? getSession() : null,
@@ -168,12 +187,27 @@ export const getWidgetFrame = defineOperation({
       // Messages' AI first where the AI can answer a new conversation now (aiAvailable): only on Messages, the one tab that uses it.
       tab === "messages" && messages && project.widgetAiFirst ? aiAvailable(projectId) : false,
       panelOf(context),
+      // The boards only where they show: Feedback.
+      tab !== "feedback" || off.includes("feedback")
+        ? []
+        : widgetViewer(context.actor, projectId).then((viewer) =>
+            boardsWithCounts(projectId, viewer, { language: context.pageLanguage ?? project.language, defaultLanguage: project.language }),
+          ),
     ]);
     // The team's words in the panel's language where they're translated (docs/plan.md L15), each marked with it.
     const inPanel = (text: string) => textIn(project.widgetTranslations, language, text);
     return {
       name: project.name,
       board: off.includes("feedback") ? null : (project.boards[0] ?? null),
+      boards: boards.map(({ slug, name, lang, _count, postButton, titlePlaceholder, detailsPlaceholder }) => ({
+        slug,
+        name,
+        lang,
+        count: _count.posts,
+        postButton,
+        titlePlaceholder,
+        detailsPlaceholder,
+      })),
       docs,
       messages,
       off,
@@ -319,7 +353,7 @@ export const getWidgetWhatsNew = defineOperation({
  * The panel's Help center for whoever may read the portal: one article (`article`: its slug in any language, an old slug,
  * or its ID; one locked for them by its title alone; `missing` when there's none they may see), a search's results
  * (`q`: never counted here, the panel counts it from the browser), or the docs a level at a time (the docs' tabs with
- * articles, its collections and articles in none). As the portal's docs give them: never an article's ids, raw text or who
+ * articles, its collections and articles in none, and the most read of them lately: popularArticles). As the portal's docs give them: never an article's ids, raw text or who
  * may read it.
  */
 export const getWidgetDocs = defineOperation({
@@ -370,10 +404,15 @@ export const getWidgetDocs = defineOperation({
               uncollected: z.array(articleLink),
               locked: z.literal(true).optional(),
               lang: z.string().optional(),
+              // Its most read lately (as `popular`, for its articles).
+              popular: z.array(articleLink),
             }),
           ),
           signedIn: z.boolean(),
         }),
+        // The most read lately that this reader may open (the docs home's Popular articles), where the team shows them;
+        // with tabs, each tab's own instead.
+        popular: z.array(articleLink),
       }),
     ]),
   }),
@@ -405,15 +444,22 @@ export const getWidgetDocs = defineOperation({
     const docs = await docsContents(slug);
     // Each collection once: a tab's are the same objects as the top level's, which is how findCollection finds its tab.
     const shown = new Map(docs.collections.map((collection) => [collection, listed(collection)]));
-    const tabs = articleTabs(docs).map(({ slug, name, collections, uncollected, locked, lang }) => ({
-      slug,
-      name,
-      collections: collections.map((collection) => shown.get(collection) ?? listed(collection)),
-      uncollected,
-      locked,
-      lang,
-    }));
-    return { view: { kind: "list" as const, docs: { collections: [...shown.values()], uncollected: docs.uncollected, tabs, signedIn: docs.signedIn } } };
+    // Popular articles where the team shows them (Settings → Help center), per tab as on the portal: none in a locked one.
+    const { docsPopular } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { docsPopular: true } });
+    const popularIn = async (view: Parameters<typeof popularArticles>[1]) => (docsPopular ? popularArticles(slug, view) : []);
+    const tabs = await Promise.all(
+      articleTabs(docs).map(async ({ slug, name, collections, uncollected, locked, lang }) => ({
+        slug,
+        name,
+        collections: collections.map((collection) => shown.get(collection) ?? listed(collection)),
+        uncollected,
+        locked,
+        lang,
+        popular: await popularIn({ collections, uncollected }),
+      })),
+    );
+    const popular = tabs.length > 0 ? [] : await popularIn(docs);
+    return { view: { kind: "list" as const, docs: { collections: [...shown.values()], uncollected: docs.uncollected, tabs, signedIn: docs.signedIn }, popular } };
   },
 });
 
