@@ -294,6 +294,17 @@ function Messages({
   const router = useRouter();
   const at = usePortalHref();
   const [view, setView] = useState<View>(opened ? { kind: "conversation", number: opened } : intro ? { kind: "new" } : { kind: "list" });
+  // The address opening a new message's screen (from the list), or leaving it unsent (Back): shown in place, the focus
+  // staying in Messages; one sent leaves its conversation open as the address catches up.
+  const [composing, setComposing] = useState(!!intro);
+  if (composing !== !!intro) {
+    setComposing(!!intro);
+    if (intro) {
+      setView({ kind: "new" });
+    } else if (view.kind === "new") {
+      setView({ kind: "list" });
+    }
+  }
   const live = useLive(projectSlug, auth);
   useHere(projectSlug, auth);
   if (view.kind === "new") {

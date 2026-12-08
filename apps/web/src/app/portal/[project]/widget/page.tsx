@@ -209,7 +209,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       {reading && <WidgetWide />}
       {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, an update opened from
           Updates, an article, from another's link too) starts at its top: the same element would keep the scroll from the
-          one before. Home's and Updates' cards are white on the page colour. */}
+          one before. A new message keeps Messages' (the conversation it starts opens in place, keeping the focus). Home's and
+          Updates' cards are white on the page colour. */}
       <div
         key={
           tab === "whats-new"
@@ -218,9 +219,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
               ? `docs-${article}`
               : post !== null
                 ? `post-${post}`
-                : composing
-                  ? "messages-new"
-                  : tab
+                : tab
         }
         data-widget-scroll
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row (WIDGET_PINNED).

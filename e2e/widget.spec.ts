@@ -4362,6 +4362,8 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(widget.getByRole("list", { name: "Messages" })).toContainText("Can I export to CSV?");
   await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
+  // The focus stays in Messages, not dropped to the panel's body as the address catches up.
+  await expect(widget.getByRole("region", { name: "Messages" })).toBeFocused();
 
   // Someone the page signs in posts an idea; the team plans it.
   await owner.goto(`/app/${slug}/settings/access-sign-in`);
