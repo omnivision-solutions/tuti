@@ -286,3 +286,43 @@ test("an owner blocks a reader group in Settings → Workflows → Spam filter: 
   await expect(rules.getByRole("listitem")).toHaveCount(0);
   await api("/groups/trial-abusers", undefined, "DELETE");
 });
+
+test("past 10 rules the spam filter lists the newest 8 with Show all, and Find a rule narrows them; down to 10, Find goes", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  // 11 rules, one at a time so each is newer than the last: the last 3 at gmail.
+  const values = Array.from({ length: 11 }, (_, i) => (i < 8 ? `e2e-${i}.example` : `e2e-${i}-gmail.example`));
+  const api = await apiFor(owner, slug);
+  for (const value of values) {
+    await api("/spam", { addRules: [{ field: "sender_domain", matcher: "is", value, appliesTo: "everyone" }] }, "PATCH");
+  }
+  await owner.goto(`/app/${slug}/settings/workflows/spam`);
+  const rules = owner.getByRole("main").locator("section:not(:has(section))").filter({ has: owner.getByRole("heading", { name: /^Block rules/, level: 2 }) });
+  const listed = rules.getByRole("list", { name: "Block rules" }).getByRole("listitem");
+  await expect(listed).toHaveText(values.toReversed().slice(0, 8).map((value) => `Sender domain · is · ${value}`));
+  const find = rules.getByRole("searchbox", { name: "Find a rule" });
+  await find.fill("gmail");
+  await expect(rules.getByRole("status")).toHaveText("3 of 11");
+  await expect(listed).toHaveCount(3);
+  // A rule added clears Find: the new rule is listed, on top.
+  await rules.getByLabel("Value").fill("e2e-new.example");
+  await rules.getByRole("button", { name: "Add rule" }).click();
+  await expect(owner.getByText("Rule added")).toBeVisible();
+  await expect(find).toHaveValue("");
+  await expect(rules.getByRole("status")).toHaveText("");
+  await expect(listed.first()).toHaveText("Sender domain · is · e2e-new.example");
+  // Show all goes; focus is on the first rule it brought.
+  await rules.getByRole("button", { name: "Show all 12" }).click();
+  await expect(listed).toHaveCount(12);
+  await expect(rules.getByRole("button", { name: "Actions for Sender domain is e2e-3.example" })).toBeFocused();
+  // Two removed, down to 10: Find goes.
+  // Each removal waited for by the count left (the menu hides the list from role queries while it's open: a check for
+  // none could pass early).
+  for (const [value, left] of [["e2e-3.example", 11], ["e2e-2.example", 10]] as const) {
+    await rules.getByRole("button", { name: `Actions for Sender domain is ${value}` }).click();
+    await owner.getByRole("menuitem", { name: "Remove" }).click();
+    await expect(listed).toHaveCount(left);
+  }
+  await expect(find).toHaveCount(0);
+});
