@@ -3,6 +3,7 @@
 import { MoreHorizontalIcon } from "lucide-react";
 import { type ReactNode, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
 import { useCustomizeForm } from "@/components/customize-shell";
@@ -114,7 +115,14 @@ export function SpamSettings({
   );
 }
 
-/** The block rules: a field, a matcher and a value with Add (Sender domain and "is" to start), then each rule with Remove. */
+/** Past this many rules the list gets Find and shows the newest `SHOWN` until "Show all". */
+const FIND_FROM = 10;
+const SHOWN = 8;
+
+/**
+ * The block rules: a field, a matcher and a value with Add (Sender domain and "is" to start), then each rule with Remove,
+ * newest first. Past `FIND_FROM` rules, Find (on what a rule reads as) and the newest `SHOWN` with "Show all".
+ */
 function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { projectSlug: string; rules: SpamRuleRow[]; groups: Record<string, string>; maxValue: number; inOrder: InOrder }) {
   const form = useRef<HTMLFormElement>(null);
   const [field, setField] = useState<SpamRuleField>("sender_domain");
@@ -128,6 +136,9 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
   const audiences = byGroup ? { everyone: SPAM_RULE_AUDIENCES.everyone } : SPAM_RULE_AUDIENCES;
   const groupItems = [{ value: null, label: "Pick a group" }, ...Object.entries(groups).map(([key, name]) => ({ value: key, label: name }))];
   const [appliesTo, setAppliesTo] = useState<SpamRuleAudience>("everyone");
+  // Find's text and whether Show all was pressed (past FIND_FROM rules).
+  const [query, setQuery] = useState("");
+  const [all, setAll] = useState(false);
   const update = useSpamUpdate(projectSlug, inOrder);
   const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
     if (byGroup && !group) {
@@ -143,12 +154,28 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
       toast.success("Rule added");
       form.current?.reset();
       setGroup(null);
+      // So the rule just added is listed, whatever Find held.
+      setQuery("");
     }
     return result;
   }, {});
   useFocusAfterRemoval(rules.length, "spam-rule-value");
   /** A rule's value as it reads: a group's name for its key, or the key marked deleted. */
   const shownValue = (rule: SpamRuleRow) => (isGroupRule(rule) ? (Object.hasOwn(groups, rule.value) ? groups[rule.value] : `“${rule.value}” (deleted)`) : rule.value);
+  const many = rules.length > FIND_FROM;
+  const list = useRef<HTMLUListElement>(null);
+  // Find and Show all go with the field: down to FIND_FROM rules they're cleared, so a later rule past it isn't hidden.
+  if (!many && (query || all)) {
+    setQuery("");
+    setAll(false);
+  }
+  // Without the row's " · " (typed or pasted, or not), and its spaces as one.
+  const plain = (text: string) => text.toLowerCase().replaceAll("·", " ").replace(/\s+/g, " ").trim();
+  const words = many ? plain(query) : "";
+  const readsAs = (rule: SpamRuleRow) =>
+    plain(`${SPAM_RULE_FIELDS[rule.field]} ${SPAM_RULE_MATCHERS[rule.matcher]} ${shownValue(rule)}${rule.fromReport ? " from a report" : ""}${rule.appliesTo === "strangers" ? " strangers only" : ""}`);
+  const found = words ? rules.filter((rule) => readsAs(rule).includes(words)) : rules;
+  const listed = words || all || !many ? found : found.slice(0, SHOWN);
   return (
     <SettingsCard title="Block rules" count={rules.length}>
       <SettingBlock className="gap-2">
@@ -240,10 +267,19 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
           </Button>
         </form>
         {state.error && <FieldError id="spam-rule-error">{state.error}</FieldError>}
+        {many && (
+          <div className="mt-2 flex items-center gap-3">
+            <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a rule" aria-label="Find a rule" autoComplete="off" className="min-w-0 flex-1" />
+            <p role="status" className="shrink-0 text-sm text-muted-foreground">
+              {words && `${found.length} of ${rules.length}`}
+            </p>
+          </div>
+        )}
+        {words && found.length === 0 && <p className="text-sm text-muted-foreground">No rules match “{query.trim()}”</p>}
       </SettingBlock>
-      {rules.length > 0 && (
-        <ul aria-label="Block rules" className="flex flex-col divide-y">
-          {rules.map((rule) => (
+      {listed.length > 0 && (
+        <ul ref={list} aria-label="Block rules" className="flex flex-col divide-y">
+          {listed.map((rule) => (
             <Entry
               key={rule.id}
               entry={describeSpamRule(rule, shownValue(rule))}
@@ -259,6 +295,21 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
             />
           ))}
         </ul>
+      )}
+      {listed.length < found.length && (
+        <SettingBlock className="py-2 @min-[34rem]/settings:py-2">
+          <Button
+            variant="link"
+            className="h-auto self-start p-0"
+            onClick={() => {
+              // The button goes: focus on the first rule it brought, its ⋯.
+              flushSync(() => setAll(true));
+              list.current?.children[listed.length]?.querySelector("button")?.focus();
+            }}
+          >
+            Show all {rules.length}
+          </Button>
+        </SettingBlock>
       )}
     </SettingsCard>
   );
