@@ -733,6 +733,8 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(tabBar).toBeHidden();
   // Its header: Back, the board's own words ("Report a bug"), its portal page in a new tab, Close; no row of them in the post.
   const postHeader = rita.locator("header", { hasText: "Report a bug" });
+  // The team's words, marked as theirs.
+  await expect(postHeader.getByText("Report a bug")).toHaveAttribute("lang", "en");
   await expect(postHeader.getByRole("link", { name: "Back" })).toBeVisible();
   await expect(postHeader.getByRole("link", { name: "Open in new tab" })).toBeVisible();
   await expect(postHeader.getByRole("button", { name: "Close" })).toBeVisible();
@@ -798,8 +800,9 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await rita.setViewportSize({ width: 1280, height: 720 });
   await ideas.getByRole("link", { name: "Dark mode" }).click();
   await expect(rita.getByRole("article", { name: "Dark mode" })).toContainText("Easier on the eyes at night.");
-  // A board without its own words: "Request".
+  // A board without its own words: "Request", in the panel's language.
   await expect(rita.locator("header", { hasText: "Request" }).getByRole("link", { name: "Back" })).toBeVisible();
+  await expect(rita.locator("header").getByText("Request")).not.toHaveAttribute("lang");
   await expect(rita.getByRole("region", { name: "Comments" })).toContainText("No comments yet.");
   await rita.setViewportSize({ width: 390, height: 844 });
   await checkpoint(rita, "widget-post-phone");
