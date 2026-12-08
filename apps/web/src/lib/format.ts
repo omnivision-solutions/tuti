@@ -218,13 +218,13 @@ export function backAtParts(back: Date, now: Date, language: string, timeZone?: 
 /**
  * Under a message waiting for the team, one short line: when they usually reply ("Usually replies in 2 days", Home's
  * words) or, away (office hours, `back` still to come), when they're back in the reader's zone; with an email to reach
- * them at, "We'll email you too" after it. Knowing neither, "We'll reply here" (and by email).
+ * them at, "We'll email you if you've left" after it (a reply they see here isn't emailed). Knowing neither, "We'll reply here" (or by email).
  */
 export function replyWhere(email: string | null, ms: number | null, back: Date | null, now: Date, language: string, t: WidgetT): string {
   const when =
     back !== null && back > now ? t("backAt", backAtParts(back, now, language)) : ms === null ? null : t("usuallyReplies", replyTimeUnit(ms));
-  if (when === null) return t(email ? "replyHereAndEmail" : "replyHere");
-  return email ? `${when} · ${t("emailToo")}` : when;
+  if (when === null) return t(email ? "replyHereOrEmail" : "replyHere");
+  return email ? `${when} · ${t("emailIfLeft")}` : when;
 }
 
 /** replyTime's steps as message values (`widget.usuallyReplies`), for the widget's words in its reader's language. */
