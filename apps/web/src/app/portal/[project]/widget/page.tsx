@@ -33,9 +33,9 @@ import { UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
-import { WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_BACK_LABEL, WIDGET_PINNED, WIDGET_PINNED_LINK, WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
-import { docsHref } from "@/lib/widget-docs";
+import { docsBack, docsHref } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
 import { brandCss, widgetHeaderStyle } from "@/lib/colors";
 import { MAX_POST_TITLE } from "@/server/operations/create";
@@ -80,7 +80,7 @@ const TABS = [
  * page that other sites may frame (see proxy.ts). Links that leave it open a new tab.
  */
 export default async function WidgetPage(props: PageProps<"/portal/[project]/widget">) {
-  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry, board: boardParam, sort: sortParam, new: newParam, post: postParam }] = await Promise.all([props.params, props.searchParams]);
+  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry, board: boardParam, sort: sortParam, new: newParam, from, conversation, post: postParam }] = await Promise.all([props.params, props.searchParams]);
   // What anyone on the portal's address sees (portal.shell: its look and languages), and the panel for whoever may read it
   // (widget.frame); a private portal shows nothing until whoever's here may read it.
   const caller = await serverCaller();
@@ -215,7 +215,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
                 ? `post-${post}`
                 : tab
         }
-        data-widget-scroll className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background")}>
+        data-widget-scroll
+        // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row (WIDGET_PINNED).
+        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", reading && "scroll-pt-14")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
           (typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry) ? (
@@ -230,10 +232,20 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             article={typeof article === "string" ? article : undefined}
             docsTab={typeof docsTab === "string" ? docsTab : undefined}
             collection={typeof collection === "string" ? collection : undefined}
+            from={docsBack(from, conversation)}
             messages={frame.messages}
           />
         )}
-        {tab === "messages" && <Messages projectName={frame.name} slug={slug} aiFirst={aiFirst} team={frame.team} portalSignedIn={frame.signedIn} />}
+        {tab === "messages" && (
+          <Messages
+            projectName={frame.name}
+            slug={slug}
+            aiFirst={aiFirst}
+            team={frame.team}
+            portalSignedIn={frame.signedIn}
+            conversation={typeof conversation === "string" && /^[1-9]\d{0,8}$/.test(conversation) ? Number(conversation) : undefined}
+          />
+        )}
         {post !== null && (
           <WidgetPostView
             slug={slug}
@@ -370,7 +382,7 @@ async function Home({
               <ul aria-label={t("suggestedArticles")} className="flex flex-col divide-y border-t pb-1">
                 {suggested.map((article) => (
                   <li key={article.slug}>
-                    <Link href={at(docsHref({ article: article.slug }))} className={cn(WIDGET_ROW, "break-words")}>
+                    <Link href={at(docsHref({ article: article.slug, opener: { from: "home" } }))} className={cn(WIDGET_ROW, "break-words")}>
                       <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                       <span lang={article.lang ?? team} className="min-w-0 flex-1 text-sm">
                         {article.title}
@@ -555,12 +567,15 @@ async function Messages({
   aiFirst,
   team: { faces, replyMs, backAt },
   portalSignedIn,
+  conversation,
 }: {
   projectName: string;
   slug: string;
   aiFirst: boolean;
   team: Team;
   portalSignedIn: boolean;
+  /** The conversation to open (an article opened from its AI answer going back to it). */
+  conversation?: number;
 }) {
   const { t } = await pageTranslator("widget");
   const replyLine = <TeamReplyLine replyMs={replyMs} backAt={backAt} />;
@@ -574,7 +589,7 @@ async function Messages({
       </span>
     </section>
   );
-  return <WidgetMessages projectSlug={slug} portalSignedIn={portalSignedIn} team={team} faces={<TeamFaces faces={faces} />} replyLine={replyLine} aiFirst={aiFirst} />;
+  return <WidgetMessages projectSlug={slug} portalSignedIn={portalSignedIn} team={team} faces={<TeamFaces faces={faces} />} replyLine={replyLine} aiFirst={aiFirst} conversation={conversation} />;
 }
 
 /**
@@ -645,7 +660,11 @@ async function WhatsNewEntry({ slug, number }: { slug: string; number: number })
   // its own site; elsewhere whoever the customer's page signs in (WidgetReactions). None it may not see.
   const read = await unlessForbidden((caller) => caller.changelog.portalEntry({ project: slug, number }));
   const [{ t, language }, teamLang] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
-  const back = <BackLink href={await portalHref("/widget?tab=whats-new")}>{t("updates")}</BackLink>;
+  const back = (
+    <div className={WIDGET_PINNED}>
+      <BackLink href={await portalHref("/widget?tab=whats-new")}>{t("updates")}</BackLink>
+    </div>
+  );
   if (!read) {
     return (
       <>
@@ -721,9 +740,13 @@ async function WidgetPostView({ slug, number, board, sort, portalSignedIn }: { s
     redirect(await portalHref(list({ board, sort, post: String(merged) })));
   }
   const [{ t, language }, { t: f }, lang, at] = await Promise.all([pageTranslator("widget"), pageTranslator("feedback"), teamLanguage(), portalLinks()]);
-  const back = (
-    <BackLink href={at(list({ board, sort }))}>{t("feedback")}</BackLink>
+  // Pinned at the top of what scrolls (WIDGET_PINNED), outside the post so it stays over its comments too.
+  const backLink = (
+    <BackLink href={at(list({ board, sort }))} className="min-w-0">
+      <span className={WIDGET_BACK_LABEL}>{t("feedback")}</span>
+    </BackLink>
   );
+  const back = <div className={WIDGET_PINNED}>{backLink}</div>;
   if (!read?.post || !read.standing) {
     // As a locked article: signed in, that they may not; signed out, the way to sign in (a new tab).
     return (
@@ -750,18 +773,14 @@ async function WidgetPostView({ slug, number, board, sort, portalSignedIn }: { s
       guests={guests ? (guest ? "known" : "ask") : undefined}
       uploads={voter && read.uploads ? { projectSlug: slug, mediaUrls: {} } : undefined}
     >
+      <div className={WIDGET_PINNED}>
+        {backLink}
+        <Link href={at(path)} target="_blank" className={WIDGET_PINNED_LINK}>
+          {t("openInNewTab")}
+          <ExternalLinkIcon aria-hidden />
+        </Link>
+      </div>
       <article aria-labelledby="post-title" className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {back}
-          <Link
-            href={at(path)}
-            target="_blank"
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground [&>svg]:size-4"
-          >
-            {t("openInNewTab")}
-            <ExternalLinkIcon aria-hidden />
-          </Link>
-        </div>
         <div className="flex items-start gap-3">
           <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
             <StatusPill status={post.status} />

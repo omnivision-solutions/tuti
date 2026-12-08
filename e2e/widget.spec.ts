@@ -30,6 +30,26 @@ function ssoToken(secret: string, claims: Record<string, unknown>) {
 const ssoSecrets = new Map<string, string>();
 
 /** Escape closes the panel (before its page's scripts have run too). */
+/**
+ * One long item read in the panel, scrolled to its end: its Back link still in view, flush with the panel's top (its
+ * row's what's there, not the item's text scrolled under it).
+ */
+async function backPinned(back: Locator) {
+  const pinned = () =>
+    back.evaluate((link) => {
+      const panel = link.closest("[data-widget-scroll]")!;
+      // Long enough to scroll away from it.
+      if (panel.scrollHeight - panel.clientHeight < 100) {
+        return "too short";
+      }
+      panel.scrollTo(0, panel.scrollHeight);
+      const { left, top, width } = panel.getBoundingClientRect();
+      return link.parentElement!.contains(document.elementFromPoint(left + width / 2, top + 2)) ? "pinned" : "covered";
+    });
+  await expect.poll(pinned).toBe("pinned");
+  await expect(back).toBeInViewport();
+}
+
 async function closeWithEscape(page: Page, panel: Locator) {
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
@@ -675,8 +695,8 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(post).toContainText("Planned");
   await expect(post).toContainText("The editor freezes when a file is large.");
   await expect(tabBar).toBeHidden();
-  await expect(post.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("target", "_blank");
-  await expect(post.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", new RegExp(`/feedback/bugs/crash-on-save-${crash.number}$`));
+  await expect(rita.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("target", "_blank");
+  await expect(rita.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", new RegExp(`/feedback/bugs/crash-on-save-${crash.number}$`));
   const comments = rita.getByRole("region", { name: "Comments" });
   await expect(comments.getByRole("heading", { name: "1 comment" })).toBeVisible();
   await expect(comments).toContainText("We're on it.");
@@ -697,6 +717,10 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await rita.reload();
   await expect(post.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
   await expect(tabBar).toBeHidden();
+  // On a phone, scrolled to its comments' end: Back stays in view.
+  await rita.setViewportSize({ width: 390, height: 480 });
+  await backPinned(rita.getByRole("link", { name: "Feedback" }));
+  await rita.setViewportSize({ width: 1280, height: 720 });
   // Back: the board and order it came from, with the tabs.
   await rita.getByRole("link", { name: "Feedback" }).click();
   await expect(rita.getByRole("button", { name: "Board: Bugs 2" })).toBeVisible();
@@ -1579,6 +1603,9 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   await checkpoint(sam, "widget-entry-comments-phone-dark");
   await sam.emulateMedia({ colorScheme: "light" });
   await checkpoint(sam, "widget-entry-comments-phone");
+  // Scrolled to its comments on a short phone, its way back stays at the top.
+  await sam.setViewportSize({ width: 390, height: 400 });
+  await backPinned(widget.getByRole("link", { name: "Updates" }));
   await sam.setViewportSize({ width: 1280, height: 720 });
 
   // The page signs Sam out: while that's done (held here), they're leaving, so their box and their comments' Edit go.
@@ -2011,6 +2038,13 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await answer.getByRole("button", { name: "Helpful", exact: true }).click();
   await expect(answer.getByText("Thanks for letting us know.")).toBeVisible();
   await checkpoint(visitor, "widget-messages-ai-answer");
+  // Its source opens in the Help center, and the way back is to this conversation.
+  await answer.getByRole("list", { name: "Sources" }).getByRole("link", { name: "Inviting your team" }).click();
+  await expect(widget.getByRole("article", { name: "Inviting your team" })).toBeVisible();
+  await checkpoint(visitor, "widget-article-from-messages");
+  await widget.getByRole("link", { name: "Messages" }).click();
+  await expect(thread).toContainText(question);
+  await expect(answer).toBeVisible();
 
   // A follow-up in the reply box: answered in the thread too, Ask a person under it.
   await nextDecision({ person: 0.05, reply: 0.9, feature: 0.05 }, followUp);
@@ -2490,6 +2524,10 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(widget.getByRole("button", { name: "Copy page" })).toHaveCount(0);
   await expect.poll(panelWidth).toBe(560);
   await checkpoint(visitor, "widget-docs-api-operation");
+  // On a short phone, scrolled to its end, its way back stays at the top.
+  await visitor.setViewportSize({ width: 390, height: 400 });
+  await backPinned(widget.getByRole("link", { name: "All articles" }));
+  await visitor.setViewportSize({ width: 1280, height: 720 });
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect.poll(panelWidth).toBe(400);
   // One in a tab for signed-in readers only, shown locked: its title, and how to read it.
@@ -4072,6 +4110,42 @@ test("what's written in Home's message box goes with Home when another tab opens
   await expect(visitor.getByRole("textbox", { name: "Message" })).toHaveValue("");
 });
 
+test("going Back to a visitor's conversation opens it for them, not for someone the customer's site signs in after", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await turnOnMessages(owner, slug);
+  await owner.goto(`/app/${slug}/settings/access-sign-in`);
+  await owner.getByRole("switch", { name: "Single sign-on" }).click();
+  const secret = await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText();
+
+  // A visitor writes to the team: their conversation, number 1.
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(sitePage("customer.localhost", slug));
+  await visitor.getByRole("button", { name: "Feedback" }).click();
+  const widget = visitor.frameLocator('iframe[title="Feedback"]');
+  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
+  await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-visitor-${slug}@example.com`);
+  await widget.getByRole("textbox", { name: "Message" }).fill("Where's my invoice?");
+  await widget.getByRole("button", { name: "Send" }).click();
+  const thread = widget.getByRole("list", { name: "Messages" });
+  await expect(thread).toContainText("Where's my invoice?");
+
+  // Back from an article opened from its AI answer: the address names the conversation, which opens for them.
+  const panel = visitor.frames().find((frame) => frame.url().includes("/widget"))!;
+  const address = new URL(panel.url());
+  address.searchParams.set("tab", "messages");
+  address.searchParams.set("conversation", "1");
+  await panel.goto(address.toString());
+  await expect(thread).toContainText("Where's my invoice?");
+
+  // The customer's site signs Sam in now: their own Messages, not the visitor's conversation.
+  ssoSecrets.set(slug, secret);
+  await visitor.evaluate((project) => (window as unknown as { Tuti: { identify(getToken: () => Promise<string>): void } }).Tuti.identify(() => fetch(`/token/${project}`).then((r) => r.text())), slug);
+  await expect(widget.getByText("No messages yet")).toBeVisible();
+  await expect(widget.getByText("Where's my invoice?")).toHaveCount(0);
+});
+
 test("the widget's Home: help first with suggested articles, a message to the team with when it usually replies, and news of a signed-in visitor's ideas", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
@@ -4082,7 +4156,20 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await api("/support", { inbox: true }, "PATCH");
   const articles: string[] = [];
   for (const title of ["Inviting your team", "Exporting your data", "Billing", "Webhooks"]) {
-    const article = await api("/articles", { title, body: `All about ${title.toLowerCase()}.` });
+    // Webhooks' runs past a phone's screen, with a heading halfway.
+    const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const many = Array.from({ length: 20 }, () => paragraph("Each delivery is signed, retried and logged."));
+    const long = {
+      type: "doc",
+      content: [
+        paragraph("All about webhooks."),
+        ...many,
+        { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Retries" }] },
+        ...many,
+        paragraph("The last word on webhooks."),
+      ],
+    };
+    const article = await api("/articles", title === "Webhooks" ? { title, content: long } : { title, body: `All about ${title.toLowerCase()}.` });
     await api(`/articles/${article.slug}/publish`, {});
     articles.push(article.slug);
   }
@@ -4143,14 +4230,35 @@ test("the widget's Home: help first with suggested articles, a message to the te
   // A suggested article opens in the Help center; Home's search shows its results there.
   await suggested.getByRole("link", { name: "Billing" }).click();
   await expect(widget.getByRole("article", { name: "Billing" }).getByText("All about billing.")).toBeVisible();
-  // Reading it, no tab bar: its way back is to the Help center's articles.
+  // Reading it, no tab bar: its way back is to Home, where it was opened from.
   await expect(tabs).toHaveCount(0);
-  await widget.getByRole("link", { name: "All articles" }).click();
-  await expect(tabs.getByRole("link", { name: "Help center" })).toHaveAttribute("aria-current", "page");
-  await tabs.getByRole("link", { name: "Home" }).click();
+  await widget.getByRole("link", { name: "Home" }).click();
+  await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await search.fill("webhooks");
   await search.press("Enter");
-  await expect(widget.getByRole("list", { name: "Search results" }).getByRole("link", { name: "Webhooks" })).toBeVisible();
+  await widget.getByRole("list", { name: "Search results" }).getByRole("link", { name: "Webhooks" }).click();
+  // On a phone, at the bottom of a long article, its way back is still in view: pinned at the top of what scrolls.
+  await visitor.setViewportSize({ width: 390, height: 700 });
+  const back = widget.getByRole("link", { name: "Search results" });
+  await expect(widget.getByText("The last word on webhooks.")).toBeAttached();
+  await backPinned(back);
+  await expect(widget.getByText("The last word on webhooks.")).toBeInViewport();
+  // A heading scrolled to (as from "In this article", or a link the keyboard reaches) lands below the pinned row, not under it.
+  const retries = widget.getByRole("heading", { name: "Retries" });
+  const clear = await retries.evaluate(
+    (heading, link) => {
+      heading.scrollIntoView();
+      return heading.getBoundingClientRect().top - link!.parentElement!.getBoundingClientRect().bottom;
+    },
+    await back.elementHandle(),
+  );
+  expect(clear).toBeGreaterThanOrEqual(0);
+  await checkpoint(visitor, "widget-article-phone-scrolled");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "widget-article-phone-scrolled-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
+  await visitor.setViewportSize({ width: 1280, height: 720 });
+  await back.click();
   await tabs.getByRole("link", { name: "Home" }).click();
   // What they write in Home's message box opens Messages with it, for them to give their email first and send.
   await widget.getByRole("textbox", { name: "Message" }).fill("Can I export to CSV?");
