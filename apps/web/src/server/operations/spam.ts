@@ -261,7 +261,8 @@ export const trySpamFilter = defineOperation({
     subject: z.string().trim().max(200).default("").describe("Its subject"),
     text: z.string().trim().max(10_000).default("").describe("Its text"),
     name: z.string().trim().max(200).default("").describe("The sender's name, as in its From"),
-    to: z.array(emailAddress).max(50).default([]).describe("The addresses it was sent to (its To and Cc)"),
+    // As inbound_email keeps them (whatever its To and Cc held, lowercase), so a picked email tries as it came.
+    to: z.array(z.string().trim().toLowerCase().min(1).max(320)).max(50).default([]).describe("The addresses it was sent to (its To and Cc)"),
     dmarc: DMARC.default("pass").describe("What the receiver's DMARC check would say of it, as spam.messages gives an email's"),
   }),
   output: z.object({

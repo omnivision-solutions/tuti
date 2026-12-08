@@ -553,6 +553,21 @@ test("Test a message lists the newest emails in the Inbox or in Spam as spam.try
   const blast = (await list({ folder: "spam" }))[0]!;
   expect(blast.to).toEqual(expect.arrayContaining(cc));
   expect(await caller.spam.try({ project: project.slug, sender: blast.sender, to: blast.to, subject: blast.subject, text: blast.text, dmarc: blast.dmarc })).toMatchObject({ spam: true, reason: "rule" });
+  // An address no email check takes is still one the email came to: tried as it is.
+  await mail("e2e-odd@example.com", { subject: "Odd", headers: { Cc: "ops@mail_relay.example.com" } }); // #9
+  const odd = (await list({}))[0]!;
+  expect(odd.to).toContain("ops@mail_relay.example.com");
+  expect(await caller.spam.try({ project: project.slug, sender: odd.sender, to: odd.to, subject: odd.subject, text: odd.text, dmarc: odd.dmarc })).toMatchObject({ spam: false });
+  // One of the project's users is one only where DMARC proved the address (as inbound.ts): the team's reply in their
+  // conversation (by their account) trusts them then, and not where it didn't, when a Strangers-only rule files them.
+  const kimId = await upsertProjectUser(project.id, "user-kim", { name: "Kim", email: "e2e-kim-user@example.com" });
+  await prisma.conversation.create({
+    data: { projectId: project.id, number: 100, subject: "Hello", origin: "WIDGET", userId: kimId, messages: { create: { projectId: project.id, author: "TEAM", channel: "WIDGET", body: "Hi Kim" } } },
+  });
+  await update({ addRules: [rule("subject", "contains", "strangers only", "strangers")] });
+  const kim = { project: project.slug, sender: "e2e-kim-user@example.com", subject: "Strangers only", text: "Hi" };
+  expect(await caller.spam.try({ ...kim, dmarc: "pass" })).toMatchObject({ spam: false });
+  expect(await caller.spam.try({ ...kim, dmarc: "none" })).toMatchObject({ spam: true, reason: "rule" });
 });
 
 test.each([
