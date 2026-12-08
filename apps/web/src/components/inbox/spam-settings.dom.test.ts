@@ -19,7 +19,7 @@ const { SettingsPane } = await import("@/components/settings-pane");
 
 /** The page as its route renders it: Test a message in SettingsPane's header, the cards under it (one queue for their saves, SettingsPane's). */
 const page = ({ supportAddress, ...props }: Parameters<typeof SpamSettings>[0] & { supportAddress: string }) =>
-  h(SettingsPane, { title: "Spam filter", actions: h(SpamTest, { projectSlug: props.projectSlug, supportAddress }) }, h(SpamSettings, props));
+  h(SettingsPane, { title: "Spam filter", actions: h(SpamTest, { projectSlug: props.projectSlug, supportAddress }), children: h(SpamSettings, props) });
 
 afterEach(() => document.body.replaceChildren());
 
