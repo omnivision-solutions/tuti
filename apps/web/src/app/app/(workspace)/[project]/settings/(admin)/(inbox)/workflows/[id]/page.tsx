@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { WorkflowEditor } from "@/components/inbox/workflow-editor";
-import { SettingsPane } from "@/components/settings-card";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Workflow · Workflows · Settings" };
@@ -22,20 +21,18 @@ export default async function WorkflowPage(props: PageProps<"/app/[project]/sett
     redirect(`/app/${slug}/settings/workflows`);
   }
   return (
-    <SettingsPane title={stored.name} back={{ href: `/app/${slug}/settings/workflows`, label: "Workflows" }}>
-      <WorkflowEditor
-        projectSlug={slug}
-        id={id}
-        workflow={{
-          name: stored.name,
-          trigger: stored.trigger,
-          conditions: stored.conditions,
-          actions: stored.actions.map((action) => action.kind),
-          reply: stored.actions.find((action) => action.kind === "reply_text")?.text ?? "",
-          enabled: stored.enabled,
-        }}
-        groups={Object.fromEntries(groups.map((group) => [group.key, group.name]))}
-      />
-    </SettingsPane>
+    <WorkflowEditor
+      projectSlug={slug}
+      id={id}
+      workflow={{
+        name: stored.name,
+        trigger: stored.trigger,
+        conditions: stored.conditions,
+        actions: stored.actions.map((action) => action.kind),
+        reply: stored.actions.find((action) => action.kind === "reply_text")?.text ?? "",
+        enabled: stored.enabled,
+      }}
+      groups={Object.fromEntries(groups.map((group) => [group.key, group.name]))}
+    />
   );
 }

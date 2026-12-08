@@ -176,6 +176,8 @@ function MenuButton() {
  * As the page scrolls it shrinks with it to one row, step by step (`--p`, 0 to 1; `data-compact` at 1): the way back
  * an arrow beside the title, the group and the line folded away (kept for screen readers); back up, it grows again.
  * `column`: where its row sits, the page's column (SettingsPane's, centred). On phones the menu's button comes first, as in `PaneHeader`.
+ * `field`: the title as a field, in its place and its size (a workflow's name), the heading then for screen readers; `below`: under the row (that field's error),
+ * so the row stays lined up.
  */
 export function PaperPaneHeader({
   title,
@@ -184,6 +186,8 @@ export function PaperPaneHeader({
   description,
   actions,
   column,
+  field,
+  below,
 }: {
   title: ReactNode;
   eyebrow?: ReactNode;
@@ -191,6 +195,8 @@ export function PaperPaneHeader({
   description?: ReactNode;
   actions?: ReactNode;
   column?: string;
+  field?: ReactNode;
+  below?: ReactNode;
 }) {
   const header = useRef<HTMLElement>(null);
   useShrinkOnScroll(header);
@@ -228,13 +234,20 @@ export function PaperPaneHeader({
                 </p>
               )
             )}
-            <h1
-              // Over the way back as it moves down beside it: a click on the title is the title's; beside the arrow once shrunk.
-              className="relative truncate font-serif font-normal tracking-[-0.025em]"
-              style={{ fontSize: "calc(1.75rem - 0.5rem * var(--p))", lineHeight: "calc(2.065rem + 0.185rem * var(--p))", marginLeft: back ? "calc(1.75rem * var(--p))" : undefined }}
-            >
-              {title}
-            </h1>
+            {/* With a field, the heading is for screen readers (the title, not the field's draft) and the field takes its place and look. */}
+            {field && <h1 className="sr-only">{title}</h1>}
+            {(() => {
+              const Title = field ? "div" : "h1";
+              return (
+                <Title
+                  // Over the way back as it moves down beside it: a click on the title is the title's; beside the arrow once shrunk.
+                  className={cn("relative font-serif font-normal tracking-[-0.025em]", !field && "truncate")}
+                  style={{ fontSize: "calc(1.75rem - 0.5rem * var(--p))", lineHeight: "calc(2.065rem + 0.185rem * var(--p))", marginLeft: back ? "calc(1.75rem * var(--p))" : undefined }}
+                >
+                  {field ?? title}
+                </Title>
+              );
+            })()}
             {description && (
               <p data-fold className="overflow-hidden text-[0.875rem] text-muted-foreground group-data-compact/header:sr-only" style={{ ...fold, marginTop: "calc(0.25rem * (1 - var(--p)))" }}>
                 {description}
@@ -243,6 +256,7 @@ export function PaperPaneHeader({
           </div>
           {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
         </div>
+        {below && <div className={column}>{below}</div>}
       </div>
     </header>
   );

@@ -113,7 +113,8 @@ const SETTINGS_COLUMN = "mx-auto w-full max-w-200";
  * A settings page (Settings', beside its section pane): a pane titled by the page under its menu group, with one line
  * under the title on what the page decides (`description`), then its cards in one centred column lined up under the title,
  * a line between cards.
- * `back`: the page it's a part of (Advanced tuning's Code changes), in place of the group.
+ * `back`: the page it's a part of (Advanced tuning's Code changes), in place of the group. `field` and `below`: PaperPaneHeader's
+ * (a workflow's name, edited in the title's place).
  * A page with forms (useCustomizeForm) gets "Save changes" in its header, the one Save on the page: enabled once
  * something differs from what's saved, and leaving with changes not saved asks first, as on the pages with a preview. Its saves
  * share one queue (InOrderProvider), the page's: they land in the order made, and a new page starts a fresh one.
@@ -123,12 +124,16 @@ export function SettingsPane({
   description,
   back,
   actions,
+  field,
+  below,
   children,
 }: {
   title: string;
   description?: ReactNode;
   back?: { href: string; label: ReactNode };
   actions?: ReactNode;
+  field?: ReactNode;
+  below?: ReactNode;
   children: ReactNode;
 }) {
   const { provider, leaveDialog, hasForms, dirty, pending, save } = usePreviewPage(title);
@@ -142,6 +147,8 @@ export function SettingsPane({
         description={description}
         back={back}
         column={SETTINGS_COLUMN}
+        field={field}
+        below={below}
         actions={
           (actions || hasForms) && (
             <>
