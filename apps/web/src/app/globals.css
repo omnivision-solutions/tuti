@@ -23,19 +23,9 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
 }
 
 /* The widget panel's moves between views (widget-screen.tsx): the one before fades out; into one, it fades in rising 8px;
-   back, dropping a little; to another tab or part, a crossfade. The header stays put; the rest (the tab bar) crossfades
-   with the page. Clicks go through to the page meanwhile. */
+   back, dropping a little; to another tab or part, a crossfade. Clicks go through to the page meanwhile. */
 ::view-transition {
   pointer-events: none;
-}
-::view-transition-group(widget-header) {
-  animation: none;
-}
-::view-transition-old(widget-header) {
-  display: none;
-}
-::view-transition-new(widget-header) {
-  animation: none;
 }
 ::view-transition-group(root),
 ::view-transition-old(root),

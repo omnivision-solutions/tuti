@@ -4914,7 +4914,7 @@ test("moving between the widget's screens animates: Home's sections as it opens,
       await expect.poll(rises).toBeGreaterThan(0);
     }
 
-    // Another tab: a crossfade, the header staying put. Once React has the link (hydrated): before, it loads a new page.
+    // Another tab: a crossfade. Once React has the link (hydrated): before, it loads a new page.
     const helpTab = tabs.getByRole("link", { name: "Help center" });
     await expect.poll(() => helpTab.evaluate((link) => Object.keys(link).some((key) => key.startsWith("__reactProps")))).toBe(true);
     await helpTab.click();

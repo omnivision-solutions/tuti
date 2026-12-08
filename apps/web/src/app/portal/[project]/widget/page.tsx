@@ -177,7 +177,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       {css && <style>{css}</style>}
       {home ? (
         // Home's own: white, the project's logo and name, then the greeting.
-        <header style={{ viewTransitionName: "widget-header" }} className="flex flex-col gap-4 px-4 pt-2 pb-5">
+        <header className="flex flex-col gap-4 px-4 pt-2 pb-5">
           <div className="flex items-center justify-between gap-2">
             <HomeLogo name={frame.name} brand={brand} />
             <WidgetClose inline={display === "inline"} />
@@ -188,7 +188,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           </div>
         </header>
       ) : (
-      <header style={{ ...widgetHeaderStyle(brand.color), viewTransitionName: "widget-header" }} className="flex flex-col gap-5 px-4 py-2">
+      <header style={{ ...widgetHeaderStyle(brand.color) }} className="flex flex-col gap-5 px-4 py-2">
         <div className="flex items-center justify-between gap-2">
           {/* Not a heading: an article in Docs has the page's. */}
           <p className="truncate font-heading text-base font-semibold">{t(TABS.find(({ tab: key }) => key === tab)!.name)}</p>
