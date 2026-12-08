@@ -92,4 +92,13 @@ test("a conversation's Activity: a timeline of its steps, one line each, down to
   await expect(steps).toHaveCount(27);
   await expect(activity.locator(`li[data-step="${firstShown}"]`)).toBeFocused();
   await expect(steps.first()).toHaveText(/^Started from the API/);
+
+  // Snoozed, nobody owes it a reply yet: no wait down to now.
+  await api("/conversations", { user: { id: "user-42" }, subject: "Invoices", body: "Where do I find my invoices?" });
+  await owner.goto(`/app/${slug}/inbox/2`);
+  await expect(activity).toContainText("Waiting for a reply");
+  await api("/conversations/2", { snoozedUntil: new Date(Date.now() + 86_400_000).toISOString() }, "PATCH");
+  await owner.goto(`/app/${slug}/inbox/2`);
+  await expect(steps.last()).toContainText("snoozed it");
+  await expect(activity).not.toContainText("Waiting for a reply");
 });

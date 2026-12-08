@@ -74,12 +74,30 @@ function When({ at }: { at: string }) {
   return <time dateTime={at}>{label}</time>;
 }
 
-/** The minute it is (once hydrated), every minute. */
+/** The time it is (once hydrated), read again on each minute. */
+let now = Date.now();
 const subscribeMinute = (listener: () => void) => {
-  const timer = setInterval(listener, 60_000);
-  return () => clearInterval(timer);
+  now = Date.now();
+  const tick = () => {
+    now = Date.now();
+    listener();
+  };
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const first = setTimeout(() => {
+    tick();
+    timer = setInterval(tick, 60_000);
+  }, 60_000 - (Date.now() % 60_000));
+  return () => {
+    clearTimeout(first);
+    clearInterval(timer);
+  };
 };
-const useMinute = () => useSyncExternalStore(subscribeMinute, () => Math.floor(Date.now() / 60_000), () => null);
+const useNow = () => useSyncExternalStore(subscribeMinute, () => now, () => null);
+
+/** The line after the last step, down to now: how long they've waited for the team (from their oldest unanswered message), else the time since the last step. */
+export function untilNow(at: number, last: string, waiting: string | null) {
+  return waiting ? `Waiting for a reply · ${span(Math.max(at - Date.parse(waiting), 0))}` : span(Math.max(at - Date.parse(last), 0));
+}
 
 /**
  * The conversation's Activity (docs/plan.md, Inbox automation, W16), under the person in its details: a timeline, oldest
@@ -167,9 +185,9 @@ export function ConversationActivity({
     if (!active || active === document.body || list.current?.parentElement?.contains(active)) row.focus({ preventScroll: true });
   }, [pages]);
 
-  const minute = useMinute();
+  const at = useNow();
   const last = timeline.at(-1);
-  const sinceLast = minute !== null && last ? Math.max(minute * 60_000 - Date.parse(last.at), 0) : null;
+  const sinceLast = at !== null && last ? Math.max(at - Date.parse(last.at), 0) : null;
 
   return (
     <DetailSection title="Activity" count={count} icon={HistoryIcon} open>
@@ -232,14 +250,14 @@ export function ConversationActivity({
                   className={cn("ml-[0.5625rem] flex items-center border-l-2 pl-4 text-xs", waiting ? "border-status-under-review/50 text-status-under-review" : "border-dashed border-border text-muted-foreground")}
                   style={{ minHeight: gap(sinceLast) }}
                 >
-                  {waiting ? `Waiting for a reply · ${span(Math.max(minute! * 60_000 - Date.parse(waiting), 0))}` : span(sinceLast)}
+                  {untilNow(at!, last!.at, waiting)}
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <span aria-hidden className={cn("grid size-5 flex-none place-items-center rounded-full", waiting ? "bg-status-under-review/15 text-status-under-review" : "bg-muted text-muted-foreground")}>
                     <ClockIcon className="size-3" />
                   </span>
                   <span className={cn("flex-1 font-medium", waiting && "text-status-under-review")}>Now</span>
-                  <When at={new Date(minute! * 60_000).toISOString()} />
+                  <When at={new Date(at!).toISOString()} />
                 </div>
               </li>
             )}

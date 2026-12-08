@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { span, steps } from "./conversation-activity";
+import { span, steps, untilNow } from "./conversation-activity";
 
 const event = (over: Partial<Parameters<typeof steps>[0]>): Parameters<typeof steps>[0] => ({
   id: "e1",
@@ -37,4 +37,11 @@ test("each step is one line: a run as the workflows that matched, the spam filte
 
 test("the time between steps, short", () => {
   expect([2_000, 40_000, 3 * 60_000, 6 * 3_600_000, 2 * 86_400_000].map(span)).toEqual(["2 s", "40 s", "3 min", "6 h", "2 d"]);
+});
+
+test("the wait down to now counts from their oldest unanswered message, not the last step", () => {
+  const at = Date.parse("2026-12-08T16:00:00.000Z");
+  // They wrote at 10:00; a teammate assigned it at 15:55.
+  expect(untilNow(at, "2026-12-08T15:55:00.000Z", "2026-12-08T10:00:00.000Z")).toBe("Waiting for a reply · 6 h");
+  expect(untilNow(at, "2026-12-08T15:55:00.000Z", null)).toBe("5 min");
 });
