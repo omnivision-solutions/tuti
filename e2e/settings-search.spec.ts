@@ -51,10 +51,10 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   await menu.getByRole("link", { name: "Webhooks" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/mcp-api#webhooks`);
   await expect(owner.locator("#webhooks")).toBeInViewport();
-  // One on a page of its own under its page (the spam filter's, under Workflows) opens that page.
+  // One with no card of its own (the spam filter's Test a message) opens its page.
   await search.fill("test a message");
   await menu.getByRole("link", { name: "Test a message" }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/workflows/spam`);
+  await owner.waitForURL(`**/app/${slug}/settings/spam`);
 
   // Nothing found says so; Escape brings the whole menu back.
   await search.fill("zzqx");

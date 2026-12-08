@@ -290,7 +290,7 @@ test("a report's rule is kept apart from the filter's: a filed conversation can'
   await prisma.conversation.update({ where: { projectId_number: { projectId, number: 1 } }, data: { spam: true, spamReason: "rule", spamPhrase: "Subject or body contains crypto" } });
   for (const block of [{ blockSender: true }, { blockDomain: true }]) {
     await expect(call(updateConversation, admin, { number: 1, spam: true, ...block })).rejects.toThrow(
-      new OperationError(409, "already_spam", "It's in Spam already: block in Settings → Workflows → Spam filter"),
+      new OperationError(409, "already_spam", "It's in Spam already: block in Settings → Spam filter"),
     );
   }
   expect(await row(1)).toMatchObject({ spamReason: "rule", spamPhrase: "Subject or body contains crypto", reportedRuleId: null });
@@ -366,10 +366,10 @@ test("a report never blocks what the allowed list lets through: not offered, ref
   expect(await choices(1)).toMatchObject({ blockSender: null, blockDomain: "relay.example" });
   expect(await choices(2)).toMatchObject({ blockSender: "e2e-kim@mail.partner.example", blockDomain: null });
   await expect(call(updateConversation, admin, { number: 1, spam: true, blockSender: true })).rejects.toThrow(
-    new OperationError(409, "allowed", "This address is on the allowed list: change it in Settings → Workflows → Spam filter"),
+    new OperationError(409, "allowed", "This address is on the allowed list: change it in Settings → Spam filter"),
   );
   await expect(call(updateConversation, admin, { number: 2, spam: true, blockDomain: true })).rejects.toThrow(
-    new OperationError(409, "allowed", "This domain is on the allowed list: change it in Settings → Workflows → Spam filter"),
+    new OperationError(409, "allowed", "This domain is on the allowed list: change it in Settings → Spam filter"),
   );
   // Refused whole: nothing marked, no rule, the allowed entries as they were.
   expect([await filed(), await prisma.spamRule.count({ where: { projectId } })]).toEqual([["inbox", "inbox"], 0]);
