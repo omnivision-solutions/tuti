@@ -15,7 +15,7 @@ import ConversationPage from "@/app/app/(workspace)/[project]/inbox/[number]/pag
 import SpamFilterPage from "@/app/app/(workspace)/[project]/settings/(admin)/(inbox)/spam/page";
 import { POST as due } from "@/app/api/inbox/due/route";
 import { SpamNotice } from "@/components/inbox/conversation-controls";
-import { SpamSettings } from "@/components/inbox/spam-settings";
+import { SpamSettings, SpamTest } from "@/components/inbox/spam-settings";
 import { tellEvent } from "@/lib/conversation-events";
 import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
@@ -589,7 +589,7 @@ test("Test a message's To starts as the team's own address once email forwarded 
   actAs(owner);
   const to = async () => {
     const page = await SpamFilterPage({ params: Promise.resolve({ project: slug }) } as PageProps<"/app/[project]/settings/spam">);
-    return find(page, SpamSettings)!.props.supportAddress;
+    return find(page, SpamTest)!.props.supportAddress;
   };
   const support = await to();
   expect(support).toBe(supportAddress(await mailSubdomain(projectId), DOMAIN));
