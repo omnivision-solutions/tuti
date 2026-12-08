@@ -357,10 +357,11 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
         AccessibilityInfo.announceForAccessibility("Translating…");
       }
       // "Translating…" on the button till the messages come back queued: no second Try again meanwhile.
+      const ask = asked.current + 1;
       const loaded = await load().catch(() => null);
-      // Its focus move is for this refresh only: one that didn't show it queued (a network blip, a job failing fast)
-      // mustn't pull a screen reader there later, from whatever it's doing then.
-      const pressed = loaded?.messages.find((message) => message.id === from);
+      // Its focus move is for this refresh only, as shown: one that didn't show it queued (a network blip, a job failing
+      // fast, a newer fetch shown instead) mustn't pull a screen reader there later, from whatever it's doing then.
+      const pressed = ask === asked.current ? loaded?.messages.find((message) => message.id === from) : undefined;
       if (!pressed || pressed.teamText != null || pressed.translationError) {
         setRetriedFrom(null);
       }

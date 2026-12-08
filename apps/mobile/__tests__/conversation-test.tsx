@@ -768,6 +768,30 @@ describe("a translated conversation", () => {
       expect(focus.mock.calls.filter(([, event]) => event === "focus")).toHaveLength(0);
     });
 
+    it("doesn't move a screen reader later when a newer refresh was shown instead of Try again's own", async () => {
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => {}).mockClear();
+      const queued = { ...conversation([{ ...failed, translationError: null }]), canRetryTranslation: true };
+      const stillFailed = { ...conversation([failed]), canRetryTranslation: true };
+      let fetches = 0;
+      let answerRetry: ((value: Conversation) => void) | null = null;
+      mockApi.mockImplementation((path) => {
+        if (path !== "/conversations/12") {
+          return Promise.resolve({ retried: 1 });
+        }
+        fetches++;
+        // 1: the first load; 2: Try again's own, answering last; 3: a live refresh meanwhile, shown; 4: later, queued.
+        return fetches === 2 ? new Promise((resolve) => (answerRetry = resolve as never)) : Promise.resolve(fetches === 3 ? stillFailed : fetches === 1 ? stillFailed : queued);
+      });
+      await render(<ConversationRoute />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+      await act(async () => mockFocus!());
+      await act(async () => answerRetry!(queued));
+      await act(async () => mockFocus!());
+
+      expect(await screen.findByText("Translating…")).toBeTruthy();
+      expect(focus.mock.calls.filter(([, event]) => event === "focus")).toHaveLength(0);
+    });
+
     it("says why when Try again can't run", async () => {
       mockApi.mockImplementation((path) =>
         path === "/conversations/12"
