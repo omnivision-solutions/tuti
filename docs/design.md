@@ -437,7 +437,7 @@ the list picks none to approve at once.
   the pages it finds, a matched setting's name under its page; "No settings match" when none. A setting lives under the product it changes; what several products share sits in
   Project, Tuti AI and Connections. The groups and their pages, in order: Project (General, Team, Billing, Languages,
   User data), Portal & widget (Branding, Navigation, Widget, Address with its Old addresses, Access & sign-in),
-  Inbox (General, Email, Workflows), Feedback (General, Boards & tags), Changelog (Changelog), Help center
+  Inbox (General, Email, Spam filter, Workflows), Feedback (General, Boards & tags), Changelog (Changelog), Help center
   (Help center), Tuti AI (General, Answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
@@ -1017,7 +1017,7 @@ widths, in light and dark (in development only).
     makes one of the choices (Changelog's Your background) is a tile of its own in the grid until it holds an image,
     then that choice, with Replace and × under its name.
   - A list (people, groups, keys, webhooks; redirects' two fields are one line in their card, as are
-    the block rules' field and matcher selects and value in Workflows' Spam filter step, which wrap to two lines on a phone;
+    the block rules' field and matcher selects and value on Inbox › Spam filter's Block rules card, which wrap to two lines on a phone;
     the step's Allowed list takes no new entries, its rows only Remove under ⋯) has its count beside the
     card's title (`count`), its "Add"
     button at the title's right (`action`) opening a dialog, and each row's actions under one ⋯ menu. An empty list
