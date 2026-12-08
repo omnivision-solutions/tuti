@@ -186,8 +186,9 @@ export function ConversationActivity({
   }, [pages]);
 
   const at = useNow();
-  const last = timeline.at(-1);
-  const sinceLast = at !== null && last ? Math.max(at - Date.parse(last.at), 0) : null;
+  // From the newest event, shown or not (a run that matched nothing isn't a step), else when it started.
+  const lastAt = events[0]?.createdAt ?? started.at;
+  const sinceLast = at !== null ? Math.max(at - Date.parse(lastAt), 0) : null;
 
   return (
     <DetailSection title="Activity" count={count} icon={HistoryIcon} open>
@@ -208,9 +209,6 @@ export function ConversationActivity({
             Show earlier
           </Button>
         )}
-        {timeline.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nothing yet.</p>
-        ) : (
           <ol ref={list} aria-busy={pending || undefined} className="flex min-w-0 flex-col">
             {timeline.map((step, i) => {
               const after = timeline[i + 1];
@@ -250,7 +248,7 @@ export function ConversationActivity({
                   className={cn("ml-[0.5625rem] flex items-center border-l-2 pl-4 text-xs", waiting ? "border-status-under-review/50 text-status-under-review" : "border-dashed border-border text-muted-foreground")}
                   style={{ minHeight: gap(sinceLast) }}
                 >
-                  {untilNow(at!, last!.at, waiting)}
+                  {untilNow(at!, lastAt, waiting)}
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <span aria-hidden className={cn("grid size-5 flex-none place-items-center rounded-full", waiting ? "bg-status-under-review/15 text-status-under-review" : "bg-muted text-muted-foreground")}>
@@ -262,7 +260,6 @@ export function ConversationActivity({
               </li>
             )}
           </ol>
-        )}
       </section>
     </DetailSection>
   );

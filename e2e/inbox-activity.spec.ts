@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { checkpoints } from "./checkpoint";
+import { query } from "./db";
 import { APP_URL } from "./env";
 import { expect, test } from "./fixtures";
 import { apiFor, createProject, signUp, trpcRequest } from "./helpers";
@@ -95,7 +96,16 @@ test("a conversation's Activity: a timeline of its steps, one line each, down to
 
   // Snoozed, nobody owes it a reply yet: no wait down to now.
   await api("/conversations", { user: { id: "user-42" }, subject: "Invoices", body: "Where do I find my invoices?" });
+  // Its newest page all runs that matched nothing (no step each): the wait still runs down to now, under Show earlier.
+  await query(
+    `INSERT INTO conversation_event (id, "conversationId", kind, actor, details, "createdAt")
+     SELECT gen_random_uuid()::text, c.id, 'workflows_ran', 'workflow', '{"trigger":"user_replied","workflows":[{"name":"Refunds","matched":false,"unmet":"Subject contains refund"}]}', NOW() + g * INTERVAL '1 millisecond'
+     FROM conversation c JOIN project p ON p.id = c."projectId", generate_series(1, 21) g WHERE p.slug = $1 AND c.number = 2`,
+    [slug],
+  );
   await owner.goto(`/app/${slug}/inbox/2`);
+  await expect(activity.getByRole("button", { name: "Show earlier" })).toBeVisible();
+  await expect(steps).toHaveCount(0);
   await expect(activity).toContainText("Waiting for a reply");
   await api("/conversations/2", { snoozedUntil: new Date(Date.now() + 86_400_000).toISOString() }, "PATCH");
   await owner.goto(`/app/${slug}/inbox/2`);
