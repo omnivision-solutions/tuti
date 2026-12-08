@@ -614,6 +614,9 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(titles.last()).toBeFocused();
   const [focused, button] = [(await titles.last().boundingBox())!, (await bar.boundingBox())!];
   expect(focused.y + focused.height).toBeLessThanOrEqual(button.y - 8);
+  // The bar reaches the panel's edge (its 16px under the button), so no idea shows beneath it.
+  const area = (await rita.locator("[data-widget-scroll]").boundingBox())!;
+  expect(area.y + area.height - (button.y + button.height)).toBeCloseTo(16, 0);
   // The form starts at the top, and Back finds the list where it was.
   const scroller = rita.locator("[data-widget-scroll]");
   const scrolled = await scroller.evaluate((element) => element.scrollTop);
