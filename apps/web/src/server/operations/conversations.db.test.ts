@@ -239,6 +239,12 @@ test("the team reads a translated message's line, and a subject made from one, i
   const other = { number: 1, subject: "good evening", line: "I'd like to know if it's possible" };
   expect((await call(getConversationPerson, context, { number: 3 })).conversations).toMatchObject([other]);
   expect((await call(getInboxConversation, team, { number: 3 })).conversation?.panel.conversations).toMatchObject([other]);
+  // Newer emails whose own Subject stays don't crowd it out of ⌘K's few, though their translation has the words.
+  for (let n = 0; n < 5; n++) {
+    await call(createConversation, context, { email: `e2e-greeter-${n}@example.com`, subject: "Saludo", body: "buenas noches" });
+  }
+  await prisma.conversationMessage.updateMany({ where: { conversation: { projectId: project.id, subject: "Saludo" } }, data: { teamText: "good evening" } });
+  expect((await call(searchApp, team, { q: "evening" })).results.map((r) => r.title)).toEqual(["good evening"]);
 });
 
 test("a conversation says what the Inbox shows with it: the company, unread, whether they're online, and how each reply went", async () => {

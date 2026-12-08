@@ -1,5 +1,5 @@
-import { prisma } from "@tuti/db";
-import { historySince, visibleConversations } from "@tuti/jobs";
+import { type ConversationStatus, Prisma, prisma } from "@tuti/db";
+import { historySince, visibleConversations, visibleConversationsSql } from "@tuti/jobs";
 import { z } from "zod";
 
 import { MAX_QUERY } from "@/lib/command-menu-event";
@@ -11,6 +11,9 @@ import { listUsers } from "./users";
 const KINDS = ["post", "conversation", "article", "collection", "user"] as const;
 const result = z.object({ kind: z.enum(KINDS), title: z.string(), meta: z.string(), href: z.string() });
 export type AppSearchResult = z.infer<typeof result>;
+
+/** subjectFrom in SQL, for a column: its first line, trimmed, cut to 80 characters. */
+const subjectFromSql = (column: Prisma.Sql) => Prisma.sql`(SELECT CASE WHEN length(l) > 80 THEN left(l, 79) || '…' ELSE l END FROM btrim(split_part(${column}, E'\n', 1), E' \t\r') AS l)`;
 
 /** How many of each kind ⌘K lists. */
 const EACH = 5;
@@ -55,7 +58,8 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
   const postSelect = { number: true, title: true, voteCount: true };
   const conversationSelect = { id: true, number: true, subject: true, status: true };
   // Not those past the plan's history.
-  const shown = visibleConversations(await historySince(projectId));
+  const since = await historySince(projectId);
+  const shown = visibleConversations(since);
   // The post and conversation with the number typed come first, then those with it in their title.
   const [numberedPost, numberedConversation, titled, subjects, translated, articles, collections, { users }] = await Promise.all([
     number === null || !feedback ? null : prisma.post.findFirst({ where: { projectId, number, duplicateOfId: null }, select: postSelect }),
@@ -72,16 +76,15 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
       take: EACH,
       select: conversationSelect,
     }),
-    // And by the subject the team reads where Tuti translated the first message it was made from (teamSubjects): the
-    // first line of that message's translation has it, where the stored subject doesn't (found above).
-    !inbox ? [] : prisma.$queryRaw<{ id: string }[]>`
-      SELECT c.id FROM conversation_message m JOIN conversation c ON c.id = m."conversationId"
-      WHERE m."projectId" = ${projectId} AND m."teamText" ILIKE ${like} AND split_part(m."teamText", E'\n', 1) ILIKE ${like}
-        AND NOT m.note AND NOT c.spam AND c.subject NOT ILIKE ${like} AND c.number <> ${number ?? 0}
+    // And by the subject the team reads (teamSubjects): one made from the first message (subjectFrom) where its
+    // translation's has it and the stored one doesn't (found above).
+    !inbox ? [] : prisma.$queryRaw<{ id: string; number: number; subject: string; status: ConversationStatus }[]>`
+      SELECT c.id, c.number, c.subject, c.status FROM conversation_message m JOIN conversation c ON c.id = m."conversationId"
+      WHERE m."projectId" = ${projectId} AND m."teamText" ILIKE ${like} AND ${subjectFromSql(Prisma.raw(`m."teamText"`))} ILIKE ${like}
+        AND NOT m.note AND NOT c.spam AND ${visibleConversationsSql(since)} AND c.number <> ${number ?? 0}
+        AND c.subject NOT ILIKE ${like} AND c.subject = ${subjectFromSql(Prisma.raw("m.body"))}
         AND m.id = (SELECT f.id FROM conversation_message f WHERE f."conversationId" = c.id AND NOT f.note ORDER BY f."createdAt", f.id LIMIT 1)
-      ORDER BY c."lastMessageAt" DESC LIMIT ${EACH}`.then((rows) =>
-      prisma.conversation.findMany({ where: { id: { in: rows.map((r) => r.id) }, AND: [shown] }, orderBy: { lastMessageAt: "desc" }, select: conversationSelect }),
-    ),
+      ORDER BY c."lastMessageAt" DESC LIMIT ${EACH}`,
     !helpCenter ? [] : prisma.article.findMany({
       where: { projectId, deletedAt: null, title: has },
       orderBy: { updatedAt: "desc" },
@@ -97,14 +100,9 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
     runOperation(listUsers, context, { q: query, limit: EACH }),
   ]);
   const posts = [numberedPost, ...titled].filter((post) => post !== null).slice(0, EACH);
-  const teamSubject = await teamSubjects([numberedConversation, ...subjects, ...translated].filter((c) => c !== null));
-  const withTitle = (c: (typeof subjects)[number]) => ({ ...c, title: teamSubject.get(c.id) ?? c.subject });
-  const conversations = [
-    ...(numberedConversation ? [withTitle(numberedConversation)] : []),
-    ...subjects.map(withTitle),
-    // Its translation had it, but the subject made from it may have cut it off.
-    ...translated.map(withTitle).filter((c) => c.title.toLowerCase().includes(query.toLowerCase())),
-  ].slice(0, EACH);
+  const found = [numberedConversation, ...subjects, ...translated].filter((c) => c !== null).slice(0, EACH);
+  const teamSubject = await teamSubjects(found);
+  const conversations = found.map((c) => ({ ...c, title: teamSubject.get(c.id) ?? c.subject }));
   return {
     results: [
       ...posts.map((post) => ({
