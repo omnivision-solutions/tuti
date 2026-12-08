@@ -1,47 +1,51 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
 const script = fileURLToPath(new URL("./apply-dependency-update.sh", import.meta.url));
 const git = (root: string, ...args: string[]) => execFileSync("git", args, { cwd: root, stdio: ["ignore", "pipe", "ignore"] });
 
+// The checkout every test starts from, committed once: each git call is a process, and on a busy CI runner each
+// one costs up to a second, so a test makes only the ones its change needs.
+let template: string;
 let directory: string;
+beforeAll(() => {
+  template = mkdtempSync(join(tmpdir(), "dependency-update-template-"));
+  for (const initial of ["package.json", "AGENTS.md", ".github/workflows/ci.yml"]) {
+    mkdirSync(dirname(join(template, initial)), { recursive: true });
+    writeFileSync(join(template, initial), "before\n");
+  }
+  git(template, "init", "-q");
+  git(template, "add", ".");
+  git(template, "-c", "user.name=Test", "-c", "user.email=e2e-dependencies@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "fixture");
+});
+afterAll(() => rmSync(template, { recursive: true, force: true }));
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
-// The agent's checkout, changed one way, and the patch it hands to the publishing job.
+// The agent's checkout, changed one way, and the patch it hands to the publishing job, applied to a fresh checkout.
 function patchFor(path: string, operation: "modify" | "add" | "delete" | "rename" | "symlink") {
   directory = mkdtempSync(join(tmpdir(), "dependency-update-"));
+  const agent = join(directory, "agent");
+  cpSync(template, agent, { recursive: true });
+  const changed = join(agent, path);
+  mkdirSync(dirname(changed), { recursive: true });
+  if (operation === "delete") unlinkSync(changed);
+  else if (operation === "rename") renameSync(changed, join(agent, "renamed.yml"));
+  else if (operation === "symlink") symlinkSync("package.json", changed);
+  else writeFileSync(changed, "after\n");
+  git(agent, "add", "-N", ".");
+  const patch = git(agent, "diff", "--binary", "HEAD");
   const root = join(directory, "repo");
-  mkdirSync(root);
-  git(root, "init", "-q");
-  git(root, "config", "user.name", "Test");
-  git(root, "config", "user.email", "e2e-dependencies@example.com");
-  git(root, "config", "commit.gpgsign", "false");
-  git(root, "config", "core.hooksPath", "/dev/null");
-  for (const initial of ["package.json", "AGENTS.md", ".github/workflows/ci.yml"]) {
-    mkdirSync(dirname(join(root, initial)), { recursive: true });
-    writeFileSync(join(root, initial), "before\n");
-  }
-  git(root, "add", ".");
-  git(root, "commit", "-qm", "fixture");
-  const file = join(root, path);
-  mkdirSync(dirname(file), { recursive: true });
-  if (operation === "delete") unlinkSync(file);
-  else if (operation === "rename") renameSync(file, join(root, "renamed.yml"));
-  else if (operation === "symlink") symlinkSync("package.json", file);
-  else writeFileSync(file, "after\n");
-  git(root, "add", "-N", ".");
-  const patch = git(root, "diff", "--binary", "HEAD");
-  git(root, "reset", "--hard", "-q", "HEAD");
-  git(root, "clean", "-fdq");
+  cpSync(template, root, { recursive: true });
+  git(root, "update-index", "-q", "--refresh"); // the copy's files are new to its index
   const temp = join(directory, "temp");
   mkdirSync(temp);
   writeFileSync(join(temp, "update.patch"), patch);
   const result = spawnSync("bash", [script, join(temp, "update.patch")], { cwd: root, env: { ...process.env, RUNNER_TEMP: temp } });
-  return { root, file, patch, result };
+  return { root, file: join(root, path), patch, result };
 }
 
 test.each([
