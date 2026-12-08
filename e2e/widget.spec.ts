@@ -3502,7 +3502,10 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await widget.getByRole("button", { name: "Send us a message" }).click();
   await expect(widget.getByRole("navigation", { name: "Widget" })).toHaveCount(0);
   await expect(widget.getByRole("textbox", { name: "Message" })).toBeFocused();
+  // Back: the list again, the focus on its Send us a message.
   await widget.getByRole("link", { name: "Messages" }).click();
+  await expect(widget.getByRole("button", { name: "Send us a message" })).toBeFocused();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toHaveCount(0);
   // Sam writes from Home's card: once it's sent, the conversation opens in Messages.
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await widget.getByRole("link", { name: /^Send us a message/ }).click();
@@ -4314,7 +4317,8 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(newMessage).toContainText("Usually replies in under an hour");
   await expect(newMessage.locator('[data-slot="avatar"]')).toHaveCount(1);
   await expect(tabs).toHaveCount(0);
-  await expect(widget.getByRole("textbox", { name: "Message" })).toBeFocused();
+  // Someone new gives their email first: the focus there.
+  await expect(widget.getByRole("textbox", { name: "Your email" })).toBeFocused();
   expect(await top(newMessage)).toBeLessThan(await top(widget.getByRole("textbox", { name: "Your email" })));
   await checkpoint(visitor, "widget-new-message");
   await visitor.emulateMedia({ colorScheme: "dark" });

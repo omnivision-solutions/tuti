@@ -736,7 +736,7 @@ the list picks none to approve at once.
   where it always does; it goes where the item was opened from, Home or a conversation too), and an update's cover is capped at 192px tall (cropped), so its title and text show under it. A new post is its own
   screen too (`new` in the panel's address, no tabs), and so is a new message (`new` on Messages, from Home's card or
   Messages' Send us a message: Back and Close in a header on the panel's surface, the team's faces, "What can we help you
-  with?" and when they usually reply low on the panel, the box docked at its bottom with the focus in it; once sent, the
+  with?" and when they usually reply low on the panel, the box docked at its bottom with the focus in it (on the email field first while someone new hasn't given one); Back to the list puts it on Send us a message; once sent, the
   conversation in Messages). A new post: Back to the list it came from, the board's words as its heading, its 8px
   boxes' placeholders and its full-width button, the similar posts under the title, and the post landing on the list. A post
    opens in the panel too (`post` in its address, no tabs), as its portal page tightened: Back to the list it came from, pinned over its comments too

@@ -297,12 +297,15 @@ function Messages({
   // The address opening a new message's screen (from the list), or leaving it unsent (Back): shown in place, the focus
   // staying in Messages; one sent leaves its conversation open as the address catches up.
   const [composing, setComposing] = useState(!!intro);
+  // Back from a new message to the list: the focus on its Send us a message, as it was before.
+  const [backToList, setBackToList] = useState(false);
   if (composing !== !!intro) {
     setComposing(!!intro);
     if (intro) {
       setView({ kind: "new" });
     } else if (view.kind === "new") {
       setView({ kind: "list" });
+      setBackToList(true);
     }
   }
   const live = useLive(projectSlug, auth);
@@ -333,6 +336,7 @@ function Messages({
       replyLine={replyLine}
       live={live}
       onStatus={onStatus}
+      focusNewMessage={backToList}
       onOpen={(number) => setView({ kind: "conversation", number })}
       // A new message is its own screen, Back to this list.
       onNew={() => router.push(at("/widget?tab=messages&new=1"))}
@@ -483,6 +487,7 @@ function ConversationList({
   replyLine,
   live,
   onStatus,
+  focusNewMessage,
   onOpen,
   onNew,
 }: {
@@ -492,6 +497,8 @@ function ConversationList({
   replyLine: ReactNode;
   live: Live;
   onStatus: (text: string) => void;
+  /** Its Send us a message takes the focus once it's there (Back from a new message), unless it's gone elsewhere. */
+  focusNewMessage: boolean;
   onOpen: (number: number) => void;
   onNew: () => void;
 }) {
@@ -540,6 +547,15 @@ function ConversationList({
   const tryAgain = useRef<HTMLButtonElement>(null);
   const newMessage = useRef<HTMLButtonElement>(null);
   const loading = !conversations && !error && !failed;
+  const focusPending = useRef(focusNewMessage);
+  useEffect(() => {
+    if (focusPending.current && newMessage.current) {
+      focusPending.current = false;
+      if (document.activeElement === document.body) {
+        newMessage.current.focus();
+      }
+    }
+  });
   const status = loading || retrying ? LOADING : failed && !conversations ? FAILED : "";
   useEffect(() => {
     onStatus(status);
@@ -707,7 +723,7 @@ function Composer({
   placeholder: string;
   label: string;
   email?: string;
-  /** The focus on the message box as it opens (a new message's own screen). */
+  /** The focus in the form as it opens (a new message's own screen): on the message, or on an empty email field before it. */
   autoFocus?: boolean;
   send: (text: string, email: string, attachments: string[]) => Promise<{ error?: string }>;
   /** Where files they attach upload (with "Attach files"); without it, there's no attaching. */
@@ -718,6 +734,8 @@ function Composer({
   const noUploads: StartUpload = async () => ({ error: t("attachAfterFirst") });
   const files = useUploads(upload ?? noUploads);
   const [text, setText] = useState("");
+  // The email field first while it's empty (it's needed to send), else the message.
+  const focusEmail = autoFocus && email === "";
   const [address, setAddress] = useState(email ?? "");
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -749,6 +767,7 @@ function Composer({
           placeholder={t("yourEmail")}
           autoComplete="email"
           required
+          autoFocus={focusEmail}
           value={address}
           onChange={(event) => setAddress(event.target.value)}
         />
@@ -758,7 +777,7 @@ function Composer({
         placeholder={placeholder}
         value={text}
         rows={3}
-        autoFocus={autoFocus}
+        autoFocus={autoFocus && !focusEmail}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !pending && !files.uploading) {
