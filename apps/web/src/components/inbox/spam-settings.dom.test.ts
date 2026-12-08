@@ -7,7 +7,7 @@ const mutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async 
 const messagesQuery = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({ messages: [] }));
 const tryMutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({ spam: true, why: "your rule" }));
 const client = { spam: { update: { mutate }, try: { mutate: tryMutate }, messages: { query: messagesQuery } } };
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => "/app/acme/settings/spam" }));
 vi.mock("@/components/trpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/trpc")>()),
   // One client, as the app's provider gives: a new one each render would refetch Test a message's list each time.
@@ -15,11 +15,11 @@ vi.mock("@/components/trpc", async (importOriginal) => ({
 }));
 
 const { SpamSettings, SpamTest } = await import("./spam-settings");
-const { InOrderProvider } = await import("@/components/trpc");
+const { SettingsPane } = await import("@/components/settings-pane");
 
-/** The page as SettingsPane holds it: Test a message in its header, the cards, one queue for their saves. */
+/** The page as its route renders it: Test a message in SettingsPane's header, the cards under it (one queue for their saves, SettingsPane's). */
 const page = ({ supportAddress, ...props }: Parameters<typeof SpamSettings>[0] & { supportAddress: string }) =>
-  h(InOrderProvider, null, h(SpamTest, { projectSlug: props.projectSlug, supportAddress }), h(SpamSettings, props));
+  h(SettingsPane, { title: "Spam filter", actions: h(SpamTest, { projectSlug: props.projectSlug, supportAddress }) }, h(SpamSettings, props));
 
 afterEach(() => document.body.replaceChildren());
 
