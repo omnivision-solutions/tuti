@@ -5050,6 +5050,16 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("button", { name: "Send" }).click();
     await expect(reply).toBeVisible();
     expect(await lastMove(++count)).toEqual({ animations: moving ? ["widget-tabs-show"] : [], done: "finished" });
+    // Back from it (in place), then a new message again: into it, as from the list.
+    await backToList.click();
+    await expect(newMessage).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: back, done: "finished" });
+    await newMessage.click();
+    await expect(message).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: away, done: "finished" });
+    await widget.getByRole("link", { name: "Messages" }).click();
+    await expect(newMessage).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: returning, done: "finished" });
     // Home's message card opens a new message's screen as Messages' does, and its Back (to Home) mirrors it.
     await tabs.getByRole("link", { name: "Home" }).click();
     expect(await lastMove(++count)).toEqual({ animations: crossfade, done: "finished" });

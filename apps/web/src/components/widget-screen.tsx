@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useLayoutEffect, ViewTransition } from "react";
+import { type ReactNode, useLayoutEffect, useSyncExternalStore, ViewTransition } from "react";
 import { flushSync } from "react-dom";
 
 /**
@@ -8,6 +8,8 @@ import { flushSync } from "react-dom";
  * message 1, an item 2) and whether it has the tab bar (an item and a new message don't).
  */
 let shown: { screen: string; tab: string; depth: number; tabBar: boolean } | null = null;
+const arrivals = new Set<() => void>();
+const onArrival = (listener: () => void) => (arrivals.add(listener), () => void arrivals.delete(listener));
 
 /**
  * One view in the panel, keyed by the page, animating as it comes (globals.css): another tab's from the tab bar (from a
@@ -28,8 +30,13 @@ export function WidgetScreen({ screen, tab, depth, tabBar, children }: { screen:
         : depth > shown.depth
           ? "widget-forward"
           : "widget-back";
+  // Its move is for the commit that brings it. React animates a later commit that changes only what's inside (Next
+  // following an address the panel set itself, a form's answer) with the last class it was given: rendered again once
+  // here, with none.
+  useSyncExternalStore(onArrival, () => shown?.screen, () => undefined);
   useLayoutEffect(() => {
     shown = { screen, tab, depth, tabBar };
+    arrivals.forEach((listener) => listener());
   });
   return (
     <ViewTransition enter={move} exit="widget-leave" update={move} default="none">
@@ -44,6 +51,10 @@ export function WidgetScreen({ screen, tab, depth, tabBar, children }: { screen:
  * just the move.
  */
 export function moveScreen(direction: "forward" | "back", move: () => void) {
+  // As deep as it went, for the next view's move: the address (which WidgetScreen reads) didn't change.
+  if (shown) {
+    shown = { ...shown, depth: Math.max(0, shown.depth + (direction === "forward" ? 1 : -1)) };
+  }
   const screen = document.querySelector<HTMLElement>("[data-widget-scroll]");
   if (!screen || !document.startViewTransition || document.activeViewTransition) {
     move();

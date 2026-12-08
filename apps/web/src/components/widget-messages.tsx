@@ -3,7 +3,7 @@
 import { cn } from "cn";
 import { ArrowUpRightIcon, CheckIcon, ChevronLeftIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { AttachButton, type StartUpload, UploadList, useUploads } from "@/components/attachment-uploads";
 import { AnswerSources } from "@/components/docs-answer";
@@ -676,10 +676,13 @@ function TeamCard({ team }: { team: ReactNode }) {
   return <div className="flex flex-col gap-4 border-b pt-2 pb-5">{team}</div>;
 }
 
-/** Whether the component is still on screen, for what an answer does once it comes. */
+/**
+ * Whether the component is still on screen, for what an answer does once it comes. Gone with the commit that removes it:
+ * a passive effect's cleanup can wait for the screen's move (a view transition) to start, and an answer comes meanwhile.
+ */
 function useMounted() {
   const mounted = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
