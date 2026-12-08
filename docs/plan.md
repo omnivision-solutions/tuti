@@ -1641,6 +1641,24 @@ and Home's message box that opens its own screen.
 - [x] WM4. Help: collections as one list, as UserJot's: each row an icon tile, the name, its article count and a chevron, rows divided by inset lines, a soft background on hover; search above it. Done (#1747)
 - [ ] WM5. Press and hover, as the mocks have them: buttons and the vote box shrink slightly while pressed, rows and cards take a soft background on hover (about 140ms), the tab bar's lit pill moves to the tab picked
 
+### Widget screens after the second UserJot study (asked 2026-12-08)
+
+Side by side with UserJot's widget, ours still explains too much and keeps its controls in the body: a green bar with the
+tab's name, then a row of text links ("← Support inbox · Open in new tab ↗") under it. UserJot puts back, open and close
+in the header as icons and starts the body with the content. New mocks of each screen, learning from theirs, won a
+blind vote against both today's widget and UserJot's. One screen per item.
+
+- [ ] WM6. The header holds the controls: on every screen under a tab (a post, an article, a collection, an update, a new post, a new message) back is a ‹ icon on the left, then a short title of what it is ("Request", "New idea", the collection's name; none on an article or an update), and on the right ↗ (open in a new tab, an icon with a tooltip, where the screen has its own page) and ×. The body rows "← Feedback · Open in new tab ↗", "← All articles" and "← All boards" are gone, and so is the article's collection name above its title. No green bar: the header sits on the panel's surface on every screen
+- [ ] WM7. New message: the message box comes first; a signed-out visitor gives their email after pressing Send, in one field that takes the box's place ("Where should we reply?"), and the paragraph above the box is gone
+- [ ] WM8. Feedback: each row is a status dot, the title and one line of its text, with the vote count in a box on the right; no board tag or comment count. Board and sort move into a filter icon in the header, beside a search icon; "New post" becomes a small floating "Share an idea" pill that opens the new-post screen directly
+- [ ] WM9. New post: one large box ("What's on your mind?"), the boards as chips under it and Post on the right; a signed-out visitor is asked to sign in when they press Post
+- [ ] WM10. A post: its status, title, author and date, with the vote box beside the title; then the comments under "N comments", without the status-change rows; a comment box at the bottom that asks a signed-out visitor to sign in when they send. The panel stays at list width for a post
+- [ ] WM11. An article: the title first, then the author's face and when it was updated; the panel widens with UserJot's slight overshoot (380ms) and narrows back in 280ms
+- [ ] WM12. A collection: its icon in a tile and its name as a large heading, then the articles as rows with chevrons; no search and no back row
+- [ ] WM13. Updates: the latest as a card (its cover, date, "New" while it's new, title, two lines of text and its reactions), then the earlier ones under "Earlier" as title and date rows
+- [ ] WM14. Messages: the conversations as a list (a face, the name, the last line and when) with a floating "New message" pill; a visitor with none sees "No messages yet" and the pill, not a form
+- [ ] WM15. Home ends with the latest update as a small card, and the Help tab's label is "Help" so it never wraps
+
 ## Later
 
 - [ ] The app host's hourly limit on emailed links (`SIGN_IN_LINKS_PER_PORTAL_PER_HOUR`, shared by password resets) is one count for the whole server: on a server with many teams it wants a limit of its own, or none beside the per-address and per-visitor ones
