@@ -1629,6 +1629,18 @@ Three models rated our widget against UserJot's, screen by screen and blind: Use
 - Big buttons keep the portal's pill shape; input boxes have 8px corners and short placeholders ("Message…", "Search…", "Comment…")
 - Tests: each screen's PR updates its widget journeys and checkpoints
 
+### Widget motion and polish (asked 2026-12-08)
+
+The redesign shipped the screens without the motion the approved mocks specified, and moving between screens is an
+abrupt swap. UserJot's widget is the reference for how it should feel: short crossfades, content that rises into place,
+and Home's message box that opens its own screen.
+
+- [x] WM1. Messages: the line under a message waiting for the team is one short line in small type ("Usually replies in 2 days · We'll email you if you've left"; away, "Back tomorrow at 9:00 AM · …"; neither known, "We'll reply here, or by email if you've left"), the visitor's address no longer in it. Done (#1745)
+- [ ] WM2. Moving between screens animates, as UserJot's does: into a screen (a post, an article, an update, a collection, a conversation, a new post) the old one fades out and the new one fades in rising a few pixels (about 200ms, ease-out); Back reverses it; switching tabs crossfades; the tab bar fades as a screen without it opens. Home's sections rise into place one after another when the panel opens (the mocks' panelRise). None of it for visitors who ask for less motion
+- [ ] WM3. Home: the greeting scrolls with the page (only the logo row and close stay put), and the message card is a button that looks like a message box ("Write a message…" and its arrow) and opens a new-conversation screen of its own: Back and close at the top, no tab bar, the team's faces, "What can we help you with?", when they usually reply, and the message box with Attach and Send at the bottom; Back returns to Home
+- [ ] WM4. Help: collections as one list, as UserJot's: each row an icon tile, the name, its article count and a chevron, rows divided by inset lines, a soft background on hover; search above it
+- [ ] WM5. Press and hover, as the mocks have them: buttons and the vote box shrink slightly while pressed, rows and cards take a soft background on hover (about 140ms), the tab bar's lit pill moves to the tab picked
+
 ## Later
 
 - [ ] The app host's hourly limit on emailed links (`SIGN_IN_LINKS_PER_PORTAL_PER_HOUR`, shared by password resets) is one count for the whole server: on a server with many teams it wants a limit of its own, or none beside the per-address and per-visitor ones
