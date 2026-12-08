@@ -727,6 +727,26 @@ describe("a translated conversation", () => {
       expect(mockApi.mock.calls.filter(([path]) => path === "/conversations/12/translation-retries")).toHaveLength(1);
     });
 
+    it("moves a screen reader's focus once: not when a teammate's Try again brings Translating… back", async () => {
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => {}).mockClear();
+      const queued = { ...failed, translationError: null };
+      let shown = { ...conversation([failed]), canRetryTranslation: true };
+      mockApi.mockImplementation((path) => (path === "/conversations/12" ? Promise.resolve(shown) : Promise.resolve({ retried: 1 })));
+      await render(<ConversationRoute />);
+      shown = { ...shown, messages: [queued] };
+      await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+      expect(await screen.findByText("Translating…")).toBeTruthy();
+
+      // It failed again, then a teammate's Try again queued it again.
+      shown = { ...shown, messages: [failed] };
+      await act(async () => mockFocus!());
+      shown = { ...shown, messages: [queued] };
+      await act(async () => mockFocus!());
+
+      expect(screen.getByText("Translating…")).toBeTruthy();
+      expect(focus.mock.calls.filter(([, event]) => event === "focus")).toHaveLength(1);
+    });
+
     it("says why when Try again can't run", async () => {
       mockApi.mockImplementation((path) =>
         path === "/conversations/12"

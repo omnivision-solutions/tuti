@@ -554,6 +554,8 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
                 onRetry={conversation.canRetryTranslation === true ? () => void retry(item.message.id) : undefined}
                 retrying={retrying}
                 retriedHere={retriedFrom === item.message.id}
+                // Once: not again when a teammate's Try again, or the list redrawing it, brings the line back.
+                onFocusedTranslating={() => setRetriedFrom(null)}
               />
             )
           }
@@ -747,6 +749,7 @@ function Bubble({
   onRetry,
   retrying,
   retriedHere,
+  onFocusedTranslating,
 }: {
   message: Message;
   person: string;
@@ -759,6 +762,7 @@ function Bubble({
   retrying: boolean;
   /** Its own Try again was pressed: its "Translating…" takes the screen reader's focus. */
   retriedHere: boolean;
+  onFocusedTranslating: () => void;
 }) {
   const fromTeam = message.author !== "user";
   const who = writer(message, person);
@@ -777,8 +781,9 @@ function Bubble({
   useEffect(() => {
     if (translatingShown && retriedHere && translatingLine.current) {
       AccessibilityInfo.sendAccessibilityEvent(translatingLine.current, "focus");
+      onFocusedTranslating();
     }
-  }, [translatingShown, retriedHere]);
+  }, [translatingShown, retriedHere, onFocusedTranslating]);
   return (
     <View style={[styles.message, { alignItems: fromTeam ? "flex-end" : "flex-start" }, runs && styles.run]}>
       <View
