@@ -1906,11 +1906,20 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   expect((await modelRequests()).filter((request) => request.user.includes(unrelated))).toEqual([]);
   await conversation.getByRole("link", { name: "Post this as feedback" }).last().click();
   await expect(panel.getByLabel("Title")).toHaveValue(unrelated);
+  // The post's own screen in the panel: no tabs, until it's posted and the list is back.
+  const panelTabs = panel.getByRole("navigation", { name: "Widget" });
+  await expect(panelTabs).toBeHidden();
   await checkpoint(visitor, "portal-docs-ai-post-as-feedback");
   await panel.getByRole("button", { name: "Submit post" }).click();
   await expect(panel.getByText("Feedback posted")).toBeVisible();
+  await expect(panel.getByRole("region", { name: "Ideas" }).getByRole("link", { name: unrelated })).toBeVisible();
+  await expect(panelTabs).toBeVisible();
   // The question started that one post, and left the panel's address: reloaded, its form is closed, and the next starts empty.
-  await panel.locator("body").evaluate(() => void setTimeout(() => location.reload()));
+  // (Waited for: the list showed before it too.)
+  await Promise.all([
+    visitor.waitForEvent("framenavigated", (frame) => frame.url().includes("/widget")),
+    panel.locator("body").evaluate(() => void setTimeout(() => location.reload())),
+  ]);
   await expect(panel.getByRole("button", { name: "New post" })).toBeEnabled();
   await expect(panel.getByLabel("Title")).toHaveCount(0);
   await panel.getByRole("button", { name: "New post" }).click();

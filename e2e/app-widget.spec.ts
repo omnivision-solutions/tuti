@@ -166,6 +166,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await owner.getByRole("menuitem", { name: "Sign out" }).press("Enter");
   await owner.waitForURL(`${CLOUD_URL}/app/auth/sign-in`);
   await launcher.click();
+  await panel.getByRole("button", { name: "New post" }).click();
   await expect(panel.getByRole("button", { name: "Sign in to post" })).toBeVisible();
 
   // Not on the signed-out pages, loaded afresh: no script (the launcher would only come after it loads).

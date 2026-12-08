@@ -106,7 +106,7 @@ const SEARCH: Record<string, { settings?: (string | SearchSetting)[]; words: str
     settings: [
       { name: "Spam filter", href: "workflows/spam" },
       { name: "Block rules", href: "workflows/spam" },
-      { name: "Try a message", href: "workflows/spam" },
+      { name: "Test a message", href: "workflows/spam" },
     ],
     // The AI spam check only where the server has a model for it: words.
     words: ["rules", "automation", "assign", "routing", "triggers", "auto close", "spam", "junk", "block", "blocklist", "allowed", "spam check", "answers first"],

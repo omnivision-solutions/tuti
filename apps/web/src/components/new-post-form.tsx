@@ -76,6 +76,7 @@ export function NewPostForm({
   guest,
   widgetGuest,
   widgetGuestToken,
+  boxed = false,
 }: Placeholders & {
   projectSlug: string;
   boardSlug: string;
@@ -111,6 +112,8 @@ export function NewPostForm({
   widgetGuest?: () => Promise<string | null>;
   /** That token, once they have one: similar posts say whether the guest voted for them. */
   widgetGuestToken?: string | null;
+  /** The widget panel's: the title and details in boxes (8px corners), its button the form's width. */
+  boxed?: boolean;
 }) {
   const at = usePortalHref();
   // In the page's language: signing in comes back to it.
@@ -340,7 +343,7 @@ export function NewPostForm({
             onChange={(e) => suggest(e.target.value)}
             aria-invalid={state.error ? true : undefined}
             className={
-              oneLine
+              oneLine || boxed
                 ? "text-base md:text-base"
                 : cn(
                     "h-auto rounded-none border-0 bg-transparent px-0 py-0 shadow-none focus-visible:ring-0 dark:bg-transparent",
@@ -357,25 +360,32 @@ export function NewPostForm({
         {signedOut ? (
           // Submits the form (its sign-in GET, or the push above), so a title typed before the script ran goes too;
           // an empty title may sign in as well.
-          <Button type="submit" formNoValidate className={cn(!oneLine && "self-end")}>
+          <Button type="submit" formNoValidate className={cn(boxed ? "w-full font-semibold" : !oneLine && "self-end")}>
             {t("signInToPost")}
           </Button>
         ) : (
           <>
             {expanded && (
-              <RichEditor
-                key={submitted}
-                bare
-                profile="post"
-                name="content"
-                label={t("details")}
-                placeholder={detailsPlaceholder ?? t("detailsPlaceholder")}
-                uploads={mediaUrls ? { projectSlug, mediaUrls } : undefined}
-              />
+              <div
+                className={cn(
+                  boxed &&
+                    "rounded-lg border border-input bg-card px-2.5 py-2 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-background",
+                )}
+              >
+                <RichEditor
+                  key={submitted}
+                  bare
+                  profile="post"
+                  name="content"
+                  label={t("details")}
+                  placeholder={detailsPlaceholder ?? t("detailsPlaceholder")}
+                  uploads={mediaUrls ? { projectSlug, mediaUrls } : undefined}
+                />
+              </div>
             )}
             {expanded && guest === "ask" && <GuestFields />}
             {expanded && screenshots && <ScreenshotAttach shot={shot} onShot={setShot} onEditing={setEditingShot} busy={pending} />}
-            <Button type="submit" disabled={pending || editingShot} focusableWhenDisabled className={cn(!oneLine && "self-end")}>
+            <Button type="submit" disabled={pending || editingShot} focusableWhenDisabled className={cn(boxed ? "w-full font-semibold" : !oneLine && "self-end")}>
               {pending ? t("posting") : (postButton ?? t("submitPost"))}
             </Button>
           </>

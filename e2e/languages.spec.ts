@@ -1289,7 +1289,8 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await visitor.getByRole("button", { name: "Neuer Beitrag" }).click();
   await expect(visitor.getByRole("heading", { name: "Neuer Beitrag" })).toBeVisible();
   await expect(visitor.getByPlaceholder("Kurzer, aussagekräftiger Titel")).toBeVisible();
-  await expect(visitor.getByRole("button", { name: "Abbrechen" })).toBeVisible();
+  // Back to the list, by the tab's name.
+  await expect(visitor.getByRole("button", { name: "Feedback", exact: true })).toBeVisible();
   // Signed in on the portal: the orders, or theirs.
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
   await reader.goto("/de/widget?tab=feedback");

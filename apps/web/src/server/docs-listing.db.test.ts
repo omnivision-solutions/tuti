@@ -230,12 +230,14 @@ describe("the API and the widget", () => {
       const walk = (node: ReactNode): void => {
         if (Array.isArray(node)) {
           node.forEach(walk);
-        } else if (isValidElement<{ href?: unknown; children?: ReactNode }>(node)) {
+        } else if (isValidElement<{ href?: unknown; children?: ReactNode; tabs?: ReactNode }>(node)) {
           docs ||= node.type === WidgetDocs;
           if (typeof node.props.href === "string") {
             hrefs.push(node.props.href);
           }
           walk(node.props.children);
+          // The tab bar, handed to the footer (WidgetFooter, which hides it while one item is open or a post is written).
+          walk(node.props.tabs);
         }
       };
       walk((await WidgetPage({ ...params(), searchParams: Promise.resolve(searchParams) } as never)) as ReactNode);

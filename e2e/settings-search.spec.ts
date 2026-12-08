@@ -52,8 +52,8 @@ test("the team finds a setting by searching Settings' menu, on a laptop and a ph
   await owner.waitForURL(`**/app/${slug}/settings/mcp-api#webhooks`);
   await expect(owner.locator("#webhooks")).toBeInViewport();
   // One on a page of its own under its page (the spam filter's, under Workflows) opens that page.
-  await search.fill("try a message");
-  await menu.getByRole("link", { name: "Try a message" }).click();
+  await search.fill("test a message");
+  await menu.getByRole("link", { name: "Test a message" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/workflows/spam`);
 
   // Nothing found says so; Escape brings the whole menu back.
