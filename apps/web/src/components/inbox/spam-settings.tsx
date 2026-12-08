@@ -114,7 +114,14 @@ export function SpamSettings({
   );
 }
 
-/** The block rules: a field, a matcher and a value with Add (Sender domain and "is" to start), then each rule with Remove. */
+/** Past this many rules the list gets Find and shows the newest `SHOWN` until "Show all". */
+const FIND_FROM = 10;
+const SHOWN = 8;
+
+/**
+ * The block rules: a field, a matcher and a value with Add (Sender domain and "is" to start), then each rule with Remove,
+ * newest first. Past `FIND_FROM` rules, Find (on what a rule reads as) and the newest `SHOWN` with "Show all".
+ */
 function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { projectSlug: string; rules: SpamRuleRow[]; groups: Record<string, string>; maxValue: number; inOrder: InOrder }) {
   const form = useRef<HTMLFormElement>(null);
   const [field, setField] = useState<SpamRuleField>("sender_domain");
@@ -149,6 +156,15 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
   useFocusAfterRemoval(rules.length, "spam-rule-value");
   /** A rule's value as it reads: a group's name for its key, or the key marked deleted. */
   const shownValue = (rule: SpamRuleRow) => (isGroupRule(rule) ? (Object.hasOwn(groups, rule.value) ? groups[rule.value] : `“${rule.value}” (deleted)`) : rule.value);
+  const many = rules.length > FIND_FROM;
+  const [query, setQuery] = useState("");
+  const [all, setAll] = useState(false);
+  // Find goes with the field: down to FIND_FROM rules, none is applied.
+  const words = many ? query.trim().toLowerCase() : "";
+  const readsAs = (rule: SpamRuleRow) =>
+    `${SPAM_RULE_FIELDS[rule.field]} ${SPAM_RULE_MATCHERS[rule.matcher]} ${shownValue(rule)}${rule.fromReport ? " from a report" : ""}${rule.appliesTo === "strangers" ? " strangers only" : ""}`.toLowerCase();
+  const found = words ? rules.filter((rule) => readsAs(rule).includes(words)) : rules;
+  const listed = words || all || !many ? found : found.slice(0, SHOWN);
   return (
     <SettingsCard title="Block rules" count={rules.length}>
       <SettingBlock className="gap-2">
@@ -240,10 +256,19 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
           </Button>
         </form>
         {state.error && <FieldError id="spam-rule-error">{state.error}</FieldError>}
+        {many && (
+          <div className="mt-2 flex items-center gap-3">
+            <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a rule" aria-label="Find a rule" autoComplete="off" className="min-w-0 flex-1" />
+            <p role="status" className="shrink-0 text-sm text-muted-foreground">
+              {words && `${found.length} of ${rules.length}`}
+            </p>
+          </div>
+        )}
+        {words && found.length === 0 && <p className="text-sm text-muted-foreground">No rules match “{query.trim()}”</p>}
       </SettingBlock>
-      {rules.length > 0 && (
+      {listed.length > 0 && (
         <ul aria-label="Block rules" className="flex flex-col divide-y">
-          {rules.map((rule) => (
+          {listed.map((rule) => (
             <Entry
               key={rule.id}
               entry={describeSpamRule(rule, shownValue(rule))}
@@ -259,6 +284,13 @@ function BlockRules({ projectSlug, rules, groups, maxValue, inOrder }: { project
             />
           ))}
         </ul>
+      )}
+      {listed.length < found.length && (
+        <SettingBlock className="py-2 @min-[34rem]/settings:py-2">
+          <Button variant="link" className="h-auto self-start p-0" onClick={() => setAll(true)}>
+            Show all {rules.length}
+          </Button>
+        </SettingBlock>
       )}
     </SettingsCard>
   );

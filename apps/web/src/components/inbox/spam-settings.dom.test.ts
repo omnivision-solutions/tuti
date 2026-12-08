@@ -95,3 +95,55 @@ test("the allowed list takes no new entries: those a project has show with their
   expect(allowed.querySelectorAll("input, form")).toHaveLength(0);
   expect([...allowed.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Actions for e2e-forms@example.com"]);
 });
+
+test("past 10 rules the list shows the newest 8 with Show all, and Find narrows it to the rules that read as typed", async () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  // Newest first, as spam.get sends them: 12 addresses, the last 4 at gmail, one from a report.
+  const rules = Array.from({ length: 12 }, (_, i) => ({
+    id: `r${i}`,
+    field: "sender_address" as const,
+    matcher: "is" as const,
+    value: i < 8 ? `e2e-${i}@spam.example` : `e2e-${i}@gmail.com`,
+    appliesTo: "everyone" as const,
+    fromReport: i === 3,
+  }));
+  await act(async () =>
+    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules, allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
+  );
+  const listed = () => [...box.querySelectorAll('[aria-label="Block rules"] li')].map((li) => li.querySelector("span")!.textContent);
+  const status = () => box.querySelector('[role="status"]')!.textContent;
+  const find = box.querySelector<HTMLInputElement>('[aria-label="Find a rule"]')!;
+  const type = (text: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(find, text);
+      find.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  expect(listed()).toEqual(rules.slice(0, 8).map((rule) => `Sender address · is · ${rule.value}${rule.fromReport ? " · from a report" : ""}`));
+  // Find reads the field, the value and what's muted, in any case; the count says how many of all.
+  await type("GMAIL");
+  expect(listed()).toHaveLength(4);
+  expect(status()).toBe("4 of 12");
+  await type("from a report");
+  expect(listed()).toEqual(["Sender address · is · e2e-3@spam.example · from a report"]);
+  await type("zebra");
+  expect(listed()).toEqual([]);
+  expect(box.textContent).toContain("No rules match “zebra”");
+  // Cleared, the newest 8 again; Show all lists the rest.
+  await type("");
+  expect(listed()).toHaveLength(8);
+  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Show all 12")!.click());
+  expect(listed()).toHaveLength(12);
+  expect([...box.querySelectorAll("button")].some((button) => button.textContent?.startsWith("Show all"))).toBe(false);
+});
+
+test("up to 10 rules: every one listed, no Find", async () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const rules = Array.from({ length: 10 }, (_, i) => ({ id: `r${i}`, field: "sender_domain" as const, matcher: "is" as const, value: `e2e-${i}.example`, appliesTo: "everyone" as const, fromReport: false }));
+  await act(async () =>
+    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules, allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
+  );
+  expect(box.querySelectorAll('[aria-label="Block rules"] li')).toHaveLength(10);
+  expect(box.querySelector('[aria-label="Find a rule"]')).toBeNull();
+});
