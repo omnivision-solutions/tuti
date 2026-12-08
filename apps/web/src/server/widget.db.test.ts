@@ -523,6 +523,8 @@ test("widgetIdeas.list's `post` is that idea alone, any status, with its person'
   const held = await post("Held", { authorId: fan.id });
   await prisma.post.update({ where: { id: held.id }, data: { heldAt: new Date() } });
   expect(await one(theirs.number)).toEqual([["Their secret", false, false]]);
+  // Said so (the panel links it only for someone the page's own read knows).
+  expect((await asFan.widgetIdeas.list({ project: project.slug, post: theirs.number })).ideas[0]).toMatchObject({ private: true });
   expect(await one(held.number)).toEqual([["Held", false, true]]);
   expect(await one(others.number)).toEqual([]);
   expect(await one(held.number, await as())).toEqual([]);

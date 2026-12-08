@@ -4539,6 +4539,21 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
   await expect(offline.getByText("Waiting for approval")).toBeVisible();
 
+  // The idea in the panel: their vote, by their token (the page's own read doesn't know a guest). Their comment is held, and
+  // says so; the page read again, with votes cast meanwhile, still shows theirs.
+  await panel.getByRole("button", { name: "Mine", exact: true }).click();
+  await darkMode.getByRole("link", { name: "Dark mode" }).click();
+  const post = panel.getByRole("article", { name: "Dark mode" });
+  await expect(post.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  await query(`UPDATE post SET "voteCount" = 7 WHERE title = 'Dark mode' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  // Guests' comments held too (Settings → Feedback).
+  await query(`UPDATE project SET "moderateComments" = true WHERE slug = $1`, [slug]);
+  const comments = panel.getByRole("region", { name: "Comments" });
+  await comments.getByRole("textbox", { name: "Comment" }).fill("Me too.");
+  await comments.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(panel.getByText("Sent for approval")).toBeVisible();
+  await expect(post.getByRole("button", { name: "Remove vote (7 votes)" })).toBeVisible();
+
   // Another visitor, on a phone, doesn't see it, and their first post asks for a name and email in the form.
   const other = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   const otherPanel = await openFeedback(other);

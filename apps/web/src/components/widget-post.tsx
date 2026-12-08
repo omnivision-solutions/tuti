@@ -3,7 +3,7 @@
 import { MessageCircleIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { createContext, startTransition, use, useEffect, useState } from "react";
+import { createContext, startTransition, use, useEffect, useRef, useState } from "react";
 
 import { CommentForm } from "@/components/comment-form";
 import { guestDetailsOf } from "@/components/guest-details";
@@ -58,44 +58,41 @@ export function WidgetPost({
 }
 
 /**
- * The post's vote box, the portal's square: its count and whether they voted as the page read them (the portal's session),
- * then as the server says for whoever the customer's page signs in, or their guest (widgetIdeas.list's `post`).
+ * The post's vote box, the portal's square: as the page read it for the portal's signed-in reader (whose vote saves and
+ * reads the page again, as on its portal page); for anyone else, as the server answers for them (widgetIdeas.list's
+ * `post`: the page's read knows the person the customer's page signs in, by the panel's reader cookie, but never a guest by
+ * their token), asked again after each newer read of the page, and as their vote answers.
  */
 export function WidgetPostVote({ count, voted }: { count: number; voted: boolean }) {
   const { projectSlug, number, path, voter, portalSignedIn } = use(Post);
   const { known, pending, viewer, guest, identity, sentGuest, as, vote } = voter!;
   const client = useTRPCClient();
   const link = usePortalHref();
-  // As the server last answered, for whom: the page's read until then (the portal's session, or the person the page signs
-  // in by the panel's reader cookie), but a guest's vote is their token's.
-  const [shown, setShown] = useState<{ for: string; count: number; voted: boolean } | null>(null);
-  // A newer read of the page (after a comment, a sign-in): its count, not an answer from before it.
-  const [read, setRead] = useState({ count, voted });
-  if (read.count !== count || read.voted !== voted) {
-    setRead({ count, voted });
-    setShown(null);
-  }
   const asking = portalSignedIn || (!identity && !sentGuest) ? "" : `${identity}:${sentGuest}`;
+  const askingNow = useRef(asking);
+  useEffect(() => {
+    askingNow.current = asking;
+  }, [asking]);
+  // The server's latest answer, for whom; each ask or vote one more, so an older ask's answer never undoes a newer.
+  const [shown, setShown] = useState<{ for: string; count: number; voted: boolean } | null>(null);
+  const latest = useRef(0);
   useEffect(() => {
     if (!asking) {
       return;
     }
-    let current = true;
+    const ask = ++latest.current;
     client.widgetIdeas.list.query({ project: projectSlug, post: number }, as()).then(
       // This post's only (an older server, mid-deploy, would answer with the whole list).
-      ({ ideas: [idea] }) => current && idea?.number === number && setShown({ for: asking, count: idea.voteCount, voted: idea.voted }),
+      ({ ideas: [idea] }) => ask === latest.current && idea?.number === number && setShown({ for: asking, count: idea.voteCount, voted: idea.voted }),
       () => {},
     );
-    return () => {
-      current = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `asking` has who's asking; `as` with their tokens.
-  }, [client, projectSlug, number, asking]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `asking` has who's asking (`as` their tokens); `count` and `voted` are the page's newer read.
+  }, [client, projectSlug, number, asking, count, voted]);
   const now = shown?.for === asking ? shown : { count, voted };
   return (
     <VoteButton
-      // A fresh box per person: one's vote in flight is never another's.
-      key={asking}
+      // A fresh box per person: one's vote in flight is never another's (a guest's token made by their vote is the same guest).
+      key={identity ?? "nobody"}
       project={projectSlug}
       number={number}
       count={now.count}
@@ -103,14 +100,19 @@ export function WidgetPostVote({ count, voted }: { count: number; voted: boolean
       shape="box"
       disabled={!known || pending}
       guest={guest}
-      vote={async (next, details) => {
-        const result = await vote(number, next, details);
-        if ("error" in result) {
-          return result;
-        }
-        setShown({ for: asking, count: result.votes, voted: next });
-        return {};
-      }}
+      vote={
+        portalSignedIn
+          ? undefined
+          : async (next, details) => {
+              const result = await vote(number, next, details);
+              if ("error" in result) {
+                return result;
+              }
+              latest.current++;
+              setShown({ for: askingNow.current, count: result.votes, voted: next });
+              return {};
+            }
+      }
       signInHref={known && !viewer ? link(signInTo(path)) : undefined}
     />
   );
