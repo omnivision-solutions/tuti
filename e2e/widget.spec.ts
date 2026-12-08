@@ -5066,10 +5066,15 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("button", { name: "Send" }).click();
     await expect(reply).toBeVisible();
     expect(await lastMove(++count)).toEqual({ animations: moving ? ["widget-tabs-show"] : [], done: "finished" });
-    // Back from it (in place), then a new message again: into it, as from the list.
+    // Back from it (in place), then a new message again: into it, as from the list, the page having signed nobody in
+    // meanwhile (the panel's pages read again: the router settles on the address once more).
     await backToList.click();
     await expect(newMessage).toBeVisible();
     expect(await lastMove(++count)).toEqual({ animations: back, done: "finished" });
+    const settled = (await recorded()).replaced.length;
+    await page.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => null): void } }).Tuti.identify(() => null));
+    await expect.poll(async () => (await recorded()).replaced.length).toBeGreaterThan(settled);
+    expect((await recorded()).moves).toHaveLength(count);
     await newMessage.click();
     await expect(message).toBeVisible();
     expect(await lastMove(++count)).toEqual({ animations: away, done: "finished" });

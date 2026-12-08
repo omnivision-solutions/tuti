@@ -34,10 +34,12 @@ export function WidgetScreen({ screen, tab, depth, tabBar, children }: { screen:
   // following an address the panel set itself, a form's answer) with the last class it was given: rendered again once
   // here, with none.
   useSyncExternalStore(onArrival, () => shown?.screen, () => undefined);
+  // As it arrives, not as the same view renders again (a refresh): that would undo the depth a move in the panel's own
+  // state recorded (moveScreen).
   useLayoutEffect(() => {
     shown = { screen, tab, depth, tabBar };
     arrivals.forEach((listener) => listener());
-  });
+  }, [screen, tab, depth, tabBar]);
   return (
     <ViewTransition enter={move} exit="widget-leave" update={move} default="none">
       {children}
