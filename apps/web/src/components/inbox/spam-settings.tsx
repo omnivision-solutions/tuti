@@ -618,7 +618,7 @@ function TryForm({
         <Input id="spam-try-from" name="from" autoFocus required maxLength={540} defaultValue={message ? (name ? `${name} <${message.sender}>` : message.sender) : undefined} placeholder="Kim Lee <kim@acme.example>" autoComplete="off" className="@min-[34rem]/settings:w-80" />
       </SettingRow>
       <SettingRow label="To" htmlFor="spam-try-to">
-        <Input id="spam-try-to" name="to" type="email" multiple defaultValue={message?.to.length ? message.to.join(", ") : supportAddress} maxLength={3300} placeholder="support@acme.example" autoComplete="off" className="@min-[34rem]/settings:w-80" />
+        <Input id="spam-try-to" name="to" type="email" multiple defaultValue={message ? message.to.join(", ") : supportAddress} maxLength={3300} placeholder="support@acme.example" autoComplete="off" className="@min-[34rem]/settings:w-80" />
       </SettingRow>
       <SettingRow label="Subject" htmlFor="spam-try-subject">
         <Input id="spam-try-subject" name="subject" defaultValue={message?.subject} maxLength={200} autoComplete="off" className="@min-[34rem]/settings:w-80" />

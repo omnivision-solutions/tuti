@@ -167,10 +167,10 @@ test("up to 10 rules: every one listed, no Find", async () => {
 test("a picked email that failed DMARC shows by its address, says so, and is tried with its DMARC result", async () => {
   const box = document.createElement("div");
   document.body.append(box);
-  const forged = { number: 5, name: "Stripe Billing", sender: "e2e-forged@example.com", to: ["e2e-support@example.com"], dmarc: "fail", subject: "Invoice", text: "Pay now", createdAt: new Date().toISOString() };
+  const forged = { number: 5, name: "Stripe Billing", sender: "e2e-forged@example.com", to: [], dmarc: "fail", subject: "Invoice", text: "Pay now", createdAt: new Date().toISOString() };
   messagesQuery.mockResolvedValueOnce({ messages: [forged] });
   await act(async () =>
-    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "", groups: {} })),
+    createRoot(box).render(h(SpamSettings, { projectSlug: "acme", settings: { rules: [], allowed: [], guidance: "" }, maxValue: 200, maxGuidance: 500, supportAddress: "e2e-support@example.com", groups: {} })),
   );
   await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Test")!.click());
   // The list comes once its query answers.
@@ -184,5 +184,7 @@ test("a picked email that failed DMARC shows by its address, says so, and is tri
   await act(async () => row.click());
   expect(document.body.textContent).toContain("Picked from Inbox · sender not verified");
   await submit(document.querySelector<HTMLInputElement>("#spam-try-from")!.form!);
-  expect(tryMutate).toHaveBeenLastCalledWith(expect.objectContaining({ sender: "e2e-forged@example.com", name: "Stripe Billing", dmarc: "fail" }));
+  // Sent by Bcc (no To or Cc): tried with none, not the team's address (a "Sent to" rule didn't see one).
+  expect(document.querySelector<HTMLInputElement>("#spam-try-to")!.value).toBe("");
+  expect(tryMutate).toHaveBeenLastCalledWith(expect.objectContaining({ sender: "e2e-forged@example.com", name: "Stripe Billing", dmarc: "fail", to: [] }));
 });
