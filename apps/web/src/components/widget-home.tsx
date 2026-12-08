@@ -172,8 +172,8 @@ let homeShown = false;
 
 /**
  * Home's sections: rising into place one after another as the panel first shows (globals.css), not on a return to Home.
- * The floating panel's page can load hidden (the loader holds it until it has): they rise again when it says the panel's
- * on screen, the first time.
+ * The floating panel's page can load hidden (the loader holds it until it has): they rise again as the loader says it has
+ * just come on screen (`appeared`), once.
  */
 export function WidgetHomeRise({ className, children }: { className?: string; children: ReactNode }) {
   const [rise] = useState(() => !homeShown);
@@ -184,7 +184,7 @@ export function WidgetHomeRise({ className, children }: { className?: string; ch
       return;
     }
     const shown = (event: MessageEvent) => {
-      if (event.source === window.parent && event.data?.type === WIDGET_SHOWN_MESSAGE && event.data.shown === true) {
+      if (event.source === window.parent && event.data?.type === WIDGET_SHOWN_MESSAGE && event.data.appeared === true) {
         removeEventListener("message", shown);
         for (const animation of sections.current?.getAnimations({ subtree: true }) ?? []) {
           if (animation instanceof CSSAnimation && animation.animationName === "widget-panel-rise") {
