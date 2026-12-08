@@ -649,7 +649,8 @@ function TryForm({
     // The email scrolls on its own above the bar with Test, which stays in view below it however short the window, and
     // however tall its result.
     <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex min-h-0 flex-col divide-y border-t">
-      <div className="flex min-h-0 flex-col divide-y overflow-y-auto">
+      {/* Never less than about two fields' height: below that (a tiny window, a long result) the dialog scrolls instead. */}
+      <div className="flex min-h-32 flex-col divide-y overflow-y-auto">
         <SettingBlock className="flex-row items-center gap-2 bg-muted/50 py-2 text-sm text-muted-foreground">
           <span className="flex-1">{from ? `Picked from ${from}${message?.dmarc === "pass" ? "" : " · sender not verified"}` : "Your own message"}</span>
           <Button variant="link" size="sm" className="px-0" onClick={change}>

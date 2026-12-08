@@ -175,7 +175,8 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
   await owner.setViewportSize({ width: 390, height: 420 });
   await attempt.getByLabel("From").focus();
   // Once laid out again at the new height.
-  await expect.poll(() => attempt.locator("form > div").first().evaluate((email) => email.scrollHeight - email.clientHeight)).toBeGreaterThan(0);
+  const email = attempt.locator("form > div").first();
+  await expect.poll(() => email.evaluate((area) => area.scrollHeight - area.clientHeight)).toBeGreaterThan(0);
   const testButton = attempt.getByRole("button", { name: "Test" });
   await expect(testButton).toBeInViewport({ ratio: 1 });
   for (const field of ["To", "Subject"]) {
@@ -184,6 +185,9 @@ test("an owner adds block rules of a few kinds in Settings → Spam filter, trie
     const box = (await attempt.getByLabel(field).boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual((await testButton.locator("xpath=..").boundingBox())!.y);
   }
+  // In a tiny window (a laptop's at 400% zoom) the email keeps room for a field or two; the dialog scrolls instead.
+  await owner.setViewportSize({ width: 320, height: 256 });
+  await expect.poll(() => email.evaluate((area) => area.clientHeight)).toBeGreaterThanOrEqual(128);
   await owner.setViewportSize({ width: 390, height: 844 });
   await message.fill("Can I export to CSV?");
   await checkpoint(owner, "spam-settings-phone");
