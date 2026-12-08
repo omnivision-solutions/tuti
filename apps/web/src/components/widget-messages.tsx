@@ -729,21 +729,21 @@ function ListSkeleton() {
 }
 
 /**
- * A message box (⌘/Ctrl+Enter sends). With `askEmail` (someone signed out, new), Send swaps the box for their email
- * (what they wrote kept), and that sends it. Without `upload`, no attachments: someone new isn't anyone yet (their
- * visitor token comes with their first message).
+ * A message box (⌘/Ctrl+Enter sends). With `askEmail` (someone signed out: "", or the address their browser keeps), Send
+ * swaps the box for their email (what they wrote kept), and that sends it; if it can't, the box comes back with the
+ * error. Without `upload`, no attachments: someone new isn't anyone yet (their visitor token comes with their first message).
  */
 function Composer({
   placeholder,
   label,
-  askEmail = false,
+  askEmail,
   autoFocus = false,
   send,
   upload,
 }: {
   placeholder: string;
   label: string;
-  askEmail?: boolean;
+  askEmail?: string;
   /** The focus on the message as it opens (a new message's own screen). */
   autoFocus?: boolean;
   send: (text: string, email: string, attachments: string[]) => Promise<{ error?: string }>;
@@ -758,7 +758,9 @@ function Composer({
   const emailId = useId();
   // Their email asked for, once they've pressed Send on a message.
   const [emailStep, setEmailStep] = useState(false);
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(askEmail ?? "");
+  // Back from the email step with an error (the message too long, say): the focus in the box again.
+  const [returned, setReturned] = useState(false);
   const [error, setError] = useState<string>();
   // Not a transition: one pending would hold the panel's navigations (Back while it sends) until it's done.
   const [pending, setPending] = useState(false);
@@ -770,6 +772,10 @@ function Composer({
     const result = await send(sent, address, attached).catch(() => ({ error: t("couldntSend") }));
     setPending(false);
     setError(result.error);
+    if (result.error && emailStep) {
+      setEmailStep(false);
+      setReturned(true);
+    }
     if (!result.error) {
       // Only what was sent: anything typed meanwhile stays.
       setText((now) => (now === sent ? "" : now));
@@ -781,10 +787,9 @@ function Composer({
       className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        if (askEmail && !emailStep) {
-          if (text.trim()) {
-            setEmailStep(true);
-          }
+        if (askEmail !== undefined && !emailStep) {
+          setError(undefined);
+          setEmailStep(true);
           return;
         }
         void submit();
@@ -812,8 +817,8 @@ function Composer({
           placeholder={placeholder}
           value={text}
           rows={3}
-          required={askEmail}
-          autoFocus={autoFocus}
+          required={askEmail !== undefined}
+          autoFocus={autoFocus || returned}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !pending && !files.uploading) {
@@ -869,7 +874,7 @@ function FirstMessage({
     <Composer
       label={t("message")}
       placeholder={t("writeMessage")}
-      askEmail
+      askEmail=""
       autoFocus={!!intro}
       send={async (text, email) => {
         const result = await widgetStartConversation(projectSlug, {}, text, email);
@@ -941,10 +946,11 @@ function NewConversation({
       <Composer
         label={t("message")}
         placeholder={t("writeMessage")}
+        askEmail={visitorEmail ?? undefined}
         autoFocus
         upload={(file) => widgetUploadAttachment(projectSlug, auth, file)}
-        send={async (text, _email, attachments) => {
-          const result = await widgetStartConversation(projectSlug, auth, text, visitorEmail ?? undefined, attachments);
+        send={async (text, email, attachments) => {
+          const result = await widgetStartConversation(projectSlug, auth, text, visitorEmail === null ? undefined : email, attachments);
           if ("error" in result) {
             return result;
           }
@@ -953,8 +959,11 @@ function NewConversation({
             if (mounted.current) {
               onNewVisitor(result.number);
             }
-            visitorStore.write(projectSlug, { token: result.visitor, email: visitorEmail ?? "" });
+            visitorStore.write(projectSlug, { token: result.visitor, email: email.trim() });
             return {};
+          }
+          if (visitorEmail !== null && auth.visitor) {
+            visitorStore.write(projectSlug, { token: auth.visitor, email: email.trim() });
           }
           // Gone meanwhile (Back, or the page signing someone else in): it's sent, and nothing here opens it.
           if (mounted.current) {

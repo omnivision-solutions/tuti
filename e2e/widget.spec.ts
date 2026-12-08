@@ -2170,6 +2170,8 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await widget.getByRole("button", { name: "Send us a message" }).click();
   await widget.getByRole("textbox", { name: "Message" }).fill("Can I pay by invoice?");
   await widget.getByRole("button", { name: "Send" }).click();
+  // Their address again, filled in: Send sends it.
+  await widget.getByRole("button", { name: "Send" }).click();
   await expect(thread).toContainText("Can I pay by invoice?");
   await expect(widget.getByText(/^We'll reply here/)).toBeVisible();
   await expect(widget.getByText("Answering…")).toHaveCount(0);
@@ -3871,7 +3873,16 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("link", { name: "Messages" }).click();
-  // The message first; Send asks where to reply, in the box's place, and that sends it.
+  // The message first; Send asks where to reply, in the box's place, and that sends it. One it can't send (too long)
+  // brings the box back with what they wrote and why.
+  const tooLong = "a".repeat(10_001);
+  await widget.getByRole("textbox", { name: "Message" }).fill(tooLong);
+  await widget.getByRole("button", { name: "Send" }).click();
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(kim);
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByText("That's too long")).toBeVisible();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toHaveValue(tooLong);
+  await expect(widget.getByRole("textbox", { name: "Message" })).toBeFocused();
   await widget.getByRole("textbox", { name: "Message" }).fill("Is there a nonprofit discount?");
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toBeFocused();
@@ -4432,6 +4443,9 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await tabs.getByRole("link", { name: "Home" }).click();
   await message.click();
   await widget.getByRole("textbox", { name: "Message" }).fill("And to Excel?");
+  // Back again, their address is the one they gave, which they may change.
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toHaveValue(`e2e-visitor-${slug}@example.com`);
   // Every address the panel asks for from here: a late send opening its conversation would ask for one.
   const opened: string[] = [];
   const recordOpened = (request: Request) => void (new URL(request.url()).searchParams.has("conversation") && opened.push(request.url()));
@@ -5091,6 +5105,9 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await newMessage.click();
     expect(await lastMove(++count)).toEqual({ animations: away, done: "finished" });
     await message.fill("And one about invoices");
+    await widget.getByRole("button", { name: "Send" }).click();
+    // Their address, filled in: no screen move.
+    await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toBeVisible();
     await widget.getByRole("button", { name: "Send" }).click();
     await expect(reply).toBeVisible();
     expect(await lastMove(++count)).toEqual({ animations: moving ? ["widget-tabs-show"] : [], done: "finished" });
