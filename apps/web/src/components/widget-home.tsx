@@ -2,7 +2,7 @@
 
 import { ArrowUpIcon, ExternalLinkIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createContext, type ReactNode, use, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
 
 import { usePortalHref } from "@/components/portal-base";
 import { StatusDot } from "@/components/post-status-badge";
@@ -11,7 +11,6 @@ import { carryToMessages } from "@/components/widget-messages";
 import { useWidgetLook } from "@/components/widget-look";
 import { timeAgo } from "@/lib/format";
 import { WIDGET_LABEL, WIDGET_ROW } from "@/lib/portal-look";
-import { WIDGET_SHOWN_MESSAGE } from "@/lib/widget-messages";
 import { cn } from "@/lib/utils";
 import { useTRPCClient, widgetCall } from "@/components/trpc";
 import type { IdeaNews } from "@/server/widget-home";
@@ -170,36 +169,11 @@ export function WidgetIdeaNews({ className }: { className?: string }) {
 /** Whether the panel's page has shown Home once (its sections rose then). */
 let homeShown = false;
 
-/**
- * Home's sections: rising into place one after another as the panel first shows (globals.css), not on a return to Home.
- * The floating panel's page can load hidden (the loader holds it until it has): they rise again as the loader says it has
- * just come on screen (`appeared`), once.
- */
+/** Home's sections: rising into place one after another as the panel first shows (globals.css), not on a return to Home. */
 export function WidgetHomeRise({ className, children }: { className?: string; children: ReactNode }) {
   const [rise] = useState(() => !homeShown);
-  const sections = useRef<HTMLDivElement>(null);
   useEffect(() => {
     homeShown = true;
-    if (!rise) {
-      return;
-    }
-    const shown = (event: MessageEvent) => {
-      if (event.source === window.parent && event.data?.type === WIDGET_SHOWN_MESSAGE && event.data.appeared === true) {
-        removeEventListener("message", shown);
-        for (const animation of sections.current?.getAnimations({ subtree: true }) ?? []) {
-          if (animation instanceof CSSAnimation && animation.animationName === "widget-panel-rise") {
-            animation.currentTime = 0;
-            animation.play();
-          }
-        }
-      }
-    };
-    addEventListener("message", shown);
-    return () => removeEventListener("message", shown);
-  }, [rise]);
-  return (
-    <div ref={sections} className={cn(className, rise && "widget-rise")}>
-      {children}
-    </div>
-  );
+  }, []);
+  return <div className={cn(className, rise && "widget-rise")}>{children}</div>;
 }

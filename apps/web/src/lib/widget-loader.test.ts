@@ -1516,10 +1516,6 @@ test("a panel held hidden while its page loads isn't shown to it until it appear
   expect(shown()).toEqual([false]);
   loaded(page);
   expect(shown()).toEqual([false, true]);
-  // Said as it appears (Home's sections rise then), not in answer to a page that's ready later.
-  expect(panel.postMessage).toHaveBeenLastCalledWith({ type: "tuti:shown", shown: true, appeared: true }, "https://acme.tuti.example");
-  page.message(panel, { type: "tuti:ready" });
-  expect(panel.postMessage).toHaveBeenLastCalledWith({ type: "tuti:shown", shown: true }, "https://acme.tuti.example");
 });
 
 test("a slow answer from the server doesn't bring back a count the open panel has since cleared", async () => {

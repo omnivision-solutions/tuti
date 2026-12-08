@@ -50,7 +50,7 @@ async function backPinned(back: Locator) {
   await expect(back).toBeInViewport();
 }
 
-/** Once the panel's move to another view (its animation) has finished. */
+/** Once the panel's move to another view (its animation) has finished: what's in the view can be clicked again. */
 async function moved(page: Page) {
   await expect.poll(() => page.evaluate(() => document.activeViewTransition === null)).toBe(true);
 }
@@ -774,6 +774,9 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
     await back();
     await expect(ideas.getByRole("link", { name: lastTitle, exact: true })).toBeFocused();
     await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(scrolled);
+    // Clicked only once the move back has run: until then the list can't be clicked (a click lands on the page around
+    // it), and the click's retries would scroll it.
+    await moved(rita);
   }
   await rita.setViewportSize({ width: 1280, height: 720 });
   await ideas.getByRole("link", { name: "Dark mode" }).click();
@@ -4869,7 +4872,8 @@ function recordMoves() {
   } as typeof start;
 }
 
-test("moving between the widget's screens animates: Home's sections as it opens, another tab, into a collection or a post and Back, a new post; none of it with less motion", async ({ browser }) => {
+test("moving between the widget's screens animates: Home's sections as it opens, another tab, into a collection or a post and Back, a new post, a conversation; none of it with less motion, nor for what changes within a screen", async ({ browser }) => {
+  test.setTimeout(90_000);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -4878,6 +4882,11 @@ test("moving between the widget's screens animates: Home's sections as it opens,
   const collection = await api("/collections", { name: "Getting started" });
   const article = await api("/articles", { title: "Inviting your team", body: "Owners send invites from the Team page.", collection: collection.slug });
   await api(`/articles/${article.slug}/publish`, {});
+  await turnOnMessages(owner, slug);
+  // Messages to the team, not answered by the AI first (the article would let it).
+  await api("/ai-first", { widget: false }, "PATCH");
+  // Guests vote (Settings → Feedback's switch is guest-settings.spec.ts's).
+  await query(`UPDATE project SET "guestsOn" = true WHERE slug = $1`, [slug]);
 
   for (const reducedMotion of ["no-preference", "reduce"] as const) {
     const context = await browser.newContext({ reducedMotion });
@@ -4910,7 +4919,7 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await expect.poll(() => helpTab.evaluate((link) => Object.keys(link).some((key) => key.startsWith("__reactProps")))).toBe(true);
     await helpTab.click();
     expect(await lastMove(1)).toEqual({ animations: crossfade, done: "finished" });
-    // (Home's rise is over by now, played again as the loader showed the panel if its page was still hidden then.)
+    // (Home's rise is over by now.)
     const rose = await rises();
     expect(rose > 0).toBe(moving);
     // Into a collection; from there another tab is still a crossfade.
@@ -4919,6 +4928,12 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     expect(await lastMove(2)).toEqual({ animations: into, done: "finished" });
     await tabs.getByRole("link", { name: "Feedback" }).click();
     expect(await lastMove(3)).toEqual({ animations: crossfade, done: "finished" });
+    // Nor a guest's vote.
+    const darkMode = widget.getByRole("region", { name: "Ideas" }).getByRole("listitem").filter({ hasText: "Dark mode" });
+    await darkMode.getByRole("button", { name: /^Upvote/ }).click();
+    await widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }).click();
+    await expect(darkMode.getByRole("button", { name: /^Remove vote/ })).toBeVisible();
+    expect((await recorded()).moves).toHaveLength(3);
     // Into a post: the list fades out, the post rises in, to its end though the panel widens for it.
     await widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
     await expect(widget.getByRole("article", { name: "Dark mode" })).toBeVisible();
@@ -4939,6 +4954,42 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await expect(widget.getByText("How can we help?")).toBeVisible();
     expect(await lastMove(8)).toEqual({ animations: crossfade, done: "finished" });
     expect(await rises()).toBe(rose);
+    // Messages: a first message opens its conversation. Back to the list and into the conversation again, and into a new
+    // one's form and back out, move as Back and Into do.
+    await tabs.getByRole("link", { name: "Messages" }).click();
+    expect(await lastMove(9)).toEqual({ animations: crossfade, done: "finished" });
+    await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-motion-${reducedMotion}-${slug}@example.com`);
+    await widget.getByRole("textbox", { name: "Message" }).fill("Is there a nonprofit discount?");
+    await widget.getByRole("button", { name: "Send" }).click();
+    const reply = widget.getByRole("textbox", { name: "Reply" });
+    await expect(reply).toBeVisible();
+    // What changes within a screen in a transition of its own (the message sending) doesn't move it again.
+    expect((await recorded()).moves).toHaveLength(9);
+    let count = 9;
+    const backToList = widget.getByRole("button", { name: "Messages" });
+    const newMessage = widget.getByRole("button", { name: "Send us a message" });
+    await backToList.click();
+    await expect(newMessage).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: back, done: "finished" });
+    await widget.getByRole("button", { name: /Is there a nonprofit discount\?/ }).click();
+    await expect(reply).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: into, done: "finished" });
+    await backToList.click();
+    expect(await lastMove(++count)).toEqual({ animations: back, done: "finished" });
+    await newMessage.click();
+    const message = widget.getByRole("textbox", { name: "Message" });
+    await expect(message).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: into, done: "finished" });
+    await backToList.click();
+    expect(await lastMove(++count)).toEqual({ animations: back, done: "finished" });
+    // Sending a new conversation opens it at once, in the commit that empties its box: no move of its own (the box never
+    // shown emptied), nor one for the send's own transition.
+    await newMessage.click();
+    expect(await lastMove(++count)).toEqual({ animations: into, done: "finished" });
+    await message.fill("And one about invoices");
+    await widget.getByRole("button", { name: "Send" }).click();
+    await expect(reply).toBeVisible();
+    expect((await recorded()).moves).toHaveLength(count);
     await context.close();
   }
 });

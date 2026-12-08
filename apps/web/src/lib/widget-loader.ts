@@ -793,7 +793,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     animate(true);
     showBackdrop();
     coverPage();
-    tellShown(true, true);
+    tellShown(true);
     var active = document.activeElement;
     if (!active || active === heldFocus || active === document.body) frame.focus();
     heldFocus = null;
@@ -1115,12 +1115,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     frame.__tutiBusy = true;
   }
 
-  // The floating panel, whether it's on screen: only then does it count the team's replies as seen. \`appeared\`: held
-  // hidden while its page loaded, it has just come on screen (Home's sections rise then).
-  function tellShown(shown, appeared) {
-    var message = { type: ${JSON.stringify(WIDGET_SHOWN_MESSAGE)}, shown: shown };
-    if (appeared) message.appeared = true;
-    if (frame && frame.contentWindow) frame.contentWindow.postMessage(message, origin);
+  // The floating panel, whether it's on screen: only then does it count the team's replies as seen.
+  function tellShown(shown) {
+    if (frame && frame.contentWindow) frame.contentWindow.postMessage({ type: ${JSON.stringify(WIDGET_SHOWN_MESSAGE)}, shown: shown }, origin);
   }
 
   // \`leaveFocus\`: closed for a modal of the page's, where focus goes instead.

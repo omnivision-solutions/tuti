@@ -314,9 +314,10 @@ function Messages({
           onDraftUsed();
           moveScreen("back", () => setView({ kind: "list" }));
         }}
+        // Sent: the conversation at once, in the commit that empties the box (moveScreen's would show it emptied first).
         onStarted={(number) => {
           onDraftUsed();
-          moveScreen("forward", () => setView({ kind: "conversation", number }));
+          setView({ kind: "conversation", number });
         }}
         onNewVisitor={(number) => {
           onDraftUsed();
