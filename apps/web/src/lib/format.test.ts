@@ -205,11 +205,14 @@ test("a conversation waiting on the team says when they're back while they're aw
   // In the zone the tests run in, as the browser's would be (backAtParts' own test covers the words by zone).
   const away = t("backAt", backAtParts(back, now, "en"));
   expect(away).toMatch(/^Back /);
-  expect(replyWhere("e2e-v@example.com", 180_000, back, now, "en", t)).toBe(`We'll reply here. ${away}. If you've left by then, we'll email you at e2e-v@example.com.`);
-  expect(replyWhere(null, null, back, now, "en", t)).toBe(`We'll reply here. ${away}.`);
-  // Back has passed: the usual line again.
-  expect(replyWhere("e2e-v@example.com", 180_000, now, now, "en", t)).toBe("We'll reply here, usually in a few minutes. If you've left by then, we'll email you at e2e-v@example.com.");
-  expect(replyWhere(null, null, null, now, "en", t)).toBe("We'll reply here.");
+  expect(replyWhere("e2e-v@example.com", 180_000, back, now, "en", t)).toBe(`${away} · We'll email you too`);
+  expect(replyWhere(null, null, back, now, "en", t)).toBe(away);
+  // Back has passed: when they usually reply, as Home says it.
+  expect(replyWhere("e2e-v@example.com", 180_000, now, now, "en", t)).toBe("Usually replies in a few minutes · We'll email you too");
+  expect(replyWhere(null, 2 * 86_400_000, null, now, "en", t)).toBe("Usually replies in 2 days");
+  // Neither known.
+  expect(replyWhere("e2e-v@example.com", null, null, now, "en", t)).toBe("We'll reply here and by email");
+  expect(replyWhere(null, null, null, now, "en", t)).toBe("We'll reply here");
 });
 
 test("a held comment is named by its first words, or as an image's when it has none", () => {
