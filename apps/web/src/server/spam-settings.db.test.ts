@@ -490,10 +490,10 @@ test("trying a message says what the free checks would do with it and which rule
   expect(await rows()).toEqual([before[0], before[1], before[2] + 1, before[3] + 1]);
 });
 
-test("Settings' Try a message takes From as a name and an address, and To as where it was sent", async () => {
+test("Settings' Test a message takes From as a name and an address, and To as where it was sent", async () => {
   const { project, owner, update } = await setup();
   await update({ addRules: [rule("sender_name", "contains", "giveaway"), rule("sent_to", "is", "sales@acme.example")] });
-  // As Settings → Workflows' Try a message sends it: the From line as its name and address, To when given.
+  // As Settings → Workflows' Test a message sends it: the From line as its name and address, To when given.
   const caller = await callerAs(owner);
   const attempt = (from: string, to = "") => caller.spam.try({ project: project.slug, ...parseFrom(from), to: to ? [to] : [], subject: "Hi", text: "Hello" });
   expect(await attempt('"Big Giveaway" <e2e-win@prizes.example>')).toMatchObject({ spam: true, aiCheck: false, why: "your rule “sender name contains giveaway”" });

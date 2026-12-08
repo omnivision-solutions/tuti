@@ -578,7 +578,7 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
   return null;
 }
 
-test("Try a message's To starts as the team's own address once email forwarded from it has come, else the support address", async () => {
+test("Test a message's To starts as the team's own address once email forwarded from it has come, else the support address", async () => {
   const sesFake = await startSesFake();
   onTestFinished(() => sesFake.close());
   for (const [name, value] of Object.entries(sesFake.env)) {
