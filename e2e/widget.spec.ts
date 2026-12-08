@@ -3221,6 +3221,12 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await visitor.emulateMedia({ colorScheme: "light" });
   await visitor.setViewportSize({ width: 390, height: 844 });
   await checkpoint(visitor, "widget-messages-list-phone");
+  // On a short screen the rows scroll under Send us a message: one reached from the keyboard stays clear of it.
+  await visitor.setViewportSize({ width: 390, height: 300 });
+  await row.first().getByRole("button").focus();
+  await visitor.keyboard.press("Tab");
+  await expect(row.last().getByRole("button")).toBeFocused();
+  expect(await bottom(row.last())).toBeLessThanOrEqual((await send.locator("..").boundingBox())!.y);
   await visitor.setViewportSize({ width: 1280, height: 720 });
   // A subject the team wrote is the conversation's title in full, however many lines it takes.
   await row.first().getByRole("button").click();

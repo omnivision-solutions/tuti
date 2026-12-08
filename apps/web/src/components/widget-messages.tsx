@@ -565,10 +565,11 @@ function ConversationList({
         </div>
       )}
       {conversations && conversations.length > 0 && (
+        // Each row scrolled into view clear of Send us a message docked over the panel's bottom (scroll-mb-20).
         <ul className="-mt-2 flex flex-col divide-y" aria-label={t("conversations")}>
           {conversations.map((c) => (
             <li key={c.number}>
-              <button type="button" onClick={() => onOpen(c.number)} className={cn(WIDGET_ROW, "w-[calc(100%+1rem)] items-start")}>
+              <button type="button" onClick={() => onOpen(c.number)} className={cn(WIDGET_ROW, "w-[calc(100%+1rem)] scroll-mb-20 items-start")}>
                 <span aria-hidden className={cn(WIDGET_TILE, "rounded-full")}>
                   <MessageCircleIcon />
                 </span>
