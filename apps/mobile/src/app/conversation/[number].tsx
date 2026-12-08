@@ -159,6 +159,11 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   // The newest fetch wins: an older one answering late doesn't put back what it had. Rejects when it can't (the screen's
   // own calls go through `refresh`).
   const asked = useRef(0);
+  // The message whose Try again was pressed: a screen reader's focus, on the button that's gone, goes to its "Translating…".
+  const [retriedFrom, setRetriedFrom] = useState<string | null>(null);
+  // Until the first fetch shown after Try again (its own or a live refresh started meanwhile): that one decides whether the
+  // focus moves. Not showing it queued (a network blip, a job failing fast), it doesn't, then or later.
+  const focusDecidedBy = useRef<string | null>(null);
   // When what's shown last came from the server (null: it didn't): offline, it stays (what was kept may be older), said
   // to be offline since then.
   const loadedAt = useRef<number | null>(null);
@@ -176,6 +181,13 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
         afterFetch(draftKey, loaded, since);
         if (ask === asked.current) {
           setConversation(loaded);
+          if (focusDecidedBy.current !== null) {
+            const pressed = loaded.messages.find((message) => message.id === focusDecidedBy.current);
+            if (!pressed || pressed.teamText != null || pressed.translationError) {
+              setRetriedFrom(null);
+            }
+            focusDecidedBy.current = null;
+          }
           loadedAt.current = Date.now();
           // Not over a change the details sheet made while this was on its way.
           showTriage(draftKey, loaded, triageSince);
@@ -188,6 +200,10 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
       },
       (e: Error) => {
         if (ask === asked.current) {
+          if (focusDecidedBy.current !== null) {
+            setRetriedFrom(null);
+            focusDecidedBy.current = null;
+          }
           // No connection: what's shown stays, or it's as it was last kept, if it was, saying so.
           const saved = isOffline(e) ? cached<Conversation>(cacheKey, session!.owner) : null;
           if (isOffline(e) && loadedAt.current !== null) {
@@ -330,8 +346,6 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   // until the live refresh brings the result, or one known since settles it, as on the web.
   const [retried, setRetried] = useState<ReadonlyMap<string, string | null>>(new Map());
   const [retrying, setRetrying] = useState(false);
-  // The message whose Try again was pressed: a screen reader's focus, on the button that's gone, goes to its "Translating…".
-  const [retriedFrom, setRetriedFrom] = useState<string | null>(null);
   useEffect(() => {
     if (retried.size === 0) {
       return;
@@ -352,19 +366,13 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     } else {
       setRetried(new Map(failed.map((message) => [message.id, message.language])));
       setRetriedFrom(from);
+      focusDecidedBy.current = from;
       // VoiceOver has no live regions: the line that took Try again's place is said.
       if (IOS) {
         AccessibilityInfo.announceForAccessibility("Translating…");
       }
       // "Translating…" on the button till the messages come back queued: no second Try again meanwhile.
-      const ask = asked.current + 1;
-      const loaded = await load().catch(() => null);
-      // Its focus move is for this refresh only, as shown: one that didn't show it queued (a network blip, a job failing
-      // fast, a newer fetch shown instead) mustn't pull a screen reader there later, from whatever it's doing then.
-      const pressed = ask === asked.current ? loaded?.messages.find((message) => message.id === from) : undefined;
-      if (!pressed || pressed.teamText != null || pressed.translationError) {
-        setRetriedFrom(null);
-      }
+      await load().catch(() => {});
     }
     setRetrying(false);
   };
