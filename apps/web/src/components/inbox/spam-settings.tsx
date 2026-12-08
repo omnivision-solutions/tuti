@@ -686,8 +686,8 @@ function TryForm({
           <Textarea id="spam-try-text" name="text" defaultValue={message?.text} rows={3} maxLength={10_000} className="max-h-[min(10rem,25dvh)]" />
         </SettingBlock>
       </div>
-      <SettingBlock className="shrink-0 flex-row items-center gap-3 py-3">
-        {/* The decision as a tag and why beside it, or an error; the dialog's one (primary) button at its right. */}
+      <SettingBlock className="shrink-0 gap-2 py-3 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center @min-[34rem]/settings:gap-3">
+        {/* The decision and why, or an error; the dialog's one (primary) button at its right, under them on a phone. */}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           {/* The decision on one line, in green or red with its icon; why in small print under it. */}
           <p role="status" className="flex flex-col gap-0.5 wrap-anywhere">
@@ -704,7 +704,7 @@ function TryForm({
           </p>
           {!pending && state.error && <FieldError>{state.error}</FieldError>}
         </div>
-        <Button type="submit" disabled={pending} focusableWhenDisabled className="shrink-0">
+        <Button type="submit" disabled={pending} focusableWhenDisabled className="shrink-0 self-end @min-[34rem]/settings:self-center">
           {pending ? "Testing…" : "Test"}
         </Button>
       </SettingBlock>
