@@ -140,6 +140,16 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await expect(ifGroup).toContainText("Enterprise");
   await expect(owner.getByRole("textbox", { name: "Condition 2 value" })).toHaveValue("export");
   await expect(owner.getByRole("switch", { name: "On" })).toBeChecked();
+  // Scrolled (a short window), the header shrinks to one row: the name's field starts past the way back's arrow, not over it.
+  await owner.setViewportSize({ width: 1280, height: 500 });
+  await main.locator("[data-slot=pane-body]").evaluate((body) => body.scrollTo(0, body.scrollHeight));
+  await expect(owner.locator("header[data-compact]")).toBeVisible();
+  const back = await owner.locator("header").getByRole("link", { name: "Workflows" }).boundingBox();
+  const field = await owner.locator("header").getByRole("textbox", { name: "Name" }).boundingBox();
+  expect(field!.x).toBeGreaterThanOrEqual(back!.x + back!.width);
+  await main.locator("[data-slot=pane-body]").evaluate((body) => body.scrollTo(0, 0));
+  await expect(owner.locator("header[data-compact]")).toHaveCount(0);
+  await owner.setViewportSize({ width: 1280, height: 900 });
   await expect(save).toBeDisabled();
   const editor = owner.url();
   // The teammate's change through the API, the page's refreshes held until this save is in: the editor saves what it

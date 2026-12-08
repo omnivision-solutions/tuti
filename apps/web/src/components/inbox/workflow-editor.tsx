@@ -209,8 +209,9 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
           }}
           aria-invalid={nameError ? true : undefined}
           aria-describedby={nameError ? "workflow-name-error" : undefined}
-          // Reads as the title (its font and size, shrinking with the header) till hovered or focused.
-          className="-mx-2 block w-[calc(100%+1rem)] min-w-0 truncate rounded-lg border border-transparent bg-transparent px-2 [font:inherit] [letter-spacing:inherit] transition-colors outline-none placeholder:text-muted-foreground/75 hover:bg-muted focus-visible:border-ring focus-visible:bg-card focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:focus-visible:bg-background"
+          // Reads as the title (its font and size, shrinking with the header) till hovered or focused. Its fill reaches
+          // left of the text only at full size: once the header has shrunk (--p 1), the way back's arrow is there.
+          className="-mr-2 ml-[calc(-0.5rem*(1-var(--p)))] block w-[calc(100%+0.5rem+0.5rem*(1-var(--p)))] min-w-0 truncate rounded-lg border border-transparent bg-transparent px-2 [font:inherit] [letter-spacing:inherit] transition-colors outline-none placeholder:text-muted-foreground/75 hover:bg-muted focus-visible:border-ring focus-visible:bg-card focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:focus-visible:bg-background"
         />
       }
       below={nameError && <FieldError id="workflow-name-error" className="mt-1.5">{nameError}</FieldError>}
