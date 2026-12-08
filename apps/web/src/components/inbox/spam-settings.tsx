@@ -532,7 +532,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                 <ul aria-label="Messages" aria-busy={!list.messages && !list.error} className="-mx-4 flex flex-col border-y">
                   {list.messages?.map((message) => (
                     <li key={message.number} className="border-b last:border-b-0">
-                      <button type="button" onClick={() => setPicked({ message, folder })} className="flex w-full min-w-0 flex-col gap-0.5 px-4 py-2.5 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none">
+                      <button type="button" onClick={() => setPicked({ message, folder })} className="flex w-full min-w-0 flex-col gap-0.5 px-4 py-2.5 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
                         <span className="flex min-w-0 items-baseline gap-2">
                           {/* Its name only where DMARC proved the address: anyone can put any name in From. */}
                           <span className="truncate font-medium">{(message.dmarc === "pass" && message.name) || message.sender}</span>
