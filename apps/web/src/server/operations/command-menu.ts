@@ -48,6 +48,7 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
   const base = `/app/${slug}`;
   // `contains` is a LIKE: its wildcards (and the escape) typed as themselves.
   const has = { contains: query.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const };
+  const like = `%${has.contains}%`;
   // "#12" or "12": a number as posts and conversations have them (a 32-bit integer).
   const asNumber = /^#?\d{1,10}$/.test(query) ? Number(query.replace("#", "")) : null;
   const number = asNumber !== null && asNumber <= 2_147_483_647 ? asNumber : null;
@@ -71,18 +72,15 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
       take: EACH,
       select: conversationSelect,
     }),
-    // And by the subject the team reads where Tuti translated the first message it was made from (teamSubjects): those
-    // whose first message's translation has it, kept below where that subject does.
+    // And by the subject the team reads where Tuti translated the first message it was made from (teamSubjects): the
+    // first line of that message's translation has it, where the stored subject doesn't (found above).
     !inbox ? [] : prisma.$queryRaw<{ id: string }[]>`
       SELECT c.id FROM conversation_message m JOIN conversation c ON c.id = m."conversationId"
-      WHERE m."projectId" = ${projectId} AND m."teamText" ILIKE ${`%${has.contains}%`} AND NOT m.note
+      WHERE m."projectId" = ${projectId} AND m."teamText" ILIKE ${like} AND split_part(m."teamText", E'\n', 1) ILIKE ${like}
+        AND NOT m.note AND NOT c.spam AND c.subject NOT ILIKE ${like} AND c.number <> ${number ?? 0}
         AND m.id = (SELECT f.id FROM conversation_message f WHERE f."conversationId" = c.id AND NOT f.note ORDER BY f."createdAt", f.id LIMIT 1)
       ORDER BY c."lastMessageAt" DESC LIMIT ${EACH}`.then((rows) =>
-      prisma.conversation.findMany({
-        where: { id: { in: rows.map((r) => r.id) }, spam: false, AND: [shown], ...(number !== null && { NOT: { number } }) },
-        orderBy: { lastMessageAt: "desc" },
-        select: conversationSelect,
-      }),
+      prisma.conversation.findMany({ where: { id: { in: rows.map((r) => r.id) }, AND: [shown] }, orderBy: { lastMessageAt: "desc" }, select: conversationSelect }),
     ),
     !helpCenter ? [] : prisma.article.findMany({
       where: { projectId, deletedAt: null, title: has },
@@ -99,14 +97,13 @@ async function findInApp(context: Context, q: string): Promise<{ results: AppSea
     runOperation(listUsers, context, { q: query, limit: EACH }),
   ]);
   const posts = [numberedPost, ...titled].filter((post) => post !== null).slice(0, EACH);
-  const others = translated.filter((c) => !subjects.some((s) => s.id === c.id));
-  const teamSubject = await teamSubjects([numberedConversation, ...subjects, ...others].filter((c) => c !== null));
+  const teamSubject = await teamSubjects([numberedConversation, ...subjects, ...translated].filter((c) => c !== null));
   const withTitle = (c: (typeof subjects)[number]) => ({ ...c, title: teamSubject.get(c.id) ?? c.subject });
   const conversations = [
     ...(numberedConversation ? [withTitle(numberedConversation)] : []),
     ...subjects.map(withTitle),
     // Its translation had it, but the subject made from it may have cut it off.
-    ...others.map(withTitle).filter((c) => c.title.toLowerCase().includes(query.toLowerCase())),
+    ...translated.map(withTitle).filter((c) => c.title.toLowerCase().includes(query.toLowerCase())),
   ].slice(0, EACH);
   return {
     results: [
