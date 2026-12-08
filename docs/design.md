@@ -443,7 +443,7 @@ the list picks none to approve at once.
   (Help center), Tuti AI (General, Answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
-  pane titled by the page under its menu group, with one line under the title on what the page decides, then its `SettingsCard`s (a form that isn't a row in a
+  pane titled by the page under its menu group, with a line under the title on what the page decides only where the page doesn't already say it (Settings rows), then its `SettingsCard`s (a form that isn't a row in a
   `SettingBlock`); the pages about how the portal looks (`PORTAL_PAGES`: Branding, with Search & sharing and Custom
   code as its cards, Navigation, Widget, and Help center, with Home and Article page as its cards) are `PortalSettingsPane`s instead, their settings beside a preview
   (Portal settings, below; a card about another of the portal's pages opens it there on focus or a press in it, `PreviewShows`). Reporting is a
