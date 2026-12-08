@@ -22,3 +22,25 @@ test("an item in the panel asks for it wide, narrow as the page or the item goes
   expect(page.parent.postMessage).toHaveBeenCalledWith({ type: "tuti:wide", wide: false }, "*");
   expect(page.removeEventListener).toHaveBeenCalledWith("pageshow", listeners.pageshow);
 });
+
+test("mid-move, the item's coming and going wait for the move to end, but the page unloading says narrow at once", async () => {
+  const listeners: Record<string, () => void> = {};
+  let end = () => {};
+  const page = {
+    parent: { postMessage: vi.fn() },
+    document: { activeViewTransition: { finished: new Promise<void>((resolve) => (end = resolve)) } },
+    addEventListener: (type: string, listener: () => void) => void (listeners[type] = listener),
+    removeEventListener: vi.fn(),
+  };
+  const cleanup = announceWide(page as never);
+  expect(page.parent.postMessage).not.toHaveBeenCalled();
+  listeners.pagehide!();
+  expect(page.parent.postMessage).toHaveBeenCalledTimes(1);
+  expect(page.parent.postMessage).toHaveBeenLastCalledWith({ type: "tuti:wide", wide: false }, "*");
+  cleanup();
+  expect(page.parent.postMessage).toHaveBeenCalledTimes(1);
+  end();
+  await page.document.activeViewTransition.finished;
+  expect(page.parent.postMessage).toHaveBeenCalledTimes(3);
+  expect(page.parent.postMessage).toHaveBeenLastCalledWith({ type: "tuti:wide", wide: false }, "*");
+});

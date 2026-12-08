@@ -12,16 +12,17 @@ export function announceWide(
   window: Pick<Window, "addEventListener" | "removeEventListener"> & { parent: Pick<Window, "postMessage">; document?: Pick<Document, "activeViewTransition"> },
 ) {
   // Once the move to the item or away from it has finished animating (WidgetScreen): the panel changing size cuts it short.
-  const say = (wide: boolean) => {
+  // The page unloading (pagehide) says so at once: a transition's end may never come.
+  const say = (wide: boolean, now = false) => {
     const post = () => window.parent.postMessage({ type: WIDGET_WIDE_MESSAGE, wide }, "*");
-    const moving = window.document?.activeViewTransition;
+    const moving = !now && window.document?.activeViewTransition;
     if (moving) {
       moving.finished.then(post, post);
     } else {
       post();
     }
   };
-  const gone = () => say(false);
+  const gone = () => say(false, true);
   const back = (event: Event) => (event as PageTransitionEvent).persisted && say(true);
   say(true);
   window.addEventListener("pagehide", gone);
@@ -29,7 +30,7 @@ export function announceWide(
   return () => {
     window.removeEventListener("pagehide", gone);
     window.removeEventListener("pageshow", back);
-    gone();
+    say(false);
   };
 }
 
