@@ -754,7 +754,8 @@ the list picks none to approve at once.
   name's first letter, and the name; Close), the greeting ("Hi <first name>" for someone the page signs in) over the muted
   heading scrolling with the stacked white cards (`shadow-card`, `ring-card-edge`) under it: "Send us a message" (when they
   usually reply, the team's faces, and what looks like a message box, 8px corners, "Write a message…", a square arrow in the
-  project's colour; the whole card one link to a new message's screen), search for help (three suggested articles as rows under it), "Share feedback", the latest
+  project's colour; the whole card one link to a new message's screen), search for help (three suggested articles as rows under it), "Share feedback" (one row: its tile, name and chevron),
+  each card's rows reaching its edges so a hover fills it to its rounded corners, the latest
   update (its cover edge to edge under a "Latest update" badge in the text's colour, then its title, "2 new" when some are unread, and
   "See all", opening Updates), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
   quick links.

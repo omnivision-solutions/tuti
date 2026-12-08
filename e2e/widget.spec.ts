@@ -324,7 +324,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await ada.emulateMedia({ colorScheme: "light" });
   await checkpoint(ada, "widget-home-phone");
   // Each view starts at its top: on a short screen, Home scrolled down, then Updates.
-  await ada.setViewportSize({ width: 390, height: 400 });
+  await ada.setViewportSize({ width: 390, height: 320 });
   const scroller = widget.locator("[data-widget-scroll]");
   const scrolledBy = await scroller.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
@@ -4249,6 +4249,9 @@ test("the widget's Home: help first with suggested articles, a message to the te
   const search = widget.getByRole("searchbox", { name: "Search for help" });
   const suggested = widget.getByRole("list", { name: "Suggested articles" });
   await expect(suggested.getByRole("link")).toHaveText(["Exporting your data", "Billing", "Inviting your team"]);
+  // The rows reach the card's sides and the last its bottom, so a hover fills it to its rounded corners.
+  const [lastRow, searchCard] = await suggested.getByRole("link").last().evaluate((link) => [link.getBoundingClientRect().toJSON(), link.closest("ul")!.parentElement!.getBoundingClientRect().toJSON()]);
+  expect([lastRow.left, lastRow.right, lastRow.bottom]).toEqual([searchCard.left, searchCard.right, searchCard.bottom]);
   const message = widget.getByRole("link", { name: /Send us a message/ });
   await expect(message).toContainText("Usually replies in under an hour");
   // The team's faces: Olive's, the only one.
@@ -4512,7 +4515,10 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await expect(tabs().getByRole("link")).toHaveText(["Home", "Feedback", "Updates", "Help center", "Messages"]);
   // Home's cards: writing to the team, searching for help, sharing feedback, the latest update.
   const card = (name: RegExp) => widget().getByRole("link", { name });
-  await expect(card(/^Share feedback/)).toContainText("Suggest a feature or report a problem");
+  // Share feedback: one row, its tile, name and chevron; it reaches the card's edges, so its hover fills the card.
+  await expect(card(/^Share feedback/)).toHaveText("Share feedback");
+  const [row, edges] = await card(/^Share feedback/).evaluate((link) => [link.getBoundingClientRect().toJSON(), link.parentElement!.getBoundingClientRect().toJSON()]);
+  expect(row).toEqual(edges);
   const latestCard = widget().getByRole("link", { name: /^Latest update/ });
   await expect(latestCard).toContainText("Dark mode is here");
   await expect(latestCard).toContainText("See all");
@@ -4522,6 +4528,8 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
     expect(await top(order[i]!)).toBeLessThan(await top(locator));
   }
   await checkpoint(visitor!, "widget-home-cards");
+  await card(/^Share feedback/).hover();
+  await checkpoint(visitor!, "widget-home-share-feedback-hover");
   await card(/^Share feedback/).click();
   await expect(tabs().getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
   await tabs().getByRole("link", { name: "Home" }).click();

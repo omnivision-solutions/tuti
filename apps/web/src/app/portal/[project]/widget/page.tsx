@@ -33,7 +33,7 @@ import { UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
-import { WIDGET_BACK_LABEL, WIDGET_PINNED, WIDGET_PINNED_LINK, WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_BACK_LABEL, WIDGET_PINNED, WIDGET_PINNED_LINK, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsBack, docsHref } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
@@ -331,6 +331,8 @@ function WithAssistant({ assistant, children }: { assistant: Omit<React.Componen
 
 /** Home's cards: white on the panel's page colour, as the portal's cards. */
 const CARD = "rounded-xl bg-card px-4 shadow-card ring-1 ring-card-edge";
+/** A row of a card (`overflow-hidden`) reaching its edges, so its hover fills the card to its rounded corners. */
+const CARD_ROW = "flex items-center gap-3 px-4 text-left transition-colors duration-140 hover:bg-muted focus-visible:bg-muted";
 
 /**
  * The panel's home, as cards: writing to the team (a few of their faces, when they usually reply, and a message box that
@@ -382,9 +384,9 @@ async function Home({
       )}
       {docs && (
         <WidgetPart part="docs">
-          <div className={CARD}>
+          <div className={cn(CARD, "overflow-hidden")}>
             {/* A plain GET form: the Help center tab searches as it opens. */}
-            <form action={at("/widget")} role="search" aria-label={t("helpCenter")} className="-mx-4 flex items-center gap-3 rounded-xl px-4 focus-within:ring-3 focus-within:ring-ring/50">
+            <form action={at("/widget")} role="search" aria-label={t("helpCenter")} className="-mx-4 flex items-center gap-3 rounded-xl px-4 focus-within:ring-3 focus-within:ring-ring/50 focus-within:ring-inset">
               <input type="hidden" name="tab" value="docs" />
               {/* Enter searches. */}
               <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -398,15 +400,18 @@ async function Home({
               />
             </form>
             {suggested.length > 0 && (
-              <ul aria-label={t("suggestedArticles")} className="flex flex-col divide-y border-t pb-1">
+              // Rows to the card's edges, so a hover fills it to its rounded corners; hairlines inset under the text.
+              <ul aria-label={t("suggestedArticles")} className="-mx-4 flex flex-col">
                 {suggested.map((article) => (
                   <li key={article.slug}>
-                    <Link href={at(docsHref({ article: article.slug, opener: { from: "home" } }))} className={cn(WIDGET_ROW, "break-words")}>
+                    <Link href={at(docsHref({ article: article.slug, opener: { from: "home" } }))} className={CARD_ROW}>
                       <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                      <span lang={article.lang ?? team} className="min-w-0 flex-1 text-sm">
-                        {article.title}
+                      <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-t py-3">
+                        <span lang={article.lang ?? team} className="min-w-0 flex-1 text-sm break-words">
+                          {article.title}
+                        </span>
+                        <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                       </span>
-                      <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                     </Link>
                   </li>
                 ))}
@@ -417,15 +422,12 @@ async function Home({
       )}
       {feedback && (
         <WidgetPart part="feedback">
-          <div className={CARD}>
-            <Link href={at("/widget?tab=feedback")} className={WIDGET_ROW}>
-              <span className={WIDGET_TILE}>
+          <div className={cn(CARD, "overflow-hidden px-0")}>
+            <Link href={at("/widget?tab=feedback")} className={cn(CARD_ROW, "py-2.5")}>
+              <span className={cn(WIDGET_TILE, "size-8")}>
                 <LightbulbIcon aria-hidden />
               </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="font-semibold">{t("shareFeedback")}</span>
-                <span className="text-sm text-muted-foreground">{t("shareIdeaLine")}</span>
-              </span>
+              <span className="min-w-0 flex-1 font-semibold">{t("shareFeedback")}</span>
               <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             </Link>
           </div>
