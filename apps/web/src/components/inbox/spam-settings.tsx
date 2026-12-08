@@ -518,7 +518,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
               />
             ) : (
               <div className="-mx-4 -mb-4 flex flex-col">
-                {/* Searching and writing your own above the list, in view however long it is; on a phone under the folders. */}
+                {/* Searching and writing your own above the list, in view however long it is; on a phone Write your own wraps under. */}
                 <div className="mx-4 mb-3 flex flex-wrap items-center gap-2">
                   <Segmented
                     name="spam-try-folder"
@@ -536,8 +536,8 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                     Write your own
                   </Button>
                 </div>
-                {/* One height loading, listed or empty, so the dialog doesn't jump as a folder's emails come. */}
-                <div className="h-[min(24rem,calc(100dvh-16rem))] overflow-y-auto border-t">
+                {/* One height loading, listed or empty, so the dialog doesn't jump as a folder's emails come; at least 10rem in a short (zoomed) window, the dialog scrolling. */}
+                <div className="h-[max(10rem,min(24rem,calc(100dvh-16rem)))] overflow-y-auto border-t">
                   <ul aria-label="Messages" aria-busy={!list.messages && !list.error} className="flex flex-col">
                     {list.messages?.map((message) => {
                       // Its name only where DMARC proved the address: anyone can put any name in From.
