@@ -581,7 +581,12 @@ function TryForm({
   change: () => void;
 }) {
   const trpc = useTRPCClient();
+  // A name with quotes or angle brackets would read as part of the address in From: shown without them, and sent as it
+  // came while From is left as shown.
+  const name = message?.name.replace(/["<>]/g, "").trim();
+  const shownFrom = message ? (name ? `${name} <${message.sender}>` : message.sender) : undefined;
   const [state, action, pending] = useActionState<SpamTry, FormData>(async (_prev, formData) => {
+    const from = String(formData.get("from") ?? "");
     const to = String(formData.get("to") ?? "")
       .split(",")
       .map((address) => address.trim())
@@ -592,7 +597,7 @@ function TryForm({
       await inOrder(async () => {});
       const { spam, why } = await trpc.spam.try.mutate({
         project: projectSlug,
-        ...parseFrom(String(formData.get("from") ?? "")),
+        ...(message && from === shownFrom ? { name: message.name, sender: message.sender } : parseFrom(from)),
         to,
         // A picked email as it came: tried with its DMARC result.
         ...(message && { dmarc: message.dmarc }),
@@ -604,8 +609,6 @@ function TryForm({
       return { error: errorMessage(error) };
     }
   }, {});
-  // A name with quotes or angle brackets would read as part of the address.
-  const name = message?.name.replace(/["<>]/g, "").trim();
   return (
     <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex flex-col divide-y border-t">
       <SettingBlock className="flex-row items-center gap-2 py-2 text-sm text-muted-foreground">
@@ -615,7 +618,7 @@ function TryForm({
         </Button>
       </SettingBlock>
       <SettingRow label="From" htmlFor="spam-try-from">
-        <Input id="spam-try-from" name="from" autoFocus required maxLength={540} defaultValue={message ? (name ? `${name} <${message.sender}>` : message.sender) : undefined} placeholder="Kim Lee <kim@acme.example>" autoComplete="off" className="@min-[34rem]/settings:w-80" />
+        <Input id="spam-try-from" name="from" autoFocus required maxLength={540} defaultValue={shownFrom} placeholder="Kim Lee <kim@acme.example>" autoComplete="off" className="@min-[34rem]/settings:w-80" />
       </SettingRow>
       <SettingRow label="To" htmlFor="spam-try-to">
         <Input id="spam-try-to" name="to" defaultValue={message ? message.to.join(", ") : supportAddress} maxLength={16_500} placeholder="support@acme.example" autoComplete="off" className="@min-[34rem]/settings:w-80" />

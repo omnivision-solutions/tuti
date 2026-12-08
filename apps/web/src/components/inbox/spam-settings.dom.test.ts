@@ -204,9 +204,9 @@ test("a picked email with several recipients and quotes in its name is tried wit
     return button;
   });
   await act(async () => row.click());
-  // The name without its quotes, so From reads as a name and an address.
+  // Shown without its quotes, so From reads as a name and an address; sent as it came while From is as shown.
   expect(document.querySelector<HTMLInputElement>("#spam-try-from")!.value).toBe("Kim K Lee <e2e-kim@example.com>");
   expect(document.querySelector<HTMLInputElement>("#spam-try-to")!.value).toBe("e2e-a@example.com, e2e-b@example.com");
   await submit(document.querySelector<HTMLInputElement>("#spam-try-from")!.form!);
-  expect(tryMutate).toHaveBeenLastCalledWith(expect.objectContaining({ sender: "e2e-kim@example.com", name: "Kim K Lee", to: ["e2e-a@example.com", "e2e-b@example.com"] }));
+  expect(tryMutate).toHaveBeenLastCalledWith(expect.objectContaining({ sender: "e2e-kim@example.com", name: 'Kim "K" Lee', to: ["e2e-a@example.com", "e2e-b@example.com"] }));
 });
