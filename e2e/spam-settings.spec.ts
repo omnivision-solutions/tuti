@@ -126,6 +126,7 @@ test("an owner adds block rules of a few kinds in Settings → Workflows → Spa
   await open.click();
   const attempt = owner.getByRole("dialog", { name: "Test a message" });
   await expect(attempt.getByRole("radiogroup", { name: "Folder" }).getByRole("radio")).toHaveCount(2);
+  await expect(attempt.getByRole("searchbox", { name: "Search messages" })).toBeFocused();
   await expect(attempt.getByRole("status")).toHaveText("No emails in the Inbox yet");
   await attempt.getByRole("button", { name: "Write your own" }).click();
   await expect(attempt).toContainText("Nothing is saved; Tuti AI may read it.");
@@ -177,6 +178,7 @@ test("an owner adds block rules of a few kinds in Settings → Workflows → Spa
   await checkpoint(owner, "spam-settings-phone-closed");
   await owner.setViewportSize(desktop);
   await open.click();
+  await expect(attempt.getByLabel("From")).toBeFocused();
   await expect(attempt.getByRole("status")).toHaveText("This would reach the Inbox: the AI check was 12% sure it's spam.");
   await expect(attempt.getByLabel("From")).toHaveValue(stranger);
   await expect(attempt.getByLabel("Message")).toHaveValue("Can I export to CSV?");

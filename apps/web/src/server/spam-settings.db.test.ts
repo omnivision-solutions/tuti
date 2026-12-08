@@ -529,6 +529,11 @@ test("Test a message lists the newest emails in the Inbox or in Spam as spam.try
   const forged = { project: project.slug, sender: spam[0]!.sender, name: spam[0]!.name, subject: spam[0]!.subject, text: spam[0]!.text };
   expect(await caller.spam.try({ ...forged, dmarc: spam[0]!.dmarc })).toMatchObject({ spam: true, reason: "dmarc_failed" });
   expect(await caller.spam.try(forged)).toMatchObject({ spam: false });
+  // Unproven (more than one From), the address isn't taken as the sender's: a rule blocking it doesn't file it, as
+  // inbound.ts reads such an email; passed, it does.
+  await update({ addRules: [rule("sender_address", "is", "e2e-x@evil.example")] });
+  expect(await caller.spam.try({ ...forged, dmarc: "pass" })).toMatchObject({ spam: true, reason: "blocked_address" });
+  expect(await caller.spam.try({ ...forged, dmarc: "unproven" })).toMatchObject({ spam: false });
   // Not one the filter still holds (as the Spam view), nor one past the plan's history (Free: 7 days).
   await prisma.conversation.updateMany({ where: { projectId: project.id, number: 2 }, data: { spamHeldAt: new Date() } });
   await prisma.conversation.updateMany({ where: { projectId: project.id, number: 3 }, data: { status: "CLOSED", activeAt: new Date(Date.now() - 10 * 86_400_000), updatedAt: new Date(Date.now() - 10 * 86_400_000) } });

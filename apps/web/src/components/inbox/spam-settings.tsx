@@ -494,7 +494,12 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
       <SettingRow label="Test a message" info="What the filter would do with a message, and why." inline>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger render={<Button variant="outline" />}>Test</DialogTrigger>
-          <DialogContent keepMounted className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg">
+          <DialogContent
+            keepMounted
+            // The search, or From once a message is picked (autoFocus does it on each step's first showing).
+            initialFocus={() => document.getElementById(picked ? "spam-try-from" : "spam-try-search")}
+            className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg"
+          >
             <DialogHeader>
               <DialogTitle>Test a message</DialogTitle>
               <DialogDescription>{picked ? "Nothing is saved; Tuti AI may read it." : "Pick a message to see where it would land."}</DialogDescription>
@@ -522,7 +527,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                       setFolder(next);
                     }}
                   />
-                  <Input type="search" autoFocus aria-label="Search messages" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={200} className="min-w-0 flex-1" />
+                  <Input id="spam-try-search" type="search" autoFocus aria-label="Search messages" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={200} className="min-w-0 flex-1" />
                 </div>
                 <ul aria-label="Messages" aria-busy={!list.messages && !list.error} className="-mx-4 flex flex-col border-y">
                   {list.messages?.map((message) => (
