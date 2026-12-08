@@ -107,6 +107,10 @@ test("a conversation's Activity: a timeline of its steps, one line each, down to
   await expect(activity.getByRole("button", { name: "Show earlier" })).toBeVisible();
   await expect(steps).toHaveCount(0);
   await expect(activity).toContainText("Waiting for a reply");
+  // Show earlier from the keyboard, with no step to keep: the newest that comes takes the focus.
+  await activity.getByRole("button", { name: "Show earlier" }).focus();
+  await owner.keyboard.press("Enter");
+  await expect(activity.locator("li[data-step]:focus")).toHaveText(/^Handed to the team/);
   await api("/conversations/2", { snoozedUntil: new Date(Date.now() + 86_400_000).toISOString() }, "PATCH");
   await owner.goto(`/app/${slug}/inbox/2`);
   await expect(steps.last()).toContainText("snoozed it");

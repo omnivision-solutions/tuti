@@ -128,7 +128,8 @@ export function ConversationActivity({
   // "Show earlier" pressed: the step that was first before keeps its place on screen, and takes the focus (the button may
   // be gone with the earliest).
   const list = useRef<HTMLOListElement>(null);
-  const keep = useRef<{ id: string; top: number } | null>(null);
+  // (No step shown yet, only runs that matched nothing: the newest step that comes takes it.)
+  const keep = useRef<{ id: string | null; top: number } | null>(null);
 
   const load = (before?: string, limit?: number) =>
     startTransition(async () => {
@@ -176,18 +177,19 @@ export function ConversationActivity({
   useLayoutEffect(() => {
     const kept = keep.current;
     keep.current = null;
-    const row = kept && list.current?.querySelector<HTMLElement>(`[data-step="${CSS.escape(kept.id)}"]`);
-    if (!kept || !row) return;
+    if (!kept) return;
+    const row = kept.id ? list.current?.querySelector<HTMLElement>(`[data-step="${CSS.escape(kept.id)}"]`) : [...(list.current?.querySelectorAll<HTMLElement>("[data-step]") ?? [])].at(-1);
+    if (!row) return;
     const scroller = row.closest(".inbox-details-scroll");
-    if (scroller) scroller.scrollTop += row.getBoundingClientRect().top - kept.top;
+    if (scroller && kept.id) scroller.scrollTop += row.getBoundingClientRect().top - kept.top;
     // Only from the button (or nothing, once it's gone): where they've gone on meanwhile, focus stays.
     const active = document.activeElement;
     if (!active || active === document.body || list.current?.parentElement?.contains(active)) row.focus({ preventScroll: true });
   }, [pages]);
 
   const at = useNow();
-  // From the newest event, shown or not (a run that matched nothing isn't a step), else when it started.
-  const lastAt = events[0]?.createdAt ?? started.at;
+  // From the last step; with none shown (runs that matched nothing aren't steps), the newest event, else when it started.
+  const lastAt = timeline.at(-1)?.at ?? events[0]?.createdAt ?? started.at;
   const sinceLast = at !== null ? Math.max(at - Date.parse(lastAt), 0) : null;
 
   return (
@@ -202,7 +204,7 @@ export function ConversationActivity({
             focusableWhenDisabled
             onClick={() => {
               const row = list.current?.querySelector<HTMLElement>("[data-step]");
-              keep.current = row ? { id: row.dataset.step!, top: row.getBoundingClientRect().top } : null;
+              keep.current = row ? { id: row.dataset.step!, top: row.getBoundingClientRect().top } : { id: null, top: 0 };
               load(next);
             }}
           >
