@@ -70,9 +70,11 @@ export function WidgetPostVote({ count, voted }: { count: number; voted: boolean
   const link = usePortalHref();
   const asking = portalSignedIn || (!identity && !sentGuest) ? "" : `${identity}:${sentGuest}`;
   const askingNow = useRef(asking);
+  const identityNow = useRef(identity);
   useEffect(() => {
     askingNow.current = asking;
-  }, [asking]);
+    identityNow.current = identity;
+  }, [asking, identity]);
   // The server's latest answer, for whom; each ask or vote one more, so an older ask's answer never undoes a newer.
   const [shown, setShown] = useState<{ for: string; count: number; voted: boolean } | null>(null);
   const latest = useRef(0);
@@ -104,12 +106,17 @@ export function WidgetPostVote({ count, voted }: { count: number; voted: boolean
         portalSignedIn
           ? undefined
           : async (next, details) => {
+              // Whose vote it is: a guest's token made by it leaves them the same guest (stored under it), but someone
+              // else signed in or out meanwhile never sees it as theirs.
+              const by = identity;
               const result = await vote(number, next, details);
               if ("error" in result) {
                 return result;
               }
-              latest.current++;
-              setShown({ for: askingNow.current, count: result.votes, voted: next });
+              if (identityNow.current === by) {
+                latest.current++;
+                setShown({ for: askingNow.current, count: result.votes, voted: next });
+              }
               return {};
             }
       }

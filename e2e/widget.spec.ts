@@ -718,6 +718,16 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(rita.getByRole("button", { name: "Board: All boards 3" })).toBeVisible();
   await expect(rita).not.toHaveURL(/[?&]post=/);
 
+  // One merged into another opens that one, Back still to its board and order.
+  const typo = await api("/posts", { board: "bugs", title: "Typo on the footer" });
+  await api(`/posts/${typo.number}/merge`, { into: crash.number });
+  await rita.goto(`/widget?tab=feedback&board=bugs&sort=new&post=${typo.number}`);
+  await expect(rita.getByRole("article", { name: "Crash on save" })).toBeVisible();
+  await expect(rita).toHaveURL(new RegExp(`[?&]post=${crash.number}(&|$)`));
+  await rita.getByRole("link", { name: "Feedback" }).click();
+  await expect(rita.getByRole("button", { name: "Board: Bugs 2" })).toBeVisible();
+  await expect(rita.getByRole("group", { name: "Show" }).getByRole("button", { name: "New" })).toHaveAttribute("aria-pressed", "true");
+
   // A post she may not see says so, with no tabs; signed out, the way to sign in.
   await rita.goto(`/widget?tab=feedback&post=${secret.number}`);
   await expect(rita.getByText("That post isn't available any more.")).toBeVisible();
@@ -4591,6 +4601,11 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
   const [author] = await query(`SELECT u.name FROM post p JOIN "user" u ON u.id = p."authorId" WHERE p.title = 'Offline mode' AND p."projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
   expect(author).toEqual({ name: "Sam from Acme" });
+  // Theirs, held: it opens in the panel for them (the page's read knows them by the panel's reader cookie).
+  await offline.getByRole("link", { name: "Offline mode" }).click();
+  await expect(panel.getByRole("article", { name: "Offline mode" })).toBeVisible();
+  await panel.getByRole("link", { name: "Feedback" }).click();
+  await expect(panel.getByRole("group", { name: "Show" }).getByRole("button", { name: "Mine" })).toHaveAttribute("aria-pressed", "true");
 
   // The page signs Sam out: their guest is the account's now, so the next vote asks again.
   await visitor.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => null): void } }).Tuti.identify(() => null));
