@@ -371,9 +371,16 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await expect(visitor).toHaveURL((url) => under({ tab: "docs" })(url) && !url.searchParams.has("collection"));
   await tabs.getByRole("link", { name: "Feedback" }).click();
   await expect(visitor).toHaveURL(at("?tab=feedback"));
-  // Ideas and signing in to vote open the portal there, in a new tab.
-  await expect(visitor.getByRole("link", { name: "Dark mode" })).toHaveAttribute("href", /^\/support\/feedback\/feature-requests\//);
+  // Signing in to vote opens the portal there, in a new tab; an idea opens in the panel there, its "Open in new tab" the
+  // portal's post there.
   await expect(visitor.getByRole("link", { name: /^Sign in to vote/ })).toHaveAttribute("href", /^\/support\/sign-in\?next=%2Ffeedback%2Ffeature-requests%2F/);
+  await expect(visitor.getByRole("link", { name: "Dark mode" })).toHaveAttribute("href", /^\/support\/widget\?tab=feedback&post=\d+$/);
+  await visitor.getByRole("link", { name: "Dark mode" }).click();
+  await expect(visitor).toHaveURL((url) => under({ tab: "feedback" })(url) && url.searchParams.has("post"));
+  await expect(visitor.getByRole("heading", { name: "Dark mode", level: 1 })).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", /^\/support\/feedback\/feature-requests\/dark-mode-\d+$/);
+  await visitor.getByRole("link", { name: "Feedback" }).click();
+  await expect(visitor).toHaveURL(at("?tab=feedback"));
   await tabs.getByRole("link", { name: "Messages" }).click();
   await expect(visitor).toHaveURL(at("?tab=messages"));
   await expect(visitor.getByRole("region", { name: "Messages" }).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/support/sign-in");

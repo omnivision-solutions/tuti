@@ -15,7 +15,7 @@ import { widgetToken } from "../auth/widget-session";
 import { guestKnown, guestsOn, handOverGuests } from "../guests";
 import { canActIn } from "../membership";
 import { boardPosts } from "../post-lists";
-import { actorPostViewer, postViewer, seesBoard } from "../post-visibility";
+import { actorPostViewer, canSeePost, postViewer, seesBoard } from "../post-visibility";
 import { ideaNews } from "../widget-home";
 import { type Actor, actingUserId, defineOperation } from "./define";
 
@@ -43,6 +43,8 @@ const idea = z.object({
   voted: z.boolean(),
   /** Held for the team's approval: only its author (and the team) sees it. */
   held: z.boolean(),
+  /** Only its author and the team see it (PRIVATE). */
+  private: z.boolean().optional(),
 });
 export type WidgetIdea = z.infer<typeof idea>;
 
@@ -141,7 +143,13 @@ export const listWidgetIdeas = defineOperation({
   internal: true,
   scope: "read",
   access: "reader",
-  input: z.object({ mine: z.boolean().default(false), board: z.string().max(200).optional(), sort: z.enum(WIDGET_SORTS).optional() }),
+  input: z.object({
+    mine: z.boolean().default(false),
+    board: z.string().max(200).optional(),
+    sort: z.enum(WIDGET_SORTS).optional(),
+    /** One post's number: that idea alone (any status), for the panel's post view, if they may see it (as its portal page). */
+    post: z.number().int().min(1).max(2_147_483_647).optional(),
+  }),
   output: z.object({
     ideas: z.array(idea),
     /** Signed out where the project takes guests (server/guests.ts): they may vote and post as one. */
@@ -149,12 +157,13 @@ export const listWidgetIdeas = defineOperation({
     /** They've been a guest here already: their name and email aren't asked for again. */
     guest: z.boolean(),
   }),
-  run: async (context, { mine, board, sort }) => {
+  run: async (context, { mine, board, sort, post }) => {
     const { actor, projectId } = context;
     // Not by their guest key: a first visit's panel has no token yet (widgetSession.guest makes it on their first action).
     const guests = actor.kind === "visitor" && !actor.staleWidget && (await guestsOn(projectId));
     // As the widget's guest token's guest only: the panel says it's the panel (WIDGET_PANEL), so never the cookie's.
-    return { ideas: await ideasFor(actor, projectId, mine, board, sort), guests, guest: guests && (await guestKnown(context)) };
+    const ideas = post === undefined ? await ideasFor(actor, projectId, mine, board, sort) : await ideaFor(actor, projectId, post);
+    return { ideas, guests, guest: guests && (await guestKnown(context)) };
   },
 });
 
@@ -169,6 +178,46 @@ export async function widgetViewer(actor: Actor, projectId: string) {
   }
   const userId = actor.kind === "user" && (await canActIn(actor.userId, projectId)) ? actor.userId : null;
   return postViewer(projectId, userId, actor.kind === "user" && !!actor.viaWidget);
+}
+
+/** One idea, as the list has it, where `actor` may see it (canSeePost: as its portal page, feedback.portalPost); merged, none. */
+async function ideaFor(actor: Actor, projectId: string, number: number): Promise<WidgetIdea[]> {
+  const viewer = await widgetViewer(actor, projectId);
+  const post = await prisma.post.findFirst({
+    where: { projectId, number, duplicateOfId: null },
+    select: {
+      id: true,
+      number: true,
+      title: true,
+      status: true,
+      voteCount: true,
+      body: true,
+      commentCount: true,
+      visibility: true,
+      authorId: true,
+      heldAt: true,
+      board: { select: { slug: true, off: true } },
+      votes: { where: { userId: viewer.userId ?? "" }, select: { userId: true } },
+    },
+  });
+  if (!post || !canSeePost(viewer, post)) {
+    return [];
+  }
+  return [
+    {
+      id: post.id,
+      number: post.number,
+      title: post.title,
+      status: post.status,
+      voteCount: post.voteCount,
+      board: { slug: post.board.slug },
+      body: post.body.slice(0, 200),
+      commentCount: post.commentCount,
+      voted: post.votes.length > 0,
+      held: !!post.heldAt,
+      private: post.visibility === "PRIVATE",
+    },
+  ];
 }
 
 async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlug?: string, sort?: WidgetSort): Promise<WidgetIdea[]> {
@@ -195,6 +244,7 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlu
     commentCount: post.commentCount,
     voted: post.votes.length > 0,
     held: !!post.heldAt,
+    private: post.visibility === "PRIVATE",
   }));
 }
 

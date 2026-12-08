@@ -95,6 +95,8 @@ export const getPortalPost = defineOperation({
     /** They've been a guest here already: their name and email aren't asked for again. */
     guest: z.boolean(),
     media: z.object({ post: mediaUrlsOut, comments: mediaUrlsOut }).nullable(),
+    /** Whoever's reading is signed in: the portal's user, or the widget's person by the panel's reader cookie (the team too). */
+    signedIn: z.boolean().optional(),
   }),
   run: async (context, { number }) => {
     const { projectId, pageLanguage } = context;
@@ -137,11 +139,12 @@ export const getPortalPost = defineOperation({
     const none = { post: null, merged: null, comments: [], events: [], voters: [], similar: [], shippedIn: null, you: null, voter: false, standing: null, teamBoard: null, address: "", uploads: false, guests: false, guest: false, media: null };
     // A post they may not see (post-visibility.ts), with its comments and votes, is as good as missing; so is one merged into
     // a post they may not see. Merged into another: that's where its votes and comments are now.
+    const signedIn = reader === null || reader.signedIn;
     if (!post || !canSeePost(viewer, post) || (post.duplicateOf && !canSeePost(viewer, post.duplicateOf))) {
-      return none;
+      return { ...none, signedIn };
     }
     if (post.duplicateOf) {
-      return { ...none, merged: postPath(post.duplicateOf) };
+      return { ...none, merged: postPath(post.duplicateOf), signedIn };
     }
     // Held comments (heldAt): their author's and the team's only.
     const comments = post.comments.filter((comment) => viewer.team || !comment.heldAt || comment.author.id === viewer.userId);
@@ -229,6 +232,7 @@ export const getPortalPost = defineOperation({
       guests,
       guest: guests && (await guestKnown(context)),
       media: { post: media[0], comments: media[1] },
+      signedIn,
     };
   },
 });

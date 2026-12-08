@@ -735,7 +735,11 @@ the list picks none to approve at once.
   phone: the header keeps the tab's name and Close in the project's colour, the same on every tab, and Back sits
   where it always does; it goes where the item was opened from, Home or a conversation too), and an update's cover is capped at 192px tall (cropped), so its title and text show under it. A new post is its own
   screen too (`new` in the panel's address, no tabs): Back to the list it came from, the board's words as its heading, its 8px
-  boxes' placeholders and its full-width button, the similar posts under the title, and the post landing on the list. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`
+  boxes' placeholders and its full-width button, the similar posts under the title, and the post landing on the list. A post
+   opens in the panel too (`post` in its address, no tabs), as its portal page tightened: Back to the list it came from, pinned over its comments too
+   (board and order kept) with "Open in new tab" at the other end, its status pill and its title (`text-xl`) beside the
+   portal's vote square (`VoteButton`'s `box`), who posted it and when, its text (images no taller than 320px), then its
+   comments under their count with the box above them (or the muted bar to sign in), "No comments yet." with none. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
   the project's fonts (else Inter). Each tab is one white panel (`card`) of rows: hairlines between rows (`divide-y`,
   `WIDGET_ROW`: a muted hover reaching a little past them), group labels 13px muted sentence case (`WIDGET_LABEL`), a
