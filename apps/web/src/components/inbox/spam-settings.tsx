@@ -7,8 +7,8 @@ import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
 import { useCustomizeForm } from "@/components/customize-shell";
-import { PortalAvatar } from "@/components/portal-avatar";
 import { SettingBlock, SettingRow, SettingsCard } from "@/components/settings-card";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -22,7 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { keepingFields } from "@/lib/forms";
 import { parseFrom } from "@/lib/email-from";
-import { timeAgo } from "@/lib/format";
+import { initial, timeAgo } from "@/lib/format";
 import {
   describeSpamRule,
   isGroupRule,
@@ -538,7 +538,9 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                       return (
                         <li key={message.number} className="border-b last:border-b-0">
                           <button type="button" onClick={() => setPicked({ message, folder })} className="flex w-full min-w-0 items-start gap-3 px-4 py-2.5 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-                            <PortalAvatar person={{ name: shown, image: null }} className="mt-0.5 size-8 text-xs" />
+                            <Avatar aria-hidden className="mt-0.5 size-8 text-xs">
+                              <AvatarFallback>{initial(shown)}</AvatarFallback>
+                            </Avatar>
                             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                               <span className="flex min-w-0 items-baseline gap-2">
                                 <span className="truncate font-medium">{shown}</span>
