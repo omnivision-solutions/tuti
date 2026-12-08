@@ -12,9 +12,12 @@ export function announceWide(
   window: Pick<Window, "addEventListener" | "removeEventListener"> & { parent: Pick<Window, "postMessage">; document?: Pick<Document, "activeViewTransition"> },
 ) {
   // Once the move to the item or away from it has finished animating (WidgetScreen): the panel changing size cuts it short.
-  // The page unloading (pagehide) says so at once: a transition's end may never come.
+  // The page unloading (pagehide) says so at once: a transition's end may never come. Only the latest word is sent: one
+  // still waiting for a move when a newer one is said (wide, then the page gone) never comes after it.
+  let latest = 0;
   const say = (wide: boolean, now = false) => {
-    const post = () => window.parent.postMessage({ type: WIDGET_WIDE_MESSAGE, wide }, "*");
+    const said = ++latest;
+    const post = () => said === latest && window.parent.postMessage({ type: WIDGET_WIDE_MESSAGE, wide }, "*");
     const moving = !now && window.document?.activeViewTransition;
     if (moving) {
       moving.finished.then(post, post);
