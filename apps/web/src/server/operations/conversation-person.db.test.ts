@@ -1,17 +1,24 @@
 import { prisma } from "@tuti/db";
+import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 
-import { PersonPanel } from "@/components/inbox/person-panel";
+import { PersonPanel, PersonSections } from "@/components/inbox/person-panel";
 import { upsertProjectUser } from "@/server/project-users";
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 import { getConversationPerson, type Person, personPanel } from "./conversation-person";
 
-/** The panel as a page renders it, its data built by personPanel (as the Users page does; the Inbox reads it with inbox.conversation). */
-const Panel = async ({ projectId, person, besides, page, ...props }: { projectId: string; slug: string; person: Person; besides?: number; page?: boolean }) =>
-  PersonPanel({ ...props, besides, page, details: await personPanel(projectId, person, { besides, all: page }) });
+/**
+ * The panel as a page renders it, its data built by personPanel (as the Users page does; the Inbox reads it with
+ * inbox.conversation): beside a conversation, its customer card and their sections.
+ */
+const Panel = async ({ projectId, person, besides, page, ...props }: { projectId: string; slug: string; person: Person; besides?: number; page?: boolean }) => {
+  const details = await personPanel(projectId, person, { besides, all: page });
+  const panel = PersonPanel({ ...props, besides, page, details });
+  return page ? panel : createElement(Fragment, null, panel, PersonSections({ slug: props.slug, details }));
+};
 
 type Project = Awaited<ReturnType<typeof createProject>>;
 
@@ -63,7 +70,7 @@ test("conversations.person gives one of the project's users as the panel shows t
   const html = renderToStaticMarkup(
     await Panel({ projectId: project.id, slug: project.slug, person: { userId, email: null, emailVerified: true }, besides: 1 }),
   );
-  for (const text of ["Sam Lee", "id sam-1", "MRR", "$1,200", "Business plan", "Dark mode", "Export to CSV", "Where is my invoice?"]) {
+  for (const text of ["Sam Lee", "id sam-1", "MRR", "$1,200", "Business plan", "Dark mode", "Export to CSV", "Conversation 2"]) {
     expect(html).toContain(text);
   }
 });

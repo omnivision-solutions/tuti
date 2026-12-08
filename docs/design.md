@@ -256,24 +256,30 @@ the list picks none to approve at once.
   under it, muted) and "Report spam and block domain" (the organisational domain under it), where the sender's address is
   proven and, for the domain, it isn't free mail. None asks first: for an owner or admin, Not spam undoes each ("Not spam,
   and unblock <address>", "Not spam, and remove the rule").
-  Close, More actions and the details toggle share the conversation's title row at every width. Assign lives in
-  details, followed by Status and Snooze (Waiting until while snoozed). The details card collapses, with that choice
+  Close, More actions and the details toggle share the conversation's title row at every width. Status, Assign and
+  Snooze (Waiting until while snoozed) live in details. The details card collapses, with that choice
   kept for the browser; without room for it (38rem beside a 480px conversation) its toggle folds an open app sidebar when that
   makes room, and otherwise opens the same controls and context in a sheet. The toggle uses the same rem threshold
   and current root font size as the CSS, so the sheet stays reachable with larger text.
-  The sections, each with an icon, count and chevron and a line above it: Customer details (who they are; their
-  companies under their address, comma-separated, each opening its page in Users; their properties, leaving out
-  `company` when it names one of those companies; groups, posts and votes), Other conversations, Activity, Linked posts, Looks related and Conversation
-  attributes. Customer details and Activity start open (what happened to it is what the team looks for beside a
-  conversation), and the posts once there are some; the rest start folded. Activity is a timeline, newest first, like
-  Other conversations: All, Workflows and People as small pills (buttons, `aria-pressed`) above it; each row a dot by who
+  Details are cards on the panel, each under a small muted caption: Triage (Status, Assignee, then Snooze or Waiting
+  until, a row each, its name at the start and its picker at the end) and Customer (their avatar, name and address, their
+  app's id at the end; their companies under it, comma-separated, each opening its page in Users; their groups; their
+  properties two to a row, each name over its value, leaving out `company` when it names one of those companies). Then one
+  card of sections, a line between each, each heading an icon, its name, a count pill and a chevron: Other conversations,
+  Feedback (signed-in people only), Activity and Attributes & links. Other conversations lists up to 20 and Feedback
+  up to 20 posts and 20 votes, each in a list that scrolls past 15rem, its last row fading while there's more. Other conversations: each row its title on one
+  line, then a dot in the status's colour, the status and the date. Feedback: the posts they wrote, then those they voted
+  on, each row its votes in a box on the left (as the Feedback list's), the title on one line and the status (its dot
+  and name) under it. Attributes & links: Channel, Started and Email verified, then Linked posts ("Link a post" beside
+  its heading; "None" while there are none) and Looks related. Activity and, once they have some, Feedback start open,
+  and Attributes & links once posts are linked or look related; Other conversations starts folded. Activity is a timeline, newest first:
+  All, Workflows and People as small pills (buttons, `aria-pressed`) above it; each row a dot by who
   did it (blue `status-in-progress` the workflows and built-in steps, green `status-completed` the spam filter, violet
   `status-planned` the AI, orange `highlight-foreground` a teammate or API key, grey `status-open` the person, light grey
   Tuti), the sentence with who in semibold, a muted line with the time (the viewer's) and a short detail, and for a
   workflow run each workflow it checked on a muted tint under it ("Priority for everyone · marked this priority"); "Show
   earlier" under the last, the next row taking focus. A snooze's time in a row is the API's words, in UTC. A section opened or folded by
-  hand stays so in that browser for every conversation. Other conversations is a timeline, newest first: a dot in the
-  status's colour on a line, a muted date · status · number line, the title, and one line of the latest message.
+  hand stays so in that browser for every conversation.
   Day dividers group each message by its own day in the viewer’s time zone, with "Today · <date>" or "Yesterday · <date>" when applicable. The widget-off notice is
   13px muted text. Inbox layout uses component Tailwind utilities; its message bubbles' fills use
   primary (the team's) and the `inbox-customer` and `inbox-note` tokens in `globals.css`.

@@ -67,7 +67,7 @@ test("the Inbox's search finds conversations in every view but Spam by what was 
   await expect(rows).toContainText(["A copy of my invoice", "Charged twice"]);
   // Their other conversation, opened from the details, is one of the results: they stay beside it.
   await openPersonDetails(owner);
-  await owner.getByRole("complementary", { name: "About them" }).getByRole("link", { name: "A copy of my invoice" }).click();
+  await owner.getByRole("region", { name: "Other conversations", exact: true }).getByRole("link", { name: "A copy of my invoice" }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox/4\\?view=waiting&q=NORTHWIND$`));
   await expect(owner.getByRole("heading", { level: 1, name: "A copy of my invoice" })).toBeVisible();
   await expect(rows).toHaveCount(2);
