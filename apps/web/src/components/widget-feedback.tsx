@@ -27,6 +27,7 @@ import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-mess
 import type { WidgetIdea } from "@/server/operations/widget-panel";
 import { WIDGET_SORTS } from "@/lib/post-filters";
 import { cn } from "@/lib/utils";
+import { moveScreen } from "@/components/widget-screen";
 import { useLocale, useTranslations } from "next-intl";
 import { useTeamLanguage } from "@/components/portal-look";
 
@@ -467,19 +468,27 @@ export function WidgetFeedback({
   const open = (slug: string) => {
     opened.current = true;
     listScroll.current = document.querySelector("[data-widget-scroll]")?.scrollTop ?? 0;
-    go({ new: slug });
+    moveScreen("forward", () => go({ new: slug }));
   };
   // Back to the list (posted, or Back): the form's entry becomes the list's, without a title from the address, so a reload
   // or Back doesn't start a post (with that title) again. Replaced, not history.back(): in a frame that's the whole tab's
-  // history, and the customer's page may have added its own entry since.
-  const close = () => {
+  // history, and the customer's page may have added its own entry since. Back animates (moveScreen); posted, the list comes
+  // at once, in the commit that brings the post (NewPostForm's).
+  const close = (animated: boolean) => {
     opened.current = true;
     setStartTitle(undefined);
     const url = new URL(window.location.href);
     url.searchParams.delete("new");
     url.searchParams.delete("title");
-    window.history.replaceState(null, "", url);
-    window.dispatchEvent(new Event(ADDRESS_CHANGED));
+    const move = () => {
+      window.history.replaceState(null, "", url);
+      window.dispatchEvent(new Event(ADDRESS_CHANGED));
+    };
+    if (animated) {
+      moveScreen("back", move);
+    } else {
+      move();
+    }
   };
 
   // Again for whoever the page signs in (their votes), for another board or order, and after posting; replies to older asks are ignored.
@@ -570,7 +579,7 @@ export function WidgetFeedback({
           {/* Does nothing until the page's script runs: shown as such, as the bar's button. */}
           <button
             type="button"
-            onClick={close}
+            onClick={() => close(true)}
             disabled={!hydrated}
             className="inline-flex items-center gap-1.5 self-start text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 [&>svg]:size-4"
           >
@@ -597,7 +606,7 @@ export function WidgetFeedback({
             onPosted={() => {
               setPosted((n) => n + 1);
               if (openingNow.current === opening) {
-                close();
+                close(false);
               }
             }}
             similarVote={(post) => voteFor({ ...post, board: { slug: post.boardSlug } })}

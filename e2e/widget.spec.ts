@@ -50,6 +50,11 @@ async function backPinned(back: Locator) {
   await expect(back).toBeInViewport();
 }
 
+/** Once the panel's move to another view (its animation) has finished: what's in the view can be clicked again. */
+async function moved(page: Page) {
+  await expect.poll(() => page.evaluate(() => document.activeViewTransition === null)).toBe(true);
+}
+
 async function closeWithEscape(page: Page, panel: Locator) {
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
@@ -369,10 +374,20 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
 
   // On the portal's own site (another port of the same host) the session comes along:
   // post, with suggestions while typing.
+  await ada.context().addInitScript(recordMoves);
   await ada.goto(sitePage(`${slug}.localhost`, slug));
   await ada.getByRole("button", { name: "Feedback" }).click();
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+  const moves = () => widget.locator("body").evaluate(() => (window as unknown as { recorded: Moves }).recorded);
+  await expect(widget.getByRole("button", { name: "New post" })).toBeVisible();
+  await expect.poll(() => widget.locator("body").evaluate(() => document.activeViewTransition === null)).toBe(true);
+  const movesBefore = (await moves()).moves.length;
   await widget.getByRole("button", { name: "New post" }).click();
+  // The form's own move, then none as the router follows the address it set (changing only what's inside the screen):
+  // a move then would hold that commit, and what's typed meanwhile wouldn't reach the form.
+  await expect.poll(async () => (await moves()).replaced.some((address) => address.includes("new="))).toBe(true);
+  await expect.poll(() => widget.locator("body").evaluate(() => document.activeViewTransition === null)).toBe(true);
+  expect((await moves()).moves).toHaveLength(movesBefore + 1);
   await widget.getByLabel("Title").fill("Dark mode");
   const suggestions = widget.getByRole("status").filter({ hasText: "Already posted? Vote on it instead:" });
   await expect(suggestions.getByRole("link", { name: /Dark mode/ })).toHaveAttribute("target", "_blank");
@@ -606,6 +621,8 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(rita.getByLabel("Title")).toBeFocused();
   await checkpoint(rita, "widget-new-post-phone");
   await rita.getByRole("button", { name: "All boards" }).click();
+  // Back on the list once its move has run (the browser scrolls a list focused mid-move again as it ends).
+  await moved(rita);
   // Short enough that the list scrolls: tabbing to the last idea scrolls it clear of the bar at the bottom, not under it.
   await rita.setViewportSize({ width: 390, height: 520 });
   const bar = rita.getByRole("button", { name: "New post" });
@@ -767,6 +784,9 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
     await back();
     await expect(ideas.getByRole("link", { name: lastTitle, exact: true })).toBeFocused();
     await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(scrolled);
+    // Clicked only once the move back has run: until then the list can't be clicked (a click lands on the page around
+    // it), and the click's retries would scroll it.
+    await moved(rita);
   }
   await rita.setViewportSize({ width: 1280, height: 720 });
   await ideas.getByRole("link", { name: "Dark mode" }).click();
@@ -4884,4 +4904,192 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await upvote.click();
   await expect(askedAgain).toBeVisible();
   await Promise.all([visitor.context().close(), other.context().close()]);
+});
+
+/**
+ * What moves in the panel, recorded in its page from the start: each view transition (its animations and
+ * whether they ran to their end) and the animations its elements start (Home's sections rising).
+ */
+type Moves = { moves: { animations: string[]; done: string | null }[]; started: string[]; replaced: string[] };
+function recordMoves() {
+  const recorded = { moves: [], started: [], replaced: [] } as Moves;
+  (window as unknown as { recorded: Moves }).recorded = recorded;
+  addEventListener("animationstart", (event) => recorded.started.push(event.animationName), true);
+  // The addresses the router settles on (it replaces the entry as its commit lands, after any move it starts for it).
+  const replace = History.prototype.replaceState;
+  History.prototype.replaceState = function (this: History, ...args: Parameters<typeof replace>) {
+    recorded.replaced.push(String(args[2] ?? ""));
+    return replace.apply(this, args);
+  };
+  const start = Document.prototype.startViewTransition;
+  Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<typeof start>) {
+    const transition = start.apply(this, args);
+    const move: Moves["moves"][number] = { animations: [], done: null };
+    recorded.moves.push(move);
+    transition.ready.then(
+      () => {
+        const animations = document.documentElement.getAnimations({ subtree: true }).filter((animation) => (animation.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition"));
+        move.animations = animations.map((animation) => (animation as CSSAnimation).animationName);
+        Promise.all(animations.map((animation) => animation.finished)).then(
+          () => void (move.done = "finished"),
+          () => void (move.done = "cut short"),
+        );
+      },
+      () => void (move.done = "skipped"),
+    );
+    return transition;
+  } as typeof start;
+}
+
+test("moving between the widget's screens animates: Home's sections as it opens, another tab, into a collection or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/posts", { board: "feature-requests", title: "Dark mode" });
+  const collection = await api("/collections", { name: "Getting started" });
+  const article = await api("/articles", { title: "Inviting your team", body: "Owners send invites from the Team page.", collection: collection.slug });
+  await api(`/articles/${article.slug}/publish`, {});
+  await turnOnMessages(owner, slug);
+  // Messages to the team, not answered by the AI first (the article would let it).
+  await api("/ai-first", { widget: false }, "PATCH");
+  // Guests vote (Settings → Feedback's switch is guest-settings.spec.ts's).
+  await query(`UPDATE project SET "guestsOn" = true WHERE slug = $1`, [slug]);
+
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    const context = await browser.newContext({ reducedMotion });
+    await context.addInitScript(recordMoves);
+    const page = await context.newPage();
+    await page.goto(sitePage("customer.localhost", slug));
+    await page.getByRole("button", { name: "Feedback" }).click();
+    const widget = page.frameLocator('iframe[title="Feedback"]');
+    const tabs = widget.getByRole("navigation", { name: "Widget" });
+    const recorded = () => widget.locator("body").evaluate(() => (window as unknown as { recorded: Moves }).recorded);
+    // The move the panel made last (the `count`th), once it's done: its animations (none with less motion), whether they
+    // ran to their end.
+    const lastMove = async (count: number) => {
+      await expect.poll(async () => (await recorded()).moves.filter(({ done }) => done !== null).length).toBe(count);
+      const { animations, done } = (await recorded()).moves.at(-1)!;
+      // The screens' own (globals.css), not the browser's crossfade of the rest.
+      return { animations: [...new Set(animations.filter((name) => name?.startsWith("widget-")))].sort(), done };
+    };
+    const moving = reducedMotion === "no-preference";
+    const [crossfade, into, back] = moving ? [["widget-fade"], ["widget-fade", "widget-rise"], ["widget-drop", "widget-fade"]] : [[], [], []];
+    // Into a screen without the tab bar, it sinks away; back, it rises again.
+    const [away, returning] = moving ? [[...into, "widget-tabs-hide"].sort(), [...back, "widget-tabs-show"].sort()] : [[], []];
+    await expect(widget.getByText("How can we help?")).toBeVisible();
+    // Home's sections rise into place, one after another.
+    const rises = async () => (await recorded()).started.filter((name) => name === "widget-panel-rise").length;
+    if (moving) {
+      await expect.poll(rises).toBeGreaterThan(0);
+    }
+
+    // Another tab: a crossfade. Once React has the link (hydrated): before, it loads a new page.
+    const helpTab = tabs.getByRole("link", { name: "Help center" });
+    await expect.poll(() => helpTab.evaluate((link) => Object.keys(link).some((key) => key.startsWith("__reactProps")))).toBe(true);
+    await helpTab.click();
+    expect(await lastMove(1)).toEqual({ animations: crossfade, done: "finished" });
+    // (Home's rise is over by now.)
+    const rose = await rises();
+    expect(rose > 0).toBe(moving);
+    // Into a collection; from there another tab is still a crossfade.
+    await widget.getByRole("link", { name: /Getting started/ }).click();
+    await expect(widget.getByRole("heading", { name: "Getting started" })).toBeVisible();
+    expect(await lastMove(2)).toEqual({ animations: into, done: "finished" });
+    await tabs.getByRole("link", { name: "Feedback" }).click();
+    expect(await lastMove(3)).toEqual({ animations: crossfade, done: "finished" });
+    // Nor a guest's vote.
+    const darkMode = widget.getByRole("region", { name: "Ideas" }).getByRole("listitem").filter({ hasText: "Dark mode" });
+    await darkMode.getByRole("button", { name: /^Upvote/ }).click();
+    await widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }).click();
+    await expect(darkMode.getByRole("button", { name: /^Remove vote/ })).toBeVisible();
+    expect((await recorded()).moves).toHaveLength(3);
+    // Into a post: the list fades out, the post rises in, to its end though the panel widens for it.
+    await widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
+    await expect(widget.getByRole("article", { name: "Dark mode" })).toBeVisible();
+    expect(await lastMove(4)).toEqual({ animations: away, done: "finished" });
+    // Back once the panel has widened (after the move): a move while it changes size is cut short.
+    await expect.poll(() => widget.locator("body").evaluate(() => innerWidth)).toBeGreaterThan(400);
+    await expect.poll(() => page.evaluate(() => document.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "width").length)).toBe(0);
+    // Back: the list fades in, dropping into place, as the panel narrows.
+    await widget.getByRole("link", { name: "Feedback" }).click();
+    await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
+    expect(await lastMove(5)).toEqual({ animations: returning, done: "finished" });
+    // A new post's form, in the panel's own state: as into a post, and back.
+    await widget.getByRole("button", { name: "New post" }).click();
+    await expect(widget.getByLabel("Title")).toBeFocused();
+    expect(await lastMove(6)).toEqual({ animations: away, done: "finished" });
+    await widget.getByRole("button", { name: "Feedback" }).click();
+    await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
+    expect(await lastMove(7)).toEqual({ animations: returning, done: "finished" });
+    // Back on Home, its sections are just there.
+    await tabs.getByRole("link", { name: "Home" }).click();
+    await expect(widget.getByText("How can we help?")).toBeVisible();
+    expect(await lastMove(8)).toEqual({ animations: crossfade, done: "finished" });
+    expect(await rises()).toBe(rose);
+    // Messages: a first message opens its conversation. Back to the list and into the conversation again (the tab bar
+    // staying), and into a new message's screen and back out, move as Back and Into do.
+    await tabs.getByRole("link", { name: "Messages" }).click();
+    expect(await lastMove(9)).toEqual({ animations: crossfade, done: "finished" });
+    await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-motion-${reducedMotion}-${slug}@example.com`);
+    await widget.getByRole("textbox", { name: "Message" }).fill("Is there a nonprofit discount?");
+    await widget.getByRole("button", { name: "Send" }).click();
+    const reply = widget.getByRole("textbox", { name: "Reply" });
+    await expect(reply).toBeVisible();
+    // What changes within a screen in a transition of its own (the message sending) doesn't move it again.
+    expect((await recorded()).moves).toHaveLength(9);
+    let count = 9;
+    const backToList = widget.getByRole("button", { name: "Messages" });
+    const newMessage = widget.getByRole("button", { name: "Send us a message" });
+    await backToList.click();
+    await expect(newMessage).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: back, done: "finished" });
+    await widget.getByRole("button", { name: /Is there a nonprofit discount\?/ }).click();
+    await expect(reply).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: into, done: "finished" });
+    await backToList.click();
+    expect(await lastMove(++count)).toEqual({ animations: back, done: "finished" });
+    await newMessage.click();
+    const message = widget.getByRole("textbox", { name: "Message" });
+    await expect(message).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: away, done: "finished" });
+    // Its Back, in the header.
+    await widget.getByRole("link", { name: "Messages" }).click();
+    await expect(newMessage).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: returning, done: "finished" });
+    // Sending a new conversation opens it at once, in the commit that empties its box (the box never shown emptied), and
+    // in place: as the address catches up, only the tab bar comes back.
+    await newMessage.click();
+    expect(await lastMove(++count)).toEqual({ animations: away, done: "finished" });
+    await message.fill("And one about invoices");
+    await widget.getByRole("button", { name: "Send" }).click();
+    await expect(reply).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: moving ? ["widget-tabs-show"] : [], done: "finished" });
+    // Back from it (in place), then a new message again: into it, as from the list, the page having signed nobody in
+    // meanwhile (the panel's pages read again: the router settles on the address once more).
+    await backToList.click();
+    await expect(newMessage).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: back, done: "finished" });
+    const settled = (await recorded()).replaced.length;
+    await page.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => null): void } }).Tuti.identify(() => null));
+    await expect.poll(async () => (await recorded()).replaced.length).toBeGreaterThan(settled);
+    expect((await recorded()).moves).toHaveLength(count);
+    await newMessage.click();
+    await expect(message).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: away, done: "finished" });
+    await widget.getByRole("link", { name: "Messages" }).click();
+    await expect(newMessage).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: returning, done: "finished" });
+    // Home's message card opens a new message's screen as Messages' does, and its Back (to Home) mirrors it.
+    await tabs.getByRole("link", { name: "Home" }).click();
+    expect(await lastMove(++count)).toEqual({ animations: crossfade, done: "finished" });
+    await widget.getByRole("link", { name: /Write a message…/ }).click();
+    await expect(message).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: away, done: "finished" });
+    await widget.getByRole("link", { name: "Home" }).click();
+    await expect(widget.getByText("How can we help?")).toBeVisible();
+    expect(await lastMove(++count)).toEqual({ animations: returning, done: "finished" });
+    await context.close();
+  }
 });

@@ -15,6 +15,7 @@ import { PortalBaseProvider } from "@/components/portal-base";
 import { ChangelogSeen } from "@/components/changelog-seen";
 import { EmptyState } from "@/components/empty-state";
 import { WidgetWide } from "@/components/widget-wide";
+import { WidgetScreen } from "@/components/widget-screen";
 import { WidgetClose } from "@/components/widget-close";
 import { WidgetReactions } from "@/components/widget-reactions";
 import { WidgetComment, WidgetComments } from "@/components/widget-comments";
@@ -24,7 +25,7 @@ import { displayDoc } from "@/lib/display-doc";
 import { mediaStorage } from "@tuti/shared/storage";
 import { WidgetThemeScript } from "@/components/widget-theme-script";
 import { WidgetFeedback, WidgetFooter } from "@/components/widget-feedback";
-import { WidgetGreeting, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
+import { WidgetGreeting, WidgetHomeRise, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
 import { WidgetDocs } from "@/components/widget-docs";
 import { WidgetLocked } from "@/components/widget-locked";
 import { WidgetBodyFonts, WidgetLookProvider, WidgetPart, WidgetQuickLinks, WidgetTitle } from "@/components/widget-look";
@@ -210,8 +211,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, an update opened from
           Updates, an article, from another's link too) starts at its top: the same element would keep the scroll from the
           one before. A new message keeps Messages' (the conversation it starts opens in place, keeping the focus). Home's and
-          Updates' cards are white on the page colour. */}
-      <div
+          Updates' cards are white on the page colour. Moving from one view to another animates (WidgetScreen), whichever way
+          it's done: its place in the panel, its tab and what's open in it, and how deep. */}
+      <WidgetScreen
         key={
           tab === "whats-new"
             ? `whats-new-${typeof entry === "string" ? entry : ""}`
@@ -221,6 +223,12 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
                 ? `post-${post}`
                 : tab
         }
+        screen={[tab, post, entry, article, collection, docsSearchQuery(q), docsTab, conversation, composing && "new"].map((part) => (typeof part === "string" || typeof part === "number" ? part : "")).join("\n")}
+        tab={tab}
+        tabBar={!reading && !composing}
+        depth={reading ? 2 : composing || (tab === "docs" && (typeof collection === "string" || docsSearchQuery(q))) || (tab === "messages" && typeof conversation === "string") ? 1 : 0}
+      >
+      <div
         data-widget-scroll
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row (WIDGET_PINNED).
         className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", reading && "scroll-pt-14")}>
@@ -275,6 +283,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           />
         )}
       </div>
+      </WidgetScreen>
       <WidgetFooter
         reading={!!reading || composing}
         // A form only where there's a board to post on (no boards: Feedback's empty state, with the tabs).
@@ -282,7 +291,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         posting={tab === "feedback" && frame.boards.length > 0 && (typeof newParam === "string" || (typeof title === "string" && title !== ""))}
         poweredBy={!!brand.poweredBy}
         // None while one item is open (not even handed over).
-        tabs={!reading && !composing && <nav aria-label={t("nav")} className="flex">
+        tabs={!reading && !composing && <nav aria-label={t("nav")} style={{ viewTransitionName: "widget-tabs" }} className="flex">
           {tabs.map(({ tab: key, href, name, Icon }) => {
             const active = key === tab;
             const link = (
@@ -360,7 +369,7 @@ async function Home({
   const at = await portalLinks();
   const [{ t }, team] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
   return (
-    <div className="flex flex-col gap-3">
+    <WidgetHomeRise className="flex flex-col gap-3">
       {/* The greeting scrolls with the cards: only the logo row stays put. */}
       <div className="flex flex-col pt-1 pb-2">
         <WidgetGreeting />
@@ -473,7 +482,7 @@ async function Home({
         <WidgetIdeaNews className={cn(CARD, "py-3")} />
       </WidgetPart>
       <WidgetQuickLinks className={CARD} />
-    </div>
+    </WidgetHomeRise>
   );
 }
 

@@ -130,3 +130,15 @@ export function WidgetIdeaNews({ className }: { className?: string }) {
     </section>
   );
 }
+
+/** Whether the panel's page has shown Home once (its sections rose then). */
+let homeShown = false;
+
+/** Home's sections: rising into place one after another as the panel first shows (globals.css), not on a return to Home. */
+export function WidgetHomeRise({ className, children }: { className?: string; children: ReactNode }) {
+  const [rise] = useState(() => !homeShown);
+  useEffect(() => {
+    homeShown = true;
+  }, []);
+  return <div className={cn(className, rise && "widget-rise")}>{children}</div>;
+}
