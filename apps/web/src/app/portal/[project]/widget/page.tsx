@@ -798,7 +798,7 @@ async function WidgetPostView({ slug, number, board, sort, home, portalSignedIn 
   // Merged into another: that one, here too.
   const merged = read?.merged ? postNumberFromParam(read.merged.split("/").pop() ?? "") : null;
   if (merged !== null) {
-    redirect(await portalHref(list({ board, sort, post: String(merged) })));
+    redirect(await portalHref(list({ board, sort, post: String(merged), from: home ? "home" : undefined })));
   }
   const [{ t, language }, { t: f }, lang, at] = await Promise.all([pageTranslator("widget"), pageTranslator("feedback"), teamLanguage(), portalLinks()]);
   // Pinned at the top of what scrolls (WIDGET_PINNED), outside the post so it stays over its comments too.
