@@ -430,6 +430,8 @@ export function WidgetFeedback({
   const latest = useRef(0);
   // What the page's list was read as: nobody's guest (the server has no guest token), so a guest's is asked for again.
   const listed = useRef(`${readKey}:${null}:0`);
+  // What the list shown was last answered for (whose, with their guest's token, which order and board, after which post).
+  const [answeredFor, setAnsweredFor] = useState(`${readKey}:${null}:0`);
   // The board a new post is written on, its form in the panel in place of the list (the address's `new`; a title from Docs
   // opens it on the address's board or the first, and starts that one post only).
   const postingTo = postAsked === null ? undefined : (boards.find(({ slug }) => slug === postAsked) ?? board ?? boards[0]);
@@ -494,6 +496,7 @@ export function WidgetFeedback({
       ({ ideas: found, guests: on, guest: been }) => {
         if (ask === latest.current) {
           setList({ for: listKey, ideas: found });
+          setAnsweredFor(key);
           // Known stays known: an answer read before their first vote came back doesn't ask again.
           setGuests((before) => (on ? (been || before === "known" ? "known" : "ask") : undefined));
           answered(at, found, sent);
@@ -506,10 +509,13 @@ export function WidgetFeedback({
   // Until the list asked for comes, or while someone's being signed in, nobody's list (or votes) shows.
   const loading = pending || list.for !== listKey;
   // Back from a post opened here (its Back link, or the browser's): the list as it was left, scrolled there, the focus on
-  // that idea's link, as after the new-post form. Once, as the list first shows; only for the list it was opened from.
+  // that idea's link, as after the new-post form. Once, as their own list first shows (it's known who's here, and their
+  // list, with their guest's token, has come: the page's read, nobody's, may give way to it); only for the list it was
+  // opened from.
   const cameBack = useRef(false);
+  const theirs = known && !loading && answeredFor === `${listKey}:${sentGuest}:${posted}`;
   useEffect(() => {
-    if (loading || cameBack.current) {
+    if (!theirs || cameBack.current) {
       return;
     }
     cameBack.current = true;
@@ -519,7 +525,7 @@ export function WidgetFeedback({
     }
     document.querySelector<HTMLElement>(`[data-post-link="${left.post}"]`)?.focus({ preventScroll: true });
     document.querySelector("[data-widget-scroll]")?.scrollTo({ top: left.scroll });
-  }, [loading, address]);
+  }, [theirs, address]);
   const nameOf = new Map(boards.map((one) => [one.slug, one]));
   // A post in the panel (`post`), with the address's board and order to come back to.
   const postHref = (number: number) =>

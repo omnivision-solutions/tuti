@@ -793,11 +793,27 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await visitor.context().close();
 
   // Sam, whom the customer's site signs in: votes and comments on a post in the panel as himself.
-  const sam = await (await browser.newContext()).newPage();
+  // On a short phone screen (the panel full screen), so the list scrolls.
+  const sam = await (await browser.newContext({ viewport: { width: 390, height: 600 } })).newPage();
   await sam.goto(sitePage("customer.localhost", slug));
   await sam.getByRole("button", { name: /^Feedback/ }).click();
   const widget = sam.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+  // Signed in (Mine is his), his list scrolled to its end, its last idea opened, then Back: the list where it was, the
+  // focus on that idea, once the page has signed him in again and his own list has come.
+  await expect(widget.getByRole("group", { name: "Show" }).getByRole("button", { name: "Mine" })).toBeVisible();
+  const samScroller = widget.locator("[data-widget-scroll]");
+  const samLast = widget.getByRole("region", { name: "Ideas" }).getByRole("listitem").getByRole("link").last();
+  await expect(samLast).toBeVisible();
+  await samScroller.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  const samScrolled = await samScroller.evaluate((element) => element.scrollTop);
+  expect(samScrolled).toBeGreaterThan(0);
+  const samTitle = (await samLast.textContent())!;
+  await samLast.click();
+  await expect(widget.getByRole("article", { name: samTitle })).toBeVisible();
+  await widget.getByRole("link", { name: "Feedback" }).click();
+  await expect(widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: samTitle, exact: true })).toBeFocused();
+  await expect.poll(() => samScroller.evaluate((element) => element.scrollTop)).toBe(samScrolled);
   await widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
   const samPost = widget.getByRole("article", { name: "Dark mode" });
   await samPost.getByRole("button", { name: "Upvote (1 vote)" }).click();
@@ -4694,7 +4710,8 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(panel.getByLabel("Name (optional)")).toBeHidden();
   await post.getByRole("button", { name: "Remove vote (2 votes)" }).click();
   await post.getByRole("button", { name: "Upvote (1 vote)" }).click();
-  await expect(post.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  // Saved (the box is disabled while its vote goes), before the count changes below.
+  await expect(post.getByRole("button", { name: "Remove vote (2 votes)" })).toBeEnabled();
   await expect(panel.getByRole("dialog", { name: "Vote as a guest" })).toHaveCount(0);
   await query(`UPDATE post SET "voteCount" = 7 WHERE title = 'Dark mode' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
   // Guests' comments held too (Settings → Feedback).
