@@ -11,7 +11,7 @@ the visitor may read; then "Share feedback", which opens Feedback; then the late
 Updates). Above the cards, scrolling with them, the greeting: for people your page signs in ([Tuti.identify](sso.md#in-the-widget)), "Hi <first name>", and under the cards come the news of ideas
 they posted or voted on ("Dark mode is now Planned": moves to Planned, In progress or Completed
 in the last 30 days, three at most), then your quick links. The tabs, Home,
-Feedback, Updates (your changelog, a card per update), Help center (your docs) and Messages, are at the bottom of the panel, with
+Feedback, Updates (your changelog, a card per update), Help (your help center) and Messages, are at the bottom of the panel, with
 "Powered by tuti" under them unless your project hides it (Settings → Branding). Add one
 script tag anywhere in your pages:
 
@@ -114,7 +114,7 @@ the panel (in `inline` mode, the floating one, as with `data-hide-launcher`).
 Every element with `data-tuti-inline` gets its own panel, in any display mode, so a page can
 have a launcher and an inline panel, or several inline ones (say Feedback on one side and
 Updates on the other). The attribute's value picks its tab: `home`, `messages`, `docs`,
-`feedback` or `whats-new` (`docs` is the panel's Help center tab, `whats-new` its Updates tab); empty (`<div data-tuti-inline>`) is Home, and so is an unknown one,
+`feedback` or `whats-new` (`docs` is the panel's Help tab, `whats-new` its Updates tab); empty (`<div data-tuti-inline>`) is Home, and so is an unknown one,
 with an error in the browser console. The panel fills the element's width and height, and is at least 500px tall; give the
 element a height to make it taller. It has no close button, since there's nothing to close.
 Elements added to the page later (single-page apps) get their panel when they appear.
@@ -199,7 +199,7 @@ An API reference's operation opens the same way, by its address after `/help/`:
 | Call | What it does |
 | --- | --- |
 | `Tuti.open()` | Opens the panel where it was (Home the first time). |
-| `Tuti.open({ tab })` | Opens it at a tab: `"home"`, `"messages"`, `"docs"` (Help center), `"feedback"` or `"whats-new"` (Updates). |
+| `Tuti.open({ tab })` | Opens it at a tab: `"home"`, `"messages"`, `"docs"` (Help), `"feedback"` or `"whats-new"` (Updates). |
 | `Tuti.open({ article: "<id>" })` | Opens it at an article from your docs, by its ID (`a_…`, in the article's Settings) or its URL name; or at an API reference's operation, as `"<reference>/<operation>"` (its address after `/help/`). |
 | `Tuti.open({ ask: "<question>" })` | Where the server has Tuti AI on: opens it with the AI assistant answering the question (up to 300 characters; over Home the first time), following on from the visitor's conversation so far. `ask: true` opens the assistant as it was. Your portal's Ask AI uses this. |
 | `Tuti.close()` | Closes it (as do Escape and the panel's close button). Inline panels stay. |

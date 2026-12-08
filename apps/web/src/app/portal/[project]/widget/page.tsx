@@ -70,7 +70,7 @@ const TABS = [
   { tab: "home", href: "/widget", name: "home", Icon: HouseIcon },
   { tab: "feedback", href: "/widget?tab=feedback", name: "feedback", Icon: LightbulbIcon },
   { tab: "whats-new", href: "/widget?tab=whats-new", name: "updates", Icon: BellIcon },
-  { tab: "docs", href: "/widget?tab=docs", name: "helpCenter", Icon: BookOpenIcon },
+  { tab: "docs", href: "/widget?tab=docs", name: "help", Icon: BookOpenIcon },
   { tab: "messages", href: "/widget?tab=messages", name: "messages", Icon: MessageCircleIcon },
 ] as const;
 
@@ -305,7 +305,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "group flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 text-xs transition-colors",
-                  active ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground",
+                  // The open tab only changes colour: a bolder label would be wider and could wrap where the others fit.
+                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {/* The open tab: a neutral pill behind its icon (the accent is the header's). */}
