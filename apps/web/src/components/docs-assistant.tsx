@@ -519,7 +519,7 @@ function AssistantReply({
  * In the widget's Docs tab: "Ask AI", opening the assistant as it was, or with `question` (a search),
  * "Ask AI: <question>", asking it there (`onAsk` then too). Nothing without an assistant.
  */
-export function AskAIButton({ question, onAsk }: { question?: string; onAsk?: () => void }) {
+export function AskAIButton({ question, onAsk, className }: { question?: string; onAsk?: () => void; className?: string }) {
   const assistant = useDocsAssistant();
   const t = useTranslations("answers");
   if (!assistant) {
@@ -527,7 +527,7 @@ export function AskAIButton({ question, onAsk }: { question?: string; onAsk?: ()
   }
   if (!question) {
     return (
-      <Button type="button" variant="outline" onClick={assistant.open}>
+      <Button type="button" variant="outline" onClick={assistant.open} className={className}>
         <SparklesIcon />
         {t("askAI")}
       </Button>
