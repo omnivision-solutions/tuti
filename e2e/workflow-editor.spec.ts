@@ -227,7 +227,8 @@ test("an owner makes a priority workflow in its editor, for a group and a word i
   await expect(ifGroup).toContainText("“gone” (deleted)");
   await expect(main.getByText("This group was deleted: pick another")).toBeVisible();
   // Its name, longer than a phone is wide, keeps the header's title (the name's field) to one line, cut short.
-  const title = owner.getByRole("heading", { level: 1 }).getByRole("textbox", { name: "Name" });
+  await expect(owner.getByRole("heading", { level: 1, name: "Old group, a workflow from before the move" })).toBeAttached();
+  const title = owner.locator("header").getByRole("textbox", { name: "Name" });
   await expect(title).toHaveValue("Old group, a workflow from before the move");
   expect(await title.evaluate((field) => field.scrollWidth > field.clientWidth && field.getBoundingClientRect().height < 40)).toBe(true);
   await owner.getByRole("textbox", { name: "Name" }).fill("Old group, renamed");

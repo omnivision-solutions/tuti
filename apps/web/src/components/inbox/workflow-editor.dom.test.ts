@@ -6,10 +6,11 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { WorkflowCondition } from "@/lib/workflows";
 
 const update = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({}));
+const remove = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({}));
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => "/app/acme/settings/workflows/w1" }));
 vi.mock("@/components/trpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/trpc")>()),
-  useTRPCClient: () => ({ workflows: { update: { mutate: update }, create: { mutate: update } } }),
+  useTRPCClient: () => ({ workflows: { update: { mutate: update }, create: { mutate: update }, delete: { mutate: remove } } }),
 }));
 
 const { WorkflowEditor } = await import("./workflow-editor");
@@ -17,13 +18,14 @@ const { WorkflowEditor } = await import("./workflow-editor");
 afterEach(() => {
   document.body.replaceChildren();
   update.mockClear();
+  remove.mockClear();
 });
 
-async function editor(conditions: WorkflowCondition[], groups: Record<string, string>) {
+async function editor(conditions: WorkflowCondition[], groups: Record<string, string>, id: string | null = "w1") {
   const box = document.createElement("div");
   document.body.append(box);
   const workflow = { name: "Trial first", trigger: "conversation_started" as const, conditions, actions: ["mark_priority" as const], reply: "", enabled: true };
-  await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id: "w1", workflow, groups })));
+  await act(async () => createRoot(box).render(h(WorkflowEditor, { projectSlug: "acme", id, workflow, groups })));
   return box;
 }
 
@@ -78,7 +80,7 @@ test("Enter in a condition's value saves, as in the name", async () => {
 
 test("the name, in the header's title: Escape puts back what's saved, Enter saves", async () => {
   const box = await editor([], {});
-  const name = box.querySelector<HTMLInputElement>("header h1 input")!;
+  const name = box.querySelector<HTMLInputElement>("header #workflow-name")!;
   const type = (text: string) =>
     act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, text);
@@ -91,4 +93,35 @@ test("the name, in the header's title: Escape puts back what's saved, Enter save
   await type("Trial last");
   await press("Enter");
   expect(update).toHaveBeenCalledWith(expect.objectContaining({ name: "Trial last" }));
+});
+
+test("the header's heading is the saved name, or New workflow, not the name's draft", async () => {
+  let box = await editor([], {});
+  const name = box.querySelector<HTMLInputElement>("header #workflow-name")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Trial last");
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(box.querySelector("h1")!.textContent).toBe("Trial first");
+  document.body.replaceChildren();
+  box = await editor([], {}, null);
+  expect(box.querySelector("h1")!.textContent).toBe("New workflow");
+});
+
+test("Delete waits for a save still going", async () => {
+  let release!: () => void;
+  update.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve({}))));
+  const box = await editor([], {});
+  const name = box.querySelector<HTMLInputElement>("header #workflow-name")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Trial last");
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await submit(box);
+  expect(update).toHaveBeenCalled();
+  await click([...box.querySelectorAll("button")].find((button) => button.textContent === "Delete")!);
+  await click([...document.querySelectorAll('[role="alertdialog"] button')].find((button) => button.textContent === "Delete")!);
+  expect(remove).not.toHaveBeenCalled();
+  await act(async () => release());
+  expect(remove).toHaveBeenCalled();
 });

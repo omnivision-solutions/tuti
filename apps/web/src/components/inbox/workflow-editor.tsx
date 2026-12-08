@@ -79,6 +79,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
     setDraft((current) => Object.fromEntries(FIELDS.map((field) => [field, same(current[field], saved[field]) ? workflow[field] : current[field]])) as Draft);
   }
   const [saving, startSaving] = useTransition();
+  // The page's one queue, Delete's too: the pane is rendered here, so its queue (InOrderProvider) is under this one.
   const send = useWorkflowSave();
   // A new one goes to the list once added: nothing changes while it saves, as a change then wouldn't be saved. Its
   // controls stay focusable (read-only, or disabled but focusable), so the focus stays where it was.
@@ -378,7 +379,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
 
         {error && <FieldError className="-mt-5">{error}</FieldError>}
 
-        {id !== null && <DeleteWorkflow projectSlug={projectSlug} id={id} name={saved.name} onDeleted={() => router.push(list)} />}
+        {id !== null && <DeleteWorkflow projectSlug={projectSlug} id={id} name={saved.name} save={send} onDeleted={() => router.push(list)} />}
       </form>
     </SettingsPane>
   );
@@ -508,10 +509,9 @@ function ConditionRow({
 }
 
 /** Delete, in a card of its own at the end: it asks first. */
-function DeleteWorkflow({ projectSlug, id, name, onDeleted }: { projectSlug: string; id: string; name: string; onDeleted: () => void }) {
+function DeleteWorkflow({ projectSlug, id, name, save, onDeleted }: { projectSlug: string; id: string; name: string; save: ReturnType<typeof useWorkflowSave>; onDeleted: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, startDeleting] = useTransition();
-  const save = useWorkflowSave();
   const router = useRouter();
   return (
     <SettingsCard>
