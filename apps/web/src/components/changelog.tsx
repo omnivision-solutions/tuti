@@ -2712,7 +2712,7 @@ export function ChangelogEntryActions({
             focusableWhenDisabled
             onClick={() =>
               sample || importedOn
-                ? run((trpc) => trpc.changelog.publishWithCover.mutate({ project: projectSlug, number, announce: false, emailSubscribers: !sample && emailing, cover: withCover, coverImage }), "Published without announcing")
+                ? run((trpc) => trpc.changelog.publishWithCover.mutate({ project: projectSlug, number, announce: false, emailSubscribers: !sample && emailing, cover: withCover, coverImage }), !sample && emailing ? "Published" : "Published without announcing")
                 : // An email-only entry is in no widget: never announced (marked new), whatever the box said before.
                   run(
                     (trpc) => trpc.changelog.publishWithCover.mutate({ project: projectSlug, number, announce: announce.markNew && !emailOnly, emailSubscribers: emailing, cover: withCover, coverImage }),

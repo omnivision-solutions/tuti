@@ -315,8 +315,8 @@ the list picks none to approve at once.
   between small chevrons, the picked day in the primary colour, no day after today): a draft's reads today until a day
   is picked (left alone, it's dated the moment it's published; picked, that day), a published one's "Published on 9 Dec
   2026", changed with Save; no help line. Backdating isn't quiet: the popup and the email go as Published in says, and
-  What's new counts it new from when it went out, not its date (an imported draft stays quiet, on the day picked or the
-  other tool's); **Tags** as chips; **Who
+  What's new counts it new from when it went out, not its date (an imported draft isn't announced in the widget, on the day picked or the
+  other tool's, but is emailed as Published in says unless the other tool emailed it: "Sent from <tool>"); **Tags** as chips; **Who
   sees it** (with reader groups only), a segmented control, Everyone or Some groups, the second showing the groups as
   chips (Everyone is no groups; Some groups with none ticked isn't saved or published, the first chip saying to pick one
   or choose Everyone; on a plan without groups, Some groups opens the upgrade prompt and stays on Everyone), with
