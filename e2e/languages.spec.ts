@@ -520,7 +520,7 @@ test("the changelog in German: its list, tags, months, pages, an entry's page, t
 
   // An entry's page: the way back, its reactions and comments.
   await darkMode.getByRole("link", { name: "Dark mode is here" }).click();
-  await expect(reader).toHaveURL(/\/de\/changelog\/20$/);
+  await expect(reader).toHaveURL(/\/de\/changelog\/dark-mode-is-here$/);
   await expect(reader.getByRole("link", { name: "Neuigkeiten" }).first()).toBeVisible();
   await expect(reader.getByRole("button", { name: /^Mit .+ reagieren$/ }).first()).toHaveAttribute("title", "Zum Reagieren anmelden");
   const comments = reader.getByRole("region", { name: "Kommentare" });
@@ -541,7 +541,7 @@ test("the changelog in German: its list, tags, months, pages, an entry's page, t
   expect(feed).toContain("<description>Was neu, besser und behoben ist bei Acme.</description>");
   expect(feed).toContain("<category>Neu</category>");
   expect(feed).toMatch(/<atom:link href="[^"]*\/de\/changelog\/rss\.xml" rel="self"/);
-  expect(feed).toMatch(/<link>[^<]*\/de\/changelog\/21<\/link>/);
+  expect(feed).toMatch(/<link>[^<]*\/de\/changelog\/faster-exports<\/link>/);
 
   // The month index and the pages, in French (a month's name differs from English there): "novembre 2026, 21 entrées".
   await reader.setViewportSize({ width: 1280, height: 800 });
@@ -565,7 +565,7 @@ test("the changelog in German: its list, tags, months, pages, an entry's page, t
   const standing = member.getByRole("complementary", { name: "Neuigkeiten folgen" });
   await expect(standing).toContainText(`Die Neuigkeiten, die Acme an Abonnenten mailt, gehen an ${member.email}.`);
   await expect(standing.getByRole("link", { name: "Verwalten" })).toBeVisible();
-  await member.goto("/de/changelog/20");
+  await member.goto("/de/changelog/dark-mode-is-here");
   const thread = member.getByRole("region", { name: "Kommentare" });
   await thread.getByRole("textbox", { name: "Kommentieren" }).fill("Endlich!");
   await thread.getByRole("button", { name: "Kommentieren" }).click();
@@ -1306,7 +1306,7 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   const readMore = visitor.getByRole("link", { name: "CSV export is here", exact: true });
   // The update's page: the way back, its comments, and signing in to comment (nobody signed in here).
   await readMore.click();
-  await expect(visitor).toHaveURL(/\/de\/widget\?tab=whats-new&entry=1$/);
+  await expect(visitor).toHaveURL(/\/de\/widget\?tab=whats-new&entry=csv-export-is-here$/);
   await expect(visitor.getByRole("link", { name: "Updates" })).toHaveAttribute("href", "/de/widget?tab=whats-new");
   await expect(visitor.getByRole("heading", { name: "0 Kommentare" })).toBeVisible();
   // The entry's date and its empty comments in German; its title the team's words.

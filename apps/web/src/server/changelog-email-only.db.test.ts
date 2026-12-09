@@ -51,30 +51,30 @@ test("an email-only entry is the team's: no reader lists, reads, reacts to or co
   const everyone = await published("Public news");
   const before = (await (await widgetLatest(new Request(`http://x/api/widget/latest?project=${project.slug}`))).json()) as { latest: string | null };
   const quiet = await published("Pricing change", true);
-  const numbers = async (user: TestUser) => (await call(listChangelog, as(user), {})).entries.map((entry) => entry.number);
+  const slugs = async (user: TestUser) => (await call(listChangelog, as(user), {})).entries.map((entry) => entry.slug);
 
-  expect(await numbers(owner)).toEqual([quiet, everyone]);
-  expect(await numbers(reader)).toEqual([everyone]);
+  expect(await slugs(owner)).toEqual(["pricing-change", "public-news"]);
+  expect(await slugs(reader)).toEqual(["public-news"]);
   for (const run of [
     () => call(getChangelogEntry, as(reader), { number: quiet }),
-    () => call(reactToChangelogEntry, as(reader), { number: quiet, reaction: "tada", reacted: true }),
-    () => call(listChangelogComments, as(reader), { number: quiet }),
+    () => call(reactToChangelogEntry, as(reader), { slug: "pricing-change", reaction: "tada", reacted: true }),
+    () => call(listChangelogComments, as(reader), { slug: "pricing-change" }),
   ]) {
     await expect(run()).rejects.toMatchObject({ status: 404 });
   }
   // The team reads it, and sees that it's email-only (published with an announcement, still not announced: it's in no
   // widget); readers aren't told of the flag on others either.
   await expect(call(getChangelogEntry, as(owner), { number: quiet })).resolves.toMatchObject({ title: "Pricing change", emailOnly: true, announced: false });
-  expect(await call(getChangelogEntry, as(reader), { number: everyone })).not.toHaveProperty("emailOnly");
+  expect((await call(listChangelog, as(reader), {})).entries[0]).not.toHaveProperty("emailOnly");
   // Listed again once it isn't.
   expect((await call(updateChangelogEntry, as(owner), { number: quiet, emailOnly: false })).emailOnly).toBe(false);
-  expect(await numbers(reader)).toEqual([quiet, everyone]);
+  expect(await slugs(reader)).toEqual(["pricing-change", "public-news"]);
   await call(updateChangelogEntry, as(owner), { number: quiet, emailOnly: true });
 
   const asReader = await readerOf(project.id, reader.id);
   for (const who of [asReader, SIGNED_OUT]) {
     expect((await publishedEntries(project.slug, who)).map((entry) => entry.number)).toEqual([everyone]);
-    expect((await changelogContents(project.slug, who)).map((entry) => entry.number)).toEqual([everyone]);
+    expect((await changelogContents(project.slug, who)).map((entry) => entry.slug)).toEqual(["public-news"]);
     expect((await latestAnnouncement({ id: project.id }, who))?.publishedAt).toEqual((await publishedEntries(project.slug, who))[0]!.publishedAt);
   }
   expect((await publishedEntries(project.slug, null)).map((entry) => entry.number)).toEqual([quiet, everyone]);

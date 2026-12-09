@@ -122,7 +122,7 @@ test("the team edits an image in a changelog entry's text with AI, replaces it a
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
 
   const reader = await newPerson(browser, portalUrl(slug));
-  await reader.goto("/changelog/1");
+  await reader.goto("/changelog/faster-exports");
   // The text's image, the new one (beside the cover publishing made).
   const shown = reader.locator(`figure.rich-image img[src*="/m/${edited}/"]`);
   await expect(shown).toHaveCount(1);

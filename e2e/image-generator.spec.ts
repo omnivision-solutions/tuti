@@ -78,7 +78,7 @@ test("the team generates an entry's cover with AI from a prompt and a reference,
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
   const reader = await (await browser.newContext()).newPage();
-  await reader.goto(`${portalUrl(slug)}/changelog/1`);
+  await reader.goto(`${portalUrl(slug)}/changelog/dark-mode-is-here`);
   const shown = reader.getByRole("img", { name: "Dark mode is here" });
   await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
 });

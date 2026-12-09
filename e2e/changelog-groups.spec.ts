@@ -46,7 +46,11 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.goto("/changelog");
   await expect(titles(visitor)).toHaveText(["Dark mode"]);
+  await visitor.goto("/changelog/audit-log-export");
+  await expect(visitor.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  // Nor does its number lead there: no redirect gives its address away.
   await visitor.goto("/changelog/2");
+  await expect(visitor).toHaveURL(`${portalUrl(slug)}/changelog/2`);
   await expect(visitor.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await checkpoint(visitor, "changelog-signed-out");
   // The post it completed is done, without saying what shipped it; nor does the roadmap, or the widget's What's new.

@@ -319,7 +319,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await visitor.getByRole("link", { name: /^Latest update/ }).click();
   await expect(visitor).toHaveURL(at("?tab=whats-new"));
   await visitor.getByRole("link", { name: "CSV export is here", exact: true }).click();
-  await expect(visitor).toHaveURL(at("?tab=whats-new&entry=1"));
+  await expect(visitor).toHaveURL(at("?tab=whats-new&entry=csv-export-is-here"));
   await expect(visitor.getByRole("link", { name: "CSV export", exact: true })).toHaveAttribute("href", "/support/feedback/feature-requests/csv-export-2");
   await visitor.getByRole("link", { name: "Updates" }).click();
   await expect(visitor).toHaveURL(at("?tab=whats-new"));

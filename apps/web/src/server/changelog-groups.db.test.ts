@@ -25,7 +25,7 @@ import { mailbox } from "@/test/mailbox";
 import { changelogContents, changelogDates, publishedEntries } from "./changelog-queries";
 import { createChangelogEntry, getChangelogEntry, listChangelog, publishChangelogEntry, reactToChangelogEntry, updateChangelogEntry } from "./operations/changelog";
 import { createPost } from "./operations/create";
-import { listChangelogComments } from "./operations/changelog-comments";
+import { createChangelogComment, listChangelogComments } from "./operations/changelog-comments";
 import { addChangelogSubscribers } from "./operations/changelog-subscribers";
 import { hasUnseenAnnouncement, latestAnnouncement } from "./operations/changelog-seen";
 import { deleteGroup } from "./operations/groups";
@@ -82,30 +82,39 @@ beforeEach(async () => {
 test("the API: only the group's readers and the team list, get, react to and read the comments of an entry for the group", async () => {
   const everyone = await published("For everyone");
   const enterprise = await published("For enterprise", ["enterprise"]);
-  const numbers = async (user: TestUser) => (await call(listChangelog, as(user), {})).entries.map((entry) => entry.number);
+  // By their slugs: a reader isn't given their numbers.
+  const slugs = async (user: TestUser) => (await call(listChangelog, as(user), {})).entries.map((entry) => entry.slug);
 
-  expect(await numbers(owner)).toEqual([enterprise, everyone]);
-  expect(await numbers(ada)).toEqual([enterprise, everyone]);
-  expect(await numbers(bob)).toEqual([everyone]);
+  expect(await slugs(owner)).toEqual(["for-enterprise", "for-everyone"]);
+  expect(await slugs(ada)).toEqual(["for-enterprise", "for-everyone"]);
+  expect(await slugs(bob)).toEqual(["for-everyone"]);
   expect((await call(getChangelogEntry, as(owner), { number: enterprise })).groups).toEqual(["enterprise"]);
   expect((await call(getChangelogEntry, as(owner), { number: everyone })).groups).toEqual([]);
   // A reader in one of its groups reads it, without being told which groups it's for (nor so of others).
-  expect(await call(getChangelogEntry, as(ada), { number: enterprise })).toMatchObject({ title: "For enterprise" });
-  expect(await call(getChangelogEntry, as(ada), { number: enterprise })).not.toHaveProperty("groups");
+  expect((await call(listChangelog, as(ada), {})).entries[0]).toMatchObject({ title: "For enterprise" });
+  // Nor its number or when it was written: either says the order entries were written in.
+  expect((await call(listChangelog, as(ada), {})).entries[0]).not.toHaveProperty("number");
+  expect((await call(listChangelog, as(ada), {})).entries[0]).not.toHaveProperty("createdAt");
+  expect((await call(listChangelog, as(owner), {})).entries[0]).toHaveProperty("createdAt");
   expect((await call(listChangelog, as(ada), {})).entries.some((entry) => "groups" in entry)).toBe(false);
+  await expect(call(getChangelogEntry, as(bob), { number: enterprise })).rejects.toMatchObject({ status: 404 });
   for (const run of [
-    () => call(getChangelogEntry, as(bob), { number: enterprise }),
-    () => call(reactToChangelogEntry, as(bob), { number: enterprise, reaction: "tada", reacted: true }),
-    () => call(listChangelogComments, as(bob), { number: enterprise }),
+    () => call(reactToChangelogEntry, as(bob), { slug: "for-enterprise", reaction: "tada", reacted: true }),
+    () => call(listChangelogComments, as(bob), { slug: "for-enterprise" }),
+    () => call(createChangelogComment, as(bob), { slug: "for-enterprise", body: "Hi." }),
   ]) {
-    await expect(run()).rejects.toMatchObject({ status: 404 });
+    // Not even its number in the refusal.
+    await expect(run()).rejects.toMatchObject({ status: 404, message: expect.not.stringContaining(`#${enterprise}`) });
   }
-  await expect(call(reactToChangelogEntry, as(ada), { number: enterprise, reaction: "tada", reacted: true })).resolves.toMatchObject({ reacted: true });
+  // Nor does its number name it to a reader, even one who may read it: only the team (and an API key) go by numbers.
+  await expect(call(reactToChangelogEntry, as(ada), { number: enterprise, reaction: "tada", reacted: true })).rejects.toMatchObject({ status: 404 });
+  await expect(call(getChangelogEntry, as(ada), { number: enterprise })).rejects.toMatchObject({ status: 404 });
+  await expect(call(reactToChangelogEntry, as(ada), { slug: "for-enterprise", reaction: "tada", reacted: true })).resolves.toEqual({ reaction: "tada", reacted: true, reactions: expect.any(Object) });
 
   // For everyone again: everyone's.
   await forGroups(enterprise, []);
   expect((await call(getChangelogEntry, as(owner), { number: enterprise })).groups).toEqual([]);
-  expect(await numbers(bob)).toEqual([enterprise, everyone]);
+  expect(await slugs(bob)).toEqual(["for-enterprise", "for-everyone"]);
   // Only the project's groups, each once.
   await expect(forGroups(enterprise, ["nope"])).rejects.toMatchObject({ status: 400, message: expect.stringContaining("nope") });
   expect((await forGroups(enterprise, ["beta", "enterprise", "beta"])).groups).toEqual(["beta", "enterprise"]);
@@ -123,10 +132,13 @@ test("the portal and the widget: the list, its menu and month index, the newest 
     [asBob, [everyone]],
     [SIGNED_OUT, [everyone]],
   ] as const) {
-    expect((await publishedEntries(project.slug, who)).map((entry) => entry.number)).toEqual(shown);
-    expect((await changelogContents(project.slug, who)).map((entry) => entry.number)).toEqual(shown);
+    const entries = await publishedEntries(project.slug, who);
+    expect(entries.map((entry) => entry.number)).toEqual(shown);
+    // By their slugs where readers know them by those.
+    const slugs = entries.map((entry) => entry.slug);
+    expect((await changelogContents(project.slug, who)).map((entry) => entry.slug)).toEqual(slugs);
     expect((await changelogDates(project.slug, who)).map((entry) => entry.number)).toEqual(shown);
-    expect((await whatsNewSeen(project.id, null, who)).fresh.map((entry) => entry.number)).toEqual(shown);
+    expect((await whatsNewSeen(project.id, null, who)).fresh.map((entry) => entry.slug)).toEqual(slugs);
     expect((await latestAnnouncement({ id: project.id }, who))?.publishedAt).toEqual((await publishedEntries(project.slug, who))[0]!.publishedAt);
   }
   // Bob's latest is the one he may read, which he's seen.
@@ -139,7 +151,7 @@ test("the portal and the widget: the list, its menu and month index, the newest 
 
 test("what's kept in shared caches or read by machines (RSS, the sitemap, llms.txt, its and a post's Markdown copy, the widget's latest) is everyone's only", async () => {
   const post = await call(createPost, as(owner), { board: "feature-requests", title: "Audit log" });
-  const everyone = await published("Public news");
+  await published("Public news");
   const before = (await (await widgetLatest(new Request(`http://x/api/widget/latest?project=${project.slug}`))).json()) as { latest: string | null };
   const enterprise = await published("Enterprise news", ["enterprise"], [post.number]);
   const text = async (response: Response | Promise<Response>) => (await response).text();
@@ -148,12 +160,14 @@ test("what's kept in shared caches or read by machines (RSS, the sitemap, llms.t
   expect(feed).toContain("Public news");
   expect(feed).not.toContain("Enterprise news");
   const map = await text(sitemap(new Request("http://x/"), params()));
-  expect(map).toContain(`/changelog/${everyone}<`);
-  expect(map).not.toContain(`/changelog/${enterprise}<`);
+  expect(map).toContain("/changelog/public-news<");
+  expect(map).not.toContain("/changelog/enterprise-news<");
   const agents = await text(llms(new Request("http://x/"), params()));
   expect(agents).toContain("Public news");
   expect(agents).not.toContain("Enterprise news");
-  expect((await entryMarkdown(new Request("http://x/"), params({ number: String(everyone) }))).status).toBe(200);
+  expect((await entryMarkdown(new Request("http://x/"), params({ number: "public-news" }))).status).toBe(200);
+  expect((await entryMarkdown(new Request("http://x/"), params({ number: "enterprise-news" }))).status).toBe(404);
+  // Nor does its number redirect to its address.
   expect((await entryMarkdown(new Request("http://x/"), params({ number: String(enterprise) }))).status).toBe(404);
   // The post it completed says it's done, not what shipped it.
   const postCopy = await text(postMarkdown(new Request("http://x/"), params({ board: "feature-requests", post: `audit-log-${post.number}` })));
@@ -216,9 +230,9 @@ test("a private portal's widget tells a reader the newest announcement they may 
 
   // Signed out on a public portal (a card kept in shared caches): everyone's only.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
-  const card = async (number: number) => (await shareImage(new Request("http://x"), { params: Promise.resolve({ project: project.slug, path: ["changelog", String(number)] }) })).status;
-  expect(await card(everyone)).toBe(200);
-  expect(await card(enterprise)).toBe(404);
+  const card = async (slug: string) => (await shareImage(new Request("http://x"), { params: Promise.resolve({ project: project.slug, path: ["changelog", slug] }) })).status;
+  expect(await card("public-news")).toBe(200);
+  expect(await card("enterprise-news")).toBe(404);
 });
 
 describe("email", () => {

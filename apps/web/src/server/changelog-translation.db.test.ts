@@ -224,7 +224,7 @@ test("each subscriber gets an entry in their language where its version there is
   expect(to(french).subject).not.toContain("[");
   // Its links in their language: the German version's under /de (the entry, its title and images, the subscription), the
   // default language's own for English and French's fallback.
-  const page = `/changelog/${created.number}"`;
+  const page = `/changelog/dark-mode"`;
   expect(to(german).html).toContain(`/de${page}`);
   expect(to(german).html).toMatch(/\/de\/changelog\/subscription\?token=/);
   const links = (address: string) => to(address).html.match(/https?:\/\/[^"'\s<>]*\/changelog\/[^"'\s<>]*/g) ?? [];
