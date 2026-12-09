@@ -132,7 +132,7 @@ const ASKS_FOR_A_PERSON = `
 
 If the latest question asks to talk to a person (a human, someone on the team, support staff) rather than for an answer, or accepts an earlier answer's offer to connect them with someone ("yes", "sure", "please do"), reply {"answer": "", "sources": [], "person": true} instead.`;
 
-export function answerPrompt(question: string, sections: AnswerSection[], settings: AssistantSettings, earlier: Turn[], { askPerson = false } = {}) {
+export function answerPrompt(question: string, sections: AnswerSection[], settings: AssistantSettings, earlier: Turn[], { askPerson = false, images = 0 } = {}) {
   const teamSettings = {
     ...(settings.instructions && { standingInstructions: settings.instructions }),
     ...(settings.offLimits.length > 0 && { offLimitsTopics: settings.offLimits }),
@@ -152,7 +152,7 @@ export function answerPrompt(question: string, sections: AnswerSection[], settin
   };
   return {
     system: system(ANSWER_LENGTHS[settings.length].prompt) + (askPerson ? ASKS_FOR_A_PERSON : ""),
-    user: `Answer the question from these sections.\n\n${JSON.stringify(data, null, 2)}`,
+    user: `Answer the question from these sections.${images > 0 ? ` The user attached ${images === 1 ? "an image" : `${images} images`} to it, after this message: read ${images === 1 ? "it" : "them"} as part of the question.` : ""}\n\n${JSON.stringify(data, null, 2)}`,
     maxTokens: ANSWER_LENGTHS[settings.length].maxTokens,
   };
 }
@@ -300,13 +300,18 @@ export async function answerQuestion(
  * the AI's turn in an Inbox conversation (from the conversation's messages, server/ai-turn.ts, which links the row to
  * it with `conversationId`). Logged in `docs_question` (and refused, 429, past the hourly limits) whatever comes of it.
  * `askPerson`: the model also says whether the user asks for a person (`person`; a server without a decision model).
- * `language`: the reader's (answerQuestion's); the Inbox's turn answers in the default one.
+ * `language`: the reader's (answerQuestion's); the Inbox's turn answers in the default one. `images`: the user's images
+ * (data URLs, server/ai-turn.ts), sent to the answer model with the question; the docs are searched by its text, and
+ * `askedInImages` (the text alone needs no reply, the decision model's) with nothing matching it, `unsearched` says it
+ * wasn't a gap in the docs (the turn hands over as the AI couldn't answer).
  */
 export async function answerTurn(
   projectId: string,
   {
     askerId,
     question,
+    images = [],
+    askedInImages = false,
     source,
     reader,
     earlier,
@@ -318,6 +323,8 @@ export async function answerTurn(
   }: {
     askerId: string;
     question: string;
+    images?: string[];
+    askedInImages?: boolean;
     source: DocsQuestionSource;
     reader: Reader;
     earlier: Turn[];
@@ -327,7 +334,7 @@ export async function answerTurn(
     timeoutMs?: number;
     language?: { code: string; prefix: string } | null;
   },
-): Promise<DocsAnswer & { person?: boolean }> {
+): Promise<DocsAnswer & { person?: boolean; unsearched?: boolean }> {
   const { id } = await logQuestion(projectId, askerId, question, source, followsId, conversationId);
   const [settings, slug] = await Promise.all([assistantSettings(projectId), projectSlug(projectId)]);
   /** Saves the outcome, and why it's "I don't know" (`cause`, for no_answer). */
@@ -385,9 +392,10 @@ export async function answerTurn(
   if (!sections) {
     return finish("failed");
   }
-  // Nothing close enough: "I don't know", without asking the model.
+  // Nothing close enough: "I don't know", without asking the model. Where what's asked is in the images (`askedInImages`),
+  // the text searched for nothing ("Thanks, see attached"): no gap in the docs, so it's logged as failed.
   if (sections.length === 0) {
-    return (await asksPerson()) ? person() : finish("no_answer", { cause: "NO_RELEVANT_SECTION" });
+    return (await asksPerson()) ? person() : askedInImages ? { ...(await finish("failed")), unsearched: true } : finish("no_answer", { cause: "NO_RELEVANT_SECTION" });
   }
   let ai: Ai;
   try {
@@ -405,7 +413,7 @@ export async function answerTurn(
   }
   let reply: string;
   try {
-    reply = await complete({ ...answerPrompt(question, sections, settings, context, { askPerson }), timeoutMs, ...ai });
+    reply = await complete({ ...answerPrompt(question, sections, settings, context, { askPerson, images: images.length }), images, timeoutMs, ...ai });
   } catch (error) {
     log.warn("AI docs answer failed", { projectId, error });
     return finish("failed", { fallback: await stillUsable(projectId, articlesOf(sections), reader) });
