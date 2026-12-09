@@ -4460,9 +4460,10 @@ test("signed out, a visitor leaves their email to message the team, and their br
   releaseBack();
   await expect(widget.getByText("No messages yet")).toBeVisible();
   await expect(widget.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+  // Once the move has settled, so Back's focus step has had its turn.
+  await settled();
   await expect(siteSearch).toBeFocused();
   await visitor.unroute(backToList);
-  await settled();
   await widget.getByRole("button", { name: "New message" }).click();
   // The message first; Send asks where to reply, in the box's place, and that sends it. One it can't send (too long)
   // brings the box back with what they wrote and why.
