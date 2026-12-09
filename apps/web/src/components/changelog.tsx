@@ -574,6 +574,18 @@ function CoverDesigns({
       {generateName}
     </ButtonPrimitive>
   );
+  // Out of credits, it says why on hover and focus too, as Generate does.
+  const tryAgain = generate?.image && (
+    <ButtonPrimitive
+      className="rounded-sm text-xs text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring data-disabled:text-muted-foreground data-disabled:hover:no-underline"
+      disabled={generate.running || generate.paused}
+      focusableWhenDisabled
+      aria-describedby={generate.paused ? `${name}-paused` : undefined}
+      onClick={generate.onGenerate}
+    >
+      Try again
+    </ButtonPrimitive>
+  );
   return (
     <fieldset className={cn("grid gap-3", className)}>
       <legend className="mb-2 text-sm font-medium">Cover</legend>
@@ -600,17 +612,7 @@ function CoverDesigns({
           ) : (
             generateButton
           )}
-          {generate.image && (
-            <ButtonPrimitive
-              className="rounded-sm text-xs text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring data-disabled:text-muted-foreground data-disabled:hover:no-underline"
-              disabled={generate.running || generate.paused}
-              focusableWhenDisabled
-              aria-describedby={generate.paused ? `${name}-paused` : undefined}
-              onClick={generate.onGenerate}
-            >
-              Try again
-            </ButtonPrimitive>
-          )}
+          {generate.image && (generate.paused ? <IconTooltip label={OUT_OF_CREDITS}>{tryAgain!}</IconTooltip> : tryAgain)}
           {generate.paused && (
             <span id={`${name}-paused`} className="sr-only">
               {OUT_OF_CREDITS}
