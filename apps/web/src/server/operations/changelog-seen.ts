@@ -40,20 +40,24 @@ export const announcedSince = (since: Date): Prisma.ChangelogEntryWhereInput => 
 });
 
 /**
- * The project's latest announcement from the last FRESH_DAYS that `reader` may read (the higher number of two that went
- * out together), if there is one, and when it went out (`at`): none while its changelog is off.
+ * The latest announcement of the last FRESH_DAYS among those `where` picks, by when it went out (the higher number of two
+ * that went out together), and that moment (`at`). One row of each kind: the backdated ones' latest by `announcedAt`, the
+ * others' by `publishedAt`; the later of the two.
  */
-export async function latestAnnouncement(project: Prisma.ProjectWhereInput, reader: Reader) {
-  // A few (those of the last FRESH_DAYS); the latest by when they went out, which SQL's order here can't say.
-  const fresh = await prisma.changelogEntry.findMany({
-    where: { project: { AND: [project, changelogOn] }, ...visibleEntry(reader), ...announcedSince(freshSince()) },
-    select: { id: true, number: true, slug: true, publishedAt: true, announcedAt: true },
-  });
-  const latest = fresh.reduce<(typeof fresh)[number] | null>(
-    (best, entry) => (!best || announcedAt(entry) > announcedAt(best) || (+announcedAt(entry) === +announcedAt(best) && entry.number > best.number) ? entry : best),
-    null,
-  );
-  return latest && { id: latest.id, number: latest.number, slug: latest.slug, publishedAt: latest.publishedAt, at: announcedAt(latest) };
+export async function latestAnnounced(where: Prisma.ChangelogEntryWhereInput) {
+  const since = freshSince();
+  const select = { id: true, number: true, slug: true, publishedAt: true, announcedAt: true } as const;
+  const [dated, rest] = await Promise.all([
+    prisma.changelogEntry.findFirst({ where: { ...where, announced: true, publishedAt: { not: null }, announcedAt: { gte: since } }, orderBy: [{ announcedAt: "desc" }, { number: "desc" }], select }),
+    prisma.changelogEntry.findFirst({ where: { ...where, announced: true, announcedAt: null, publishedAt: { not: null, gte: since } }, orderBy: [{ publishedAt: "desc" }, { number: "desc" }], select }),
+  ]);
+  const latest = !dated || (rest && (announcedAt(rest) > announcedAt(dated) || (+announcedAt(rest) === +announcedAt(dated) && rest.number > dated.number))) ? rest : dated;
+  return latest && { ...latest, at: announcedAt(latest) };
+}
+
+/** The project's latest announcement from the last FRESH_DAYS that `reader` may read, if there is one: none while its changelog is off. */
+export function latestAnnouncement(project: Prisma.ProjectWhereInput, reader: Reader) {
+  return latestAnnounced({ project: { AND: [project, changelogOn] }, ...visibleEntry(reader) });
 }
 
 /** When the project's latest announcement from the last FRESH_DAYS that `reader` may read went out, if there is one. */

@@ -12,6 +12,7 @@ import { connectGithub, mergedOnGithub, mergePullRequest, publishRelease } from 
 import { afterIntersections, apiFor, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { linkPullRequest, publishedOn } from "./changelog-dates";
+import { shortDate } from "../apps/web/src/lib/format";
 import { modelRequests, nextModelReply } from "./model";
 
 test("the team writes what shipped and publishes it", async ({ browser }, testInfo) => {
@@ -711,13 +712,13 @@ test("an entry's publish date: a draft's is today until one is picked, which pub
   await expect(calendar.getByRole("button", { name: /^Today, .*, selected$/ })).toBeVisible();
   // No later day than today: no scheduling.
   await expect(calendar.getByRole("button", { name: "Go to the Next Month" })).toHaveAttribute("aria-disabled", "true");
-  // Last month's days (always past), by the month the calendar shows, as the field shows them ("15 Nov 2026").
+  // Last month's days (always past), by the month the calendar shows, as the field shows them (the app's shortDate: "15 Nov 2026").
   const caption = calendar.getByRole("status");
   const thisMonth = await caption.innerText();
   await calendar.getByRole("button", { name: "Go to the Previous Month" }).click();
   await expect(caption).not.toHaveText(thisMonth);
   const [month, year] = (await caption.innerText()).split(" ");
-  const day = (n: number) => `${n} ${month!.slice(0, 3)} ${year}`;
+  const day = (n: number) => shortDate(new Date(`${month} ${n}, ${year} 00:00 UTC`), "en");
   await calendar.getByRole("button", { name: new RegExp(`${month} 15th`) }).click();
   await expect(calendar).toBeHidden();
   await expect(field).toHaveText(day(15));

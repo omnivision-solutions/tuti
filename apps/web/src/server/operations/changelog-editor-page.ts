@@ -289,8 +289,9 @@ export const getChangelogEditor = defineOperation({
       unwritten,
       cover,
       wideCoverUrl,
-      // Imported as a draft though published there: publishing keeps that date, quietly (changelog.publish).
-      importedOn: entry.importedPublishedAt && formatDate(entry.importedPublishedAt),
+      // Imported as a draft though published there: publishing dates it so (or on the day the team picked), quietly
+      // (changelog.publish).
+      importedOn: entry.importedPublishedAt && formatDate(entry.publishDate ?? entry.importedPublishedAt),
       comments: comments.map((comment) => ({ ...comment, doc: displayDoc(comment) })),
       teamUserIds: team.map((m) => m.userId),
       commentMedia,

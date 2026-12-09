@@ -107,7 +107,7 @@ type Entry = {
   emailedFrom?: string | null;
   /** Sample content (server/sample-content.ts): it completes sample posts only. */
   sample?: boolean;
-  /** A draft imported though it was published in the other tool: that date, which publishing keeps, quietly (changelog.publish). */
+  /** A draft imported though it was published in the other tool: the day publishing dates it (that day there, or one the team picked), quietly (changelog.publish). */
   importedOn?: string | null;
   /** The project's email is paused (its bounces or complaints): nobody's emailed, and the resume doesn't send it later. */
   emailPaused?: boolean;
@@ -1253,7 +1253,7 @@ function AnnounceRows({
     const text = lines.filter(Boolean).join(" · ");
     return text && text[0].toUpperCase() + text.slice(1);
   };
-  const quietReason = entry.sample ? "Not for sample entries" : entry.importedOn ? `Published ${entry.importedOn}, before the import` : null;
+  const quietReason = entry.sample ? "Not for sample entries" : entry.importedOn ? "Published before the import" : null;
   const popup = entry.published ? (
     <GoesToRow label="Widget" checked={listed && entry.announced} disabled line={listed ? null : "Needs the changelog list"} readOnly />
   ) : quietReason ? (
@@ -2271,7 +2271,7 @@ export function ChangelogEntryActions({
   emails: number;
   /** Sample content (server/sample-content.ts): published, never announced. */
   sample?: boolean;
-  /** Imported as a draft though it was published there: that date, kept by publishing, which doesn't announce it. */
+  /** Imported as a draft though it was published there: the day publishing dates it (that day there, or one the team picked), not announcing it. */
   importedOn?: string | null;
   /** AI is set up on this server and the entry is a draft: Draft with AI's dialog (its button here only while `unwritten`, in Ask AI's dialog otherwise). */
   canDraftWithAi: boolean;
@@ -2484,7 +2484,7 @@ export function ChangelogEntryActions({
                   </Popover>
                 )}
                 .{sample && " Sample updates are published without announcing."}
-                {importedOn && ` Published before you imported it, it keeps that date (${importedOn}) and isn't announced.`}
+                {importedOn && ` Published before you imported it, it's dated ${importedOn} and isn't announced.`}
               </p>
             )}
             {/* Not written yet: said in one tinted line, with Draft with AI beside it (it closes this dialog and opens its own, which says what it replaces). */}

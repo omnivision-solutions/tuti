@@ -19,6 +19,7 @@ import {
 } from "@/server/operations/changelog";
 import { entryTold, publishedEntries } from "@/server/changelog-queries";
 import { latestAnnouncement } from "@/server/operations/changelog-seen";
+import { getChangelogEditor } from "@/server/operations/changelog-editor-page";
 import { whatsNewSeen } from "@/server/widget-home";
 import { GET } from "@/app/api/widget/latest/route";
 import { requestContext } from "@/server/trpc/context";
@@ -295,7 +296,10 @@ describe("changelog entries", () => {
       // One imported as a draft though published in the other tool stays quiet, dated as picked.
       await call(createChangelogEntry, as(owner), { title: "Imported", body: "x" });
       await prisma.changelogEntry.update({ where: { projectId_number: { projectId: project.id, number: 3 } }, data: { importedPublishedAt: new Date("2026-01-10") } });
+      // The Publish dialog names the day it's dated: the other tool's, or the one picked.
+      expect(await call(getChangelogEditor, as(owner), { number: 3 })).toMatchObject({ importedOn: "10 January 2026" });
       await call(updateChangelogEntry, as(owner), { number: 3, publishDate: "2026-01-12" });
+      expect(await call(getChangelogEditor, as(owner), { number: 3 })).toMatchObject({ importedOn: "12 January 2026" });
       expect(await call(publishChangelogEntry, as(owner), { number: 3 })).toMatchObject({ publishedAt: "2026-01-12T16:30:00.000Z", announced: false });
       await expect(call(updateChangelogEntry, as(owner), { number: 1, publishDate: "2026-06-16" })).rejects.toMatchObject({ status: 400 });
       // Dated today (the next morning) from a later time of day than now: now, never later.

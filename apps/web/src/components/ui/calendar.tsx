@@ -57,7 +57,7 @@ function CalendarDayButton({ className, day, modifiers, ...props }: React.Compon
       type="button"
       data-day={day.isoDate}
       className={cn(
-        "inline-flex size-(--cell-size) items-center justify-center rounded-md text-sm tabular-nums outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none",
+        "inline-flex size-(--cell-size) items-center justify-center rounded-lg text-sm tabular-nums outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none",
         modifiers.selected ? "bg-primary font-semibold text-primary-foreground hover:bg-primary-hover" : modifiers.today && "bg-muted",
         className
       )}

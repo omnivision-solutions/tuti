@@ -95,7 +95,7 @@ test("a changelog entry with something this editor doesn't know offers no AI rew
   // Readable again (a newer release saved it): once the form remounts with it (here after publishing, no reload), the text
   // is editable and AI is back.
   await setEntryContent(slug, 1, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "It's here, everywhere." }] }] });
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
   await expect(text).toHaveText("It's here, everywhere.");

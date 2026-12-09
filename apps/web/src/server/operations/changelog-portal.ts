@@ -75,7 +75,7 @@ export const getPortalChangelog = defineOperation({
     project: z.object({ name: z.string() }),
     entries: z.array(entryCard),
     // The latest announcement, for a signed-in reader: the page marks it seen where it shows it.
-    announced: z.object({ slug: z.string(), publishedAt: z.iso.datetime() }).nullable(),
+    announced: z.object({ slug: z.string(), publishedAt: z.iso.datetime(), backdated: z.boolean() }).nullable(),
     dates: z.array(z.object({ tags: z.array(z.enum(ChangelogTag)), publishedAt: z.iso.datetime() })),
     media,
     signedIn: z.boolean(),
@@ -95,7 +95,7 @@ export const getPortalChangelog = defineOperation({
       // No entry's id or number: the page finds the latest announcement among them by its slug.
       entries: entries.map(readerEntry),
       // When it went out (a backdated one's later than its date): what's seen goes by it.
-      announced: announced && { slug: changelogKey(announced), publishedAt: announced.at },
+      announced: announced && { slug: changelogKey(announced), publishedAt: announced.at, backdated: announced.at > announced.publishedAt! },
       dates: dates.map(({ tags, publishedAt }) => ({ tags, publishedAt })),
       media,
       signedIn: !!userId,

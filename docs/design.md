@@ -304,13 +304,19 @@ the list picks none to approve at once.
   its text is unwritten and AI can run, else "Write it"; then the running draft), then the published entries under
   their years. Each row leads with its cover (160px wide, 96 on phones; the 480px size; where any entry has one, an entry without keeps its place
   as a dashed box, so titles line up; with none, no boxes), then its title and one quiet line: the date (when it went
-  out, or a draft's last edit), its tags as words (Breaking in its colour), what it holds or completes (pull requests,
+  out, or the day the team dated it, a backdated entry's picked day; a draft's last edit), its tags as words (Breaking in its colour), what it holds or completes (pull requests,
   posts, comments), saying nothing for none; how many reactions it had sits at the row's end.
   A changelog entry's editor has a sidebar
   beside the text with a line on its left, as a post's has (under it on phones, after a line; no card), scrolling with
   the page (no scrollbar of its own; the line runs at least to the pane's foot), its groups under group labels, in few
   words: **Status**, one neutral pill (Draft, "Draft · collecting PRs" for the running draft, or Published and the
-  date), "2 lines to fill in" under it in the highlight colour while its saved text has any; **Tags** as chips; **Who
+  date), "2 lines to fill in" under it in the highlight colour while its saved text has any; **Publish date**, a field
+  like the app's inputs with a calendar icon on its right, opening a one-month calendar in a popover (the month centred
+  between small chevrons, the picked day in the primary colour, no day after today): a draft's reads today until a day
+  is picked (left alone, it's dated the moment it's published; picked, that day), a published one's "Published on 9 Dec
+  2026", changed with Save; no help line. Backdating isn't quiet: the popup and the email go as Published in says, and
+  What's new counts it new from when it went out, not its date (an imported draft stays quiet, on the day picked or the
+  other tool's); **Tags** as chips; **Who
   sees it** (with reader groups only), a segmented control, Everyone or Some groups, the second showing the groups as
   chips (Everyone is no groups; Some groups with none ticked isn't saved or published, the first chip saying to pick one
   or choose Everyone; on a plan without groups, Some groups opens the upgrade prompt and stays on Everyone), with
