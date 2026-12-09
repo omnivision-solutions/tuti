@@ -2487,12 +2487,14 @@ test("a feature request in the widget's Messages gets the AI's card: someone the
     await nextDecision({ duplicate_0: { duplicate: 0.9, related: 0.05, different: 0.05 } }, request);
   };
   const offer = `Someone's asked for this already: “${title}” on Feature requests. Add your vote?`;
-  const open = async (page: Page) => {
+  const open = async (page: Page, compose = true) => {
     await page.goto(sitePage("customer.localhost", slug));
     await page.getByRole("button", { name: "Feedback" }).click();
     const widget = page.frameLocator('iframe[title="Feedback"]');
     await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
-    await widget.getByRole("button", { name: "New message" }).click();
+    if (compose) {
+      await widget.getByRole("button", { name: "New message" }).click();
+    }
     return widget;
   };
 
@@ -2518,8 +2520,8 @@ test("a feature request in the widget's Messages gets the AI's card: someone the
 
   // Their card again, once the team has made its post theirs alone: pressed, it says the post is gone. (Public again after.)
   await api("/posts/1", { visibility: "team" }, "PATCH");
-  const gone = await open(visitor);
-  await gone.getByRole("button", { name: visitorAsks }).click();
+  const gone = await open(visitor, false);
+  await gone.getByRole("list", { name: "Conversations" }).getByRole("button").click();
   const goneCard = gone.getByRole("list", { name: "Messages" }).getByRole("listitem").filter({ hasText: offer });
   await goneCard.getByRole("button", { name: "Add my vote" }).click();
   const unavailable = goneCard.getByText("That post isn't available any more.");
@@ -4363,7 +4365,7 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await reply.focus();
   await visitor.route("**/*", (route) => (callsTrpc(route.request(), "widgetSession.signIn") ? route.abort() : route.fallback()));
   await visitor.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => string): void } }).Tuti.identify(() => "someone-else"));
-  await expect(widget.getByRole("textbox", { name: "Message" })).toBeVisible();
+  await expect(widget.getByText("No messages yet")).toBeVisible();
   await expect(widget.getByRole("region", { name: "Messages" })).toBeFocused();
   await expect(widget.getByText("Couldn't sign you in")).toBeVisible();
   await expect(messages).toHaveCount(0);
@@ -4400,6 +4402,10 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "widget-messages-signed-out-dark");
   await visitor.emulateMedia({ colorScheme: "light" });
+  // New message and Back: "No messages yet" again, the focus on New message.
+  await widget.getByRole("button", { name: "New message" }).click();
+  await widget.getByRole("link", { name: "Messages" }).click();
+  await expect(widget.getByRole("button", { name: "New message" })).toBeFocused();
   await widget.getByRole("button", { name: "New message" }).click();
   // The message first; Send asks where to reply, in the box's place, and that sends it. One it can't send (too long)
   // brings the box back with what they wrote and why.
@@ -4627,7 +4633,7 @@ test("with the support inbox on, “Ask a person” in the widget starts a conve
   await checkpoint(owner, "escalated-conversation");
 
   // In the widget, the note isn't there.
-  await widget.getByRole("button", { name: question }).click();
+  await widget.getByRole("list", { name: "Conversations" }).getByRole("button").click();
   await expect(widget.getByRole("list", { name: "Messages" }).getByRole("listitem")).toHaveCount(2);
 });
 
@@ -4907,9 +4913,10 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await visitor.setViewportSize({ width: 1280, height: 720 });
   await widget.getByRole("link", { name: "Home" }).click();
   await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-  // Messages, someone's first message there: the team atop it.
+  // A new message from Messages: when the team usually replies, atop it.
   await tabs.getByRole("link", { name: "Messages" }).click();
-  const theTeam = widget.getByRole("region", { name: "The team" });
+  await widget.getByRole("button", { name: "New message" }).click();
+  const theTeam = widget.getByRole("region", { name: "What can we help you with?" });
   await expect(theTeam).toContainText("Usually replies in under an hour");
   // Away: office hours open only for a minute at midnight three days on (UTC), so closed now whatever the clock says;
   // Messages says when they're back, in the visitor's day and clock, in place of the usual reply time.
@@ -4920,9 +4927,11 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await api("/office-hours", { hours: { timeZone: "UTC", days: { [day]: [{ start: "00:00", end: "00:01" }] } } }, "PATCH");
   // Home's "Send us a message" says so too.
   const reopenMessages = async (line: string) => {
+    await widget.getByRole("link", { name: "Messages" }).click();
     await tabs.getByRole("link", { name: "Home" }).click();
     await expect(message).toContainText(line);
     await tabs.getByRole("link", { name: "Messages" }).click();
+    await widget.getByRole("button", { name: "New message" }).click();
   };
   await reopenMessages(`Back ${weekday} at 12:00 AM`);
   await expect(theTeam).toContainText(`Back ${weekday} at 12:00 AM`);
@@ -4936,6 +4945,7 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await api("/office-hours", { hours: null }, "PATCH");
   await reopenMessages("Usually replies in under an hour");
   await expect(theTeam).toContainText("Usually replies in under an hour");
+  await widget.getByRole("link", { name: "Messages" }).click();
 
   // Their first message, written from Home's card (to the team: the AI's first answers have their own journey): once
   // it's sent, the conversation opens in Messages.

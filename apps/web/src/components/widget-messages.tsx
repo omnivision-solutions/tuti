@@ -186,6 +186,30 @@ export function WidgetMessages({
       keepFocus(was, root.current);
     }
   }, [auth, signingIn]);
+  // Back from a new message to "No messages yet" (someone signed out, new here): the focus on New message, as the list's.
+  // Once the page has said who's here (till then, no button to focus).
+  const firstPill = useRef<HTMLButtonElement>(null);
+  const backFromNew = useRef(false);
+  const composing = !!newMessage;
+  useEffect(() => {
+    if (composing) {
+      return () => {
+        backFromNew.current = true;
+      };
+    }
+  }, [composing]);
+  useEffect(() => {
+    if (!backFromNew.current || composing || waiting) {
+      return;
+    }
+    backFromNew.current = false;
+    // Unless it's gone elsewhere: on the panel's body, Messages itself, or still on the Back link it came by (going as
+    // the screen moves).
+    const active = document.activeElement;
+    if (firstPill.current && (active === document.body || active === root.current || (active?.closest("[data-widget-scroll]") && !root.current?.contains(active)))) {
+      firstPill.current.focus();
+    }
+  });
   const status = <ListStatus text={waiting ? LOADING : listStatus} />;
   const rootProps = {
     ref: root,
@@ -225,7 +249,7 @@ export function WidgetMessages({
       // Signed out, with none yet: "No messages yet", the sign-in line and New message (not a form).
       <div className="flex flex-1 flex-col gap-4">
         <NoMessages signIn />
-        <NewMessagePill />
+        <NewMessagePill ref={firstPill} />
       </div>
     ) : !known && !visitor ? (
       <FirstMessage
@@ -663,9 +687,11 @@ function NewMessagePill({ ref, disabled }: { ref?: Ref<HTMLButtonElement>; disab
   const t = useTranslations("widget");
   const router = useRouter();
   const at = usePortalHref();
+  // Pressed before the page's script runs it would do nothing: as Feedback's, it waits for it.
+  const hydrated = useSyncExternalStore(noChanges, () => true, () => false);
   return (
     // Where the assistant's focus goes back to when what opened it is gone.
-    <FloatingPill ref={ref} disabled={disabled} data-assistant-return onClick={() => router.push(at("/widget?tab=messages&new=1"))}>
+    <FloatingPill ref={ref} disabled={disabled || !hydrated} data-assistant-return onClick={() => router.push(at("/widget?tab=messages&new=1"))}>
       {t("newMessage")}
     </FloatingPill>
   );

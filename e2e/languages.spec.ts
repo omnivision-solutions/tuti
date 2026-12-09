@@ -1504,7 +1504,7 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await visitor.getByRole("button", { name: "Nachrichten" }).click();
   await expect(visitor.getByRole("list", { name: "Unterhaltungen" })).toContainText("Wartet auf Antwort");
   // A new message, now that they're known here: attaching files, in German.
-  await visitor.getByRole("button", { name: "Schreib uns eine Nachricht" }).click();
+  await visitor.getByRole("button", { name: "Neue Nachricht" }).click();
   await expect(visitor.getByRole("button", { name: "Dateien anhängen" })).toBeVisible();
 });
 
