@@ -1764,6 +1764,8 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await checkpoint(laptop, "widget-seen-on-another-device");
   // Reacting in the panel, as them: 🎉 on the laptop is theirs on the phone too.
   await laptopWidget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
+  // The update open, not still loading: until then the list's card is there, its own 🎉 live for them too.
+  await expect(laptopWidget.getByRole("heading", { level: 1, name: "Calendar sync is here" })).toBeVisible();
   const tada = laptopWidget.getByRole("button", { name: /^React with 🎉/ });
   await expect(tada).toBeEnabled();
   await tada.click();
@@ -1776,6 +1778,8 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await expect(tada).toHaveAttribute("aria-pressed", "false");
   await expect(tada).toBeDisabled();
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
+  // The update open (its own 🎉, not the list card's).
+  await expect(widget.getByRole("heading", { level: 1, name: "Calendar sync is here" })).toBeVisible();
   await expect(widget.getByRole("button", { name: "React with 🎉 (1)" })).toHaveAttribute("aria-pressed", "true");
   // The page signs them out: the count stays, but it isn't theirs any more, nor anyone's to give.
   await phone.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => null): void } }).Tuti.identify(() => null));
@@ -1799,6 +1803,8 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   const tabletWidget = tablet.frameLocator('iframe[title="Feedback"]');
   await tabletWidget.getByRole("link", { name: /^Latest update/ }).click();
   await tabletWidget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
+  // The update's own 🎉, not the list card's (which shows the count too).
+  await expect(tabletWidget.getByRole("heading", { level: 1, name: "Calendar sync is here" })).toBeVisible();
   await expect.poll(() => held).toBe(true);
   const tabletTada = tabletWidget.getByRole("button", { name: "React with 🎉 (1)" });
   await expect(tabletTada).toBeDisabled();
@@ -2622,6 +2628,7 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await expect.poll(answered).toBeGreaterThan(0);
   await expect(unread).toHaveCount(0);
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
+  await expect(widget.getByRole("heading", { level: 1, name: "Calendar sync is here" })).toBeVisible();
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toHaveAttribute("aria-pressed", "true");
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toBeEnabled();
   // She comments as herself too: hers to edit and delete, the team's answer not.
