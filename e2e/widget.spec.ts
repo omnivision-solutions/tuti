@@ -277,14 +277,19 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(darkMode.getByRole("button", { name: /^React with 🎉/ })).toBeDisabled();
   // As pills with the emoji in full colour, not greyed out.
   await expect(darkMode.getByRole("button", { name: /^React with 🎉/ }).locator("span").first()).toHaveCSS("filter", "none");
-  // The earlier ones under "Earlier", a row each of its title and date: the other announcement (older than the ten newest,
-  // listed all the same) unread, quiet ones not news.
-  const earlier = widget.getByRole("region", { name: "Earlier" });
-  await expect(earlier.getByRole("listitem")).toHaveCount(10);
-  await expect(earlier.getByRole("link", { name: /Faster search/ })).toContainText("Unread");
-  const quiet = earlier.getByRole("link", { name: /^Quiet fix 11/ });
+  // Every other one as the same card, newest first: the other announcement (older than the ten newest, listed all the
+  // same) "New" too, without a cover as it has none; quiet ones not news.
+  const cards = widget.getByRole("article");
+  await expect(cards).toHaveCount(11);
+  await expect(cards.first()).toHaveAccessibleName("Dark mode is here");
+  const fasterSearch = cards.last();
+  await expect(fasterSearch).toHaveAccessibleName("Faster search");
+  await expect(fasterSearch.getByText("New", { exact: true })).toBeVisible();
+  await expect(fasterSearch.getByText("Results as you type.")).toBeVisible();
+  await expect(fasterSearch.locator("img")).toHaveCount(0);
+  const quiet = widget.getByRole("article", { name: "Quiet fix 11" });
   await expect(quiet).toBeVisible();
-  await expect(quiet).not.toContainText("Unread");
+  await expect(quiet.getByText("New", { exact: true })).toHaveCount(0);
   // Its own tab, lit, under the tab's header (the project's name, on the panel's surface).
   await expect(widget.locator("header").getByText("Acme", { exact: true })).toBeVisible();
   await expect(tabs.getByRole("link", { name: "Updates" })).toHaveAttribute("aria-current", "page");
@@ -328,7 +333,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(tabs).toBeVisible();
   await expect.poll(answers).toBeGreaterThan(0);
   await expect(darkMode.getByText("New", { exact: true })).toHaveCount(0);
-  await expect(earlier.getByText("Unread")).toHaveCount(0);
+  await expect(fasterSearch.getByText("New", { exact: true })).toHaveCount(0);
   // Home and the list, dark and on a phone.
   await ada.emulateMedia({ colorScheme: "dark" });
   await checkpoint(ada, "widget-whats-new-dark");

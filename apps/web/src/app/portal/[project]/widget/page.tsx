@@ -29,7 +29,7 @@ import { WidgetDocs } from "@/components/widget-docs";
 import { WidgetLocked } from "@/components/widget-locked";
 import { WidgetBodyFonts, WidgetLookProvider, WidgetPart, WidgetQuickLinks, WidgetTitle } from "@/components/widget-look";
 import { TeamReplyLine, WidgetMessages } from "@/components/widget-messages";
-import { NewBadge, UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-new";
+import { NewBadge, UnreadCount, WidgetUnread } from "@/components/widget-whats-new";
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
@@ -49,7 +49,7 @@ import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@/components/u
 import { boardTexts } from "@/lib/board-texts";
 import { postButtonText } from "@/components/new-post-menu";
 import { searchWords, WIDGET_SORTS } from "@/lib/post-filters";
-import { rowDate, shortDate } from "@/lib/format";
+import { shortDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 import { isEmptyDoc } from "@tuti/content";
 import { PortalAvatar } from "@/components/portal-avatar";
@@ -723,9 +723,8 @@ async function Messages({
 }
 
 /**
- * Updates, the changelog's tab (as the approved mock): the latest as a card (its cover, date, "New" while it's unread, title,
- * two lines and its reactions; the card opens it), then the earlier ones under "Earlier" as rows of their title and date,
- * an unread one with its dot. Showing them marks them seen.
+ * Updates, the changelog's tab (as the approved mock): every update, newest first, as a card (its cover, date, "New" while
+ * it's unread, title, two lines and its reactions; the card opens it). Showing them marks them seen.
  */
 async function WhatsNew({ slug }: { slug: string }) {
   // The updates (widget.whatsNew): the latest announcement and every one that may be unread are in the list,
@@ -740,73 +739,80 @@ async function WhatsNew({ slug }: { slug: string }) {
   if (entries.length === 0) {
     return <EmptyState title={t("noUpdates")} className="my-auto border-0" />;
   }
-  const [latest, ...earlier] = entries;
-  const href = (entrySlug: string) => link(`/widget?tab=whats-new&entry=${entrySlug}`);
   return (
     <WidgetUnread {...seen} at={at}>
       <ChangelogSeen projectSlug={slug} at={at} signedIn={signedIn} />
-      <article
-        aria-labelledby={`entry-${latest.slug}`}
-        className="widget-hover relative flex shrink-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-card-edge shadow-card has-[h2_a:hover]:bg-muted dark:bg-muted/40 dark:has-[h2_a:hover]:bg-muted"
-      >
-        {latest.cover && (
-          <div aria-hidden>
-            <RichText doc={latest.cover} mediaUrls={media} className="[&_img]:h-30 [&_img]:w-full [&_img]:rounded-none [&_img]:border-0 [&_img]:object-cover" />
-          </div>
-        )}
-        <div className="flex flex-col px-3.5 pt-3 pb-3.5">
-          <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <time dateTime={latest.publishedAt.toISOString()}>{shortDate(latest.publishedAt, language)}</time>
-            <NewBadge slug={latest.slug} />
-            {latest.sample && <SampleBadge />}
-          </div>
-          <h2 id={`entry-${latest.slug}`} lang={latest.lang ?? team} className="mb-1 font-heading text-sm font-bold tracking-tight break-words">
-            {/* The whole card opens it (the link's area stretched over it), its reactions above that. */}
-            <Link
-              href={href(latest.slug)}
-              className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
-            >
-              {latest.title}
-            </Link>
-          </h2>
-          <p lang={latest.lang ?? team} className="mb-3 line-clamp-2 text-xs break-words text-muted-foreground">
-            {latest.summary}
-          </p>
-          <div className="relative z-10 self-start">
-            <WidgetReactions pills projectSlug={slug} slug={latest.slug} counts={latest.reactions} reacted={latest.reacted} portalSignedIn={reacter} />
-          </div>
-        </div>
-      </article>
-      {earlier.length > 0 && (
-        <section aria-labelledby="earlier-updates" className="flex flex-col gap-1">
-          <h2 id="earlier-updates" className={cn(WIDGET_LABEL, "px-1")}>
-            {t("earlierUpdates")}
-          </h2>
-          <ul className="-mx-1 flex flex-col">
-            {earlier.map((entry) => (
-              <li key={entry.slug} className="group/row">
-                {/* Hairlines between rows, gone around the one hovered (as Help's rows). */}
-                <Link
-                  href={href(entry.slug)}
-                  className="widget-hover group flex items-center rounded-lg px-3 text-left hover:bg-muted focus-visible:bg-muted"
-                >
-                  <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-b py-2.5 group-hover:border-transparent group-focus-visible:border-transparent group-last/row:border-transparent">
-                    <UnreadDot slug={entry.slug} />
-                    <span lang={entry.lang ?? team} className="min-w-0 flex-1 text-xs font-medium break-words">
-                      {entry.title}
-                    </span>
-                    {entry.sample && <SampleBadge />}
-                    <time dateTime={entry.publishedAt.toISOString()} className="shrink-0 text-xs text-muted-foreground">
-                      {rowDate(entry.publishedAt, language, new Date())}
-                    </time>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {/* Home's gap between its cards. */}
+      <div className="flex shrink-0 flex-col gap-3">
+        {entries.map((entry, index) => (
+          <UpdateCard
+            key={entry.slug}
+            entry={entry}
+            href={link(`/widget?tab=whats-new&entry=${entry.slug}`)}
+            // The first cover loads at once; the rest as they scroll near.
+            eager={index === 0}
+            {...{ slug, media, reacter, language, team }}
+          />
+        ))}
+      </div>
     </WidgetUnread>
+  );
+}
+
+type WhatsNewRead = Awaited<ReturnType<Awaited<ReturnType<typeof serverCaller>>["widget"]["whatsNew"]>>;
+
+/** One update's card in Updates; the whole card opens it, its reactions above that. */
+function UpdateCard({
+  slug,
+  entry,
+  href,
+  eager,
+  media,
+  reacter,
+  language,
+  team,
+}: {
+  slug: string;
+  entry: WhatsNewRead["entries"][number];
+  href: string;
+  eager: boolean;
+  media: WhatsNewRead["media"];
+  reacter: boolean;
+  language: string;
+  team: string | undefined;
+}) {
+  return (
+    <article
+      aria-labelledby={`entry-${entry.slug}`}
+      className="widget-hover relative flex shrink-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-card-edge shadow-card has-[h2_a:hover]:bg-muted dark:bg-muted/40 dark:has-[h2_a:hover]:bg-muted"
+    >
+      {entry.cover && (
+        <div aria-hidden>
+          <RichText doc={entry.cover} mediaUrls={media} eager={eager} className="[&_img]:h-30 [&_img]:w-full [&_img]:rounded-none [&_img]:border-0 [&_img]:object-cover" />
+        </div>
+      )}
+      <div className="flex flex-col px-3.5 pt-3 pb-3.5">
+        <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <time dateTime={entry.publishedAt.toISOString()}>{shortDate(entry.publishedAt, language)}</time>
+          <NewBadge slug={entry.slug} />
+          {entry.sample && <SampleBadge />}
+        </div>
+        <h2 id={`entry-${entry.slug}`} lang={entry.lang ?? team} className="mb-1 font-heading text-sm font-bold tracking-tight break-words">
+          <Link
+            href={href}
+            className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+          >
+            {entry.title}
+          </Link>
+        </h2>
+        <p lang={entry.lang ?? team} className="mb-3 line-clamp-2 text-xs break-words text-muted-foreground">
+          {entry.summary}
+        </p>
+        <div className="relative z-10 self-start">
+          <WidgetReactions pills projectSlug={slug} slug={entry.slug} counts={entry.reactions} reacted={entry.reacted} portalSignedIn={reacter} />
+        </div>
+      </div>
+    </article>
   );
 }
 

@@ -196,8 +196,8 @@ test("sample content is labelled Sample on the portal and in the widget, and a s
   await expect(owner.getByRole("heading", { name: "Getting started", level: 1 })).toBeVisible();
   await expect(owner.getByText("Sample", { exact: true })).toBeVisible();
   await checkpoint(owner, "portal-docs-sample-collection");
-  // The widget's Updates: the sample update's card says Sample beside its date; once the team's own is the latest, its row
-  // under Earlier says so, and the team's card doesn't.
+  // The widget's Updates: the sample update's card says Sample beside its date; once the team's own is the latest, its
+  // card doesn't.
   await owner.goto(`${portalUrl(slug)}/widget?tab=whats-new`);
   const sampleCard = owner.getByRole("article", { name: "Welcome to our changelog" });
   await expect(sampleCard.getByText("Sample", { exact: true })).toBeVisible();
@@ -206,7 +206,6 @@ test("sample content is labelled Sample on the portal and in the widget, and a s
   await api(`/changelog/${number}/publish`, { announce: false });
   await owner.reload();
   await expect(owner.getByRole("article", { name: "CSV export is here" }).getByText("Sample", { exact: true })).toHaveCount(0);
-  await expect(owner.getByRole("region", { name: "Earlier" }).getByRole("link", { name: /Welcome to our changelog/ })).toContainText("Sample");
   // The widget's Home: a sample post among Trending's says Sample too.
   await owner.goto(`${portalUrl(slug)}/widget`);
   await expect(owner.getByRole("region", { name: "Trending" }).getByRole("listitem").filter({ hasText: "Dark mode" }).getByText("Sample", { exact: true })).toBeVisible();

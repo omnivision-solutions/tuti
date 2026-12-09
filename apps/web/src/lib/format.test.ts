@@ -2,7 +2,7 @@ import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
 import { expect, test } from "vitest";
 
-import { asking, askingTotal, backAtParts, conversationDay, emailVotersLabel, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, heldCommentName, shortDate, initial, longDuration, replyTime, replyTimeUnit, replyWhere, rowBy, rowDate, rowLine, shortDuration, shortReplyTime, subjectFrom, timeAgo } from "./format";
+import { asking, askingTotal, backAtParts, conversationDay, emailVotersLabel, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, heldCommentName, shortDate, initial, longDuration, replyTime, replyTimeUnit, replyWhere, rowBy, rowLine, shortDuration, shortReplyTime, subjectFrom, timeAgo } from "./format";
 
 test.each([
   ["2026-11-10T00:01:00Z", "2026-11-10T23:59:00Z", "Today · 10 November"],
@@ -156,13 +156,6 @@ test("Email voters says who it reaches, and that the project's email is paused r
   expect(emailVotersLabel(1)).toBe("Email 1 voter");
   expect(emailVotersLabel(0)).toBe("Email voters (nobody to email)");
   expect(emailVotersLabel("paused")).toBe("Email voters (your project's email is paused)");
-});
-
-test("a list row's date (Updates' Earlier) has its year only when it isn't this one's, in the page's language", () => {
-  const now = new Date("2026-12-09T12:00:00Z");
-  expect(rowDate(new Date("2026-10-06T08:00:00Z"), "en", now)).toBe("6 Oct");
-  expect(rowDate(new Date("2025-10-06T08:00:00Z"), "en", now)).toBe("6 Oct 2025");
-  expect(rowDate(new Date("2025-10-06T08:00:00Z"), "de", now)).toBe("6. Okt. 2025");
 });
 
 test("a short date has its year only when it isn't this one's", () => {
