@@ -136,10 +136,11 @@ export function AppSidebar({
                     {!!item.badge && (
                       <SidebarMenuBadge
                         id={countId(item.title)}
-                        // Collapsed to icons, still shown: on the icon's corner, cut out of it by a ring of what's under it (the rail, or the open page's pill).
+                        // Collapsed to icons, still shown: on the icon's corner, cut out of it by a ring of the rail's colour (also on the open page,
+                        // whose pill it hangs half outside).
                         className={cn(
                           COUNT,
-                          "group-data-[collapsible=icon]:top-0! group-data-[collapsible=icon]:-right-2 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:ring-2 group-data-[collapsible=icon]:ring-sidebar group-data-[collapsible=icon]:peer-data-active/menu-button:ring-card",
+                          "group-data-[collapsible=icon]:top-0! group-data-[collapsible=icon]:-right-2 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:ring-2 group-data-[collapsible=icon]:ring-sidebar",
                           countColour(item.badge),
                         )}
                       >
