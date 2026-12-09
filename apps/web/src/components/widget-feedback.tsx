@@ -246,6 +246,14 @@ const givenAddress = (given: { board?: string; sort?: string; new?: string; q?: 
  * before), or in place of this one (`replace`, as a search is typed).
  */
 function moveAddress(changes: Record<string, string | null>, replace = false) {
+  // A search still waiting to be written (FeedbackSearch's 250ms) goes into this entry first, so Back comes to what was
+  // typed, not the words before it.
+  const typing = document.getElementById(SEARCH_ID) as HTMLInputElement | null;
+  const here = new URL(window.location.href);
+  if (typing && !("q" in changes) && typing.value !== here.searchParams.get("q")) {
+    here.searchParams.set("q", typing.value);
+    window.history.replaceState(null, "", here);
+  }
   const url = new URL(window.location.href);
   url.searchParams.delete("title");
   for (const [name, value] of Object.entries(changes)) {
@@ -866,9 +874,9 @@ export function WidgetFeedback({
                         )}
                         {/* Who posted it and when (as the portal's board: their face and name), then its comments, if any. Never its board. */}
                         {idea.author && (
-                          <span className="mt-1.25 flex max-w-full min-w-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
+                          <span className="mt-1.25 flex max-w-full min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             <PortalAvatar person={idea.author} className="size-4 text-[0.625rem]" />
-                            <span className="min-w-0 truncate font-semibold text-foreground/80">{idea.author.name}</span>
+                            <span className="min-w-0 font-semibold break-words text-foreground/80">{idea.author.name}</span>
                             <span>
                               {idea.createdAt && (
                                 <time dateTime={idea.createdAt} suppressHydrationWarning>

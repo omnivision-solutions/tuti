@@ -468,7 +468,9 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  // A name with a word longer than a row: it wraps, never cut off.
+  const longName = "Olive Owner Wolfeschlegelsteinhausenbergerdorffvoralternwarengewissenhaft";
+  const owner = await signUp(browser, APP_URL, longName);
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   // A second board with its own words for posting (Boards → Edit), newer than Feature requests.
@@ -498,7 +500,7 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   // Its status, title, then who posted it, when, and its comment; no line of its text, and no board on any row.
   await expect(crashRow).toContainText("Planned");
   await expect(crashRow).not.toContainText("The editor freezes");
-  await expect(crashRow).toContainText(/Olive Owner\s*(just now|\d+m ago) · 1 comment/);
+  await expect(crashRow).toContainText(new RegExp(`${longName}\\s*(just now|\\d+m ago) · 1 comment`));
   // None commented: no "0 comments".
   await expect(ideas.getByRole("listitem").filter({ hasText: "Dark mode" })).not.toContainText("comment");
   await expect(ideas).not.toContainText(/Bugs|Feature requests/);
@@ -506,6 +508,14 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   for (const [part, size] of [[crashRow.getByText("Planned"), "13px"], [crashRow.getByText("Olive Owner"), "13px"], [crashRow.getByRole("link"), "14px"], [crashRow.getByRole("button"), "14px"]] as const) {
     await expect(part).toHaveCSS("font-size", size);
   }
+  // At a phone's width, the long name breaks onto a second line, all of it shown, inside its row.
+  await rita.setViewportSize({ width: 380, height: 720 });
+  const name = crashRow.getByText(longName);
+  expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const [nameBox, rowBox] = [(await name.boundingBox())!, (await crashRow.boundingBox())!];
+  expect(nameBox.height).toBeGreaterThan(20);
+  expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+  await rita.setViewportSize({ width: 1280, height: 720 });
   // The header: the project, then Filter, Search and Close; on All boards the button says "Share an idea".
   expect(await rita.locator("header").getByRole("button").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")))).toEqual(["Filter", "Search", "Close"]);
   const share = rita.getByRole("button", { name: "Share an idea" });
@@ -635,6 +645,19 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await expect(rita).not.toHaveURL(/[?&]post=/);
   await expect(rita).toHaveURL(/[?&]q=(&|$)/);
   await expect(field).toBeVisible();
+  // Cleared, then straight to the form before the search's wait is over (its timers held): Back comes to the cleared search.
+  // (In a context of its own: a clock is the whole context's.)
+  const quick = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
+  await quick.clock.install();
+  await quick.goto("/widget?tab=feedback&q=mode");
+  await quick.clock.pauseAt(Date.now() + 60_000);
+  await quick.getByRole("searchbox", { name: "Search ideas" }).fill("");
+  await quick.getByRole("button", { name: "Share an idea" }).click();
+  await expect(quick).toHaveURL(/[?&]new=/);
+  await quick.goBack();
+  await expect(quick).not.toHaveURL(/[?&]new=/);
+  await expect(quick).toHaveURL(/[?&]q=(&|$)/);
+  await expect(quick.getByRole("searchbox", { name: "Search ideas" })).toHaveValue("");
   // An address with more words than a search takes: searched for as many as it does.
   await rita.goto(`/widget?tab=feedback&q=${"z".repeat(300)}`);
   await expect(ideas.getByText(`No ideas match "${"z".repeat(255)}"`)).toBeVisible();
