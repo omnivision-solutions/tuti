@@ -451,6 +451,14 @@ test("messages read as chat bubbles, a run from one sender under one name, and t
      WHERE c.id = m."conversationId" AND c.number = 3 AND p.slug = $1 AND m.body = 'Hi from the other.'`,
     [slug, twin],
   );
+  // And the customer's messages a minute apart, one from the widget and one by email, are two lines: each its icon.
+  await api("/conversations", { user: { id: "demo-sam" }, subject: "Two ways", body: "From the widget." });
+  await api("/conversations/4/messages", { body: "And by email.", author: { id: "demo-sam" } });
+  await db.query(
+    `UPDATE conversation_message m SET channel = (CASE m.body WHEN 'From the widget.' THEN 'WIDGET' ELSE 'EMAIL' END)::"MessageChannel"
+     FROM conversation c JOIN project p ON p.id = c."projectId" WHERE c.id = m."conversationId" AND c.number = 4 AND p.slug = $1`,
+    [slug],
+  );
   await db.end();
   await owner.setViewportSize({ width: 1440, height: 900 });
   await owner.goto(`/app/${slug}/inbox/3`);
@@ -473,4 +481,12 @@ test("messages read as chat bubbles, a run from one sender under one name, and t
   // And each its tail: the corner by the avatar as small on both.
   const tails = await messages.locator(".team .inbox-bubble").evaluateAll((all) => all.map((bubble) => getComputedStyle(bubble).borderBottomRightRadius));
   expect(tails[0]).toBe(tails[1]);
+  await owner.goto(`/app/${slug}/inbox/4`);
+  const theirs = messages.locator(".inbox-message:not(.team) .inbox-message-by");
+  await expect(theirs).toHaveCount(2);
+  for (const line of await theirs.all()) await expect(line).not.toHaveCSS("height", "0px");
+  await expect(theirs.first()).toContainText("Sam Smith in the widget · ");
+  await expect(theirs.last()).toContainText("Sam Smith by email · ");
+  // The name, no longer shown under the message, is the avatar's tooltip.
+  await expect(messages.locator(".inbox-chat-avatar [title]").first()).toHaveAttribute("title", "Sam Smith");
 });

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { UNUSED_UPLOAD_HOURS } from "@tuti/jobs";
 import { cn } from "cn";
-import { ListIcon, LockKeyholeIcon, MailIcon, SparklesIcon } from "lucide-react";
+import { ListIcon, LockKeyholeIcon, MailIcon, MessageSquareIcon, SparklesIcon } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -197,6 +197,8 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
                 {conversation.messages.map((message, index) => {
                   const fromTeam = message.author !== "USER";
                   const { name, status } = message;
+                  // How it came or reached them, in words for screen readers (the icon is hidden from them).
+                  const via = message.via === "widget" ? " in the widget" : message.via === "email" ? " by email" : "";
                   // A run from one sender, as in a messaging app: the next message from them within minutes, by the same name with the
                   // same email status, carries the avatar and that line for both (this one's line folded to no height, said to screen readers from a copy). A run ends where the
                   // next message starts a new day in the viewer's time zone: its divider, shown in the browser, brings them back.
@@ -210,13 +212,19 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
                     (message.author !== "TEAM" || next.authorId === message.authorId) &&
                     next.name === name &&
                     next.createdAt.getTime() - message.createdAt.getTime() < RUN_MS &&
-                    next.status === status;
+                    next.status === status &&
+                    // The line's icon is how it came: one from the widget and one by email are two lines.
+                    next.via === message.via;
                   return (
                     <li key={message.id} data-message={message.id}>
                       <MessageDay at={message.createdAt.toISOString()} previous={conversation.messages[index - 1]?.createdAt.toISOString()} />
                       <div className={cn("inbox-message flex items-end gap-2", fromTeam && "team flex-row-reverse justify-start", message.note && "note mx-5 flex-row justify-center @max-[57rem]/app:mx-3.75 @min-[77rem]/app:group-data-[details=hidden]/thread:mx-17.5")}>
                         <Avatar className={cn("inbox-chat-avatar mb-7.75 size-6.5 flex-none text-xs max-md:size-6", message.note && "hidden", runs && "invisible mb-0 in-[li:has(+li_.inbox-day)]:visible in-[li:has(+li_.inbox-day)]:mb-7.75")}>
-                          <AvatarFallback>{initial(name)}</AvatarFallback>
+                          {/* The name's no longer under the message: the AI's sparkles tell it from a teammate (Alex and the AI) on any
+                              screen, and the name is the tooltip where a pointer can show one. */}
+                          <AvatarFallback title={message.note ? undefined : name}>
+                            {message.author === "AI" ? <SparklesIcon aria-hidden className="size-3.5" /> : initial(name)}
+                          </AvatarFallback>
                         </Avatar>
                         <div className={cn("inbox-message-body min-w-0 max-w-[min(30rem,72%)] max-md:max-w-[82%]", message.note && "max-w-full max-md:max-w-full")}>
                           <div className={cn("inbox-bubble rounded-2xl bg-inbox-customer px-3.25 py-2.25 wrap-anywhere max-md:px-2.75 [&_p]:text-sm [&>p:not(.inbox-message-by)]:leading-normal", fromTeam ? (runs ? "in-[li:has(+li_.inbox-day)]:rounded-br-sm" : "rounded-br-sm") : runs ? "in-[li:has(+li_.inbox-day)]:rounded-bl-sm" : "rounded-bl-sm", message.attachments.length === 0 && "w-fit max-w-full", fromTeam && !message.note && "ml-auto bg-primary text-primary-foreground [&_:focus-visible]:outline-primary-foreground [&_[aria-label=Attachments]_:focus-visible]:outline-ring [&_details]:text-primary-foreground [&>div>p.text-muted-foreground]:text-primary-foreground [&_[aria-label=Attachments]>li]:text-card-foreground", message.note && "mx-auto rounded-lg border border-dashed border-highlight-foreground/40 bg-inbox-note px-3 py-2 max-md:px-3 max-md:py-2 [&_.inbox-note-by]:text-xs [&_.inbox-note-by]:leading-4.5")}>
@@ -263,11 +271,19 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
                             // Folded, it's said from the copy below instead (a line of no height can be skipped).
                             aria-hidden={runs || undefined}
                           >
-                            {/* The icon, who and when as one, the status after it, wrapping as a whole onto a line of its own where they don't fit. */}
+                            {/* The icon and when as one, the status after it, wrapping as a whole onto a line of its own where they don't fit. */}
                             <span className="inline-flex min-w-0 items-center gap-x-1.25">
-                              {message.note ? <LockKeyholeIcon aria-hidden className="size-3.25 flex-none" /> : <MailIcon aria-hidden className="size-3.25 flex-none" />}
+                              {/* A note's lock; else how it came or reached them: the widget's bubble (Activity's), email's envelope, or nothing yet. */}
+                              {message.note ? (
+                                <LockKeyholeIcon aria-hidden className="size-3.25 flex-none" />
+                              ) : message.via === "widget" ? (
+                                <MessageSquareIcon aria-hidden className="size-3.25 flex-none" />
+                              ) : message.via === "email" ? (
+                                <MailIcon aria-hidden className="size-3.25 flex-none" />
+                              ) : null}
                               <span className="min-w-0">
-                                {!message.note && `${name} · `}
+                                {/* Who is the avatar's and the icon's to tell; the name is for screen readers. */}
+                                {!message.note && <span className="sr-only">{name}{via} · </span>}
                                 {timeAgo(message.createdAt)}
                               </span>
                             </span>
@@ -284,7 +300,7 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
                           </p>
                           {runs && (
                             <p className="sr-only">
-                              {name} · {timeAgo(message.createdAt)} {wait && status === wait.status ? wait.why : status}
+                              {name}{via} · {timeAgo(message.createdAt)} {wait && status === wait.status ? wait.why : status}
                             </p>
                           )}
                         </div>

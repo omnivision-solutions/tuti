@@ -1,4 +1,4 @@
-import { type EmailStatus, prisma } from "@tuti/db";
+import { type EmailStatus, type MessageChannel, prisma } from "@tuti/db";
 import {
   aiPausedRead,
   automatedRepliesEmailed,
@@ -45,6 +45,9 @@ const EMAIL_STATUS: Record<EmailStatus, (error: string | null) => string> = {
   COMPLAINED: () => "They marked the email as spam, so replies aren't emailed to them any more",
   FAILED: (error) => `Couldn't email it${error ? `: ${error}` : ""}`,
 };
+
+/** How a user's message came, for its icon: one the team wrote as them (the API, the app) has none. */
+const CAME_VIA: Record<MessageChannel, "widget" | "email" | null> = { WIDGET: "widget", EMAIL: "email", API: null, APP: null };
 
 const date = z.string();
 const link = z.object({ label: z.string(), href: z.string() });
@@ -110,6 +113,11 @@ export const getInboxConversation = defineOperation({
             authorId: z.string().nullable(),
             name: z.string(),
             status: z.string().nullable(),
+            /**
+             * How it went between them and the team, for its icon: the user's, how it came (the widget, email); the team's and
+             * the AI's, how it reached them (seen in the widget, else emailed). Null for a note, and where neither is known yet.
+             */
+            via: z.enum(["widget", "email"]).nullable(),
             body: z.string(),
             note: z.boolean(),
             original: z.string().nullable(),
@@ -198,6 +206,7 @@ export const getInboxConversation = defineOperation({
               id: true,
               author: true,
               authorId: true,
+              channel: true,
               body: true,
               note: true,
               fromAddress: true,
@@ -389,6 +398,20 @@ export const getInboxConversation = defineOperation({
           authorId: message.authorId,
           name: byName(message),
           status: emailed(message),
+          // An imported reply by the channel it was saved with; a reply held by the email limits is on its way by email.
+          via: message.note
+            ? null
+            : message.author === "USER" || message.import
+              ? CAME_VIA[message.channel]
+              : message.seenAt
+                ? // Seen as it was written (the AI's answer "Ask a person" copies in, read where they asked, is stamped seen a
+                  // millisecond or more before it's created, both by the server's clock): by that channel. A read in the widget comes after.
+                  message.seenAt < message.createdAt
+                  ? CAME_VIA[message.channel]
+                  : "widget"
+                : message.emailStatus || (wait && emailed(message) === wait.status)
+                  ? "email"
+                  : null,
           body: message.body,
           note: message.note,
           original: message.original,
