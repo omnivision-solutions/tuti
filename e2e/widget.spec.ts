@@ -653,7 +653,11 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
       return element.contains(document.elementFromPoint(left + Math.min(width / 2, 20), top + height / 2)) ? "shown" : "covered";
     });
   await expect.poll(() => inView(detailsBox.locator("p").last())).toBe("shown");
-  // Something above, focused again, scrolls clear of the header pinned over the form.
+  // Something above, scrolled under the header pinned over the form and focused again, comes out from under it.
+  await similarLink.evaluate((link) => {
+    const panel = link.closest("[data-widget-scroll]")!;
+    panel.scrollTop += link.getBoundingClientRect().top - panel.getBoundingClientRect().top - 10;
+  });
   await similarLink.focus();
   await expect.poll(() => similarLink.evaluate((link) => {
     const { left, top } = link.getBoundingClientRect();
