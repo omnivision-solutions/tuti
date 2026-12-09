@@ -815,8 +815,10 @@ the list picks none to approve at once.
   the exception: all on the page's colour (`background`), only its header fixed (the portal's logo, else a square of the
   name's first letter, and the name; Close), the greeting ("Hi <first name>" for someone the page signs in) over the muted
   heading scrolling with the stacked white cards (`shadow-card`, `ring-card-edge`) under it: "Send us a message" (when they
-  usually reply, the team's faces, and what looks like a message box, 8px corners, "Write a message…", a square arrow in the
-  project's colour; the whole card one link to a new message's screen), search for help (three suggested articles as rows under it), "Share feedback" (one row: its tile, name and chevron),
+  usually reply, the team's faces, and what looks like a message box, 8px corners, "Write a message…", a plain muted arrow on the right; the whole card one
+  link to a new message's screen), "Find an answer" ("Search our help center", a box like the message card's, "Search for
+  help" with a plain muted magnifier on the right, the two boxes the same height; it opens Help with its search focused,
+  which shows a spinner in the box and skeleton rows while results load; the three most-read articles as rows under it), "Share feedback" (one row: its tile, name and chevron),
   each card's rows reaching its edges so a hover fills it to its rounded corners, the latest
   update (its cover edge to edge under a "Latest update" badge in the text's colour, then its title, "2 new" when some are unread, and
   "See all", opening Updates), where Feedback is on "Trending" and "In progress" (each a card headed by its name and

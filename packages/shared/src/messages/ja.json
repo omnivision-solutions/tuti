@@ -674,6 +674,8 @@
     "search": "検索",
     "filter": "絞り込み",
     "suggestedArticles": "おすすめの記事",
+    "findAnswer": "答えを探す",
+    "searchHelpCenter": "ヘルプセンターを検索",
     "sendMessage": "メッセージを送る",
     "usuallyReplies": "通常 {unit, select, minutes {数分以内} underHour {1 時間以内} hours {{count, plural, other {# 時間以内}}} other {{count, plural, other {# 日以内}}}}に返信します",
     "backAt": "{when, select, today {{time}に戻ります} tomorrow {明日 {time}に戻ります} other {{day} {time}に戻ります}}",

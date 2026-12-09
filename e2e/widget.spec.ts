@@ -2770,12 +2770,13 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await reader.goto(`${portalUrl(slug)}/help/${inviting.slug}`);
   expect((await viewed).ok()).toBe(true);
 
-  // Now Home searches the docs: its box opens the Docs tab with the results.
+  // Now Home has a help card: its box only looks like one (its words in the link's name), and opens Help with the
+  // caret in the search, ready to type.
   await visitor.reload();
   await launcher.click();
-  await widget.getByRole("searchbox", { name: "Search for help" }).fill("export");
-  await widget.getByRole("searchbox", { name: "Search for help" }).press("Enter");
-  await expect(widget.getByRole("list", { name: "Search results" }).getByRole("link", { name: "Exporting your data" })).toBeVisible();
+  await widget.getByRole("link", { name: "Find an answer Search our help center Search for help" }).click();
+  await expect(tabs.getByRole("link", { name: "Help" })).toHaveAttribute("aria-current", "page");
+  await expect(widget.getByRole("searchbox", { name: "Search the help center" })).toBeFocused();
 
   // And it has a Docs tab: a search box with Ask AI in it, the collections (each opens its own list), the most read
   // articles, and the articles in none.
@@ -2875,11 +2876,15 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await visitor.route(panelPages, holdSearch);
   await search.fill("refunds");
   await sent;
+  // While it's on its way, a spinner in the box and skeleton rows under it: it never looks stuck.
+  await expect(widget.locator("svg.lucide-loader-circle")).toBeVisible();
+  await expect(widget.locator('[aria-busy="true"] [data-slot="skeleton"]')).toHaveCount(3);
   await search.press("Enter");
   releaseSearch();
   await expect.poll(panelUrl).toContain("q=refunds");
   await visitor.unroute(panelPages, holdSearch);
   await expect(widget.getByText("No articles match “refunds”", { exact: true })).toBeVisible();
+  await expect(widget.locator("svg.lucide-loader-circle")).toHaveCount(0);
   await tabs.getByRole("link", { name: "Home" }).click();
   await tabs.getByRole("link", { name: "Help" }).click();
   await expect(collections).toBeVisible();
@@ -2928,13 +2933,13 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(search).toHaveValue("invite");
   await expect.poll(panelWidth).toBe(400);
   await expect(tabs).toBeVisible();
-  // Reporting counts what they searched for: "export" (from Home), "refunds" and "billing" (Enter),
+  // Reporting counts what they searched for: "refunds" and "billing" (Enter),
   // "invite" (typed, then a result opened) and its results again (going back); not what they typed on the way.
   await owner.goto(`/app/${slug}/reporting/searches`);
   const stat = (label: string) => owner.getByRole("group", { name: label, exact: true });
   await expect(async () => {
     await owner.reload();
-    await expect(stat("Searches")).toContainText("5", { timeout: 2_000 });
+    await expect(stat("Searches")).toContainText("4", { timeout: 2_000 });
     await expect(stat("Found nothing")).toContainText("2", { timeout: 2_000 });
   }).toPass();
 
@@ -4919,7 +4924,7 @@ test("the widget's Home: Trending and In progress, up to three of Feedback's pos
   await checkpoint(visitor, "widget-home-feedback-off");
 });
 
-test("the widget's Home: help first with suggested articles, a message to the team with when it usually replies, and news of a signed-in visitor's ideas", async ({ browser }, testInfo) => {
+test("the widget's Home: a help card that opens Help's search, with the most read articles, a message to the team with when it usually replies, and news of a signed-in visitor's ideas", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -4973,8 +4978,8 @@ test("the widget's Home: help first with suggested articles, a message to the te
     await db.end();
   }
 
-  // A visitor the page doesn't sign in: help first, the most read three suggested, then writing to the team. In UTC, as
-  // the office hours below, so their day reads the same.
+  // A visitor the page doesn't sign in: writing to the team, then the help card with the most read three under its box.
+  // In UTC, as the office hours below, so their day reads the same.
   const visitor = await (await browser.newContext({ timezoneId: "UTC" })).newPage();
   await visitor.goto(sitePage("customer.localhost", slug));
   const launcher = visitor.getByRole("button", { name: "Feedback" });
@@ -4982,7 +4987,9 @@ test("the widget's Home: help first with suggested articles, a message to the te
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   const tabs = widget.getByRole("navigation", { name: "Widget" });
   await expect(widget.getByText("Hi there 👋")).toBeVisible();
-  const search = widget.getByRole("searchbox", { name: "Search for help" });
+  // The help card's top only looks like a search box: one link, its words in its name. Under it, the most read first.
+  const helpCard = widget.getByRole("link", { name: "Find an answer Search our help center Search for help" });
+  await expect(widget.getByRole("searchbox")).toHaveCount(0);
   const suggested = widget.getByRole("list", { name: "Suggested articles" });
   await expect(suggested.getByRole("link")).toHaveText(["Exporting your data", "Billing", "Inviting your team"]);
   // The rows reach the card's sides and the last its bottom, so a hover fills it to its rounded corners.
@@ -4993,8 +5000,10 @@ test("the widget's Home: help first with suggested articles, a message to the te
   // The team's faces: Olive's, the only one.
   await expect(message.locator('[data-slot="avatar"]')).toHaveCount(1);
   const top = async (locator: Locator) => (await locator.boundingBox())!.y;
-  expect(await top(message)).toBeLessThan(await top(search));
-  expect(await top(search)).toBeLessThan(await top(suggested));
+  expect(await top(message)).toBeLessThan(await top(helpCard));
+  // The two boxes match: the same height, each a plain icon at its end.
+  const box = (card: Locator) => card.locator("span.border-input").evaluate((element) => element.getBoundingClientRect().height);
+  expect(await box(message)).toBe(await box(helpCard));
   await expect(widget.getByRole("region", { name: "Your ideas" })).toHaveCount(0);
   await checkpoint(visitor, "widget-home");
   await visitor.emulateMedia({ colorScheme: "dark" });
@@ -5009,15 +5018,19 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(widget.getByRole("button", { name: "Close" })).toBeInViewport();
   await visitor.setViewportSize({ width: 1280, height: 720 });
 
-  // A suggested article opens in the Help center; Home's search shows its results there.
+  // A suggested article opens in the Help center.
   await suggested.getByRole("link", { name: "Billing" }).click();
   await expect(widget.getByRole("article", { name: "Billing" }).getByText("All about billing.")).toBeVisible();
   // Reading it, no tab bar: its way back is to Home, where it was opened from.
   await expect(tabs).toHaveCount(0);
   await widget.getByRole("link", { name: "Home" }).click();
   await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-  await search.fill("webhooks");
-  await search.press("Enter");
+  // The help card opens Help with the caret in its search; results come as the visitor types.
+  await helpCard.click();
+  const search = widget.getByRole("searchbox", { name: "Search the help center" });
+  await expect(search).toBeFocused();
+  await checkpoint(visitor, "widget-help-search-focused");
+  await visitor.keyboard.type("webhooks");
   await widget.getByRole("list", { name: "Search results" }).getByRole("link", { name: "Webhooks" }).click();
   // On a phone, at the bottom of a long article, its way back is still in view: pinned at the top of what scrolls.
   await visitor.setViewportSize({ width: 390, height: 700 });
@@ -5331,7 +5344,7 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await expect(latestCard).toContainText("Dark mode is here");
   await expect(latestCard).toContainText("See all");
   const top = async (locator: Locator) => (await locator.boundingBox())!.y;
-  const order = [card(/^Send us a message/), widget().getByRole("searchbox", { name: "Search for help" }), card(/^Share feedback/), latestCard];
+  const order = [card(/^Send us a message/), card(/^Find an answer/), card(/^Share feedback/), latestCard];
   for (const [i, locator] of order.slice(1).entries()) {
     expect(await top(order[i]!)).toBeLessThan(await top(locator));
   }
@@ -5361,7 +5374,7 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await expect(tabs().getByRole("link")).toHaveText(["Home", "Updates", "Messages"]);
   await expect(widget().getByRole("link", { name: /^Latest update/ })).toBeVisible();
   await expect(widget().getByRole("link", { name: /Send us a message/ })).toBeVisible();
-  await expect(widget().getByRole("searchbox", { name: "Search for help" })).toHaveCount(0);
+  await expect(widget().getByRole("link", { name: /^Find an answer/ })).toHaveCount(0);
   await expect(widget().getByRole("link", { name: /Share feedback/ })).toHaveCount(0);
   await checkpoint(visitor!, "widget-feedback-help-center-off");
 

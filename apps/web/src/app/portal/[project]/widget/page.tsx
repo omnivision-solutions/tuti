@@ -1,5 +1,5 @@
 import { TrpcProvider } from "@/components/trpc";
-import { ArrowUpIcon, BellIcon, BookOpenIcon, ChevronRightIcon, FileTextIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
+import { ArrowUpIcon, BellIcon, BookOpenIcon, ChevronRightIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -152,7 +152,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         askAPerson: frame.assistant.askAPerson,
       }
     : null;
-  // Home's own (widget.home): the latest update, suggested articles, what's new to them, the portal's reader's news.
+  // Home's own (widget.home): the latest update, what's new to them, the portal's reader's news.
   // And, where Feedback is on, the posts its list shows them as the page is read: Home's Trending, and In progress's alone.
   const ideasIn = (status?: "IN_PROGRESS") =>
     frame.board ? unlessForbidden((c) => c.widgetIdeas.list({ project: slug, limit: 3, ...(status && { status }) }), null).then((read) => read?.ideas ?? []) : [];
@@ -353,6 +353,8 @@ function WithAssistant({ assistant, children }: { assistant: Omit<React.Componen
 
 /** Home's cards: white on the panel's page colour, as the portal's cards. */
 const CARD = "rounded-xl bg-card px-4 shadow-card ring-1 ring-card-edge";
+/** Home's boxes that only look like one (writing to the team, searching): the words, and a plain muted icon on the right. */
+const FAKE_BOX = "flex items-center gap-2 rounded-lg border border-input bg-card px-3 py-2.5 text-muted-foreground dark:bg-background";
 /**
  * A row of a card (`overflow-hidden`) reaching its edges, so its hover fills the card to its rounded corners; its focus ring
  * inside it, where the card doesn't clip it.
@@ -362,7 +364,7 @@ const CARD_ROW =
 
 /**
  * The panel's home, as cards: writing to the team (a few of their faces, when they usually reply, and a message box that
- * opens Messages with what they wrote); searching for help, with suggested articles; sharing feedback (once there's a board
+ * opens Messages with what they wrote); searching for help (a box that only looks like one, opening Help), with the most read articles; sharing feedback (once there's a board
  * on the portal: `feedback`); the latest update; then, on every Home, once the page says who's here the news of their ideas,
  * and the team's quick links.
  */
@@ -405,40 +407,38 @@ async function Home({
               <TeamFaces faces={faces} />
             </span>
             {/* Its words in the link's name too, so "click Write a message" finds it; the arrow is only drawn. */}
-            <span className="flex items-center gap-2 rounded-lg border border-input bg-card py-1 pr-1 pl-3 text-muted-foreground dark:bg-background">
-              <span className="min-w-0 flex-1 truncate py-1.5">{t("writeMessage")}</span>
-              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
-                <ArrowUpIcon className="size-4" />
-              </span>
+            <span className={FAKE_BOX}>
+              <span className="min-w-0 flex-1 truncate">{t("writeMessage")}</span>
+              <ArrowUpIcon aria-hidden className="size-4 shrink-0" />
             </span>
           </Link>
         </WidgetPart>
       )}
       {docs && (
         <WidgetPart part="docs">
-          <div className={cn(CARD, "overflow-hidden")}>
-            {/* A plain GET form: the Help center tab searches as it opens. */}
-            <form action={at("/widget")} role="search" aria-label={t("helpCenter")} className="-mx-4 flex items-center gap-3 rounded-xl px-4 focus-within:ring-3 focus-within:ring-ring/50 focus-within:ring-inset">
-              <input type="hidden" name="tab" value="docs" />
-              {/* Enter searches. */}
-              <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <input
-                type="search"
-                name="q"
-                aria-label={t("searchForHelp")}
-                placeholder={t("searchForHelp")}
-                maxLength={200}
-                className="min-w-0 flex-1 bg-transparent py-3.5 font-medium outline-none placeholder:text-foreground"
-              />
-            </form>
+          <div className={cn(CARD, "overflow-hidden px-0")}>
+            {/* Its top one link, as the message card: its box only looks like one, and opens Help with its search focused. */}
+            <Link
+              href={at("/widget?tab=docs&focus=search")}
+              className={cn(CARD_ROW, "flex-col items-stretch gap-3 pt-4", suggested.length > 0 ? "pb-3" : "pb-4")}
+            >
+              <span className="flex flex-col">
+                <span className="font-semibold">{t("findAnswer")}</span>
+                <span className="text-sm text-muted-foreground">{t("searchHelpCenter")}</span>
+              </span>
+              {/* Its words in the link's name too; the magnifier is only drawn, on the right as the message card's arrow. */}
+              <span className={FAKE_BOX}>
+                <span className="min-w-0 flex-1 truncate">{t("searchForHelp")}</span>
+                <SearchIcon aria-hidden className="size-4 shrink-0" />
+              </span>
+            </Link>
             {suggested.length > 0 && (
-              // Rows to the card's edges, so a hover fills it to its rounded corners; hairlines inset under the text.
-              <ul aria-label={t("suggestedArticles")} className="-mx-4 flex flex-col">
+              // The most read: rows to the card's edges, so a hover fills it to its rounded corners; hairlines inset over the text.
+              <ul aria-label={t("suggestedArticles")} className="flex flex-col">
                 {suggested.map((article) => (
                   <li key={article.slug}>
                     <Link href={at(docsHref({ article: article.slug, opener: { from: "home" } }))} className={CARD_ROW}>
-                      <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-t py-3">
+                      <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-t py-2.5">
                         <span lang={article.lang ?? team} className="min-w-0 flex-1 text-sm break-words">
                           {article.title}
                         </span>
