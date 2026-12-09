@@ -37,7 +37,7 @@ import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
 import { WIDGET_LABEL, WIDGET_PINNED, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
-import { docsBack, docsHref } from "@/lib/widget-docs";
+import { docsBack, docsHref, panelScreenKey } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
 import { brandCss, widgetHeaderStyle } from "@/lib/colors";
 import { MAX_POST_TITLE } from "@/server/operations/create";
@@ -163,8 +163,10 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   // A new message, its own screen (`new` on Messages, no tabs): Back to Home or Messages, where it was opened from.
   const composing = tab === "messages" && typeof newParam === "string";
   const composeBack = composing ? (docsBack(from, undefined) ?? docsBack("messages", undefined)!) : null;
-  // A post, an article (or API operation) or a new message: its own header in place of the tab's (WidgetBar, in what scrolls).
-  const ownHeader = post !== null || composing || (tab === "docs" && typeof article === "string" && article !== "");
+  // A collection opened in the Help center (not a search in it, nor an article): its own screen, no tab bar (WM12).
+  const inCollection = tab === "docs" && typeof collection === "string" && collection !== "" && !docsSearchQuery(q) && !(typeof article === "string" && article !== "");
+  // A post, an article (or API operation), a collection or a new message: its own header in place of the tab's (WidgetBar, in what scrolls).
+  const ownHeader = post !== null || composing || inCollection || (tab === "docs" && typeof article === "string" && article !== "");
 
   return (
     <PortalBaseProvider base={base} slug={slug} prefix={prefix}>
@@ -210,24 +212,22 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           Updates' cards are white on the page colour. Moving from one view to another animates (WidgetScreen), whichever way
           it's done: its place in the panel, its tab and what's open in it, and how deep. */}
       <WidgetScreen
-        key={
-          tab === "whats-new"
-            ? `whats-new-${typeof entry === "string" ? entry : ""}`
-            : tab === "docs" && typeof article === "string"
-              ? `docs-${article}`
-              : post !== null
-                ? `post-${post}`
-                : tab
-        }
+        key={panelScreenKey({
+          tab,
+          entry: typeof entry === "string" ? entry : undefined,
+          article: typeof article === "string" ? article : undefined,
+          collection: inCollection && typeof collection === "string" ? collection : undefined,
+          post,
+        })}
         screen={[tab, post, entry, article, collection, docsSearchQuery(q), docsTab, conversation, composing && "new"].map((part) => (typeof part === "string" || typeof part === "number" ? part : "")).join("\n")}
         tab={tab}
-        tabBar={!reading && !composing}
+        tabBar={!reading && !composing && !inCollection}
         depth={reading ? 2 : composing || (tab === "docs" && (typeof collection === "string" || docsSearchQuery(q))) || (tab === "messages" && typeof conversation === "string") ? 1 : 0}
       >
       <div
         data-widget-scroll
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row or header (WIDGET_PINNED, WidgetBar).
-        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", reading && "scroll-pt-14")}>
+        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", (reading || inCollection) && "scroll-pt-14")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
           (typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry) ? (
@@ -283,7 +283,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       </div>
       </WidgetScreen>
       <WidgetFooter
-        reading={!!reading || composing}
+        reading={!!reading || composing || inCollection}
         // A form only where there's a board to post on (no boards: Feedback's empty state, with the tabs).
         feedback={tab === "feedback" && frame.boards.length > 0}
         posting={tab === "feedback" && frame.boards.length > 0 && (typeof newParam === "string" || (typeof title === "string" && title !== ""))}

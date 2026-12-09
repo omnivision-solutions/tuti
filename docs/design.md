@@ -744,14 +744,17 @@ the list picks none to approve at once.
   on it, black or white, so that reads everywhere) with the tab's name and Close, the tab scrolling under
   it (Home's and Help's instead the project's logo and name and Close on the tab's own surface, Help's with a hairline
   under it; the other tabs to follow), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
-  under them. While one item is open (an article or API operation, an update, a post) the tabs are hidden. An update
+  under them. While one item is open (an article or API operation, an update, a post) or a collection, the tabs are hidden.
+  A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
+  name, ×), then its icon on a 40px tile in the project's tint (a book without one) and its name as an 18px heading over
+  a hairline, its articles as rows (13px, a chevron; the Help center's row) and the collections in it; no search box. An update
   keeps the tab's header with its Back row pinned at the top of what scrolls (on the panel's surface, `WIDGET_PINNED`,
   so a long one's way out stays in view on a phone; Back goes where it was opened from), and its cover is capped at
   192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")
   has the shared header (`WidgetBar`, below) with no title: ‹, ↗ (its help center page in a new tab) and ×. Back goes
   where it was opened from, named for a screen reader after it: the collection (its name in the team's language), the
   search results, the Help center's list (from a link in another article too), Home, or the conversation whose AI
-  answer cited it. Its body starts with the title (18px), then one muted 12px line: the writer's face (a 22px picture
+  answer cited it. Its body starts with the title (18px), then one muted 13px line (`text-xs`): the writer's face (a 22px picture
   or initial, never their name; only while they're on the team and only where the panel shows the team's faces, i.e.
   it has Messages, `panelMessages`: without, no face, and the date stands alone) and "Updated <when>" (relative, `updatedWhen`), the date
   only by the portal page's rule (changes went live after it was published) and while the team shows the Last updated
