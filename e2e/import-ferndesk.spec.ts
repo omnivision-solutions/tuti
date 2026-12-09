@@ -143,29 +143,44 @@ test("changelog entries published in Ferndesk come as drafts by default; publish
   await owner.getByRole("button", { name: "Import", exact: true }).click();
   await expect(owner.getByRole("status").filter({ hasText: "Ferndesk" })).toContainText("2 changelog entries as drafts", { timeout: 15_000 });
 
-  // Published in Ferndesk on 2 April 2024: old news, so it keeps that date and goes out without the popup, but
-  // emailed to subscribers as any entry. Linked to a post, it still completes it.
+  // Published in Ferndesk on 2 April 2024: old news, so it keeps that date and goes out without the popup. Its email
+  // starts off (Ferndesk can't say whether it emailed it already), and the team can switch it on. Linked to a post, it
+  // still completes it.
   const api = await apiFor(owner, slug);
   const reader = `e2e-${randomUUID().slice(0, 8)}@example.com`;
   await api("/changelog-subscribers", { emails: [reader] });
   await api("/posts", { board: "feature-requests", title: "Exports" });
   await api("/changelog/1", { posts: [1] }, "PATCH");
-  await owner.goto(`/app/${slug}/changelog/1`);
-  await expect(owner.getByRole("complementary", { name: "Entry settings" })).toContainText("Publishing completes linked posts.");
-  // The popup is off, saying why; the email is on, as for any entry.
   const goesTo = owner.getByRole("group", { name: "Published in" });
   const widget = goesTo.getByRole("switch", { name: "Widget" });
+  const email = goesTo.getByRole("switch", { name: "Email" });
+  const dialog = owner.getByRole("alertdialog");
+
+  // Published as it opens: no popup, no email.
+  await owner.goto(`/app/${slug}/changelog/2`);
   await expect(widget).not.toBeChecked();
   await expect(widget).toBeDisabled();
   await expect(widget).toHaveAccessibleDescription("Published before the import");
-  await expect(goesTo.getByRole("switch", { name: "Email" })).toBeChecked();
-  await expect(goesTo.getByRole("switch", { name: "Email" })).toHaveAccessibleDescription("1 subscriber");
+  await expect(email).not.toBeChecked();
+  await expect(email).toBeEnabled();
+  await expect(email).toHaveAccessibleDescription("1 subscriber");
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
-  const dialog = owner.getByRole("alertdialog");
+  await expect(dialog).toContainText("It goes on your portal and in your widget. Published before you imported it");
+  await dialog.getByRole("button", { name: "Publish" }).click();
+  await expect(owner.getByText("Published without announcing", { exact: true })).toBeVisible();
+
+  // Email switched on: it goes to the subscriber.
+  await owner.goto(`/app/${slug}/changelog/1`);
+  await expect(owner.getByRole("complementary", { name: "Entry settings" })).toContainText("Publishing completes linked posts.");
+  await expect(email).not.toBeChecked();
+  await email.click();
+  await expect(email).toBeChecked();
+  await owner.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(dialog).toContainText("It goes on your portal and in your widget, completes 1 post and sends 1 email.");
   await expect(dialog).toContainText("Published before you imported it, it's dated 2 April 2024 and isn't announced.");
   await checkpoint(owner, "publish-imported-entry");
   await dialog.getByRole("button", { name: "Publish" }).click();
+  await expect(owner.getByText("Published", { exact: true })).toBeVisible();
   await expect(owner.getByText("Published 2 April 2024", { exact: true })).toBeVisible();
   expect((await latestEmailTo(reader)).subject).toContain("Exports");
 });

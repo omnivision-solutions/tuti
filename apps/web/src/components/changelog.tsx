@@ -187,11 +187,13 @@ export const ChangelogSavingContext = createContext<{
 type Announce = { email: boolean; markNew: boolean };
 
 /** An entry's page: what ChangelogSaveButton (in the top bar) needs from its ChangelogForm (below it). */
-export function ChangelogSaving({ children }: { children: ReactNode }) {
+export function ChangelogSaving({ children, emailByDefault = true }: { children: ReactNode; emailByDefault?: boolean }) {
   const [pending, setPending] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [announce, setAnnounce] = useState<Announce>({ email: true, markNew: true });
+  // An entry imported as a draft starts with Email off: the tool it came from may have emailed it already without saying
+  // so (only Featurebase tells), and a second copy of old news can't be taken back. The team can switch it on.
+  const [announce, setAnnounce] = useState<Announce>({ email: emailByDefault, markNew: true });
   const [drafting, setDrafting] = useState(false);
   const [locked, setLocked] = useState(false);
   const [coverChanged, setCoverChanged] = useState(false);
