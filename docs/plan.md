@@ -1659,7 +1659,7 @@ blind vote against both today's widget and UserJot's. One screen per item.
 - [ ] WM14. Messages: the tab's header on the panel's surface (as WM17's); the conversations as a list (a face, the name, the last line and when, and its state as today; one with a new reply in bold with the unread dot, read as "New reply") with a floating "New message" pill; a visitor with none sees "No messages yet" and the pill, not a form, and a signed-out one the same small sign-in line as WM7
 - [x] WM15. The tab bar: the Help tab's label is "Help", and the open tab keeps its pill and colour but not a bolder label, so no label wraps when picked. Done (#1755)
 - [ ] WM16. Home, as UserJot's: under the latest update, "Trending" and "In progress" where Feedback is on, each up to three of the posts Feedback shows the visitor (a section with none left out) as one card of rows (the author's face, the title, its status with its icon, the vote count in a pill on the right) with "See all"; a post opens in the panel, never a new tab, Back returning to Home
-- [ ] WM17. Help: the tab's header on the panel's surface (the logo, the project's name and ×), not a green bar, as Home's; the other tabs take it in their own items (WM8, WM13, WM14)
+- [x] WM17. Help: the tab's header on the panel's surface (the logo, the project's name and ×), not a green bar, as Home's; the other tabs take it in their own items (WM8, WM13, WM14). Done (#1764)
 - [ ] WM18. An update opened: the shared header (WM6: ‹, no title, ↗, ×), no back row
 
 ## Later
