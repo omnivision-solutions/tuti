@@ -1076,8 +1076,15 @@ export const draftChangelogEntry = defineOperation({
     const ai = await aiOrRefuse(projectId, "changelog");
     let reply: string;
     try {
-      // Room for a long release's notes; thinking kept low, or Claude Haiku spends the cap thinking on a big one and writes nothing.
-      reply = await complete({ ...releaseNotesPrompt({ posts: asked, pullRequests, text: entry.body, style, screenshotMarkers, instructions }), maxTokens: 8000, reasoning: "low", ...ai });
+      // Room for a long release's notes, and the time to write them, under Cloudflare's 100 seconds for a request; thinking
+      // kept low, or Claude Haiku spends the cap thinking on a big release and writes nothing.
+      reply = await complete({
+        ...releaseNotesPrompt({ posts: asked, pullRequests, text: entry.body, style, screenshotMarkers, instructions }),
+        maxTokens: 8000,
+        timeoutMs: 90_000,
+        reasoning: "low",
+        ...ai,
+      });
     } catch (error) {
       log.warn("AI changelog draft failed", { projectId, number, error });
       throw new OperationError(502, "ai_failed", "The AI couldn't write a draft. Try again in a moment.");
