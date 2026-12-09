@@ -445,13 +445,13 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     }
     askPerson = read === null;
   }
-  // Read and scaled down for the model: one that can't be read hands it over, as a failed answer does.
+  // Read and scaled down for the model: one that can't be read hands it over, as a file it can't read.
   let seen: string[];
   try {
     seen = await imagesForAi(images);
   } catch (error) {
     log.warn("Reading a message's images for the AI's turn failed: it's handed over", { projectId, conversationId, error });
-    return handTo("ai_off");
+    return handTo("unreadable_file");
   }
   const follows = await prisma.docsQuestion.findFirst({ where: { projectId, conversationId, source: "INBOX" }, orderBy: { createdAt: "desc" }, select: { id: true } });
   const answer = await answerTurn(projectId, {
