@@ -2475,6 +2475,9 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
 
   // And it has a Docs tab: a search box with Ask AI in it, the collections (each opens its own list), the most read
   // articles, and the articles in none.
+  const billing = await api("/collections", { name: "Billing" });
+  const paying = await api("/articles", { title: "Paying by card", body: "Cards are charged monthly.", collection: billing.slug });
+  await api(`/articles/${paying.slug}/publish`, {});
   await tabs.getByRole("link", { name: "Help" }).click();
   // Its header is Home's on the panel's surface: the project's name (its first letter's tile, with no logo) and Close, not the tab's name.
   const header = widget.locator("header");
@@ -2493,8 +2496,13 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(gettingStarted.getByText("1", { exact: true })).toBeVisible();
   await expect(collections.getByText("The basics, in five minutes.")).toBeHidden();
   await expect(gettingStarted).toHaveCSS("border-top-width", "0px");
-  // With its icon, drawn on the server.
+  // With its icon, drawn on the server; one without an icon gets a book on its tile, so its name lines up with the others'.
+  // No label over the list: it's the tab's.
   await expect(collections.getByRole("listitem").filter({ hasText: "Getting started" }).locator("svg.lucide-rocket")).toBeVisible();
+  await expect(collections.getByRole("listitem").filter({ hasText: "Billing" }).locator("svg.lucide-book-open")).toBeVisible();
+  const nameLeft = async (name: string) => (await collections.getByText(name, { exact: true }).boundingBox())!.x;
+  expect(await nameLeft("Billing")).toBe(await nameLeft("Getting started"));
+  await expect(widget.getByRole("heading", { name: "Collections" })).toHaveCount(0);
   await expect(widget.getByRole("region", { name: "Popular articles" }).getByRole("link")).toHaveText(["Inviting your team"]);
   await expect(widget.getByRole("region", { name: "More articles" }).getByRole("link", { name: "Exporting your data" })).toBeVisible();
   await checkpoint(visitor, "widget-docs");

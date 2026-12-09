@@ -120,7 +120,7 @@ export async function WidgetDocs({
     );
   }
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
       {/* The URL's search, counted in the team's insights from the browser (the read changes nothing): the results it found
           to read (one matching only locked articles stays a failed one). Outside the box's children, which give way to
           what the reader types next. */}
@@ -203,7 +203,8 @@ async function WidgetOperation({
 }
 
 /**
- * Collections as one list of rows that open them (as UserJot's): each its icon on a neutral tile, its name and, at its
+ * Collections as one list of rows that open them (as UserJot's): each its icon (a book without one) on a tile in the
+ * project's tint (the icon in its colour), so every row lines up, its name and, at its
  * end, how many articles this reader may open in it as a bare number (none in a locked one, which shows nothing; the
  * full "N articles" for a screen reader), as the portal's docs count them, and a chevron. Hairlines between rows start
  * under the text, not the tile; a row takes a soft background on hover and keyboard focus. The description is the
@@ -221,24 +222,24 @@ async function CollectionLinks({ collections, label, href }: { collections: Docs
             <Link
               href={href(collection.slug)}
               aria-describedby={collection.description ? described : undefined}
-              className="group -mx-2 flex items-center gap-3 rounded-[0.625rem] px-2 text-left transition-colors duration-140 hover:bg-muted focus-visible:bg-muted"
+              className="group -mx-1 flex items-center gap-3 rounded-[0.625rem] px-3 text-left transition-colors duration-140 hover:bg-muted focus-visible:bg-muted"
             >
-              <span className={cn(WIDGET_TILE, "empty:hidden")}>
-                <CollectionIcon name={collection.icon} />
+              <span className={cn(WIDGET_TILE, "size-8 rounded-lg bg-soft text-primary [&_svg]:size-4")}>
+                <CollectionIcon name={collection.icon} fallback="book-open" />
               </span>
-              <span className="flex min-h-14 min-w-0 flex-1 items-center gap-2 self-stretch border-b py-3 group-hover:border-transparent group-focus-visible:border-transparent group-last/row:border-transparent">
+              <span className="flex min-h-[3.375rem] min-w-0 flex-1 items-center gap-2 self-stretch border-b py-2.5 group-hover:border-transparent group-focus-visible:border-transparent group-last/row:border-transparent">
                 {/* Translated into the page's language (L9, its own lang), else the team's. */}
-                <span lang={collection.lang ?? team} className="min-w-0 flex-1 text-[0.9375rem] font-medium break-words">
+                <span lang={collection.lang ?? team} className="min-w-0 flex-1 text-sm font-semibold break-words">
                   {collection.name}
                   {collection.locked && <LockedMark />}
                 </span>
                 {count > 0 && (
-                  <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+                  <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">
                     <span aria-hidden>{count}</span>
                     <span className="sr-only"> {t("articleCount", { count })}</span>
                   </span>
                 )}
-                <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                <ChevronRightIcon aria-hidden className="size-[0.9375rem] shrink-0 text-muted-foreground" />
               </span>
             </Link>
             {collection.description && (
@@ -331,16 +332,10 @@ async function Collections({
     <>
       {tabs}
       {tab?.locked && <LockedMessage signedIn={docs.signedIn} />}
-      {collections.length > 0 && (
-        <section aria-labelledby="collections" className="flex flex-col gap-2">
-          <h2 id="collections" className={WIDGET_LABEL}>
-            {t("collections")}
-          </h2>
-          <CollectionLinks collections={collections} label={t("collections")} href={(c) => link(docsHref({ ...at, collection: c }))} />
-        </section>
-      )}
+      {/* No label over them: the list is the tab's, under its search (named for a screen reader). */}
+      {collections.length > 0 && <CollectionLinks collections={collections} label={t("collections")} href={(c) => link(docsHref({ ...at, collection: c }))} />}
       {mostRead.length > 0 && (
-        <section aria-labelledby="popular-articles" className="flex flex-col gap-2">
+        <section aria-labelledby="popular-articles" className="mt-3 flex flex-col gap-2">
           <h2 id="popular-articles" className={WIDGET_LABEL}>
             {t("popular")}
           </h2>
@@ -348,7 +343,7 @@ async function Collections({
         </section>
       )}
       {uncollected.length > 0 && (
-        <section aria-labelledby={collections.length > 0 || mostRead.length > 0 ? "more-articles" : undefined} className="flex flex-col gap-2">
+        <section aria-labelledby={collections.length > 0 || mostRead.length > 0 ? "more-articles" : undefined} className="mt-3 flex flex-col gap-2">
           {(collections.length > 0 || mostRead.length > 0) && (
             <h2 id="more-articles" className={WIDGET_LABEL}>
               {t("moreArticles")}
