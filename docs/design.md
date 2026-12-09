@@ -306,30 +306,32 @@ the list picks none to approve at once.
   as a dashed box, so titles line up; with none, no boxes), then its title and one quiet line: the date (when it went
   out, or the day the team dated it, a backdated entry's picked day; a draft's last edit), its tags as words (Breaking in its colour), what it holds or completes (pull requests,
   posts, comments), saying nothing for none; how many reactions it had sits at the row's end.
-  A changelog entry's editor has a sidebar
+  A changelog entry's editor sets its title (30px) and text in a centred column at a reading width (820px), with Ask AI
+  at the column's right edge and the page's comments under it in the same column; it has a sidebar (288px)
   beside the text with a line on its left, as a post's has (under it on phones, after a line; no card), scrolling with
   the page (no scrollbar of its own; the line runs at least to the pane's foot), its groups under group labels, in few
-  words: **Status**, one neutral pill (Draft, "Draft · collecting PRs" for the running draft, or Published and the
-  date), "2 lines to fill in" under it in the highlight colour while its saved text has any; **Publish date**, a field
+  words: **Status**, one pill (Draft, "Draft · collecting PRs" for the running draft, filled in the primary colour; or
+  Published and the date, neutral), "2 lines to fill in" under it in the highlight colour while its saved text has any; **Publish date**, a field
   like the app's inputs with a calendar icon on its right, opening a one-month calendar in a popover (the month centred
   between small chevrons, the picked day in the primary colour, no day after today): a draft's reads today until a day
   is picked (left alone, it's dated the moment it's published; picked, that day), a published one's "Published on 9 Dec
   2026", changed with Save; no help line. Backdating isn't quiet: the popup and the email go as Published in says, and
   What's new counts it new from when it went out, not its date (an imported draft stays quiet, on the day picked or the
-  other tool's); **Tags** as chips; **Who
+  other tool's); **Tags** as chips, all one neutral style (no tag's colour: that's the portal's badge), a picked one
+  ticked, bold and a shade darker; **Published in**, then **Who
   sees it** (with reader groups only), a segmented control, Everyone or Some groups, the second showing the groups as
   chips (Everyone is no groups; Some groups with none ticked isn't saved or published, the first chip saying to pick one
   or choose Everyone; on a plan without groups, Some groups opens the upgrade prompt and stays on Everyone), with
   "Only users in selected groups" under Some groups (not once it's been emailed: those it went to keep it), since the
-  list, the widget and the email all leave out anyone else; **Published in**, rows of a label and a switch, no box or
+  list, the widget and the email all leave out anyone else. Published in is rows of a label and a switch, no box or
   lines, all on for a draft: Changelog list (off: email only; saved with the entry, so Publish waits for a change to it,
   as for Who sees it), Widget (off and disabled while the list is, "Needs the changelog list" under it, back as it was
   once the list is on) and Email (the subscribers' count under it, its groups' only where it has groups: "3
   subscribers", "No subscribers yet", "No subscribers in these groups"; off and disabled with one short reason where it can't go). The popup and the
   email are picked there, so Publish only confirms; published, they say what happened ("Sent to 3 subscribers",
   "Not sent", and how many people who asked were told). A saved entry has the popup and the email; a new
-  one, the list only. Then **Posts** and **Pull requests** (one level of labels, as Tags), each with its count and its action at the row's
-  end ("+ Link", "+ Add", named "Link post…" and "Add changes…"): the posts it completes, and its merged pull requests,
+  one, the list only. Then **Posts it completes** and **Pull requests** (one level of labels, as Tags), each with its action at the label's row's
+  end ("+ Link", "+ Add", named "Link post…" and "Add changes…") and its count on a line under it while it has any ("2 posts", "2 merged PRs"): the posts it completes, and its merged pull requests,
   one line each (a `PR #41` chip as Code changes shows them, its title cut to the line; a draft's taken out with ×, their
   line with them; Add listing the ones no entry has, ticked unless Tuti AI found nothing for users in them, with what
   their analyses cost where credits are on; a published entry's listed as they shipped; past five, the rest behind "Show N more", as Docs' "Waiting to publish"); under Posts, on a draft whose saved posts publishing
@@ -339,11 +341,11 @@ the list picks none to approve at once.
   each, Edit under the team's own while it's published). Save sits with Publish in the page's sticky toolbar (at the bottom of the screen on phones),
   and on phones the title shows once, the one to edit, wrapping as an article's does. The featured image (its cover, and its link
   preview) shows under the title across the text's column, as readers see it, with Replace and Remove over it on
-  hover, focus and touch screens; without one, a dashed row there (one line high, not pushing the text down) adds one
+  hover, focus and touch screens; without one, a dashed, lightly filled row there (one line high, not pushing the text down; its buttons outlined) adds one
   (picked or dropped; "1200×630 works best" in the button's tooltip, no hint beside it), and Make a cover and Generate (AI images, `ImageGenerator`: the prompt and references
   on the left, the result and its tries on the right; stacked on phones) beside it. One way into AI: while the text is still the pull requests'
   titles or the line Tuti AI wrote for each (untouched: not drafted with AI, edited or reworded on approval), the
-  toolbar's Draft with AI (the main action, Publish asking first); once it's written, Ask AI: over the text on
+  toolbar's Draft with AI (outlined, left of Save: Publish stays the one filled button, asking first); once it's written, Ask AI: over the text on
   the whole text (a draft's Draft with AI in its dialog), and in the selection bar on selected text (`AskAi`:
   presets, the person's last instructions and their own in a dialog; the AI's version under the struck-through
   text, with Accept, Try again and Discard; Accept is an edit like any other, undone with undo).

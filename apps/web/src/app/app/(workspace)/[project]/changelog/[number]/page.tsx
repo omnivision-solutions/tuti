@@ -221,8 +221,8 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
               standing={
                 <>
                   {entry.sample && <SampleBadge />}{" "}
-                  {/* One pill: the running draft takes merged pull requests until it's published. */}
-                  <Badge variant="outline">
+                  {/* One pill, a draft's filled in the primary colour: the running draft takes merged pull requests until it's published. */}
+                  <Badge variant="secondary" className={cn("h-6 px-2.5", !entry.publishedAt && "bg-primary text-primary-foreground")}>
                     {entry.publishedAt ? `Published ${formatDate(entry.publishedAt)}` : entry.collecting ? "Draft · collecting PRs" : "Draft"}
                   </Badge>
                 </>
@@ -240,7 +240,9 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
             )}
             {/* Always there, so focus has its heading to go to once the last is deleted; unseen on a draft without any
                 (it can't have new ones). */}
-            <section className={cn("flex max-w-3xl flex-col gap-4 border-t pt-6", !entry.publishedAt && comments.length === 0 && "sr-only")} aria-label="Comments">
+            {/* In the text's column (ChangelogForm's READING_COLUMN), clear of the sidebar's. */}
+            <div className="lg:pr-[19.5rem]">
+            <section className={cn("mx-auto flex w-full max-w-[51.25rem] flex-col gap-4 border-t pt-6", !entry.publishedAt && comments.length === 0 && "sr-only")} aria-label="Comments">
               <h2 id={COMMENTS_HEADING} tabIndex={-1} className="text-sm font-semibold outline-none">
                 {comments.length === 0 ? (
                   <span className="font-normal text-muted-foreground">
@@ -274,6 +276,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                 />
               )}
             </section>
+            </div>
           </PaneBody>
         </Pane>
       </PaneLayout>
