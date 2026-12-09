@@ -1,8 +1,9 @@
 import { configFile } from "@tuti/testkit";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { proxy } from "./proxy";
+import { config, proxy } from "./proxy";
 import type { PortalLanguages } from "./server/language-addresses";
 
 // The team's redirects and the portal's languages, as a test sets them (with the database: portal-redirects.db.test.ts,
@@ -598,4 +599,12 @@ test("a portal's page and the widget set the docs reader's cookie when the brows
   for (const file of ["/robots.txt", "/sitemap.xml", "/changelog/rss.xml", "/llms.txt", "/llms-full.txt", "/help/billing.md", "/og/help/billing"]) {
     expect(set(await page(file, { "sec-fetch-dest": "document" })), file).toBeUndefined();
   }
+});
+
+test("what anyone may post to skips the proxy, so Next.js doesn't read its whole body before the route's own limit", () => {
+  const runs = (path: string) => unstable_doesMiddlewareMatch({ config, url: `https://tuti.example${path}` });
+  const receivers = ["/api/github/webhook", "/api/stripe/webhook", "/api/appsumo/webhook", "/api/slack/interactivity", "/api/email/events", "/api/inbound/email", "/api/license/refresh"];
+  expect(receivers.filter(runs)).toEqual([]);
+  // Only those: the rest of the API, and anything under them, still goes through it.
+  expect(["/api/trpc/posts.list", "/api/github/callback", "/api/github/webhook/x", "/api/auth/sign-in/email", "/b/ideas"].every(runs)).toBe(true);
 });

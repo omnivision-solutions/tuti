@@ -499,6 +499,8 @@ function noFraming(response: NextResponse): NextResponse {
 }
 
 export const config = {
-  // Everything except Next.js internals and static files.
-  matcher: ["/((?!_next/|favicon.ico).*)"],
+  // Everything except Next.js internals, static files and what anyone may post to (webhooks, the licence server). For a
+  // proxy, Next.js reads a request's whole body (keeping up to 10 MB) before the route runs, so those routes' own limits
+  // (server/read-body.ts) would come too late; nothing here applies to them.
+  matcher: ["/((?!_next/|favicon.ico|api/(?:github/webhook|stripe/webhook|appsumo/webhook|slack/interactivity|email/events|inbound/email|license/refresh)$).*)"],
 };
