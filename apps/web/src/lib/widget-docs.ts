@@ -51,3 +51,21 @@ export function docsBack(from: unknown, conversation: unknown): { href: string; 
   }
   return null;
 }
+
+/**
+ * The panel's view's key (WidgetScreen's: each view starts at its top, not at the scroll of the one before): an update, an
+ * article (`article`, also from a link in another), a collection (`collection`, while one is open, not a search or an
+ * article in it), a post, else the tab. Prefixes a tab's name or a slug can't take, so no two kinds of view share one.
+ */
+export function panelScreenKey({ tab, entry, article, collection, post }: { tab: string; entry?: string; article?: string; collection?: string; post: number | null }) {
+  if (tab === "whats-new") {
+    return `whats-new-${entry ?? ""}`;
+  }
+  if (tab === "docs" && article !== undefined) {
+    return `article:${article}`;
+  }
+  if (tab === "docs" && collection) {
+    return `collection:${collection}`;
+  }
+  return post !== null ? `post-${post}` : tab;
+}
