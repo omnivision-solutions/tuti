@@ -4970,7 +4970,7 @@ function recordMoves() {
   } as typeof start;
 }
 
-test("moving between the widget's screens animates: Home's sections as it opens, another tab (its pill sliding), a row's chevron on hover, a tab, a row, a small icon button and a vote box held, into a collection or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen", async ({ browser }) => {
+test("moving between the widget's screens animates: Home's sections as it opens, another tab (its pill sliding), a row's chevron on hover, a tab, a row (held at its edge, it still opens), a small icon button and a vote box held, into a collection or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen", async ({ browser }) => {
   test.setTimeout(90_000);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -5144,6 +5144,15 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("link", { name: "Home" }).click();
     await expect(widget.getByText("How can we help?")).toBeVisible();
     expect(await lastMove(++count)).toEqual({ animations: returning, done: "finished" });
+    // Pressed 2px inside a row's edge and held until it has shrunk, it still opens: its hit area stays where it was.
+    const shareFeedback = widget.getByRole("link", { name: /^Share feedback/ });
+    const edge = (await shareFeedback.boundingBox())!;
+    await page.mouse.move(edge.x + 2, edge.y + edge.height / 2);
+    await page.mouse.down();
+    await expect(shareFeedback).toHaveCSS("scale", moving ? "0.98" : "none");
+    await page.mouse.up();
+    await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
+    expect(await lastMove(++count)).toEqual({ animations: crossfade, done: "finished" });
     await context.close();
   }
 });

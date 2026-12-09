@@ -152,6 +152,19 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
 :is(a, button).widget-hover:active {
   scale: 0.98;
 }
+/* Held, a control keeps its hit area: shrunk, a press near its edge would let go on what's behind it, losing the click.
+   10px covers a .97 shrink up to the widest panel. Relative as a component, so a control's own `absolute` or `sticky`
+   wins. */
+@layer components {
+  :root:has(.widget-panel) :is(.group\/button, .widget-press, .widget-press-icon, .widget-hover) {
+    position: relative;
+  }
+}
+:root:has(.widget-panel) :is(.group\/button, .widget-press, .widget-press-icon, a.widget-hover, button.widget-hover):active::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
 .widget-hover .lucide-chevron-right {
   transition: translate 180ms cubic-bezier(0, 0, 0.2, 1);
 }

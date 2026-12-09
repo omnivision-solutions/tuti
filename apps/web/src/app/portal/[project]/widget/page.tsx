@@ -460,12 +460,13 @@ async function Home({
           {/* "2 new" once the widget's script says what this visitor has seen; the latest update either way. It opens
               Updates (the list marks them seen). */}
           <WidgetUnread {...seen}>
-            <Link href={at("/widget?tab=whats-new")} className={cn(CARD, "widget-hover group flex flex-col overflow-hidden px-0 hover:bg-muted")}>
+            <Link href={at("/widget?tab=whats-new")} className={cn(CARD, "widget-hover group flex flex-col px-0 hover:bg-muted")}>
               {latest.cover ? (
                 <div className="relative">
                   {/* Its title says what it is. */}
                   <div aria-hidden>
-                    <RichText doc={latest.cover} mediaUrls={media} className="[&_img]:aspect-[2/1] [&_img]:w-full [&_img]:rounded-none [&_img]:border-0 [&_img]:object-cover" />
+                    {/* Its top corners the card's: the card doesn't clip (it would clip its hit area while held, globals.css). */}
+                    <RichText doc={latest.cover} mediaUrls={media} className="[&_img]:aspect-[2/1] [&_img]:w-full [&_img]:rounded-none [&_img]:rounded-t-xl [&_img]:border-0 [&_img]:object-cover" />
                   </div>
                   <span className="absolute top-3 left-3 rounded-md bg-foreground/80 px-2 py-1 text-xs font-medium text-background">{t("latestUpdate")}</span>
                 </div>
