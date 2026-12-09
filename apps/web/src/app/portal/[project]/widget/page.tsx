@@ -50,7 +50,7 @@ import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@/components/u
 import { boardTexts } from "@/lib/board-texts";
 import { postButtonText } from "@/components/new-post-menu";
 import { searchWords, WIDGET_SORTS } from "@/lib/post-filters";
-import { formatDay, shortDate } from "@/lib/format";
+import { rowDate, shortDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 import { isEmptyDoc } from "@tuti/content";
 import { PortalAvatar } from "@/components/portal-avatar";
@@ -756,8 +756,7 @@ async function WhatsNew({ slug }: { slug: string }) {
                     </span>
                     {entry.sample && <SampleBadge />}
                     <time dateTime={entry.publishedAt.toISOString()} className="shrink-0 text-xs text-muted-foreground">
-                      {/* "6 Oct", with its year when it isn't this one's. */}
-                      {entry.publishedAt.getUTCFullYear() === new Date().getUTCFullYear() ? formatDay(entry.publishedAt, language) : shortDate(entry.publishedAt, language)}
+                      {rowDate(entry.publishedAt, language, new Date())}
                     </time>
                   </span>
                 </Link>
