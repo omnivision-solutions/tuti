@@ -47,7 +47,8 @@ cute at the expense of clarity.
   cards 14px, through the same `rounded-lg` and `rounded-xl`. The portal board search variant below uses the larger corners.
   A workspace's panes, the large surfaces that sit on the page's canvas side by side (the Inbox's list, conversation
   and details; the composer card; Docs' tree, page and article tools), are a step larger, `rounded-2xl` (~14px), so they read as panes, not as cards inside one.
-- **Controls:** 36px tall (`h-9`: `Button`, `Input`, `SelectTrigger`), 32px in dense rows (`size="sm"`).
+- **Controls:** 36px tall (`h-9`: `Button`, `Input`, `SelectTrigger`), 32px in dense rows (`size="sm"`); an icon button
+  inside a field or on a thumbnail 28px (`size="icon-xs"`: the widget's comment box's send arrow, an attachment's remove).
   Fields (`Input`, `Textarea`, `SelectTrigger`) sit on the card's colour in light (white) and on the
   page's in dark (a step below the card), with the `input` border, their placeholder lighter than a value; a textarea grows with its text and has no resize grip (the spam filter's Test a message stops its Message box at `min(10rem, 25dvh)` and scrolls inside, so Test stays in view). A card's footer (`CardFooter`) is a
   line above its buttons, never a grey band. The primary
@@ -760,7 +761,7 @@ the list picks none to approve at once.
   date; a hairline under that line. The article's text takes the panel's size, in the panel only (`widget-article`
   in `globals.css`; the portal's articles keep `.rich-text`'s): 13px muted text with bold and headings in full ink,
   semibold headings (h2 14px; h3 and h4 13px), list numbers in the accent and list items 10px apart. The floating panel widens for one item
-  (400px to 560px, and as tall as the window allows): wider with a slight overshoot (width 380ms
+  but a post (400px to 560px, and as tall as the window allows): wider with a slight overshoot (width 380ms
   `cubic-bezier(.34,1.4,.64,1)`), narrower in 280ms `cubic-bezier(.32,.72,0,1)`, its height in 320ms on that curve;
   no motion for visitors who ask for less. A new post is its own
   screen too (`new` in the panel's address, no tabs), and so is a new message (`new` on Messages, from Home's card or
@@ -775,9 +776,14 @@ the list picks none to approve at once.
    the list it came from (board and order kept), a short title (the board's own words for posting, "Report a bug",
    else "Request"), ↗ (its portal page in a new tab, an icon with a tooltip) and ×; the other screens under a tab take
    that header in their own items (an article and an API operation have it; an update keeps its Back row,
-   `WIDGET_PINNED`, until then). Then its status pill and its title (`text-xl`) beside the
-   portal's vote square (`VoteButton`'s `box`), who posted it and when, its text (images no taller than 320px), then its
-   comments under their count with the box above them (or the muted bar to sign in), "No comments yet." with none. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`
+   `WIDGET_PINNED`, until then). Then, in the panel's own type (smaller than its portal page's), its status as its
+   colour's dot and its name in that colour (`StatusDotLabel`) over its title (16px) beside the list's vote box
+   (`VoteButton`'s `compact`), who posted it and when (a 20px face), its text (images no taller than 320px), then its
+   comments (24px faces; the team's plain, its Team badge saying so), everything but the title at the 13px floor
+   (`text-xs`; the mock's 11–12.5px raised to it), under their count (`WIDGET_LABEL`; not its status changes, which stay on its portal page), "No comments
+   yet." with none, and the comment box docked at the bottom over them: one line with an arrow inside until it's in use
+   (then its formatting row; a first-time guest's name and email under it). Signed out where guests can't comment,
+   sending asks them to sign in (a new tab) under the box, what they wrote kept. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
   the project's fonts (else Inter). Each tab is one white panel (`card`) of rows: hairlines between rows (`divide-y`,
   `WIDGET_ROW`: a muted hover reaching a little past them, its chevron nudging 3px right; any row or card with a hover opts in with `widget-hover`), group labels 13px muted sentence case (`WIDGET_LABEL`), a
