@@ -279,10 +279,7 @@ type Message = {
 /** The images of a question the AI reads with it: its latest, as each is paid for in tokens. */
 const IMAGES_READ = 4;
 
-/**
- * What a turn reads of each message (a Message): its images too, those up to the widget's cap on a file (an email's may
- * be bigger: read from its text alone, as before images were read).
- */
+/** What a turn reads of each message (a Message): its images too, up to the widget's cap on a file. */
 const MESSAGE_FIELDS = {
   id: true,
   author: true,
@@ -296,13 +293,17 @@ const MESSAGE_FIELDS = {
 
 /**
  * The question (the user's messages since the last reply), its images (their storage keys, at most IMAGES_READ, the
- * latest) and the turns before it, from the conversation's messages, oldest first.
+ * latest, from widget messages) and the turns before it, from the conversation's messages, oldest first.
  */
 function turnsOf(messages: Message[]): { question: string; images: string[]; earlier: Turn[] } {
   const lastReply = messages.findLastIndex((message) => message.author !== "USER");
   const latest = messages.slice(lastReply + 1);
   const question = newest(latest.map((message) => message.body).join("\n\n"));
-  const images = latest.flatMap((message) => message.attachments.map((attachment) => attachment.key)).slice(-IMAGES_READ);
+  // The widget's only: an email is answered from its text, as before images were read (its files' types come from mail clients).
+  const images = latest
+    .filter((message) => message.channel === "WIDGET")
+    .flatMap((message) => message.attachments.map((attachment) => attachment.key))
+    .slice(-IMAGES_READ);
   const earlier: Turn[] = [];
   let asked: string[] = [];
   for (const message of messages.slice(0, lastReply + 1)) {
