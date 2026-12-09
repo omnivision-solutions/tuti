@@ -742,10 +742,23 @@ the list picks none to approve at once.
   header in the project's colour (a gradient shading it away from the text
   on it, black or white, so that reads everywhere) with the tab's name and Close, the tab scrolling under
   it, the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
-  under them. While one item is open (an article or API operation, an update) the tabs are hidden, its Back link the way
-  out (pinned at the top of what scrolls, on the panel's surface, `WIDGET_PINNED`, so a long item's stays in view on a
-  phone: the header keeps the tab's name and Close in the project's colour, the same on every tab, and Back sits
-  where it always does; it goes where the item was opened from, Home or a conversation too), and an update's cover is capped at 192px tall (cropped), so its title and text show under it. A new post is its own
+  under them. While one item is open (an article or API operation, an update, a post) the tabs are hidden. An update
+  keeps the tab's header with its Back row pinned at the top of what scrolls (on the panel's surface, `WIDGET_PINNED`,
+  so a long one's way out stays in view on a phone; Back goes where it was opened from), and its cover is capped at
+  192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")
+  has the shared header (`WidgetBar`, below) with no title: ‹, ↗ (its help center page in a new tab) and ×. Back goes
+  where it was opened from, named for a screen reader after it: the collection (its name in the team's language), the
+  search results, the Help center's list (from a link in another article too), Home, or the conversation whose AI
+  answer cited it. Its body starts with the title (18px), then one muted 12px line: the writer's face (a 22px picture
+  or initial, never their name; only while they're on the team and only where the panel shows the team's faces, i.e.
+  it has Messages, `panelMessages`: without, no face, and the date stands alone) and "Updated <when>" (relative, `updatedWhen`), the date
+  only by the portal page's rule (changes went live after it was published) and while the team shows the Last updated
+  date; a hairline under that line. The article's text takes the panel's size, in the panel only (`widget-article`
+  in `globals.css`; the portal's articles keep `.rich-text`'s): 13px muted text with bold and headings in full ink,
+  semibold headings (h2 14px; h3 and h4 13px), list numbers in the accent and list items 10px apart. The floating panel widens for one item
+  (400px to 560px, and as tall as the window allows): wider with a slight overshoot (width 380ms
+  `cubic-bezier(.34,1.4,.64,1)`), narrower in 280ms `cubic-bezier(.32,.72,0,1)`, its height in 320ms on that curve;
+  no motion for visitors who ask for less. A new post is its own
   screen too (`new` in the panel's address, no tabs), and so is a new message (`new` on Messages, from Home's card or
   Messages' Send us a message: the shared header (WidgetBar: ‹ and ×), "What can we help you with?" at the top
   with the team's small faces beside when they usually reply, the box docked at its bottom with the focus in it; signed
@@ -757,7 +770,8 @@ the list picks none to approve at once.
    tab's (`WidgetBar`, on the panel's surface with a hairline under it, pinned over its comments too): a ‹ icon Back to
    the list it came from (board and order kept), a short title (the board's own words for posting, "Report a bug",
    else "Request"), ↗ (its portal page in a new tab, an icon with a tooltip) and ×; the other screens under a tab take
-   that header in their own items, keeping their Back row (`WIDGET_PINNED`) until then. Then its status pill and its title (`text-xl`) beside the
+   that header in their own items (an article and an API operation have it; an update keeps its Back row,
+   `WIDGET_PINNED`, until then). Then its status pill and its title (`text-xl`) beside the
    portal's vote square (`VoteButton`'s `box`), who posted it and when, its text (images no taller than 320px), then its
    comments under their count with the box above them (or the muted bar to sign in), "No comments yet." with none. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and

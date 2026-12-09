@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import { prisma, type ReadAccess } from "@tuti/db";
 import { articleChunkText } from "@tuti/shared";
 import { type ModelFake, type OpenAIFake, startModelFake } from "@tuti/testkit";
-import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { GET as markdown } from "@/app/portal/[project]/(site)/help/[slug]/md/route";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
+import { rendered } from "@/test/rendered";
 import { call } from "@/test/call";
 import { actAs, createProject, inGroupNamed, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 
@@ -165,21 +165,14 @@ async function buildDocs() {
 }
 
 const params = (slug?: string) => ({ params: Promise.resolve({ project: project.slug, ...(slug && { slug }) }) });
-/** The strings in a server component's output (without rendering the components in it). */
-const texts = (node: ReactNode): string[] =>
-  Array.isArray(node)
-    ? node.flatMap(texts)
-    : typeof node === "string"
-      ? [node]
-      : isValidElement<{ children?: ReactNode; title?: unknown }>(node)
-        ? [...(typeof node.props.title === "string" ? [node.props.title] : []), ...texts(node.props.children)]
-        : [];
-
 /** Whether the widget's panel opens article `slug` for whoever actAs set. */
 async function widgetOpens(slug: string) {
-  const widget = (await WidgetDocs({ projectSlug: project.slug, query: "", article: slug })) as ReactElement<object>;
-  const view = await (widget.type as (props: object) => Promise<ReactNode>)(widget.props);
-  return !texts(view).includes("Article not found");
+  // Its server components rendered all the way down, wherever "Article not found" sits; props that loop back once each.
+  const seenObjects = new WeakSet<object>();
+  const view = JSON.stringify(await rendered(await WidgetDocs({ projectSlug: project.slug, query: "", article: slug })), (_key, value: unknown) =>
+    typeof value === "object" && value !== null ? (seenObjects.has(value) ? undefined : (seenObjects.add(value), value)) : value,
+  );
+  return !view.includes("Article not found");
 }
 
 /** The articles `user` (null: signed out) reads, every way readers read the docs. */

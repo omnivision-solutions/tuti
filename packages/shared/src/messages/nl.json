@@ -713,6 +713,7 @@
     "articleNotFound": "Artikel niet gevonden",
     "articleNotFoundLine": "Het is misschien verplaatst of niet meer gepubliceerd.",
     "openInNewTab": "Openen in nieuw tabblad",
+    "updatedWhen": "Bijgewerkt {when}",
     "back": "Terug",
     "request": "Verzoek",
     "tryingAgain": "Opnieuw proberen…",

@@ -713,6 +713,7 @@
     "articleNotFound": "Article introuvable",
     "articleNotFoundLine": "Il a peut-être été déplacé ou dépublié.",
     "openInNewTab": "Ouvrir dans un nouvel onglet",
+    "updatedWhen": "Mis à jour {when}",
     "back": "Retour",
     "request": "Demande",
     "tryingAgain": "Nouvelle tentative…",

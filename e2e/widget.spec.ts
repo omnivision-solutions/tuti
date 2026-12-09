@@ -2579,7 +2579,14 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByText("Owners and admins send invites from the Team page.")).toBeVisible();
   await expect(tabs).toHaveCount(0);
-  await expect(article.getByText("Getting started")).toBeVisible();
+  // Its own header (Back named after the results, its page, Close; no title, and no tab header with a Close of its own) and no collection name: the title first.
+  await expect(article.getByText("Getting started")).toHaveCount(0);
+  await expect(article.locator("header p")).toBeEmpty();
+  await expect(widget.getByRole("button", { name: "Close" })).toHaveCount(1);
+  // No "Updated" while nothing changed since it was published, and no writer's face in a panel without Messages (which
+  // shows no team faces either): nothing under its title.
+  await expect(article.locator('[data-slot="avatar"]')).toHaveCount(0);
+  await expect(article.getByText(/^Updated/)).toHaveCount(0);
   const newTab = article.getByRole("link", { name: "Open in new tab" });
   await expect(newTab).toHaveAttribute("target", "_blank");
   await expect(newTab).toHaveAttribute("href", `/help/${inviting.slug}`);
@@ -2614,6 +2621,33 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect.poll(panelWidth).toBe(560);
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect(widget.getByRole("list", { name: "Collections" }).getByRole("link", { name: "Getting started" })).toBeVisible();
+});
+
+test("an API reference's operation opens in the widget's panel from a customer's site: widened, its page a tab away, locked or missing as an article would be", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const key = await createApiKey(owner, slug, "Widget help test");
+  const api = async (path: string, body: object) => {
+    const response = await fetch(`${APP_URL}/api/v1${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(response.ok).toBe(true);
+    return (await response.json()) as { id: string; slug: string };
+  };
+  // An article, so the panel has its Help center to go back to.
+  const exporting = await api("/articles", { title: "Exporting your data", body: "Download a CSV of every post from the board's menu." });
+  await api(`/articles/${exporting.slug}/publish`, {});
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(sitePage("customer.localhost", slug));
+  await visitor.getByRole("button", { name: "Feedback" }).click();
+  const widget = visitor.frameLocator('iframe[title="Feedback"]');
+  await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" })).toBeVisible();
+  // The panel widens for one item and narrows back, moving what's in it: a click waits for it to get there.
+  const panelWidth = async () => (await visitor.locator("#tuti-widget").boundingBox())?.width;
 
   // An API reference's operation opens in the panel too ("<reference>/<operation>", as AI answers cite it), widened, with its page a tab away.
   const paths = { "/posts": { get: { summary: "List posts", description: "Every post on the board, newest first.", responses: { 200: { description: "OK" } } } } };
@@ -2650,7 +2684,80 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
     await widget.getByRole("link", { name: "All articles" }).click();
     await expect(widget.getByText("Article not found")).toBeHidden();
   }
+});
 
+test("an article in the widget's panel: when it last changed, and its text at the panel's size (the accent's list numbers, its own steps, smaller sub-headings), not on the portal", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const key = await createApiKey(owner, slug, "Widget help test");
+  const api = async (path: string, body: object) => {
+    const response = await fetch(`${APP_URL}/api/v1${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(response.ok).toBe(true);
+    return (await response.json()) as { id: string; slug: string };
+  };
+  const text = (value: string) => ({ type: "text", text: value });
+  const article = await api("/articles", { title: "Inviting your team", body: "Owners and admins send invites from the Team page." });
+  await api(`/articles/${article.slug}/publish`, {});
+  // Changes that went live after it was published: when, on its own (no face: no Messages yet).
+  await query(`UPDATE article SET "publishedAt" = now() - interval '20 days', "revisedAt" = now() - interval '8 days' WHERE slug = $1 AND "projectId" = (SELECT id FROM project WHERE slug = $2)`, [article.slug, slug]);
+  const revised = await (await browser.newContext()).newPage();
+  await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${article.slug}`);
+  await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
+  await expect(revised.getByRole("article").locator("time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
+  // With Messages, where the panel shows the team's faces: its writer's face beside it (an initial: they have no photo).
+  await turnOnMessages(owner, slug);
+  await revised.reload();
+  const writerLine = revised.getByRole("article").locator("p", { has: revised.locator("time") });
+  await expect(writerLine.locator('[data-slot="avatar-fallback"]')).toHaveText("O");
+  await expect(writerLine.locator("time")).toHaveText("Updated last week");
+  // Messages off again: the date alone.
+  await query(`UPDATE project SET "supportInbox" = false WHERE slug = $1`, [slug]);
+  await revised.reload();
+  await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
+  await expect(revised.getByRole("article").locator('[data-slot="avatar"]')).toHaveCount(0);
+  // An article's numbered list in the panel: its numbers in the accent, as on the mock; on the portal, as they were. Its
+  // numbered steps keep their own look, and a sub-heading is no larger than its section's heading.
+  const step = (lead: string, rest: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ ...text(lead), marks: [{ type: "bold" }] }, text(rest)] }] });
+  const heading = (level: number, value: string) => ({ type: "heading", attrs: { level }, content: [text(value)] });
+  const stepBlock = (title: string) => ({ type: "step", content: [{ type: "stepTitle", content: [text(title)] }] });
+  const steps = await api("/articles", {
+    title: "Moving your posts",
+    content: {
+      type: "doc",
+      content: [
+        { type: "orderedList", content: [step("Export:", " a CSV."), step("Import:", " the CSV.")] },
+        heading(2, "Before you start"),
+        heading(3, "On a phone"),
+        { type: "steps", content: [stepBlock("Open Settings"), stepBlock("Pick Import")] },
+      ],
+    },
+  });
+  await api(`/articles/${steps.slug}/publish`, {});
+  // The marker's colour, and the accent's as the page resolves it.
+  const colours = (page: Page) =>
+    page.getByRole("article").locator("ol:not(.rich-steps) > li").first().evaluate((li) => {
+      const accent = li.ownerDocument.createElement("span");
+      accent.style.color = "var(--primary)";
+      li.ownerDocument.body.append(accent);
+      const colour = { marker: getComputedStyle(li, "::marker").color, accent: getComputedStyle(accent).color };
+      accent.remove();
+      return colour;
+    });
+  await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${steps.slug}`);
+  const inPanel = await colours(revised);
+  expect(inPanel.marker).toBe(inPanel.accent);
+  await expect(revised.locator("ol.rich-steps")).toHaveCSS("padding-left", "0px");
+  await expect(revised.locator("ol.rich-steps")).toHaveCSS("display", "block");
+  const size = (name: string) => revised.getByRole("heading", { name }).evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  expect(await size("On a phone")).toBeLessThanOrEqual(await size("Before you start"));
+  await revised.goto(`${portalUrl(slug)}/help/${steps.slug}`);
+  const onPortal = await colours(revised);
+  expect(onPortal.marker).not.toBe(onPortal.accent);
 });
 
 test("a visitor who may read none of the docs sees an empty Help center in the widget, with Ask AI and Send us a message", async ({ browser }, testInfo) => {

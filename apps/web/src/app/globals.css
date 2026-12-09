@@ -3,6 +3,51 @@
 @import "shadcn/tailwind.css";
 @import "@tuti/ui/globals.css";
 
+/* An article in the widget's panel (widget-docs.tsx), at the panel's size as in its approved mock: the text muted, its bold
+   and headings in full ink, list numbers in the accent with room between items. Only there: the portal's articles keep
+   .rich-text's. The table of contents' list and numbered steps (.rich-steps) keep their own. Sub-headings are no larger
+   than the sections above them. */
+.widget-article {
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+  color: var(--muted-foreground);
+}
+.widget-article :where(h2, h3, h4, strong, b) {
+  color: var(--foreground);
+}
+.widget-article :where(strong, b) {
+  font-weight: 600;
+}
+.widget-article :where(h2) {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.1875rem;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+.widget-article :where(h3, h4) {
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+.widget-article > :where(h2:first-child) {
+  margin-top: 0;
+}
+.widget-article :where(ol, ul):not(.rich-toc *, .rich-steps) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding-left: 1.125rem;
+}
+.widget-article :where(li > p):not(.rich-steps *) {
+  margin-block: 0;
+}
+.widget-article :where(li)::marker {
+  color: var(--primary);
+  font-weight: 600;
+}
+
 /* While Feedback's selection bar shows (feedback-selection.tsx), top toasts appear below the pane's header (the bar
    and the statuses' pills under it), not over its actions. While one of its menus is open, opening where the toasts
    now are, toasts go under menus (z-50) so the menu draws over them; only then, so a dialog's or popover's toasts stay
