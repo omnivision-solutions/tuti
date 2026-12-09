@@ -522,8 +522,8 @@ const SORTS = [
 /**
  * The widget's Feedback tab, as the portal's board: the ideas (its status where it says something, the title and a line
  * of its text) with their vote boxes, the search field once the header's Search opens it, and a floating button for the
- * tab's one action: the board's own words where one board is shown, else "Share an idea" (the first board's), opening that
- * board's form (the similar ideas as they type, to vote on instead). The board, order and search (WidgetFeedbackTools,
+ * tab's one action: the words of the board it opens (the one shown, else the first; "Share an idea" for a board without
+ * its own), opening that board's form (the similar ideas as they type, to vote on instead). The board, order and search (WidgetFeedbackTools,
  * in the header) are in the panel's address (`board`, `sort`, `q`), so Back and a reload keep them. Reading needs no one; voting and posting are the portal's signed-in user's (`portalSignedIn`, on the
  * portal's own site) or the person the customer's page signs in (useWidgetSignIn); otherwise they sign in on the portal in
  * a new tab, coming back to that idea, or to the board with the title they typed. Where the project takes guests
@@ -536,6 +536,7 @@ export function WidgetFeedback({
   mediaUrls,
   screenshots,
   ideas: initialIdeas,
+  more: initialMore = false,
   defaultTitle,
   guests: initialGuests,
   address: given,
@@ -550,6 +551,8 @@ export function WidgetFeedback({
   screenshots: boolean;
   /** The ideas the address asks for, as whoever's here on the portal's own site (or nobody) sees them. */
   ideas: WidgetIdea[];
+  /** More match than those (the list's first page). */
+  more?: boolean;
   /** A title to start a post with (Docs' "Post this as feedback"): the form opens with it, on the address's board or the first. */
   defaultTitle?: string;
   /**
@@ -597,7 +600,7 @@ export function WidgetFeedback({
   const readMine = portalSignedIn && given.sort === "mine";
   const readBoard = boards.length > 1 ? boards.find(({ slug }) => slug === given.board)?.slug : undefined;
   const readKey = `${null}:${readMine ? "mine" : (WIDGET_SORTS.find((name) => name === given.sort) ?? "trending")}:${readBoard ?? ""}:${searchWords(given.q)}`;
-  const [list, setList] = useState<{ for: string; ideas: WidgetIdea[]; failed?: true }>(() => ({ for: readKey, ideas: initialIdeas }));
+  const [list, setList] = useState<{ for: string; ideas: WidgetIdea[]; more?: boolean; failed?: true }>(() => ({ for: readKey, ideas: initialIdeas, more: initialMore }));
   // Each idea's votes, and whether they voted, as the server last answered (a list, similar ideas, or a vote): every
   // list shows these. Calls overlap, so each answer carries how recent it is (`stamp`: a read's when it was sent, a
   // vote's when it came back) and an older one never undoes a newer (withAnswer).
@@ -681,9 +684,9 @@ export function WidgetFeedback({
     // eslint-disable-next-line react-hooks/purity -- in an effect, when the ask is sent, not during render
     const sent = performance.now();
     client.widgetIdeas.list.query({ project: projectSlug, mine, ...(board && { board: board.slug }), ...(sort !== "mine" && sort !== "trending" && { sort }), ...(words && { q: words }) }, as()).then(
-      ({ ideas: found, guests: on, guest: been }) => {
+      ({ ideas: found, more, guests: on, guest: been }) => {
         if (ask === latest.current) {
-          setList({ for: listKey, ideas: found });
+          setList({ for: listKey, ideas: found, more });
           setAnsweredFor(key);
           // Known stays known: an answer read before their first vote came back doesn't ask again.
           setGuests((before) => (on ? (been || before === "known" ? "known" : "ask") : undefined));
@@ -746,6 +749,8 @@ export function WidgetFeedback({
   // Its button does nothing until the page's script runs: shown as such, so an early click isn't lost.
   const hydrated = useSyncExternalStore(noStore, () => true, () => false);
   const only = board ?? (boards.length === 1 ? boards[0] : undefined);
+  // The board the floating button opens, in whose words.
+  const opens = only ?? boards[0]!;
   return (
     <div className="flex min-h-full flex-1 flex-col gap-3">
       {error && <p className="text-sm text-destructive">{error}</p>}
@@ -803,7 +808,7 @@ export function WidgetFeedback({
           {/* What the search found, said to screen readers as it changes (there from the field's opening, so it's heard). */}
           {q !== null && (
             <p role="status" className="sr-only">
-              {loading || !words ? "" : list.failed ? t("couldntLoad") : list.ideas.length > 0 ? feedback("matchesFor", { count: list.ideas.length, q: words }) : feedback("noMatchFor", { q: words })}
+              {loading || !words ? "" : list.failed ? t("couldntLoad") : list.more ? feedback("moreMatchFor", { count: list.ideas.length, q: words }) : list.ideas.length > 0 ? feedback("matchesFor", { count: list.ideas.length, q: words }) : feedback("noMatchFor", { q: words })}
             </p>
           )}
           <section aria-label={t("ideas")} aria-busy={loading} className="flex flex-col">
@@ -874,16 +879,16 @@ export function WidgetFeedback({
             )}
           </section>
 
-          {/* The tab's one action, floating over the list at the bottom: the board's own words where one board is shown,
-              else "Share an idea", the first board's. In the list's flow at its end, so the last idea scrolls clear of it. */}
+          {/* The tab's one action, floating over the list at the bottom, in the words of the board it opens: the one shown,
+              else the first (until its form can pick a board, WM9). In the list's flow at its end, so the last idea scrolls clear of it. */}
           <div ref={bar} className="pointer-events-none sticky -bottom-1 mt-auto flex justify-center pt-2">
             <Button
               className="pointer-events-auto h-9 gap-1.5 rounded-full px-4 text-xs font-semibold shadow-[0_8px_24px_rgb(0_0_0/0.16)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.45)] [&_svg:not([class*='size-'])]:size-3.5"
               disabled={!hydrated}
-              onClick={() => open((only ?? boards[0]!).slug)}
+              onClick={() => open(opens.slug)}
             >
               <PlusIcon aria-hidden data-icon="inline-start" />
-              {only ? only.button : feedback("shareIdea")}
+              {opens.button}
             </Button>
           </div>
         </>

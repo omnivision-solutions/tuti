@@ -555,6 +555,15 @@ test("widgetIdeas.list's `q` lists the ideas with its words only, Mine too", asy
   expect(await titles({ q: "  " })).toEqual(["Dark mode", "Offline mode", "Dark logo"]);
   // Words Postgres can't hold: refused as a bad request, not a server error.
   await expect(titles({ q: "dark\0mode" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+  // More matching than the list holds (its first 50): said, so the panel says "50+".
+  const list = (q: string) => asFan.widgetIdeas.list({ project: project.slug, q });
+  expect((await list("mode")).more).toBe(false);
+  for (let n = 0; n < 50; n++) {
+    await post(`Offline mode ${n}`);
+  }
+  const many = await list("mode");
+  expect([many.more, many.ideas.length]).toEqual([true, 50]);
 });
 
 /** A widget guest's token lasts as the portal's reader cookie does (a year): an active guest stays the same guest. */

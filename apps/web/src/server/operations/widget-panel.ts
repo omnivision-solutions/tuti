@@ -154,6 +154,8 @@ export const listWidgetIdeas = defineOperation({
   }),
   output: z.object({
     ideas: z.array(idea),
+    /** More ideas match than the list holds (its first page): a search says "50+". */
+    more: z.boolean(),
     /** Signed out where the project takes guests (server/guests.ts): they may vote and post as one. */
     guests: z.boolean(),
     /** They've been a guest here already: their name and email aren't asked for again. */
@@ -164,8 +166,8 @@ export const listWidgetIdeas = defineOperation({
     // Not by their guest key: a first visit's panel has no token yet (widgetSession.guest makes it on their first action).
     const guests = actor.kind === "visitor" && !actor.staleWidget && (await guestsOn(projectId));
     // As the widget's guest token's guest only: the panel says it's the panel (WIDGET_PANEL), so never the cookie's.
-    const ideas = post === undefined ? await ideasFor(actor, projectId, mine, board, sort, q) : await ideaFor(actor, projectId, post);
-    return { ideas, guests, guest: guests && (await guestKnown(context)) };
+    const { ideas, more } = post === undefined ? await ideasFor(actor, projectId, mine, board, sort, q) : { ideas: await ideaFor(actor, projectId, post), more: false };
+    return { ideas, more, guests, guest: guests && (await guestKnown(context)) };
   },
 });
 
@@ -222,19 +224,19 @@ async function ideaFor(actor: Actor, projectId: string, number: number): Promise
   ];
 }
 
-async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlug?: string, sort?: WidgetSort, q?: string): Promise<WidgetIdea[]> {
+async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlug?: string, sort?: WidgetSort, q?: string): Promise<{ ideas: WidgetIdea[]; more: boolean }> {
   const viewer = await widgetViewer(actor, projectId);
   if (mine && !viewer.userId) {
-    return [];
+    return { ideas: [], more: false };
   }
   // One board: only one they may see (a Team only board, or one turned off, has none for them).
   const board = boardSlug ? await prisma.board.findFirst({ where: { projectId, slug: boardSlug }, select: { slug: true, postVisibility: true, off: true } }) : null;
   if (boardSlug && !(board && seesBoard(viewer, board))) {
-    return [];
+    return { ideas: [], more: false };
   }
   const filters = parsePostFilters(mine ? {} : { sort }, TEAM_SORTS, mine ? "new" : "trending");
-  const { posts } = await boardPosts({ projectId, slug: board?.slug }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, q, mine });
-  return posts.map((post) => ({
+  const { posts, more } = await boardPosts({ projectId, slug: board?.slug }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, q, mine });
+  const ideas = posts.map((post) => ({
     id: post.id,
     number: post.number,
     title: post.title,
@@ -248,6 +250,7 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlu
     held: !!post.heldAt,
     private: post.visibility === "PRIVATE",
   }));
+  return { ideas, more };
 }
 
 /**

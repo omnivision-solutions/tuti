@@ -603,6 +603,7 @@ async function Feedback({
       mediaUrls={uploads}
       screenshots={!!mediaStorage()}
       ideas={read?.ideas ?? []}
+      more={read?.more}
       guests={read?.guests ? (read.guest ? "known" : "ask") : undefined}
       defaultTitle={title}
       address={{ board, sort, new: posting, q }}

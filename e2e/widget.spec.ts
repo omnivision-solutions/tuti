@@ -692,6 +692,13 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await expect(rita).toHaveURL(/[?&]new=feature-requests/);
   await rita.unroute(PANEL_CALLS);
 
+  // On All boards the button opens the first board in that board's own words, never words it doesn't keep.
+  await query(`UPDATE board SET "postButton" = 'Suggest a feature' WHERE slug = 'feature-requests' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  await rita.goto("/widget?tab=feedback");
+  await rita.getByRole("button", { name: "Suggest a feature" }).click();
+  await expect(rita.getByRole("heading", { name: "Suggest a feature" })).toBeVisible();
+  await expect(rita.getByRole("button", { name: "Share an idea" })).toHaveCount(0);
+
   // A board with nothing on it yet: its empty state names its own button, the one at the bottom.
   await query(
     `INSERT INTO board (id, "projectId", slug, name, "postButton", "createdAt", "updatedAt")

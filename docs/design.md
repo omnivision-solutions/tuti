@@ -790,7 +790,8 @@ the list picks none to approve at once.
   on the right; no board or comment count. The header's Filter is a menu of the board (of several, with counts) and
   the order (Trending, Top, New, Mine for someone with ideas here), its Search opens a field atop the list
   ("Search ideas", `q` in the address, Escape closing it), and the tab's one action floats over the list's foot as a
-  36px pill (the board's own words where one board is shown, else "Share an idea", the first board's form). Home is
+  36px pill in the words of the board it opens (the one shown, else the first; "Share an idea" for a board without its
+  own words). A search's live count says "50+" past the list's first page. Home is
   the exception: all on the page's colour (`background`), only its header fixed (the portal's logo, else a square of the
   name's first letter, and the name; Close), the greeting ("Hi <first name>" for someone the page signs in) over the muted
   heading scrolling with the stacked white cards (`shadow-card`, `ring-card-edge`) under it: "Send us a message" (when they
