@@ -1034,6 +1034,9 @@ class Kept extends Error {
   }
 }
 
+/** The team's instructions for a draft (changelog.draft). */
+export const MAX_DRAFT_INSTRUCTIONS = 1000;
+
 export const draftChangelogEntry = defineOperation({
   name: "changelog.draft",
   title: "Draft an entry with AI",
@@ -1044,9 +1047,12 @@ export const draftChangelogEntry = defineOperation({
   scope: "write",
   access: "team",
   errors: [402, 409, 502, 503],
-  input: z.object({ number: entryNumber }),
+  input: z.object({
+    number: entryNumber,
+    instructions: z.string().trim().max(MAX_DRAFT_INSTRUCTIONS).optional().describe("How to write it, in your words: what to stress, length, tone").meta({ examples: ["Lead with the new inbox, keep it short"] }),
+  }),
   output: entryOutput.describe("The entry, with the AI's text"),
-  run: async ({ projectId }, { number }) => {
+  run: async ({ projectId }, { number, instructions }) => {
     const portal = await projectPortal(projectId);
     if (!aiEnabled()) {
       throw new OperationError(503, "ai_unavailable", "AI isn't set up on this server");
@@ -1070,7 +1076,15 @@ export const draftChangelogEntry = defineOperation({
     const ai = await aiOrRefuse(projectId, "changelog");
     let reply: string;
     try {
-      reply = await complete({ ...releaseNotesPrompt({ posts: asked, pullRequests, text: entry.body, style, screenshotMarkers }), ...ai });
+      // Room for a long release's notes, and the time to write them, under Cloudflare's 100 seconds for a request; thinking
+      // kept low, or Claude Haiku spends the cap thinking on a big release and writes nothing.
+      reply = await complete({
+        ...releaseNotesPrompt({ posts: asked, pullRequests, text: entry.body, style, screenshotMarkers, instructions }),
+        maxTokens: 8000,
+        timeoutMs: 90_000,
+        reasoning: "low",
+        ...ai,
+      });
     } catch (error) {
       log.warn("AI changelog draft failed", { projectId, number, error });
       throw new OperationError(502, "ai_failed", "The AI couldn't write a draft. Try again in a moment.");
