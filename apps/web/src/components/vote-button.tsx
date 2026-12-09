@@ -195,7 +195,7 @@ export function VoteCount({ count, shape }: { count: number; shape?: VoteShape }
       <p
         className={cn(
           "inline-flex shrink-0 items-center justify-center gap-1 rounded-xl bg-status-completed/10 text-muted-foreground tabular-nums",
-          shape === "box" ? "h-[3.625rem] w-[3.25rem] flex-col gap-0" : "h-9 rounded-lg px-2.5",
+          shape === "box" ? "h-[3.625rem] w-[3.25rem] flex-col gap-0" : shape === "compact" ? SHAPES.compact : "h-9 rounded-lg px-2.5",
         )}
       >
         <CheckIcon aria-hidden className="size-4 text-status-completed" />

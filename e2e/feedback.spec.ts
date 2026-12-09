@@ -923,10 +923,12 @@ test("a board's posts are rows, in Trending, Top or New order, and its search na
   await createProject(team, "Acme", slug);
   const api = await apiFor(team, slug);
   // Each with its author's vote, Dark mode the oldest; Sync contacts has shipped.
+  // Dark mode says more than a line's worth, and has a comment.
   for (const title of ["Dark mode", "Calendar sync", "Slack alerts", "Sync contacts"]) {
-    await api("/posts", { board: "feature-requests", title });
+    await api("/posts", { board: "feature-requests", title, ...(title === "Dark mode" && { body: "Easier on the eyes at night, for everyone who works late. ".repeat(6) }) });
   }
   await api("/posts/4", { status: "completed" }, "PATCH");
+  await api("/posts/1/comments", { body: "Please, for late nights." });
   // Dark mode has the most votes (3), all from a month ago; Calendar sync two this week.
   await api("/posts/1/vote", { voted: true, author: { id: "e2e-user-1" } });
   await api("/posts/1/vote", { voted: true, author: { id: "e2e-user-2" } });
@@ -959,6 +961,12 @@ test("a board's posts are rows, in Trending, Top or New order, and its search na
     expect(vote.x).toBeGreaterThanOrEqual(title.x + title.width);
   };
   await rowLayout();
+  // One line of its text, cut short; the author's face is 16px; "· 1 comment" after when.
+  const text = row.getByText(/^Easier on the eyes/);
+  await expect(text).toHaveCSS("text-overflow", "ellipsis");
+  expect(await text.evaluate((p) => [p.clientHeight <= parseFloat(getComputedStyle(p).lineHeight) + 1, p.scrollWidth > p.clientWidth])).toEqual([true, true]);
+  await expect(row.locator('[data-slot="avatar"]')).toHaveCSS("width", "16px");
+  await expect(row).toContainText("· 1 comment");
   await checkpoint(visitor, "portal-board-rows");
   // Under the list, how many are still to come, and a way to share one: it opens New idea's dialog.
   await expect(main.getByText("That's all 3 ideas still to come in Feature requests.")).toBeVisible();

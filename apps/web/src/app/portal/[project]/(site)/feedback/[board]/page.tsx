@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CircleCheckIcon, Clock3Icon, FlameIcon, MessageSquareIcon, SearchIcon, TrendingUpIcon, UserIcon } from "lucide-react";
+import { CircleCheckIcon, Clock3Icon, FlameIcon, SearchIcon, TrendingUpIcon, UserIcon } from "lucide-react";
 import Link from "next/link";
 import { cache } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -264,34 +264,27 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
               // The ideas are people's words (the portal's own carry theirs).
               <ul className="flex flex-col divide-y border-b">
                 {posts.map((post) => (
-                  <li key={post.number} className="flex items-start gap-4 py-5 sm:gap-5 sm:py-[1.375rem]">
+                  // As the widget's and the inbox's rows: the status (left out for Open) over the title, one line of its text, who
+                  // and when; the votes on the right.
+                  <li key={post.number} className="flex items-center gap-3 py-3">
                     <div className="flex min-w-0 flex-1 flex-col items-start">
-                      {/* Its status above the title (not Open, every new idea's), in its colour. */}
-                      {post.status !== "OPEN" && <StatusLabel status={post.status} className="mb-1.5" />}
-                      <h2 className="font-sans text-base leading-snug font-[650] tracking-[-0.01em] break-words sm:text-[1.0625rem]">
+                      {post.status !== "OPEN" && <StatusLabel status={post.status} className="mb-0.5 gap-1.25 [&>svg]:size-3" />}
+                      <h2 className="max-w-full font-sans text-sm leading-[1.35] font-semibold wrap-anywhere">
                         <Link lang={lang} href={at(postPath({ ...post, board }))} className="hover:underline">
                           {post.title}
                         </Link>
                       </h2>
-                      {post.body && <p lang={lang} className="mt-1 line-clamp-2 text-[0.9375rem] leading-relaxed text-muted-foreground">{post.body}</p>}
+                      {post.body && <p lang={lang} className="mt-0.5 w-full truncate text-[0.8125rem] leading-[1.45] text-muted-foreground">{post.body}</p>}
                       {/* Who posted it and when, then how many comments. */}
-                      <div className="mt-2.5 flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-[0.84375rem] text-muted-foreground">
-                        <span className="flex max-w-full min-w-0 items-center gap-2 whitespace-nowrap">
-                          <PortalAvatar person={post.author} className="size-6 text-xs" />
-                          <span className="min-w-0 truncate font-semibold text-foreground/80">{post.author.name}</span>
-                          <time dateTime={post.createdAt.toISOString()}>
-                            {timeAgo(post.createdAt, undefined, language)}
-                          </time>
-                          {post.commentCount > 0 && (
-                            // The icon and the number for the eye, "3 comments" for screen readers (a label on a plain span isn't read).
-                            <span className="ml-1 inline-flex items-center gap-1">
-                              <MessageSquareIcon aria-hidden className="size-3.5" />
-                              <span aria-hidden>{post.commentCount.toLocaleString(language)}</span>
-                              <span className="sr-only">
-                                {t("comments", { count: post.commentCount })}
-                              </span>
-                            </span>
-                          )}
+                      <div className="mt-1.25 flex max-w-full min-w-0 flex-wrap items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
+                        {/* Face and name together: a long name breaks beside the face, not on a line of its own. */}
+                        <span className="inline-flex min-w-0 items-start gap-1.5">
+                          <PortalAvatar person={post.author} className="mt-px size-4 text-[0.625rem]" />
+                          <span className="min-w-0 font-semibold break-words text-foreground/80">{post.author.name}</span>
+                        </span>
+                        <span>
+                          <time dateTime={post.createdAt.toISOString()}>{timeAgo(post.createdAt, undefined, language)}</time>
+                          {post.commentCount > 0 && ` · ${t("comments", { count: post.commentCount })}`}
                         </span>
                         {post.held && <HeldBadge />}
                         {post.sample && <SampleBadge />}
@@ -299,9 +292,9 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
                       </div>
                     </div>
                     {post.status === "COMPLETED" ? (
-                      <VoteCount count={post.voteCount} shape="box" />
+                      <VoteCount count={post.voteCount} shape="compact" />
                     ) : (
-                      <VoteButton shape="box" project={projectSlug} number={post.number} count={post.voteCount} voted={post.voted} disabled={!voter && !guests} signedOut={!session} guest={asGuest} />
+                      <VoteButton shape="compact" project={projectSlug} number={post.number} count={post.voteCount} voted={post.voted} disabled={!voter && !guests} signedOut={!session} guest={asGuest} />
                     )}
                   </li>
                 ))}
