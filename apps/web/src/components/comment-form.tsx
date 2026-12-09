@@ -297,8 +297,9 @@ export function CommentForm({
       </Field>
       {guest === "ask" &&
         (docked ? (
-          // Docked, only while the box is in use: the comments keep the panel.
-          <div className="[form:not(:focus-within)_&]:hidden">
+          // Docked, only once the box is in use or has their words (never hidden with what they typed in it): the
+          // comments keep the panel.
+          <div className="[form:not(:focus-within):has(.is-editor-empty)_&]:hidden">
             <GuestFields />
           </div>
         ) : (

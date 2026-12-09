@@ -5061,6 +5061,18 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(exported).toContainText("Export to CSV");
   await expect(exported.getByRole("link")).toHaveCount(0);
 
+  // A first-time guest on a post: the box asks their name and email once it's in use, and keeps asking while it has their words.
+  const newcomer = await (await browser.newContext()).newPage();
+  const newcomerPanel = await openFeedback(newcomer);
+  await newcomerPanel.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
+  const newcomerBox = newcomerPanel.getByRole("textbox", { name: "Comment" });
+  await expect(newcomerBox).toBeVisible();
+  await expect(newcomerPanel.getByLabel("Name (optional)")).toBeHidden();
+  await newcomerBox.fill("Same here.");
+  await newcomerPanel.getByRole("heading", { level: 1 }).click();
+  await expect(newcomerPanel.getByLabel("Name (optional)")).toBeVisible();
+  await newcomer.context().close();
+
   // Last (every visitor of the site is then signed in): the customer's page signs Sam in (single sign-on) in the same browser: their vote and held post are the account's.
   const secret = `tsso_${randomUUID()}`;
   await query(`UPDATE project SET "ssoSecret" = $2 WHERE slug = $1`, [slug, secret]);

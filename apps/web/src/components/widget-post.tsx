@@ -203,8 +203,8 @@ export function WidgetPostComment() {
         }}
       >
         <CommentForm docked key="signed-out" postId={`${postId}:portal`} signedIn action={async () => ({})} />
-        {/* Said as it shows: focus stays on the arrow. */}
-        <div role="status" className="flex items-center gap-3 empty:hidden">
+        {/* Said as it shows (focus stays on the arrow): always there, only out of sight while empty. */}
+        <div role="status" className="flex items-center gap-3 empty:sr-only">
           {asked && (
             <>
               <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("signInToComment")}</p>
