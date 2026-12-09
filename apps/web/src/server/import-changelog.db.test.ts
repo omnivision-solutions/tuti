@@ -50,7 +50,7 @@ const entries = () =>
   prisma.changelogEntry.findMany({
     where: { projectId: project.id },
     orderBy: { number: "asc" },
-    select: { number: true, title: true, body: true, content: true, tags: true, publishedAt: true, announced: true, coverId: true, subscribersEmailedAt: true, subscribersEmailDueAt: true, createdById: true },
+    select: { number: true, slug: true, title: true, body: true, content: true, tags: true, publishedAt: true, announced: true, coverId: true, subscribersEmailedAt: true, subscribersEmailDueAt: true, createdById: true },
   });
 
 test("the changelog comes across quietly: entries everyone sees in date order, published at their dates and drafts as drafts, with their images, cover and tags; those only some people see, or too long, left out; comments counted", async () => {
@@ -72,6 +72,8 @@ test("the changelog comes across quietly: entries everyone sees in date order, p
   // Emailed in Featurebase: marked so here, so publishing it again doesn't email it twice. Never announced, nothing due.
   expect(dark).toMatchObject({
     number: 1,
+    // Published: its address from its title; a draft has none until it's published.
+    slug: "dark-mode-is-here",
     title: "Dark mode is here",
     body: expect.stringContaining("Easy on the eyes at night."),
     tags: ["NEW"],
@@ -87,7 +89,7 @@ test("the changelog comes across quietly: entries everyone sees in date order, p
   expect(await prisma.media.count({ where: { projectId: project.id, status: "READY" } })).toBe(2);
   expect(exports).toMatchObject({ number: 2, title: "Faster exports", tags: ["IMPROVED"], publishedAt: new Date("2024-03-01T09:00:00.000Z"), subscribersEmailedAt: null });
   // Emailed, then unpublished in Featurebase: still marked emailed.
-  expect(sso).toMatchObject({ number: 3, title: "Single sign-on", tags: [], publishedAt: null, subscribersEmailedAt: new Date("2024-03-05T09:00:00.000Z") });
+  expect(sso).toMatchObject({ number: 3, slug: null, title: "Single sign-on", tags: [], publishedAt: null, subscribersEmailedAt: new Date("2024-03-05T09:00:00.000Z") });
   expect(mailbox.emails.length).toBe(emailed);
   // Those Featurebase emailed are marked so (their sidebar says so); one Tuti emails later isn't.
   const marked = await prisma.importedRecord.findMany({ where: { projectId: project.id, kind: "changelog-emailed" }, select: { localId: true } });

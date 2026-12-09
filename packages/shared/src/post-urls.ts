@@ -20,6 +20,24 @@ export function postPath(post: { title: string; number: number; board: { slug: s
   return `/feedback/${post.board.slug}/${titleSlug(post.title)}-${post.number}`;
 }
 
+/**
+ * A changelog entry's address's last part, what readers know it by: its slug, given at its first publish (@tuti/jobs
+ * claimChangelogSlug); its number only while it has none (published before slugs, until the server's start gives it one).
+ */
+export function changelogKey(entry: { slug: string | null; number: number }): string {
+  return entry.slug ?? String(entry.number);
+}
+
+/** A changelog entry's page on the portal: /changelog/<its key> (changelogKey). */
+export function changelogPath(entry: { slug: string | null; number: number }): string {
+  return `/changelog/${changelogKey(entry)}`;
+}
+
+/** Which entry a changelog entry's address (/changelog/<param>) names: by its slug, or by its number (its old address). */
+export function changelogEntryParam(param: string): { number: number } | { slug: string } | null {
+  return /^[1-9]\d{0,8}$/.test(param) ? { number: Number(param) } : /^[a-z0-9-]{1,100}$/.test(param) ? { slug: param } : null;
+}
+
 /** A board's page: /feedback/<board>. */
 export function boardPath(board: { slug: string }): string {
   return `/feedback/${board.slug}`;

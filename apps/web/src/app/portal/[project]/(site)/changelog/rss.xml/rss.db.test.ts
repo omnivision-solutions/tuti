@@ -15,9 +15,11 @@ test("the changelog feed lists published entries only, newest first, with text t
   const project = await createProject(owner);
   const entry = (number: number, title: string, publishedAt: Date | null, extra: object = {}) =>
     prisma.changelogEntry.create({ data: { projectId: project.id, number, title, body: "", publishedAt, ...extra } });
-  await entry(1, "Old\u000Ber", new Date("2026-01-01T10:00:00Z")); // a control character XML forbids
+  // Published before slugs (numberAddress): its guid stays its old address.
+  await entry(1, "Old\u000Ber", new Date("2026-01-01T10:00:00Z"), { slug: "older", numberAddress: true }); // a control character XML forbids
   await entry(2, "Draft only", null);
   await entry(3, "Tags & <things>", new Date("2026-02-01T10:00:00Z"), {
+    slug: "tags-things",
     tags: ["NEW", "BREAKING"],
     content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Use </description> freely" }] }] },
   });
@@ -28,7 +30,9 @@ test("the changelog feed lists published entries only, newest first, with text t
   const titles = [...feed.matchAll(/<item><title[^>]*>(.*?)<\/title>/g)].map((m) => m[1]);
   expect(titles).toEqual(["Tags &amp; &lt;things&gt;", "Older"]);
   expect(feed).not.toContain("Draft only");
-  expect(feed).toContain(`<link>http://${project.slug}.localhost:3100/changelog/3</link>`);
+  const at = `http://${project.slug}.localhost:3100/changelog`;
+  expect(feed).toContain(`<link>${at}/tags-things</link><guid isPermaLink="true">${at}/tags-things</guid>`);
+  expect(feed).toContain(`<link>${at}/older</link><guid isPermaLink="true">${at}/1</guid>`);
   expect(feed).toContain("<pubDate>Sun, 01 Feb 2026 10:00:00 GMT</pubDate>");
   expect(feed).toContain("<category>New</category><category>Breaking</category>");
   expect(feed).toContain("<description>Use &lt;/description&gt; freely</description>");

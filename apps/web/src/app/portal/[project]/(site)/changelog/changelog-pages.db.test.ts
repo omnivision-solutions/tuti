@@ -52,16 +52,17 @@ async function changelog(page?: string, tag?: string) {
   if (typeof rendered === "string") {
     return rendered;
   }
-  const entries: number[] = [];
+  const entries: string[] = [];
   const links: Record<string, string> = {};
   const months: Record<string, string> = {};
   let seen: string | undefined;
   const walk = (node: ReactNode): void => {
     if (Array.isArray(node)) {
       node.forEach(walk);
-    } else if (isValidElement<{ children?: ReactNode; action?: ReactNode; entry?: { number: number }; href?: string; "aria-label"?: string }>(node)) {
+    } else if (isValidElement<{ children?: ReactNode; action?: ReactNode; entry?: { slug: string }; href?: string; "aria-label"?: string }>(node)) {
       if (node.props.entry) {
-        entries.push(node.props.entry.number);
+        // Entries made without a slug here: each at its number (changelogKey).
+        entries.push(node.props.entry.slug);
       }
       if (node.type === ChangelogSeen) {
         seen = (node.props as { at: string }).at;
@@ -368,10 +369,10 @@ test("each read returns what its output says in every shape it has (checked fail
     caller.changelog.portalEntry({ project: own.slug, number: 1 }),
   ]);
   // Each shape is there to be checked.
-  expect(list).toMatchObject({ announced: { number: 1 }, signedIn: true, dates: [{ tags: ["NEW"] }] });
+  expect(list).toMatchObject({ announced: { slug: "1" }, signedIn: true, dates: [{ tags: ["NEW"] }] });
   expect(list.entries[0]).toMatchObject({ cover: { type: "doc" }, posts: [{ title: "Night theme" }], reacted: ["heart"] });
   expect(Object.keys(list.media ?? {})).not.toHaveLength(0);
-  expect(menu.entries).toMatchObject([{ number: 1, title: "Dark mode" }]);
+  expect(menu.entries).toMatchObject([{ slug: "1", title: "Dark mode" }]);
   expect(page).toMatchObject({ commenter: true, you: { name: "Reader" }, listing: { shareImage: { width: 1200 } } });
   expect(page.comments.map(({ team, mine }) => ({ team, mine }))).toEqual([
     { team: false, mine: false },

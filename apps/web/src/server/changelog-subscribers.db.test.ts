@@ -221,7 +221,7 @@ describe("subscribing", () => {
     expect(email!.subject).toBe(`${project.name}: Dark mode`);
     expect(email!.html).toContain("border-radius:9px;background-color:#7c3aed");
     expect(email!.text).toContain("Dark mode, for everyone.");
-    expect(email!.text).toContain(`http://${project.slug}.localhost:3100/changelog/1`);
+    expect(email!.text).toContain(`http://${project.slug}.localhost:3100/changelog/dark-mode`);
     expect(email!.text).toContain(`http://${project.slug}.localhost:3100/changelog/subscription?token=${token}`);
     expect(email!.headers["list-unsubscribe"]).toBe(`<http://${project.slug}.localhost:3100/changelog/subscription/unsubscribe?token=${token}>`);
     expect(email!.headers["list-unsubscribe-post"]).toBe("List-Unsubscribe=One-Click");

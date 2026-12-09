@@ -161,7 +161,7 @@ test("an opaque origin (a browser extension's) is no site: the settings still co
   expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { widgetSeenAt: true } })).widgetSeenAt).toBeNull();
 });
 
-test("with the popup on, the widget learns the latest announcement itself: its number, title, a short plain excerpt and cover; off by default, and never for a private portal", async () => {
+test("with the popup on, the widget learns the latest announcement itself: its slug, title, a short plain excerpt and cover; off by default, and never for a private portal", async () => {
   const s3 = await startS3Fake();
   try {
     for (const [name, value] of Object.entries(s3.env)) {
@@ -175,6 +175,7 @@ test("with the popup on, the widget learns the latest announcement itself: its n
       data: {
         projectId: project.id,
         number: 2,
+        slug: "dark-mode",
         title: "Dark mode",
         // Opening with a video: the excerpt is its words, as the changelog's list shows them, not the video's address.
         body: "https://www.youtube.com/watch?v=abc123\n\nDark mode\n\nis here.",
@@ -202,8 +203,8 @@ test("with the popup on, the widget learns the latest announcement itself: its n
     expect(new Date(off.now as string).getTime()).toBeLessThanOrEqual(Date.now() - 10_000);
 
     await prisma.project.update({ where: { id: project.id }, data: { widgetPopup: true } });
-    const { announcement } = (await ask()) as { announcement: { number: number; title: string; excerpt: string; image: string | null } };
-    expect(announcement).toEqual({ number: 2, title: "Dark mode", excerpt: "Dark mode is here.", image: lastingImage(cover)!.url });
+    const { announcement } = (await ask()) as { announcement: { slug: string; title: string; excerpt: string; image: string | null } };
+    expect(announcement).toEqual({ slug: "dark-mode", title: "Dark mode", excerpt: "Dark mode is here.", image: lastingImage(cover)!.url });
 
     // The changelog switched off (operations/products.ts): nothing about it, card or when, as What's new refuses.
     await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["CHANGELOG"] } });
@@ -233,7 +234,7 @@ test("the popup's card in the language the script asks for, where it's live and 
       { code: "es", live: false, newPages: "manual" },
     ],
   });
-  const entry = await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, title: "Dark mode", body: "Switch themes.", publishedAt: days(1), announced: true } });
+  const entry = await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, slug: "dark-mode", title: "Dark mode", body: "Switch themes.", publishedAt: days(1), announced: true } });
   for (const language of ["de", "es"]) {
     await prisma.changelogTranslation.create({
       data: { entryId: entry.id, projectId: project.id, language, automatic: false, title: `Dunkelmodus (${language})`, body: "Wechsle das Design.", publishedAt: new Date() },
@@ -243,7 +244,7 @@ test("the popup's card in the language the script asks for, where it's live and 
     ((await (await GET(new Request(`http://tuti.localhost:3100/api/widget/latest?project=${project.slug}${query}`))).json()) as { announcement: Record<string, unknown> })
       .announcement;
 
-  expect(await card("&language=de")).toMatchObject({ number: 1, title: "Dunkelmodus (de)", excerpt: "Wechsle das Design.", lang: "de" });
+  expect(await card("&language=de")).toMatchObject({ slug: "dark-mode", title: "Dunkelmodus (de)", excerpt: "Wechsle das Design.", lang: "de" });
   // A region's code, or the browser's languages as an Accept-Language list (docs/plan.md L20): the first the portal serves.
   for (const asked of ["de-AT", "sv,de-CH;q=0.9,en;q=0.8"]) {
     expect(await card(`&language=${encodeURIComponent(asked)}`)).toMatchObject({ title: "Dunkelmodus (de)", lang: "de" });
