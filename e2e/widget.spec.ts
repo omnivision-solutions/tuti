@@ -5162,6 +5162,11 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(suggest.getByLabel("Name (optional)")).toBeHidden();
   await panel.getByRole("button", { name: "Submit post" }).click();
   await expect(panel.getByText("Sent for approval")).toBeVisible();
+  // The toast shows below the panel's header, so its Filter and Close take clicks meanwhile.
+  const header = await panel.locator("main > header").boundingBox();
+  // (Where the toasts start: the toast itself slides in from above.)
+  const toasts = await panel.locator('[data-sonner-toaster][data-y-position="top"]').boundingBox();
+  expect(toasts!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
   const offline = ideas.getByRole("listitem").filter({ hasText: "Offline mode" });
   await expect(offline.getByText("Waiting for approval")).toBeVisible();
   // Not a link: on the portal, in a new tab, they aren't this guest, so its page isn't theirs to open.
