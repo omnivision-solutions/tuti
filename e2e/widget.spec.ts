@@ -3897,19 +3897,20 @@ test("signed out, a visitor leaves their email to message the team, and their br
   const tooLong = "a".repeat(10_001);
   await widget.getByRole("textbox", { name: "Message" }).fill(tooLong);
   await widget.getByRole("button", { name: "Send" }).click();
+  // An address the server won't take (it checks that first) keeps them on it, saying so aloud.
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill("kim@localhost");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("alert").filter({ hasText: "Enter a valid email address" })).toBeVisible();
+  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toHaveAccessibleDescription("Enter a valid email address");
   await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(kim);
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(widget.getByRole("textbox", { name: "Message" })).toHaveValue(tooLong);
   await expect(widget.getByRole("textbox", { name: "Message" })).toBeFocused();
   await expect(widget.getByRole("textbox", { name: "Message" })).toHaveAccessibleDescription("That's too long");
-  // An address the server won't take keeps them on it, saying why.
   await widget.getByRole("textbox", { name: "Message" }).fill("Is there a nonprofit discount?");
   await widget.getByRole("button", { name: "Send" }).click();
-  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill("kim@localhost");
-  await widget.getByRole("button", { name: "Send" }).click();
-  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toHaveAccessibleDescription("Enter a valid email address");
   await expect(widget.getByRole("textbox", { name: "Message" })).toHaveCount(0);
-  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(kim);
+  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toHaveValue(kim);
   await checkpoint(visitor, "widget-signed-out-message");
   await widget.getByRole("button", { name: "Send" }).click();
   const messages = widget.getByRole("list", { name: "Messages" }).getByRole("listitem");

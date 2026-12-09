@@ -5,6 +5,7 @@ import { ArrowUpRightIcon, CheckIcon, ChevronLeftIcon, MessageCircleIcon, Square
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { MAX_MESSAGE_LENGTH } from "@tuti/shared/collections";
+import { z } from "zod";
 
 import { AttachButton, type StartUpload, UploadList, useUploads } from "@/components/attachment-uploads";
 import { AnswerSources } from "@/components/docs-answer";
@@ -774,9 +775,11 @@ function Composer({
     const result = await send(sent, address, attached).catch(() => ({ error: t("couldntSend") }));
     setPending(false);
     setError(result.error);
-    // The message the trouble (none, or too long): the box again to fix it. Else it's the address, and the step stays.
+    // The message the trouble (none, or too long) with an address the server takes (it checks the address first): the box
+    // again to fix it. Else it's the address (or a limit), and the step stays.
     const trimmed = sent.trim();
-    if (result.error && emailStep && (!trimmed || trimmed.length > MAX_MESSAGE_LENGTH)) {
+    const messageAtFault = !trimmed || trimmed.length > MAX_MESSAGE_LENGTH;
+    if (result.error && emailStep && messageAtFault && z.email().safeParse(address.trim()).success) {
       setEmailStep(false);
       setReturned(true);
     }
@@ -834,7 +837,8 @@ function Composer({
           }}
         />
       )}
-      {error && <SendError id={errorId} error={error} />}
+      {/* Said aloud on the email step, where the focus stays; back in the box, it's the box's description as the focus lands. */}
+      {error && <SendError id={errorId} error={error} alert={emailStep} />}
       {upload && <UploadList uploads={files.uploads} remove={files.remove} />}
       <div className={upload ? "flex items-center justify-between gap-2" : "flex justify-end"}>
         {upload && <AttachButton attach={files.attach} />}
