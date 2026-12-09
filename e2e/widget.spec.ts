@@ -2326,6 +2326,8 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await checkpoint(ada, "widget-whats-new-portal-session");
   // She reacts as herself, and after a reload it's still hers.
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
+  // The panel widens for it, moving its buttons: a click waits for them to get there.
+  await expect.poll(async () => (await ada.locator("#tuti-widget").boundingBox())?.width).toBe(560);
   // Saved before the reload (changelog.react): the count shows at once, before the server has it.
   const saved = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.react"));
   await widget.getByRole("button", { name: "React with ❤️" }).click();
