@@ -795,8 +795,9 @@ the list picks none to approve at once.
   launcher, the tab's one primary (Post, Send us a message), the Help center's collection tiles, links and a vote cast. Buttons, vote boxes and tabs shrink a little while held (`scale(.97)`, a small icon button `.92`, a row or card that is one link `.98`, keeping its hit area while held; globals.css, nothing under reduced motion); the open tab's pill slides to the tab picked. Vote boxes are the portal's (`VoteButton`'s
   `compact` shape, 42×48 with the `--radius` corners: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs the portal's
   pills. Feedback: each idea a row (the whole row its link, 10px round, a muted hover; hairlines between rows that give
-  way to a hovered one; the text 14px from the panel's edges), the one feedback row the board, the widget and the inbox
-  share: its status where it says something (icon and coloured name, 13px semibold; Mine shows every one), the title
+  way to a hovered one; the text 14px from the panel's edges), the widget's form of the row the approved mock gives the
+  board, the widget and the inbox (the board's with one line of its text, the widget's none, the inbox's no text and no
+  meta line; the board and the inbox move to it in their own PRs): its status where it says something (icon and coloured name, 13px semibold; Mine shows every one), the title
   (14px semibold, wrapping), then a 13px muted line: the author's face (16px, `PortalAvatar`), their name in semibold,
   how long ago, narrow (`timeAgo`'s `narrow`: "3w ago") and " · N comments" (left out with none); no line of its text,
   and never its board. The vote box (`compact`, 42×48, 14px) on the right, centred. The header's Filter is a menu of the board (of several, with counts) and
