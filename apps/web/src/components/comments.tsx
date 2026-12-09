@@ -83,7 +83,7 @@ export function CommentList({
   /** The portal page's language, for its words and times (the app's and the widget's are English). */
   language?: Language;
   /**
-   * The widget's post (with `portal`): smaller, as its panel's type (comments 12.5px, names and times 12px, 24px faces),
+   * The widget's post (with `portal`): smaller, as its panel's type (all at the 13px floor, `text-xs`; 24px faces),
    * the team's comment plain, its Team badge saying so.
    */
   widget?: boolean;
@@ -93,7 +93,7 @@ export function CommentList({
   const byTeam = (comment: CommentView) => (comment.team ?? (!!comment.author.id && !!teamUserIds?.has(comment.author.id))) && !comment.asReader;
   if (comments.length === 0 && events.length === 0) {
     return (
-      <p className={cn("text-muted-foreground", widget ? "text-[0.8125rem]" : "text-sm")}>
+      <p className={cn("text-muted-foreground", widget ? "text-xs" : "text-sm")}>
         {t("noComments")}
       </p>
     );
@@ -105,7 +105,7 @@ export function CommentList({
   );
 
   const text = (comment: CommentView) => (
-    <RichText lang={lang} doc={displayDoc(comment)} mediaUrls={mediaUrls} className={cn("rich-text break-words", widget ? "text-[0.78125rem] leading-[1.125rem]" : portal ? "text-[0.96875rem] leading-relaxed" : "text-sm")} />
+    <RichText lang={lang} doc={displayDoc(comment)} mediaUrls={mediaUrls} className={cn("rich-text break-words", widget ? "text-xs leading-snug" : portal ? "text-[0.96875rem] leading-relaxed" : "text-sm")} />
   );
   const row = (comment: CommentView) => (
     <div
@@ -126,7 +126,7 @@ export function CommentList({
       )}
     >
       {portal ? (
-        <PortalAvatar person={comment.author} team={byTeam(comment)} className={widget ? "mt-px size-6 text-[0.75rem]" : "size-[2.125rem] text-[0.8125rem]"} />
+        <PortalAvatar person={comment.author} team={byTeam(comment)} className={widget ? "mt-px size-6 text-xs" : "size-[2.125rem] text-[0.8125rem]"} />
       ) : (
         <Avatar className="size-8">
           {comment.author.image && <AvatarImage src={comment.author.image} alt="" />}
@@ -134,11 +134,11 @@ export function CommentList({
         </Avatar>
       )}
       <div className={cn("flex min-w-0 flex-1 flex-col", widget ? "gap-0.5" : "gap-1")}>
-        <div className={cn("flex flex-wrap items-center", widget ? "gap-1.5 text-[0.75rem]" : "gap-2 text-sm")}>
+        <div className={cn("flex flex-wrap items-center", widget ? "gap-1.5 text-xs" : "gap-2 text-sm")}>
           <span className={portal ? "font-semibold" : "font-medium"}>{comment.author.name}</span>
           {/* A note is always the team's: its own badge says enough. */}
           {byTeam(comment) && !comment.internal && (
-            <Badge className={cn(widget ? "h-auto rounded-full border-transparent bg-soft px-1.5 py-0 text-[0.75rem] leading-4 text-soft-foreground" : portal && "rounded-full bg-card")}>{t("team")}</Badge>
+            <Badge className={cn(widget ? "h-auto rounded-full border-transparent bg-soft px-1.5 py-0 text-xs leading-4 text-soft-foreground" : portal && "rounded-full bg-card")}>{t("team")}</Badge>
           )}
           {comment.internal && <Badge variant="highlight">Internal note</Badge>}
           {comment.pinned && (
@@ -147,7 +147,7 @@ export function CommentList({
               {t("pinned")}
             </Badge>
           )}
-          <time dateTime={comment.createdAt.toISOString()} className={cn("text-muted-foreground", widget ? "text-[0.75rem]" : portal ? "text-sm" : "text-xs")}>
+          <time dateTime={comment.createdAt.toISOString()} className={cn("text-muted-foreground", widget ? "text-xs" : portal ? "text-sm" : "text-xs")}>
             {timeAgo(comment.createdAt, undefined, language)}
           </time>
           {comment.held && (portal ? <HeldBadge /> : <Badge variant="outline">Awaiting approval</Badge>)}

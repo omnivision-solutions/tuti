@@ -774,9 +774,10 @@ the list picks none to approve at once.
    else "Request"), ↗ (its portal page in a new tab, an icon with a tooltip) and ×; the other screens under a tab take
    that header in their own items (an article and an API operation have it; an update keeps its Back row,
    `WIDGET_PINNED`, until then). Then, in the panel's own type (smaller than its portal page's), its status as its
-   colour's dot and its name in that colour (12px, `StatusDotLabel`) over its title (16px) beside the list's vote box
-   (`VoteButton`'s `compact`), who posted it and when (12px, a 20px face), its text (13px; images no taller than 320px),
-   then its comments (12.5px, names and times 12px, 24px faces; the team's plain, its Team badge saying so) under their count (`WIDGET_LABEL`; not its status changes, which stay on its portal page), "No comments
+   colour's dot and its name in that colour (`StatusDotLabel`) over its title (16px) beside the list's vote box
+   (`VoteButton`'s `compact`), who posted it and when (a 20px face), its text (images no taller than 320px), then its
+   comments (24px faces; the team's plain, its Team badge saying so), everything but the title at the 13px floor
+   (`text-xs`; the mock's 11–12.5px raised to it), under their count (`WIDGET_LABEL`; not its status changes, which stay on its portal page), "No comments
    yet." with none, and the comment box docked at the bottom over them: one line with an arrow inside until it's in use
    (then its formatting row; a first-time guest's name and email under it). Signed out where guests can't comment,
    sending asks them to sign in (a new tab) under the box, what they wrote kept. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`

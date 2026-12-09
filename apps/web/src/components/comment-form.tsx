@@ -236,7 +236,7 @@ export function CommentForm({
           // image's longer one too) wrap before the arrow. 13px as the mock where a pointer types; a
           // touch screen keeps 16px, under which iOS zooms in on focus.
           docked &&
-            "[&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-2 [&_[role=textbox]]:pr-10 [&_[role=textbox]]:leading-5 [&_[role=toolbar]]:pr-10 pointer-fine:[&_[role=textbox]]:text-[0.8125rem] [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
+            "[&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-2 [&_[role=textbox]]:pr-10 [&_[role=textbox]]:leading-5 [&_[role=toolbar]]:pr-10 pointer-fine:[&_[role=textbox]]:text-xs [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
         )}
       >
         <RichEditor

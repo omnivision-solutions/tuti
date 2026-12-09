@@ -88,7 +88,7 @@ export function StatusLabel({ status, className }: { status: PostStatus; classNa
 /** The status as its colour's dot and its name in that colour (a post opened in the widget). */
 export function StatusDotLabel({ status }: { status: PostStatus }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-[0.75rem] font-semibold", STATUS_TEXT[status])}>
+    <span className={cn("inline-flex items-center gap-1.5 text-xs font-semibold", STATUS_TEXT[status])}>
       <StatusDot status={status} />
       <T id={`feedback.status.${status}`} />
     </span>
