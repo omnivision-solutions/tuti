@@ -55,7 +55,7 @@ import { formatDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 import { isEmptyDoc } from "@tuti/content";
 import { PortalAvatar } from "@/components/portal-avatar";
-import { StatusPill } from "@/components/post-status-badge";
+import { StatusDotLabel } from "@/components/post-status-badge";
 import { WidgetPost, WidgetPostComment, WidgetPostVote } from "@/components/widget-post";
 import { postNumberFromParam, postPath } from "@/lib/post-urls";
 import { timeAgo } from "@/lib/format";
@@ -860,34 +860,41 @@ async function WidgetPostView({
         titleLang={ownWords ? lang : undefined}
         open={at(path)}
       />
-      <article aria-labelledby="post-title" className="flex flex-col gap-4">
+      {/* The panel's own type, smaller than its portal page's: the title 16px, the text 13px, who and when 12px. */}
+      <article aria-labelledby="post-title" className="flex flex-col">
         <div className="flex items-start gap-3">
-          <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusPill status={post.status} />
+              <StatusDotLabel status={post.status} />
               {post.sample && <SampleBadge />}
             </div>
-            <h1 id="post-title" lang={lang} className="font-heading text-xl font-bold tracking-tight break-words">
+            <h1 id="post-title" lang={lang} className="font-heading text-base leading-[1.375rem] font-bold tracking-tight break-words">
               {post.title}
             </h1>
           </div>
           <WidgetPostVote count={post.voteCount} voted={standing.voted} />
         </div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-          <PortalAvatar person={post.author} className="size-6 text-xs" />
-          <span className="text-foreground">{post.author.name}</span>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.75rem] text-muted-foreground">
+          <PortalAvatar person={post.author} className="size-5 text-[0.625rem]" />
+          <span>{post.author.name}</span>
           <span aria-hidden>·</span>
           <time dateTime={post.createdAt.toISOString()}>{timeAgo(post.createdAt, undefined, language)}</time>
         </div>
         {!isEmptyDoc(displayDoc(post)) && (
           // Images no wider than the panel, and no taller than most of it.
-          <RichText lang={lang} doc={displayDoc(post)} mediaUrls={media?.post ?? null} className="rich-text break-words [&_img]:max-h-80 [&_img]:w-auto [&_img]:max-w-full" />
+          <RichText
+            lang={lang}
+            doc={displayDoc(post)}
+            mediaUrls={media?.post ?? null}
+            className="rich-text mt-3 text-[0.8125rem] leading-[1.1875rem] break-words [&_img]:max-h-80 [&_img]:w-auto [&_img]:max-w-full"
+          />
         )}
       </article>
-      <section className="flex flex-col gap-3 border-t pt-5" aria-label={f("commentsLabel")}>
+      <section className="flex flex-col gap-3 border-t pt-3.5" aria-label={f("commentsLabel")}>
         <h2 className={WIDGET_LABEL}>{f("comments", { count: comments.length })}</h2>
         <CommentList
           portal
+          widget
           lang={lang}
           language={language}
           comments={comments}

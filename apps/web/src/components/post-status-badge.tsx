@@ -85,6 +85,16 @@ export function StatusLabel({ status, className }: { status: PostStatus; classNa
   );
 }
 
+/** The status as its colour's dot and its name in that colour (a post opened in the widget). */
+export function StatusDotLabel({ status }: { status: PostStatus }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-[0.75rem] font-semibold", STATUS_TEXT[status])}>
+      <StatusDot status={status} />
+      <T id={`feedback.status.${status}`} />
+    </span>
+  );
+}
+
 /** The portal's status as a pill: its icon and name in its colour on a light tint of it (a post's, a change in its activity). */
 export function StatusPill({ status }: { status: PostStatus }) {
   return (

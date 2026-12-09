@@ -108,7 +108,7 @@ export function WidgetPostVote({ count, voted }: { count: number; voted: boolean
       number={number}
       count={now.count}
       voted={now.voted}
-      shape="box"
+      shape="compact"
       disabled={!known || pending}
       guest={guest}
       vote={
@@ -239,7 +239,7 @@ export function WidgetPostComment() {
   // (a focused Like or Reply) lands above it, however tall it is (a long draft, a guest's fields, the sign-in ask).
   return (
     box && (
-      <div ref={dock} className="sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 flex flex-col gap-2 border-t bg-card p-3">
+      <div ref={dock} className="sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 flex flex-col gap-2 border-t bg-card px-3.5 py-2.5">
         {box}
       </div>
     )

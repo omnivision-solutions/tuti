@@ -747,6 +747,12 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(comments).toContainText("We're on it.");
   // Its comments only: its move to Planned is on its portal page.
   await expect(comments).not.toContainText("Moved to");
+  // The panel's own type (the title 16px, not its portal page's 20px); the team's comment plain, its Team badge saying so.
+  await expect(post.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "16px");
+  const teams = comments.locator("[data-comment]").filter({ hasText: "We're on it." });
+  await expect(teams.getByText("Team", { exact: true })).toBeVisible();
+  await expect(teams).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(teams).toHaveCSS("border-left-width", "0px");
   await checkpoint(rita, "widget-post");
   await rita.emulateMedia({ colorScheme: "dark" });
   await checkpoint(rita, "widget-post-dark");
@@ -766,8 +772,8 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await rita.reload();
   await expect(post.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
   await expect(tabBar).toBeHidden();
-  // On a phone, scrolled to its comments' end: Back stays in view.
-  await rita.setViewportSize({ width: 390, height: 480 });
+  // On a short phone screen, scrolled to its comments' end: Back stays in view.
+  await rita.setViewportSize({ width: 390, height: 360 });
   await backPinned(rita.getByRole("link", { name: "Back" }));
   // Scrolled back to its top, the comment box is still at the bottom of the panel.
   const postScroller = rita.locator("[data-widget-scroll]");
