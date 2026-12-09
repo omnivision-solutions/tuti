@@ -280,12 +280,12 @@ export const myChangelogReactions = defineOperation({
   internal: true,
   scope: "read",
   access: "anyone",
-  // By its slug (readers', entryAt), or its number.
+  // By its slug, or a number that was its address (readers' ways: entryAt).
   input: z.object({ number: z.number().int().min(1).max(2_147_483_647).optional(), slug: z.string().max(100).optional() }).refine(numberOrSlug),
   output: z.object({ reactions: z.array(z.enum(REACTIONS)) }),
   run: async ({ actor, projectId }, { number, slug }) => {
     const reactions = await prisma.changelogReaction.findMany({
-      where: { userId: actingUserId(actor), entry: { projectId, ...(slug !== undefined ? (entryAt(slug) ?? { id: "" }) : { number }), publishedAt: { not: null } } },
+      where: { userId: actingUserId(actor), entry: { projectId, ...(entryAt(slug ?? String(number)) ?? { id: "" }), publishedAt: { not: null } } },
       select: { kind: true },
     });
     return { reactions: reactions.map((reaction) => reaction.kind.toLowerCase() as Reaction) };

@@ -33,6 +33,8 @@ beforeEach(async () => {
   project = await createProject(owner);
   await call(createChangelogEntry, as(owner), { title: "Dark mode", body: "x" });
   await call(publishChangelogEntry, as(owner), { number: 1 });
+  // Published before slugs (numberAddress): readers may name it by its number too, as these do.
+  await prisma.changelogEntry.updateMany({ where: { projectId: project.id, number: 1 }, data: { numberAddress: true } });
 });
 
 const as = (user: TestUser) => ({ actor: { kind: "user" as const, userId: user.id }, projectId: project.id });

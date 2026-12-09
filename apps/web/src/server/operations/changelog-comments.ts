@@ -19,7 +19,7 @@ import { commentShape } from "./read";
 const entryNumber = z.coerce.number().int().positive().describe("The entry's number in the project").meta({ examples: [7] });
 /** Which entry: its number (the team's, the API's), or its slug (readers', who never learn its number). */
 const whichEntry = { number: entryNumber.optional(), slug: entrySlug.optional() };
-const oneOf = [numberOrSlug, "Give the entry's number or its slug"] as const;
+const oneOf = [numberOrSlug, "Give the entry's number or its slug, not both"] as const;
 const commentId = z.string().min(1).max(64).describe("The comment's id (changelogComments.list)").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] });
 const text = {
   body: z.string().max(MAX_TEXT_LENGTH * 2).optional().describe("Its text, as plain text; ignored when `content` is sent").meta({ examples: ["Love it, thanks!"] }),
@@ -119,7 +119,7 @@ export const listChangelogComments = defineOperation({
   input: z.object(whichEntry).refine(...oneOf),
   output: z.object({ comments: z.array(entryCommentOutput).describe("The comments, oldest first") }).describe("The entry's comments"),
   run: ({ actor, projectId }, input) =>
-    forEntry(projectId, input, async (number) => {
+    forEntry({ actor, projectId }, input, async (number) => {
       const entry = await visibleEntry(actor, projectId, number);
       const [comments, team] = await Promise.all([
         prisma.changelogComment.findMany({ where: { entryId: entry.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select }),
@@ -141,7 +141,7 @@ export const myChangelogComments = defineOperation({
   input: z.object(whichEntry).refine(...oneOf),
   output: z.object({ ids: z.array(z.string()) }),
   run: ({ actor, projectId }, input) =>
-    forEntry(projectId, input, async (number) => {
+    forEntry({ actor, projectId }, input, async (number) => {
       const entry = await visibleEntry(actor, projectId, number);
       const own = await prisma.changelogComment.findMany({ where: { entryId: entry.id, authorId: actingUserId(actor) }, select: { id: true } });
       return { ids: own.map(({ id }) => id) };
@@ -161,7 +161,7 @@ export const createChangelogComment = defineOperation({
   output: entryCommentOutput.describe("The comment written"),
   example: { body: "Love it, thanks!", author: { id: "user-42", name: "Sam", email: "sam@example.com" } },
   run: (context, input) =>
-    forEntry(context.projectId, input, async (number) => {
+    forEntry(context, input, async (number) => {
       const { projectId } = context;
       const entry = await visibleEntry(context.actor, projectId, number);
       published(entry);
@@ -197,7 +197,7 @@ export const updateChangelogComment = defineOperation({
   output: entryCommentOutput.describe("The comment, edited"),
   example: { body: "Love it, thanks! Works great on my phone too.", author: { id: "user-42" } },
   run: (context, input) =>
-    forEntry(context.projectId, input, async (number) => {
+    forEntry(context, input, async (number) => {
       const { projectId } = context;
       const entry = await visibleEntry(context.actor, projectId, number);
       published(entry);
@@ -233,7 +233,7 @@ export const deleteChangelogComment = defineOperation({
   input: z.object({ ...whichEntry, id: commentId }).refine(...oneOf),
   output: z.object({ deleted: z.string().describe("The deleted comment's id").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] }) }).describe("What was deleted"),
   run: ({ actor, projectId }, input) =>
-    forEntry(projectId, input, async (number) => {
+    forEntry({ actor, projectId }, input, async (number) => {
       const entry = await visibleEntry(actor, projectId, number);
       const comment = await findComment(entry.id, input.id);
       const mine = actor.kind === "user" && comment.authorId === actor.userId;

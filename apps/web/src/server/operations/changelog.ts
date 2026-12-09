@@ -219,6 +219,7 @@ const entrySelect = {
   emailOnly: true,
   number: true,
   slug: true,
+  numberAddress: true,
   title: true,
   body: true,
   content: true,
@@ -241,6 +242,14 @@ type EntryRow = NonNullable<Awaited<ReturnType<typeof findEntry>>>;
  * An entry for the API; `counts` when its reactions were read already; `listed`: one of a list's, which go without their
  * Markdown; `team`: for the team, the only ones told its groups (a reader in one isn't told the others).
  */
+/** An entry as changelog.list and changelog.get give it: its number only to the team (and an API key). */
+const readEntryOutput = entryOutput.extend({
+  number: z.number().int().optional().describe("The entry's number in the project; left out for a reader, who knows it by its slug").meta({ examples: [7] }),
+});
+
+/** A reader's view leaves the number out: it says the order entries were written in. */
+const forCaller = <T extends { number: number }>({ number, ...view }: T, team: boolean) => (team ? { number, ...view } : view);
+
 async function entryView(entry: EntryRow, portal: PortalAddress, counts?: (entryId: string) => ReactionCounts, { listed = false, team = true } = {}) {
   const reactions = (counts ?? (await reactionCounts([entry.id])))(entry.id);
   const text = displayDoc(entry);
@@ -292,7 +301,6 @@ const asReaderSees = (entry: EntryRow, team: boolean): EntryRow =>
 const findEntry = (projectId: string, number: number) =>
   prisma.changelogEntry.findUnique({ where: { projectId_number: { projectId, number } }, select: entrySelect });
 
-/** Whether `actor` may read an entry for these groups' keys (as visibleEntry): one for some groups only is the team's and theirs. */
 /** A reader's way to name an entry: its address's last part (changelogKey), in place of its number. */
 export const entrySlug = z
   .string()
@@ -300,28 +308,36 @@ export const entrySlug = z
   .describe("The entry's slug, its portal address's last part, instead of `number`: what the portal and the widget know it by")
   .meta({ examples: ["dark-mode"] });
 
-/** One of the two names an entry: its number (the team's, the API's) or its slug (readers'). */
-export const numberOrSlug = (input: { number?: number; slug?: string }) => input.number !== undefined || input.slug !== undefined;
+/** One of the two names an entry: its number (the team's, the API's) or its slug (readers'), not both. */
+export const numberOrSlug = (input: { number?: number; slug?: string }) => (input.number === undefined) !== (input.slug === undefined);
 
 /**
- * `run` for the entry a call names: by `number`, or by `slug` (entryAt), published, found by its number then. By its slug,
- * a refusal that would name its number ("There's no changelog entry #7") says it's missing instead: readers never learn it.
+ * `run` for the entry a call names: the team (and an API key) by its `number`; anyone else by its address's last part
+ * (`slug`, or a number that was its address: entryAt), published, found by its number then. Named by its slug, a refusal
+ * that would name its number ("There's no changelog entry #7") says it's missing instead: readers never learn it.
  */
-export async function forEntry<T>(projectId: string, input: { number?: number; slug?: string }, run: (number: number) => Promise<T>): Promise<T> {
-  if (input.number !== undefined) {
+export async function forEntry<T>(
+  { actor, projectId }: { actor: Actor; projectId: string },
+  input: { number?: number; slug?: string },
+  run: (number: number) => Promise<T>,
+): Promise<T> {
+  if (input.number !== undefined && (await isTeam(actor, projectId))) {
     return run(input.number);
   }
-  const at = input.slug === undefined ? null : entryAt(input.slug);
+  const param = input.slug ?? (input.number === undefined ? undefined : String(input.number));
+  const at = param === undefined ? null : entryAt(param);
   const found = at && (await prisma.changelogEntry.findFirst({ where: { projectId, publishedAt: { not: null }, ...at }, select: { number: true } }));
-  const missing = () => new OperationError(404, "not_found", "There's no such changelog entry");
+  // Named by its number, the refusal says the number it was given, as the team's does.
+  const missing = () => new OperationError(404, "not_found", input.slug === undefined ? `There's no changelog entry #${input.number}` : "There's no such changelog entry");
   if (!found) {
     throw missing();
   }
   return run(found.number).catch((error: unknown) => {
-    throw error instanceof OperationError && error.message.includes(`#${found.number}`) ? missing() : error;
+    throw input.slug !== undefined && error instanceof OperationError && error.message.includes(`#${found.number}`) ? missing() : error;
   });
 }
 
+/** Whether `actor` may read an entry for these groups' keys (as visibleEntry): one for some groups only is the team's and theirs. */
 export async function mayReadEntry(actor: Actor, projectId: string, entry: { emailOnly: boolean; groups: { group: { key: string } }[] }): Promise<boolean> {
   const groups = claimsOf(entry);
   if (groups.length === 0 && !entry.emailOnly) {
@@ -563,7 +579,7 @@ export const listChangelog = defineOperation({
   }),
   output: z
     .object({
-      entries: z.array(entryOutput).describe("A page of entries"),
+      entries: z.array(readEntryOutput).describe("A page of entries"),
       nextCursor: z.string().nullable().describe("The `cursor` for the next page; null on the last one").meta({ examples: ["10"] }),
     })
     .describe("A page of changelog entries"),
@@ -585,7 +601,7 @@ export const listChangelog = defineOperation({
     const shown = entries.slice(0, input.limit);
     const counts = await reactionCounts(shown.map((entry) => entry.id));
     return {
-      entries: await Promise.all(shown.map((entry) => entryView(asReaderSees(entry, team), portal, counts, { listed: true, team }))),
+      entries: await Promise.all(shown.map(async (entry) => forCaller(await entryView(asReaderSees(entry, team), portal, counts, { listed: true, team }), team))),
       nextCursor: entries.length > input.limit ? String(input.cursor + input.limit) : null,
     };
   },
@@ -600,15 +616,17 @@ export const getChangelogEntry = defineOperation({
   scope: "read",
   access: "anyone",
   input: z.object({ number: entryNumber }),
-  output: entryOutput.describe("The entry"),
+  output: readEntryOutput.describe("The entry"),
   run: async ({ actor, projectId }, { number }) => {
     const portal = await projectPortal(projectId);
     const [entry, team] = await Promise.all([findEntry(projectId, number), isTeam(actor, projectId)]);
-    // A draft is as good as missing to everyone but the team, and an entry for some groups to everyone outside them.
-    if (!entry || (!entry.publishedAt && !team) || !(team || (await mayReadEntry(actor, projectId, entry)))) {
+    // A draft is as good as missing to everyone but the team, and an entry for some groups to everyone outside them. To a
+    // reader, so is one whose number was never its address (entryAt): numbers don't lead readers to entries.
+    const numbered = entry && (entry.numberAddress || entry.slug === null);
+    if (!entry || (!team && (!entry.publishedAt || !numbered)) || !(team || (await mayReadEntry(actor, projectId, entry)))) {
       throw new OperationError(404, "not_found", `There's no changelog entry #${number}`);
     }
-    return entryView(asReaderSees(entry, team), portal, undefined, { team });
+    return forCaller(await entryView(asReaderSees(entry, team), portal, undefined, { team }), team);
   },
 });
 
@@ -630,7 +648,7 @@ export const reactToChangelogEntry = defineOperation({
       reacted: z.boolean().describe("True to react, false to take the reaction back").meta({ examples: [true] }),
       author: author.describe("Who reacts: someone from your app, by their id there (created the first time); without it, the key's creator"),
     })
-    .refine(numberOrSlug, "Give the entry's number or its slug"),
+    .refine(numberOrSlug, "Give the entry's number or its slug, not both"),
   output: z
     .object({
       number: z.number().int().optional().describe("The entry's number; left out when it was named by its slug").meta({ examples: [7] }),
@@ -642,7 +660,7 @@ export const reactToChangelogEntry = defineOperation({
   example: { reaction: "tada", reacted: true, author: { id: "user-42" } },
   // By its slug (a reader), its answer leaves the number out.
   run: (context, input) =>
-    forEntry(context.projectId, input, async (number) => {
+    forEntry(context, input, async (number) => {
       const { projectId } = context;
       const entry = await prisma.changelogEntry.findUnique({
         where: { projectId_number: { projectId, number } },

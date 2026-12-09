@@ -257,8 +257,8 @@ test("sample content is kept from search engines and AI tools: out of the sitema
   const postParam = (post: { number: number; title: string }) => params({ board: "feature-requests", post: postPath({ ...post, board: { slug: "feature-requests" } }).split("/").at(-1) });
   expect((await postMetadata(postParam(posts[0]!))).robots).toEqual({ index: false });
   expect((await postMetadata(postParam(own))).robots).toBeUndefined();
-  expect((await changelogMetadata(params({ number: String(entries[0]!.number) }))).robots).toEqual({ index: false });
-  expect((await changelogMetadata(params({ number: String(ownEntry.number) }))).robots).toBeUndefined();
+  expect((await changelogMetadata(params({ number: entries[0]!.slug! }))).robots).toEqual({ index: false });
+  expect((await changelogMetadata(params({ number: "faster-search" }))).robots).toBeUndefined();
 });
 
 const log = { info: () => {}, warn: () => {} };

@@ -25,7 +25,7 @@ import { mailbox } from "@/test/mailbox";
 import { changelogContents, changelogDates, publishedEntries } from "./changelog-queries";
 import { createChangelogEntry, getChangelogEntry, listChangelog, publishChangelogEntry, reactToChangelogEntry, updateChangelogEntry } from "./operations/changelog";
 import { createPost } from "./operations/create";
-import { listChangelogComments } from "./operations/changelog-comments";
+import { createChangelogComment, listChangelogComments } from "./operations/changelog-comments";
 import { addChangelogSubscribers } from "./operations/changelog-subscribers";
 import { hasUnseenAnnouncement, latestAnnouncement } from "./operations/changelog-seen";
 import { deleteGroup } from "./operations/groups";
@@ -82,30 +82,36 @@ beforeEach(async () => {
 test("the API: only the group's readers and the team list, get, react to and read the comments of an entry for the group", async () => {
   const everyone = await published("For everyone");
   const enterprise = await published("For enterprise", ["enterprise"]);
-  const numbers = async (user: TestUser) => (await call(listChangelog, as(user), {})).entries.map((entry) => entry.number);
+  // By their slugs: a reader isn't given their numbers.
+  const slugs = async (user: TestUser) => (await call(listChangelog, as(user), {})).entries.map((entry) => entry.slug);
 
-  expect(await numbers(owner)).toEqual([enterprise, everyone]);
-  expect(await numbers(ada)).toEqual([enterprise, everyone]);
-  expect(await numbers(bob)).toEqual([everyone]);
+  expect(await slugs(owner)).toEqual(["for-enterprise", "for-everyone"]);
+  expect(await slugs(ada)).toEqual(["for-enterprise", "for-everyone"]);
+  expect(await slugs(bob)).toEqual(["for-everyone"]);
   expect((await call(getChangelogEntry, as(owner), { number: enterprise })).groups).toEqual(["enterprise"]);
   expect((await call(getChangelogEntry, as(owner), { number: everyone })).groups).toEqual([]);
   // A reader in one of its groups reads it, without being told which groups it's for (nor so of others).
-  expect(await call(getChangelogEntry, as(ada), { number: enterprise })).toMatchObject({ title: "For enterprise" });
-  expect(await call(getChangelogEntry, as(ada), { number: enterprise })).not.toHaveProperty("groups");
+  expect((await call(listChangelog, as(ada), {})).entries[0]).toMatchObject({ title: "For enterprise" });
+  expect((await call(listChangelog, as(ada), {})).entries[0]).not.toHaveProperty("number");
   expect((await call(listChangelog, as(ada), {})).entries.some((entry) => "groups" in entry)).toBe(false);
+  await expect(call(getChangelogEntry, as(bob), { number: enterprise })).rejects.toMatchObject({ status: 404 });
   for (const run of [
-    () => call(getChangelogEntry, as(bob), { number: enterprise }),
-    () => call(reactToChangelogEntry, as(bob), { number: enterprise, reaction: "tada", reacted: true }),
-    () => call(listChangelogComments, as(bob), { number: enterprise }),
+    () => call(reactToChangelogEntry, as(bob), { slug: "for-enterprise", reaction: "tada", reacted: true }),
+    () => call(listChangelogComments, as(bob), { slug: "for-enterprise" }),
+    () => call(createChangelogComment, as(bob), { slug: "for-enterprise", body: "Hi." }),
   ]) {
-    await expect(run()).rejects.toMatchObject({ status: 404 });
+    // Not even its number in the refusal.
+    await expect(run()).rejects.toMatchObject({ status: 404, message: expect.not.stringContaining(`#${enterprise}`) });
   }
-  await expect(call(reactToChangelogEntry, as(ada), { number: enterprise, reaction: "tada", reacted: true })).resolves.toMatchObject({ reacted: true });
+  // Nor does its number name it to a reader, even one who may read it: only the team (and an API key) go by numbers.
+  await expect(call(reactToChangelogEntry, as(ada), { number: enterprise, reaction: "tada", reacted: true })).rejects.toMatchObject({ status: 404 });
+  await expect(call(getChangelogEntry, as(ada), { number: enterprise })).rejects.toMatchObject({ status: 404 });
+  await expect(call(reactToChangelogEntry, as(ada), { slug: "for-enterprise", reaction: "tada", reacted: true })).resolves.toEqual({ reaction: "tada", reacted: true, reactions: expect.any(Object) });
 
   // For everyone again: everyone's.
   await forGroups(enterprise, []);
   expect((await call(getChangelogEntry, as(owner), { number: enterprise })).groups).toEqual([]);
-  expect(await numbers(bob)).toEqual([enterprise, everyone]);
+  expect(await slugs(bob)).toEqual(["for-enterprise", "for-everyone"]);
   // Only the project's groups, each once.
   await expect(forGroups(enterprise, ["nope"])).rejects.toMatchObject({ status: 400, message: expect.stringContaining("nope") });
   expect((await forGroups(enterprise, ["beta", "enterprise", "beta"])).groups).toEqual(["beta", "enterprise"]);
