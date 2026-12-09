@@ -105,10 +105,10 @@ test("Home: what waits on the team as one list, the most recent across kinds, ol
   await owner.goto(`/app/${slug}?show=duplicates`);
   await owner.waitForURL(`**/app/${slug}`);
   await expect(pills.first()).toHaveAttribute("aria-current", "page");
-  // People wait in the Inbox: its count in the sidebar is in the highlight colour; Feedback's (the team's own queue) is not.
+  // People wait in the Inbox: its count in the sidebar is filled orange; Feedback's (the team's own queue) is not.
   const counts = owner.locator('[data-slot="sidebar"][data-state] [data-sidebar="menu-badge"]');
-  await expect(counts.filter({ hasText: /^\d+ open$/ })).toHaveClass(/\bbg-highlight\b/);
-  await expect(counts.filter({ hasText: /to triage$/ })).not.toHaveClass(/\bbg-highlight\b/);
+  await expect(counts.filter({ hasText: /^\d+ open$/ })).toHaveClass(/\bbg-beak\b/);
+  await expect(counts.filter({ hasText: /to triage$/ })).not.toHaveClass(/\bbg-beak\b/);
   // The sidebar starts collapsed to icons; its counts still show, on the icons.
   await expect(owner.locator('[data-slot="sidebar"][data-state]')).toHaveAttribute("data-state", "collapsed");
   for (const count of [/^\d+ open$/, /to triage$/, /to review$/]) await expect(counts.filter({ hasText: count })).toBeVisible();

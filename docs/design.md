@@ -160,14 +160,12 @@ the list picks none to approve at once.
 | Body | default (`text-base`) or `text-sm` in dense UI |
 | Secondary | `text-sm text-muted-foreground` |
 | Meta | `text-xs text-muted-foreground` in rows, parts joined with ` · `; under a post's title in its pane `text-sm` |
-| Group label | `group-label` (a utility in `globals.css`: 12px semibold capitals, tracked 0.06em, muted; capitals read a size up, the one size under 13px): the heading of a group inside a list or card (a pull request's activity page's Help center and Feedback). Quieter than the items under it, never in a colour. A section pane's groups (Panes) are sentence case instead |
-| Settings label | `accent-label` (`globals.css`: 11px bold capitals in the text font, tracked 0.1em, in the accent): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows; Account's cards too) inside its sheet (`settings-card-title`; a card used elsewhere keeps a 16px semibold title). The redesign's, and the one exception to the 13px floor and to "never in a colour": capitals read a size up |
+| Group label | `group-label` (a utility in `globals.css`: 12px semibold capitals, tracked 0.06em, muted; capitals read a size up): the heading of a group inside a list or card (a pull request's activity page's Help center and Feedback). Quieter than the items under it, never in a colour. A section pane's groups (Panes) are sentence case instead |
+| Settings label | `accent-label` (`globals.css`: 11px bold capitals in the text font, tracked 0.1em, in the accent): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows; Account's cards too) inside its sheet (`settings-card-title`; a card used elsewhere keeps a 16px semibold title). The redesign's, and the one exception to "never in a colour": capitals read a size up |
 
 | Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Code changes' list: Feedback, Help center, a board, a collection) |
 
-`text-sm` is 15px and `text-xs` 13px here (`globals.css` raises Tailwind's 14px and 12px: Figtree reads small):
-`text-xs` is the smallest text anywhere but Settings' labels (`accent-label`). No `text-[11px]`,
-`text-[0.625rem]` or other sizes below it for words a person reads.
+`text-sm` is 15px and `text-xs` 13px here (`globals.css` raises Tailwind's 14px and 12px: Figtree reads small).
 
 ## Layout
 
@@ -481,8 +479,9 @@ the list picks none to approve at once.
 
 - **Sidebar** (`AppSidebar`): its groups one under the other with a line between them (no gap
   pushing the last to the bottom); the page open is a raised neutral pill (the card's colour with a ring, semibold; green is for a page's own menu); a count
-  is a small round pill, in the highlight colour where people wait on the team (the Inbox's open
-  conversations), quiet otherwise (Feedback's to triage, Code changes' to review).
+  is a small filled pill (11.5px semibold numerals, 16px tall, "99+" past 99), solid orange (`beak`) where people wait on the
+  team (the Inbox's open conversations), neutral otherwise (Feedback's to triage, Code changes' to review); on the collapsed
+  rail and the phone tab bar it sits on the icon's corner, cut out of it by a 2px ring of the rail's colour.
 - **Sign-in pages** (sign-in, sign-up, forgot and reset password, invitations): in the visitor's own
   light or dark, as the app is; the card's title in the heading font at 20px; the rest of the marketing site (`apps/marketing`) is light only (it never sets the dark theme), though a page may set dark brand bands inside it (the home page's forest-green sections and final band, `landing.css`).
   Continue with Google and Continue with GitHub are both outline buttons with their marks, under
@@ -779,7 +778,7 @@ the list picks none to approve at once.
    `WIDGET_PINNED`, until then). Then, in the panel's own type (smaller than its portal page's), its status as its
    colour's dot and its name in that colour (`StatusDotLabel`) over its title (16px) beside the list's vote box
    (`VoteButton`'s `compact`), who posted it and when (a 20px face), its text (images no taller than 320px), then its
-   comments (24px faces; the team's plain, its Team badge saying so), everything but the title at the 13px floor
+   comments (24px faces; the team's plain, its Team badge saying so), everything but the title at 13px
    (`text-xs`; the mock's 11–12.5px raised to it), under their count (`WIDGET_LABEL`; not its status changes, which stay on its portal page), "No comments
    yet." with none, and the comment box docked at the bottom over them: one line with an arrow inside until it's in use
    (then its formatting row; a first-time guest's name and email under it). Signed out where guests can't comment,

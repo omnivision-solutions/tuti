@@ -1,7 +1,7 @@
 import { InboxIcon, LightbulbIcon } from "lucide-react";
 import { expect, test } from "vitest";
 
-import { phoneTabs, type ProjectSummary } from "./app-sidebar";
+import { phoneTabs, type ProjectSummary, shownCount } from "./app-sidebar";
 
 const acme: ProjectSummary = { slug: "acme", name: "Acme", role: "OWNER", portalUrl: "https://acme.example.com", logo: null, logoDark: null, openConversations: 4, toTriage: 0, changesWaiting: 0, productsOff: [] };
 const open = (pathname: string, params: Record<string, string> = {}) => {
@@ -60,4 +60,8 @@ test("a slug the team picks is never taken for a route", () => {
   expect(phoneTabs(settings, "/app/settings/feedback", { project: "settings" })?.open?.title).toBe("Feedback");
   expect(phoneTabs(settings, "/app/settings/inbox", { project: "settings" })?.open?.title).toBe("Inbox");
   expect(phoneTabs(settings, "/app/settings/settings/team", { project: "settings" })).toBeNull();
+});
+
+test("a count's pill shows up to 99, then 99+", () => {
+  expect([1, 99, 100, 2613].map(shownCount)).toEqual(["1", "99", "99+", "99+"]);
 });

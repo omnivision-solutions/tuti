@@ -136,14 +136,14 @@ export function AppSidebar({
                     {!!item.badge && (
                       <SidebarMenuBadge
                         id={countId(item.title)}
-                        // Collapsed to icons, still shown: a smaller count on the icon's corner.
+                        // Collapsed to icons, still shown: on the icon's corner, cut out of it by a ring of the rail's colour.
                         className={cn(
-                          "group-data-[collapsible=icon]:top-0! group-data-[collapsible=icon]:-right-2 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:h-4 group-data-[collapsible=icon]:min-w-4 group-data-[collapsible=icon]:px-1",
-                          item.badge.urgent && "bg-highlight text-highlight-foreground",
+                          COUNT,
+                          "group-data-[collapsible=icon]:top-0! group-data-[collapsible=icon]:-right-2 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:ring-2 group-data-[collapsible=icon]:ring-sidebar",
+                          countColour(item.badge),
                         )}
                       >
-                        {item.badge.count}
-                        <span className="sr-only"> {item.badge.label}</span>
+                        <NavCount badge={item.badge} />
                       </SidebarMenuBadge>
                     )}
                   </SidebarMenuItem>
@@ -266,11 +266,8 @@ export function AppTabBar({ projects, fallbackSlug }: { projects: ProjectSummary
           )}
           {!!item.badge && (
             // Part of the link's name ("Inbox 4 open").
-            <span
-              className={cn("absolute top-0 left-[calc(50%+0.25rem)] h-5 min-w-5 rounded-full bg-sidebar-accent px-1.5 text-center text-xs leading-5 font-medium tabular-nums", item.badge.urgent && "bg-highlight text-highlight-foreground")}
-            >
-              {item.badge.count}
-              <span className="sr-only"> {item.badge.label}</span>
+            <span className={cn(COUNT, "absolute top-0.5 left-[calc(50%+0.25rem)] ring-2 ring-sidebar", countColour(item.badge))}>
+              <NavCount badge={item.badge} />
             </span>
           )}
         </Link>
@@ -349,16 +346,44 @@ const portalLabel = (url: string) => {
   return `${host}${pathname.replace(/\/$/, "")}`;
 };
 
+type Count = { count: number; label: string; urgent?: boolean };
+
+/** A count's pill, as the sidebar's and the tab bar's: 11.5px numerals on a 16px pill. */
+const COUNT = "h-4 min-w-4 rounded-full px-1 text-center text-[11.5px] leading-4 font-semibold tabular-nums";
+
+/** Filled: orange where people wait on the team (the Inbox), neutral otherwise. */
+const countColour = (badge: Count) => (badge.urgent ? "bg-beak text-beak-foreground" : "bg-sidebar-foreground/70 text-sidebar dark:bg-sidebar-foreground/25 dark:text-sidebar-foreground");
+
+/** What a count's pill shows: past 99, "99+" (read out in full). */
+export const shownCount = (count: number) => (count > 99 ? "99+" : String(count));
+
+function NavCount({ badge }: { badge: Count }) {
+  const shown = shownCount(badge.count);
+  return shown === String(badge.count) ? (
+    <>
+      {shown}
+      <span className="sr-only"> {badge.label}</span>
+    </>
+  ) : (
+    <>
+      <span aria-hidden>{shown}</span>
+      <span className="sr-only">
+        {badge.count} {badge.label}
+      </span>
+    </>
+  );
+}
+
 const countId = (title: string) => `nav-count-${title.toLowerCase().replace(/\W+/g, "-")}`;
 
 /** `short`: its phone tab's label where the title doesn't fit on one line there (the title stays its name). */
-type NavItem = { title: string; short?: string; href: string; icon: LucideIcon; section?: boolean; also?: string; badge?: { count: number; label: string; urgent?: boolean } | false; product?: Product };
+type NavItem = { title: string; short?: string; href: string; icon: LucideIcon; section?: boolean; also?: string; badge?: Count | false; product?: Product };
 
 /** The project's pages, in groups by how often each is used: the daily ones, then Users, then Settings; none of an off product's. */
 function projectNav(project: ProjectSummary): NavItem[][] {
   const base = `/app/${project.slug}`;
   // Counts where work waits.
-  // `urgent`: people are waiting on the team (the Inbox), its count filled in the highlight colour.
+  // `urgent`: people are waiting on the team (the Inbox), its count filled in orange.
   const waits = (count: number, label: string, urgent = false) => count > 0 && { count, label, urgent };
   const nav: NavItem[][] = [
     [
