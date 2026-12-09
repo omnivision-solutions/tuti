@@ -2174,7 +2174,7 @@ test("with Messages on, a visitor the AI couldn't help asks a person on the port
   await checkpoint(visitor, "portal-docs-asked-a-person");
   // Messages are the widget's, on a page of their own: theirs is there.
   const [messages] = await Promise.all([visitor.context().waitForEvent("page"), ai.getByRole("link", { name: "Open Messages" }).click()]);
-  await expect(messages.getByRole("list", { name: "Conversations" })).toContainText(question);
+  await expect(messages.getByRole("list", { name: "Conversations" }).getByRole("listitem")).toHaveCount(1);
 
   // The team gets it in the inbox, with the AI's summary as a note.
   await team.goto(`/app/${slug}/inbox`);

@@ -118,8 +118,9 @@ test("nobody reaches another person's conversations, another project's, or any w
   expect(await widgetStartConversation(hidden.project.slug, hidden.auth, "Hi")).toEqual(isOff);
 });
 
-test("their list: only their own conversations in this project, newest first, each with its latest line and whether the team replied", async () => {
-  const { project, team, auth } = await setup();
+test("their list: only their own conversations in this project, newest first, each with its latest line, whether the team replied and who did", async () => {
+  const { owner, project, team, auth } = await setup();
+  await prisma.user.update({ where: { id: owner.id }, data: { image: "https://example.com/olive.png" } });
   await widgetStartConversation(project.slug, auth, "Where's my invoice?");
   await widgetStartConversation(project.slug, auth, "Can I change my plan?");
   await call(replyToConversation, team, { number: 1, body: "In Billing → Invoices.\n\nUnder this month." });
@@ -131,9 +132,10 @@ test("their list: only their own conversations in this project, newest first, ea
 
   expect(await widgetConversations(project.slug, auth)).toMatchObject({
     conversations: [
-      { number: 1, subject: "Where's my invoice?", line: "In Billing → Invoices.", yours: false, replied: true },
-      // Only their first message, which the subject already says.
-      { number: 2, subject: "Can I change my plan?", line: undefined, yours: true, replied: false },
+      // Who answered last, their name and photo (the panel's face and name for the row).
+      { number: 1, subject: "Where's my invoice?", line: "In Billing → Invoices.", yours: false, replied: true, by: { name: "Olive Owner", image: "https://example.com/olive.png", ai: false } },
+      // Only their first message, which the subject already says; nobody's answered.
+      { number: 2, subject: "Can I change my plan?", line: undefined, yours: true, replied: false, by: null },
     ],
   });
 
@@ -143,21 +145,22 @@ test("their list: only their own conversations in this project, newest first, ea
     data: { projectId: project.id, conversationId: (await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id, number: 2 } })).id, author: "TEAM", channel: "APP", body: "Upsell?", note: true },
   });
   const listed = await widgetConversations(project.slug, auth);
-  expect(listed).toMatchObject({ conversations: [{ number: 2, line: "Found it, thanks!", yours: true, replied: false }, { number: 1 }] });
+  expect(listed).toMatchObject({ conversations: [{ number: 2, line: "Found it, thanks!", yours: true, replied: false, by: null }, { number: 1 }] });
 
   // The AI's answer, as before "Ask a person", is latest: nobody of the team has replied.
   await prisma.conversationMessage.create({
     data: { projectId: project.id, conversationId: (await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id, number: 2 } })).id, author: "AI", channel: "APP", body: "Plans are in Billing." },
   });
   expect(await widgetConversations(project.slug, auth)).toMatchObject({
-    conversations: [{ number: 2, line: "Plans are in Billing.", yours: false, replied: false, closed: false }, { number: 1, closed: false }],
+    conversations: [{ number: 2, line: "Plans are in Billing.", yours: false, replied: false, closed: false, by: { name: null, image: null, ai: true } }, { number: 1, closed: false }],
   });
 
   // The team closes it without writing again: it's closed, not waiting for a reply.
   await widgetSendMessage(project.slug, auth, 2, "Thanks, that fixed it!");
   await call(updateConversation, team, { number: 2, status: "closed" });
   expect(await widgetConversations(project.slug, auth)).toMatchObject({
-    conversations: [{ number: 2, line: "Thanks, that fixed it!", yours: true, replied: false, closed: true }, { number: 1, closed: false }],
+    // Theirs is latest, and who answered before it still says who it's with.
+    conversations: [{ number: 2, line: "Thanks, that fixed it!", yours: true, replied: false, closed: true, by: { ai: true } }, { number: 1, closed: false }],
   });
 });
 

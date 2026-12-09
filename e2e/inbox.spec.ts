@@ -2431,6 +2431,7 @@ test("Insert article in a reply: ⌘K in the reply box, search, ↓ and Enter pu
   const visitor = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
   await visitor.goto("/widget");
   await visitor.getByRole("link", { name: "Messages" }).click();
+  await visitor.getByRole("button", { name: "New message" }).click();
   await visitor.getByRole("textbox", { name: "Message" }).fill("How do I export my reports?");
   await visitor.getByRole("button", { name: "Send" }).click();
   await visitor.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-kim-${slug}@example.com`);

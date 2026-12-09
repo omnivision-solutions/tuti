@@ -748,10 +748,8 @@ the list picks none to approve at once.
     of its articles (rows with a chevron), then a card per collection in it.
 - **Widget panel** (`/widget` on the portal, framed on customers' sites; floating on the portal it stays below the portal's
   header, `--portal-header-height`, so the header's buttons stay in reach): a
-  header in the project's colour (a gradient shading it away from the text
-  on it, black or white, so that reads everywhere) with the tab's name and Close, the tab scrolling under
-  it (Home's, Help's and Feedback's instead the project's logo and name and Close on the tab's own surface, Help's and
-  Feedback's with a hairline under it, Feedback's with Filter and Search icons before Close; the other tabs to follow), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
+  header of the project's logo and name and Close on the tab's own surface, the tab scrolling under it (every tab's
+  but Home's with a hairline under it, Feedback's with Filter and Search icons before Close), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
   under them. While one item is open (an article or API operation, an update, a post) or a collection, the tabs are hidden.
   A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
   name, ×), then its icon on a 40px tile in the project's tint (a book without one) and its name as an 18px heading over
@@ -772,10 +770,10 @@ the list picks none to approve at once.
   `cubic-bezier(.34,1.4,.64,1)`), narrower in 280ms `cubic-bezier(.32,.72,0,1)`, its height in 320ms on that curve;
   no motion for visitors who ask for less. A new post is its own
   screen too (`new` in the panel's address, no tabs), and so is a new message (`new` on Messages, from Home's card or
-  Messages' Send us a message: the shared header (WidgetBar: ‹ and ×), "What can we help you with?" at the top
+  Messages' New message: the shared header (WidgetBar: ‹ and ×), "What can we help you with?" at the top
   with the team's small faces beside when they usually reply, the box docked at its bottom with the focus in it; signed
   out, Send swaps the box for one email field ("Where should we reply?", their browser's address filled in), which sends
-  it, and a small sign-in line sits under it; Back to the list puts it on Send us a message; once sent, the
+  it, and a small sign-in line sits under it; Back to the list puts it on New message; once sent, the
   conversation in Messages). A new post: the shared header (`WidgetBar`: ‹ Back to the list it came from, the
   board's own words for posting or "New idea", ×), then a one-line title over the details filling the panel, no boxes
   (the board's placeholders, else "What's on your mind?" for the details), the similar posts under the title, and one
@@ -797,8 +795,8 @@ the list picks none to approve at once.
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
   the project's fonts (else Inter). Each tab is one white panel (`card`) of rows: hairlines between rows (`divide-y`,
   `WIDGET_ROW`: a muted hover reaching a little past them, its chevron nudging 3px right; any row or card with a hover opts in with `widget-hover`), group labels 13px muted sentence case (`WIDGET_LABEL`), a
-  row's icon on a neutral tile (`WIDGET_TILE`; the Help center's collections in the project's tint), no card around a list or a link; the accent only on the coloured header (the tabs that still have one), the
-  launcher, the tab's one primary (Post, Send us a message), the Help center's collection tiles, links and a vote cast. Buttons, vote boxes and tabs shrink a little while held (`scale(.97)`, a small icon button `.92`, a row or card that is one link `.98`, keeping its hit area while held; globals.css, nothing under reduced motion); the open tab's pill slides to the tab picked. Vote boxes are the portal's (`VoteButton`'s
+  row's icon on a neutral tile (`WIDGET_TILE`; the Help center's collections in the project's tint), no card around a list or a link; the accent only on the
+  launcher, the tab's one primary (Post, New message), the Help center's collection tiles, links and a vote cast. Buttons, vote boxes and tabs shrink a little while held (`scale(.97)`, a small icon button `.92`, a row or card that is one link `.98`, keeping its hit area while held; globals.css, nothing under reduced motion); the open tab's pill slides to the tab picked. Vote boxes are the portal's (`VoteButton`'s
   `compact` shape, 42×48 with the `--radius` corners: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs the portal's
   pills. Feedback: each idea a row (the whole row its link, 10px round, a muted hover; hairlines between rows that give
   way to a hovered one; the text 14px from the panel's edges), the widget's form of the row the approved mock gives the
@@ -844,11 +842,12 @@ the list picks none to approve at once.
   A new announcement's popup (Settings → Changelog) is a card above the launcher, on its side, 300px wide (the screen less
   20px each side on a phone, never over the button): cover, title, two muted lines, Read more as a pill in the launcher's
   colours and a round Close on it, in the panel's light or dark; it fades up and never takes focus.
-  Messages is a chat list, newest first: each conversation a row with a round icon tile, its subject and when on one
-  line, its latest line ("You:" before theirs), then "Closed", "Replied" or "Waiting for a reply" (unread: bold, the
-  orange dot), and "Send us a message" docked at the panel's bottom, across it; with none yet, centred, the
-  team's faces, "No messages yet", when they usually reply and that button. Someone writing their first message has the
-  team on top instead, centred above a line (their faces, and when they usually reply, as on Home). While it loads,
+  Messages has the tab's header on the panel's surface (as the Help center's) and is a list, newest first: each
+  conversation a row with the face and name of who last answered (a teammate, "AI", or the project's name while nobody
+  has) and when on one line, its latest line ("You:" before theirs; a new reply's in medium weight with the unread dot, read as
+  "New reply"), then "Closed", "Replied" or "Waiting for a reply", hairlines between rows; and a floating "New message"
+  pill (as Feedback's) over its bottom. With none yet, "No messages yet" in the middle and the pill, never a form;
+  signed out, the small "Sign in to see your past conversations" line under it. While it loads,
   a skeleton of that list, never "Loading…" (screen readers are told), and if it
   can't load, the error with Try again.
   A conversation in Messages opens at its newest message, its reply box at the

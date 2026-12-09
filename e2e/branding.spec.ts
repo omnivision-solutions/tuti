@@ -334,7 +334,7 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await expect(dialog).toBeHidden();
   await expect(poweredBy).toBeChecked();
 
-  // Messages on (in another tab, the owner's staying on Branding): its tab keeps the header in the team's colour.
+  // Messages on (in another tab, the owner's staying on Branding): its New message in the team's colour.
   const widgetSettings = await owner.context().newPage();
   await turnOnMessages(widgetSettings, slug);
   await widgetSettings.close();
@@ -389,14 +389,14 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
     await expect.poll(() => widgetLogo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     await expect(header).toHaveCSS("background-image", "none");
     await checkpoint(visitor, `branded-widget-home-${colorScheme}`);
-    // Messages' header in the team's colour, with text that reads on it.
+    // Messages: the header on the panel's surface with the logo, as every tab's; the team's colour on its New message, with
+    // text that reads on it.
     await visitor.goto("/widget?tab=messages");
-    await expect(header).toHaveCSS("background-image", /rgb\(37, 99, 235\)/);
-    await expect(header).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(header).toContainText("Messages");
-    // Its close button's focus ring is in the header's text colour, not the header's own blue.
-    await header.getByRole("button", { name: "Close" }).focus();
-    await expect(header.getByRole("button", { name: "Close" })).toHaveCSS("border-color", "rgb(255, 255, 255)");
+    await expect(header).toHaveCSS("background-image", "none");
+    await expect(widgetLogo).toBeVisible();
+    const newMessage = visitor.getByRole("button", { name: "New message" });
+    await expect(newMessage).toHaveCSS("background-color", "rgb(37, 99, 235)");
+    await expect(newMessage).toHaveCSS("color", "rgb(255, 255, 255)");
     await checkpoint(visitor, `branded-widget-${colorScheme}`);
 
     // The docs are the same portal, branded the same way.

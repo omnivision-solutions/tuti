@@ -1,9 +1,9 @@
 "use client";
 
 import { cn } from "cn";
-import { ArrowUpRightIcon, CheckIcon, ChevronLeftIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { type ReactNode, type Ref, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { MAX_MESSAGE_LENGTH } from "@tuti/shared/collections";
 import { z } from "zod";
 
@@ -18,13 +18,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { signInTo, useWidgetSignIn } from "@/components/widget-feedback";
+import { FloatingPill, signInTo, useWidgetSignIn } from "@/components/widget-feedback";
+import { EmptyState } from "@/components/empty-state";
+import { PortalAvatar } from "@/components/portal-avatar";
 import { FAILED, ListStatus, LOADING } from "@/components/widget-list-status";
 import { backAtParts, replyTimeUnit, replyWhere, subjectFrom, timeAgo } from "@/lib/format";
 import { useLocale, useTranslations } from "next-intl";
 import { keepFocus } from "@/lib/keep-focus";
 import { askedBy, loadOrder } from "@/lib/load-order";
-import { WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_ROW } from "@/lib/portal-look";
 import { widgetSourceHref } from "@/lib/widget-docs";
 import { WIDGET_SHOWN_MESSAGE, WIDGET_UNSEEN_MESSAGES } from "@/lib/widget-messages";
 import { moveScreen } from "@/components/widget-screen";
@@ -99,27 +101,23 @@ export function useVisitor(projectSlug: string): Visitor | null {
 /**
  * The widget's Messages tab: someone's conversations with the team. Signed in by the customer's
  * page (Tuti.identify) or on the portal itself (`portalSignedIn`); signed out, they give their
- * email once they press Send on their first message, and the panel keeps a visitor token to show them their conversations, as a chat list with Send us a
- * message at the bottom. `team` (who they are, their faces, when they usually reply) heads someone's first message; an
- * empty list has the `faces` and `replyLine` alone. With AI first (Settings → Tuti AI → Answers), a
+ * email once they press Send on their first message, and the panel keeps a visitor token to show them their conversations: a
+ * list of who answered and the latest line, New message floating over it; none yet, "No messages yet". With AI first (Settings → Tuti AI → Answers), a
  * new conversation is the AI's first (server/ai-turn.ts): its answers come in the thread, with Ask a person under them.
  * With `newMessage` (what heads it), it's a new message's own screen (`new` in the panel's address, from Home or the list):
  * the box at its bottom, and once sent the conversation opens in Messages.
  */
 export function WidgetMessages({
   projectSlug,
+  projectName,
   portalSignedIn,
-  team,
-  faces,
-  replyLine,
   conversation,
   newMessage,
 }: {
   projectSlug: string;
+  /** Who a conversation nobody's answered yet is with. */
+  projectName: string;
   portalSignedIn: boolean;
-  team: ReactNode;
-  faces: ReactNode;
-  replyLine: ReactNode;
   /** A conversation to open first (an article opened from its AI answer going back to it); one not theirs says so, as any. */
   conversation?: number;
   newMessage?: ReactNode;
@@ -188,6 +186,30 @@ export function WidgetMessages({
       keepFocus(was, root.current);
     }
   }, [auth, signingIn]);
+  // Back from a new message to "No messages yet" (someone signed out, new here): the focus on New message, as the list's.
+  // Once the page has said who's here (till then, no button to focus).
+  const firstPill = useRef<HTMLButtonElement>(null);
+  const backFromNew = useRef(false);
+  const composing = !!newMessage;
+  useEffect(() => {
+    if (composing) {
+      return () => {
+        backFromNew.current = true;
+      };
+    }
+  }, [composing]);
+  useEffect(() => {
+    if (!backFromNew.current || composing || waiting) {
+      return;
+    }
+    backFromNew.current = false;
+    // Unless it's gone elsewhere: out of the panel (the customer's page), or here other than on the panel's body, Messages
+    // itself, or the Back link it came by (going as the screen moves).
+    const active = document.activeElement;
+    if (firstPill.current && document.hasFocus() && (active === document.body || active === root.current || (active?.closest("[data-widget-scroll]") && !root.current?.contains(active)))) {
+      firstPill.current.focus();
+    }
+  });
   const status = <ListStatus text={waiting ? LOADING : listStatus} />;
   const rootProps = {
     ref: root,
@@ -214,7 +236,7 @@ export function WidgetMessages({
         ) : (
           <>
             <ListSkeleton />
-            <Dock>{NEW_MESSAGE_SKELETON}</Dock>
+            <NewMessagePill disabled />
           </>
         )}
       </div>
@@ -223,11 +245,16 @@ export function WidgetMessages({
   // The page signed someone in but their token didn't trade: say so, or they'd write as a visitor not knowing why.
   const failed = error && !known && <p className="text-sm text-destructive">{error}</p>;
   const view =
-    !known && !visitor ? (
+    !known && !visitor && !newMessage ? (
+      // Signed out, with none yet: "No messages yet", the sign-in line and New message (not a form).
+      <div className="flex flex-1 flex-col gap-4">
+        <NoMessages signIn />
+        <NewMessagePill ref={firstPill} />
+      </div>
+    ) : !known && !visitor ? (
       <FirstMessage
         projectSlug={projectSlug}
-        team={team}
-        intro={newMessage}
+        intro={newMessage!}
         onStarted={(number) => {
           setStarted(number);
           openStarted(number);
@@ -245,8 +272,7 @@ export function WidgetMessages({
         key={auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal")}
         projectSlug={projectSlug}
         auth={auth}
-        faces={faces}
-        replyLine={replyLine}
+        projectName={projectName}
         visitorEmail={known ? null : visitor!.email}
         opened={(known && !signedInSince ? null : started) ?? (conversationFor === person ? conversation : null) ?? null}
         intro={newMessage}
@@ -275,8 +301,7 @@ export function WidgetMessages({
 function Messages({
   projectSlug,
   auth,
-  faces,
-  replyLine,
+  projectName,
   visitorEmail,
   opened,
   intro,
@@ -286,8 +311,7 @@ function Messages({
 }: {
   projectSlug: string;
   auth: WidgetAuth;
-  faces: ReactNode;
-  replyLine: ReactNode;
+  projectName: string;
   visitorEmail: string | null;
   opened: number | null;
   /** A new message's own screen, headed by this. */
@@ -298,8 +322,6 @@ function Messages({
   onNewVisitor: (number: number) => void;
   onStatus: (text: string) => void;
 }) {
-  const router = useRouter();
-  const at = usePortalHref();
   const [view, setView] = useState<View>(opened ? { kind: "conversation", number: opened } : intro ? { kind: "new" } : { kind: "list" });
   // The address opening a new message's screen (from the list), or leaving it unsent (Back): shown in place, the focus
   // staying in Messages; one sent leaves its conversation open as the address catches up.
@@ -339,14 +361,12 @@ function Messages({
     <ConversationList
       projectSlug={projectSlug}
       auth={auth}
-      faces={faces}
-      replyLine={replyLine}
+      projectName={projectName}
+      signIn={visitorEmail !== null}
       live={live}
       onStatus={onStatus}
       focusNewMessage={backToList}
       onOpen={(number) => moveScreen("forward", () => setView({ kind: "conversation", number }))}
-      // A new message is its own screen, Back to this list (its move is WidgetScreen's, as the address changes).
-      onNew={() => router.push(at("/widget?tab=messages&new=1"))}
     />
   );
 }
@@ -490,24 +510,23 @@ function usePolling(load: (isLatest: () => boolean, isCurrent: () => boolean) =>
 function ConversationList({
   projectSlug,
   auth,
-  faces,
-  replyLine,
+  projectName,
+  signIn,
   live,
   onStatus,
   focusNewMessage,
   onOpen,
-  onNew,
 }: {
   projectSlug: string;
   auth: WidgetAuth;
-  faces: ReactNode;
-  replyLine: ReactNode;
+  projectName: string;
+  /** Signed out (a visitor): an empty list has the sign-in line too. */
+  signIn: boolean;
   live: Live;
   onStatus: (text: string) => void;
-  /** Its Send us a message takes the focus once it's there (Back from a new message), unless it's gone elsewhere. */
+  /** Its New message takes the focus once it's there (Back from a new message), unless it's gone elsewhere. */
   focusNewMessage: boolean;
   onOpen: (number: number) => void;
-  onNew: () => void;
 }) {
   const { widgetConversations } = useMessages();
   const t = useTranslations("widget");
@@ -570,7 +589,7 @@ function ConversationList({
   }, [status, onStatus]);
 
   const empty = conversations?.length === 0;
-  // A chat list, Send us a message docked at the bottom; none yet, the team's faces and Send us a message in the middle.
+  // A chat list, New message floating over its bottom; none yet, "No messages yet" in the middle.
   return (
     <div className="flex flex-1 flex-col gap-4">
       {loading && <ListSkeleton />}
@@ -595,51 +614,86 @@ function ConversationList({
         </div>
       )}
       {conversations && conversations.length > 0 && (
-        // Each row scrolled into view clear of Send us a message docked over the panel's bottom (scroll-mb-20).
-        <ul className="-mt-2 flex flex-col divide-y" aria-label={t("conversations")}>
-          {conversations.map((c) => (
-            <li key={c.number}>
-              <button type="button" onClick={() => onOpen(c.number)} className={cn(WIDGET_ROW, "w-[calc(100%+1rem)] scroll-mb-20 items-start")}>
-                <span aria-hidden className={cn(WIDGET_TILE, "rounded-full")}>
-                  <MessageCircleIcon />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex items-baseline gap-2">
-                    <span className={cn("flex-1 truncate text-sm", c.unseen > 0 ? "font-semibold" : "font-medium")}>{c.subject}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(new Date(c.lastMessageAt), new Date(), language)}</span>
+        // As the mock: who answered (their face and name, else the project's), when, the latest line and where it stands; a new
+        // reply's line in medium weight (the mock's) with the unread dot. Each row scrolled into view clear of New message floating over the bottom.
+        <ul className="-mt-2 flex flex-col" aria-label={t("conversations")}>
+          {conversations.map((c) => {
+            const name = c.by?.ai ? t("ai") : (c.by?.name ?? projectName);
+            const line = c.line ?? c.subject;
+            return (
+              // A hairline between rows (as Feedback's), fading under a hovered or focused row.
+              <li
+                key={c.number}
+                className="relative not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-divider not-first:before:transition-opacity has-[button:hover,button:focus-visible]:before:opacity-0 [&:has(button:hover,button:focus-visible)+li]:before:opacity-0"
+              >
+                <button type="button" onClick={() => onOpen(c.number)} className={cn(WIDGET_ROW, "w-[calc(100%+1rem)] scroll-mb-16 py-2.5")}>
+                  <PortalAvatar person={{ name, image: c.by?.image ?? null }} team className="size-[2.125rem] text-[0.8125rem]" />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex items-baseline gap-2">
+                      <span className="flex-1 truncate text-[0.8125rem] font-semibold">{name}</span>
+                      <span className="shrink-0 text-[0.6875rem] text-muted-foreground" suppressHydrationWarning>
+                        {timeAgo(new Date(c.lastMessageAt), new Date(), language, "narrow")}
+                      </span>
+                    </span>
+                    {/* The latest message's first line (else the subject it made), theirs marked as such. */}
+                    <span data-line className={cn("truncate text-xs", c.unseen > 0 ? "font-medium text-foreground" : "text-muted-foreground")}>
+                      {c.yours ? t("youLine", { line }) : line}
+                    </span>
+                    <span className="text-[0.6875rem] text-muted-foreground">{c.closed ? t("closed") : c.replied ? t("replied") : t("waiting")}</span>
                   </span>
-                  {/* The latest message's first line, theirs marked as such. */}
-                  {c.line && (
-                    <span className={cn("truncate text-sm", c.unseen > 0 ? "text-foreground" : "text-muted-foreground")}>{c.yours ? t("youLine", { line: c.line }) : c.line}</span>
+                  {c.unseen > 0 && (
+                    <span className="size-[0.4375rem] shrink-0 rounded-full bg-unread">
+                      <span className="sr-only">{t("newReply")}</span>
+                    </span>
                   )}
-                  <span className="text-xs text-muted-foreground">{c.closed ? t("closed") : c.replied ? t("replied") : t("waiting")}</span>
-                </span>
-                {c.unseen > 0 && (
-                  <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-unread">
-                    <span className="sr-only">{t("newReply")}</span>
-                  </span>
-                )}
-              </button>
-            </li>
-          ))}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
-      {/* One box for both, its button kept as the list empties or fills, so the focus on it stays. */}
-      <div className={empty ? "my-auto flex flex-col items-center gap-1 py-8 text-center" : DOCK}>
-        {empty && faces}
-        {empty && <h2 className="mt-2 font-medium">{t("noMessages")}</h2>}
-        {empty && replyLine}
-        {loading ? (
-          NEW_MESSAGE_SKELETON
-        ) : (
-          // Where the assistant's focus goes back to when what opened it is gone.
-          <Button ref={newMessage} size="lg" onClick={onNew} className={empty ? "mt-3" : "w-full"} data-assistant-return>
-            {t("sendMessage")}
-            <ArrowUpRightIcon data-icon="inline-end" />
-          </Button>
-        )}
-      </div>
+      {empty && <NoMessages signIn={signIn} />}
+      {/* Kept as the list loads, empties or fills, so the focus on it stays. */}
+      <NewMessagePill ref={newMessage} />
     </div>
+  );
+}
+
+/** None yet: "No messages yet" in the middle, and for someone signed out the line to sign in and see their past ones. */
+function NoMessages({ signIn }: { signIn: boolean }) {
+  const t = useTranslations("widget");
+  return <EmptyState title={t("noMessages")} action={signIn && <SignInLine />} className="my-auto border-0" />;
+}
+
+/** "Sign in to see your past conversations", for someone signed out (on the portal, in a new tab). */
+function SignInLine() {
+  const t = useTranslations("widget");
+  const at = usePortalHref();
+  return (
+    <p className="text-xs text-muted-foreground">
+      {t.rich("signInPast", {
+        link: (chunks) => (
+          <a href={at("/sign-in")} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+            {chunks}
+          </a>
+        ),
+      })}
+    </p>
+  );
+}
+
+/** Messages' one action, floating over the list: a new message's own screen, Back to the list (WidgetScreen moves it). */
+function NewMessagePill({ ref, disabled }: { ref?: Ref<HTMLButtonElement>; disabled?: boolean }) {
+  const t = useTranslations("widget");
+  const router = useRouter();
+  const at = usePortalHref();
+  // Pressed before the page's script runs it would do nothing: as Feedback's, it waits for it.
+  const hydrated = useSyncExternalStore(noChanges, () => true, () => false);
+  return (
+    // Where the assistant's focus goes back to when what opened it is gone.
+    <FloatingPill ref={ref} disabled={disabled || !hydrated} data-assistant-return onClick={() => router.push(at("/widget?tab=messages&new=1"))}>
+      {t("newMessage")}
+    </FloatingPill>
   );
 }
 
@@ -669,11 +723,6 @@ export function TeamReplyLine({ replyMs, backAt }: { replyMs: number | null; bac
 }
 
 const noChanges = () => () => {};
-
-/** The team (their faces, when they reply) atop someone's first message, a line below. */
-function TeamCard({ team }: { team: ReactNode }) {
-  return <div className="flex flex-col gap-4 border-b pt-2 pb-5">{team}</div>;
-}
 
 /**
  * Whether the component is still on screen, for what an answer does once it comes. Gone with the commit that removes it:
@@ -865,29 +914,26 @@ function BackButton({ onBack }: { onBack: () => void }) {
 /** Someone signed out, writing for the first time: their email after Send, so the team can reply once they've left. */
 function FirstMessage({
   projectSlug,
-  team,
   intro,
   onStarted,
   onSignedIn,
 }: {
   projectSlug: string;
-  team: ReactNode;
-  /** On a new message's own screen: what heads it, in place of the team's card. */
-  intro?: ReactNode;
+  /** What heads a new message's own screen. */
+  intro: ReactNode;
   onStarted: (number: number) => void;
   /** It turned out they'd signed in on the portal meanwhile (no visitor token came back): the conversation is theirs. */
   onSignedIn: (number: number) => void;
 }) {
   const { widgetStartConversation } = useMessages();
   const t = useTranslations("widget");
-  const at = usePortalHref();
   const mounted = useMounted();
   const composer = (
     <Composer
       label={t("message")}
       placeholder={t("writeMessage")}
       askEmail=""
-      autoFocus={!!intro}
+      autoFocus
       send={async (text, email) => {
         const result = await widgetStartConversation(projectSlug, {}, text, email);
         if ("error" in result) {
@@ -908,30 +954,13 @@ function FirstMessage({
       }}
     />
   );
-  const signIn = (
-    <p className="mt-2 text-xs text-muted-foreground">
-      {t.rich("signInPast", {
-        link: (chunks) => (
-          <a href={at("/sign-in")} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-            {chunks}
-          </a>
-        ),
-      })}
-    </p>
-  );
-  return intro ? (
+  return (
     <NewMessageScreen intro={intro}>
       {composer}
-      {signIn}
-    </NewMessageScreen>
-  ) : (
-    <div className="flex flex-col gap-4">
-      <TeamCard team={team} />
-      <div className="flex flex-col">
-        {composer}
-        {signIn}
+      <div className="mt-2">
+        <SignInLine />
       </div>
-    </div>
+    </NewMessageScreen>
   );
 }
 
