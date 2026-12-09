@@ -2581,8 +2581,9 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(article.getByText("Getting started")).toHaveCount(0);
   await expect(article.locator("header p")).toBeEmpty();
   await expect(widget.getByRole("button", { name: "Close" })).toHaveCount(1);
-  // Under its title, its writer's face; no "Updated" while nothing changed since it was published.
-  await expect(article.locator('[data-slot="avatar-fallback"]')).toHaveText("O");
+  // No "Updated" while nothing changed since it was published, and no writer's face in a panel without Messages (which
+  // shows no team faces either): nothing under its title.
+  await expect(article.locator('[data-slot="avatar"]')).toHaveCount(0);
   await expect(article.getByText(/^Updated/)).toHaveCount(0);
   const newTab = article.getByRole("link", { name: "Open in new tab" });
   await expect(newTab).toHaveAttribute("target", "_blank");
@@ -2593,7 +2594,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(search).toHaveValue("invite");
   await expect.poll(panelWidth).toBe(400);
   await expect(tabs).toBeVisible();
-  // Changes that went live after it was published: when, beside the face.
+  // Changes that went live after it was published: when, on its own (no face without Messages).
   await query(`UPDATE article SET "publishedAt" = now() - interval '20 days', "revisedAt" = now() - interval '8 days' WHERE slug = $1 AND "projectId" = (SELECT id FROM project WHERE slug = $2)`, [inviting.slug, slug]);
   const revised = await (await browser.newContext()).newPage();
   await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${inviting.slug}`);

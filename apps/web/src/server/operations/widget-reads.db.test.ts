@@ -126,7 +126,7 @@ test("an open widget's Home leaves out what an off product would show: the lates
   expect(await home()).toMatchObject({ latest: null, seen: { fresh: [] }, suggested: [] });
 });
 
-test("an article in the panel says when changes to it last went live (unless the team hides that) and whose face wrote it, while they're on the team", async () => {
+test("an article in the panel says when changes to it last went live (unless the team hides that) and whose face wrote it, while they're on the team and the panel has Messages", async () => {
   const { owner, project } = await widget();
   const article = (slug: string) => caller().then((reader) => reader.widget.docs({ project: project.slug, article: slug })).then(({ view }) => view);
   // Published, never changed since: no date, as on its portal page.
@@ -141,6 +141,13 @@ test("an article in the panel says when changes to it last went live (unless the
   expect(locked).not.toHaveProperty("article.updatedAt");
   await prisma.project.update({ where: { id: project.id }, data: { articleUpdatedDate: false } });
   expect(await article("getting-started")).toMatchObject({ article: { updatedAt: null } });
+  // No Messages in the panel (off, or its product off): no team's faces, so no writer's face either; the date stays.
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: false } });
+  expect(await article("getting-started")).toMatchObject({ kind: "article", article: { author: null } });
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true, productsOff: ["INBOX"] } });
+  expect(await article("getting-started")).toMatchObject({ kind: "article", article: { author: null } });
+  await prisma.project.update({ where: { id: project.id }, data: { productsOff: [] } });
+  expect(await article("getting-started")).toMatchObject({ article: { author: { initial: "O" } } });
   // Its writer gone from the team: no face.
   await prisma.teamMember.deleteMany({ where: { projectId: project.id, userId: owner.id } });
   expect(await article("getting-started")).toMatchObject({ article: { author: null } });

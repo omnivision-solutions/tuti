@@ -83,6 +83,13 @@ async function portalPerson(projectId: string) {
 /** The panel's part each product is: an off product's part goes from the panel (docs/plan.md ST38). */
 const PART_OF: Record<Product, WidgetPart> = { FEEDBACK: "feedback", HELP_CENTER: "docs", INBOX: "messages", CHANGELOG: "whatsNew" };
 
+/**
+ * Whether the panel has Messages: on in the widget, and its product not off. Only then does the panel show who's on the
+ * team (their faces), on Home and Messages, and an article's writer's face.
+ */
+const panelMessages = (project: Parameters<typeof messagesOn>[0] & { productsOff: Product[] }) =>
+  messagesOn(project) && !project.productsOff.some((product) => PART_OF[product] === "messages");
+
 /** The team's faces as the panel shows them: a picture, else an initial, never whose they are (no id, no name). */
 const faces = async (projectId: string) => (await teamFaces(projectId)).map(({ name, image }) => ({ initial: initial(name), image }));
 
@@ -167,7 +174,7 @@ export const getWidgetFrame = defineOperation({
     });
     const off = WIDGET_PARTS.filter((part) => project.productsOff.some((product) => PART_OF[product] === part));
     const docs = project.articles.length > 0 && !off.includes("docs");
-    const messages = messagesOn(project) && !off.includes("messages");
+    const messages = panelMessages(project);
     // Who's on the team (faces, how soon they reply) only where it shows: Home and Messages. Not a tab that never shows
     // Home (Feedback, Updates, the Help center when there are docs); an unknown one, or an off product's, falls back to
     // Home, so it counts.
@@ -383,7 +390,7 @@ export const getWidgetDocs = defineOperation({
           collection: inCollection,
           doc: z.record(z.string(), z.unknown()),
           // When changes to it last went live, as its portal page's "Updated" (none where the team hides it), and the face
-          // of who wrote it while they're on the team (as the team's faces: never whose).
+          // of who wrote it while they're on the team and the panel has Messages (as the team's faces, panelMessages: never whose).
           updatedAt: z.iso.datetime().nullable().optional(),
           author: z.object({ initial: z.string(), image: z.string().nullable() }).nullable().optional(),
         }),
@@ -443,17 +450,18 @@ export const getWidgetDocs = defineOperation({
         const { title, language, untranslated, collection, signedIn } = locked!;
         return { view: { kind: "locked" as const, slug: at, article: { title, language, untranslated, collection, signedIn } } };
       }
-      const [media, links, made, { articleUpdatedDate }] = await Promise.all([
+      const [media, links, made, project] = await Promise.all([
         mediaUrls(readable.doc),
         articleLinkTargets(slug, readable.doc),
         prisma.article.findUnique({ where: { projectId_publicId: { projectId, publicId: readable.publicId } }, select: { createdById: true } }),
-        prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { articleUpdatedDate: true } }),
+        prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { articleUpdatedDate: true, supportInbox: true, widgetHidden: true, productsOff: true } }),
       ]);
-      const writer = made?.createdById
+      // Its writer's face only where the panel shows the team's (panelMessages).
+      const writer = made?.createdById && panelMessages(project)
         ? await prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: made.createdById } }, select: { user: { select: { name: true, image: true } } } })
         : null;
       const { title, language, untranslated, collection, doc } = readable;
-      const updatedAt = articleUpdatedDate ? (readable.updatedAt?.toISOString() ?? null) : null;
+      const updatedAt = project.articleUpdatedDate ? (readable.updatedAt?.toISOString() ?? null) : null;
       const author = writer ? { initial: initial(writer.user.name), image: writer.user.image } : null;
       return { view: { kind: "article" as const, slug: at, article: { title, language, untranslated, collection, doc, updatedAt, author }, media, links } };
     }

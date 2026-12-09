@@ -750,11 +750,12 @@ the list picks none to approve at once.
   where it was opened from, named for a screen reader after it: the collection (its name in the team's language), the
   search results, the Help center's list (from a link in another article too), Home, or the conversation whose AI
   answer cited it. Its body starts with the title (18px), then one muted 12px line: the writer's face (a 22px picture
-  or initial while they're on the team, never their name) and "Updated <when>" (relative, `updatedWhen`), the date
+  or initial, never their name; only while they're on the team and only where the panel shows the team's faces, i.e.
+  it has Messages, `panelMessages`: without, no face, and the date stands alone) and "Updated <when>" (relative, `updatedWhen`), the date
   only by the portal page's rule (changes went live after it was published) and while the team shows the Last updated
   date; a hairline under that line. The article's text takes the panel's size, in the panel only (`widget-article`
-  in `globals.css`; the portal's articles keep `.rich-text`'s): 13px muted text with bold and headings in full ink, 14px
-  semibold headings, list numbers in the accent and list items 10px apart. The floating panel widens for one item
+  in `globals.css`; the portal's articles keep `.rich-text`'s): 13px muted text with bold and headings in full ink,
+  semibold headings (h2 14px; h3 and h4 13px), list numbers in the accent and list items 10px apart. The floating panel widens for one item
   (400px to 560px, and as tall as the window allows): wider with a slight overshoot (width 380ms
   `cubic-bezier(.34,1.4,.64,1)`), narrower in 280ms `cubic-bezier(.32,.72,0,1)`, its height in 320ms on that curve;
   no motion for visitors who ask for less. A new post is its own
