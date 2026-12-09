@@ -2330,6 +2330,8 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await checkpoint(ada, "widget-whats-new-portal-session");
   // She reacts as herself, and after a reload it's still hers.
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
+  // The panel widens for it, moving its buttons: a click waits for them to get there.
+  await expect.poll(async () => (await ada.locator("#tuti-widget").boundingBox())?.width).toBe(560);
   // Saved before the reload (changelog.react): the count shows at once, before the server has it.
   const saved = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.react"));
   await widget.getByRole("button", { name: "React with ❤️" }).click();
@@ -5001,7 +5003,7 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
  * What moves in the panel, recorded in its page from the start: each view transition (its animations and
  * whether they ran to their end) and the animations its elements start (Home's sections rising).
  */
-type Moves = { moves: { animations: string[]; done: string | null }[]; started: string[]; replaced: string[] };
+type Moves = { moves: { animations: string[]; parts: string[]; done: string | null }[]; started: string[]; replaced: string[] };
 function recordMoves() {
   const recorded = { moves: [], started: [], replaced: [] } as Moves;
   (window as unknown as { recorded: Moves }).recorded = recorded;
@@ -5015,12 +5017,13 @@ function recordMoves() {
   const start = Document.prototype.startViewTransition;
   Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<typeof start>) {
     const transition = start.apply(this, args);
-    const move: Moves["moves"][number] = { animations: [], done: null };
+    const move: Moves["moves"][number] = { animations: [], parts: [], done: null };
     recorded.moves.push(move);
     transition.ready.then(
       () => {
         const animations = document.documentElement.getAnimations({ subtree: true }).filter((animation) => (animation.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition"));
         move.animations = animations.map((animation) => (animation as CSSAnimation).animationName);
+        move.parts = animations.map((animation) => (animation.effect as KeyframeEffect).pseudoElement!);
         Promise.all(animations.map((animation) => animation.finished)).then(
           () => void (move.done = "finished"),
           () => void (move.done = "cut short"),
@@ -5032,7 +5035,7 @@ function recordMoves() {
   } as typeof start;
 }
 
-test("moving between the widget's screens animates: Home's sections as it opens, another tab, into a collection or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen", async ({ browser }) => {
+test("moving between the widget's screens animates: Home's sections as it opens, another tab (its pill sliding), a row's chevron on hover, a tab, a row (held at its edge, it still opens), a small icon button and a vote box held, into a collection or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen", async ({ browser }) => {
   test.setTimeout(90_000);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -5076,11 +5079,28 @@ test("moving between the widget's screens animates: Home's sections as it opens,
       await expect.poll(rises).toBeGreaterThan(0);
     }
 
-    // Another tab: a crossfade. Once React has the link (hydrated): before, it loads a new page.
+    // A row's chevron nudges right under the pointer.
+    await widget.getByRole("link", { name: /^Share feedback/ }).hover();
+    await expect(widget.getByRole("link", { name: /^Share feedback/ }).locator(".lucide-chevron-right")).toHaveCSS("translate", moving ? "3px" : "none");
+    // Held, a tab, a row and a small icon button give a little (the click let go of, so nothing opens or closes).
+    const held = async (control: Locator, scale: string) => {
+      await widget.locator("body").evaluate(() => addEventListener("click", (event) => (event.preventDefault(), event.stopPropagation()), { capture: true, once: true }));
+      await control.hover();
+      await page.mouse.down();
+      await expect(control).toHaveCSS("scale", moving ? scale : "none");
+      await page.mouse.up();
+    };
+    await held(tabs.getByRole("link", { name: "Feedback" }), "0.97");
+    await held(widget.getByRole("link", { name: /^Share feedback/ }), "0.98");
+    await held(widget.getByRole("button", { name: "Close" }), "0.92");
+    await expect(widget.getByText("How can we help?")).toBeVisible();
+
+    // Another tab: a crossfade, the open tab's pill sliding to it. Once React has the link (hydrated): before, it loads a new page.
     const helpTab = tabs.getByRole("link", { name: "Help" });
     await expect.poll(() => helpTab.evaluate((link) => Object.keys(link).some((key) => key.startsWith("__reactProps")))).toBe(true);
     await helpTab.click();
     expect(await lastMove(1)).toEqual({ animations: crossfade, done: "finished" });
+    expect((await recorded()).moves[0]!.parts.includes("::view-transition-group(widget-tab-pill)")).toBe(moving);
     // (Home's rise is over by now.)
     const rose = await rises();
     expect(rose > 0).toBe(moving);
@@ -5090,9 +5110,15 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     expect(await lastMove(2)).toEqual({ animations: into, done: "finished" });
     await tabs.getByRole("link", { name: "Feedback" }).click();
     expect(await lastMove(3)).toEqual({ animations: crossfade, done: "finished" });
-    // Nor a guest's vote.
+    // Nor a guest's vote. Its box shrinks a little while held.
     const darkMode = widget.getByRole("region", { name: "Ideas" }).getByRole("listitem").filter({ hasText: "Dark mode" });
-    await darkMode.getByRole("button", { name: /^Upvote/ }).click();
+    const upvote = darkMode.getByRole("button", { name: /^Upvote/ });
+    await upvote.hover();
+    await page.mouse.down();
+    await expect(upvote).toHaveCSS("scale", moving ? "0.97" : "none");
+    await page.mouse.up();
+    // A dialog's button gives too (it opens outside the panel's <main>).
+    await held(widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }), "0.97");
     await widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }).click();
     await expect(darkMode.getByRole("button", { name: /^Remove vote/ })).toBeVisible();
     expect((await recorded()).moves).toHaveLength(3);
@@ -5103,6 +5129,8 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     // Back once the panel has widened (after the move): a move while it changes size is cut short.
     await expect.poll(() => widget.locator("body").evaluate(() => innerWidth)).toBeGreaterThan(400);
     await expect.poll(() => page.evaluate(() => document.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "width").length)).toBe(0);
+    // The header's Back, a link drawn as a small icon button, gives as Close does.
+    await held(widget.getByRole("link", { name: "Back" }), "0.92");
     // Back: the list fades in, dropping into place, as the panel narrows.
     await widget.getByRole("link", { name: "Back" }).click();
     await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
@@ -5185,6 +5213,23 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("link", { name: "Home" }).click();
     await expect(widget.getByText("How can we help?")).toBeVisible();
     expect(await lastMove(++count)).toEqual({ animations: returning, done: "finished" });
+    // Pressed 2px inside a row's edge and held until it has shrunk, it still opens: its hit area stays where it was.
+    const shareFeedback = widget.getByRole("link", { name: /^Share feedback/ });
+    const edge = (await shareFeedback.boundingBox())!;
+    await page.mouse.move(edge.x + 2, edge.y + edge.height / 2);
+    await page.mouse.down();
+    await expect(shareFeedback).toHaveCSS("scale", moving ? "0.98" : "none");
+    await page.mouse.up();
+    await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
+    expect(await lastMove(++count)).toEqual({ animations: crossfade, done: "finished" });
+    // The last tab held: its wider hit area stays inside the panel, so the page doesn't scroll sideways.
+    const lastTab = tabs.getByRole("link", { name: "Messages" });
+    const tab = (await lastTab.boundingBox())!;
+    await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
+    await page.mouse.down();
+    await expect(lastTab).toHaveCSS("scale", moving ? "0.97" : "none");
+    expect(await lastTab.evaluate((link) => link.ownerDocument.documentElement.scrollWidth - link.ownerDocument.documentElement.clientWidth)).toBe(0);
+    await page.mouse.up();
     await context.close();
   }
 });

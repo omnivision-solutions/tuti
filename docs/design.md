@@ -763,9 +763,9 @@ the list picks none to approve at once.
    comments under their count with the box above them (or the muted bar to sign in), "No comments yet." with none. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
   the project's fonts (else Inter). Each tab is one white panel (`card`) of rows: hairlines between rows (`divide-y`,
-  `WIDGET_ROW`: a muted hover reaching a little past them), group labels 13px muted sentence case (`WIDGET_LABEL`), a
+  `WIDGET_ROW`: a muted hover reaching a little past them, its chevron nudging 3px right; any row or card with a hover opts in with `widget-hover`), group labels 13px muted sentence case (`WIDGET_LABEL`), a
   row's icon on a neutral tile (`WIDGET_TILE`; the Help center's collections in the project's tint), no card around a list or a link; the accent only on the header, the
-  launcher, the tab's one primary (Post, Send us a message), links and a vote cast. Vote boxes are the portal's (`VoteButton`'s
+  launcher, the tab's one primary (Post, Send us a message), links and a vote cast. Buttons, vote boxes and tabs shrink a little while held (`scale(.97)`, a small icon button `.92`, a row or card that is one link `.98`, keeping its hit area while held; globals.css, nothing under reduced motion); the open tab's pill slides to the tab picked. Vote boxes are the portal's (`VoteButton`'s
   `compact` shape: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs and Trending/Mine
   the portal's pills. Home is
   the exception: all on the page's colour (`background`), only its header fixed (the portal's logo, else a square of the
@@ -779,7 +779,7 @@ the list picks none to approve at once.
   quick links.
   The Help center: one 36px search box, 10px round ("Search…" in 13px) with Ask AI inside its end, then the collections as one
   unlabelled list (as UserJot's: a 32px tile in the project's tint with the icon in its colour, a book where a collection
-  has none, so every row lines up; the name 14px semibold, the article count as a bare muted 12px number and a chevron;
+  has none, so every row lines up; the name 15px semibold, the article count as a bare muted 13px number and a chevron;
   54px rows inset 8px from the box's edges; hairlines inset under the text, a soft
   background on hover and keyboard focus; the description only for screen readers), "Popular articles" and "More articles" as the
   portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message, no box.

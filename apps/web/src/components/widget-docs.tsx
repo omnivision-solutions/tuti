@@ -120,7 +120,7 @@ export async function WidgetDocs({
     );
   }
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-6">
       {/* The URL's search, counted in the team's insights from the browser (the read changes nothing): the results it found
           to read (one matching only locked articles stays a failed one). Outside the box's children, which give way to
           what the reader types next. */}
@@ -222,7 +222,7 @@ async function CollectionLinks({ collections, label, href }: { collections: Docs
             <Link
               href={href(collection.slug)}
               aria-describedby={collection.description ? described : undefined}
-              className="group -mx-1 flex items-center gap-3 rounded-[0.625rem] px-3 text-left transition-colors duration-140 hover:bg-muted focus-visible:bg-muted"
+              className="widget-hover group -mx-1 flex items-center gap-3 rounded-[0.625rem] px-3 text-left hover:bg-muted focus-visible:bg-muted"
             >
               <span className={cn(WIDGET_TILE, "size-8 rounded-lg bg-soft text-primary [&_svg]:size-4")}>
                 <CollectionIcon name={collection.icon} fallback="book-open" />
@@ -332,10 +332,14 @@ async function Collections({
     <>
       {tabs}
       {tab?.locked && <LockedMessage signedIn={docs.signedIn} />}
-      {/* No label over them: the list is the tab's, under its search (named for a screen reader). */}
-      {collections.length > 0 && <CollectionLinks collections={collections} label={t("collections")} href={(c) => link(docsHref({ ...at, collection: c }))} />}
+      {/* No label over them: the list is the tab's, 12px under its search (named for a screen reader). */}
+      {collections.length > 0 && (
+        <div className="-mt-3">
+          <CollectionLinks collections={collections} label={t("collections")} href={(c) => link(docsHref({ ...at, collection: c }))} />
+        </div>
+      )}
       {mostRead.length > 0 && (
-        <section aria-labelledby="popular-articles" className="mt-3 flex flex-col gap-2">
+        <section aria-labelledby="popular-articles" className="flex flex-col gap-2">
           <h2 id="popular-articles" className={WIDGET_LABEL}>
             {t("popular")}
           </h2>
@@ -343,7 +347,7 @@ async function Collections({
         </section>
       )}
       {uncollected.length > 0 && (
-        <section aria-labelledby={collections.length > 0 || mostRead.length > 0 ? "more-articles" : undefined} className="mt-3 flex flex-col gap-2">
+        <section aria-labelledby={collections.length > 0 || mostRead.length > 0 ? "more-articles" : undefined} className="flex flex-col gap-2">
           {(collections.length > 0 || mostRead.length > 0) && (
             <h2 id="more-articles" className={WIDGET_LABEL}>
               {t("moreArticles")}
