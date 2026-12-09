@@ -659,6 +659,8 @@
     "messages": "消息",
     "whatsNew": "更新日志",
     "latestUpdate": "最新更新",
+    "earlierUpdates": "更早",
+    "newUpdate": "新",
     "seeAll": "查看全部",
     "newUpdates": "{label}，有新动态",
     "newCount": "{count} 条新动态",

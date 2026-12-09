@@ -659,6 +659,8 @@
     "messages": "メッセージ",
     "whatsNew": "更新情報",
     "latestUpdate": "最新のアップデート",
+    "earlierUpdates": "以前",
+    "newUpdate": "新着",
     "seeAll": "すべて見る",
     "newUpdates": "{label}、新着あり",
     "newCount": "新着 {count} 件",

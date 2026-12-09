@@ -821,9 +821,13 @@ the list picks none to approve at once.
   54px rows inset 8px from the box's edges; hairlines inset under the text, a soft
   background on hover and keyboard focus; the description only for screen readers), "Popular articles" and "More articles" as the
   portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message, no box.
-  Updates (the changelog's tab, between Feedback and Help center) is Home's page colour with a white card per update
-  (as Home's: its cover edge to edge, then the date and tags, the title and two lines; the whole card opens
-  it in the panel), unread ones with the orange dot Messages uses; with none, "No updates yet".
+  Updates (the changelog's tab, between Feedback and Help center) has the tab's header (as the Help center's) and the
+  panel's surface: the latest update as one card (its cover edge to edge, 120px tall; then its short date ("9 Dec 2026")
+  and "New" as a pill in the project's tint while it's unread, the title 15px bold, two muted 13px lines and its
+  reactions, small; the whole card opens it in the panel, the reactions above that), then the earlier ones under
+  "Earlier" (the group label) as rows of the title (13px medium) and the date ("6 Oct", its year when it isn't this
+  one's), hairlines inset between them and a soft background on hover, an unread one with the orange dot Messages uses
+  (read as "Unread"); no tags. With none, "No updates yet".
   It grows out of the launcher's corner as it opens (a sidebar slides in from
   its edge; the first time, once its page has loaded, half a second at most, so it
   never grows in empty) and shrinks back as it closes; with reduced motion it just appears.

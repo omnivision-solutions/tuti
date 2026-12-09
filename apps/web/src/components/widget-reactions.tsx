@@ -18,7 +18,10 @@ export function WidgetReactions({
   counts,
   reacted,
   portalSignedIn,
+  quiet,
 }: {
+  /** Small (on Updates' latest card). */
+  quiet?: boolean;
   projectSlug: string;
   number: number;
   counts: ReactionCounts;
@@ -57,6 +60,7 @@ export function WidgetReactions({
       key={token ?? "portal"}
       projectSlug={projectSlug}
       number={number}
+      quiet={quiet}
       counts={total}
       reacted={shown}
       // Theirs to give once theirs are read: a click before then would be counted against a list that's about to change.
