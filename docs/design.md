@@ -741,7 +741,8 @@ the list picks none to approve at once.
   header, `--portal-header-height`, so the header's buttons stay in reach): a
   header in the project's colour (a gradient shading it away from the text
   on it, black or white, so that reads everywhere) with the tab's name and Close, the tab scrolling under
-  it, the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
+  it (Home's and Help's instead the project's logo and name and Close on the tab's own surface, Help's with a hairline
+  under it; the other tabs to follow), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
   under them. While one item is open (an article or API operation, an update, a post) the tabs are hidden. An update
   keeps the tab's header with its Back row pinned at the top of what scrolls (on the panel's surface, `WIDGET_PINNED`,
   so a long one's way out stays in view on a phone; Back goes where it was opened from), and its cover is capped at
@@ -777,8 +778,8 @@ the list picks none to approve at once.
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
   the project's fonts (else Inter). Each tab is one white panel (`card`) of rows: hairlines between rows (`divide-y`,
   `WIDGET_ROW`: a muted hover reaching a little past them, its chevron nudging 3px right; any row or card with a hover opts in with `widget-hover`), group labels 13px muted sentence case (`WIDGET_LABEL`), a
-  row's icon on a neutral tile (`WIDGET_TILE`), no card around a list or a link; the accent only on the header, the
-  launcher, the tab's one primary (Post, Send us a message), links and a vote cast. Buttons, vote boxes and tabs shrink a little while held (`scale(.97)`, a small icon button `.92`, a row or card that is one link `.98`, keeping its hit area while held; globals.css, nothing under reduced motion); the open tab's pill slides to the tab picked. Vote boxes are the portal's (`VoteButton`'s
+  row's icon on a neutral tile (`WIDGET_TILE`; the Help center's collections in the project's tint), no card around a list or a link; the accent only on the coloured header (the tabs that still have one), the
+  launcher, the tab's one primary (Post, Send us a message), the Help center's collection tiles, links and a vote cast. Buttons, vote boxes and tabs shrink a little while held (`scale(.97)`, a small icon button `.92`, a row or card that is one link `.98`, keeping its hit area while held; globals.css, nothing under reduced motion); the open tab's pill slides to the tab picked. Vote boxes are the portal's (`VoteButton`'s
   `compact` shape: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs and Trending/Mine
   the portal's pills. Home is
   the exception: all on the page's colour (`background`), only its header fixed (the portal's logo, else a square of the
@@ -790,8 +791,10 @@ the list picks none to approve at once.
   update (its cover edge to edge under a "Latest update" badge in the text's colour, then its title, "2 new" when some are unread, and
   "See all", opening Updates), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
   quick links.
-  The Help center: one 8px search box ("Search…") with Ask AI at its end, then "Collections" as one list (as UserJot's:
-  icon tile, name, the article count as a bare muted number and a chevron; hairlines inset under the text, a soft
+  The Help center: one 36px search box, 10px round ("Search…" in 13px) with Ask AI inside its end, then the collections as one
+  unlabelled list (12px under the box when nothing is between them; as UserJot's: a 32px tile (8px round) in the project's tint with the icon in its colour, a book where a collection
+  has none, so every row lines up; the name 15px semibold, the article count as a bare muted 13px number and a chevron;
+  54px rows inset 8px from the box's edges; hairlines inset under the text, a soft
   background on hover and keyboard focus; the description only for screen readers), "Popular articles" and "More articles" as the
   portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message, no box.
   Updates (the changelog's tab, between Feedback and Help center) is Home's page colour with a white card per update

@@ -179,13 +179,15 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <WidgetThemeScript scheme={brand.colorScheme} />
       <WidgetBodyFonts style={fonts} />
       {css && <style>{css}</style>}
-      {home ? (
-        // Home's own: on its page colour, the project's logo and name and Close (the greeting scrolls with the cards).
-        <header className="flex items-center justify-between gap-2 bg-background px-4 py-2">
-          <HomeLogo name={frame.name} brand={brand} />
+      {ownHeader ? null : home || tab === "docs" ? (
+        // The project's logo and name and Close, on the tab's own surface (WM17; the other tabs to follow): Home's page
+        // colour, its greeting scrolling with the cards; the Help center's card colour, a hairline under it (an article in
+        // it has its own, WidgetBar).
+        <header className={cn("flex items-center justify-between gap-2 px-4 py-2", home ? "bg-background" : "border-b bg-card")}>
+          <TabLogo name={frame.name} brand={brand} />
           <WidgetClose inline={display === "inline"} />
         </header>
-      ) : ownHeader ? null : (
+      ) : (
       <header style={widgetHeaderStyle(brand.color)} className="flex flex-col gap-5 px-4 py-2">
         <div className="flex items-center justify-between gap-2">
           {/* Not a heading: an article in Docs has the page's. */}
@@ -486,8 +488,8 @@ async function Home({
   );
 }
 
-/** Home's header: the portal's logo (and its dark one, with its text), or a square of the name's first letter and the name. */
-function HomeLogo({ name, brand }: { name: string; brand: { logo: LogoImage | null; logoDark: LogoImage | null; logoText: string } }) {
+/** A tab's header (Home's, Help's): the portal's logo (and its dark one, with its text), or a square of the name's first letter and the name. */
+function TabLogo({ name, brand }: { name: string; brand: { logo: LogoImage | null; logoDark: LogoImage | null; logoText: string } }) {
   const { logo, logoDark, logoText } = brand;
   const image = (image: LogoImage, className?: string) => (
     // eslint-disable-next-line @next/next/no-img-element -- from media storage, already resized
