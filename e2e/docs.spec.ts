@@ -1006,7 +1006,7 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   await expect(visitor.getByRole("list", { name: "Collections" }).getByRole("link")).toHaveText([/^Billing.*3 articles$/, /^Getting started/]);
   await visitor.getByRole("link", { name: "Billing" }).click();
   await visitor.getByRole("list", { name: "Collections in Billing" }).getByRole("link", { name: "Invoices" }).click();
-  await expect(visitor.getByRole("heading", { level: 2 })).toHaveText("Invoices");
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Invoices");
   await expect(visitor.getByRole("link", { name: "Downloading invoices" })).toBeVisible();
   await visitor.getByRole("list", { name: "Collections in Invoices" }).getByRole("link", { name: "Taxes" }).click();
   await checkpoint(visitor, "widget-docs-nested");
@@ -1015,7 +1015,7 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   await visitor.getByRole("link", { name: "Taxes" }).click();
   await visitor.getByRole("link", { name: "Invoices", exact: true }).click();
   await visitor.getByRole("link", { name: "Billing" }).click();
-  await visitor.getByRole("link", { name: "All articles" }).click();
+  await visitor.getByRole("link", { name: "Help", exact: true }).click();
   await expect(visitor.getByRole("list", { name: "Collections" })).toBeVisible();
   // An old URL of an article (and of its Markdown) sends readers to its current one.
   await visitor.goto("/help/payments");

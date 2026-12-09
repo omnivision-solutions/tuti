@@ -1,10 +1,10 @@
 import { RichText } from "@tuti/content/react";
 import { ChevronRightIcon, LanguagesIcon } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { articleLinkRenderer } from "@/components/article-links";
 import { ApiOperationBody } from "@/components/portal-api-operation";
-import { BackLink } from "@/components/back-link";
 import { CollectionIcon } from "@/components/collection-icon";
 import { EmptyState } from "@/components/empty-state";
 import { ArticleLinks, LockedMark } from "@/components/docs-collections";
@@ -122,6 +122,10 @@ export async function WidgetDocs({
       />
     );
   }
+  // A collection: its own screen, under the shared header (WM12), without the search.
+  if (collection && !results) {
+    return <WidgetCollection docs={list?.docs ?? null} popular={list?.popular ?? []} docsTab={docsTab} slug={collection} />;
+  }
   return (
     <div className="flex flex-col gap-6">
       {/* The URL's search, counted in the team's insights from the browser (the read changes nothing): the results it found
@@ -136,7 +140,7 @@ export async function WidgetDocs({
             <WidgetSearchResults query={query} results={results} />
           )
         ) : (
-          <Collections docs={list?.docs ?? null} popular={list?.popular ?? []} docsTab={docsTab} collection={collection} />
+          <Collections docs={list?.docs ?? null} popular={list?.popular ?? []} docsTab={docsTab} />
         )}
       </WidgetDocsSearch>
     </div>
@@ -182,13 +186,41 @@ async function WidgetOperation({
   );
 }
 
+/** A Help center tile: the project's tint, the icon in its colour (sized by the caller). */
+const HELP_TILE = cn(WIDGET_TILE, "bg-soft text-primary");
+
 /**
- * Collections as one list of rows that open them (as UserJot's): each its icon (a book without one) on a tile in the
- * project's tint (the icon in its colour), so every row lines up, its name and, at its
- * end, how many articles this reader may open in it as a bare number (none in a locked one, which shows nothing; the
- * full "N articles" for a screen reader), as the portal's docs count them, and a chevron. Hairlines between rows start
- * under the text, not the tile; a row takes a soft background on hover and keyboard focus. The description is the
- * link's accessible description only.
+ * One of the Help center's rows (as UserJot's): a tile (`tile`, a collection's), its name, what's at its end (`end`) and a
+ * chevron. Hairlines between rows start under the text, not the tile; a row takes a soft background on hover and keyboard
+ * focus. In an `li` with `group/row` (the last has no hairline).
+ */
+function HelpRow({ href, tile, end, describedBy, children }: { href: string; tile?: ReactNode; end?: ReactNode; describedBy?: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      aria-describedby={describedBy}
+      className="widget-hover group -mx-1 flex items-center gap-3 rounded-lg px-3 text-left hover:bg-muted focus-visible:bg-muted"
+    >
+      {tile}
+      <span
+        className={cn(
+          "flex min-w-0 flex-1 items-center gap-2 self-stretch border-b py-2.5 group-hover:border-transparent group-focus-visible:border-transparent group-last/row:border-transparent",
+          tile ? "min-h-[3.375rem]" : "min-h-10",
+        )}
+      >
+        {children}
+        {end}
+        <ChevronRightIcon aria-hidden className="size-[0.9375rem] shrink-0 text-muted-foreground" />
+      </span>
+    </Link>
+  );
+}
+
+/**
+ * Collections as one list of rows that open them (HelpRow): each its icon (a book without one) on a tile in the project's
+ * tint, so every row lines up, its name and, at its end, how many articles this reader may open in it as a bare number
+ * (none in a locked one, which shows nothing; the full "N articles" for a screen reader), as the portal's docs count them.
+ * The description is the link's accessible description only.
  */
 async function CollectionLinks({ collections, label, href }: { collections: DocsCollection[]; label: string; href: (slug: string) => string }) {
   const [{ t }, team] = await Promise.all([pageTranslator("helpCenter"), teamLanguage()]);
@@ -199,29 +231,29 @@ async function CollectionLinks({ collections, label, href }: { collections: Docs
         const described = `collection-description-${collection.slug}`;
         return (
           <li key={collection.slug} className="group/row">
-            <Link
+            <HelpRow
               href={href(collection.slug)}
-              aria-describedby={collection.description ? described : undefined}
-              className="widget-hover group -mx-1 flex items-center gap-3 rounded-lg px-3 text-left hover:bg-muted focus-visible:bg-muted"
-            >
-              <span className={cn(WIDGET_TILE, "size-8 rounded-md bg-soft text-primary [&_svg]:size-4")}>
-                <CollectionIcon name={collection.icon} fallback="book-open" />
-              </span>
-              <span className="flex min-h-[3.375rem] min-w-0 flex-1 items-center gap-2 self-stretch border-b py-2.5 group-hover:border-transparent group-focus-visible:border-transparent group-last/row:border-transparent">
-                {/* Translated into the page's language (L9, its own lang), else the team's. */}
-                <span lang={collection.lang ?? team} className="min-w-0 flex-1 text-sm font-semibold break-words">
-                  {collection.name}
-                  {collection.locked && <LockedMark />}
+              describedBy={collection.description ? described : undefined}
+              tile={
+                <span className={cn(HELP_TILE, "size-8 rounded-md [&_svg]:size-4")}>
+                  <CollectionIcon name={collection.icon} fallback="book-open" />
                 </span>
-                {count > 0 && (
+              }
+              end={
+                count > 0 && (
                   <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">
                     <span aria-hidden>{count}</span>
                     <span className="sr-only"> {t("articleCount", { count })}</span>
                   </span>
-                )}
-                <ChevronRightIcon aria-hidden className="size-[0.9375rem] shrink-0 text-muted-foreground" />
+                )
+              }
+            >
+              {/* Translated into the page's language (L9, its own lang), else the team's. */}
+              <span lang={collection.lang ?? team} className="min-w-0 flex-1 text-sm font-semibold break-words">
+                {collection.name}
+                {collection.locked && <LockedMark />}
               </span>
-            </Link>
+            </HelpRow>
             {collection.description && (
               <span id={described} lang={collection.lang ?? team} hidden>
                 {collection.description}
@@ -235,28 +267,105 @@ async function CollectionLinks({ collections, label, href }: { collections: Docs
 }
 
 /**
+ * A collection, its own screen (WM12, as UserJot's): the shared header (Back to the collection it's in, or to Help; its
+ * name; Close), its icon on a large tile and its name as the page's heading (its description under it), then its articles
+ * as rows (HelpRow) and the collections in it. No search and no docs tabs. One this reader may not open (or that isn't
+ * there): the Help center's top level, under the header's way back.
+ */
+async function WidgetCollection({
+  docs,
+  popular,
+  docsTab,
+  slug,
+}: {
+  docs: Extract<DocsView, { kind: "list" }>["docs"] | null;
+  popular: Extract<DocsView, { kind: "list" }>["popular"];
+  docsTab?: string;
+  slug: string;
+}) {
+  const [link, { t: w }, team] = await Promise.all([portalLinks(), pageTranslator("widget"), teamLanguage()]);
+  const found = docs ? findCollection(docs, slug) : null;
+  if (!found) {
+    return (
+      <>
+        <WidgetBar back={link(docsHref({ docsTab }))} backLabel={w("help")} />
+        <Collections docs={docs} popular={popular} docsTab={docsTab} />
+      </>
+    );
+  }
+  const { collection, parent, tab } = found;
+  const at = { docsTab: tab?.slug };
+  const lang = collection.lang ?? team;
+  return (
+    <>
+      <WidgetBar
+        back={link(docsHref(parent ? { ...at, collection: parent.slug } : at))}
+        {...(parent ? { backLabel: parent.name, backLang: parent.lang ?? team } : { backLabel: w("help") })}
+        title={collection.name}
+        titleLang={lang}
+      />
+      {/* Its hairline the panel's width, as the header's. */}
+      <div className="-mx-4 flex items-center gap-3 border-b px-4 pt-0.5 pb-3.5">
+        <span aria-hidden className={cn(HELP_TILE, "size-10 [&_svg]:size-5")}>
+          <CollectionIcon name={collection.icon} fallback="book-open" />
+        </span>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h1 lang={lang} className="font-heading text-lg font-bold tracking-tight break-words">
+            {collection.name}
+          </h1>
+          {collection.description && (
+            <p lang={lang} className="text-[0.8125rem] text-muted-foreground">
+              {collection.description}
+            </p>
+          )}
+        </div>
+      </div>
+      {collection.locked && <LockedMessage signedIn={docs!.signedIn} />}
+      {collection.articles.length > 0 && (
+        // 8px under the hairline, as the mock.
+        <ul aria-label={collection.name} className="-mt-2 flex flex-col">
+          {collection.articles.map((article) => (
+            <li key={article.slug} className="group/row">
+              <HelpRow href={link(docsHref({ ...at, collection: collection.slug, article: article.own ?? article.slug }))}>
+                <span className="min-w-0 flex-1 text-[0.8125rem] font-medium break-words">
+                  <span lang={article.lang ?? team}>{article.title}</span>
+                  {article.locked && <LockedMark />}
+                </span>
+              </HelpRow>
+            </li>
+          ))}
+        </ul>
+      )}
+      {collection.collections.length > 0 && (
+        <CollectionLinks
+          collections={collection.collections}
+          label={w("collectionsIn", { name: collection.name })}
+          href={(child) => link(docsHref({ ...at, collection: child }))}
+        />
+      )}
+    </>
+  );
+}
+
+/**
  * The portal's docs a level at a time, so any depth fits the panel: with tabs, the first by
- * default; the tab's collections (each opens its own list), the most read articles (`popular`) and, on the first, the
- * articles in none. A collection's list (`collection`): the way back, its articles, then the collections in it.
+ * default; the tab's collections (each opens its own screen, WidgetCollection), the most read articles (`popular`) and,
+ * on the first, the articles in none.
  */
 async function Collections({
   docs,
   popular,
   docsTab,
-  collection: slug,
 }: {
   docs: Extract<DocsView, { kind: "list" }>["docs"] | null;
   popular: Extract<DocsView, { kind: "list" }>["popular"];
   docsTab?: string;
-  collection?: string;
 }) {
   const [link, { t }, { t: w }, team] = await Promise.all([portalLinks(), pageTranslator("helpCenter"), pageTranslator("widget"), teamLanguage()]);
   if (!docs) {
     return null;
   }
-  // One this reader may read, else the top level.
-  const found = slug ? findCollection(docs, slug) : null;
-  const tab = found ? found.tab : (docs.tabs.find((t) => t.slug === docsTab) ?? docs.tabs[0]);
+  const tab = docs.tabs.find((t) => t.slug === docsTab) ?? docs.tabs[0];
   const at = { docsTab: tab?.slug };
   // With two or more, the docs' tabs as the portal's pills, the open one the neutral fill.
   const tabs = tab && docs.tabs.length > 1 && (
@@ -274,37 +383,6 @@ async function Collections({
       }))}
     />
   );
-  if (found) {
-    const { collection, parent } = found;
-    return (
-      <>
-        {tabs}
-        <div className="flex flex-col gap-2">
-          <BackLink href={link(docsHref(parent ? { ...at, collection: parent.slug } : at))}>{parent ? <span lang={parent.lang ?? team}>{parent.name}</span> : t("allArticles")}</BackLink>
-          <h2 className="flex items-center gap-2 font-heading text-lg font-bold tracking-tight break-words">
-            <CollectionIcon name={collection.icon} />
-            <span lang={collection.lang ?? team} className="min-w-0">
-              {collection.name}
-            </span>
-          </h2>
-          {collection.description && (
-            <p lang={collection.lang ?? team} className="text-sm text-muted-foreground">
-              {collection.description}
-            </p>
-          )}
-        </div>
-        {collection.locked && <LockedMessage signedIn={docs.signedIn} />}
-        {collection.articles.length > 0 && <ArticleLinks articles={collection.articles} lang={team} href={(article) => link(docsHref({ ...at, collection: collection.slug, article }))} />}
-        {collection.collections.length > 0 && (
-          <CollectionLinks
-            collections={collection.collections}
-            label={w("collectionsIn", { name: collection.name })}
-            href={(child) => link(docsHref({ ...at, collection: child }))}
-          />
-        )}
-      </>
-    );
-  }
   const { collections, uncollected } = tab ?? docs;
   // The open tab's own, as on the portal.
   const mostRead = tab ? tab.popular : popular;

@@ -2520,7 +2520,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(phoneWidget.getByRole("list", { name: "Collections" }).getByRole("link", { name: /Getting started/ })).toBeVisible();
   await checkpoint(phone, "widget-docs-phone");
   await collections.getByRole("link", { name: "Getting started" }).click();
-  await expect(widget.getByRole("heading", { name: "Getting started", level: 2 })).toBeVisible();
+  await expect(widget.getByRole("heading", { name: "Getting started", level: 1 })).toBeVisible();
   await widget.getByRole("link", { name: "Inviting your team" }).click();
   await expect.poll(panelWidth).toBe(560);
   // An article has its own header in place of the tab's: one header, without the project's name.
@@ -2529,7 +2529,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   // Back from an article: to the collection it was opened from.
   await widget.getByRole("article", { name: "Inviting your team" }).getByRole("link", { name: "Getting started" }).click();
   await expect.poll(panelWidth).toBe(400);
-  await widget.getByRole("link", { name: "All articles" }).click();
+  await widget.getByRole("link", { name: "Help", exact: true }).click();
   await expect(collections).toBeVisible();
 
   // Search: results come as the visitor types, with no button to press. Cleared, the docs are back.
@@ -2774,6 +2774,66 @@ test("an article in the widget's panel: when it last changed, and its text at th
   await revised.goto(`${portalUrl(slug)}/help/${steps.slug}`);
   const onPortal = await colours(revised);
   expect(onPortal.marker).not.toBe(onPortal.accent);
+});
+
+test("a collection in the widget's Help center: the shared header, its icon's tile and its name as the heading, its articles as rows; no search, no tab bar", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/collections", { name: "Support inbox", icon: "inbox" });
+  // One in it without an icon: a book on its tile.
+  await api("/collections", { name: "Rules", parent: "support-inbox" });
+  for (const [title, collection] of [["Set up support email", "support-inbox"], ["Messages in the widget", "support-inbox"], ["Route conversations", "rules"]]) {
+    const article = await api("/articles", { title, body: `${title}.`, collection });
+    await api(`/articles/${article.slug}/publish`, {});
+  }
+  const panel = await (await browser.newContext({ viewport: { width: 400, height: 640 } })).newPage();
+  await panel.goto(`${portalUrl(slug)}/widget?tab=docs`);
+  await panel.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Support inbox/ }).click();
+
+  // Its header: Back (to Help), its name, Close; no search, no tab bar, no "All articles".
+  const header = panel.locator("header");
+  await expect(header).toHaveCount(1);
+  await expect(header.getByRole("link", { name: "Help", exact: true })).toBeVisible();
+  await expect(header.getByText("Support inbox", { exact: true })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Close" })).toBeVisible();
+  await expect(panel.getByRole("searchbox")).toHaveCount(0);
+  await expect(panel.getByRole("navigation", { name: "Widget" })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "All articles" })).toHaveCount(0);
+  // Its icon on a tile in the accent's tint, its name the page's heading.
+  const heading = panel.getByRole("heading", { name: "Support inbox", level: 1 });
+  await expect(heading).toBeVisible();
+  await expect(panel.locator("svg.lucide-inbox")).toHaveCSS("color", await panel.evaluate(() => {
+    const accent = document.createElement("span");
+    accent.style.color = "var(--primary)";
+    document.body.append(accent);
+    const colour = getComputedStyle(accent).color;
+    accent.remove();
+    return colour;
+  }));
+  // Its articles as rows with chevrons, then the collection in it.
+  const articles = panel.getByRole("list", { name: "Support inbox", exact: true });
+  await expect(articles.getByRole("link")).toHaveText(["Set up support email", "Messages in the widget"]);
+  await expect(articles.getByRole("listitem").first().locator("svg.lucide-chevron-right")).toBeVisible();
+  const inside = panel.getByRole("list", { name: "Collections in Support inbox" });
+  await expect(inside.getByRole("listitem").filter({ hasText: "Rules" }).locator("svg.lucide-book-open")).toBeVisible();
+  // The pointer off the rows it opened them from: none hovered in the screenshots.
+  await panel.mouse.move(0, 600);
+  await checkpoint(panel, "widget-collection");
+  await panel.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(panel, "widget-collection-dark");
+
+  // The one in it: Back is named after the collection it's in, and goes there; from there, Help.
+  await inside.getByRole("link", { name: /^Rules/ }).click();
+  await expect(panel.getByRole("heading", { name: "Rules", level: 1 })).toBeVisible();
+  await expect(panel.getByRole("list", { name: "Rules", exact: true }).getByRole("link")).toHaveText(["Route conversations"]);
+  await header.getByRole("link", { name: "Support inbox" }).click();
+  await expect(heading).toBeVisible();
+  await header.getByRole("link", { name: "Help", exact: true }).click();
+  await expect(panel.getByRole("navigation", { name: "Widget" })).toBeVisible();
+  await expect(panel.getByRole("searchbox", { name: "Search the help center" })).toBeVisible();
 });
 
 test("a visitor who may read none of the docs sees an empty Help center in the widget, with Ask AI and Send us a message", async ({ browser }, testInfo) => {
