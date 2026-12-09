@@ -5,7 +5,7 @@ import { type Doc, type MediaUrls } from "@tuti/content";
 import type { ChangelogTag, PostStatus } from "@tuti/db";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cn } from "cn";
-import { CheckIcon, ChevronDownIcon, ImageIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react";
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ImageIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 
 import { UpgradeDialog } from "@/components/upgrade-dialog";
@@ -54,6 +54,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -110,6 +111,8 @@ type Entry = {
   importedOn?: string | null;
   /** The project's email is paused (its bounces or complaints): nobody's emailed, and the resume doesn't send it later. */
   emailPaused?: boolean;
+  /** Its publish date, YYYY-MM-DD: a published one's, or the day a draft is dated when it's published; none: today's. */
+  publishDate?: string | null;
 };
 type PostOption = PickablePost & { status: PostStatus };
 
@@ -643,7 +646,55 @@ function entryInput(formData: FormData) {
     // The saved version the form's text was shown from: a save is refused, not putting their lines back, if screenshots
     // went in since (changelog.takeScreenshots).
     screenshotsSince: String(formData.get("screenshotsSeenAt") ?? "") || undefined,
+    // Only once picked (PublishDate): a draft left alone is dated the moment it's published.
+    publishedAt: String(formData.get("publishedAt") ?? "") || undefined,
   };
+}
+
+/**
+ * When it's dated, a day (UTC, as dates are shown): a draft's is today until someone picks one (then it's dated the
+ * moment it's published), a published one's can be changed. Sent with Save once picked; no later day than today.
+ */
+function PublishDate({ published, saved, onChange }: { published: boolean; saved: string | null; onChange: () => void }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const day = new Date(picked ?? saved ?? new Date().toISOString().slice(0, 10));
+  return (
+    <section aria-labelledby={`${id}-label`} className="flex flex-col gap-2">
+      <h2 id={`${id}-label`} className="group-label">
+        Publish date
+      </h2>
+      {picked && <input type="hidden" name="publishedAt" value={picked} />}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          id={id}
+          aria-labelledby={`${id}-label ${id}`}
+          className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input bg-card px-2.5 text-left text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:border-ring dark:bg-background"
+        >
+          {published ? `Published on ${formatDate(day)}` : formatDate(day)}
+          <CalendarIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        </PopoverTrigger>
+        <PopoverContent className="p-3">
+          <Calendar
+            mode="single"
+            required
+            timeZone="UTC"
+            selected={day}
+            defaultMonth={day}
+            disabled={{ after: new Date() }}
+            endMonth={new Date()}
+            autoFocus
+            onSelect={(date) => {
+              setPicked(date.toISOString().slice(0, 10));
+              setOpen(false);
+              onChange();
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+    </section>
+  );
 }
 
 export function ChangelogForm({
@@ -902,6 +953,7 @@ export function ChangelogForm({
             {fillIns > 0 && <p className="text-xs text-highlight-foreground">{`${fillIns} ${fillIns === 1 ? "line" : "lines"} to fill in`}</p>}
           </section>
         )}
+        <PublishDate key={saves} published={entry?.published ?? false} saved={entry?.publishDate ?? null} onChange={() => setDirty(true)} />
         {languages}
         {/* When the text shown was saved: a save refuses to put back lines screenshots replaced since (saveChangelogEntry). */}
         {screenshots && <input type="hidden" name="screenshotsSeenAt" value={screenshots.savedAt} />}

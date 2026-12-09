@@ -211,6 +211,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                 sample: entry.sample,
                 importedOn,
                 emailPaused,
+                publishDate: (entry.publishedAt ?? entry.publishDate)?.toISOString().slice(0, 10) ?? null,
               }}
               subscribers={subscribers}
               groupsUpgrade={groupsUpgrade}

@@ -132,6 +132,15 @@ const fields = {
       "Its featured image, also its link-preview image: an image upload's id (uploaded in the app), or an image's https:// URL, copied into your project as your upload (a 400 if it can't be fetched or isn't an image), and again each time it's sent (the link Tuti gave for one of your project's own images, a `cover.url` or one in an entry's `markdown`, is that upload, not a copy): to keep a cover, leave it out or send its `cover.id`; null for none, or to remove it",
     )
     .meta({ examples: ["https://cdn.example.com/releases/dark-mode.png", "cm3k9q2xv0001abcd1234efgh"] }),
+  publishedAt: z.iso
+    .date()
+    // UTC's today, as entries' dates are shown: no scheduling, so never a later day.
+    .refine((day) => day <= new Date().toISOString().slice(0, 10), "Pick today or an earlier day")
+    .optional()
+    .describe(
+      "Its publish date (YYYY-MM-DD, today at the latest): a draft is dated so when it's published (left out: the moment it's published), a published one is dated so now. It's announced and emailed as any entry",
+    )
+    .meta({ examples: ["2026-11-03"] }),
 };
 
 
@@ -151,7 +160,7 @@ const entryOutput = z
     publishedAt: z
       .string()
       .nullable()
-      .describe("When it was published (an imported one: when the other tool published it); null for a draft")
+      .describe("When it was published (an imported one: when the other tool published it; one the team dated: that day); null for a draft")
       .meta({ examples: ["2026-11-03T10:00:00.000Z"] }),
     announced: z.boolean().describe("Published with an announcement (shown as new in the widget), not quietly").meta({ examples: [true] }),
     collecting: z.boolean().describe("The running draft: merged pull requests are being added to it").meta({ examples: [false] }),
@@ -690,6 +699,7 @@ export const createChangelogEntry = defineOperation({
             tags: input.tags.map(toTag),
             emailOnly: input.emailOnly,
             coverId: cover ?? null,
+            publishDate: input.publishedAt ? new Date(input.publishedAt) : null,
             createdById: actingUserId(actor),
           },
           select: { id: true },
@@ -725,6 +735,7 @@ const updateInput = z.object({
       .optional()
       .describe("The posts it completes, by number: they replace the list. Only while it's a draft (published, the same list or a 409)"),
     cover: fields.cover,
+    publishedAt: fields.publishedAt,
     expectedUpdatedAt: z.iso
       .datetime()
       .optional()
@@ -856,6 +867,12 @@ async function saveEntry({ actor, projectId }: { actor: Actor; projectId: string
           }
         }
         await attachCover(tx, projectId, cover);
+        // The date goes where the entry is as it's saved, held so a publish committing meanwhile is seen (it takes the lock too).
+        const dated =
+          input.publishedAt &&
+          ((await tx.$queryRaw<{ publishedAt: Date | null }[]>`SELECT "publishedAt" FROM changelog_entry WHERE id = ${entry.id} FOR UPDATE`)[0]?.publishedAt
+            ? { publishedAt: new Date(input.publishedAt) }
+            : { publishDate: new Date(input.publishedAt) });
         const saved = await tx.changelogEntry.update({
           where: { id: entry.id },
           data: {
@@ -866,6 +883,7 @@ async function saveEntry({ actor, projectId }: { actor: Actor; projectId: string
             // to its page (a 404 for readers); its text is all there. A release apart if that matters.
             ...(input.emailOnly !== undefined && { emailOnly: input.emailOnly }),
             ...(cover !== undefined && { coverId: cover }),
+            ...dated,
           },
           select: entrySelect,
         });
@@ -1691,22 +1709,23 @@ export const publishChangelogEntry = defineOperation({
       // draft left for the team to fill in ("[Check: …]", "[Screenshot: …]") doesn't go out to readers, or by email,
       // which can't be taken back.
       await tx.$queryRaw`SELECT 1 FROM changelog_entry WHERE id = ${entry.id} FOR UPDATE`;
-      const { sample, importedPublishedAt, publishedAt, emailOnly, ...text } = await tx.changelogEntry.findUniqueOrThrow({
+      const { sample, importedPublishedAt, publishDate, publishedAt, emailOnly, ...text } = await tx.changelogEntry.findUniqueOrThrow({
         where: { id: entry.id },
-        select: { sample: true, importedPublishedAt: true, publishedAt: true, emailOnly: true, body: true, content: true },
+        select: { sample: true, importedPublishedAt: true, publishDate: true, publishedAt: true, emailOnly: true, body: true, content: true },
       });
       const markers = publishedAt ? [] : markersIn(displayDoc(text));
       if (markers.length > 0) {
         throw new OperationError(409, "markers", `Replace or remove ${markers.length === 1 ? "the marker" : `the ${markers.length} markers`} in its text first: ${markers.join(" ")}`);
       }
-      // Published in the tool it was imported from: old news, so it keeps that date and isn't announced or emailed.
+      // Published in the tool it was imported from: old news, so it keeps that date and isn't announced or emailed. A day
+      // the team dated it (publishDate) is theirs to announce or not, as any entry.
       const quiet = sample || importedPublishedAt !== null;
       // Only the first publish counts (a repeated call changes nothing).
       const { count } = await tx.changelogEntry.updateMany({
         where: { id: entry.id, publishedAt: null },
         // Published by hand, it stops collecting: the next merge starts a new draft.
         // Its release's notes are written: it no longer waits on the list ("Next release is ready to write").
-        data: { publishedAt: importedPublishedAt ?? new Date(), importedPublishedAt: null, collecting: false, releasedAt: null, announced: announce && !quiet && !emailOnly },
+        data: { publishedAt: publishDate ?? importedPublishedAt ?? new Date(), importedPublishedAt: null, publishDate: null, collecting: false, releasedAt: null, announced: announce && !quiet && !emailOnly },
       });
       if (count === 0) {
         return null;

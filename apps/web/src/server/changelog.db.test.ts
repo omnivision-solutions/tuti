@@ -265,6 +265,20 @@ describe("changelog entries", () => {
     expect(await call(publishChangelogEntry, as(owner), { number: 2, announce: false })).toMatchObject({ announced: false });
   });
 
+  test("a publish date the team picks dates it when it's published, announced and emailed as any entry; a published one's changes; never a later day", async () => {
+    await call(createChangelogEntry, as(owner), { title: "Backdated", body: "x", publishedAt: "2025-06-02" });
+    expect(await call(publishChangelogEntry, as(owner), { number: 1, emailSubscribers: true })).toMatchObject({ publishedAt: "2025-06-02T00:00:00.000Z", announced: true });
+    expect(await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: 1 }, select: { subscribersEmailedAt: true } })).not.toEqual({ subscribersEmailedAt: null });
+    expect(await call(updateChangelogEntry, as(owner), { number: 1, publishedAt: "2025-05-20" })).toMatchObject({ publishedAt: "2025-05-20T00:00:00.000Z" });
+    // One imported as a draft though published in the other tool stays quiet, dated as picked.
+    const imported = await call(createChangelogEntry, as(owner), { title: "Imported", body: "x" });
+    await prisma.changelogEntry.update({ where: { projectId_number: { projectId: project.id, number: imported.number } }, data: { importedPublishedAt: new Date("2025-01-10") } });
+    await call(updateChangelogEntry, as(owner), { number: imported.number, publishedAt: "2025-01-12" });
+    expect(await call(publishChangelogEntry, as(owner), { number: imported.number })).toMatchObject({ publishedAt: "2025-01-12T00:00:00.000Z", announced: false });
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    await expect(call(updateChangelogEntry, as(owner), { number: 1, publishedAt: tomorrow })).rejects.toMatchObject({ status: 400 });
+  });
+
   test("text a changelog can't hold is refused", async () => {
     await expect(
       call(createChangelogEntry, as(owner), {
