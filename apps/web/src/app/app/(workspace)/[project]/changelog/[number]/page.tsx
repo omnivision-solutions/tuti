@@ -240,9 +240,10 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
             )}
             {/* Always there, so focus has its heading to go to once the last is deleted; unseen on a draft without any
                 (it can't have new ones). */}
-            {/* In the text's column (ChangelogForm's READING_COLUMN), clear of the sidebar's. */}
-            <div className="lg:pr-[19.5rem]">
-            <section className={cn("mx-auto flex w-full max-w-[51.25rem] flex-col gap-4 border-t pt-6", !entry.publishedAt && comments.length === 0 && "sr-only")} aria-label="Comments">
+            {/* Under the default language's text, in its centred column (ChangelogForm's max-w-[51.25rem], clear of its
+                18rem sidebar and the 1.5rem between); under a version's, at its left. */}
+            <div className={cn(!version && "lg:pr-[19.5rem]")}>
+            <section className={cn("flex flex-col gap-4 border-t pt-6", version ? "max-w-3xl" : "mx-auto w-full max-w-[51.25rem]", !entry.publishedAt && comments.length === 0 && "sr-only")} aria-label="Comments">
               <h2 id={COMMENTS_HEADING} tabIndex={-1} className="text-sm font-semibold outline-none">
                 {comments.length === 0 ? (
                   <span className="font-normal text-muted-foreground">

@@ -69,7 +69,7 @@ Never hard-code a colour in a component; add a token if one is missing.
 
 | Token | Use for |
 | --- | --- |
-| `primary` | The one main action on a screen, votes you've cast, active tab, links that need emphasis; the fill of the team's chat bubbles in the Inbox (with `primary-foreground` text at full strength) |
+| `primary` | The one main action on a screen, votes you've cast, active tab, links that need emphasis; the fill of the team's chat bubbles in the Inbox (with `primary-foreground` text at full strength); a changelog draft's Status pill in its editor's sidebar (a label, not a button: Publish stays the one filled button) |
 | `soft` / `soft-foreground` | Quiet green emphasis (on the portal and the widget, the project's accent: Layout → Portals → Accent) |
 | `highlight` / `highlight-foreground` | Things that need the team's attention ("Possible duplicate") |
 | `beak` / `beak-foreground` | The highlight at full strength, filled: a count where people wait on the team (the sidebar's Inbox count) |
