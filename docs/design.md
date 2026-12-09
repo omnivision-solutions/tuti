@@ -269,8 +269,9 @@ the list picks none to approve at once.
   Feedback (signed-in people only), Activity and Attributes & links. Other conversations lists up to 20 and Feedback
   up to 20 posts and 20 votes, each in a list that scrolls past 15rem, its last row fading while there's more. Other conversations: each row its title on one
   line, then a dot in the status's colour, the status and the date. Feedback: the posts they wrote, then those they voted
-  on, each row its votes in a box on the left (as the Feedback list's), the title on one line and the status (its dot
-  and name) under it. Attributes & links: Channel, Started and Email verified, then Linked posts ("Link a post" beside
+  on, each row as the portal board's and the widget's: the status (`StatusLabel`, left out for Open) over the title
+  (14px semibold, wrapping), the votes on the right in the widget's grey vote box made smaller (`VoteTally`, 38×42,
+  tinted: they wrote or voted for each), shown and not cast; no text, author or Posted/Voted. Attributes & links: Channel, Started and Email verified, then Linked posts ("Link a post" beside
   its heading; "None" while there are none) and Looks related. Activity and, once they have some, Feedback start open,
   and Attributes & links once posts are linked or look related; Other conversations starts folded. Activity is a timeline, oldest first, each step one line: an icon in a
   tint by who did it (green `status-completed` the spam filter, violet `status-planned` a workflow or the AI, blue
