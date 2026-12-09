@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { Doc } from "@tuti/content";
+import { toast } from "sonner";
 
 let answer: (result: object) => void = () => {};
 // The editor's Draft with AI, through the router (changelog.draft): answered when the test says.
@@ -32,7 +33,7 @@ const entry = (text: string) => ({
   subscribersSent: 0,
 });
 
-test("Draft with AI's new text makes the form again: the keyboard's focus ends on the new Ask AI, even when the dialog gave it to the old one first; its instructions go with it, then the box is empty", async () => {
+test("Draft with AI's new text makes the form again: the keyboard's focus ends on the new Ask AI, even when the dialog gave it to the old one first; its instructions go with it, then the box is empty; they stay through a Cancel or a failed draft", async () => {
   let openDraft = () => {};
   // Ask AI's dialog opens Draft with AI's (saving.setDrafting), as "Draft with AI…" in it does.
   function Opener() {
@@ -70,8 +71,20 @@ test("Draft with AI's new text makes the form again: the keyboard's focus ends o
       box.dispatchEvent(new Event("input", { bubbles: true }));
     });
   };
+  const button = (name: string) => [...document.querySelectorAll("button")].find((button) => button.textContent === name)!;
+  const instructions = () => document.querySelector<HTMLTextAreaElement>("#draft-instructions-7")!.value;
   await type("  Lead with the dark theme ");
-  const generate = [...document.querySelectorAll("button")].find((button) => button.textContent === "Generate draft")!;
+  // Cancelled, they're still there when it opens again.
+  await act(async () => button("Cancel").click());
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  await act(async () => openDraft());
+  expect(instructions()).toBe("  Lead with the dark theme ");
+  // A draft that fails keeps them too, for another try.
+  draft.mockImplementationOnce(() => Promise.reject(new Error("Bad gateway")));
+  await act(async () => button("Generate draft").click());
+  expect(toast.error).toHaveBeenCalled();
+  expect(instructions()).toBe("  Lead with the dark theme ");
+  const generate = button("Generate draft");
   await act(async () => generate.click());
   // The draft is written and the dialog closes, giving the focus back to Ask AI, before the page has the new text.
   await act(async () => answer({}));
