@@ -53,7 +53,8 @@ import { rowDate, shortDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 import { isEmptyDoc } from "@tuti/content";
 import { PortalAvatar } from "@/components/portal-avatar";
-import { StatusDotLabel } from "@/components/post-status-badge";
+import { StatusDotLabel, StatusLabel } from "@/components/post-status-badge";
+import { VoteTally } from "@/components/vote-button";
 import { WidgetPost, WidgetPostComment, WidgetPostVote } from "@/components/widget-post";
 import { changelogEntryParam, postNumberFromParam, postPath } from "@/lib/post-urls";
 import { timeAgo } from "@/lib/format";
@@ -152,7 +153,13 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       }
     : null;
   // Home's own (widget.home): the latest update, suggested articles, what's new to them, the portal's reader's news.
-  const home = tab === "home" ? await caller.widget.home({ project: slug, docs: hasDocs }) : null;
+  // And, where Feedback is on, the posts its list shows them as the page is read (its first page, trending): Home's Trending and In progress.
+  const [home, ideas] = tab === "home"
+    ? await Promise.all([
+        caller.widget.home({ project: slug, docs: hasDocs }),
+        frame.board ? unlessForbidden((c) => c.widgetIdeas.list({ project: slug }), null).then((read) => read?.ideas ?? []) : [],
+      ])
+    : [null, []];
   // One item open (an article or API operation, a changelog entry): the panel widens for it and drops the tab bar (its
   // Back link is the way out).
   // A post opened from Feedback (its number, `post`).
@@ -233,7 +240,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned header (WidgetBar).
         // A new post's too, which opens in the panel without the server (data-widget-posting).
         className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background", (reading || inCollection) && "scroll-pt-14", "has-[[data-widget-posting]]:scroll-pt-14")}>
-        {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
+        {home && <Home home={home} ideas={ideas} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
           (update ? (
             <WhatsNewEntry slug={slug} update={update} />
@@ -364,19 +371,22 @@ const CARD_ROW =
  */
 async function Home({
   home: { latest, media, suggested, seen },
+  ideas,
   messages,
   docs,
   feedback,
   team: { faces, replyMs, backAt },
 }: {
   home: Awaited<ReturnType<Awaited<ReturnType<typeof serverCaller>>["widget"]["home"]>>;
+  /** Feedback's list as the page is read (widgetIdeas.list): Trending's and In progress's rows. */
+  ideas: Awaited<ReturnType<Awaited<ReturnType<typeof serverCaller>>["widgetIdeas"]["list"]>>["ideas"];
   messages: boolean;
   docs: boolean;
   feedback: boolean;
   team: Team;
 }) {
   const at = await portalLinks();
-  const [{ t }, team] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
+  const [{ t }, { t: status }, team] = await Promise.all([pageTranslator("widget"), pageTranslator("feedback"), teamLanguage()]);
   return (
     <WidgetHomeRise className="flex flex-col gap-3">
       {/* The greeting scrolls with the cards: only the logo row stays put. */}
@@ -488,11 +498,59 @@ async function Home({
           </WidgetUnread>
         </WidgetPart>
       )}
+      {feedback && (
+        <WidgetPart part="feedback">
+          <IdeaRows heading={t("trending")} ideas={ideas.slice(0, 3)} />
+          <IdeaRows heading={status("status.IN_PROGRESS")} ideas={ideas.filter((idea) => idea.status === "IN_PROGRESS").slice(0, 3)} />
+        </WidgetPart>
+      )}
       <WidgetPart part="feedback">
         <WidgetIdeaNews className={cn(CARD, "py-3")} />
       </WidgetPart>
       <WidgetQuickLinks className={CARD} />
     </WidgetHomeRise>
+  );
+}
+
+/**
+ * One of Home's Feedback sections (Trending, In progress): a card of up to three posts as the Feedback tab's rows in their
+ * compact form (as the inbox's details panel: the status over the title, the votes on the right), each opening in the panel
+ * with Back to Home, and "See all" opening Feedback. None: nothing.
+ */
+async function IdeaRows({ heading, ideas }: { heading: string; ideas: Parameters<typeof Home>[0]["ideas"] }) {
+  if (ideas.length === 0) {
+    return null;
+  }
+  const at = await portalLinks();
+  const [{ t }, team] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
+  return (
+    <section aria-label={heading} className={cn(CARD, "overflow-hidden px-0")}>
+      <div className="flex items-center gap-3 px-4 pt-3 pb-1">
+        <h2 className="min-w-0 flex-1 text-sm font-semibold">{heading}</h2>
+        <Link href={at("/widget?tab=feedback")} aria-label={`${t("seeAll")}: ${heading}`} className="widget-press flex shrink-0 items-center rounded-sm text-sm font-medium text-primary hover:underline">
+          {t("seeAll")}
+          <ChevronRightIcon aria-hidden className="size-4" />
+        </Link>
+      </div>
+      <ul className="flex flex-col pb-1">
+        {ideas.map((idea, index) => (
+          // A held or focused row's hairlines fade, its own and the next's, as the Feedback tab's.
+          <li key={idea.id} className="[&:has(a:hover,a:focus-visible)+li_[data-hairline]]:border-transparent">
+            <Link href={at(`/widget?tab=feedback&post=${idea.number}&from=home`)} className={cn(CARD_ROW, "group")}>
+              <span data-hairline className={cn("flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2.5 transition-colors group-hover:border-transparent group-focus-visible:border-transparent", index > 0 && "border-t")}>
+                <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+                  {idea.status !== "OPEN" && <StatusLabel status={idea.status} className="gap-1.25 text-xs leading-4 [&>svg]:size-3" />}
+                  <span lang={team} className="max-w-full text-sm leading-[1.35] font-semibold wrap-anywhere">
+                    {idea.title}
+                  </span>
+                </span>
+                <VoteTally count={idea.voteCount} voted={idea.voted} shape="compact" className="h-[2.625rem] w-[2.375rem] text-[0.8125rem] [&_svg]:size-3.5" />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

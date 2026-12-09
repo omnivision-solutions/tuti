@@ -4826,6 +4826,65 @@ test("going Back to a visitor's conversation opens it for them, not for someone 
   await expect(widget.getByText("Where's my invoice?")).toHaveCount(0);
 });
 
+test("the widget's Home: Trending and In progress, up to three of Feedback's posts each, open in the panel with Back to Home", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  // Four open, by votes: Trending shows the top three. None in progress yet.
+  const numbers: Record<string, number> = {};
+  for (const title of ["Dark mode", "Offline mode", "Slack alerts", "CSV export"]) {
+    numbers[title] = (await api("/posts", { board: "feature-requests", title })).number;
+  }
+  await query(`UPDATE post SET "voteCount" = CASE title WHEN 'Dark mode' THEN 9 WHEN 'Offline mode' THEN 7 WHEN 'Slack alerts' THEN 5 ELSE 3 END WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  // At the floating panel's width.
+  const visitor = await (await browser.newContext({ baseURL: portalUrl(slug), viewport: { width: 400, height: 720 } })).newPage();
+  await visitor.goto("/widget");
+  const trending = visitor.getByRole("region", { name: "Trending" });
+  const rows = trending.getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  // Each row: the title and its votes (Open has no status line).
+  await expect(rows).toHaveText([/^Dark mode\s*9/, /^Offline mode\s*7/, /^Slack alerts\s*5/]);
+  // In progress has none: not there.
+  await expect(visitor.getByRole("region", { name: "In progress" })).toHaveCount(0);
+  await checkpoint(visitor, "widget-home-trending");
+
+  // Two in progress (one done isn't Feedback's, nor Home's): its status over the title, in both sections.
+  const numberOf = (title: string) => numbers[title];
+  await api(`/posts/${numberOf("Offline mode")}`, { status: "in_progress" }, "PATCH");
+  await api(`/posts/${numberOf("CSV export")}`, { status: "in_progress" }, "PATCH");
+  await api(`/posts/${numberOf("Dark mode")}`, { status: "completed" }, "PATCH");
+  await visitor.reload();
+  await expect(rows).toHaveText([/^In progress\s*Offline mode\s*7/, /^Slack alerts\s*5/, /^In progress\s*CSV export\s*3/]);
+  const inProgress = visitor.getByRole("region", { name: "In progress" });
+  await expect(inProgress.getByRole("listitem")).toHaveText([/^In progress\s*Offline mode\s*7/, /^In progress\s*CSV export\s*3/]);
+  await checkpoint(visitor, "widget-home-trending-in-progress");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "widget-home-trending-in-progress-dark");
+  await visitor.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(visitor, "widget-home-trending-in-progress-phone-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
+  await checkpoint(visitor, "widget-home-trending-in-progress-phone");
+  await visitor.setViewportSize({ width: 400, height: 720 });
+
+  // A post opens in the panel (never a new tab), Back returning to Home.
+  await inProgress.getByRole("link", { name: /CSV export/ }).click();
+  await expect(visitor.getByRole("heading", { name: "CSV export" })).toBeVisible();
+  await visitor.getByRole("link", { name: "Home" }).click();
+  await expect(visitor.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  // "See all": Feedback.
+  await trending.getByRole("link", { name: /See all/ }).click();
+  await expect(visitor.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
+
+  // Feedback off: neither section.
+  await query(`UPDATE project SET "productsOff" = '{FEEDBACK}'::"Product"[] WHERE slug = $1`, [slug]);
+  await visitor.goto("/widget");
+  await expect(visitor.getByText(/Hi there/)).toBeVisible();
+  await expect(visitor.getByRole("region", { name: /^(Trending|In progress)$/ })).toHaveCount(0);
+  await checkpoint(visitor, "widget-home-feedback-off");
+});
+
 test("the widget's Home: help first with suggested articles, a message to the team with when it usually replies, and news of a signed-in visitor's ideas", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
