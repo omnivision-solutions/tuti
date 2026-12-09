@@ -2377,7 +2377,7 @@ export function ChangelogEntryActions({
         </Field>
         <AlertDialogFooter className="-mx-5 -mb-5 px-5 py-3.5">
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction disabled={busy || locked} onClick={draft}>
+          <AlertDialogAction disabled={busy || locked} focusableWhenDisabled onClick={draft}>
             <SparklesIcon aria-hidden />
             {pending ? "Drafting…" : "Generate draft"}
           </AlertDialogAction>
