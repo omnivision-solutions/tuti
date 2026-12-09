@@ -11,7 +11,7 @@ import { WidgetClose } from "@/components/widget-close";
 import { cn } from "@/lib/utils";
 
 /** The header's icon buttons: muted until hovered, as the panel's other quiet controls. */
-const ICON = "text-muted-foreground hover:text-foreground";
+const ICON = "widget-press-icon text-muted-foreground hover:text-foreground";
 
 /**
  * The header of a screen under a tab (a post; the others to follow): Back, a short title saying what the screen is (or none), its

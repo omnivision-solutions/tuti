@@ -201,7 +201,7 @@ async function CollectionLinks({ collections, label, href }: { collections: Docs
             <Link
               href={href(collection.slug)}
               aria-describedby={collection.description ? described : undefined}
-              className="group -mx-2 flex items-center gap-3 rounded-[0.625rem] px-2 text-left transition-colors duration-140 hover:bg-muted focus-visible:bg-muted"
+              className="widget-hover group -mx-2 flex items-center gap-3 rounded-[0.625rem] px-2 text-left hover:bg-muted focus-visible:bg-muted"
             >
               <span className={cn(WIDGET_TILE, "empty:hidden")}>
                 <CollectionIcon name={collection.icon} />

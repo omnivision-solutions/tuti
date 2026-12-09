@@ -169,6 +169,74 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
   }
 }
 
+/* Press and hover in the widget's page (the document with its panel, .widget-panel, so its dialogs too), with UserJot's
+   timings: a button, or a link drawn as
+   one (buttonVariants' `group/button`; the vote box is one too), or a tab (.widget-press) shrinks a little while held, a small icon button (or a link drawn as one,
+   .widget-press-icon) more; a row or card (.widget-hover)
+   takes its soft background, its chevron nudges 3px right, and held, it gives a touch. */
+:root:has(.widget-panel) .group\/button,
+.widget-press,
+.widget-press-icon {
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+}
+.widget-press {
+  transition-property: color, background-color, scale;
+}
+:root:has(.widget-panel) :is(.group\/button, .widget-press):active:not(:disabled, [aria-disabled="true"]) {
+  scale: 0.97;
+}
+:root:has(.widget-panel) :is(.group\/button[data-size^="icon"], .widget-press-icon):active:not(:disabled, [aria-disabled="true"]) {
+  scale: 0.92;
+}
+.widget-hover {
+  transition-property: color, background-color, border-color, scale;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+}
+:is(a, button).widget-hover:active {
+  scale: 0.98;
+}
+/* Held, a control keeps its hit area: shrunk, a press near its edge would let go on what's behind it, losing the click.
+   10px covers a .97 shrink up to the widest panel. Relative as a component, so a control's own `absolute` or `sticky`
+   wins. */
+@layer components {
+  :root:has(.widget-panel) :is(.group\/button, .widget-press, .widget-press-icon, .widget-hover) {
+    position: relative;
+  }
+}
+:root:has(.widget-panel) :is(.group\/button, .widget-press, .widget-press-icon, a.widget-hover, button.widget-hover):active::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+.widget-hover .lucide-chevron-right {
+  transition: translate 180ms cubic-bezier(0, 0, 0.2, 1);
+}
+.widget-hover:is(:hover, :has(a:hover)) .lucide-chevron-right {
+  translate: 3px 0;
+}
+/* The tab bar's lit pill (only the open tab has one): a move between tabs slides it from the tab before, and it leaves
+   and comes back with the bar. Its group is drawn over the bar's, so it blends (darker in light mode, lighter in dark)
+   to leave the icons it passes visible. */
+.widget-tab-pill {
+  view-transition-name: widget-tab-pill;
+}
+::view-transition-group(widget-tab-pill) {
+  animation-duration: 200ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  mix-blend-mode: darken;
+}
+.dark::view-transition-group(widget-tab-pill) {
+  mix-blend-mode: lighten;
+}
+::view-transition-old(widget-tab-pill):only-child {
+  animation: 280ms cubic-bezier(0.32, 0.72, 0, 1) both widget-tabs-hide;
+}
+::view-transition-new(widget-tab-pill):only-child {
+  animation: 280ms cubic-bezier(0.32, 0.72, 0, 1) both widget-tabs-show;
+}
+
 /* Less motion: screens swap at once, Home's sections are just there. */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
@@ -176,6 +244,14 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
   ::view-transition-new(*),
   .widget-rise > * {
     animation: none !important;
+  }
+  /* (Buttons keep their 1px press.) */
+  :root:has(.widget-panel) :is(.group\/button, .widget-press, .widget-press-icon):active,
+  .widget-hover:active {
+    scale: none !important;
+  }
+  .widget-hover .lucide-chevron-right {
+    translate: none !important;
   }
 }
 
