@@ -627,13 +627,19 @@ export function WidgetFeedback({
             boxed
             footStart={
               boards.length > 1 && (
-                // Radios (arrow keys move between them), drawn as the panel's pills; they wrap where their names are long.
+                // Radios (arrow keys move between them), drawn as outlined pills, the picked one in the accent (its soft tint,
+                // its text and a border in it: never the tint alone, near grey for a grey accent); they wrap where names are long.
                 <div role="radiogroup" aria-label={feedback("board")} className="flex min-w-0 flex-wrap gap-1.5">
                   {boards.map((one) => (
                     <label
                       key={one.slug}
                       lang={one.lang}
-                      className={pillClass(one.slug === postingTo.slug, "h-7 min-w-0 cursor-pointer px-3 text-xs has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset")}
+                      className={cn(
+                        "inline-flex h-7 min-w-0 cursor-pointer items-center rounded-full border px-3 text-xs font-medium transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset",
+                        one.slug === postingTo.slug
+                          ? "border-primary/45 bg-soft text-soft-foreground"
+                          : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
                     >
                       <input type="radio" name="board" value={one.slug} checked={one.slug === postingTo.slug} onChange={() => postOn(one.slug)} className="sr-only" />
                       <span className="truncate">{one.name}</span>
