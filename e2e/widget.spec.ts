@@ -4900,6 +4900,15 @@ test("the widget's Home: Trending and In progress, up to three of Feedback's pos
   await visitor.goto("/widget");
   await expect(rows).toHaveText([/Offline mode/, /Slack alerts/, /CSV export/]);
 
+  // Feedback hidden from the widget (Customize → Widget): neither section; shown again, both back.
+  await api("/widget", { hidden: ["feedback"] }, "PATCH");
+  await visitor.reload();
+  await expect(visitor.getByText(/Hi there/)).toBeVisible();
+  await expect(visitor.getByRole("region", { name: /^(Trending|In progress)$/ })).toHaveCount(0);
+  await api("/widget", { hidden: [] }, "PATCH");
+  await visitor.reload();
+  await expect(visitor.getByRole("region", { name: /^(Trending|In progress)$/ })).toHaveCount(2);
+
   // Feedback off: neither section.
   await query(`UPDATE project SET "productsOff" = '{FEEDBACK}'::"Product"[] WHERE slug = $1`, [slug]);
   await visitor.goto("/widget");
