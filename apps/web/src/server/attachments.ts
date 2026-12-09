@@ -74,10 +74,16 @@ export async function attachmentLinks<T extends { id: string; key: string; filen
 
 /** The longest side of an image the AI reads: what a screenshot's text still reads at, for far fewer tokens than the original. */
 export const AI_IMAGE_SIDE = 1024;
+/**
+ * The most pixels an image the AI reads may have, far above any real screenshot or photo: a file under the 10 MB cap can
+ * still hold hundreds of millions (one colour compresses well), and a visitor could make the server decode them.
+ */
+export const AI_IMAGE_PIXELS = 40_000_000;
 
 /**
  * A message's images as the AI reads them (server/ai-turn.ts): each read from the media storage and scaled down to fit
- * AI_IMAGE_SIDE (never up), as a JPEG data URL; a GIF's first frame. Throws where one can't be read.
+ * AI_IMAGE_SIDE (never up), as a JPEG data URL; a GIF's first frame. One at a time, each up to AI_IMAGE_PIXELS. Throws
+ * where one can't be read.
  */
 export async function imagesForAi(keys: string[]): Promise<string[]> {
   if (keys.length === 0) {
@@ -87,18 +93,18 @@ export async function imagesForAi(keys: string[]): Promise<string[]> {
   if (!storage) {
     throw new Error("Attachments aren't set up on this server");
   }
-  return Promise.all(
-    keys.map(async (key) => {
-      const scaled = await sharp(await storage.get(key, MAX_FILE_BYTES))
-        .rotate()
-        .resize(AI_IMAGE_SIDE, AI_IMAGE_SIDE, { fit: "inside", withoutEnlargement: true })
-        // A transparent screenshot on white, not JPEG's black.
-        .flatten({ background: "#ffffff" })
-        .jpeg({ quality: 80 })
-        .toBuffer();
-      return `data:image/jpeg;base64,${scaled.toString("base64")}`;
-    }),
-  );
+  const images: string[] = [];
+  for (const key of keys) {
+    const scaled = await sharp(await storage.get(key, MAX_FILE_BYTES), { limitInputPixels: AI_IMAGE_PIXELS })
+      .rotate()
+      .resize(AI_IMAGE_SIDE, AI_IMAGE_SIDE, { fit: "inside", withoutEnlargement: true })
+      // A transparent screenshot on white, not JPEG's black.
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 80 })
+      .toBuffer();
+    images.push(`data:image/jpeg;base64,${scaled.toString("base64")}`);
+  }
+  return images;
 }
 
 /** Whose an upload is until it's sent: someone with an account (a teammate, someone signed in in the widget) or a signed-out visitor. */

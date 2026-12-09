@@ -388,9 +388,10 @@ export async function answerTurn(
   if (!sections) {
     return finish("failed");
   }
-  // Nothing close enough: "I don't know", without asking the model.
+  // Nothing close enough: "I don't know", without asking the model. With images, the docs were searched by the text alone
+  // ("Thanks, see attached"), and what's asked may be in the images: no gap in the docs, so it's logged as failed.
   if (sections.length === 0) {
-    return (await asksPerson()) ? person() : finish("no_answer", { cause: "NO_RELEVANT_SECTION" });
+    return (await asksPerson()) ? person() : images.length > 0 ? finish("failed") : finish("no_answer", { cause: "NO_RELEVANT_SECTION" });
   }
   let ai: Ai;
   try {
