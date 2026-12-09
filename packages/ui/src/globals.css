@@ -59,6 +59,8 @@
   --color-soft-foreground: var(--soft-foreground);
   --color-highlight: var(--highlight);
   --color-highlight-foreground: var(--highlight-foreground);
+  --color-beak: var(--beak);
+  --color-beak-foreground: var(--beak-foreground);
   /* A primary button's hover (components/ui/button.tsx), mixed where it's used so a portal's own brand colour gets it
      too: toward the button's text colour, which always contrasts with the fill, so a near-black brand colour lightens
      visibly too. */
@@ -169,6 +171,9 @@
   --soft-foreground: oklch(0.426 0.097 155.7);
   --highlight: oklch(0.945 0.035 60.4);
   --highlight-foreground: oklch(0.479 0.139 42.7);
+  /* The highlight at full strength: a count where people wait on the team (the sidebar's Inbox count), filled. */
+  --beak: oklch(0.684 0.185 44.9);
+  --beak-foreground: oklch(0.22 0.06 45);
   /* Something new to the reader (the widget's unread dots, like its launcher's); the same in dark mode. */
   --unread: oklch(0.705 0.187 47.6);
   /* A post status's dot (PostStatusBadge), so a list of mixed statuses can be scanned. */
@@ -249,6 +254,8 @@
   --soft-foreground: oklch(0.856 0.111 157.3);
   --highlight: oklch(0.283 0.051 52.9);
   --highlight-foreground: oklch(0.825 0.115 56.4);
+  --beak: oklch(0.751 0.164 48.6);
+  --beak-foreground: oklch(0.24 0.06 45);
   --status-open: oklch(0.66 0.015 160);
   --status-under-review: oklch(0.8 0.15 80);
   --out-of-credits: oklch(0.3 0.06 75);

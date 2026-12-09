@@ -869,7 +869,7 @@ async function WidgetPostView({
         titleLang={ownWords ? lang : undefined}
         open={at(path)}
       />
-      {/* The panel's own type, smaller than its portal page's: the title 16px, the rest at the 13px floor (`text-xs`). */}
+      {/* The panel's own type, smaller than its portal page's: the title 16px, the rest at 13px (`text-xs`). */}
       <article aria-labelledby="post-title" className="flex flex-col">
         <div className="flex items-start gap-3">
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
