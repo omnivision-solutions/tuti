@@ -730,7 +730,7 @@ async function WhatsNew({ slug }: { slug: string }) {
             {latest.summary}
           </p>
           <div className="relative z-10 self-start">
-            <WidgetReactions quiet projectSlug={slug} number={latest.number} counts={latest.reactions} reacted={latest.reacted} portalSignedIn={reacter} />
+            <WidgetReactions pills projectSlug={slug} number={latest.number} counts={latest.reactions} reacted={latest.reacted} portalSignedIn={reacter} />
           </div>
         </div>
       </article>
