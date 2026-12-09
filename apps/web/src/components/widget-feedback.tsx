@@ -873,7 +873,8 @@ export function WidgetFeedback({
                 ))}
               </div>
             ) : list.ideas.length > 0 ? (
-              // Rows divided by lines, which give way to a row's hover; the text 14px from the panel's edges. A focused title or
+              // Rows divided by lines (the first has none: its hover mustn't give it a `::before`, which would take room in the
+              // row and push its text over), which give way to a row's hover; the text 14px from the panel's edges. A focused title or
               // vote box scrolls clear of the floating button (36px and its 4px off the bottom) and its focus ring with room to spare.
               <ul className="-mx-3 -my-2.5 flex flex-col [&_:is(a,button)]:scroll-mb-16">
                 {list.ideas.map((idea) => {
@@ -881,7 +882,7 @@ export function WidgetFeedback({
                   return (
                     <li
                       key={idea.id}
-                      className="widget-hover relative flex items-center gap-3 rounded-lg px-2.5 py-3 not-first:before:absolute not-first:before:inset-x-2.5 not-first:before:top-0 not-first:before:h-px not-first:before:bg-divider not-first:before:transition-opacity has-[a:hover,a:focus-visible]:bg-muted has-[a:hover,a:focus-visible]:before:opacity-0 [&:has(a:hover,a:focus-visible)+li]:before:opacity-0"
+                      className="widget-hover relative flex items-center gap-3 rounded-lg px-2.5 py-3 not-first:before:absolute not-first:before:inset-x-2.5 not-first:before:top-0 not-first:before:h-px not-first:before:bg-divider not-first:before:transition-opacity has-[a:hover,a:focus-visible]:bg-muted not-first:has-[a:hover,a:focus-visible]:before:opacity-0 [&:has(a:hover,a:focus-visible)+li]:before:opacity-0"
                     >
                       <div className="flex min-w-0 flex-1 flex-col items-start">
                         {/* Where it stands, above the title, once that says something: open ideas leave it out (most are), Mine doesn't. */}

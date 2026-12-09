@@ -522,6 +522,14 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   for (const [part, size] of [[crashRow.getByText("Planned"), "13px"], [crashRow.getByText("Olive Owner"), "13px"], [crashRow.getByRole("link"), "14px"], [crashRow.getByRole("button"), "14px"]] as const) {
     await expect(part).toHaveCSS("font-size", size);
   }
+  // Hovered, a row's title stays put: the first row's too (no line above it, so its hover's fading line mustn't make one
+  // that takes room in the row).
+  for (const title of [titles.first(), titles.last()]) {
+    const left = (await title.boundingBox())!.x;
+    await title.hover();
+    expect((await title.boundingBox())!.x).toBe(left);
+  }
+  await rita.mouse.move(0, 0);
   // At a phone's width, the long name breaks onto a second line, all of it shown, inside its row.
   await rita.setViewportSize({ width: 380, height: 720 });
   const name = crashRow.getByText(longName);
