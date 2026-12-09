@@ -17,7 +17,7 @@ import { request } from "@/test/next-headers";
 import { escalateDocs } from "@/test/ask-ai";
 import { handOver } from "./inbox-path";
 import { mailSubdomain, supportAddress } from "./inbound";
-import { notifyInboxNow, subscribeInbox } from "./live";
+import { listening, notifyInboxNow, subscribeInbox } from "./live";
 import { addMessage, createConversation, replyToConversation, updateConversation } from "./operations/conversations";
 import { createWorkflow } from "./operations/workflows";
 import { upsertProjectUser } from "./project-users";
@@ -341,15 +341,10 @@ test("the AI handing over in the widget in office hours says it's passed it to t
   const message = await addMessage(id, projectId, { author: "USER", authorId: null, channel: "WIDGET", body: "Here's the invoice" });
   const heard: string[] = [];
   const stop = subscribeInbox((c) => c.projectId === projectId && !!heard.push(c.conversationId), () => {});
-  const change = { projectId, userId: null, visitorHash: null };
   try {
-    await vi.waitFor(async () => {
-      await notifyInboxNow({ ...change, conversationId: "marker-connected" });
-      expect(heard).toContain("marker-connected");
-    });
-    heard.length = 0;
+    await listening();
     await handOver(projectId, id, message.id, "ai_off", { fromAi: true });
-    await notifyInboxNow({ ...change, conversationId: "marker" });
+    await notifyInboxNow({ projectId, conversationId: "marker", userId: null, visitorHash: null });
     await vi.waitFor(() => expect(heard).toContain("marker"));
     expect(heard).toContain(id);
   } finally {
