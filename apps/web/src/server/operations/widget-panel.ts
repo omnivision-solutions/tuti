@@ -131,8 +131,8 @@ type WidgetSort = (typeof WIDGET_SORTS)[number];
 
 /**
  * The widget's ideas, across the project's boards (or `board`'s alone): those not done yet in `sort`'s order (Trending
- * unless asked), or `mine`, those its caller posted or voted for, every status, newest first; with whether they voted for
- * each. A board they may not see has none. Someone who may not act in the project (a token outlives a reader's access to
+ * unless asked), or `mine`, those its caller posted or voted for, every status, newest first; with `q`'s words only; with
+ * whether they voted for each. A board they may not see has none. Someone who may not act in the project (a token outlives a reader's access to
  * a private portal) reads as nobody.
  */
 export const listWidgetIdeas = defineOperation({
@@ -147,6 +147,8 @@ export const listWidgetIdeas = defineOperation({
     mine: z.boolean().default(false),
     board: z.string().max(200).optional(),
     sort: z.enum(WIDGET_SORTS).optional(),
+    /** Words each idea has in its title or text (the portal board's search). */
+    q: z.string().max(255).optional(),
     /** One post's number: that idea alone (any status), for the panel's post view, if they may see it (as its portal page). */
     post: z.number().int().min(1).max(2_147_483_647).optional(),
   }),
@@ -157,12 +159,12 @@ export const listWidgetIdeas = defineOperation({
     /** They've been a guest here already: their name and email aren't asked for again. */
     guest: z.boolean(),
   }),
-  run: async (context, { mine, board, sort, post }) => {
+  run: async (context, { mine, board, sort, q, post }) => {
     const { actor, projectId } = context;
     // Not by their guest key: a first visit's panel has no token yet (widgetSession.guest makes it on their first action).
     const guests = actor.kind === "visitor" && !actor.staleWidget && (await guestsOn(projectId));
     // As the widget's guest token's guest only: the panel says it's the panel (WIDGET_PANEL), so never the cookie's.
-    const ideas = post === undefined ? await ideasFor(actor, projectId, mine, board, sort) : await ideaFor(actor, projectId, post);
+    const ideas = post === undefined ? await ideasFor(actor, projectId, mine, board, sort, q) : await ideaFor(actor, projectId, post);
     return { ideas, guests, guest: guests && (await guestKnown(context)) };
   },
 });
@@ -220,7 +222,7 @@ async function ideaFor(actor: Actor, projectId: string, number: number): Promise
   ];
 }
 
-async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlug?: string, sort?: WidgetSort): Promise<WidgetIdea[]> {
+async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlug?: string, sort?: WidgetSort, q?: string): Promise<WidgetIdea[]> {
   const viewer = await widgetViewer(actor, projectId);
   if (mine && !viewer.userId) {
     return [];
@@ -231,7 +233,7 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlu
     return [];
   }
   const filters = parsePostFilters(mine ? {} : { sort }, TEAM_SORTS, mine ? "new" : "trending");
-  const { posts } = await boardPosts({ projectId, slug: board?.slug }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, mine });
+  const { posts } = await boardPosts({ projectId, slug: board?.slug }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, q, mine });
   return posts.map((post) => ({
     id: post.id,
     number: post.number,

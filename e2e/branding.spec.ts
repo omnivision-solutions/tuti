@@ -386,10 +386,10 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
     await expect(header).toHaveCSS("background-image", "none");
     await checkpoint(visitor, `branded-widget-home-${colorScheme}`);
     // Another tab's header in the team's colour, with text that reads on it.
-    await visitor.goto("/widget?tab=feedback");
+    await visitor.goto("/widget?tab=whats-new");
     await expect(header).toHaveCSS("background-image", /rgb\(37, 99, 235\)/);
     await expect(header).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(header).toContainText("Feedback");
+    await expect(header).toContainText("Updates");
     // Its close button's focus ring is in the header's text colour, not the header's own blue.
     await header.getByRole("button", { name: "Close" }).focus();
     await expect(header.getByRole("button", { name: "Close" })).toHaveCSS("border-color", "rgb(255, 255, 255)");

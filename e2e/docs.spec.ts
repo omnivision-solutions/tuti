@@ -1925,9 +1925,9 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
     visitor.waitForEvent("framenavigated", (frame) => frame.url().includes("/widget")),
     panel.locator("body").evaluate(() => void setTimeout(() => location.reload())),
   ]);
-  await expect(panel.getByRole("button", { name: "New post" })).toBeEnabled();
+  await expect(panel.getByRole("button", { name: "Share an idea" })).toBeEnabled();
   await expect(panel.getByLabel("Title")).toHaveCount(0);
-  await panel.getByRole("button", { name: "New post" }).click();
+  await panel.getByRole("button", { name: "Share an idea" }).click();
   await expect(panel.getByLabel("Title")).toHaveValue("");
   await visitor.goto("/feedback/feature-requests");
   await expect(visitor.getByRole("link", { name: unrelated })).toBeVisible();

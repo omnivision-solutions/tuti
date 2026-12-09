@@ -537,6 +537,24 @@ test("widgetIdeas.list's `post` is that idea alone, any status, with its person'
   expect(await one(shipped.number)).toEqual([]);
 });
 
+/** The panel's Feedback search: the ideas with every word typed, in the order and on the list (Mine too) it shows. */
+test("widgetIdeas.list's `q` lists the ideas with its words only, Mine too", async () => {
+  onPortalHost(project.slug);
+  const fan = await signUp("Fan");
+  const asFan = createCaller(
+    await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", authorization: `Widget ${widgetToken(project.id, fan.id)}` })),
+  );
+  await post("Dark mode", { voteCount: 5 });
+  await post("Dark logo", { voteCount: 1, authorId: fan.id });
+  await post("Offline mode", { voteCount: 3 });
+  const titles = async (input: { q?: string; mine?: boolean }) => (await asFan.widgetIdeas.list({ project: project.slug, sort: "top", ...input })).ideas.map((idea) => idea.title);
+
+  expect(await titles({ q: "MODE" })).toEqual(["Dark mode", "Offline mode"]);
+  expect(await titles({ q: "dark mode" })).toEqual(["Dark mode"]);
+  expect(await titles({ q: "dark", mine: true })).toEqual(["Dark logo"]);
+  expect(await titles({ q: "  " })).toEqual(["Dark mode", "Offline mode", "Dark logo"]);
+});
+
 /** A widget guest's token lasts as the portal's reader cookie does (a year): an active guest stays the same guest. */
 test("a month after their guest token was made, a widget guest still lists their vote and their held post", async () => {
   await post("Dark mode", { voteCount: 0 });

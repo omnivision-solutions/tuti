@@ -670,6 +670,7 @@
     "searchForHelp": "Search for help",
     "searchPlaceholder": "Search…",
     "search": "Search",
+    "filter": "Filter",
     "suggestedArticles": "Suggested articles",
     "sendMessage": "Send us a message",
     "usuallyReplies": "Usually replies in {unit, select, minutes {a few minutes} underHour {under an hour} hours {{count, plural, one {an hour} other {# hours}}} other {{count, plural, one {a day} other {# days}}}}",

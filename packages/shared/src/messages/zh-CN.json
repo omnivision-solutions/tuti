@@ -670,6 +670,7 @@
     "searchForHelp": "搜索帮助",
     "searchPlaceholder": "搜索…",
     "search": "搜索",
+    "filter": "筛选",
     "suggestedArticles": "推荐文章",
     "sendMessage": "给我们发消息",
     "usuallyReplies": "通常{unit, select, minutes {几分钟内} underHour {一小时内} hours {{count, plural, other {# 小时内}}} other {{count, plural, other {# 天内}}}}回复",
