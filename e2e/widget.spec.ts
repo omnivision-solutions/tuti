@@ -495,13 +495,16 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   // All boards, Trending: every board's ideas; the bug with where it stands and a line of it, not its board or comments.
   await expect(titles).toHaveText(["Dark mode", "Offline mode", "Crash on save"]);
   const crashRow = ideas.getByRole("listitem").filter({ hasText: "Crash on save" });
+  // Its status, title, then who posted it, when, and its comment; no line of its text, and no board on any row.
   await expect(crashRow).toContainText("Planned");
-  await expect(crashRow).toContainText("The editor freezes when a file is large.");
-  await expect(crashRow).not.toContainText("Bugs");
-  await expect(crashRow).not.toContainText("comment");
-  // Its status, title, line of text and vote count at the type scale's floor (13px), none below it.
-  for (const part of [crashRow.getByText("Planned"), crashRow.getByRole("link"), crashRow.getByText("The editor freezes when a file is large."), crashRow.getByRole("button")]) {
-    await expect(part).toHaveCSS("font-size", "13px");
+  await expect(crashRow).not.toContainText("The editor freezes");
+  await expect(crashRow).toContainText(/Olive Owner\s*(just now|\d+m ago) · 1 comment/);
+  // None commented: no "0 comments".
+  await expect(ideas.getByRole("listitem").filter({ hasText: "Dark mode" })).not.toContainText("comment");
+  await expect(ideas).not.toContainText(/Bugs|Feature requests/);
+  // The mock's sizes: the status and the line under the title 13px, the title and the vote count 14px.
+  for (const [part, size] of [[crashRow.getByText("Planned"), "13px"], [crashRow.getByText("Olive Owner"), "13px"], [crashRow.getByRole("link"), "14px"], [crashRow.getByRole("button"), "14px"]] as const) {
+    await expect(part).toHaveCSS("font-size", size);
   }
   // The header: the project, then Filter, Search and Close; on All boards the button says "Share an idea".
   expect(await rita.locator("header").getByRole("button").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")))).toEqual(["Filter", "Search", "Close"]);
@@ -520,6 +523,7 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await rita.getByRole("menuitemradio", { name: /^Bugs/ }).click();
   await expect(rita).toHaveURL(/[?&]board=bugs/);
   await expect(titles).toHaveText(["Crash on save"]);
+  await expect(ideas).not.toContainText(/Bugs|Feature requests/);
   // One board shown: the button is its own words, straight to its form, in the panel and its address, no list or tabs.
   await rita.getByRole("button", { name: "Report a bug" }).click();
   const tabBar = rita.getByRole("navigation", { name: "Widget" });
@@ -580,6 +584,7 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await rita.getByRole("menuitemradio", { name: "Mine" }).click();
   await expect(rita).toHaveURL(/[?&]sort=mine/);
   await expect(titles).toHaveText(["Typo in the footer"]);
+  await expect(ideas).not.toContainText(/Bugs|Feature requests/);
   await rita.reload();
   await expect(titles).toHaveText(["Typo in the footer"]);
   await filter.click();
@@ -601,6 +606,7 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await expect(titles).toHaveText(["Dark mode", "Offline mode"]);
   // Said to screen readers too.
   await expect(rita.getByRole("status")).toHaveText('2 ideas match "mode"');
+  await expect(ideas).not.toContainText(/Bugs|Feature requests/);
   await expect(rita).toHaveURL(/[?&]q=mode/);
   await checkpoint(rita, "widget-feedback-search");
   await rita.reload();
@@ -691,6 +697,20 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await expect(rita.getByLabel("Title")).toHaveValue("Half-written idea");
   await expect(rita).toHaveURL(/[?&]new=feature-requests/);
   await rita.unroute(PANEL_CALLS);
+
+  // More matching than the list holds (its first 50): "50+" said, as the page reads it and as it's typed.
+  await query(
+    `INSERT INTO post (id, "projectId", "boardId", "authorId", number, title, "updatedAt")
+       SELECT gen_random_uuid()::text, p.id, b.id, m."userId", 1000 + n, 'Bulk idea ' || n, now()
+       FROM project p JOIN board b ON b."projectId" = p.id AND b.slug = 'feature-requests'
+       JOIN team_member m ON m."projectId" = p.id, generate_series(1, 51) n WHERE p.slug = $1`,
+    [slug],
+  );
+  await rita.goto("/widget?tab=feedback&q=bulk");
+  await expect(titles).toHaveCount(50);
+  await expect(rita.getByRole("status")).toHaveText('50+ ideas match "bulk"');
+  await rita.getByRole("searchbox", { name: "Search ideas" }).fill("bulk idea");
+  await expect(rita.getByRole("status")).toHaveText('50+ ideas match "bulk idea"');
 
   // On All boards the button opens the first board in that board's own words, never words it doesn't keep.
   await query(`UPDATE board SET "postButton" = 'Suggest a feature' WHERE slug = 'feature-requests' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);

@@ -15,9 +15,12 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60],
 ];
 
-/** "3 days ago", "yesterday", "just now", in `language` (a portal's: "vor 3 Tagen", "jetzt"). */
-export function timeAgo(date: Date, now = new Date(), language = "en"): string {
-  const relative = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
+/**
+ * "3 days ago", "yesterday", "just now", in `language` (a portal's: "vor 3 Tagen", "jetzt"); `narrow` for a tight row,
+ * every step a number: "3w ago", "1mo ago", "1d ago".
+ */
+export function timeAgo(date: Date, now = new Date(), language = "en", style: "long" | "narrow" = "long"): string {
+  const relative = new Intl.RelativeTimeFormat(language, style === "narrow" ? { numeric: "always", style } : { numeric: "auto" });
   const seconds = Math.round((date.getTime() - now.getTime()) / 1000);
   for (const [unit, size] of UNITS) {
     if (Math.abs(seconds) >= size) {

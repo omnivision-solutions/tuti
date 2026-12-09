@@ -45,6 +45,10 @@ const idea = z.object({
   held: z.boolean(),
   /** Only its author and the team see it (PRIVATE). */
   private: z.boolean().optional(),
+  /** Who posted it (the list's row: their face and name). */
+  author: z.object({ name: z.string(), image: z.string().nullable() }).optional(),
+  /** When it was posted (ISO). */
+  createdAt: z.string().optional(),
 });
 export type WidgetIdea = z.infer<typeof idea>;
 
@@ -200,6 +204,8 @@ async function ideaFor(actor: Actor, projectId: string, number: number): Promise
       visibility: true,
       authorId: true,
       heldAt: true,
+      createdAt: true,
+      author: { select: { name: true, image: true } },
       board: { select: { slug: true, off: true } },
       votes: { where: { userId: viewer.userId ?? "" }, select: { userId: true } },
     },
@@ -220,6 +226,8 @@ async function ideaFor(actor: Actor, projectId: string, number: number): Promise
       voted: post.votes.length > 0,
       held: !!post.heldAt,
       private: post.visibility === "PRIVATE",
+      author: post.author,
+      createdAt: post.createdAt.toISOString(),
     },
   ];
 }
@@ -249,6 +257,8 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlu
     voted: post.votes.length > 0,
     held: !!post.heldAt,
     private: post.visibility === "PRIVATE",
+    author: post.author,
+    createdAt: post.createdAt.toISOString(),
   }));
   return { ideas, more };
 }

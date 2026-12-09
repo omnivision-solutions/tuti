@@ -559,6 +559,9 @@ test("widgetIdeas.list's `q` lists the ideas with its words only, Mine too", asy
   // More matching than the list holds (its first 50): said, so the panel says "50+".
   const list = (q: string) => asFan.widgetIdeas.list({ project: project.slug, q });
   expect((await list("mode")).more).toBe(false);
+  // Each with who posted it and when, for the row's line under the title.
+  const [dark] = (await asFan.widgetIdeas.list({ project: project.slug, q: "dark logo" })).ideas;
+  expect(dark).toMatchObject({ author: { name: "Fan", image: null }, createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) });
   for (let n = 0; n < 50; n++) {
     await post(`Offline mode ${n}`);
   }

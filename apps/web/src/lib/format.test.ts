@@ -171,6 +171,10 @@ test("a portal page's days, months and times ago are in its language; English ke
   expect(formatDate(day, "ja")).toBe("2026年11月19日");
   const now = new Date("2026-11-22T12:00:00Z");
   expect([timeAgo(day, now), timeAgo(day, now, "de"), timeAgo(now, now, "de"), timeAgo(now, now)]).toEqual(["3 days ago", "vor 3 Tagen", "jetzt", "just now"]);
+  // Narrow, for a tight row: every step a number.
+  const weeks = new Date(now.getTime() - 21 * 86_400_000);
+  const yesterday = new Date(now.getTime() - 86_400_000);
+  expect([timeAgo(weeks, now, "en", "narrow"), timeAgo(yesterday, now, "en", "narrow"), timeAgo(now, now, "en", "narrow")]).toEqual(["3w ago", "1d ago", "just now"]);
 });
 
 test("the changelog timeline's dates: English months in three letters (Sep, not en-GB's Sept), another language's own short month", () => {

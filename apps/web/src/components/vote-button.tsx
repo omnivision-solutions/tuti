@@ -16,11 +16,11 @@ import { cn } from "@/lib/utils";
 const SHAPE = "h-auto w-12 flex-col gap-0 py-1.5";
 /**
  * The portal's shapes: `box` (a board's row: the chevron over the count), `chip` (a roadmap card's footer: side by side,
- * small), `upvote` (a post's rail: "Upvote", then the count, the whole width) and `compact` (the widget's rows: a smaller box).
+ * small), `upvote` (a post's rail: "Upvote", then the count, the whole width) and `compact` (the widget's rows: a smaller box, 42×48).
  */
 const SHAPES = {
   box: "h-[3.625rem] w-[3.25rem] shrink-0 flex-col gap-0 rounded-xl text-[0.9375rem] font-bold tabular-nums [&_svg]:size-[1.125rem]",
-  compact: "h-11 min-w-[2.625rem] shrink-0 flex-col gap-px rounded-lg px-1.5 text-xs leading-4 font-semibold tabular-nums [&_svg]:size-[0.6875rem]",
+  compact: "h-12 min-w-[2.625rem] shrink-0 flex-col gap-0 rounded-lg px-1.5 text-[0.875rem] leading-4 font-semibold tabular-nums [&_svg]:size-3",
   chip: "h-9 shrink-0 gap-1 rounded-lg px-2.5 text-[0.9375rem] font-bold tabular-nums",
   upvote: "h-12 gap-2.5 rounded-xl px-5 text-base font-semibold tabular-nums",
 } as const;

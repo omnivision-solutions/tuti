@@ -11,6 +11,7 @@ import type { GuestDetails } from "@/components/guest-details";
 import { HeldBadge } from "@/components/sample-badge";
 import { NewPostForm } from "@/components/new-post-form";
 import { usePortalHref } from "@/components/portal-base";
+import { PortalAvatar } from "@/components/portal-avatar";
 import { StatusLabel } from "@/components/post-status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { alone, errorMessage, useTRPCClient, widgetCall } from "@/components/trpc";
 import { VoteButton } from "@/components/vote-button";
 import { heardSignOut } from "@/lib/heard-sign-out";
+import { timeAgo } from "@/lib/format";
 import { latestOnly } from "@/lib/latest-only";
 import { guestTokenFor, guestTokenToSend, readGuestToken, subscribeGuestTokens } from "@/lib/widget-guest-token";
 import { type KnownVotes, withAnswer } from "@/lib/widget-votes";
@@ -565,6 +567,7 @@ export function WidgetFeedback({
 }) {
   const t = useTranslations("widget");
   const feedback = useTranslations("feedback");
+  const locale = useLocale();
   // Ideas' titles: their people's words, in the default language (L3).
   const team = useTeamLanguage();
   const { signedIn, error, known, pending, token, viewer, guest, setGuests, widgetGuest, sentGuest, as, identity, vote } = useWidgetVoter(projectSlug, portalSignedIn, initialGuests);
@@ -813,61 +816,74 @@ export function WidgetFeedback({
           )}
           <section aria-label={t("ideas")} aria-busy={loading} className="flex flex-col">
             {loading ? (
-              <div className="flex flex-col gap-5 py-3">
+              <div className="flex flex-col gap-6 py-3">
                 {[0, 1, 2].map((row) => (
                   <div key={row} className="flex items-center gap-3">
-                    <div className="flex flex-1 flex-col gap-1.5">
-                      <Skeleton className="h-3.5 w-1/2" />
-                      <Skeleton className="h-3 w-5/6" />
+                    <div className="flex flex-1 flex-col gap-2">
+                      <Skeleton className="h-4 w-2/3" />
+                      <Skeleton className="h-3.5 w-1/3" />
                     </div>
-                    <Skeleton className="h-11 w-[2.625rem]" />
+                    <Skeleton className="h-12 w-[2.625rem]" />
                   </div>
                 ))}
               </div>
             ) : list.ideas.length > 0 ? (
-              // Rows divided by inset lines, which give way to a row's hover. A focused title or vote box scrolls clear of the
-              // floating button (36px and its 4px off the bottom) and its focus ring with room to spare.
-              <ul className="-mx-2 -my-2 flex flex-col gap-0.5 [&_:is(a,button)]:scroll-mb-16">
-                {list.ideas.map((idea) => (
-                  <li
-                    key={idea.id}
-                    className="widget-hover relative flex items-center gap-3 rounded-lg px-2.5 py-[0.6875rem] not-first:before:absolute not-first:before:inset-x-2.5 not-first:before:-top-px not-first:before:h-px not-first:before:bg-divider not-first:before:transition-opacity has-[a:hover,a:focus-visible]:bg-muted has-[a:hover,a:focus-visible]:before:opacity-0 [&:has(a:hover,a:focus-visible)+li]:before:opacity-0"
-                  >
-                    <div className="flex min-w-0 flex-1 flex-col items-start">
-                      {/* Where it stands, above the title, once that says something: open ideas leave it out (most are), Mine doesn't. */}
-                      {(mine || idea.status !== "OPEN" || idea.held) && (
-                        <span className="mb-1 flex items-center gap-2">
-                          {(mine || idea.status !== "OPEN") && <StatusLabel status={idea.status} className="gap-1 text-xs leading-4 [&>svg]:size-3.5" />}
-                          {idea.held && <HeldBadge />}
-                        </span>
-                      )}
-                      {/* Held or private: only its author's, whom the page's read of a post knows by the portal's session or the
-                          panel's reader cookie (the person the page signs in), never by a guest's token. */}
-                      {!viewer && (idea.held || idea.private) ? (
-                        <span lang={team} className="w-full truncate text-[0.8125rem] leading-[1.0625rem] font-semibold">
-                          {idea.title}
-                        </span>
-                      ) : (
-                        // Opens in the panel, Back coming to this board, order and search; the whole row is its link.
-                        <Link
-                          href={postHref(idea.number)}
-                          data-post-link={idea.number}
-                          onClick={() => leftForPost.keep({ list: address, post: idea.number, scroll: document.querySelector("[data-widget-scroll]")?.scrollTop ?? 0 })}
-                          lang={team}
-                          className="w-full truncate text-[0.8125rem] leading-[1.0625rem] font-semibold outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
-                        >
-                          {idea.title}
-                        </Link>
-                      )}
-                      {idea.body && (
-                        <p lang={team} className="mt-0.5 w-full truncate text-xs leading-4 text-muted-foreground">
-                          {idea.body}
-                        </p>
-                      )}
-                    </div>
-                    {voteFor(idea)}
-                  </li>
-                ))}
+              // Rows divided by lines, which give way to a row's hover; the text 14px from the panel's edges. A focused title or
+              // vote box scrolls clear of the floating button (36px and its 4px off the bottom) and its focus ring with room to spare.
+              <ul className="-mx-3 -my-2.5 flex flex-col [&_:is(a,button)]:scroll-mb-16">
+                {list.ideas.map((idea) => {
+                  const title = "text-[0.875rem] leading-[1.35] font-semibold break-words";
+                  return (
+                    <li
+                      key={idea.id}
+                      className="widget-hover relative flex items-center gap-3 rounded-lg px-2.5 py-3 not-first:before:absolute not-first:before:inset-x-2.5 not-first:before:top-0 not-first:before:h-px not-first:before:bg-divider not-first:before:transition-opacity has-[a:hover,a:focus-visible]:bg-muted has-[a:hover,a:focus-visible]:before:opacity-0 [&:has(a:hover,a:focus-visible)+li]:before:opacity-0"
+                    >
+                      <div className="flex min-w-0 flex-1 flex-col items-start">
+                        {/* Where it stands, above the title, once that says something: open ideas leave it out (most are), Mine doesn't. */}
+                        {(mine || idea.status !== "OPEN" || idea.held) && (
+                          <span className="mb-0.5 flex items-center gap-2">
+                            {(mine || idea.status !== "OPEN") && <StatusLabel status={idea.status} className="gap-1.25 text-xs leading-4 [&>svg]:size-3" />}
+                            {idea.held && <HeldBadge />}
+                          </span>
+                        )}
+                        {/* Held or private: only its author's, whom the page's read of a post knows by the portal's session or the
+                            panel's reader cookie (the person the page signs in), never by a guest's token. */}
+                        {!viewer && (idea.held || idea.private) ? (
+                          <span lang={team} className={cn("w-full", title)}>
+                            {idea.title}
+                          </span>
+                        ) : (
+                          // Opens in the panel, Back coming to this board, order and search; the whole row is its link.
+                          <Link
+                            href={postHref(idea.number)}
+                            data-post-link={idea.number}
+                            onClick={() => leftForPost.keep({ list: address, post: idea.number, scroll: document.querySelector("[data-widget-scroll]")?.scrollTop ?? 0 })}
+                            lang={team}
+                            className={cn("w-full outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50", title)}
+                          >
+                            {idea.title}
+                          </Link>
+                        )}
+                        {/* Who posted it and when (as the portal's board: their face and name), then its comments, if any. Never its board. */}
+                        {idea.author && (
+                          <span className="mt-1.25 flex max-w-full min-w-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
+                            <PortalAvatar person={idea.author} className="size-4 text-[0.625rem]" />
+                            <span className="min-w-0 truncate font-semibold text-foreground/80">{idea.author.name}</span>
+                            <span>
+                              {idea.createdAt && (
+                                <time dateTime={idea.createdAt} suppressHydrationWarning>
+                                  {timeAgo(new Date(idea.createdAt), undefined, locale, "narrow")}
+                                </time>
+                              )}
+                              {!!idea.commentCount && ` · ${feedback("comments", { count: idea.commentCount })}`}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                      {voteFor(idea)}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <EmptyState
