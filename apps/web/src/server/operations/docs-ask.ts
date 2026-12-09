@@ -301,7 +301,8 @@ export async function answerQuestion(
  * it with `conversationId`). Logged in `docs_question` (and refused, 429, past the hourly limits) whatever comes of it.
  * `askPerson`: the model also says whether the user asks for a person (`person`; a server without a decision model).
  * `language`: the reader's (answerQuestion's); the Inbox's turn answers in the default one. `images`: the user's images
- * (data URLs, server/ai-turn.ts), sent to the answer model with the question; the docs are searched by its text.
+ * (data URLs, server/ai-turn.ts), sent to the answer model with the question; the docs are searched by its text, and
+ * where nothing matches it, `unsearched` says so (the turn hands over as the AI couldn't answer).
  */
 export async function answerTurn(
   projectId: string,
@@ -330,7 +331,7 @@ export async function answerTurn(
     timeoutMs?: number;
     language?: { code: string; prefix: string } | null;
   },
-): Promise<DocsAnswer & { person?: boolean }> {
+): Promise<DocsAnswer & { person?: boolean; unsearched?: boolean }> {
   const { id } = await logQuestion(projectId, askerId, question, source, followsId, conversationId);
   const [settings, slug] = await Promise.all([assistantSettings(projectId), projectSlug(projectId)]);
   /** Saves the outcome, and why it's "I don't know" (`cause`, for no_answer). */
@@ -391,7 +392,7 @@ export async function answerTurn(
   // Nothing close enough: "I don't know", without asking the model. With images, the docs were searched by the text alone
   // ("Thanks, see attached"), and what's asked may be in the images: no gap in the docs, so it's logged as failed.
   if (sections.length === 0) {
-    return (await asksPerson()) ? person() : images.length > 0 ? finish("failed") : finish("no_answer", { cause: "NO_RELEVANT_SECTION" });
+    return (await asksPerson()) ? person() : images.length > 0 ? { ...(await finish("failed")), unsearched: true } : finish("no_answer", { cause: "NO_RELEVANT_SECTION" });
   }
   let ai: Ai;
   try {

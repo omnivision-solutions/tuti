@@ -466,7 +466,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     return handTo("user_asked");
   }
   if (!answer || answer.status !== "answered" || !answer.answer) {
-    return handTo(answer?.status === "no_answer" ? "no_answer" : answer?.status === "off_limits" ? "off_limits" : "ai_off");
+    return handTo(answer?.status === "no_answer" || answer?.unsearched ? "no_answer" : answer?.status === "off_limits" ? "off_limits" : "ai_off");
   }
   const sources = answer.sources.map((source) => (source.url ? `${source.title} (${source.url})` : source.title));
   const body = sources.length > 0 ? `${answer.answer}\n\nSources: ${sources.join(", ")}` : answer.answer;

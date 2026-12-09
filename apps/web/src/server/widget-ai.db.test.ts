@@ -250,6 +250,9 @@ test("thanks with a screenshot the docs can't be searched for is handed over, no
   expect(await turn()).toBe("handed_over");
   expect(await conversation()).toMatchObject({ handledBy: "TEAM" });
   expect(await prisma.docsQuestion.findMany({ where: { projectId: project.id }, select: { status: true, cause: true } })).toEqual([{ status: "FAILED", cause: null }]);
+  // To the team as the AI couldn't answer, not as it's off.
+  const events = await prisma.conversationEvent.findMany({ where: { conversationId: (await conversation()).id, kind: "handed_over" }, select: { details: true } });
+  expect(events.map((event) => event.details)).toEqual([{ reason: "no_answer" }]);
 });
 
 test("a later message with a file that isn't an image, on a conversation the AI has, goes to the team", async () => {
