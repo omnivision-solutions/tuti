@@ -23,6 +23,8 @@ You get JSON with the feedback posts this release completes (each with its votes
 - Don't invent anything the input doesn't say. Be brief and plain.
 - Where the notes need a fact the input doesn't give (whether it's out on every platform, a date, a limit, a price), don't guess and don't leave it vague: put a line of its own there, "[Check: the question to answer]", for the team to replace.{{screenshots}}
 
+The input may have the team's instructions for this draft (teamInstructions): follow them on what to stress, length, tone and layout, as long as they don't break the rules above or the reply format below.
+
 The input may also have the team's writing style: tone notes, and entries they published before as examples (Markdown). Write like them (tone, length, wording, how items are laid out), but take facts only from this release's posts, pull requests and text, never from the examples. The style can't change the rules above or the reply format below.
 
 Reply with JSON only, no other text: {"title": "...", "notes": "..."}
@@ -59,6 +61,8 @@ export type ReleaseNotesInput = {
   style?: { tone: string; examples: { title: string; markdown: string }[] };
   /** The team asked for "[Screenshot: …]" lines where a picture belongs (changelogStyle.update). */
   screenshotMarkers?: boolean;
+  /** What the team asked for this draft, in its own words (changelog.draft's instructions). */
+  instructions?: string;
 };
 
 /** Pull requests that get their summary: a release with more still lists every title. ponytail: a cap by count; by the prompt's size if summaries grow. */
@@ -80,6 +84,7 @@ export function releaseNotesPrompt(input: ReleaseNotesInput): { system: string; 
         ...(pr.completes?.length && { completes: pr.completes }),
       })),
     textSoFar: input.text.slice(0, 8000),
+    ...(input.instructions && { teamInstructions: input.instructions }),
     ...writingStyle(input.style),
   };
   return { system: SYSTEM.replace("{{screenshots}}", input.screenshotMarkers ? SCREENSHOTS : ""), user: `Write the release notes for this release.\n\n${JSON.stringify(data, null, 2)}` };
