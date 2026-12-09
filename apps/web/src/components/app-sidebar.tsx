@@ -136,10 +136,10 @@ export function AppSidebar({
                     {!!item.badge && (
                       <SidebarMenuBadge
                         id={countId(item.title)}
-                        // Collapsed to icons, still shown: on the icon's corner, cut out of it by a ring of the rail's colour.
+                        // Collapsed to icons, still shown: on the icon's corner, cut out of it by a ring of what's under it (the rail, or the open page's pill).
                         className={cn(
                           COUNT,
-                          "group-data-[collapsible=icon]:top-0! group-data-[collapsible=icon]:-right-2 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:ring-2 group-data-[collapsible=icon]:ring-sidebar",
+                          "group-data-[collapsible=icon]:top-0! group-data-[collapsible=icon]:-right-2 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:ring-2 group-data-[collapsible=icon]:ring-sidebar group-data-[collapsible=icon]:peer-data-active/menu-button:ring-card",
                           countColour(item.badge),
                         )}
                       >
@@ -266,7 +266,7 @@ export function AppTabBar({ projects, fallbackSlug }: { projects: ProjectSummary
           )}
           {!!item.badge && (
             // Part of the link's name ("Inbox 4 open").
-            <span className={cn(COUNT, "absolute top-0.5 left-[calc(50%+0.25rem)] ring-2 ring-sidebar", countColour(item.badge))}>
+            <span className={cn(COUNT, "absolute top-0.5 left-[calc(50%+0.25rem)] ring-2", item === bar.open ? "ring-card" : "ring-sidebar", countColour(item.badge))}>
               <NavCount badge={item.badge} />
             </span>
           )}
@@ -354,19 +354,16 @@ const COUNT = "h-4 min-w-4 rounded-full px-1 text-center text-[11.5px] leading-4
 /** Filled: orange where people wait on the team (the Inbox), neutral otherwise. */
 const countColour = (badge: Count) => (badge.urgent ? "bg-beak text-beak-foreground" : "bg-sidebar-foreground/70 text-sidebar dark:bg-sidebar-foreground/25 dark:text-sidebar-foreground");
 
-/** What a count's pill shows: past 99, "99+" (read out in full). */
-export const shownCount = (count: number) => (count > 99 ? "99+" : String(count));
-
-function NavCount({ badge }: { badge: Count }) {
-  const shown = shownCount(badge.count);
-  return shown === String(badge.count) ? (
+/** A count's text: past 99, "99+" on screen, read out in full ("150 open"). */
+export function NavCount({ badge }: { badge: Count }) {
+  return badge.count <= 99 ? (
     <>
-      {shown}
+      {badge.count}
       <span className="sr-only"> {badge.label}</span>
     </>
   ) : (
     <>
-      <span aria-hidden>{shown}</span>
+      <span aria-hidden>99+</span>
       <span className="sr-only">
         {badge.count} {badge.label}
       </span>
