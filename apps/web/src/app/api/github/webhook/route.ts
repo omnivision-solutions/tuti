@@ -3,17 +3,25 @@ import { enqueue, forgetRepositories } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 
 import { githubConfig, verifyWebhookSignature } from "@/lib/github";
+import { readBody } from "@/server/read-body";
 
 /**
  * The Tuti App's webhook. Only correctly signed deliveries are read; work beyond
  * bookkeeping goes to background jobs so GitHub gets its answer quickly.
  */
+/** GitHub caps its webhook payloads at 25 MB. */
+const MAX_BYTES = 25 * 1024 * 1024;
+
 export async function POST(request: Request) {
   const config = githubConfig();
   if (!config) {
     return new Response(null, { status: 404 });
   }
-  const body = await request.text();
+  const raw = await readBody(request, MAX_BYTES);
+  if (!raw) {
+    return Response.json({ error: "Too large" }, { status: 413 });
+  }
+  const body = raw.toString("utf8");
   if (!verifyWebhookSignature(config.webhookSecret, body, request.headers.get("x-hub-signature-256"))) {
     return Response.json({ error: "Bad signature" }, { status: 401 });
   }

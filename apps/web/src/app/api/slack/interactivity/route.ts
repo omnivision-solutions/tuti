@@ -6,6 +6,7 @@ import { openSlackToken, type SlackConfig, slackApi, slackConfig, slackEscape, S
 import { createPost, createPostAlong, MAX_POST_TITLE } from "@/server/operations/create";
 import { authorize, OperationError } from "@/server/operations/define";
 import { projectPortal } from "@/server/operations/read";
+import { readBody } from "@/server/read-body";
 import { upsertProjectUser } from "@/server/project-users";
 
 /**
@@ -15,6 +16,8 @@ import { upsertProjectUser } from "@/server/project-users";
  * of the install of the workspace that sent it; only someone on that project's team (by the email Slack gives) may.
  */
 
+/** A message action or this app's form: a few KB. */
+const MAX_BYTES = 1024 * 1024;
 const CALLBACK = "send_to_tuti";
 const REFUSED = "Only the team on Tuti can send messages to it.";
 
@@ -68,7 +71,11 @@ export async function POST(request: Request) {
   if (!slack) {
     return new Response(null, { status: 404 });
   }
-  const raw = await request.text();
+  const bytes = await readBody(request, MAX_BYTES);
+  if (!bytes) {
+    return Response.json({ error: "Too large" }, { status: 413 });
+  }
+  const raw = bytes.toString("utf8");
   if (!verifySlackRequest(slack.signingSecret, request.headers, raw)) {
     return Response.json({ error: "Bad signature" }, { status: 401 });
   }

@@ -3,6 +3,7 @@ import { ses } from "@tuti/shared/ses";
 
 import { confirmSubscriptionUrl, type SnsMessage, snsSignatureValid } from "@/lib/sns";
 import { recordEmailEvent } from "@/server/email-events";
+import { readBody } from "@/server/read-body";
 
 /** SNS's messages are 256 KB at most. */
 const MAX_BYTES = 300_000;
@@ -17,10 +18,11 @@ export async function POST(request: Request) {
   if (!ses()) {
     return Response.json({ error: "This server doesn't use Amazon SES" }, { status: 404 });
   }
-  const text = await request.text();
-  if (text.length > MAX_BYTES) {
+  const raw = await readBody(request, MAX_BYTES);
+  if (!raw) {
     return Response.json({ error: "Too large" }, { status: 413 });
   }
+  const text = raw.toString("utf8");
   let message: SnsMessage;
   try {
     message = JSON.parse(text) as SnsMessage;

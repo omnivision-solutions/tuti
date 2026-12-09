@@ -2,8 +2,11 @@ import { stripeSigned } from "@/server/stripe";
 import { grantTopUp, type TopUpSession } from "@/server/topups";
 import { takeBackCharge } from "@/server/refunds";
 import { grantPlanCredits, syncSubscription } from "@/server/subscriptions";
+import { readBody } from "@/server/read-body";
 
 /** Checkout Session events that can mean it's paid: at once (cards), or later (bank debits). */
+/** Stripe's events are a few KB (lists in them are cut to 10 items). */
+const MAX_BYTES = 1024 * 1024;
 const PAID_EVENTS = new Set(["checkout.session.completed", "checkout.session.async_payment_succeeded"]);
 
 type EventObject = TopUpSession & {
@@ -30,7 +33,11 @@ export async function POST(request: Request) {
   if (!secret) {
     return new Response(null, { status: 404 });
   }
-  const body = await request.text();
+  const raw = await readBody(request, MAX_BYTES);
+  if (!raw) {
+    return Response.json({ error: "Too large" }, { status: 413 });
+  }
+  const body = raw.toString("utf8");
   if (!stripeSigned(body, request.headers.get("stripe-signature"), secret)) {
     return Response.json({ error: "Bad signature" }, { status: 400 });
   }
