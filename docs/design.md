@@ -756,9 +756,8 @@ the list picks none to approve at once.
   A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
   name, ×), then its icon on a 40px tile in the project's tint (a book without one) and its name as an 18px heading over
   a hairline, its articles as rows (13px, a chevron; the Help center's row) and the collections in it; no search box. An update
-  keeps the tab's header with its Back row pinned at the top of what scrolls (on the panel's surface, `WIDGET_PINNED`,
-  so a long one's way out stays in view on a phone; Back goes where it was opened from), and its cover is capped at
-  192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")
+  has the shared header (`WidgetBar`) with no title: ‹ to Updates, ↗ (its portal page in a new tab) and ×; its cover is
+  capped at 192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")
   has the shared header (`WidgetBar`, below) with no title: ‹, ↗ (its help center page in a new tab) and ×. Back goes
   where it was opened from, named for a screen reader after it: the collection (its name in the team's language), the
   search results, the Help center's list (from a link in another article too), Home, or the conversation whose AI
@@ -787,8 +786,7 @@ the list picks none to approve at once.
    tab's (`WidgetBar`, on the panel's surface with a hairline under it, pinned over its comments too): a ‹ icon Back to
    the list it came from (board and order kept), a short title (the board's own words for posting, "Report a bug",
    else "Request"), ↗ (its portal page in a new tab, an icon with a tooltip) and ×; the other screens under a tab take
-   that header in their own items (an article and an API operation have it; an update keeps its Back row,
-   `WIDGET_PINNED`, until then). Then, in the panel's own type (smaller than its portal page's), its status as its
+   that header in their own items (an article, an API operation and an update have it). Then, in the panel's own type (smaller than its portal page's), its status as its
    colour's dot and its name in that colour (`StatusDotLabel`) over its title (16px) beside the list's vote box
    (`VoteButton`'s `compact`), who posted it and when (a 20px face), its text (images no taller than 320px), then its
    comments (24px faces; the team's plain, its Team badge saying so), everything but the title at 13px
