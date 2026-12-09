@@ -743,7 +743,10 @@ the list picks none to approve at once.
   on it, black or white, so that reads everywhere) with the tab's name and Close, the tab scrolling under
   it (Home's and Help's instead the project's logo and name and Close on the tab's own surface, Help's with a hairline
   under it; the other tabs to follow), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
-  under them. While one item is open (an article or API operation, an update, a post) the tabs are hidden. An update
+  under them. While one item is open (an article or API operation, an update, a post) or a collection, the tabs are hidden.
+  A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
+  name, ×), then its icon on a 40px tile in the project's tint (a book without one) and its name as an 18px heading over
+  a hairline, its articles as rows (13px, a chevron; the Help center's row) and the collections in it; no search box. An update
   keeps the tab's header with its Back row pinned at the top of what scrolls (on the panel's surface, `WIDGET_PINNED`,
   so a long one's way out stays in view on a phone; Back goes where it was opened from), and its cover is capped at
   192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")

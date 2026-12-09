@@ -367,7 +367,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await checkpoint(visitor, "widget-under-path-article");
   await visitor.getByRole("link", { name: "Getting started" }).click();
   await expect(visitor).toHaveURL((url) => under({ tab: "docs", collection: collection.slug })(url) && !url.searchParams.has("article"));
-  await visitor.getByRole("link", { name: "All articles" }).click();
+  await visitor.getByRole("link", { name: "Help", exact: true }).click();
   await expect(visitor).toHaveURL((url) => under({ tab: "docs" })(url) && !url.searchParams.has("collection"));
   await tabs.getByRole("link", { name: "Feedback" }).click();
   await expect(visitor).toHaveURL(at("?tab=feedback"));
