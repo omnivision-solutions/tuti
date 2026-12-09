@@ -165,8 +165,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   // A new message, its own screen (`new` on Messages, no tabs): Back to Home or Messages, where it was opened from.
   const composing = tab === "messages" && typeof newParam === "string";
   const composeBack = composing ? (docsBack(from, undefined) ?? docsBack("messages", undefined)!) : null;
-  // A post: its own header in place of the tab's (WidgetBar, in what scrolls).
-  const ownHeader = post !== null;
+  // A post or an article (or API operation): its own header in place of the tab's (WidgetBar, in what scrolls).
+  const ownHeader = post !== null || (tab === "docs" && typeof article === "string" && article !== "");
 
   return (
     <PortalBaseProvider base={base} slug={slug} prefix={prefix}>

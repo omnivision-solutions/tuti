@@ -126,6 +126,21 @@ test("an open widget's Home leaves out what an off product would show: the lates
   expect(await home()).toMatchObject({ latest: null, seen: { fresh: [] }, suggested: [] });
 });
 
+test("an article in the panel says when changes to it last went live (unless the team hides that) and whose face wrote it, while they're on the team", async () => {
+  const { owner, project } = await widget();
+  const article = (slug: string) => caller().then((reader) => reader.widget.docs({ project: project.slug, article: slug })).then(({ view }) => view);
+  // Published, never changed since: no date, as on its portal page.
+  expect(await article("getting-started")).toMatchObject({ kind: "article", article: { updatedAt: null, author: { initial: "O" } } });
+  const revisedAt = new Date(Date.now() + 60_000);
+  await prisma.article.updateMany({ where: { projectId: project.id }, data: { revisedAt } });
+  expect(await article("getting-started")).toMatchObject({ article: { updatedAt: revisedAt.toISOString(), author: { initial: "O", image: null } } });
+  await prisma.project.update({ where: { id: project.id }, data: { articleUpdatedDate: false } });
+  expect(await article("getting-started")).toMatchObject({ article: { updatedAt: null } });
+  // Its writer gone from the team: no face.
+  await prisma.teamMember.deleteMany({ where: { projectId: project.id, userId: owner.id } });
+  expect(await article("getting-started")).toMatchObject({ article: { author: null } });
+});
+
 test("the widget's Help center lists each tab's most read articles, none in another tab's, and none once the team hides popular articles", async () => {
   const { project } = await widget();
   // Two tabs, the most read article in the second.

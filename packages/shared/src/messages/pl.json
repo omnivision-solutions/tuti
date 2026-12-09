@@ -713,6 +713,7 @@
     "articleNotFound": "Nie znaleziono artykułu",
     "articleNotFoundLine": "Mógł zostać przeniesiony lub wycofany z publikacji.",
     "openInNewTab": "Otwórz w nowej karcie",
+    "updatedWhen": "Zaktualizowano {when}",
     "back": "Wstecz",
     "request": "Prośba",
     "tryingAgain": "Ponawianie…",

@@ -2573,7 +2573,10 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByText("Owners and admins send invites from the Team page.")).toBeVisible();
   await expect(tabs).toHaveCount(0);
-  await expect(article.getByText("Getting started")).toBeVisible();
+  // Its own header (Back named after the results, its page, Close; no title, and no tab header with a Close of its own) and no collection name: the title first.
+  await expect(article.getByText("Getting started")).toHaveCount(0);
+  await expect(article.locator("header p")).toBeEmpty();
+  await expect(widget.getByRole("button", { name: "Close" })).toHaveCount(1);
   const newTab = article.getByRole("link", { name: "Open in new tab" });
   await expect(newTab).toHaveAttribute("target", "_blank");
   await expect(newTab).toHaveAttribute("href", `/help/${inviting.slug}`);

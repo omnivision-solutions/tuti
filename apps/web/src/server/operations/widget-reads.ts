@@ -376,7 +376,17 @@ export const getWidgetDocs = defineOperation({
       z.object({
         kind: z.literal("article"),
         slug: z.string(),
-        article: z.object({ title: z.string(), language: lang, untranslated: z.boolean(), collection: inCollection, doc: z.record(z.string(), z.unknown()) }),
+        article: z.object({
+          title: z.string(),
+          language: lang,
+          untranslated: z.boolean(),
+          collection: inCollection,
+          doc: z.record(z.string(), z.unknown()),
+          // When changes to it last went live, as its portal page's "Updated" (none where the team hides it), and the face
+          // of who wrote it while they're on the team (as the team's faces: never whose).
+          updatedAt: z.iso.datetime().nullable().optional(),
+          author: z.object({ initial: z.string(), image: z.string().nullable() }).nullable().optional(),
+        }),
         media,
         // Where its links to the portal's other articles go (articleLinkTargets), with their previews.
         links: z.object({
@@ -433,9 +443,19 @@ export const getWidgetDocs = defineOperation({
         const { title, language, untranslated, collection, signedIn } = locked!;
         return { view: { kind: "locked" as const, slug: at, article: { title, language, untranslated, collection, signedIn } } };
       }
-      const [media, links] = await Promise.all([mediaUrls(readable.doc), articleLinkTargets(slug, readable.doc)]);
+      const [media, links, made, { articleUpdatedDate }] = await Promise.all([
+        mediaUrls(readable.doc),
+        articleLinkTargets(slug, readable.doc),
+        prisma.article.findUnique({ where: { projectId_publicId: { projectId, publicId: readable.publicId } }, select: { createdById: true } }),
+        prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { articleUpdatedDate: true } }),
+      ]);
+      const writer = made?.createdById
+        ? await prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: made.createdById } }, select: { user: { select: { name: true, image: true } } } })
+        : null;
       const { title, language, untranslated, collection, doc } = readable;
-      return { view: { kind: "article" as const, slug: at, article: { title, language, untranslated, collection, doc }, media, links } };
+      const updatedAt = articleUpdatedDate ? (readable.updatedAt?.toISOString() ?? null) : null;
+      const author = writer ? { initial: initial(writer.user.name), image: writer.user.image } : null;
+      return { view: { kind: "article" as const, slug: at, article: { title, language, untranslated, collection, doc, updatedAt, author }, media, links } };
     }
     if (q) {
       return { view: { kind: "search" as const, results: await searchForReader(projectId, slug, q, 10, { log: false }) } };
