@@ -1453,7 +1453,9 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await expect(visitor.getByRole("searchbox", { name: "Das Hilfe-Center durchsuchen" })).toHaveAttribute("placeholder", "Suchen…");
   // A collection, then its article: the way back, Open in new tab, the title the team's words.
   await collections.getByRole("link", { name: /Basics/ }).click();
-  await expect(visitor.getByRole("link", { name: "Alle Artikel" })).toBeVisible();
+  // Its header's Back named in German, its heading the team's words.
+  await expect(visitor.getByRole("link", { name: "Hilfe", exact: true })).toBeVisible();
+  await expect(visitor.getByRole("heading", { level: 1, name: "Basics" })).toHaveAttribute("lang", "en");
   // Its articles' titles: the team's words.
   await expect(visitor.getByRole("link", { name: "Getting started" }).locator("xpath=descendant-or-self::*[@lang][1]")).toHaveAttribute("lang", "en");
   await visitor.getByRole("link", { name: "Getting started" }).click();

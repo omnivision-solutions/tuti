@@ -832,7 +832,7 @@ export function WidgetFeedback({
                       {/* Where it stands, above the title, once that says something: open ideas leave it out (most are), Mine doesn't. */}
                       {(mine || idea.status !== "OPEN" || idea.held) && (
                         <span className="mb-1 flex items-center gap-2">
-                          {(mine || idea.status !== "OPEN") && <StatusLabel status={idea.status} className="gap-1 text-[0.6875rem] leading-[0.875rem] [&>svg]:size-3" />}
+                          {(mine || idea.status !== "OPEN") && <StatusLabel status={idea.status} className="gap-1 text-xs leading-4 [&>svg]:size-3.5" />}
                           {idea.held && <HeldBadge />}
                         </span>
                       )}
@@ -855,7 +855,7 @@ export function WidgetFeedback({
                         </Link>
                       )}
                       {idea.body && (
-                        <p lang={team} className="mt-[0.1875rem] w-full truncate text-[0.75rem] leading-4 text-muted-foreground">
+                        <p lang={team} className="mt-0.5 w-full truncate text-xs leading-4 text-muted-foreground">
                           {idea.body}
                         </p>
                       )}
@@ -878,7 +878,7 @@ export function WidgetFeedback({
               else "Share an idea", the first board's. In the list's flow at its end, so the last idea scrolls clear of it. */}
           <div ref={bar} className="pointer-events-none sticky -bottom-1 mt-auto flex justify-center pt-2">
             <Button
-              className="pointer-events-auto h-9 gap-1.5 rounded-full px-4 text-[0.78125rem] font-semibold shadow-[0_8px_24px_rgb(0_0_0/0.16)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.45)] [&_svg:not([class*='size-'])]:size-3.5"
+              className="pointer-events-auto h-9 gap-1.5 rounded-full px-4 text-xs font-semibold shadow-[0_8px_24px_rgb(0_0_0/0.16)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.45)] [&_svg:not([class*='size-'])]:size-3.5"
               disabled={!hydrated}
               onClick={() => open((only ?? boards[0]!).slug)}
             >
