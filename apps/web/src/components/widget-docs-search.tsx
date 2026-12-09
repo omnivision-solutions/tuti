@@ -145,8 +145,8 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
 
   return (
     <>
-      {/* One 36px box, 10px round: the search, and Ask AI 4px inside its end (the panel's assistant, when there is one). */}
-      <div className="flex items-center gap-2 rounded-[0.625rem] border border-input bg-card pr-1 pl-2.5 transition-colors has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50 dark:bg-background">
+      {/* One 36px box, the portal's control corners (10px): the search, and Ask AI 4px inside its end (the panel's assistant, when there is one). */}
+      <div className="flex items-center gap-2 rounded-lg border border-input bg-card pr-1 pl-2.5 transition-colors has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50 dark:bg-background">
         <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <form
           role="search"

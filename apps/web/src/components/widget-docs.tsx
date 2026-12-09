@@ -222,9 +222,9 @@ async function CollectionLinks({ collections, label, href }: { collections: Docs
             <Link
               href={href(collection.slug)}
               aria-describedby={collection.description ? described : undefined}
-              className="widget-hover group -mx-1 flex items-center gap-3 rounded-[0.625rem] px-3 text-left hover:bg-muted focus-visible:bg-muted"
+              className="widget-hover group -mx-1 flex items-center gap-3 rounded-lg px-3 text-left hover:bg-muted focus-visible:bg-muted"
             >
-              <span className={cn(WIDGET_TILE, "size-8 rounded-lg bg-soft text-primary [&_svg]:size-4")}>
+              <span className={cn(WIDGET_TILE, "size-8 rounded-md bg-soft text-primary [&_svg]:size-4")}>
                 <CollectionIcon name={collection.icon} fallback="book-open" />
               </span>
               <span className="flex min-h-[3.375rem] min-w-0 flex-1 items-center gap-2 self-stretch border-b py-2.5 group-hover:border-transparent group-focus-visible:border-transparent group-last/row:border-transparent">
@@ -332,9 +332,10 @@ async function Collections({
     <>
       {tabs}
       {tab?.locked && <LockedMessage signedIn={docs.signedIn} />}
-      {/* No label over them: the list is the tab's, 12px under its search (named for a screen reader). */}
+      {/* No label over them: the list is the tab's (named for a screen reader), 12px under its search where that's right above
+          it; the docs' tabs or a locked tab's message keep the column's gap. */}
       {collections.length > 0 && (
-        <div className="-mt-3">
+        <div className={cn(!tabs && !tab?.locked && "-mt-3")}>
           <CollectionLinks collections={collections} label={t("collections")} href={(c) => link(docsHref({ ...at, collection: c }))} />
         </div>
       )}

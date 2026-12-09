@@ -778,7 +778,7 @@ the list picks none to approve at once.
   "See all", opening Updates), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
   quick links.
   The Help center: one 36px search box, 10px round ("Search…" in 13px) with Ask AI inside its end, then the collections as one
-  unlabelled list (as UserJot's: a 32px tile in the project's tint with the icon in its colour, a book where a collection
+  unlabelled list (12px under the box when nothing is between them; as UserJot's: a 32px tile (8px round) in the project's tint with the icon in its colour, a book where a collection
   has none, so every row lines up; the name 15px semibold, the article count as a bare muted 13px number and a chevron;
   54px rows inset 8px from the box's edges; hairlines inset under the text, a soft
   background on hover and keyboard focus; the description only for screen readers), "Popular articles" and "More articles" as the
