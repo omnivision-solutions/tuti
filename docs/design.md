@@ -481,7 +481,7 @@ the list picks none to approve at once.
   pushing the last to the bottom); the page open is a raised neutral pill (the card's colour with a ring, semibold; green is for a page's own menu); a count
   is a small filled pill (11.5px semibold numerals, 16px tall, "99+" past 99), solid orange (`beak`) where people wait on the
   team (the Inbox's open conversations), neutral otherwise (Feedback's to triage, Code changes' to review); on the collapsed
-  rail and the phone tab bar it sits on the icon's corner, cut out of it by a 2px ring of the rail's colour.
+  rail and the phone tab bar it sits on the icon's corner, cut out of it by a 2px ring of the colour under it (the rail's, or the card's on the open page's pill).
 - **Sign-in pages** (sign-in, sign-up, forgot and reset password, invitations): in the visitor's own
   light or dark, as the app is; the card's title in the heading font at 20px; the rest of the marketing site (`apps/marketing`) is light only (it never sets the dark theme), though a page may set dark brand bands inside it (the home page's forest-green sections and final band, `landing.css`).
   Continue with Google and Continue with GitHub are both outline buttons with their marks, under
