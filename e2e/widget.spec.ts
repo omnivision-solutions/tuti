@@ -2841,10 +2841,24 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await tabs.getByRole("link", { name: "Home" }).click();
   await tabs.getByRole("link", { name: "Help" }).click();
   await expect(collections).toBeVisible();
-  // What they type before the panel gets to a search's address stays.
+  // What they type before the panel gets to a search's address stays, while it moves there too (the move held: React
+  // hears no input as it commits one).
+  const panel = visitor.frames().find((frame) => frame.url().includes("/widget"))!;
+  await panel.evaluate(() => {
+    const start = Document.prototype.startViewTransition;
+    const held = new Promise<void>((resolve) => ((window as unknown as { releaseMove: () => void }).releaseMove = resolve));
+    Document.prototype.startViewTransition = function (this: Document, options?: ViewTransitionUpdateCallback | StartViewTransitionOptions) {
+      Document.prototype.startViewTransition = start;
+      (window as unknown as { moving: boolean }).moving = true;
+      const { update, ...rest } = typeof options === "function" ? { update: options } : (options ?? {});
+      return start.call(this, { ...rest, update: () => held.then(() => update?.()) });
+    } as typeof start;
+  });
   await search.pressSequentially("billing");
   await search.press("Enter");
+  await expect.poll(() => panel.evaluate(() => "moving" in window)).toBe(true);
   await search.fill("invite");
+  await panel.evaluate(() => (window as unknown as { releaseMove: () => void }).releaseMove());
   await expect.poll(panelUrl).toContain("q=billing");
   await expect(search).toHaveValue("invite");
   // Read a result, and go back to the results: the panel widens for the article, and narrows again.
