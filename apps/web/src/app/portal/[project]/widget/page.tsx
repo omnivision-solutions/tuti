@@ -745,7 +745,7 @@ async function WhatsNew({ slug }: { slug: string }) {
                 {/* Hairlines between rows, gone around the one hovered (as Help's rows). */}
                 <Link
                   href={href(entry.number)}
-                  className="widget-hover group flex items-center rounded-[0.625rem] px-3 text-left hover:bg-muted focus-visible:bg-muted"
+                  className="widget-hover group flex items-center rounded-lg px-3 text-left hover:bg-muted focus-visible:bg-muted"
                 >
                   <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-b py-2.5 group-hover:border-transparent group-focus-visible:border-transparent group-last/row:border-transparent">
                     <UnreadDot number={entry.number} />
