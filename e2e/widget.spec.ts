@@ -2785,7 +2785,7 @@ test("a collection in the widget's Help center: the shared header, its icon's ti
   await api("/collections", { name: "Support inbox", icon: "inbox" });
   // One in it without an icon: a book on its tile.
   await api("/collections", { name: "Rules", parent: "support-inbox" });
-  for (const [title, collection] of [["Set up support email", "support-inbox"], ["Messages in the widget", "support-inbox"], ["Route conversations", "rules"]]) {
+  for (const [title, collection] of [["Set up support email", "support-inbox"], ["Messages in the widget", "support-inbox"], ["Route conversations", "rules"], ["Exporting your data", undefined], ["Deleting your account", undefined]]) {
     const article = await api("/articles", { title, body: `${title}.`, collection });
     await api(`/articles/${article.slug}/publish`, {});
   }
@@ -2834,6 +2834,17 @@ test("a collection in the widget's Help center: the shared header, its icon's ti
   await header.getByRole("link", { name: "Help", exact: true }).click();
   await expect(panel.getByRole("navigation", { name: "Widget" })).toBeVisible();
   await expect(panel.getByRole("searchbox", { name: "Search the help center" })).toBeVisible();
+  // It opens at its top, not at the scroll of Help's list it was opened from: on a short window, the list scrolled to
+  // its end, the collection opened (clicked without scrolling to its row).
+  await panel.setViewportSize({ width: 400, height: 280 });
+  const scroller = panel.locator("[data-widget-scroll]");
+  await scroller.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await panel.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Support inbox/ }).evaluate((link: HTMLElement) => link.click());
+  await expect(heading).toBeVisible();
+  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(0);
+  await expect(heading).toBeInViewport();
+  await panel.setViewportSize({ width: 400, height: 640 });
   // One that isn't there (deleted, or hidden from them): the Help center's list under the way back to it.
   await panel.goto(`${portalUrl(slug)}/widget?tab=docs&collection=gone`);
   await expect(panel.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Support inbox/ })).toBeVisible();

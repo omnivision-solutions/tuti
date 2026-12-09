@@ -37,7 +37,7 @@ import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
 import { WIDGET_PINNED, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
-import { docsBack, docsHref } from "@/lib/widget-docs";
+import { docsBack, docsHref, panelScreenKey } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
 import { brandCss, widgetHeaderStyle } from "@/lib/colors";
 import { MAX_POST_TITLE } from "@/server/operations/create";
@@ -211,17 +211,13 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           Updates' cards are white on the page colour. Moving from one view to another animates (WidgetScreen), whichever way
           it's done: its place in the panel, its tab and what's open in it, and how deep. */}
       <WidgetScreen
-        key={
-          tab === "whats-new"
-            ? `whats-new-${typeof entry === "string" ? entry : ""}`
-            : tab === "docs" && typeof article === "string"
-              ? `docs-${article}`
-              : inCollection
-                ? `docs-collection-${collection}`
-              : post !== null
-                ? `post-${post}`
-                : tab
-        }
+        key={panelScreenKey({
+          tab,
+          entry: typeof entry === "string" ? entry : undefined,
+          article: typeof article === "string" ? article : undefined,
+          collection: inCollection && typeof collection === "string" ? collection : undefined,
+          post,
+        })}
         screen={[tab, post, entry, article, collection, docsSearchQuery(q), docsTab, conversation, composing && "new"].map((part) => (typeof part === "string" || typeof part === "number" ? part : "")).join("\n")}
         tab={tab}
         tabBar={!reading && !composing && !inCollection}
