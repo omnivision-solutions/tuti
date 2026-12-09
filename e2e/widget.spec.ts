@@ -275,6 +275,8 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   expect(lines.full).toBeGreaterThan(lines.height);
   // Signed in only on the portal, not by this site: shown, but not hers to give.
   await expect(darkMode.getByRole("button", { name: /^React with 🎉/ })).toBeDisabled();
+  // As pills with the emoji in full colour, not greyed out.
+  await expect(darkMode.getByRole("button", { name: /^React with 🎉/ }).locator("span").first()).toHaveCSS("filter", "none");
   // The earlier ones under "Earlier", a row each of its title and date: the other announcement (older than the ten newest,
   // listed all the same) unread, quiet ones not news.
   const earlier = widget.getByRole("region", { name: "Earlier" });

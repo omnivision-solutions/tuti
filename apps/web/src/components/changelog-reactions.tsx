@@ -28,7 +28,7 @@ export function ChangelogReactions({
   counts: ReactionCounts;
   reacted: Reaction[];
   signedIn: boolean;
-  /** Small (a list's entries, under each one). */
+  /** Small hairline pills, the emoji in full colour (Updates' latest card in the widget). */
   quiet?: boolean;
   /** Saves one (the widget's acts for whoever the customer's page signed in); through /api/trpc as the portal's reader by default. */
   onReact?: (reaction: Reaction, reacted: boolean) => Promise<{ error?: string }>;
@@ -63,14 +63,23 @@ export function ChangelogReactions({
             size="sm"
             variant="outline"
             // Grey fills (the portal's outline), the emoji in grey until picked. Signed out the counts still read at full
-            // strength: a disabled button's fade made them look broken.
+            // strength: a disabled button's fade made them look broken. Quiet (Updates' latest card): hairline pills on the
+            // card's colour, the emoji in full colour, a reaction of yours in the accent's tint with an edge in it.
             className={cn(
               "rounded-full px-3 disabled:opacity-100",
-              quiet && "h-7 gap-1.5 px-2.5 text-[0.8125rem]",
-              !on && "text-muted-foreground [&>span:first-child]:opacity-70 [&>span:first-child]:grayscale",
-              // On the portal a reaction of yours is like a vote cast: the accent's tint and a thin inset ring in it (not a fill alone).
-              on &&
-                "border-primary bg-soft hover:bg-soft/80 portal:border-transparent portal:bg-soft portal:text-soft-foreground portal:ring-1 portal:ring-primary/45 portal:ring-inset portal:hover:bg-soft/80 portal:focus-visible:ring-3 portal:focus-visible:ring-ring/50",
+              quiet
+                ? cn(
+                    "h-7 gap-1.5 px-2.5 text-[0.8125rem]",
+                    on
+                      ? "border-primary/45 bg-soft text-soft-foreground hover:bg-soft/80 portal:border-primary/45 portal:bg-soft portal:text-soft-foreground portal:hover:bg-soft/80"
+                      : "border-border bg-card text-muted-foreground hover:bg-muted portal:border-border portal:bg-card portal:hover:bg-muted dark:bg-card",
+                  )
+                : cn(
+                    !on && "text-muted-foreground [&>span:first-child]:opacity-70 [&>span:first-child]:grayscale",
+                    // On the portal a reaction of yours is like a vote cast: the accent's tint and a thin inset ring in it (not a fill alone).
+                    on &&
+                      "border-primary bg-soft hover:bg-soft/80 portal:border-transparent portal:bg-soft portal:text-soft-foreground portal:ring-1 portal:ring-primary/45 portal:ring-inset portal:hover:bg-soft/80 portal:focus-visible:ring-3 portal:focus-visible:ring-ring/50",
+                  ),
             )}
             disabled={!signedIn || pending}
             title={signedIn ? undefined : t("signInToReact")}
