@@ -1769,7 +1769,7 @@ export const publishChangelogEntry = defineOperation({
   name: "changelog.publish",
   title: "Publish a changelog entry",
   summary:
-    "Publish a changelog entry on the portal; the posts it completes become Completed. Sample entries (Home's sample content) are always published quietly and never emailed; so, the first time, is one imported as a draft though published in the other tool, and it keeps its date there.",
+    "Publish a changelog entry on the portal; the posts it completes become Completed. Sample entries (Home's sample content) are always published quietly and never emailed. One imported as a draft though published in the other tool keeps its date there and isn't announced the first time.",
   method: "POST",
   path: "/changelog/{number}/publish",
   scope: "write",
@@ -1815,8 +1815,8 @@ export const publishChangelogEntry = defineOperation({
       const now = new Date();
       // A day the team picked, at this time of day (today's is this moment): entries published the same day keep their order.
       const dated = publishDate && new Date(publishDate.getTime() + (now.getTime() % DAY_MS));
-      // Published in the tool it was imported from: old news, so it keeps that date and isn't announced or emailed. A day
-      // the team dated it (publishDate) is theirs to announce or not, as any entry.
+      // Published in the tool it was imported from: old news, so it keeps that date and isn't announced (emailing it is
+      // the team's call, below). A day the team dated it (publishDate) is theirs to announce or not, as any entry.
       const quiet = sample || importedPublishedAt !== null;
       // Only the first publish counts (a repeated call changes nothing).
       const { count } = await tx.changelogEntry.updateMany({
@@ -1841,9 +1841,9 @@ export const publishChangelogEntry = defineOperation({
       await claimChangelogSlug(tx, entry.id);
       // Emailed to subscribers once per entry: never again when it's unpublished and published again (a private
       // portal's, to those who may read it: changelogEmailed), and never a sample entry (Home's sample content is for
-      // the team to try things with) or a quiet imported one.
+      // the team to try things with). An imported one the other tool already emailed comes in with subscribersEmailedAt set.
       // (The previous release, part one, already emails a private portal's due entry to its readers: safe during a deploy.)
-      if (emailSubscribers && !quiet) {
+      if (emailSubscribers && !sample) {
         await tx.changelogEntry.updateMany({ where: { id: entry.id, subscribersEmailedAt: null }, data: { subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
       }
       // Due now, or still from a publish before (unpublished before they all went): they go now, due from now, so the

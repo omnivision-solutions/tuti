@@ -142,19 +142,22 @@ test("changelog entries published in Ferndesk come as drafts by default; publish
   await owner.getByRole("button", { name: "Import", exact: true }).click();
   await expect(owner.getByRole("status").filter({ hasText: "Ferndesk" })).toContainText("2 changelog entries as drafts", { timeout: 15_000 });
 
-  // Published in Ferndesk on 2 April 2024: old news, so it keeps that date and goes out quietly.
-  // Linked to a post, it still completes it: going out quietly only skips the popup and the subscribers' email.
+  // Published in Ferndesk on 2 April 2024: old news, so it keeps that date and goes out without the popup.
+  // Linked to a post, it still completes it: going out quietly only skips the popup.
   const api = await apiFor(owner, slug);
   await api("/posts", { board: "feature-requests", title: "Exports" });
   await api("/changelog/1", { posts: [1] }, "PATCH");
   await owner.goto(`/app/${slug}/changelog/1`);
   await expect(owner.getByRole("complementary", { name: "Entry settings" })).toContainText("Publishing completes linked posts.");
-  // The popup and the email are off, each saying why.
+  // The popup is off, saying why; the email is as for any entry (here nobody to send it to).
   const goesTo = owner.getByRole("group", { name: "Published in" });
-  for (const name of ["Widget", "Email"]) {
+  for (const [name, why] of [
+    ["Widget", "Published before the import"],
+    ["Email", "No subscribers yet"],
+  ]) {
     await expect(goesTo.getByRole("switch", { name })).not.toBeChecked();
     await expect(goesTo.getByRole("switch", { name })).toBeDisabled();
-    await expect(goesTo.getByRole("switch", { name })).toHaveAccessibleDescription("Published before the import");
+    await expect(goesTo.getByRole("switch", { name })).toHaveAccessibleDescription(why);
   }
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
   const dialog = owner.getByRole("alertdialog");
