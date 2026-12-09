@@ -1663,7 +1663,7 @@ blind vote against both today's widget and UserJot's. One screen per item.
 - [x] WM18. An update opened: the shared header (WM6: ‹, no title, ↗, ×), no back row. Done (#1784)
 - [x] WM19. The inbox's details panel: its Feedback rows are the widget's (WM8), the status over the title and the vote box on the right, a little smaller; no Posted or Voted. Done (#1774)
 - [x] WM20. The portal's board: its rows are the widget's (WM8), the status over the title, one line of its text, a 16px face and "· N comments" under it, the widget's vote box on the right. Done (#1775)
-- [x] WM21. Home's help search is a box that only looks like one, as the message card: a "Find an answer" card ("Search our help center", "Search for help" with a magnifier on the right) that opens Help with its search focused, the three most-read articles under it; the message box's send button becomes a plain arrow on the right to match; Help's search shows a spinner and skeleton rows while results load. Done (#<PR>)
+- [x] WM21. Home's help search is a box that only looks like one, as the message card: a "Find an answer" card ("Search our help center", "Search for help" with a magnifier on the right) that opens Help with its search focused, the three most-read articles under it; the message box's send button becomes a plain arrow on the right to match; Help's search shows a spinner and skeleton rows while results load. Done (#1794)
 
 ## Later
 
