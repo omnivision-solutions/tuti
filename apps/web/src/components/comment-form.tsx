@@ -84,7 +84,7 @@ export function CommentForm({
   postId: string;
   post?: { project: string; number: number };
   /** A changelog entry it comments on instead (changelogComments.create), the page refreshed once it's saved. */
-  entry?: { project: string; number: number };
+  entry?: { project: string; slug: string };
   action?: (prev: FormState, formData: FormData) => Promise<FormState>;
   /** It can't be sent yet (the widget's, while the page trades a token): what's typed stays, Comment waits. */
   waiting?: boolean;
@@ -117,7 +117,7 @@ export function CommentForm({
         return typeof field === "string" ? field : undefined;
       };
       if (entry) {
-        return client.changelogComments.create.mutate({ project: entry.project, number: entry.number, content: value("content") || undefined, body: value("body") }).then(
+        return client.changelogComments.create.mutate({ project: entry.project, slug: entry.slug, content: value("content") || undefined, body: value("body") }).then(
           () => (router.refresh(), {}),
           (error: unknown) => ({ error: errorMessage(error) }),
         );

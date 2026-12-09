@@ -14,7 +14,7 @@ import { NewPostMenu } from "@/components/new-post-menu";
 import { PortalPageHeader } from "@/components/portal-page-header";
 import { RoadmapColumnLink, RoadmapStickyHeight } from "@/components/roadmap-sticky";
 import { VoteButton, VoteCount } from "@/components/vote-button";
-import { boardPath, changelogPath, postPath } from "@/lib/post-urls";
+import { boardPath, postPath } from "@/lib/post-urls";
 import { ROADMAP } from "@/server/operations/read";
 import { pageTranslator, portalLinks, teamLanguage } from "@/lib/portal-request";
 import { shellPageMetadata } from "@/lib/portal-shell-metadata";
@@ -194,7 +194,7 @@ export default async function RoadmapPage(props: PageProps<"/portal/[project]/ro
                         </div>
                         {entry && (
                           <Link
-                            href={at(changelogPath(entry))}
+                            href={at(`/changelog/${entry.slug}`)}
                             aria-label={t("inChangelogLabel", { title: entry.title })}
                             className="mt-3 inline-flex items-center gap-1.5 self-start text-sm font-semibold text-primary hover:underline"
                           >

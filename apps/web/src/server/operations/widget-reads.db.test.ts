@@ -274,7 +274,7 @@ test("at a language's address the panel's updates read in that language where th
   const [list, home, entry] = await Promise.all([
     german.widget.whatsNew({ project: project.slug }),
     german.widget.home({ project: project.slug, docs: false }),
-    german.changelog.portalEntry({ project: project.slug, number }),
+    german.changelog.portalEntry({ project: project.slug, slug: "dark-mode-is-here" }),
   ]);
   expect(list.entries[0]).toMatchObject({ title: "Dunkelmodus ist da", summary: "Wechsle das Design im Profilmenü.", lang: "de" });
   expect(home.latest).toMatchObject({ title: "Dunkelmodus ist da", lang: "de" });

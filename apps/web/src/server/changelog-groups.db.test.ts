@@ -123,10 +123,13 @@ test("the portal and the widget: the list, its menu and month index, the newest 
     [asBob, [everyone]],
     [SIGNED_OUT, [everyone]],
   ] as const) {
-    expect((await publishedEntries(project.slug, who)).map((entry) => entry.number)).toEqual(shown);
-    expect((await changelogContents(project.slug, who)).map((entry) => entry.number)).toEqual(shown);
+    const entries = await publishedEntries(project.slug, who);
+    expect(entries.map((entry) => entry.number)).toEqual(shown);
+    // By their slugs where readers know them by those.
+    const slugs = entries.map((entry) => entry.slug);
+    expect((await changelogContents(project.slug, who)).map((entry) => entry.slug)).toEqual(slugs);
     expect((await changelogDates(project.slug, who)).map((entry) => entry.number)).toEqual(shown);
-    expect((await whatsNewSeen(project.id, null, who)).fresh.map((entry) => entry.number)).toEqual(shown);
+    expect((await whatsNewSeen(project.id, null, who)).fresh.map((entry) => entry.slug)).toEqual(slugs);
     expect((await latestAnnouncement({ id: project.id }, who))?.publishedAt).toEqual((await publishedEntries(project.slug, who))[0]!.publishedAt);
   }
   // Bob's latest is the one he may read, which he's seen.
@@ -218,9 +221,9 @@ test("a private portal's widget tells a reader the newest announcement they may 
 
   // Signed out on a public portal (a card kept in shared caches): everyone's only.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
-  const card = async (number: number) => (await shareImage(new Request("http://x"), { params: Promise.resolve({ project: project.slug, path: ["changelog", String(number)] }) })).status;
-  expect(await card(everyone)).toBe(200);
-  expect(await card(enterprise)).toBe(404);
+  const card = async (slug: string) => (await shareImage(new Request("http://x"), { params: Promise.resolve({ project: project.slug, path: ["changelog", slug] }) })).status;
+  expect(await card("public-news")).toBe(200);
+  expect(await card("enterprise-news")).toBe(404);
 });
 
 describe("email", () => {

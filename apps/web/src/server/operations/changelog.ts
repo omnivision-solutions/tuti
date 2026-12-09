@@ -41,7 +41,7 @@ import { changelogPath, postPath } from "@/lib/post-urls";
 import { REACTIONS, type ReactionCounts } from "@/lib/reactions";
 import { claimsOf, groupClaims, MAX_READER_GROUPS, readerGroup, visibleEntry } from "@/lib/reader-groups";
 
-import { reactionCounts } from "../changelog-queries";
+import { entryAt, reactionCounts } from "../changelog-queries";
 import { attachMedia, displayDoc, MEDIA_GONE, readContent } from "../content";
 import { automaticDesign, COVER_DESIGNS, type CoverDesign, coverContent, coverDesigns, CoverPictureUnread, drawCover, MAX_COVER_HEADLINE } from "../cover-card";
 import { lastingImage, lastingMediaUrls } from "../media-urls";
@@ -293,6 +293,35 @@ const findEntry = (projectId: string, number: number) =>
   prisma.changelogEntry.findUnique({ where: { projectId_number: { projectId, number } }, select: entrySelect });
 
 /** Whether `actor` may read an entry for these groups' keys (as visibleEntry): one for some groups only is the team's and theirs. */
+/** A reader's way to name an entry: its address's last part (changelogKey), in place of its number. */
+export const entrySlug = z
+  .string()
+  .max(100)
+  .describe("The entry's slug, its portal address's last part, instead of `number`: what the portal and the widget know it by")
+  .meta({ examples: ["dark-mode"] });
+
+/** One of the two names an entry: its number (the team's, the API's) or its slug (readers'). */
+export const numberOrSlug = (input: { number?: number; slug?: string }) => input.number !== undefined || input.slug !== undefined;
+
+/**
+ * `run` for the entry a call names: by `number`, or by `slug` (entryAt), published, found by its number then. By its slug,
+ * a refusal that would name its number ("There's no changelog entry #7") says it's missing instead: readers never learn it.
+ */
+export async function forEntry<T>(projectId: string, input: { number?: number; slug?: string }, run: (number: number) => Promise<T>): Promise<T> {
+  if (input.number !== undefined) {
+    return run(input.number);
+  }
+  const at = input.slug === undefined ? null : entryAt(input.slug);
+  const found = at && (await prisma.changelogEntry.findFirst({ where: { projectId, publishedAt: { not: null }, ...at }, select: { number: true } }));
+  const missing = () => new OperationError(404, "not_found", "There's no such changelog entry");
+  if (!found) {
+    throw missing();
+  }
+  return run(found.number).catch((error: unknown) => {
+    throw error instanceof OperationError && error.message.includes(`#${found.number}`) ? missing() : error;
+  });
+}
+
 export async function mayReadEntry(actor: Actor, projectId: string, entry: { emailOnly: boolean; groups: { group: { key: string } }[] }): Promise<boolean> {
   const groups = claimsOf(entry);
   if (groups.length === 0 && !entry.emailOnly) {
@@ -593,66 +622,71 @@ export const reactToChangelogEntry = defineOperation({
   scope: "write",
   access: "anyone",
   errors: [409],
-  input: z.object({
-    number: entryNumber,
-    reaction: z.enum(REACTIONS).describe("Which: thumbs_up 👍, heart ❤️ or tada 🎉").meta({ examples: ["tada"] }),
-    reacted: z.boolean().describe("True to react, false to take the reaction back").meta({ examples: [true] }),
-    author: author.describe("Who reacts: someone from your app, by their id there (created the first time); without it, the key's creator"),
-  }),
+  input: z
+    .object({
+      number: entryNumber.optional(),
+      slug: entrySlug.optional(),
+      reaction: z.enum(REACTIONS).describe("Which: thumbs_up 👍, heart ❤️ or tada 🎉").meta({ examples: ["tada"] }),
+      reacted: z.boolean().describe("True to react, false to take the reaction back").meta({ examples: [true] }),
+      author: author.describe("Who reacts: someone from your app, by their id there (created the first time); without it, the key's creator"),
+    })
+    .refine(numberOrSlug, "Give the entry's number or its slug"),
   output: z
     .object({
-      number: z.number().int().describe("The entry's number").meta({ examples: [7] }),
+      number: z.number().int().optional().describe("The entry's number; left out when it was named by its slug").meta({ examples: [7] }),
       reaction: z.enum(REACTIONS).describe("The reaction").meta({ examples: ["tada"] }),
       reacted: z.boolean().describe("Whether they now react with it").meta({ examples: [true] }),
       reactions: reactionsOutput,
     })
     .describe("The reaction and the entry's counts now"),
   example: { reaction: "tada", reacted: true, author: { id: "user-42" } },
-  run: async (context, input) => {
-    const { projectId } = context;
-    const entry = await prisma.changelogEntry.findUnique({
-      where: { projectId_number: { projectId, number: input.number } },
-      select: { id: true, publishedAt: true, emailOnly: true, groups: groupClaims },
-    });
-    const notFound = () => new OperationError(404, "not_found", `There's no changelog entry #${input.number}`);
-    // A draft is as good as missing to readers; the team is told why.
-    const refuseDraft = async () => {
-      throw (await isTeam(context.actor, projectId)) ? new OperationError(409, "draft", "Only published entries take reactions") : notFound();
-    };
-    if (!entry || !(await mayReadEntry(context.actor, projectId, entry))) {
-      throw notFound();
-    }
-    if (!entry.publishedAt) {
-      await refuseDraft();
-    }
-    const reaction = {
-      entryId: entry.id,
-      userId: await authorId(context, input.author),
-      kind: input.reaction.toUpperCase() as ChangelogReactionKind,
-    };
-    await prisma.$transaction(async (tx) => {
-      // Still there and published, held so until the write: deleted or unpublished meanwhile, it takes none.
-      const [row] = await tx.$queryRaw<{ publishedAt: Date | null }[]>`SELECT "publishedAt" FROM changelog_entry WHERE id = ${entry.id} FOR SHARE`;
-      if (!row) {
+  // By its slug (a reader), its answer leaves the number out.
+  run: (context, input) =>
+    forEntry(context.projectId, input, async (number) => {
+      const { projectId } = context;
+      const entry = await prisma.changelogEntry.findUnique({
+        where: { projectId_number: { projectId, number } },
+        select: { id: true, publishedAt: true, emailOnly: true, groups: groupClaims },
+      });
+      const notFound = () => new OperationError(404, "not_found", `There's no changelog entry #${number}`);
+      // A draft is as good as missing to readers; the team is told why.
+      const refuseDraft = async () => {
+        throw (await isTeam(context.actor, projectId)) ? new OperationError(409, "draft", "Only published entries take reactions") : notFound();
+      };
+      if (!entry || !(await mayReadEntry(context.actor, projectId, entry))) {
         throw notFound();
       }
-      if (!row.publishedAt) {
+      if (!entry.publishedAt) {
         await refuseDraft();
       }
-      // One of each per person, by the primary key: a repeat (a double click, a retry) changes nothing.
-      if (input.reacted) {
-        await tx.changelogReaction.createMany({ data: reaction, skipDuplicates: true });
-      } else {
-        await tx.changelogReaction.deleteMany({ where: reaction });
-      }
-    });
-    return {
-      number: input.number,
-      reaction: input.reaction,
-      reacted: input.reacted,
-      reactions: (await reactionCounts([entry.id]))(entry.id),
-    };
-  },
+      const reaction = {
+        entryId: entry.id,
+        userId: await authorId(context, input.author),
+        kind: input.reaction.toUpperCase() as ChangelogReactionKind,
+      };
+      await prisma.$transaction(async (tx) => {
+        // Still there and published, held so until the write: deleted or unpublished meanwhile, it takes none.
+        const [row] = await tx.$queryRaw<{ publishedAt: Date | null }[]>`SELECT "publishedAt" FROM changelog_entry WHERE id = ${entry.id} FOR SHARE`;
+        if (!row) {
+          throw notFound();
+        }
+        if (!row.publishedAt) {
+          await refuseDraft();
+        }
+        // One of each per person, by the primary key: a repeat (a double click, a retry) changes nothing.
+        if (input.reacted) {
+          await tx.changelogReaction.createMany({ data: reaction, skipDuplicates: true });
+        } else {
+          await tx.changelogReaction.deleteMany({ where: reaction });
+        }
+      });
+      return {
+        ...(input.slug === undefined && { number }),
+        reaction: input.reaction,
+        reacted: input.reacted,
+        reactions: (await reactionCounts([entry.id]))(entry.id),
+      };
+    }),
 });
 
 export const createChangelogEntry = defineOperation({

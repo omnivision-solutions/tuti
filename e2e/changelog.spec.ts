@@ -313,7 +313,7 @@ test("people see a published entry on the portal: they react, follow its feed an
   await checkpoint(ada, "portal-changelog");
   // Readers react on the entry's own page, one of each, on and off; the team's list shows the counts.
   await entry.getByRole("link", { name: "Dark mode is here" }).click();
-  await ada.waitForURL(/\/changelog\/1$/);
+  await ada.waitForURL(/\/changelog\/dark-mode-is-here$/);
   await expect(entry.getByRole("heading", { name: "A darker look", level: 2 })).toBeVisible();
   // Its page: the way back, the 36px title, its tags and date under it.
   await expect(entry.getByRole("link", { name: "Changelog" })).toHaveAttribute("href", "/changelog");
@@ -756,11 +756,11 @@ test("the changelog's entries show excerpts, its tags their counts, and months j
   expect(await hit(tagOf("Release 21", "New"))).toEqual({ inside: true, link: null });
   // (forced: the title's link over the text is what takes the click, which Playwright otherwise reads as blocked)
   await excerptOf("Release 21").click({ force: true });
-  await expect(reader).toHaveURL(/\/changelog\/21$/);
+  await expect(reader).toHaveURL(/\/changelog\/release-21$/);
   await expect(main.getByText("And last, exports in CSV.")).toBeVisible();
   await reader.goBack();
   await excerptOf("Release 20").click({ force: true });
-  await expect(reader).toHaveURL(/\/changelog\/20$/);
+  await expect(reader).toHaveURL(/\/changelog\/release-20$/);
   await reader.goBack();
   // The month index, beside the list, stays in view as the page scrolls; a month opens the page its newest entry is on.
   const dot = latest.locator("p:has(> time) > span[aria-hidden]");
@@ -887,7 +887,7 @@ test("the changelog's tags filter it, a page further are older entries, and a ph
   await expect(entries.getByRole("link", { name: /Release 20$/ })).not.toHaveAttribute("aria-current");
   await checkpoint(reader, "portal-changelog-phone-menu", { fullPage: false });
   await entries.getByRole("link", { name: /Release 20$/ }).click();
-  await expect(reader).toHaveURL(/\/changelog\/20$/);
+  await expect(reader).toHaveURL(/\/changelog\/release-20$/);
   await expect(reader.getByRole("dialog", { name: "Menu" })).toBeHidden();
 
   // Over more than six months, the index shows the latest six; the rest open under "Earlier months".
@@ -1256,7 +1256,7 @@ test("the next release waits to be written; its entry gets a featured image read
   // The list's first cover, likely in view, loads at once.
   await expect(cover).toHaveAttribute("loading", "eager");
   await checkpoint(ada, "portal-changelog-cover");
-  await ada.goto("/changelog/1");
+  await ada.goto("/changelog/dark-mode-is-here");
   await expect(cover).toBeVisible();
   await ada.setViewportSize({ width: 390, height: 844 });
   await ada.emulateMedia({ colorScheme: "dark" });
@@ -1636,7 +1636,7 @@ test("an entry with no cover gets one composed: picked from its designs as it's 
   await expect.poll(() => featured.getByRole("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   expect(await saved(2)).toMatchObject({ status: "published", cover: { width: 1600, height: 840 } });
   const reader = await (await browser.newContext()).newPage();
-  await reader.goto(`${portalUrl(slug)}/changelog/2`);
+  await reader.goto(`${portalUrl(slug)}/changelog/small-fixes`);
   const shown = reader.getByRole("img", { name: "Small fixes" });
   await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   await checkpoint(reader, "portal-changelog-composed-cover");
@@ -1832,7 +1832,7 @@ test("readers comment on an entry's page: they edit and delete their own, the te
   await box.fill("Finally! My eyes thank you.");
   // Posted, the box empties as the comment shows in the thread, in one commit: until the page's refresh lands (held here),
   // the box keeps what was posted.
-  const releasePosted = await holdNavigations(ada, /\/changelog\/1\?_rsc=/);
+  const releasePosted = await holdNavigations(ada, /\/changelog\/dark-mode-is-here\?_rsc=/);
   await comments.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(ada.getByText("Comment posted")).toBeVisible();
   await expect(box).toHaveText("Finally! My eyes thank you.");
@@ -1876,7 +1876,7 @@ test("readers comment on an entry's page: they edit and delete their own, the te
   await expect(comments.getByText("Write something first")).toHaveCount(0);
   await replaceText(edit, "Finally! Works on my phone too.");
   // Saved, the editor closes as the comment shows its new text, in one commit: never the old text in between.
-  const releaseSaved = await holdNavigations(ada, /\/changelog\/1\?_rsc=/);
+  const releaseSaved = await holdNavigations(ada, /\/changelog\/dark-mode-is-here\?_rsc=/);
   await comments.getByRole("button", { name: "Save" }).click();
   await expect(ada.getByText("Comment saved")).toBeVisible();
   await expect(edit).toHaveText("Finally! Works on my phone too.");

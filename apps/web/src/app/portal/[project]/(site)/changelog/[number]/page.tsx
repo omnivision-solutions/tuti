@@ -15,7 +15,7 @@ import { PortalAvatar } from "@/components/portal-avatar";
 import { SignInLink } from "@/components/sign-in-link";
 import { buttonVariants } from "@/components/ui/button";
 import { displayDoc } from "@/lib/display-doc";
-import { changelogEntryParam, changelogPath } from "@/lib/post-urls";
+import { changelogEntryParam } from "@/lib/post-urls";
 import { ChangelogMenu, changelogByEmail } from "@/components/changelog-pages";
 import { serverCaller, unlessForbidden } from "@/server/trpc/server";
 import { pageTranslator, portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/lib/portal-request";
@@ -27,12 +27,11 @@ import { COMMENTS_HEADING } from "@/lib/comment-threads";
 /**
  * A published entry's page (changelog.portalEntry), once per request (its metadata and the page): the entry, its comments
  * and its search listing, if it's for whoever's reading; null otherwise (the page's 404, no metadata). At /changelog/<slug>;
- * /changelog/<number>, its old address, redirects there (the page), once it has a slug.
+ * /changelog/<number> only for an entry whose address that was (entryAt), which redirects to its slug's (the page).
  */
-const entryPage = cache(async (project: string, param: string) => {
-  const which = changelogEntryParam(param);
-  return which ? unlessForbidden((caller) => caller.changelog.portalEntry({ project, ...which })) : null;
-});
+const entryPage = cache(async (project: string, slug: string) =>
+  changelogEntryParam(slug) ? unlessForbidden((caller) => caller.changelog.portalEntry({ project, slug })) : null,
+);
 
 /**
  * An entry's search listing and link card; sample content (server/sample-content.ts) and an entry for some groups only are
@@ -48,7 +47,7 @@ export async function generateMetadata(props: PageProps<"/portal/[project]/chang
   return shellPageMetadata({
     title: entry.title,
     description: summary(entry.body),
-    path: changelogPath(read.entry),
+    path: `/changelog/${read.entry.slug}`,
     addresses: entry.addresses,
     article: { publishedTime: entry.publishedAt },
     noindex: entry.sample || entry.forGroups,
@@ -67,8 +66,8 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
     notFound();
   }
   // Its old address (its number): to its slug's for good.
-  if (read.entry.slug && param !== read.entry.slug) {
-    permanentRedirect((await portalLinks())(changelogPath(read.entry)));
+  if (param !== read.entry.slug) {
+    permanentRedirect((await portalLinks())(`/changelog/${read.entry.slug}`));
   }
   const { project, entry, comments, commenter, listing: listed, you, media } = read;
   // The reader's own comments: they edit and delete them.
@@ -87,7 +86,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
       title: listed.title,
       description: summary(listed.body),
       // Its address in the page's language where it's translated there (its canonical), else the default language's.
-      path: `${listed.translated ? prefix : ""}${changelogPath(entry)}`,
+      path: `${listed.translated ? prefix : ""}/changelog/${entry.slug}`,
       // Its publishing date alone: emails going out change updatedAt too.
       published: listed.publishedAt,
     });
@@ -102,7 +101,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
   return (
     <div className="flex flex-col gap-6">
       {jsonLd}
-      <ChangelogMenu slug={slug} current={entry.number} />
+      <ChangelogMenu slug={slug} current={entry.slug} />
       {notTranslated && (
         <p lang={language} className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-sm text-muted-foreground">
           <LanguagesIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -128,7 +127,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
           <div className="flex gap-3 border-b pb-5">
             <PortalAvatar person={you} className="size-8 text-[0.8125rem]" />
             <div className="min-w-0 flex-1">
-              <CommentForm postId={entry.id} entry={{ project: slug, number: entry.number }} signedIn uploads={uploads} />
+              <CommentForm postId={entry.id} entry={{ project: slug, slug: entry.slug }} signedIn uploads={uploads} />
             </div>
           </div>
         ) : (
@@ -155,7 +154,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
             editable={(comment, text) => (
               <ChangelogComment
                 projectSlug={slug}
-                number={entry.number}
+                entry={{ slug: entry.slug }}
                 commentId={comment.id}
                 author={comment.author.name}
                 doc={displayDoc(comment)}

@@ -50,10 +50,10 @@ test("while one product is off, the others' pages link nothing of it: a shipped 
   const account = () => page(AccountPage({ params: Promise.resolve({ project: project.slug }) } as never));
 
   // Both on: each links the other.
-  expect((await call(getPortalPost, as, { number: 1 })).shippedIn).toEqual({ number: 1, slug: null, title: "Dark mode is here" });
+  expect((await call(getPortalPost, as, { number: 1 })).shippedIn).toEqual({ slug: "1", title: "Dark mode is here" });
   const copy = async () => (await postMarkdown(new Request("http://x/"), { params: Promise.resolve({ project: project.slug, board: "feature-requests", post: "dark-mode-1" }) })).text();
   expect(await copy()).toContain("Shipped in Dark mode is here");
-  expect((await call(getPortalRoadmap, as, {})).shipped).toEqual({ 1: { number: 1, slug: null, title: "Dark mode is here" } });
+  expect((await call(getPortalRoadmap, as, {})).shipped).toEqual({ 1: { slug: "1", title: "Dark mode is here" } });
   expect((await call(getPortalChangelogEntry, as, { number: 1 })).entry.posts).toMatchObject([{ number: 1, title: "Dark mode" }]);
   expect(await board()).toContain("Read the changelog");
   expect(await account()).toContain("Your posts");

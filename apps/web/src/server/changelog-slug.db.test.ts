@@ -6,8 +6,11 @@ import { beforeEach, expect, test } from "vitest";
 import ChangelogEntryPage from "@/app/portal/[project]/(site)/changelog/[number]/page";
 import { call } from "@/test/call";
 import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
+import { request } from "@/test/next-headers";
 
 import { entryFile } from "./portal-files/entry-md";
+import { requestContext } from "./trpc/context";
+import { createCaller } from "./trpc/server";
 import { createChangelogEntry, publishChangelogEntry, unpublishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
 
 /** A changelog entry's portal address, /changelog/<slug>: its number's order stays out of it. */
@@ -59,18 +62,34 @@ test("a slug is unique in the project, never all digits and never one of the cha
   expect((await call(publishChangelogEntry, { ...as(), projectId: other.id }, { number })).slug).toBe("night-mode");
 });
 
-test("an entry's old address, its number, redirects for good to its slug's, its Markdown too; one published before slugs gets one when the server starts", async () => {
+test("only an entry published before slugs keeps its number as an address (redirected for good, its Markdown too); any other entry's number is nothing", async () => {
   const number = await publish(await write("Dark mode")).then((entry) => entry.number);
   expect(await opened("dark-mode")).toBe("page");
-  expect(await opened(String(number))).toBe("308 /changelog/dark-mode");
-  expect(await entryFile(project.slug, String(number))).toMatchObject({ status: 308, headers: { location: "/changelog/dark-mode.md" } });
   expect((await entryFile(project.slug, "dark-mode"))?.status).toBeUndefined();
+  expect(await opened(String(number))).toBe("404");
+  expect(await entryFile(project.slug, String(number))).toBeNull();
   expect(await opened("dark-mode-2")).toBe("404");
 
-  // Published before entries had slugs: at its number until the server's start gives it one.
+  // Published before entries had slugs: at its number until the server's start gives it one, then redirected there.
   const old = await write("Faster search");
   await prisma.changelogEntry.update({ where: { projectId_number: { projectId: project.id, number: old } }, data: { publishedAt: new Date() } });
   expect(await opened(String(old))).toBe("page");
   await fillChangelogSlugs({ info: () => {}, warn: () => {} });
   expect(await opened(String(old))).toBe("308 /changelog/faster-search");
+  expect(await entryFile(project.slug, String(old))).toMatchObject({ status: 308, headers: { location: "/changelog/faster-search.md" } });
+});
+
+test("what readers get of the changelog names entries by their slugs, never their numbers", async () => {
+  await publish(await write("Dark mode"));
+  const reader = createCaller(await requestContext(new Headers({ host: request.host })));
+  const reads = await Promise.all([
+    reader.changelog.portalList({ project: project.slug, page: 1 }),
+    reader.changelog.portalMenu({ project: project.slug }),
+    reader.changelog.portalEntry({ project: project.slug, slug: "dark-mode" }),
+    reader.widget.whatsNew({ project: project.slug }),
+  ]);
+  for (const read of reads) {
+    expect(JSON.stringify(read)).toContain('"slug":"dark-mode"');
+    expect(JSON.stringify(read)).not.toContain('"number"');
+  }
 });

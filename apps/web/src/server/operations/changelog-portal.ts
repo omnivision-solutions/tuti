@@ -6,7 +6,9 @@ import { displayDoc } from "@/lib/display-doc";
 import { REACTIONS } from "@/lib/reactions";
 import { visibleEntry } from "@/lib/reader-groups";
 
-import { changelogContents, changelogDates, currentEntryVersions, entryAddresses, publishedEntries } from "../changelog-queries";
+import { changelogKey } from "@/lib/post-urls";
+
+import { changelogContents, changelogDates, currentEntryVersions, entryAddresses, entryAt, publishedEntries, readerEntry } from "../changelog-queries";
 import { mediaUrls, shareImage } from "../media-urls";
 import { canActIn } from "../membership";
 import { currentReader } from "../portal-access";
@@ -34,11 +36,10 @@ const doc = z.record(z.string(), z.unknown());
 /** Signed links to the images and files shown, by their storage key (mediaUrls); null where the server has no uploads. */
 const media = z.record(z.string(), z.string()).nullable();
 
-/** A published entry as the list and its page show it (publishedEntries), without its id. */
+/** A published entry as the list and its page show it (publishedEntries, readerEntry): neither its id nor its number. */
 const entryCard = z.object({
-  number: z.number().int(),
-  // Its address's last part (changelogPath).
-  slug: z.string().nullable(),
+  // What readers know it by: its address's last part (changelogKey).
+  slug: z.string(),
   title: z.string(),
   tags: z.array(z.enum(ChangelogTag)),
   publishedAt: z.iso.datetime(),
@@ -74,7 +75,7 @@ export const getPortalChangelog = defineOperation({
     project: z.object({ name: z.string() }),
     entries: z.array(entryCard),
     // The latest announcement, for a signed-in reader: the page marks it seen where it shows it.
-    announced: z.object({ number: z.number().int(), publishedAt: z.iso.datetime() }).nullable(),
+    announced: z.object({ slug: z.string(), publishedAt: z.iso.datetime() }).nullable(),
     dates: z.array(z.object({ tags: z.array(z.enum(ChangelogTag)), publishedAt: z.iso.datetime() })),
     media,
     signedIn: z.boolean(),
@@ -91,9 +92,9 @@ export const getPortalChangelog = defineOperation({
     const media = await mediaUrls(...entries.slice(0, PAGE_SIZE).map((entry) => entry.cover));
     return {
       project: { name: project.name },
-      // No entry's id: the page finds the latest announcement among them by its number.
-      entries: entries.map(({ id: _, ...entry }) => entry),
-      announced: announced && { number: announced.number, publishedAt: announced.publishedAt! },
+      // No entry's id or number: the page finds the latest announcement among them by its slug.
+      entries: entries.map(readerEntry),
+      announced: announced && { slug: changelogKey(announced), publishedAt: announced.publishedAt! },
       dates: dates.map(({ tags, publishedAt }) => ({ tags, publishedAt })),
       media,
       signedIn: !!userId,
@@ -111,7 +112,7 @@ export const getPortalChangelogMenu = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({}),
-  output: z.object({ entries: z.array(z.object({ number: z.number().int(), slug: z.string().nullable(), title: z.string(), publishedAt: z.iso.datetime(), lang: z.string().optional() })) }),
+  output: z.object({ entries: z.array(z.object({ slug: z.string(), title: z.string(), publishedAt: z.iso.datetime(), lang: z.string().optional() })) }),
   run: async (context) => {
     const [{ project, asked }, reader] = await Promise.all([portalOf(context), currentReader(context.projectId)]);
     return { entries: await changelogContents(project.slug, reader, { language: asked }) };
@@ -132,7 +133,8 @@ export const getPortalChangelogEntry = defineOperation({
   scope: "read",
   access: "reader",
   errors: [404],
-  // By its number (its old address, /changelog/<number>) or its slug (its address).
+  // By its address's last part (`slug`: entryAt, which takes the number only of one whose address it was); `number`, the
+  // same way.
   input: z.object({ number: entryNumber.optional(), slug: z.string().max(100).optional() }).refine((input) => input.number !== undefined || input.slug !== undefined, "Give its number or its slug"),
   output: z.object({
     project: z.object({ portalAccess: z.enum(PortalAccess) }),
@@ -164,15 +166,16 @@ export const getPortalChangelogEntry = defineOperation({
     media: z.object({ entry: media, comments: media }),
   }),
   run: async (context, { number: asNumber, slug }) => {
+    const at = entryAt(slug ?? String(asNumber));
     const [{ project, asked }, reader] = await Promise.all([portalOf(context), currentReader(context.projectId)]);
     const userId = userOf(context);
     const listed = await prisma.changelogEntry.findFirst({
-      where: { projectId: project.id, ...(asNumber !== undefined ? { number: asNumber } : { slug }), publishedAt: { not: null }, ...visibleEntry(reader) },
+      where: { projectId: project.id, AND: [at ?? { id: "" }, visibleEntry(reader)], publishedAt: { not: null } },
       select: { id: true, number: true, slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, cover: { select: { id: true, status: true, width: true, height: true } }, _count: { select: { groups: true } } },
     });
     const [entry] = listed ? await publishedEntries(project.slug, reader, { number: listed.number, take: 1, userId, language: asked }) : [];
     if (!entry || !listed) {
-      throw new OperationError(404, "not_found", `There's no changelog entry ${asNumber !== undefined ? `#${asNumber}` : `"${slug}"`}`);
+      throw new OperationError(404, "not_found", "There's no such changelog entry");
     }
     const [comments, team, commenter, version, addresses] = await Promise.all([
       prisma.changelogComment.findMany({
@@ -206,7 +209,7 @@ export const getPortalChangelogEntry = defineOperation({
     const [session, entryMedia, commentMedia] = await Promise.all([getSession(), mediaUrls(entry.doc, entry.cover), mediaUrls(...comments.map(displayDoc))]);
     return {
       project: { portalAccess: project.portalAccess },
-      entry,
+      entry: { ...readerEntry(entry), id: entry.id },
       comments: shown,
       commenter,
       listing,

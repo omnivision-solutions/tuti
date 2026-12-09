@@ -15,7 +15,7 @@ import { PortalPageHeader } from "@/components/portal-page-header";
 import { SampleBadge } from "@/components/sample-badge";
 import { formatDate, shortDate } from "@/lib/format";
 import { withBase } from "@/lib/portal-base";
-import { changelogPath, postPath } from "@/lib/post-urls";
+import { postPath } from "@/lib/post-urls";
 import type { Reaction, ReactionCounts } from "@/lib/reactions";
 import { cn } from "@/lib/utils";
 
@@ -25,9 +25,10 @@ const EXCERPT = { chars: 300, lines: 3 };
 
 export type PublishedEntry = {
   id: string;
+  /** The team's and the API's; never a reader's (ReaderEntry). */
   number: number;
-  /** Its address's last part (changelogPath); null for one published before entries had slugs, until it's given one. */
-  slug: string | null;
+  /** What readers know it by: its address's last part (changelogKey). */
+  slug: string;
   title: string;
   tags: ChangelogTag[];
   publishedAt: Date;
@@ -46,6 +47,9 @@ export type PublishedEntry = {
   untranslated?: true;
 };
 
+/** A published entry as readers get it: by its slug, never its number (which would say the order entries were written in). */
+export type ReaderEntry = Omit<PublishedEntry, "id" | "number">;
+
 /** A published changelog entry on the portal: date, tags, title (linking to its page), text and what it completes. */
 export function ChangelogEntryView({
   entry,
@@ -61,7 +65,7 @@ export function ChangelogEntryView({
   excerpt = false,
   eager = false,
 }: {
-  entry: Omit<PublishedEntry, "id">;
+  entry: ReaderEntry;
   mediaUrls: MediaUrls | null;
   heading?: "h1" | "h2";
   /** "_blank" in the widget: links open on the portal, not in the panel. */
@@ -108,7 +112,7 @@ export function ChangelogEntryView({
     </span>
   );
   return (
-    <article className="flex gap-6" aria-labelledby={`entry-${entry.number}`}>
+    <article className="flex gap-6" aria-labelledby={`entry-${entry.slug}`}>
       {/* On the list's timeline (wide screens): the date in a margin, a dot by it on the line down the list. A long one (Portuguese's "26 de nov. de 2026") wraps in it. */}
       {dateMargin && (
         <p className="relative hidden w-[6.875rem] shrink-0 pt-[2.375rem] pl-4 text-sm font-medium text-muted-foreground tabular-nums lg:block">
@@ -118,13 +122,13 @@ export function ChangelogEntryView({
       )}
       <div className={cn("flex min-w-0 flex-1 flex-col gap-3", excerpt && "relative")}>
         {back ? (
-          <PortalPageHeader back={back} title={<span lang={textLang}>{entry.title}</span>} titleId={`entry-${entry.number}`} description={meta} className="mb-4" />
+          <PortalPageHeader back={back} title={<span lang={textLang}>{entry.title}</span>} titleId={`entry-${entry.slug}`} description={meta} className="mb-4" />
         ) : (
           <>
             {meta}
             <Title
               lang={textLang}
-              id={`entry-${entry.number}`}
+              id={`entry-${entry.slug}`}
               className={cn(
                 "font-heading font-semibold tracking-tight break-words",
                 onPage ? "-mt-1 text-2xl leading-tight font-[650] tracking-[-0.022em] sm:text-[1.75rem]" : "text-xl",
@@ -132,7 +136,7 @@ export function ChangelogEntryView({
             >
               {heading === "h2" ? (
                 <Link
-                  href={at(changelogPath(entry))}
+                  href={at(`/changelog/${entry.slug}`)}
                   target={linkTarget}
                   className={cn("hover:underline", excerpt && "after:absolute after:inset-0 after:z-[1]")}
                 >
@@ -211,7 +215,7 @@ export function ChangelogEntryView({
           <div className={above}>
             <ChangelogReactions
               projectSlug={react.projectSlug}
-              number={entry.number}
+              slug={entry.slug}
               counts={entry.reactions}
               reacted={entry.reacted}
               signedIn={react.signedIn}

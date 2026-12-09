@@ -19,7 +19,6 @@ import { dateLocale, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { reachSentence } from "@/lib/changelog-reach";
 import { PAGE_SIZE } from "@/server/operations/changelog-portal";
-import { changelogPath as entryPath } from "@/lib/post-urls";
 import { serverCaller } from "@/server/trpc/server";
 import { pageTranslator, portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/lib/portal-request";
 import { shellPageMetadata } from "@/lib/portal-shell-metadata";
@@ -48,9 +47,9 @@ const monthOf = (date: Date, language = "en") => ({
 
 /**
  * On a changelog page, the header's menu (on phones and tablets) lists the newest entries by date,
- * each with its title, `current` (an entry's number, on its page) marked; then all of them.
+ * each with its title, `current` (an entry's slug, on its page) marked; then all of them.
  */
-export async function ChangelogMenu({ slug, current }: { slug: string; current?: number }) {
+export async function ChangelogMenu({ slug, current }: { slug: string; current?: string }) {
   const [at, { entries }, lang] = await Promise.all([
     portalLinks(),
     // In the page's language where translated (docs/plan.md L17).
@@ -68,11 +67,11 @@ export async function ChangelogMenu({ slug, current }: { slug: string; current?:
           {MESSAGES[language].header.changelog}
         </Link>
         {entries.map((entry) => {
-          const active = entry.number === current;
+          const active = entry.slug === current;
           return (
             <Link
-              key={entry.number}
-              href={at(entryPath(entry))}
+              key={entry.slug}
+              href={at(`/changelog/${entry.slug}`)}
               aria-current={active ? "page" : undefined}
               className={`flex flex-col rounded-md px-2 py-1.5 ${active ? "bg-accent" : "hover:bg-muted"}`}
             >
@@ -162,7 +161,7 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
   // A signed-in reader has seen the latest announcement (the nav's "New" goes) on the first page, as it's what's new, and on
   // any other page (older, or a tag's) that shows that very entry. Seen is a time, so only ever that entry's own.
   const seen =
-    announced && ((page === 1 && !tag) || entries.some((entry) => entry.number === announced.number)) ? announced.publishedAt! : null;
+    announced && ((page === 1 && !tag) || entries.some((entry) => entry.slug === announced.slug)) ? announced.publishedAt! : null;
   // A chip for each tag some entry has, in the editor's order.
   const tags = (Object.keys(TAG_LABELS) as ChangelogTag[]).filter((t) => dates.some((entry) => entry.tags.includes(t)));
   // The month index: each month the (picked) entries span, how many, and the page its newest one is on.
@@ -202,7 +201,7 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
       </PopoverContent>
     </Popover>
   );
-  const anchors = new Map(entries.map((entry) => [monthOf(entry.publishedAt).key, entry.number] as const).reverse());
+  const anchors = new Map(entries.map((entry) => [monthOf(entry.publishedAt).key, entry.slug] as const).reverse());
   // The month this page opens on (its first entry's), marked in the index.
   const currentMonth = entries[0] && monthOf(entries[0].publishedAt).key;
   const monthLink = (key: string, month: { label: string; count: number; page: number }) => (
@@ -311,8 +310,8 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
             <div className="relative flex flex-col lg:before:absolute lg:before:top-12 lg:before:bottom-0 lg:before:left-0 lg:before:w-px lg:before:bg-divider">
               {entries.map((entry, i) => (
                 <div
-                  key={entry.number}
-                  id={anchors.get(monthOf(entry.publishedAt).key) === entry.number ? monthOf(entry.publishedAt).key : undefined}
+                  key={entry.slug}
+                  id={anchors.get(monthOf(entry.publishedAt).key) === entry.slug ? monthOf(entry.publishedAt).key : undefined}
                   className="flex flex-col"
                 >
                   {/* Between entries, a line under the text (not across the dates' margin). */}

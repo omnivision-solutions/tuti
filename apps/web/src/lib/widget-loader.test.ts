@@ -1943,7 +1943,7 @@ const ANNOUNCED = {
   latest: "2026-10-18T10:00:00.000Z",
   now: "2026-10-18T12:00:00.000Z",
   launcher: null,
-  announcement: { number: 7, title: "Dark mode", excerpt: "The app follows your system's theme now.", image: "https://app.tuti.example/api/media/m1/480.webp" },
+  announcement: { slug: "dark-mode", title: "Dark mode", excerpt: "The app follows your system's theme now.", image: "https://app.tuti.example/api/media/m1/480.webp" },
 };
 /** This browser last loaded a page with the widget then. */
 const visitedAt = (at: string) => (page: FakePage) => page.stored.set("tuti:visit:acme", at);
@@ -1995,16 +1995,16 @@ test("Close keeps the popup away for that entry in this browser, without marking
   await settled();
   popupParts(page.popup!).close.click();
   expect(page.popup).toBeUndefined();
-  expect(page.stored.get("tuti:popup:acme")).toBe("7");
+  expect(page.stored.get("tuti:popup:acme")).toBe("dark-mode");
   expect(page.document.activeElement).toBe(page.button);
   expect(page.Tuti.unseen()).toBe(true);
   expect(page.stored.get("tuti:seen:acme")).toBeUndefined();
 
-  const again = loadWidget({ latest: ANNOUNCED, before: (p) => (visitedAt("2026-10-17T00:00:00.000Z")(p), p.stored.set("tuti:popup:acme", "7")) });
+  const again = loadWidget({ latest: ANNOUNCED, before: (p) => (visitedAt("2026-10-17T00:00:00.000Z")(p), p.stored.set("tuti:popup:acme", "dark-mode")) });
   await settled();
   expect(again.popup).toBeUndefined();
-  const newer = { ...ANNOUNCED, latest: "2026-10-20T10:00:00.000Z", announcement: { ...ANNOUNCED.announcement, number: 8, title: "Exports" } };
-  const next = loadWidget({ latest: newer, before: (p) => (visitedAt("2026-10-19T00:00:00.000Z")(p), p.stored.set("tuti:popup:acme", "7")) });
+  const newer = { ...ANNOUNCED, latest: "2026-10-20T10:00:00.000Z", announcement: { ...ANNOUNCED.announcement, slug: "exports", title: "Exports" } };
+  const next = loadWidget({ latest: newer, before: (p) => (visitedAt("2026-10-19T00:00:00.000Z")(p), p.stored.set("tuti:popup:acme", "dark-mode")) });
   await settled();
   expect(popupParts(next.popup!).texts[0]).toBe("Exports");
 });
@@ -2038,9 +2038,9 @@ test("shown once is enough: a reload that reuses the app's answer (cached a minu
   const page = loadWidget({ latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") });
   await settled();
   expect(page.popup).toBeDefined();
-  expect(page.stored.get("tuti:popup:acme")).toBe("7");
+  expect(page.stored.get("tuti:popup:acme")).toBe("dark-mode");
   // The same answer again, and a last visit from before it, as a reload within the minute would have.
-  const reloaded = loadWidget({ latest: ANNOUNCED, before: (p) => (visitedAt("2026-10-17T00:00:00.000Z")(p), p.stored.set("tuti:popup:acme", "7")) });
+  const reloaded = loadWidget({ latest: ANNOUNCED, before: (p) => (visitedAt("2026-10-17T00:00:00.000Z")(p), p.stored.set("tuti:popup:acme", "dark-mode")) });
   await settled();
   expect(reloaded.popup).toBeUndefined();
 });
@@ -2059,9 +2059,9 @@ test("Read more opens the panel at the entry and the popup is gone for good; it 
   page.Tuti.close();
   expect(page.popup).toBeDefined();
   popupParts(page.popup!).readMore.click();
-  expect(page.frame!.src).toBe("https://acme.tuti.example/widget?tab=whats-new&entry=7");
+  expect(page.frame!.src).toBe("https://acme.tuti.example/widget?tab=whats-new&entry=dark-mode");
   expect(page.panel.style.display).toBe("block");
-  expect(page.stored.get("tuti:popup:acme")).toBe("7");
+  expect(page.stored.get("tuti:popup:acme")).toBe("dark-mode");
   // Read, it's seen: the dot goes.
   expect(page.Tuti.unseen()).toBe(false);
   expect(page.stored.get("tuti:seen:acme")).toBe("2026-10-18T10:00:00.000Z");

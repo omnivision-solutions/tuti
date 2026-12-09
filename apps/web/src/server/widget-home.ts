@@ -1,7 +1,7 @@
 import { Prisma, type PostStatus, prisma } from "@tuti/db";
 import { nextOpen, storedOfficeHours } from "@tuti/shared";
 
-import { postPath } from "@/lib/post-urls";
+import { changelogKey, postPath } from "@/lib/post-urls";
 import type { Reader } from "@/lib/read-access";
 import { visibleEntry } from "@/lib/reader-groups";
 
@@ -187,9 +187,9 @@ export async function whatsNewSeen(projectId: string, userId: string | null, rea
     prisma.changelogEntry.findMany({
       where: { projectId, project: changelogOn, announced: true, publishedAt: { not: null, gte: freshSince(now) }, ...visibleEntry(reader) },
       orderBy: { publishedAt: "desc" },
-      select: { number: true, publishedAt: true },
+      select: { number: true, slug: true, publishedAt: true },
     }),
     userId ? changelogSeenAt(projectId, userId) : null,
   ]);
-  return { fresh: fresh.map((entry) => ({ number: entry.number, at: entry.publishedAt!.toISOString() })), seen: seen?.toISOString() ?? null };
+  return { fresh: fresh.map((entry) => ({ slug: changelogKey(entry), at: entry.publishedAt!.toISOString() })), seen: seen?.toISOString() ?? null };
 }

@@ -5,8 +5,8 @@ import { STATUS_LABELS } from "@/components/post-status-badge";
 import { formatDate } from "@/lib/format";
 import { portalPathProduct } from "@/lib/portal-products";
 import { DOCS_HEADING } from "@/lib/portal-look";
-import { changelogEntryParam, postNumberFromParam } from "@/lib/post-urls";
-import { entryLanguageAsked, publishedEntries } from "@/server/changelog-queries";
+import { postNumberFromParam } from "@/lib/post-urls";
+import { entryAt, entryLanguageAsked, publishedEntries } from "@/server/changelog-queries";
 import { portalAddress } from "@/server/custom-domains";
 import { type ApiReferencePage, apiReferencePage } from "@/server/api-reference-queries";
 import { articleCount, type DocsPage, docsHome, docsPage, type TabLanding } from "@/server/docs-queries";
@@ -203,14 +203,14 @@ async function changelogCard(slug: string, site: Site, rest: string[]): Promise<
 }
 
 async function changelogEntryCard(slug: string, rest: string[]): Promise<ShareCard | null> {
-  // At its page's address, its slug (or its old one, its number).
-  const which = rest.length === 1 ? changelogEntryParam(rest[0]!) : null;
-  if (!which) {
+  // At its page's address, its slug (or the old one, its number, of one published before slugs: entryAt).
+  const at = rest.length === 1 ? entryAt(rest[0]!) : null;
+  if (!at) {
     return null;
   }
   // Whoever's asking: the card of an entry for some groups is only for them (and never kept in shared caches, as they're signed in).
   // At a language's address (/de/og/changelog/dark-mode), its title there where it's translated (docs/plan.md L17).
-  const [entry] = await publishedEntries(slug, await slugReader(slug), { ...which, take: 1, language: await entryLanguageAsked() });
+  const [entry] = await publishedEntries(slug, await slugReader(slug), { at, take: 1, language: await entryLanguageAsked() });
   return entry ? { eyebrow: "Changelog", title: entry.title, facts: entry.publishedAt ? [formatDate(entry.publishedAt)] : [], picture: "changelog" } : null;
 }
 

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { type PostStatus, prisma } from "@tuti/db";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { unreadNumbers } from "@/lib/whats-new";
+import { unreadSlugs } from "@/lib/whats-new";
 import { widgetToken } from "@/server/auth/widget-session";
 import { actAs, addMember, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
@@ -262,7 +262,7 @@ test("the team's faces: whoever replied most in the last 30 days first, then tho
 test("what's new to someone: announcements of the last 30 days published since they last looked, until they've seen them", async () => {
   const ada = await signUp("Ada");
   const entry = (projectId: string, n: number, publishedAgo: number, announced = true) =>
-    prisma.changelogEntry.create({ data: { projectId, number: n, title: `Entry ${n}`, announced, publishedAt: ago(publishedAgo) } });
+    prisma.changelogEntry.create({ data: { projectId, number: n, slug: `entry-${n}`, title: `Entry ${n}`, announced, publishedAt: ago(publishedAgo) } });
   await entry(project.id, 1, 40 * DAY); // too long ago to be new
   await entry(project.id, 2, 3 * DAY);
   await entry(project.id, 3, 2 * DAY, false); // published quietly
@@ -270,28 +270,28 @@ test("what's new to someone: announcements of the last 30 days published since t
   await prisma.changelogEntry.create({ data: { projectId: project.id, number: 5, title: "Draft", announced: true } });
   const unread = async (userId: string | null) => {
     const { fresh, seen } = await whatsNewSeen(project.id, userId, null, now);
-    return unreadNumbers(fresh, seen);
+    return unreadSlugs(fresh, seen);
   };
   // Never looked: every fresh announcement, newest first (a visitor nobody knows too, until the widget's script says more).
-  expect(await unread(ada.id)).toEqual([4, 2]);
-  expect(await unread(null)).toEqual([4, 2]);
+  expect(await unread(ada.id)).toEqual(["entry-4", "entry-2"]);
+  expect(await unread(null)).toEqual(["entry-4", "entry-2"]);
 
   // Seen up to the older one, then all.
   actAs(ada);
   const seen = (at: Date) => asTheApp((caller) => caller.changelog.seen({ project: project.slug, at: at.toISOString() }));
   expect(await seen(ago(2 * DAY))).not.toHaveProperty("error");
-  expect(await unread(ada.id)).toEqual([4]);
+  expect(await unread(ada.id)).toEqual(["entry-4"]);
   expect(await seen(latest.publishedAt!)).not.toHaveProperty("error");
   expect(await unread(ada.id)).toEqual([]);
   // Someone else hasn't.
-  expect(await unread(owner.id)).toEqual([4, 2]);
+  expect(await unread(owner.id)).toEqual(["entry-4", "entry-2"]);
 
   // Another project's announcements and what Ada saw there are its own.
   const other = await createProject(await signUp());
   await entry(other.id, 1, DAY);
   expect((await whatsNewSeen(other.id, ada.id, null, now)).seen).toBeNull();
-  expect((await whatsNewSeen(other.id, ada.id, null, now)).fresh.map((f) => f.number)).toEqual([1]);
-  expect((await whatsNewSeen(project.id, ada.id, null, now)).fresh.map((f) => f.number)).toEqual([4, 2]);
+  expect((await whatsNewSeen(other.id, ada.id, null, now)).fresh.map((f) => f.slug)).toEqual(["entry-1"]);
+  expect((await whatsNewSeen(project.id, ada.id, null, now)).fresh.map((f) => f.slug)).toEqual(["entry-4", "entry-2"]);
 });
 
 test("Home greets whoever's signed in on the portal by the first name they gave, with their ideas' news", async () => {

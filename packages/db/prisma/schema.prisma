@@ -2264,8 +2264,11 @@ model ChangelogEntry {
   title                     String
   /// Its portal address, /changelog/<slug> (@tuti/jobs claimChangelogSlug): from its title at its first publish, then
   /// fixed, so a link never breaks when it's retitled; null while it's a draft that was never published. Never all
-  /// digits: /changelog/<number> is an old address, redirected to it.
+  /// digits, so it's never taken for a number.
   slug                      String?
+  /// Published before entries had slugs (given its slug by fillChangelogSlugs): /changelog/<number> was its address, so
+  /// it still redirects to its slug's, and its feed item keeps that guid. Any other entry's number is never on the portal.
+  numberAddress             Boolean        @default(false)
   /// Plain text of the entry (derived from `content`).
   body                      String         @default("")
   /// Rich content (@tuti/content "changelog" profile).

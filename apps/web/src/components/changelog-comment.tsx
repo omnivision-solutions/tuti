@@ -33,7 +33,7 @@ const ACTION = "inline-flex h-8 items-center rounded-lg px-1.5 -mx-1.5 text-sm f
  */
 export function ChangelogComment({
   projectSlug,
-  number,
+  entry,
   commentId,
   author,
   doc,
@@ -47,7 +47,8 @@ export function ChangelogComment({
   children,
 }: {
   projectSlug: string;
-  number: number;
+  /** The entry: by its slug on the portal (readers never learn its number), by its number in the team's app. */
+  entry: { slug: string } | { number: number };
   commentId: string;
   author: string;
   doc: Doc;
@@ -90,7 +91,7 @@ export function ChangelogComment({
         return typeof field === "string" ? field : undefined;
       };
       return client.changelogComments.update
-        .mutate({ project: projectSlug, number, id: commentId, content: value("content") || undefined, body: value("body") })
+        .mutate({ project: projectSlug, ...entry, id: commentId, content: value("content") || undefined, body: value("body") })
         .then(
           // Saved: the page again, refreshed inside the save's action, before it returns.
           () => (router.refresh(), {}),
@@ -100,7 +101,7 @@ export function ChangelogComment({
   const remove =
     onDelete ??
     (async (): Promise<FormState> =>
-      client.changelogComments.delete.mutate({ project: projectSlug, number, id: commentId }).then(
+      client.changelogComments.delete.mutate({ project: projectSlug, ...entry, id: commentId }).then(
         // Deleted: the page again. After an await a transition has to be started again, so the refresh is in its own.
         () => (startDelete(() => router.refresh()), {}),
         (error: unknown) => ({ error: errorMessage(error) }),

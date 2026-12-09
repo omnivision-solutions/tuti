@@ -390,18 +390,18 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     }
     if (!announcement || hideLauncher || sidebar || opened || !known || checking || onChangelog() || !isUnseen() || hidden.indexOf("whatsNew") >= 0 ||
       !lastVisit || !(latest > lastVisit) || (forGroups && latest !== everyones)) return false;
-    var number = String(announcement.number);
-    if (popupShown === number) return true;
-    if (storage(function (s) { return s.getItem(popupKey); }) === number) return false;
-    popupShown = number;
-    storage(function (s) { s.setItem(popupKey, number); });
+    var key = announcement.slug;
+    if (popupShown === key) return true;
+    if (storage(function (s) { return s.getItem(popupKey); }) === key) return false;
+    popupShown = key;
+    storage(function (s) { s.setItem(popupKey, key); });
     return true;
   }
   whenBody(function () { showPopup(); });
   // Closed or read: never again for this entry in this browser.
   function dismissPopup() {
-    var number = String(announcement.number);
-    storage(function (s) { s.setItem(popupKey, number); });
+    var key = announcement.slug;
+    storage(function (s) { s.setItem(popupKey, key); });
     // Gone for this page view even where storage refuses the write.
     announcement = null;
     showPopup();
@@ -461,13 +461,13 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     css(popupMore, { display: "block", marginTop: "12px", padding: "6px 14px", border: "0", borderRadius: "999px", cursor: "pointer", font: "inherit", fontWeight: "600" });
     // Read, it's seen, here and (for someone signed in) on their other devices, as What's new would mark it.
     popupMore.addEventListener("click", function () {
-      var number = announcement.number;
+      var key = announcement.slug;
       var at = latest;
       dismissPopup();
       remember(at);
       seenOnServer(at);
       setUnseen(anyUnseen());
-      open({ entry: number }, button);
+      open({ entry: key }, button);
     });
     text.appendChild(title);
     if (popupExcerpt.textContent) text.appendChild(popupExcerpt);
@@ -905,7 +905,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
         else recordVisit(now);
       });
       var entry = data && data.announcement;
-      announcement = entry && typeof entry.number === "number" && typeof entry.title === "string" ? entry : null;
+      announcement = entry && typeof entry.slug === "string" && typeof entry.title === "string" ? entry : null;
       inbox = !!(data && data.inbox === true);
       privatePortal = !!(data && data.private === true);
       forGroups = !!(data && data.groups === true);
@@ -1003,7 +1003,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     var query =
       ask !== null ? (frame ? null : TABS.home)
       : article ? "?tab=docs&article=" + encodeURIComponent(article)
-      : options && typeof options.entry === "number" && options.entry % 1 === 0 ? "?tab=whats-new&entry=" + options.entry
+      : options && typeof options.entry === "string" && options.entry ? "?tab=whats-new&entry=" + encodeURIComponent(options.entry)
       : tabQuery(options && options.tab);
     // Asked by message, never by reloading (nothing in the panel is lost, an answer still coming), once it's listening:
     // the latest ask waits for that.

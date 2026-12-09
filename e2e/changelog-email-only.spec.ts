@@ -56,7 +56,7 @@ test("an email-only entry: the team marks it in the editor, it's emailed to subs
   // Kim gets it in full, with no link to a page.
   const received = await latestEmailTo(kim, { subject: /^Acme: Pricing change$/ });
   expect(received.text).toContain("Plans cost less from May.");
-  expect(received.text).not.toContain("/changelog/");
+  expect(received.text).not.toContain("/changelog/pricing-change");
 
   // A visitor finds it nowhere: not on the changelog, nor at its address.
   const visitor = await newPerson(browser, portalUrl(slug));

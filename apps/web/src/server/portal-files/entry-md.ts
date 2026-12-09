@@ -8,22 +8,23 @@ import { visibleEntry } from "@/lib/reader-groups";
 import { displayDoc } from "@/server/content";
 import { portalAddress } from "@/server/custom-domains";
 import { articleMarkdown } from "@/server/docs-queries";
-import { entryLanguageAsked, inLanguage } from "@/server/changelog-queries";
+import { entryAt, entryLanguageAsked, inLanguage } from "@/server/changelog-queries";
 import { portalHref, portalLanguage } from "@/lib/portal-request";
-import { changelogEntryParam, changelogPath } from "@/lib/post-urls";
+import { changelogKey, changelogPath } from "@/lib/post-urls";
 
 import { askedLanguageLive } from "./language";
 
 /**
  * A published changelog entry as Markdown, at /changelog/<slug>.md (proxy.ts sends it here), for AI tools: its title, date
- * and content. /changelog/<number>.md, its old address, redirects there once it has a slug.
+ * and content. /changelog/<number>.md, the old address of one published before slugs, redirects there; another's number is
+ * nothing (entryAt).
  */
 export async function entryFile(project: string, param: string): Promise<PortalFile | null> {
-  const which = changelogEntryParam(param);
-  const read = which
+  const at = entryAt(param);
+  const read = at
     ? await prisma.changelogEntry.findFirst({
         // For everyone only, as it's kept in shared caches: an entry for some groups is on its page alone.
-        where: { project: { slug: project }, ...which, publishedAt: { not: null }, ...visibleEntry(SIGNED_OUT) },
+        where: { project: { slug: project }, publishedAt: { not: null }, AND: [at, visibleEntry(SIGNED_OUT)] },
         select: { id: true, number: true, slug: true, title: true, body: true, content: true, publishedAt: true, sample: true },
       })
     : null;
@@ -31,7 +32,7 @@ export async function entryFile(project: string, param: string): Promise<PortalF
     return null;
   }
   // Its old address (its number): to its slug's for good. Not kept by any cache: the entry may be unpublished.
-  if (read.slug && param !== read.slug) {
+  if (param !== changelogKey(read)) {
     return { status: 308, body: "", headers: { location: await portalHref(`${changelogPath(read)}.md`), "cache-control": "private, no-store" } };
   }
   // At a language's address (/de/changelog/<slug>.md): in its version there where it's current, else the default

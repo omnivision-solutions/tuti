@@ -34,7 +34,8 @@ const commentText = (formData: FormData) => {
 
 const Commenter = createContext<{
   projectSlug: string;
-  number: number;
+  /** The entry's slug (readers know it by it). */
+  slug: string;
   token: string | null;
   person: string | null;
   /** The portal's signed-in reader, whose actions take no token. */
@@ -42,7 +43,7 @@ const Commenter = createContext<{
   mine: Set<string>;
   uploads?: EditorUploads;
   mediaUrls?: MediaUrls | null;
-}>({ projectSlug: "", number: 0, token: null, person: null, mine: NONE });
+}>({ projectSlug: "", slug: "", token: null, person: null, mine: NONE });
 
 /**
  * An entry's comments in the widget's panel (`children`: the list the page rendered, each comment's text in a
@@ -52,8 +53,7 @@ const Commenter = createContext<{
  */
 export function WidgetComments({
   projectSlug,
-  number,
-  entryPath,
+  slug,
   entryId,
   portalSignedIn,
   portalMine,
@@ -62,9 +62,8 @@ export function WidgetComments({
   children,
 }: {
   projectSlug: string;
-  number: number;
-  /** Its page on the portal (changelogPath), where signing in comes back to. */
-  entryPath: string;
+  /** The entry's slug: readers know it by it, and its portal page (where signing in comes back to) is at it. */
+  slug: string;
   entryId: string;
   portalSignedIn: boolean;
   portalMine: string[];
@@ -97,7 +96,7 @@ export function WidgetComments({
       return;
     }
     let current = true;
-    client.changelogComments.mine.query({ project: projectSlug, number }, widgetCall(token)).then(
+    client.changelogComments.mine.query({ project: projectSlug, slug }, widgetCall(token)).then(
       (result) => current && setMine({ for: person, ids: new Set(result.ids) }),
       // Unread, none are theirs to edit: they can still comment.
       () => current && setMine({ for: person, ids: NONE }),
@@ -105,10 +104,10 @@ export function WidgetComments({
     return () => {
       current = false;
     };
-  }, [client, projectSlug, token, person, number]);
+  }, [client, projectSlug, token, person, slug]);
 
   const box = portalSignedIn ? (
-    <CommentForm postId={`${entryId}:portal`} entry={{ project: projectSlug, number }} signedIn uploads={uploads} />
+    <CommentForm postId={`${entryId}:portal`} entry={{ project: projectSlug, slug }} signedIn uploads={uploads} />
   ) : read ? (
     <CommentForm
       // Theirs: one person's draft is never another's box.
@@ -119,7 +118,7 @@ export function WidgetComments({
         if (!token) {
           return SIGNING_IN;
         }
-        return client.changelogComments.create.mutate({ project: projectSlug, number, ...commentText(formData) }, widgetCall(token)).then(
+        return client.changelogComments.create.mutate({ project: projectSlug, slug, ...commentText(formData) }, widgetCall(token)).then(
           ({ id }) => {
             // Theirs from now on, and the panel's list again, committed together. Only while they're still who's here: a
             // comment saved after the page switched people is nobody else's.
@@ -143,7 +142,7 @@ export function WidgetComments({
         <MessageCircleIcon aria-hidden className="size-[1.125rem] shrink-0 text-muted-foreground" />
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("signInToComment")}</p>
         <a
-          href={link(signInTo(entryPath))}
+          href={link(signInTo(`/changelog/${slug}`))}
           target="_blank"
           rel="noreferrer"
           className={buttonVariants({ variant: "outline", className: "font-semibold portal:bg-card portal:hover:bg-card/70" })}
@@ -155,7 +154,7 @@ export function WidgetComments({
   );
 
   return (
-    <Commenter value={{ projectSlug, number, token, person, portal: portalSignedIn, mine: own, uploads, mediaUrls }}>
+    <Commenter value={{ projectSlug, slug, token, person, portal: portalSignedIn, mine: own, uploads, mediaUrls }}>
       {read && !token && <p className="text-sm text-muted-foreground">{t("signingIn")}</p>}
       {box}
       {children}
@@ -167,7 +166,7 @@ export function WidgetComments({
 export function WidgetComment({ commentId, author, doc, children }: { commentId: string; author: string; doc: Doc; children: React.ReactNode }) {
   const t = useTranslations("widget");
   const SIGNING_IN = { error: t("signingInRetry"), waiting: true };
-  const { projectSlug, number, token, person, portal, mine, uploads, mediaUrls } = use(Commenter);
+  const { projectSlug, slug, token, person, portal, mine, uploads, mediaUrls } = use(Commenter);
   // Someone the page signs in acts only with their token: never the portal session's fallback (SIGNING_IN).
   const signingIn = !portal && !token;
   const theirs = mine.has(commentId);
@@ -175,12 +174,12 @@ export function WidgetComment({ commentId, author, doc, children }: { commentId:
   const router = useRouter();
   // As the widget's person (their token), or the portal's signed-in reader (its cookie); the panel's list again once done.
   const edit = async (formData: FormData): Promise<FormState> =>
-    client.changelogComments.update.mutate({ project: projectSlug, number, id: commentId, ...commentText(formData) }, widgetCall(token)).then(
+    client.changelogComments.update.mutate({ project: projectSlug, slug, id: commentId, ...commentText(formData) }, widgetCall(token)).then(
       () => (router.refresh(), {}),
       (error: unknown) => ({ error: errorMessage(error) }),
     );
   const remove = async (): Promise<FormState> =>
-    client.changelogComments.delete.mutate({ project: projectSlug, number, id: commentId }, widgetCall(token)).then(
+    client.changelogComments.delete.mutate({ project: projectSlug, slug, id: commentId }, widgetCall(token)).then(
       () => (startTransition(() => router.refresh()), {}),
       (error: unknown) => ({ error: errorMessage(error) }),
     );
@@ -190,7 +189,7 @@ export function WidgetComment({ commentId, author, doc, children }: { commentId:
       // open is never another's.
       key={person ?? "nobody"}
       projectSlug={projectSlug}
-      number={number}
+      entry={{ slug }}
       commentId={commentId}
       author={author}
       doc={doc}

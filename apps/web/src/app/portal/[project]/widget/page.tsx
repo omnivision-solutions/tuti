@@ -57,7 +57,7 @@ import { isEmptyDoc } from "@tuti/content";
 import { PortalAvatar } from "@/components/portal-avatar";
 import { StatusDotLabel } from "@/components/post-status-badge";
 import { WidgetPost, WidgetPostComment, WidgetPostVote } from "@/components/widget-post";
-import { changelogEntryParam, changelogPath, postNumberFromParam, postPath } from "@/lib/post-urls";
+import { changelogEntryParam, postNumberFromParam, postPath } from "@/lib/post-urls";
 import { timeAgo } from "@/lib/format";
 
 export const metadata: Metadata = { robots: { index: false } };
@@ -160,7 +160,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   // A post opened from Feedback (its number, `post`).
   const post = tab === "feedback" && frame.boards.length > 0 && typeof postParam === "string" && /^[1-9]\d{0,8}$/.test(postParam) ? Number(postParam) : null;
   // An update opened from Updates (its slug), or by its number (Tuti.open's `entry`, or an older link).
-  const update = tab === "whats-new" && typeof entry === "string" ? changelogEntryParam(entry) : null;
+  const update = tab === "whats-new" && typeof entry === "string" && changelogEntryParam(entry) ? entry : null;
   const reading = (tab === "docs" && typeof article === "string" && article !== "") || update !== null || post !== null;
   // A new message, its own screen (`new` on Messages, no tabs): Back to Home or Messages, where it was opened from.
   const composing = tab === "messages" && typeof newParam === "string";
@@ -677,8 +677,8 @@ async function WhatsNew({ slug }: { slug: string }) {
       <div className="flex flex-col gap-3">
         {entries.map((entry) => (
           <article
-            key={entry.number}
-            aria-labelledby={`entry-${entry.number}`}
+            key={entry.slug}
+            aria-labelledby={`entry-${entry.slug}`}
             className="relative flex flex-col overflow-hidden rounded-xl bg-card shadow-card ring-1 ring-card-edge widget-hover has-[a:hover]:bg-muted"
           >
             {entry.cover && (
@@ -688,17 +688,17 @@ async function WhatsNew({ slug }: { slug: string }) {
             )}
             <div className="flex flex-col gap-1 px-4 pt-3 pb-4">
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <UnreadDot number={entry.number} />
+                <UnreadDot slug={entry.slug} />
                 <time dateTime={entry.publishedAt.toISOString()}>{formatDate(entry.publishedAt, language)}</time>
                 {entry.tags.map((tag) => (
                   <TagBadge key={tag} tag={tag} />
                 ))}
                 {entry.sample && <SampleBadge />}
               </div>
-              <h2 id={`entry-${entry.number}`} lang={entry.lang ?? team} className="font-heading font-semibold break-words">
+              <h2 id={`entry-${entry.slug}`} lang={entry.lang ?? team} className="font-heading font-semibold break-words">
                 {/* The whole card opens it (the link's area stretched over it). */}
                 <Link
-                  href={link(`/widget?tab=whats-new&entry=${entry.slug ?? entry.number}`)}
+                  href={link(`/widget?tab=whats-new&entry=${entry.slug}`)}
                   className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
                 >
                   {entry.title}
@@ -716,11 +716,11 @@ async function WhatsNew({ slug }: { slug: string }) {
 }
 
 /** One entry, from its card in Updates (or Home's), with the way back to Updates. */
-async function WhatsNewEntry({ slug, update }: { slug: string; update: { number: number } | { slug: string } }) {
+async function WhatsNewEntry({ slug, update }: { slug: string; update: string }) {
   // As on its portal page (changelog.portalEntry): the entry with its reactions, its comments (the team's marked, the
   // reader's own theirs to edit, no one's id), and whether the portal's signed-in reader may comment and react here, on
   // its own site; elsewhere whoever the customer's page signs in (WidgetReactions). None it may not see.
-  const read = await unlessForbidden((caller) => caller.changelog.portalEntry({ project: slug, ...update }));
+  const read = await unlessForbidden((caller) => caller.changelog.portalEntry({ project: slug, slug: update }));
   const [{ t, language }, teamLang] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
   const back = (
     <div className={WIDGET_PINNED}>
@@ -751,15 +751,14 @@ async function WhatsNewEntry({ slug, update }: { slug: string; update: { number:
         language={language}
         lang={teamLang}
       />
-      <WidgetReactions projectSlug={slug} number={entry.number} counts={entry.reactions} reacted={entry.reacted} portalSignedIn={portalSignedIn} />
+      <WidgetReactions projectSlug={slug} slug={entry.slug} counts={entry.reactions} reacted={entry.reacted} portalSignedIn={portalSignedIn} />
       <section className="flex flex-col gap-3 border-t pt-5" aria-label={t("comments")}>
         <h2 id={COMMENTS_HEADING} tabIndex={-1} className="font-heading font-semibold outline-none">
           {t("commentCount", { count: comments.length })}
         </h2>
         <WidgetComments
           projectSlug={slug}
-          number={entry.number}
-          entryPath={changelogPath(entry)}
+          slug={entry.slug}
           entryId={entry.id}
           portalSignedIn={portalSignedIn}
           portalMine={portalSignedIn ? comments.filter((c) => c.mine).map((c) => c.id) : []}

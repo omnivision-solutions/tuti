@@ -74,7 +74,7 @@ test("an email-only entry is the team's: no reader lists, reads, reacts to or co
   const asReader = await readerOf(project.id, reader.id);
   for (const who of [asReader, SIGNED_OUT]) {
     expect((await publishedEntries(project.slug, who)).map((entry) => entry.number)).toEqual([everyone]);
-    expect((await changelogContents(project.slug, who)).map((entry) => entry.number)).toEqual([everyone]);
+    expect((await changelogContents(project.slug, who)).map((entry) => entry.slug)).toEqual([String(everyone)]);
     expect((await latestAnnouncement({ id: project.id }, who))?.publishedAt).toEqual((await publishedEntries(project.slug, who))[0]!.publishedAt);
   }
   expect((await publishedEntries(project.slug, null)).map((entry) => entry.number)).toEqual([quiet, everyone]);

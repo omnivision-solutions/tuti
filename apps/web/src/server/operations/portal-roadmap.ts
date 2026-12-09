@@ -1,6 +1,7 @@
 import { prisma } from "@tuti/db";
 import { z } from "zod";
 
+import { changelogKey } from "@/lib/post-urls";
 import { visibleEntry } from "@/lib/reader-groups";
 
 import { existingGuest, guestsOn } from "../guests";
@@ -51,7 +52,8 @@ export const getPortalRoadmap = defineOperation({
     ),
     counts: z.object({ all: z.number(), boards: z.record(z.string(), z.number()) }),
     voted: z.array(z.number()),
-    shipped: z.record(z.string(), z.object({ number: z.number(), slug: z.string().nullable(), title: z.string() })),
+    // Its entry by its slug (changelogKey), never its number.
+    shipped: z.record(z.string(), z.object({ slug: z.string(), title: z.string() })),
     voter: z.boolean(),
     signedIn: z.boolean(),
     /** Signed out where the project takes guests (server/guests.ts): they may vote as one. */
@@ -106,9 +108,9 @@ export const getPortalRoadmap = defineOperation({
     ]);
     // By the posts' numbers and the boards' slugs, as the page finds them: no ids.
     const numbers = new Map(columns.flat().map((post) => [post.id, post.number]));
-    const entries: Record<string, { number: number; slug: string | null; title: string }> = {};
+    const entries: Record<string, { slug: string; title: string }> = {};
     for (const { postId, entry } of shipped) {
-      entries[numbers.get(postId)!] ??= entry;
+      entries[numbers.get(postId)!] ??= { slug: changelogKey(entry), title: entry.title };
     }
     const slugs = new Map(boards.map((one) => [one.id, one.slug]));
     return {

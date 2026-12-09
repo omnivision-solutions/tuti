@@ -21,11 +21,16 @@ export function postPath(post: { title: string; number: number; board: { slug: s
 }
 
 /**
- * A changelog entry's page on the portal: /changelog/<slug>, its slug given at its first publish (@tuti/jobs
- * claimChangelogSlug); its number until it has one (that address redirects to its slug's once it does).
+ * A changelog entry's address's last part, what readers know it by: its slug, given at its first publish (@tuti/jobs
+ * claimChangelogSlug); its number only while it has none (published before slugs, until the server's start gives it one).
  */
+export function changelogKey(entry: { slug: string | null; number: number }): string {
+  return entry.slug ?? String(entry.number);
+}
+
+/** A changelog entry's page on the portal: /changelog/<its key> (changelogKey). */
 export function changelogPath(entry: { slug: string | null; number: number }): string {
-  return `/changelog/${entry.slug ?? entry.number}`;
+  return `/changelog/${changelogKey(entry)}`;
 }
 
 /** Which entry a changelog entry's address (/changelog/<param>) names: by its slug, or by its number (its old address). */

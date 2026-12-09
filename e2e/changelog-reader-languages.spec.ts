@@ -25,9 +25,8 @@ test("a reader reads a changelog entry in German at its German address, and in F
   await api(`/changelog/${number}/languages/de`, { title: "Dunkler Modus", content, version }, "PATCH");
 
   const reader = await newPerson(browser, portalUrl(slug));
-  // Its old address, its number, goes on to its slug's (from its title), in the address's language.
-  await reader.goto(`/de/changelog/${number}`);
-  await expect(reader).toHaveURL(`${portalUrl(slug)}/de/changelog/dark-mode`);
+  // At its slug's address (from its title), in the address's language.
+  await reader.goto("/de/changelog/dark-mode");
   const title = reader.getByRole("heading", { name: "Dunkler Modus", level: 1 });
   await expect(title).toBeVisible();
   await expect(title.locator("span[lang]")).toHaveAttribute("lang", "de");
