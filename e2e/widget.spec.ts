@@ -227,7 +227,8 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await ada.emulateMedia({ colorScheme: "dark" });
   await checkpoint(ada, "widget-feedback-similar-signed-out-dark");
   await ada.emulateMedia({ colorScheme: "light" });
-  // Posting comes back to the board on the portal, with the title typed.
+  // Posting comes back to the board on the portal, with the title typed (only that: no details box to lose).
+  await expect(widget.getByRole("textbox", { name: "Details" })).toHaveCount(0);
   const [boardTab] = await Promise.all([ada.waitForEvent("popup"), widget.getByRole("button", { name: "Sign in to post" }).click()]);
   await boardTab.waitForURL(/\/sign-in\?/);
   const params = new URL(boardTab.url()).searchParams;
@@ -258,7 +259,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await Promise.all([visitor.context().close(), bea.context().close()]);
 
   // The form's Back link, to the list and its tabs.
-  await widget.getByRole("button", { name: "Feedback" }).click();
+  await widget.getByRole("link", { name: "Back" }).click();
   await tabs.getByRole("link", { name: "Home" }).click();
   await whatsNewCard.click();
   // A card per update: the date, its tag, the title, the cover and two lines of it; the announcement unread.
@@ -400,7 +401,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await uploaded;
   const inEditor = widget.getByRole("textbox", { name: "Details" }).locator("img");
   await expect.poll(() => inEditor.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
-  await widget.getByRole("button", { name: "Submit post" }).click();
+  await widget.getByRole("button", { name: "Post", exact: true }).click();
   await expect(widget.getByText("Feedback posted")).toBeVisible();
   await checkpoint(ada, "widget-posted");
   // Mine: what she posted and voted for.
@@ -475,8 +476,8 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   const api = await apiFor(owner, slug);
   // A second board with its own words for posting (Boards → Edit), newer than Feature requests.
   await query(
-    `INSERT INTO board (id, "projectId", slug, name, "postButton", "titlePlaceholder", "createdAt", "updatedAt")
-       SELECT $2, id, 'bugs', 'Bugs', 'Report a bug', 'What went wrong?', now() + interval '1 second', now() FROM project WHERE slug = $1`,
+    `INSERT INTO board (id, "projectId", slug, name, "postButton", "titlePlaceholder", "detailsPlaceholder", "createdAt", "updatedAt")
+       SELECT $2, id, 'bugs', 'Bugs', 'Report a bug', 'What went wrong?', 'Steps to reproduce?', now() + interval '1 second', now() FROM project WHERE slug = $1`,
     [slug, randomUUID()],
   );
   // Oldest first: Dark mode, Offline mode, then the bug; by votes too.
@@ -540,35 +541,109 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   // One board shown: the button is its own words, straight to its form, in the panel and its address, no list or tabs.
   await rita.getByRole("button", { name: "Report a bug" }).click();
   const tabBar = rita.getByRole("navigation", { name: "Widget" });
-  await expect(rita.getByRole("heading", { name: "Report a bug" })).toBeVisible();
+  await expect(rita.getByRole("region", { name: "Report a bug" })).toBeVisible();
+  // Its heading the board's own words, marked as the team's language; "New idea" (the panel's words) isn't.
+  await expect(rita.getByRole("heading", { name: "Report a bug" })).toHaveAttribute("lang", "en");
   await expect(rita).toHaveURL(/[?&]new=bugs/);
   await expect(rita.getByLabel("Title")).toHaveAttribute("placeholder", "What went wrong?");
   await expect(rita.getByLabel("Title")).toBeFocused();
   await expect(ideas).toBeHidden();
   await expect(tabBar).toBeHidden();
   await expect(filter).toBeHidden();
+  // Its own header only: the tab's (Filter, Search and its Close) gone, as the form opens in the panel and as the server reads it.
+  const oneHeader = async () => {
+    await expect(rita.getByRole("button", { name: "Close" })).toHaveCount(1);
+    await expect(filter).toHaveCount(0);
+    await expect(search).toHaveCount(0);
+  };
+  await oneHeader();
+  const back = rita.getByRole("link", { name: "Back" });
+  await expect(back).toBeVisible();
   // Similar posts under the title as it's typed.
   await rita.getByLabel("Title").fill("Crash when saving");
   await expect(rita.getByRole("status").getByRole("link", { name: /Crash on save/ })).toBeVisible();
-  // Kept by a reload; Back is the list it came from, with the tabs, the focus on the button.
+  // The boards under the box: another keeps what's typed and has its own words (none of its own: "New idea", "What's on
+  // your mind?" and Post), in the address without a new entry.
+  const details = rita.getByRole("textbox", { name: "Details" }).locator("p");
+  const boardChoice = rita.getByRole("radiogroup", { name: "Board" });
+  // A board's pill: its radio's label, the face that's seen its first child.
+  const pill = (name: string) => boardChoice.locator("label").filter({ hasText: name });
+  const entries = await rita.evaluate(() => history.length);
+  await expect(details).toHaveAttribute("data-placeholder", "Steps to reproduce?");
+  // Held, a pill's face gives a little (its radio stays put); let go, that board's picked.
+  await pill("Feature requests").hover();
+  await rita.mouse.down();
+  await expect(pill("Feature requests").locator("span").first()).toHaveCSS("scale", "0.97");
+  await rita.mouse.up();
+  await expect(rita.getByRole("region", { name: "New idea" })).toBeVisible();
+  await expect(rita.getByRole("heading", { name: "New idea" })).not.toHaveAttribute("lang", /./);
+  await expect(rita).toHaveURL(/[?&]new=feature-requests/);
+  await expect(rita.getByLabel("Title")).toHaveValue("Crash when saving");
+  await expect(details).toHaveAttribute("data-placeholder", "What's on your mind?");
+  await expect(rita.getByRole("button", { name: "Post", exact: true })).toBeVisible();
+  await pill("Bugs").click();
+  await expect(boardChoice.getByRole("radio", { name: "Bugs" })).toBeChecked();
+  // By the keyboard, as radios: the arrows pick the next board, the focus staying on it (not sent back to the title).
+  await boardChoice.getByRole("radio", { name: "Bugs" }).focus();
+  for (const [key, name] of [["ArrowRight", "Feature requests"], ["ArrowLeft", "Bugs"]] as const) {
+    await rita.keyboard.press(key);
+    await expect(boardChoice.getByRole("radio", { name })).toBeChecked();
+    await expect(boardChoice.getByRole("radio", { name })).toBeFocused();
+    await expect(rita.getByLabel("Title")).not.toBeFocused();
+  }
+  expect(await rita.evaluate(() => history.length)).toBe(entries);
+  await expect(rita.getByRole("region", { name: "Report a bug" })).toBeVisible();
+  await checkpoint(rita, "widget-new-post");
+  await rita.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(rita, "widget-new-post-dark");
+  await rita.emulateMedia({ colorScheme: "light" });
+  // Kept by a reload; Back is the list it came from, with the tabs.
   await rita.reload();
-  await expect(rita.getByRole("heading", { name: "Report a bug" })).toBeVisible();
-  await rita.getByRole("button", { name: "Bugs" }).click();
+  await expect(rita.getByRole("region", { name: "Report a bug" })).toBeVisible();
+  await expect(tabBar).toBeHidden();
+  await oneHeader();
+  await back.click();
   await expect(titles).toHaveText(["Crash on save"]);
   await expect(tabBar).toBeVisible();
   await expect(rita).not.toHaveURL(/[?&]new=/);
-  await expect(rita.getByRole("button", { name: "Report a bug" })).toBeFocused();
-  // Posted there: back on the list with it.
-  await rita.getByRole("button", { name: "Report a bug" }).click();
+  // On All boards "Share an idea" opens the first board's form; posted on the one picked under the box (the bugs board),
+  // and back on the list with it.
+  await filter.click();
+  await rita.getByRole("menuitemradio", { name: /^All boards/ }).click();
+  await share.click();
+  await expect(boardChoice.getByRole("radio", { name: "Feature requests" })).toBeChecked();
+  await pill("Bugs").click();
   await rita.getByLabel("Title").fill("Typo in the footer");
   await rita.getByRole("button", { name: "Report a bug" }).click();
   await expect(rita.getByText("Feedback posted")).toBeVisible();
+  await expect(crashRow).toBeVisible();
+  await expect(ideas.getByRole("listitem").filter({ hasText: "Typo in the footer" })).toBeVisible();
+  // Its board from the database: the rows don't show it.
+  expect(
+    await query(
+      `SELECT board.slug AS board FROM post JOIN board ON board.id = post."boardId" JOIN project ON project.id = post."projectId" WHERE project.slug = $1 AND post.title = 'Typo in the footer'`,
+      [slug],
+    ),
+  ).toEqual([{ board: "bugs" }]);
+  await expect(tabBar).toBeVisible();
+  await expect(rita).not.toHaveURL(/[?&]new=/);
+  await expect(share).toBeFocused();
+
+  // One board: its ideas alone; its own words straight to its form.
+  await filter.click();
+  await expect(rita.getByRole("menuitemradio")).toHaveText(["All boards4", "Feature requests2", "Bugs2", "Trending", "Top", "New", "Mine"]);
+  await rita.getByRole("menuitemradio", { name: /^Bugs/ }).click();
+  await expect(rita).toHaveURL(/[?&]board=bugs/);
   await expect(titles).toHaveText(["Crash on save", "Typo in the footer"]);
-  await expect(rita.getByRole("button", { name: "Report a bug" })).toBeFocused();
   await checkpoint(rita, "widget-feedback-one-board");
   await rita.emulateMedia({ colorScheme: "dark" });
   await checkpoint(rita, "widget-feedback-one-board-dark");
   await rita.emulateMedia({ colorScheme: "light" });
+  await rita.getByRole("button", { name: "Report a bug" }).click();
+  await expect(rita.getByLabel("Title")).toHaveAttribute("placeholder", "What went wrong?");
+  // Back to the board it came from.
+  await rita.getByRole("link", { name: "Back" }).click();
+  await expect(rita.getByRole("button", { name: "Report a bug" })).toBeFocused();
 
   // The orders, as the portal's board: New, then every board's in Top's.
   await filter.click();
@@ -606,11 +681,6 @@ test("the widget's Feedback filters by board and order and searches, kept in its
 
   // Search: a field atop the list, with the focus; the ideas with its words, in the address, kept by a reload.
   await rita.goto("/widget?tab=feedback");
-  // (On All boards, "Share an idea" is the first board's form.)
-  await share.click();
-  await expect(rita.getByRole("heading", { name: "Share an idea" })).toBeVisible();
-  await expect(rita).toHaveURL(/[?&]new=feature-requests/);
-  await rita.getByRole("button", { name: "All boards" }).click();
   await expect(search).toHaveAttribute("aria-expanded", "false");
   await search.click();
   const field = rita.getByRole("searchbox", { name: "Search ideas" });
@@ -680,6 +750,64 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await expect(titles).toHaveText(["Crash on save", "Typo in the footer"]);
   await expect(rita.getByRole("button", { name: "Report a bug" })).toBeVisible();
 
+  // More matching than the list holds (its first 50): "50+" said, as the page reads it and as it's typed.
+  await query(
+    `INSERT INTO post (id, "projectId", "boardId", "authorId", number, title, "updatedAt")
+       SELECT gen_random_uuid()::text, p.id, b.id, m."userId", 1000 + n, 'Bulk idea ' || n, now()
+       FROM project p JOIN board b ON b."projectId" = p.id AND b.slug = 'feature-requests'
+       JOIN team_member m ON m."projectId" = p.id, generate_series(1, 51) n WHERE p.slug = $1`,
+    [slug],
+  );
+  await rita.goto("/widget?tab=feedback&q=bulk");
+  await expect(titles).toHaveCount(50);
+  await expect(rita.getByRole("status")).toHaveText('50+ ideas match "bulk"');
+  await rita.getByRole("searchbox", { name: "Search ideas" }).fill("bulk idea");
+  await expect(rita.getByRole("status")).toHaveText('50+ ideas match "bulk idea"');
+
+  // On All boards the button says "Share an idea" even where the first board has words of its own: its form, in those
+  // words, has the boards to pick from.
+  await query(`UPDATE board SET "postButton" = 'Suggest a feature' WHERE slug = 'feature-requests' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  await rita.goto("/widget?tab=feedback");
+  await share.click();
+  await expect(rita.getByRole("heading", { name: "Suggest a feature" })).toBeVisible();
+  await expect(boardChoice.getByRole("radio", { name: "Feature requests" })).toBeChecked();
+  await back.click();
+
+
+  // A board with nothing on it yet: its empty state names its own button, the one at the bottom.
+  await query(
+    `INSERT INTO board (id, "projectId", slug, name, "postButton", "createdAt", "updatedAt")
+       SELECT $2, id, 'questions', 'Questions', 'Ask a question', now() + interval '2 seconds', now() FROM project WHERE slug = $1`,
+    [slug, randomUUID()],
+  );
+  await rita.goto("/widget?tab=feedback&board=questions");
+  await expect(ideas.getByText("No posts yet")).toBeVisible();
+  await expect(ideas.getByText("Be the first: use “Ask a question” below.")).toBeVisible();
+  await expect(rita.getByRole("button", { name: "Ask a question" })).toBeVisible();
+  await checkpoint(rita, "widget-feedback-empty-board");
+});
+
+test("on a phone the widget's new post fills the panel, its form and the list each keep their place, a post still sending lands on the list, and with no board a new post's address shows the empty state", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  // A second board with its own words for posting, and four ideas on the two.
+  await query(
+    `INSERT INTO board (id, "projectId", slug, name, "postButton", "titlePlaceholder", "createdAt", "updatedAt")
+       SELECT $2, id, 'bugs', 'Bugs', 'Report a bug', 'What went wrong?', now() + interval '1 second', now() FROM project WHERE slug = $1`,
+    [slug, randomUUID()],
+  );
+  await api("/posts", { board: "feature-requests", title: "Dark mode" });
+  await api("/posts", { board: "feature-requests", title: "Offline mode" });
+  await api("/posts", { board: "bugs", title: "Crash on save" });
+  await api("/posts", { board: "bugs", title: "Typo in the footer" });
+  const rita = await signUp(browser, portalUrl(slug), "Rita Reader");
+  const ideas = rita.getByRole("region", { name: "Ideas" });
+  const titles = ideas.getByRole("listitem").getByRole("link");
+  const share = rita.getByRole("button", { name: "Share an idea" });
+
   // On a phone (the panel full screen): All boards.
   await rita.setViewportSize({ width: 390, height: 844 });
   await rita.goto("/widget?tab=feedback");
@@ -687,7 +815,34 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await checkpoint(rita, "widget-feedback-all-boards-phone");
   await share.click();
   await expect(rita.getByLabel("Title")).toBeFocused();
-  await rita.getByRole("button", { name: "All boards" }).click();
+  await checkpoint(rita, "widget-new-post-phone");
+  // The details fill the panel: a press in the empty space under them writes there.
+  await rita.getByLabel("Title").fill("Crash when saving");
+  const similarLink = rita.getByRole("status").getByRole("link", { name: /Crash on save/ });
+  await expect(similarLink).toBeVisible();
+  const detailsBox = rita.getByRole("textbox", { name: "Details" });
+  const under = (await detailsBox.boundingBox())!;
+  await rita.mouse.click(under.x + 20, under.y + under.height + 120);
+  await expect(detailsBox).toBeFocused();
+  // Longer than the panel: the line being written stays in view, Post after it rather than over it.
+  await rita.keyboard.type(Array.from({ length: 30 }, (_, line) => `Step ${line + 1}`).join("\n"));
+  const inView = (locator: Locator) =>
+    locator.evaluate((element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(left + Math.min(width / 2, 20), top + height / 2)) ? "shown" : "covered";
+    });
+  await expect.poll(() => inView(detailsBox.locator("p").last())).toBe("shown");
+  // Something above, scrolled under the header pinned over the form and focused again, comes out from under it.
+  await similarLink.evaluate((link) => {
+    const panel = link.closest("[data-widget-scroll]")!;
+    panel.scrollTop += link.getBoundingClientRect().top - panel.getBoundingClientRect().top - 10;
+  });
+  await similarLink.focus();
+  await expect.poll(() => similarLink.evaluate((link) => {
+    const { left, top } = link.getBoundingClientRect();
+    return link.contains(document.elementFromPoint(left + 10, top + 2)) ? "shown" : "covered";
+  })).toBe("shown");
+  await rita.getByRole("link", { name: "Back" }).click();
   // Back on the list once its move has run (the browser scrolls a list focused mid-move again as it ends).
   await moved(rita);
   // Short enough that the list scrolls: tabbing to the last idea scrolls it clear of the floating button, not under it.
@@ -708,7 +863,7 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await share.click();
   await expect(rita.getByLabel("Title")).toBeFocused();
   await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(0);
-  await rita.getByRole("button", { name: "All boards" }).click();
+  await rita.getByRole("link", { name: "Back" }).click();
   await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(scrolled);
   // A post still sending when its form is left: it lands on the list, and a form opened since keeps its draft.
   let releasePost!: () => void;
@@ -722,9 +877,9 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await share.click();
   await rita.getByLabel("Title").fill("Slow to send");
   const sent = rita.waitForRequest((request) => callsTrpc(request, "posts.create"));
-  await rita.getByRole("button", { name: "Submit post" }).click();
+  await rita.getByRole("button", { name: "Post", exact: true }).click();
   await sent;
-  await rita.getByRole("button", { name: "All boards" }).click();
+  await rita.getByRole("link", { name: "Back" }).click();
   await share.click();
   await rita.getByLabel("Title").fill("Half-written idea");
   releasePost();
@@ -733,45 +888,11 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await expect(rita).toHaveURL(/[?&]new=feature-requests/);
   await rita.unroute(PANEL_CALLS);
 
-  // More matching than the list holds (its first 50): "50+" said, as the page reads it and as it's typed.
-  await query(
-    `INSERT INTO post (id, "projectId", "boardId", "authorId", number, title, "updatedAt")
-       SELECT gen_random_uuid()::text, p.id, b.id, m."userId", 1000 + n, 'Bulk idea ' || n, now()
-       FROM project p JOIN board b ON b."projectId" = p.id AND b.slug = 'feature-requests'
-       JOIN team_member m ON m."projectId" = p.id, generate_series(1, 51) n WHERE p.slug = $1`,
-    [slug],
-  );
-  await rita.goto("/widget?tab=feedback&q=bulk");
-  await expect(titles).toHaveCount(50);
-  await expect(rita.getByRole("status")).toHaveText('50+ ideas match "bulk"');
-  await rita.getByRole("searchbox", { name: "Search ideas" }).fill("bulk idea");
-  await expect(rita.getByRole("status")).toHaveText('50+ ideas match "bulk idea"');
-
-  // On All boards the button opens the first board in that board's own words, never words it doesn't keep.
-  await query(`UPDATE board SET "postButton" = 'Suggest a feature' WHERE slug = 'feature-requests' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
-  await rita.goto("/widget?tab=feedback");
-  await rita.getByRole("button", { name: "Suggest a feature" }).click();
-  await expect(rita.getByRole("heading", { name: "Suggest a feature" })).toBeVisible();
-  await expect(rita.getByRole("button", { name: "Share an idea" })).toHaveCount(0);
-
-  // A board with nothing on it yet: its empty state names its own button, the one at the bottom.
-  await query(
-    `INSERT INTO board (id, "projectId", slug, name, "postButton", "createdAt", "updatedAt")
-       SELECT $2, id, 'questions', 'Questions', 'Ask a question', now() + interval '2 seconds', now() FROM project WHERE slug = $1`,
-    [slug, randomUUID()],
-  );
-  await rita.goto("/widget?tab=feedback&board=questions");
-  await expect(ideas.getByText("No posts yet")).toBeVisible();
-  await expect(ideas.getByText("Be the first: use “Ask a question” below.")).toBeVisible();
-  await expect(rita.getByRole("button", { name: "Ask a question" })).toBeVisible();
-  await checkpoint(rita, "widget-feedback-empty-board-phone");
-
-  // No board to post on:an address asking for a new post shows Feedback's empty state, with the tabs to leave it.
-  const empty = `e2e-${randomUUID().slice(0, 8)}`;
-  await createProject(owner, "Empty", empty);
-  await query(`DELETE FROM board WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [empty]);
+  // No board to post on (its boards deleted, their ideas with them): an address asking for a new post shows Feedback's
+  // empty state, with the tabs to leave it.
+  await query(`DELETE FROM board WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
   const stranger = await (await browser.newContext()).newPage();
-  await stranger.goto(`${portalUrl(empty)}/widget?tab=feedback&new=bugs`);
+  await stranger.goto(`${portalUrl(slug)}/widget?tab=feedback&new=bugs`);
   await expect(stranger.getByText("No boards yet")).toBeVisible();
   await expect(stranger.getByRole("navigation", { name: "Widget" })).toBeVisible();
   await expect(stranger.getByRole("button", { name: "Filter" })).toHaveCount(0);
@@ -1037,7 +1158,7 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
   await widget.getByLabel("Title").fill("Calendar sync");
   await checkpoint(visitor, "widget-signed-in-with-sso");
-  await widget.getByRole("button", { name: "Submit post" }).click();
+  await widget.getByRole("button", { name: "Post", exact: true }).click();
   await expect(widget.getByText("Feedback posted")).toBeVisible();
   // Back on the list, with his vote on it (an author's), which he takes back; Mine still has it, as his.
   const ideas = widget.getByRole("region", { name: "Ideas" });
@@ -1048,8 +1169,8 @@ test("a customer's site signs its users in to the widget with SSO, and they post
     await widget.getByRole("button", { name: "Share an idea" }).click();
     await widget.getByLabel("Title").fill("Calendar sync");
   };
-  // The form's Back link, to the list (one board: Feedback).
-  const backToList = () => widget.getByRole("button", { name: "Feedback" }).click();
+  // The form's Back link, to the list.
+  const backToList = () => widget.getByRole("link", { name: "Back" }).click();
   await newPost();
   const similarIdeas = widget.getByRole("status").filter({ hasText: "Already posted? Vote on it instead:" });
   await expect(similarIdeas.getByRole("button", { name: "Upvote (0 votes)" })).toBeVisible();
@@ -1218,7 +1339,7 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   await widget.getByRole("button", { name: "Share an idea" }).click();
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
   await widget.getByLabel("Title").fill("The chart is cut off");
-  const submit = widget.getByRole("button", { name: "Submit post" });
+  const submit = widget.getByRole("button", { name: "Post", exact: true });
   // The post waits from the moment a capture's asked for (not once it's come); refused, it goes on, and an image can be attached instead.
   const attachScreenshot = widget.getByRole("button", { name: "Attach a screenshot" });
   await attachScreenshot.click();
@@ -1407,7 +1528,7 @@ test("a private portal's widget asks visitors to sign in; people the customer's 
   await widget.getByRole("button", { name: "Share an idea" }).click();
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
   // The form's Back link, to the list and its tabs.
-  await widget.getByRole("button", { name: "Feedback" }).click();
+  await widget.getByRole("link", { name: "Back" }).click();
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(widget.getByText("How can we help?")).toBeVisible();
   await checkpoint(visitor, "widget-private-signed-in-with-sso");
@@ -3163,7 +3284,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await expect(widget.getByLabel("Title")).toHaveValue(unrelated);
   await expect(assistant).toBeHidden();
   await checkpoint(visitor, "widget-docs-ai-post-as-feedback");
-  await widget.getByRole("button", { name: "Submit post" }).click();
+  await widget.getByRole("button", { name: "Post", exact: true }).click();
   await expect(widget.getByText("Feedback posted")).toBeVisible();
   await owner.goto(`${portalUrl(slug)}/feedback/feature-requests`);
   await expect(owner.getByRole("link", { name: unrelated })).toBeVisible();
@@ -3817,7 +3938,7 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await before.frameLocator('iframe[title="Feedback"]').getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await before.frameLocator('iframe[title="Feedback"]').getByRole("button", { name: "Share an idea" }).click();
   await expect(before.frameLocator('iframe[title="Feedback"]').getByText("Posting as Sam from Acme")).toBeVisible();
-  await before.frameLocator('iframe[title="Feedback"]').getByRole("button", { name: "Feedback" }).click();
+  await before.frameLocator('iframe[title="Feedback"]').getByRole("link", { name: "Back" }).click();
   await expect(before.frameLocator('iframe[title="Feedback"]').getByRole("link", { name: "Messages" })).toHaveCount(0);
 
   // The Inbox says so, with the way to turn it on: Settings → Widget's Messages, chat's one switch (ST14).
@@ -4861,7 +4982,7 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await samWidget.getByRole("button", { name: "Share an idea" }).click();
   await expect(samWidget.getByText("Posting as Sam from Acme")).toBeVisible();
   await samWidget.getByLabel("Title").fill("Dark mode");
-  await samWidget.getByRole("button", { name: "Submit post" }).click();
+  await samWidget.getByRole("button", { name: "Post", exact: true }).click();
   await expect(samWidget.getByText("Feedback posted")).toBeVisible();
   await api("/posts/1", { status: "planned" }, "PATCH");
 
@@ -4889,7 +5010,7 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await samWidget.getByRole("button", { name: "Share an idea" }).click();
   await expect(samWidget.getByText("Posting as Sam from Acme")).toBeVisible();
-  await samWidget.getByRole("button", { name: "Feedback" }).click();
+  await samWidget.getByRole("link", { name: "Back" }).click();
   const trending = samWidget.getByRole("region", { name: "Ideas", exact: true }).getByRole("listitem").filter({ hasText: "Dark mode" });
   // As the portal's board shows it: the status's icon and name in its colour, above the title.
   await expect(trending.getByText("Planned")).toHaveCSS("color", await trending.getByText("Planned").evaluate((el) => getComputedStyle(el.querySelector("svg")!).color));
@@ -4955,10 +5076,14 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await samWidget.getByRole("button", { name: "Share an idea" }).click();
   await expect(samWidget.getByText("Posting as Sam from Acme")).toBeVisible();
   await sam.evaluate(() => (window as unknown as Identify).Tuti.identify(() => null));
-  await expect(samWidget.getByRole("button", { name: "Sign in to post" })).toBeVisible();
   await expect(samWidget.getByText("Posting as Sam from Acme")).toHaveCount(0);
+  // The open form goes signed out: no details box, and its button says so, signing in on the portal in a new tab.
+  await expect(samWidget.getByRole("textbox", { name: "Details" })).toHaveCount(0);
+  const [signIn] = await Promise.all([sam.waitForEvent("popup"), samWidget.getByRole("button", { name: "Sign in to post" }).click()]);
+  await signIn.waitForURL(/\/sign-in\?/);
+  await signIn.close();
   await sam.evaluate(() => (window as unknown as Identify).Tuti.identify(() => new Promise<string>(() => {})));
-  await samWidget.getByRole("button", { name: "Feedback" }).click();
+  await samWidget.getByRole("link", { name: "Back" }).click();
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(samWidget.getByText("Hi there 👋")).toBeVisible();
   await expect(greeting).toHaveCount(0);
@@ -5192,10 +5317,10 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
 
   // Known now: posting asks nothing more. Their post is held, and says so to them.
   await panel.getByRole("button", { name: "Share an idea" }).click();
-  const suggest = panel.getByRole("region", { name: "Share an idea" });
+  const suggest = panel.getByRole("region", { name: "New idea" });
   await suggest.getByLabel("Title").fill("Offline mode");
   await expect(suggest.getByLabel("Name (optional)")).toBeHidden();
-  await panel.getByRole("button", { name: "Submit post" }).click();
+  await panel.getByRole("button", { name: "Post", exact: true }).click();
   await expect(panel.getByText("Sent for approval")).toBeVisible();
   // The toast shows below the panel's header, so its Filter and Close take clicks meanwhile.
   const header = await panel.locator("main > header").boundingBox();
@@ -5271,10 +5396,10 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await checkpoint(other, "widget-post-as-guest-phone", { fullPage: false });
   // Their guest's token can't be made (the network): nothing's sent, and it says so; the next try makes it.
   await other.route("**/api/trpc/widgetSession.guest*", (route) => route.abort());
-  await otherPanel.getByRole("button", { name: "Submit post" }).click();
+  await otherPanel.getByRole("button", { name: "Post", exact: true }).click();
   await expect(otherPanel.getByText("Couldn't send it. Check your connection and try again.")).toBeVisible();
   await other.unroute("**/api/trpc/widgetSession.guest*");
-  await otherPanel.getByRole("button", { name: "Submit post" }).click();
+  await otherPanel.getByRole("button", { name: "Post", exact: true }).click();
   const exported = otherIdeas.getByRole("listitem").filter({ hasText: "Export to CSV" });
   await expect(exported.getByText("Waiting for approval")).toBeVisible();
   await checkpoint(other, "widget-held-post-phone", { toasts: false });
@@ -5323,8 +5448,8 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await panel.getByRole("button", { name: "Share an idea" }).click();
   await expect(panel.getByText("Posting as Sam from Acme")).toBeVisible();
-  // The form's Back link, to the list (one board: Feedback).
-  await panel.getByRole("button", { name: "Feedback" }).click();
+  // The form's Back link, to the list (Back).
+  await panel.getByRole("link", { name: "Back" }).click();
   await panel.getByRole("button", { name: "Filter" }).click();
   await panel.getByRole("menuitemradio", { name: "Mine" }).click();
   await expect(offline.getByText("Waiting for approval")).toBeVisible();
@@ -5372,7 +5497,7 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(panel.getByText("Posting as Sam from Acme")).toBeHidden();
   releaseLists();
   await visitor.unroute(PANEL_CALLS);
-  await panel.getByRole("button", { name: "Feedback" }).click();
+  await panel.getByRole("link", { name: "Back" }).click();
   // A new guest again: Trending, no Mine (theirs went to the account), and the vote asks.
   const upvote = darkMode.getByRole("button", { name: /^Upvote/ });
   await expect(upvote).toBeVisible();
@@ -5528,7 +5653,7 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("button", { name: "Share an idea" }).click();
     await expect(widget.getByLabel("Title")).toBeFocused();
     expect(await lastMove(7)).toEqual({ animations: away, done: "finished" });
-    await widget.getByRole("button", { name: "Feedback" }).click();
+    await widget.getByRole("link", { name: "Back" }).click();
     await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
     expect(await lastMove(8)).toEqual({ animations: returning, done: "finished" });
     // Back on Home, its sections are just there.

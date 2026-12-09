@@ -25,7 +25,7 @@ import { COMMENTS_HEADING } from "@/lib/comment-threads";
 import { displayDoc } from "@/lib/display-doc";
 import { mediaStorage } from "@tuti/shared/storage";
 import { WidgetThemeScript } from "@/components/widget-theme-script";
-import { WidgetFeedback, WidgetFeedbackTools, WidgetFooter } from "@/components/widget-feedback";
+import { WidgetFeedback, WidgetFeedbackTools, WidgetFooter, WidgetTabHeader } from "@/components/widget-feedback";
 import { WidgetGreeting, WidgetHomeRise, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
 import { WidgetDocs } from "@/components/widget-docs";
 import { WidgetLocked } from "@/components/widget-locked";
@@ -167,6 +167,10 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   const inCollection = tab === "docs" && typeof collection === "string" && collection !== "" && !docsSearchQuery(q) && !(typeof article === "string" && article !== "");
   // A post, an article (or API operation), a collection or a new message: its own header in place of the tab's (WidgetBar, in what scrolls).
   const ownHeader = post !== null || composing || inCollection || (tab === "docs" && typeof article === "string" && article !== "");
+  // Feedback's new post (`new`, or a title from Docs' "Post this as feedback"): its own header too, and no tabs, as the
+  // panel's address says (WidgetTabHeader, WidgetFooter): its form opens and closes in the panel, without the server.
+  const feedbackForm = tab === "feedback" && frame.boards.length > 0;
+  const posting = feedbackForm && (typeof newParam === "string" || (typeof title === "string" && title !== ""));
 
   return (
     <PortalBaseProvider base={base} slug={slug} prefix={prefix}>
@@ -185,6 +189,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         // The project's logo and name and Close, on the tab's own surface (WM17; the other tabs to follow): Home's page
         // colour, its greeting scrolling with the cards; the Help center's and Feedback's card colour, a hairline under it
         // (an article in it has its own, WidgetBar). Feedback's filter and search beside Close.
+        // Not over a new post (it has its own, WidgetBar).
+        <WidgetTabHeader feedback={feedbackForm} posting={posting}>
         <header className={cn("flex items-center justify-between gap-2 px-4 py-2", home ? "bg-background" : "border-b bg-card")}>
           <TabLogo name={frame.name} brand={brand} />
           <div className="flex shrink-0 items-center gap-1">
@@ -198,6 +204,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             <WidgetClose inline={display === "inline"} />
           </div>
         </header>
+        </WidgetTabHeader>
       ) : (
       <header style={widgetHeaderStyle(brand.color)} className="flex flex-col gap-5 px-4 py-2">
         <div className="flex items-center justify-between gap-2">
@@ -236,7 +243,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <div
         data-widget-scroll
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row or header (WIDGET_PINNED, WidgetBar).
-        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", (reading || inCollection) && "scroll-pt-14")}>
+        // A new post's too, which opens in the panel without the server (data-widget-posting).
+        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", (reading || inCollection) && "scroll-pt-14", "has-[[data-widget-posting]]:scroll-pt-14")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
           (typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry) ? (
@@ -296,8 +304,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <WidgetFooter
         reading={!!reading || composing || inCollection}
         // A form only where there's a board to post on (no boards: Feedback's empty state, with the tabs).
-        feedback={tab === "feedback" && frame.boards.length > 0}
-        posting={tab === "feedback" && frame.boards.length > 0 && (typeof newParam === "string" || (typeof title === "string" && title !== ""))}
+        feedback={feedbackForm}
+        posting={posting}
         poweredBy={!!brand.poweredBy}
         // None while one item is open (not even handed over).
         tabs={!reading && !composing && <nav aria-label={t("nav")} style={{ viewTransitionName: "widget-tabs" }} className="flex overflow-x-clip">
@@ -586,8 +594,10 @@ async function Feedback({
   // Portal sessions are per host and their cookies aren't sent to an iframe on another site:
   // there, the customer's page signs people in (Tuti.identify), or they sign in in a new tab.
   // Each board's own words where the team set them, else the page's language's (as the portal's board page).
+  // The panel's form: Post, and "What's on your mind?" under the title, where the board has no words of its own.
   const { t } = await pageTranslator("feedback");
-  const defaults = { postButton: t("submitPost"), titlePlaceholder: t("titlePlaceholder"), detailsPlaceholder: t("detailsPlaceholder") };
+  const [{ t: widget }, team] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
+  const defaults = { postButton: widget("post"), titlePlaceholder: t("titlePlaceholder"), detailsPlaceholder: widget("whatsOnYourMind") };
   // As WidgetFeedback asks as it first shows: Mine only for the portal's signed-in reader, a board only of several.
   const mine = portalSignedIn && sort === "mine";
   const shown = boards.length > 1 ? boards.find((one) => one.slug === board)?.slug : undefined;
@@ -599,7 +609,7 @@ async function Feedback({
   return (
     <WidgetFeedback
       projectSlug={slug}
-      boards={boards.map((one) => ({ slug: one.slug, name: one.name, lang: one.lang, count: one.count, button: postButtonText(one, t("shareIdea")), ...boardTexts(one, defaults) }))}
+      boards={boards.map((one) => ({ slug: one.slug, name: one.name, lang: one.lang, count: one.count, button: postButtonText(one, t("shareIdea")), heading: postButtonText(one, widget("newIdea")), headingLang: one.postButton ? team : undefined, ...boardTexts(one, defaults) }))}
       portalSignedIn={portalSignedIn}
       mediaUrls={uploads}
       screenshots={!!mediaStorage()}

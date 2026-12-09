@@ -86,8 +86,11 @@ test("the model gets the pull requests and posts, and its notes become the entry
   expect(request!.user).toContain(postUrl);
   expect(request!.user).toContain('"title": "Add dark theme toggle"');
   expect(request!.user).toContain('"ref": "acme/app#13"');
-  // No style set: nothing about one.
+  // No style set or instructions given: nothing about them.
   expect(request!.user).not.toContain("writingStyle");
+  expect(request!.user).not.toContain("teamInstructions");
+  // Room for a long release, thinking kept low: by default Claude Haiku spent a big release's whole cap thinking and wrote nothing.
+  expect(request).toMatchObject({ maxTokens: 8000, reasoning: { effort: "low" } });
   expect(entry.title).toBe("Dark mode and faster search");
   expect(entry.content).toEqual({
     type: "doc",
@@ -113,6 +116,18 @@ test("the model gets the pull requests and posts, and its notes become the entry
   // Saved, and the pull requests and posts stay as they were.
   expect(await get(number)).toMatchObject({ title: entry.title, body: entry.body, posts: [{ title: "Dark mode" }] });
   expect((await get(number)).pullRequests).toHaveLength(2);
+});
+
+test("the team's instructions go to the model with the draft", async () => {
+  const { number } = await entryWithPullRequests();
+  model.reply(reply("Dark mode", "You can switch to dark mode now."));
+
+  await call(draftChangelogEntry, team(), { number, instructions: "  Lead with dark mode, one short paragraph  " });
+
+  const [request] = model.requests;
+  expect(request!.system).toContain("teamInstructions");
+  const data = JSON.parse(request!.user.slice(request!.user.indexOf("{"))) as Record<string, unknown>;
+  expect(data.teamInstructions).toBe("Lead with dark mode, one short paragraph");
 });
 
 test("a title the team gave stays", async () => {

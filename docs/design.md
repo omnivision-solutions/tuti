@@ -514,7 +514,7 @@ the list picks none to approve at once.
     Tuti's own tints' lightness in each mode, in the accent's hue) on the portal's pages and the widget's panel. Used
     sparingly: the accent is only the letter mark, the page's one filled primary, links, a docs article's collection over its title (an API operation's group), an API operation's field names and its path's parameter chips, focus rings, toggles that are
     on, a vote cast (its soft tint and a thin inset ring in it, the chevron in the accent: never a fill alone, as a grey or
-    black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint),
+    black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint), the picked board on the widget's new-post form (its soft tint, text and a border in it; the others outlined),
     the widget's header and launcher (unless Settings → Widget gives it a colour of its own, or the accent wouldn't stand
     out on a light page and a dark one: the launcher is one colour on any site, so it's the brand green then). Every
     other selected state is neutral (`bg-accent text-foreground`): the open board in a rail, the picked pill, the open
@@ -769,8 +769,12 @@ the list picks none to approve at once.
   with the team's small faces beside when they usually reply, the box docked at its bottom with the focus in it; signed
   out, Send swaps the box for one email field ("Where should we reply?", their browser's address filled in), which sends
   it, and a small sign-in line sits under it; Back to the list puts it on Send us a message; once sent, the
-  conversation in Messages). A new post: Back to the list it came from, the board's words as its heading, its 8px
-  boxes' placeholders and its full-width button, the similar posts under the title, and the post landing on the list. A post
+  conversation in Messages). A new post: the shared header (`WidgetBar`: ‹ Back to the list it came from, the
+  board's own words for posting or "New idea", ×), then a one-line title over the details filling the panel, no boxes
+  (the board's placeholders, else "What's on your mind?" for the details), the similar posts under the title, and one
+  row under a hairline at the bottom: the boards as outlined pills, the picked one in the accent (with more than one; picking another keeps what's typed) and
+  Post (the board's own words) on the right. Signed out, the title alone over that row, its button "Sign in to post" (a new tab,
+  coming back with the title); the post lands on the list. A post
    opens in the panel too (`post` in its address, no tabs), as its portal page tightened: its own header in place of the
    tab's (`WidgetBar`, on the panel's surface with a hairline under it, pinned over its comments too): a ‹ icon Back to
    the list it came from (board and order kept), a short title (the board's own words for posting, "Report a bug",
@@ -798,8 +802,8 @@ the list picks none to approve at once.
   and never its board. The vote box (`compact`, 42×48, 14px) on the right, centred. The header's Filter is a menu of the board (of several, with counts) and
   the order (Trending, Top, New, Mine for someone with ideas here), its Search opens a field atop the list
   ("Search ideas", `q` in the address, Escape closing it), and the tab's one action floats over the list's foot as a
-  36px pill in the words of the board it opens (the one shown, else the first; "Share an idea" for a board without its
-  own words). A search's live count says "50+" past the list's first page. Home is
+  36px pill: on one board, in that board's own words ("Share an idea" where it has none); on All boards, "Share an idea",
+  opening the first board's form, where the board pills pick another. A search's live count says "50+" past the list's first page. Home is
   the exception: all on the page's colour (`background`), only its header fixed (the portal's logo, else a square of the
   name's first letter, and the name; Close), the greeting ("Hi <first name>" for someone the page signs in) over the muted
   heading scrolling with the stacked white cards (`shadow-card`, `ring-card-edge`) under it: "Send us a message" (when they

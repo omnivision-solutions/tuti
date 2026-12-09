@@ -4,7 +4,7 @@ import type { MediaUrls } from "@tuti/content";
 import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeftIcon, FunnelIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { FunnelIcon, PlusIcon, SearchIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import type { GuestDetails } from "@/components/guest-details";
@@ -25,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { WidgetBar } from "@/components/widget-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { alone, errorMessage, useTRPCClient, widgetCall } from "@/components/trpc";
 import { VoteButton } from "@/components/vote-button";
@@ -211,6 +212,10 @@ export type WidgetBoard = {
   button: string;
   /** Its form's: its own, else the defaults. */
   postButton: string;
+  /** Its form's header: its button's own words, else "New idea". */
+  heading: string;
+  /** The heading's language where it's the board's own words (the team's, never translated), not the panel's. */
+  headingLang?: string;
   titlePlaceholder: string;
   detailsPlaceholder: string;
 };
@@ -365,16 +370,21 @@ export function WidgetFeedbackTools({
   );
 }
 
+/** Whether a new post is being written on Feedback (`feedback`: there's a board to post on), as the panel's address says as it changes. */
+const usePostingNow = (feedback: boolean, given: boolean) =>
+  useSyncExternalStore(subscribeAddress, () => feedback && postingIn(new URLSearchParams(window.location.search)) !== null, () => given);
+
+/** The tab's header, but not over a new post (it has its own, WidgetBar). */
+export function WidgetTabHeader({ feedback, posting, children }: { feedback: boolean; posting: boolean; children: React.ReactNode }) {
+  return usePostingNow(feedback, posting) ? null : children;
+}
+
 /**
  * The panel's footer: the tabs, and "Powered by tuti" under them. No tabs while one item is open (`reading`), nor while a
  * new post is written on Feedback (its Back link the way out), which the panel's address says as it changes.
  */
 export function WidgetFooter({ reading, feedback, posting: given, poweredBy, tabs, children }: { reading: boolean; feedback: boolean; posting: boolean; poweredBy: boolean; tabs: React.ReactNode; children: React.ReactNode }) {
-  const posting = useSyncExternalStore(
-    subscribeAddress,
-    () => feedback && postingIn(new URLSearchParams(window.location.search)) !== null,
-    () => given,
-  );
+  const posting = usePostingNow(feedback, given);
   const alone = reading || posting;
   return (
     <footer className={cn("flex flex-col gap-1 border-t pb-2", alone && (poweredBy ? "pt-2" : "hidden"))}>
@@ -630,10 +640,10 @@ export function WidgetFeedback({
   const postingTo = postAsked === null ? undefined : (boards.find(({ slug }) => slug === postAsked) ?? board ?? boards[0]);
   const posting = postingTo?.slug ?? null;
   // Each time a form opens (or the list shows), one more: a post that comes back after its form was left closes only that
-  // form, never one opened since (even the same board's) with a draft in it.
+  // form, never one opened since (even the same board's) with a draft in it. Another board picked in the form is the same form.
   const [shown, setShown] = useState({ posting, opening: 0 });
   if (shown.posting !== posting) {
-    setShown({ posting, opening: shown.opening + 1 });
+    setShown({ posting, opening: shown.opening + (shown.posting && posting ? 0 : 1) });
   }
   const opening = shown.opening;
   const openingNow = useRef(opening);
@@ -645,22 +655,30 @@ export function WidgetFeedback({
   const bar = useRef<HTMLDivElement>(null);
   // Where the list was scrolled to as the form opened: back there after it (the form starts at the top).
   const listScroll = useRef(0);
+  const writing = posting !== null;
   useEffect(() => {
     // Opened by its button (not by the address): the title takes the focus the button had; closed, the button takes it back.
     // By the board's slug, not its object: a refresh (someone signed in meanwhile) leaves the focus where it is.
     const scroller = document.querySelector("[data-widget-scroll]");
-    if (posting && opened.current) {
+    if (writing && opened.current) {
       scroller?.scrollTo({ top: 0 });
       document.getElementById("post-title")?.focus();
-    } else if (!posting && opened.current) {
+    } else if (!writing && opened.current) {
       scroller?.scrollTo({ top: listScroll.current });
       bar.current?.querySelector("button")?.focus({ preventScroll: true });
     }
-  }, [posting]);
+  }, [writing]);
   const open = (slug: string) => {
     opened.current = true;
     listScroll.current = document.querySelector("[data-widget-scroll]")?.scrollTop ?? 0;
     moveScreen("forward", () => go({ new: slug }));
+  };
+  // Another board for the post being written: the same form (what's typed stays), the address saying which (not a new entry).
+  const postOn = (slug: string) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("new", slug);
+    window.history.replaceState(null, "", url);
+    window.dispatchEvent(new Event(ADDRESS_CHANGED));
   };
   // Back to the list (posted, or Back): the form's entry becomes the list's, without a title from the address, so a reload
   // or Back doesn't start a post (with that title) again. Replaced, not history.back(): in a frame that's the whole tab's
@@ -728,6 +746,8 @@ export function WidgetFeedback({
     document.querySelector<HTMLElement>(`[data-post-link="${left.post}"]`)?.focus({ preventScroll: true });
     document.querySelector("[data-widget-scroll]")?.scrollTo({ top: left.scroll });
   }, [theirs, address]);
+  // The list as the address has it (a new post's Back, before the page's script runs).
+  const listHref = link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), ...(q !== null && { q }) })}`);
   // A post in the panel (`post`), with the address's board and order to come back to.
   const postHref = (number: number) =>
     link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), ...(q !== null && { q }), post: String(number) })}`);
@@ -760,33 +780,22 @@ export function WidgetFeedback({
   // Its button does nothing until the page's script runs: shown as such, so an early click isn't lost.
   const hydrated = useSyncExternalStore(noStore, () => true, () => false);
   const only = board ?? (boards.length === 1 ? boards[0] : undefined);
-  // The board the floating button opens, in whose words.
+  // The board the floating button opens: the one shown, in its words; else the first, as "Share an idea" (its form picks the board).
   const opens = only ?? boards[0]!;
   return (
     <div className="flex min-h-full flex-1 flex-col gap-3">
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {/* Under a new post's header (WidgetBar is the first thing in what scrolls). */}
+      {error && !postingTo && <p className="text-sm text-destructive">{error}</p>}
       {postingTo ? (
-        // A new post, in the panel in place of the list (no tabs: WidgetFooter): its board's own words as its heading, boxes
-        // and button, and Back to the list it came from.
-        <section aria-labelledby="suggest-idea" className="flex flex-col gap-3">
-          {/* Does nothing until the page's script runs: shown as such, as the bar's button. */}
-          <button
-            type="button"
-            onClick={() => close(true)}
-            disabled={!hydrated}
-            className="inline-flex items-center gap-1.5 self-start text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 [&>svg]:size-4"
-          >
-            <ArrowLeftIcon aria-hidden />
-            <span lang={board?.lang} className="min-w-0">
-              {board ? board.name : boards.length > 1 ? feedback("allBoards") : t("feedback")}
-            </span>
-          </button>
-          <h2 id="suggest-idea" className="font-heading text-base font-semibold break-words">
-            {postingTo.button}
-          </h2>
+        // A new post, in the panel in place of the list (no tabs: WidgetFooter, nor the tab's header: WidgetTabHeader): the
+        // shared header (Back to the list it came from), its board's own words as its title, boxes and button, and the boards
+        // to post on (with more than one) beside the button.
+        <section aria-labelledby="new-post-heading" data-widget-posting className="flex flex-1 flex-col gap-3">
+          <WidgetBar back={listHref} onBack={() => close(true)} title={postingTo.heading} titleLang={postingTo.headingLang} headingId="new-post-heading" />
+          {error && <p className="text-sm text-destructive">{error}</p>}
           {signedIn && <p className="text-sm text-muted-foreground">{t("postingAs", { name: signedIn.name })}</p>}
           <NewPostForm
-            key={postingTo.slug}
+            key={opening}
             projectSlug={projectSlug}
             boardSlug={postingTo.slug}
             mediaUrls={portalSignedIn ? mediaUrls : null}
@@ -811,6 +820,34 @@ export function WidgetFeedback({
             titlePlaceholder={postingTo.titlePlaceholder}
             detailsPlaceholder={postingTo.detailsPlaceholder}
             boxed
+            footStart={
+              boards.length > 1 && (
+                // Radios (arrow keys move between them), drawn as outlined pills, the picked one in the accent (its soft tint,
+                // its text and a border in it: never the tint alone, near grey for a grey accent); they wrap where names are long.
+                <div role="radiogroup" aria-label={feedback("board")} className="flex min-w-0 flex-wrap gap-1.5">
+                  {boards.map((one) => (
+                    <label
+                      key={one.slug}
+                      lang={one.lang}
+                      className="group flex min-w-0 cursor-pointer rounded-full has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset"
+                    >
+                      <input type="radio" name="board" value={one.slug} checked={one.slug === postingTo.slug} onChange={() => postOn(one.slug)} className="sr-only" />
+                      {/* Its face gives when pressed (.widget-press), not the label: the radio in it stays put. */}
+                      <span
+                        className={cn(
+                          "widget-press inline-flex h-7 min-w-0 items-center rounded-full border px-3 text-xs font-medium",
+                          one.slug === postingTo.slug
+                            ? "border-primary/45 bg-soft text-soft-foreground"
+                            : "border-border bg-card text-muted-foreground group-hover:bg-muted group-hover:text-foreground",
+                        )}
+                      >
+                        <span className="truncate">{one.name}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              )
+            }
           />
         </section>
       ) : (
@@ -906,8 +943,8 @@ export function WidgetFeedback({
             )}
           </section>
 
-          {/* The tab's one action, floating over the list at the bottom, in the words of the board it opens: the one shown,
-              else the first (until its form can pick a board, WM9). In the list's flow at its end, so the last idea scrolls clear of it. */}
+          {/* The tab's one action, floating over the list at the bottom: the shown board's words, else "Share an idea" (its form's
+              board pills pick). In the list's flow at its end, so the last idea scrolls clear of it. */}
           <div ref={bar} className="pointer-events-none sticky -bottom-1 mt-auto flex justify-center pt-2">
             <Button
               className="pointer-events-auto h-9 gap-1.5 rounded-full px-4 text-xs font-semibold shadow-[0_8px_24px_rgb(0_0_0/0.16)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.45)] [&_svg:not([class*='size-'])]:size-3.5"
@@ -915,7 +952,7 @@ export function WidgetFeedback({
               onClick={() => open(opens.slug)}
             >
               <PlusIcon aria-hidden data-icon="inline-start" />
-              {opens.button}
+              {only ? only.button : feedback("shareIdea")}
             </Button>
           </div>
         </>

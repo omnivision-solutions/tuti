@@ -786,7 +786,10 @@
     "chatPostedCard": "已发布",
     "chatSignInToVote": "<link>登录</link>后即可投票。",
     "chatSignInToPost": "<link>登录</link>后即可发布。",
-    "chatCardGone": "该帖子已不可用。"
+    "chatCardGone": "该帖子已不可用。",
+    "newIdea": "新想法",
+    "post": "发布",
+    "whatsOnYourMind": "你在想什么?"
   },
   "editor": {
     "formatting": "格式",

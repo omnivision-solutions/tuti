@@ -786,7 +786,10 @@
     "chatPostedCard": "Posted",
     "chatSignInToVote": "<link>Sign in</link> to add your vote.",
     "chatSignInToPost": "<link>Sign in</link> to post it.",
-    "chatCardGone": "That post isn't available any more."
+    "chatCardGone": "That post isn't available any more.",
+    "newIdea": "New idea",
+    "post": "Post",
+    "whatsOnYourMind": "What's on your mind?"
   },
   "editor": {
     "formatting": "Formatting",

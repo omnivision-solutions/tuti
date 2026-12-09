@@ -1288,10 +1288,11 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await checkpoint(visitor, "widget-feedback-in-german-phone", { fullPage: false });
   // The board's words for posting, the team hasn't set its own: the page's language's.
   await visitor.getByRole("button", { name: "Idee teilen" }).click();
-  await expect(visitor.getByRole("heading", { name: "Idee teilen" })).toBeVisible();
+  // Its own screen in German: "Neue Idee" in its header, the title's placeholder, signing in to post (nobody's signed in), and Back.
+  await expect(visitor.getByRole("region", { name: "Neue Idee" })).toBeVisible();
   await expect(visitor.getByPlaceholder("Kurzer, aussagekräftiger Titel")).toBeVisible();
-  // Back to the list, by the tab's name.
-  await expect(visitor.getByRole("button", { name: "Feedback", exact: true })).toBeVisible();
+  await expect(visitor.getByRole("button", { name: "Zum Posten anmelden" })).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "Zurück" })).toBeVisible();
   // Signed in on the portal: the orders, or theirs.
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
   await reader.goto("/de/widget?tab=feedback");
