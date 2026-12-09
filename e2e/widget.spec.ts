@@ -5285,12 +5285,16 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     // (Home's rise is over by now.)
     const rose = await rises();
     expect(rose > 0).toBe(moving);
-    // Into a collection; from there another tab is still a crossfade.
+    // Into a collection, a screen of its own without the tab bar: as into a post, and Back (its header's, to Help) as out of one.
     await widget.getByRole("link", { name: /Getting started/ }).click();
-    await expect(widget.getByRole("heading", { name: "Getting started" })).toBeVisible();
-    expect(await lastMove(2)).toEqual({ animations: into, done: "finished" });
+    await expect(widget.getByRole("heading", { name: "Getting started", level: 1 })).toBeVisible();
+    expect(await lastMove(2)).toEqual({ animations: away, done: "finished" });
+    await widget.getByRole("link", { name: "Help", exact: true }).click();
+    await expect(tabs).toBeVisible();
+    expect(await lastMove(3)).toEqual({ animations: returning, done: "finished" });
+    // From Help, another tab is still a crossfade.
     await tabs.getByRole("link", { name: "Feedback" }).click();
-    expect(await lastMove(3)).toEqual({ animations: crossfade, done: "finished" });
+    expect(await lastMove(4)).toEqual({ animations: crossfade, done: "finished" });
     // Nor a guest's vote. Its box shrinks a little while held.
     const darkMode = widget.getByRole("region", { name: "Ideas" }).getByRole("listitem").filter({ hasText: "Dark mode" });
     const upvote = darkMode.getByRole("button", { name: /^Upvote/ });
@@ -5302,11 +5306,11 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await held(widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }), "0.97");
     await widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }).click();
     await expect(darkMode.getByRole("button", { name: /^Remove vote/ })).toBeVisible();
-    expect((await recorded()).moves).toHaveLength(3);
+    expect((await recorded()).moves).toHaveLength(4);
     // Into a post: the list fades out, the post rises in, to its end though the panel widens for it.
     await widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
     await expect(widget.getByRole("article", { name: "Dark mode" })).toBeVisible();
-    expect(await lastMove(4)).toEqual({ animations: away, done: "finished" });
+    expect(await lastMove(5)).toEqual({ animations: away, done: "finished" });
     // Back once the panel has widened (after the move): a move while it changes size is cut short.
     await expect.poll(() => widget.locator("body").evaluate(() => innerWidth)).toBeGreaterThan(400);
     await expect.poll(() => page.evaluate(() => document.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "width").length)).toBe(0);
@@ -5315,23 +5319,23 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     // Back: the list fades in, dropping into place, as the panel narrows.
     await widget.getByRole("link", { name: "Back" }).click();
     await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
-    expect(await lastMove(5)).toEqual({ animations: returning, done: "finished" });
+    expect(await lastMove(6)).toEqual({ animations: returning, done: "finished" });
     // A new post's form, in the panel's own state: as into a post, and back.
     await widget.getByRole("button", { name: "New post" }).click();
     await expect(widget.getByLabel("Title")).toBeFocused();
-    expect(await lastMove(6)).toEqual({ animations: away, done: "finished" });
+    expect(await lastMove(7)).toEqual({ animations: away, done: "finished" });
     await widget.getByRole("button", { name: "Feedback" }).click();
     await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
-    expect(await lastMove(7)).toEqual({ animations: returning, done: "finished" });
+    expect(await lastMove(8)).toEqual({ animations: returning, done: "finished" });
     // Back on Home, its sections are just there.
     await tabs.getByRole("link", { name: "Home" }).click();
     await expect(widget.getByText("How can we help?")).toBeVisible();
-    expect(await lastMove(8)).toEqual({ animations: crossfade, done: "finished" });
+    expect(await lastMove(9)).toEqual({ animations: crossfade, done: "finished" });
     expect(await rises()).toBe(rose);
     // Messages: a first message opens its conversation. Back to the list and into the conversation again (the tab bar
     // staying), and into a new message's screen and back out, move as Back and Into do.
     await tabs.getByRole("link", { name: "Messages" }).click();
-    expect(await lastMove(9)).toEqual({ animations: crossfade, done: "finished" });
+    expect(await lastMove(10)).toEqual({ animations: crossfade, done: "finished" });
     await widget.getByRole("textbox", { name: "Message" }).fill("Is there a nonprofit discount?");
     await widget.getByRole("button", { name: "Send" }).click();
     await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-motion-${reducedMotion}-${slug}@example.com`);
@@ -5339,8 +5343,8 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     const reply = widget.getByRole("textbox", { name: "Reply" });
     await expect(reply).toBeVisible();
     // What changes within a screen in a transition of its own (the message sending) doesn't move it again.
-    expect((await recorded()).moves).toHaveLength(9);
-    let count = 9;
+    expect((await recorded()).moves).toHaveLength(10);
+    let count = 10;
     const backToList = widget.getByRole("button", { name: "Messages" });
     const newMessage = widget.getByRole("button", { name: "Send us a message" });
     await backToList.click();
