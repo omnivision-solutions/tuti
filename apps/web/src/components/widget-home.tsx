@@ -1,6 +1,7 @@
 "use client";
 
-import { ExternalLinkIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
+import Link from "next/link";
 import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
 
 import { usePortalHref } from "@/components/portal-base";
@@ -94,7 +95,7 @@ export function WidgetGreeting() {
 
 const GREETING = "font-heading text-2xl font-bold tracking-[-0.02em] break-words";
 
-/** The news of their ideas ("Dark mode is now Planned"), each opening its post on the portal in a new tab: a card on Home (`className`). */
+/** The news of their ideas ("Dark mode is now Planned"), each opening its post in the panel, Back returning to Home: a card on Home (`className`). */
 export function WidgetIdeaNews({ className }: { className?: string }) {
   const { news } = use(Visitor);
   const at = usePortalHref();
@@ -113,7 +114,7 @@ export function WidgetIdeaNews({ className }: { className?: string }) {
       <ul className="flex flex-col divide-y">
         {news.map((item) => (
           <li key={item.href}>
-            <a href={at(item.href)} target="_blank" rel="noreferrer" className={WIDGET_ROW}>
+            <Link href={at(`/widget?tab=feedback&post=${item.number}&from=home`)} className={WIDGET_ROW}>
               <StatusDot status={item.status} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-medium break-words">
@@ -122,8 +123,8 @@ export function WidgetIdeaNews({ className }: { className?: string }) {
                 </span>
                 <span className="text-sm text-muted-foreground">{timeAgo(new Date(item.at), new Date(), language)}</span>
               </span>
-              <ExternalLinkIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            </a>
+              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            </Link>
           </li>
         ))}
       </ul>
