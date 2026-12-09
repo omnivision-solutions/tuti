@@ -1915,7 +1915,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   const panelTabs = panel.getByRole("navigation", { name: "Widget" });
   await expect(panelTabs).toBeHidden();
   await checkpoint(visitor, "portal-docs-ai-post-as-feedback");
-  await panel.getByRole("button", { name: "Submit post" }).click();
+  await panel.getByRole("button", { name: "Post", exact: true }).click();
   await expect(panel.getByText("Feedback posted")).toBeVisible();
   await expect(panel.getByRole("region", { name: "Ideas" }).getByRole("link", { name: unrelated })).toBeVisible();
   await expect(panelTabs).toBeVisible();
