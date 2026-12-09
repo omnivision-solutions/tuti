@@ -109,7 +109,7 @@ type Entry = {
   emailedFrom?: string | null;
   /** Sample content (server/sample-content.ts): it completes sample posts only. */
   sample?: boolean;
-  /** A draft imported though it was published in the other tool: the day publishing dates it (that day there, or one the team picked), quietly (changelog.publish). */
+  /** A draft imported though it was published in the other tool: the day publishing dates it (that day there, or one the team picked), not announced in the widget (changelog.publish). */
   importedOn?: string | null;
   /** The project's email is paused (its bounces or complaints): nobody's emailed, and the resume doesn't send it later. */
   emailPaused?: boolean;
@@ -187,11 +187,13 @@ export const ChangelogSavingContext = createContext<{
 type Announce = { email: boolean; markNew: boolean };
 
 /** An entry's page: what ChangelogSaveButton (in the top bar) needs from its ChangelogForm (below it). */
-export function ChangelogSaving({ children }: { children: ReactNode }) {
+export function ChangelogSaving({ children, emailByDefault = true }: { children: ReactNode; emailByDefault?: boolean }) {
   const [pending, setPending] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [announce, setAnnounce] = useState<Announce>({ email: true, markNew: true });
+  // An entry imported as a draft starts with Email off: the tool it came from may have emailed it already without saying
+  // so (only Featurebase tells), and a second copy of old news can't be taken back. The team can switch it on.
+  const [announce, setAnnounce] = useState<Announce>({ email: emailByDefault, markNew: true });
   const [drafting, setDrafting] = useState(false);
   const [locked, setLocked] = useState(false);
   const [coverChanged, setCoverChanged] = useState(false);
@@ -1390,6 +1392,7 @@ function AnnounceRows({
     const text = lines.filter(Boolean).join(" · ");
     return text && text[0].toUpperCase() + text.slice(1);
   };
+  // An imported entry isn't announced in the widget (old news there), but emailing it is theirs to pick, as any entry's.
   const quietReason = entry.sample ? "Not for sample entries" : entry.importedOn ? "Published before the import" : null;
   const popup = entry.published ? (
     <GoesToRow label="Widget" checked={listed && entry.announced} disabled line={listed ? null : "Needs the changelog list"} readOnly />
@@ -1428,8 +1431,8 @@ function AnnounceRows({
           : subscriberCountText(n);
   const email = entry.published ? (
     <GoesToRow label="Email" checked={entry.emailedSubscribers} disabled readOnly line={join(entry.emailedSubscribers ? sentLine : "Not sent", askedLine)} />
-  ) : quietReason ? (
-    <GoesToRow label="Email" checked={false} disabled readOnly line={quietReason} />
+  ) : entry.sample ? (
+    <GoesToRow label="Email" checked={false} disabled readOnly line="Not for sample entries" />
   ) : entry.emailedSubscribers ? (
     // Emailed once already: publishing again sends it only to those it's still to go to, whatever's picked.
     <GoesToRow label="Email" checked disabled readOnly line={sentLine} />
@@ -2440,12 +2443,12 @@ export function ChangelogEntryActions({
   // Who it's for, or its publish date, changed and isn't saved: Publish would go by what's saved.
   const groupsUnsaved = (saving?.groupsChanged || saving?.dateChanged) ?? false;
   const aiFirst = unwritten !== undefined && canDraftWithAi && !aiPaused && !locked;
-  // Sample and imported entries go out without announcing (changelog.publish): no subscriber is emailed.
+  // Sample entries go out without announcing (changelog.publish): no subscriber is emailed.
   const summary = publishSummary({
-    email: !sample && !importedOn && announce.email,
+    email: !sample && announce.email,
     subscribers,
-    emailedSubscribers: !sample && !importedOn && emailedSubscribers,
-    subscribersLeft: sample || importedOn ? 0 : subscribersLeft,
+    emailedSubscribers: !sample && emailedSubscribers,
+    subscribersLeft: sample ? 0 : subscribersLeft,
     posts: postCount,
     asked: emails,
     emailOnly,
@@ -2704,14 +2707,14 @@ export function ChangelogEntryActions({
         )}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          {/* A sample entry is never announced or emailed (changelog.publish), nor an imported one the first time; a real one goes as the sidebar has it. */}
+          {/* A sample entry is never announced or emailed (changelog.publish), and an imported one isn't announced the first time (emailed as picked); a real one goes as the sidebar has it. */}
           <AlertDialogAction
             // Off while lines are left to fill in, but in the keyboard's reach: the description says why.
             disabled={busy || markers.length > 0 || groupsUnsaved || waitingForCover}
             focusableWhenDisabled
             onClick={() =>
               sample || importedOn
-                ? run((trpc) => trpc.changelog.publishWithCover.mutate({ project: projectSlug, number, announce: false, emailSubscribers: false, cover: withCover, coverImage }), "Published without announcing")
+                ? run((trpc) => trpc.changelog.publishWithCover.mutate({ project: projectSlug, number, announce: false, emailSubscribers: !sample && emailing, cover: withCover, coverImage }), !sample && emailing ? "Published" : "Published without announcing")
                 : // An email-only entry is in no widget: never announced (marked new), whatever the box said before.
                   run(
                     (trpc) => trpc.changelog.publishWithCover.mutate({ project: projectSlug, number, announce: announce.markNew && !emailOnly, emailSubscribers: emailing, cover: withCover, coverImage }),

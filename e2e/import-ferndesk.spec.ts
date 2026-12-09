@@ -6,6 +6,7 @@ import { FAKE_FERNDESK_KEY } from "@tuti/testkit";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { apiFor, createProject, moreView, newPerson, signUp } from "./helpers";
+import { latestEmailTo } from "./mail";
 
 test("in the first run the team comes from Ferndesk: a bad key is refused, a good one brings its help center and changelog to the portal, its users as Users and its helpdesk's and AI conversations to the Inbox", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
@@ -142,28 +143,46 @@ test("changelog entries published in Ferndesk come as drafts by default; publish
   await owner.getByRole("button", { name: "Import", exact: true }).click();
   await expect(owner.getByRole("status").filter({ hasText: "Ferndesk" })).toContainText("2 changelog entries as drafts", { timeout: 15_000 });
 
-  // Published in Ferndesk on 2 April 2024: old news, so it keeps that date and goes out quietly.
-  // Linked to a post, it still completes it: going out quietly only skips the popup and the subscribers' email.
+  // Published in Ferndesk on 2 April 2024: old news, so it keeps that date and goes out without the popup. Its email
+  // starts off (Ferndesk can't say whether it emailed it already), and the team can switch it on. Linked to a post, it
+  // still completes it.
   const api = await apiFor(owner, slug);
+  const reader = `e2e-${randomUUID().slice(0, 8)}@example.com`;
+  await api("/changelog-subscribers", { emails: [reader] });
   await api("/posts", { board: "feature-requests", title: "Exports" });
   await api("/changelog/1", { posts: [1] }, "PATCH");
+  const goesTo = owner.getByRole("group", { name: "Published in" });
+  const widget = goesTo.getByRole("switch", { name: "Widget" });
+  const email = goesTo.getByRole("switch", { name: "Email" });
+  const dialog = owner.getByRole("alertdialog");
+
+  // Published as it opens: no popup, no email.
+  await owner.goto(`/app/${slug}/changelog/2`);
+  await expect(widget).not.toBeChecked();
+  await expect(widget).toBeDisabled();
+  await expect(widget).toHaveAccessibleDescription("Published before the import");
+  await expect(email).not.toBeChecked();
+  await expect(email).toBeEnabled();
+  await expect(email).toHaveAccessibleDescription("1 subscriber");
+  await owner.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(dialog).toContainText("It goes on your portal and in your widget. Published before you imported it");
+  await dialog.getByRole("button", { name: "Publish" }).click();
+  await expect(owner.getByText("Published without announcing", { exact: true })).toBeVisible();
+
+  // Email switched on: it goes to the subscriber.
   await owner.goto(`/app/${slug}/changelog/1`);
   await expect(owner.getByRole("complementary", { name: "Entry settings" })).toContainText("Publishing completes linked posts.");
-  // The popup and the email are off, each saying why.
-  const goesTo = owner.getByRole("group", { name: "Published in" });
-  for (const name of ["Widget", "Email"]) {
-    await expect(goesTo.getByRole("switch", { name })).not.toBeChecked();
-    await expect(goesTo.getByRole("switch", { name })).toBeDisabled();
-    await expect(goesTo.getByRole("switch", { name })).toHaveAccessibleDescription("Published before the import");
-  }
+  await expect(email).not.toBeChecked();
+  await email.click();
+  await expect(email).toBeChecked();
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
-  const dialog = owner.getByRole("alertdialog");
-  await expect(dialog).toContainText("It goes on your portal and in your widget, completes 1 post");
+  await expect(dialog).toContainText("It goes on your portal and in your widget, completes 1 post and sends 1 email.");
   await expect(dialog).toContainText("Published before you imported it, it's dated 2 April 2024 and isn't announced.");
   await checkpoint(owner, "publish-imported-entry");
   await dialog.getByRole("button", { name: "Publish" }).click();
-  await expect(owner.getByText("Published without announcing")).toBeVisible();
+  await expect(owner.getByText("Published", { exact: true })).toBeVisible();
   await expect(owner.getByText("Published 2 April 2024", { exact: true })).toBeVisible();
+  expect((await latestEmailTo(reader)).subject).toContain("Exports");
 });
 
 test("in Settings → Import & export, Ferndesk's published changelog entries come as drafts to begin with, as published once picked", async ({ browser }) => {
