@@ -296,7 +296,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         posting={tab === "feedback" && frame.boards.length > 0 && (typeof newParam === "string" || (typeof title === "string" && title !== ""))}
         poweredBy={!!brand.poweredBy}
         // None while one item is open (not even handed over).
-        tabs={!reading && !composing && <nav aria-label={t("nav")} style={{ viewTransitionName: "widget-tabs" }} className="flex">
+        tabs={!reading && !composing && <nav aria-label={t("nav")} style={{ viewTransitionName: "widget-tabs" }} className="flex overflow-x-clip">
           {tabs.map(({ tab: key, href, name, Icon }) => {
             const active = key === tab;
             const link = (

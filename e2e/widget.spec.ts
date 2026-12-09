@@ -5153,6 +5153,14 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await page.mouse.up();
     await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
     expect(await lastMove(++count)).toEqual({ animations: crossfade, done: "finished" });
+    // The last tab held: its wider hit area stays inside the panel, so the page doesn't scroll sideways.
+    const lastTab = tabs.getByRole("link", { name: "Messages" });
+    const tab = (await lastTab.boundingBox())!;
+    await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
+    await page.mouse.down();
+    await expect(lastTab).toHaveCSS("scale", moving ? "0.97" : "none");
+    expect(await lastTab.evaluate((link) => link.ownerDocument.documentElement.scrollWidth - link.ownerDocument.documentElement.clientWidth)).toBe(0);
+    await page.mouse.up();
     await context.close();
   }
 });
