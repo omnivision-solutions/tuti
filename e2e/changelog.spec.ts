@@ -481,14 +481,25 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
     tone,
   );
   await team.getByRole("button", { name: "Ask AI", exact: true }).click();
-  await team.getByRole("dialog", { name: "Ask AI" }).getByRole("button", { name: "Draft with AI…" }).click();
-  // With instructions of their own for this draft: several lines (Enter doesn't draft), sent with the settings' tone.
+  const askAiDialog = team.getByRole("dialog", { name: "Ask AI" });
+  await askAiDialog.getByRole("button", { name: "Draft with AI…" }).click();
+  // With instructions of their own for this draft, typed as it opens: the keyboard's focus stays in the box once Ask AI's
+  // dialog is gone. Several lines (Enter doesn't draft), sent with the settings' tone.
   const drafting = team.getByRole("alertdialog", { name: "Draft with AI" });
   const instructions = drafting.getByLabel("Instructions");
-  await instructions.fill("Lead with the speed");
-  await instructions.press("Enter");
-  await expect(drafting).toBeVisible();
-  await instructions.pressSequentially("Keep it short");
+  await expect(askAiDialog).toBeHidden();
+  await expect(instructions).toBeFocused();
+  await team.keyboard.type("Lead with the speed");
+  await team.keyboard.press("Enter");
+  await team.keyboard.type("Keep it short");
+  await expect(instructions).toHaveValue("Lead with the speed\nKeep it short");
+  // However long they are, on a phone Generate draft stays on screen (the box scrolls).
+  await team.setViewportSize({ width: 390, height: 664 });
+  const typed = await instructions.inputValue();
+  await instructions.fill("Keep it short. ".repeat(66));
+  await expect(drafting.getByRole("button", { name: "Generate draft" })).toBeInViewport({ ratio: 1 });
+  await instructions.fill(typed);
+  await team.setViewportSize({ width: 1280, height: 720 });
   await drafting.getByRole("button", { name: "Generate draft" }).click();
   await expect(team.getByText("Drafted with AI")).toBeVisible();
   const asked = (await modelRequests()).find((request) => request.user.includes(tone));

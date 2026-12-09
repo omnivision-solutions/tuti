@@ -2371,7 +2371,8 @@ export function ChangelogEntryActions({
             readOnly={pending}
             maxLength={MAX_DRAFT_INSTRUCTIONS}
             placeholder={'e.g. "Lead with the new inbox, keep it short"'}
-            className="min-h-20"
+            // It grows with its text up to a point, then scrolls: a long instruction keeps Generate draft on a phone's screen.
+            className="max-h-[min(10rem,25dvh)] min-h-20 overflow-y-auto"
           />
         </Field>
         <AlertDialogFooter className="-mx-5 -mb-5 px-5 py-3.5">
