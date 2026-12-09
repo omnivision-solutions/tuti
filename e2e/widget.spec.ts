@@ -2452,6 +2452,8 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await expect(replyWhere).toBeVisible();
   await expect(replyWhere).toBeFocused();
   await expect(askPerson).toHaveCount(0);
+  // The AI says it's passed it on, above the line saying when the team replies.
+  await expect(thread.getByRole("listitem").last()).toContainText("Sure, I've passed this to our team.");
   await checkpoint(visitor, "widget-messages-asked-a-person");
 
   await owner.goto(`/app/${slug}/inbox`);
