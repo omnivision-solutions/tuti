@@ -769,6 +769,8 @@ function Composer({
   const [pending, setPending] = useState(false);
   const submit = async () => {
     setPending(true);
+    // Cleared first, so the same error again is a new alert, read aloud again.
+    setError(undefined);
     // Offline, or the server failing: say so by the form, and keep what they wrote.
     const sent = text;
     const attached = files.ids;
@@ -825,7 +827,7 @@ function Composer({
           placeholder={placeholder}
           value={text}
           rows={3}
-          required={askEmail !== undefined && files.uploads.length === 0}
+          required={askEmail !== undefined}
           autoFocus={autoFocus || returned}
           aria-describedby={error ? errorId : undefined}
           onChange={(event) => setText(event.target.value)}

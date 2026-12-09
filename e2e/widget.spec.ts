@@ -3902,6 +3902,11 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(widget.getByRole("alert").filter({ hasText: "Enter a valid email address" })).toBeVisible();
   await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toHaveAccessibleDescription("Enter a valid email address");
+  // The same error again is a new alert (one left in place isn't read again).
+  await widget.getByRole("alert").filter({ hasText: "Enter a valid email address" }).evaluate((alert) => alert.setAttribute("data-read", ""));
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill("kim@example");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.locator("[role=alert]:not([data-read])").filter({ hasText: "Enter a valid email address" })).toBeVisible();
   await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(kim);
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(widget.getByRole("textbox", { name: "Message" })).toHaveValue(tooLong);
