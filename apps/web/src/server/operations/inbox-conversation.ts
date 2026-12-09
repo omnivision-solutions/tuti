@@ -404,8 +404,9 @@ export const getInboxConversation = defineOperation({
             : message.author === "USER" || message.import
               ? CAME_VIA[message.channel]
               : message.seenAt
-                ? // Seen as it was written (the AI's answer "Ask a person" copies in, read where they asked): by that channel.
-                  message.seenAt <= message.createdAt
+                ? // Seen as it was written (the AI's answer "Ask a person" copies in, read where they asked, is stamped seen a
+                  // millisecond or more before it's created, both by the server's clock): by that channel. A read in the widget comes after.
+                  message.seenAt < message.createdAt
                   ? CAME_VIA[message.channel]
                   : "widget"
                 : message.emailStatus || (wait && emailed(message) === wait.status)
