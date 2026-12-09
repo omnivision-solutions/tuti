@@ -2874,6 +2874,12 @@ test("a visitor who may read none of the docs sees an empty Help center in the w
   await checkpoint(visitor, "widget-docs-empty");
   await widget.getByRole("link", { name: "Send us a message" }).click();
   await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
+  // At a collection's address (theirs while signed in, say), the empty Help center keeps its screen's way back and Close.
+  await visitor.goto(`${portalUrl(slug)}/widget?tab=docs&collection=partners`);
+  await expect(visitor.getByText("No articles yet", { exact: true })).toBeVisible();
+  await expect(visitor.getByRole("button", { name: "Close" })).toBeVisible();
+  await visitor.getByRole("link", { name: "Help", exact: true }).click();
+  await expect(visitor.getByRole("navigation", { name: "Widget" })).toBeVisible();
 });
 
 test("a visitor asks the docs' AI in the widget's assistant: an answer with its source, asking a person after a thumbs-down, a follow-up, or “I don't know” and posting it from the widget", async ({ browser }, testInfo) => {

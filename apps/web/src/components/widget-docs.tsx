@@ -106,20 +106,24 @@ export async function WidgetDocs({
   // Nothing this reader may see (every article hidden from them): one line, and where else to ask.
   if (list && list.docs.collections.length === 0 && list.docs.uncollected.length === 0 && list.docs.tabs.length === 0) {
     const [link, { t: w }] = await Promise.all([portalLinks(), pageTranslator("widget")]);
+    // At a collection's address, under that screen's header (the page drops the tab's and the tab bar): a way back and Close.
     return (
-      <EmptyState
-        title={w("noArticles")}
-        action={
-          <div className="flex flex-wrap justify-center gap-2 empty:hidden">
-            <AskAIButton />
-            {messages && (
-              <Link href={link("/widget?tab=messages")} className={buttonVariants()}>
-                {w("sendMessage")}
-              </Link>
-            )}
-          </div>
-        }
-      />
+      <>
+        {collection && <WidgetBar back={link(docsHref({ docsTab }))} backLabel={w("help")} />}
+        <EmptyState
+          title={w("noArticles")}
+          action={
+            <div className="flex flex-wrap justify-center gap-2 empty:hidden">
+              <AskAIButton />
+              {messages && (
+                <Link href={link("/widget?tab=messages")} className={buttonVariants()}>
+                  {w("sendMessage")}
+                </Link>
+              )}
+            </div>
+          }
+        />
+      </>
     );
   }
   // A collection: its own screen, under the shared header (WM12), without the search.
