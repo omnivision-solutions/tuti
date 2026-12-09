@@ -607,10 +607,11 @@ function CoverDesigns({
               <img src={generate.image!.url} alt="" width={800} height={420} className={cn(picture, "object-cover")} />
               {generateName}
             </label>
-          ) : generate.paused ? (
-            <IconTooltip label={OUT_OF_CREDITS}>{generateButton!}</IconTooltip>
           ) : (
-            generateButton
+            // Always wrapped, as Try again: a first try refused for credits leaves the focus on it.
+            <IconTooltip label={OUT_OF_CREDITS} disabled={!generate.paused}>
+              {generateButton!}
+            </IconTooltip>
           )}
           {/* Always wrapped: running out of credits while it has the focus (its own retry spent the last) keeps the focus on it. */}
           {generate.image && (

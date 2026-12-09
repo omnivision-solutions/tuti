@@ -139,4 +139,20 @@ test("Try again keeps the keyboard's focus when its retry spends the last credit
   expect(button("Try again")).toBe(tryAgain);
   expect(document.activeElement).toBe(tryAgain);
   expect(tryAgain.getAttribute("aria-disabled")).toBe("true");
+  expect(document.getElementById(tryAgain.getAttribute("aria-describedby")!)?.textContent).toBe("This project is out of credits");
+  await act(async () => tryAgain.click());
+  expect(generated).toHaveBeenCalledTimes(2);
+});
+
+test("Generate keeps the keyboard's focus when a refused first try leaves the project out of credits", async () => {
+  await publishDialog();
+  const refused = held();
+  const generate = button("Generate")!;
+  generate.focus();
+  await act(async () => generate.click());
+  await refused.refuse(new Error("Out of credits"));
+  await rerender({ generator: { ...generator, paused: true } });
+  expect(button("Generate")).toBe(generate);
+  expect(document.activeElement).toBe(generate);
+  expect(generate.getAttribute("aria-disabled")).toBe("true");
 });
