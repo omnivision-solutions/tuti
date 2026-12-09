@@ -923,8 +923,9 @@ test("a board's posts are rows, in Trending, Top or New order, and its search na
   await createProject(team, "Acme", slug);
   const api = await apiFor(team, slug);
   // Each with its author's vote, Dark mode the oldest; Sync contacts has shipped.
+  // Dark mode says more than a line's worth.
   for (const title of ["Dark mode", "Calendar sync", "Slack alerts", "Sync contacts"]) {
-    await api("/posts", { board: "feature-requests", title });
+    await api("/posts", { board: "feature-requests", title, ...(title === "Dark mode" && { body: "Easier on the eyes at night, for everyone who works late. ".repeat(6) }) });
   }
   await api("/posts/4", { status: "completed" }, "PATCH");
   // Dark mode has the most votes (3), all from a month ago; Calendar sync two this week.
@@ -959,6 +960,13 @@ test("a board's posts are rows, in Trending, Top or New order, and its search na
     expect(vote.x).toBeGreaterThanOrEqual(title.x + title.width);
   };
   await rowLayout();
+  // One line of its text, cut short; the author's face is 16px.
+  const text = row.getByText(/^Easier on the eyes/);
+  await expect(text).toHaveCSS("text-overflow", "ellipsis");
+  expect(await text.evaluate((p) => [p.clientHeight <= parseFloat(getComputedStyle(p).lineHeight) + 1, p.scrollWidth > p.clientWidth])).toEqual([true, true]);
+  await expect(row.locator('[data-slot="avatar"]')).toHaveCSS("width", "16px");
+  // The vote box is the widget's (compact), 42px wide.
+  await expect(row.getByRole("link", { name: /^Sign in to vote/ })).toHaveCSS("width", "42px");
   await checkpoint(visitor, "portal-board-rows");
   // Under the list, how many are still to come, and a way to share one: it opens New idea's dialog.
   await expect(main.getByText("That's all 3 ideas still to come in Feature requests.")).toBeVisible();
@@ -999,6 +1007,8 @@ test("a board's posts are rows, in Trending, Top or New order, and its search na
   // What it found is read out (the page doesn't reload).
   await expect(main.getByRole("status").filter({ hasText: "ideas match" })).toHaveText('2 ideas match "sync"');
   await expect(main.getByRole("listitem").filter({ hasText: "Sync contacts" })).toContainText("Completed");
+  // A shipped idea's count is as big as the vote box beside it.
+  await expect(main.getByRole("listitem").filter({ hasText: "Sync contacts" }).getByText("1 vote", { exact: true }).locator("..")).toHaveCSS("width", "42px");
   await expect(main.getByRole("region", { name: "Recently shipped" })).toHaveCount(0);
   await visitor.getByRole("button", { name: "New post" }).click();
   await expect(idea).toHaveValue("Calendar in week view");
