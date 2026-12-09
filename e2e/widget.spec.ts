@@ -534,15 +534,21 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   // your mind?" and Post), in the address without a new entry.
   const details = rita.getByRole("textbox", { name: "Details" }).locator("p");
   const boardChoice = rita.getByRole("radiogroup", { name: "Board" });
+  // A board's pill: its radio's label, the face that's seen its first child.
+  const pill = (name: string) => boardChoice.locator("label").filter({ hasText: name });
   const entries = await rita.evaluate(() => history.length);
   await expect(details).toHaveAttribute("data-placeholder", "Steps to reproduce?");
-  await boardChoice.getByText("Feature requests").click();
+  // Held, a pill's face gives a little (its radio stays put); let go, that board's picked.
+  await pill("Feature requests").hover();
+  await rita.mouse.down();
+  await expect(pill("Feature requests").locator("span").first()).toHaveCSS("scale", "0.97");
+  await rita.mouse.up();
   await expect(rita.getByRole("region", { name: "New idea" })).toBeVisible();
   await expect(rita).toHaveURL(/[?&]new=feature-requests/);
   await expect(rita.getByLabel("Title")).toHaveValue("Crash when saving");
   await expect(details).toHaveAttribute("data-placeholder", "What's on your mind?");
   await expect(rita.getByRole("button", { name: "Post", exact: true })).toBeVisible();
-  await boardChoice.getByText("Bugs").click();
+  await pill("Bugs").click();
   await expect(boardChoice.getByRole("radio", { name: "Bugs" })).toBeChecked();
   expect(await rita.evaluate(() => history.length)).toBe(entries);
   await expect(rita.getByRole("region", { name: "Report a bug" })).toBeVisible();
@@ -644,18 +650,9 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(ideas.getByText("Be the first: use “Ask a question” below.")).toBeVisible();
   await expect(rita.getByRole("button", { name: "Ask a question" })).toBeVisible();
   await checkpoint(rita, "widget-feedback-empty-board");
-
-  // No board to post on:an address asking for a new post shows Feedback's empty state, with the tabs to leave it.
-  const empty = `e2e-${randomUUID().slice(0, 8)}`;
-  await createProject(owner, "Empty", empty);
-  await query(`DELETE FROM board WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [empty]);
-  const stranger = await (await browser.newContext()).newPage();
-  await stranger.goto(`${portalUrl(empty)}/widget?tab=feedback&new=bugs`);
-  await expect(stranger.getByText("No boards yet")).toBeVisible();
-  await expect(stranger.getByRole("navigation", { name: "Widget" })).toBeVisible();
 });
 
-test("on a phone the widget's new post fills the panel, its form and the list each keep their place, and a post still sending lands on the list", async ({ browser }, testInfo) => {
+test("on a phone the widget's new post fills the panel, its form and the list each keep their place, a post still sending lands on the list, and with no board a new post's address shows the empty state", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -760,6 +757,14 @@ test("on a phone the widget's new post fills the panel, its form and the list ea
   await expect(rita.getByLabel("Title")).toHaveValue("Half-written idea");
   await expect(rita).toHaveURL(/[?&]new=feature-requests/);
   await rita.unroute(PANEL_CALLS);
+
+  // No board to post on (its boards deleted, their ideas with them): an address asking for a new post shows Feedback's
+  // empty state, with the tabs to leave it.
+  await query(`DELETE FROM board WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  const stranger = await (await browser.newContext()).newPage();
+  await stranger.goto(`${portalUrl(slug)}/widget?tab=feedback&new=bugs`);
+  await expect(stranger.getByText("No boards yet")).toBeVisible();
+  await expect(stranger.getByRole("navigation", { name: "Widget" })).toBeVisible();
 });
 
 test("a post opens in the widget's panel: its status, text and comments, voting and commenting there, Back to the list it came from", async ({ browser }, testInfo) => {

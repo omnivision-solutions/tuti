@@ -634,15 +634,20 @@ export function WidgetFeedback({
                     <label
                       key={one.slug}
                       lang={one.lang}
-                      className={cn(
-                        "inline-flex h-7 min-w-0 cursor-pointer items-center rounded-full border px-3 text-xs font-medium transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset",
-                        one.slug === postingTo.slug
-                          ? "border-primary/45 bg-soft text-soft-foreground"
-                          : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
-                      )}
+                      className="group flex min-w-0 cursor-pointer rounded-full has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset"
                     >
                       <input type="radio" name="board" value={one.slug} checked={one.slug === postingTo.slug} onChange={() => postOn(one.slug)} className="sr-only" />
-                      <span className="truncate">{one.name}</span>
+                      {/* Its face gives when pressed (.widget-press), not the label: the radio in it stays put. */}
+                      <span
+                        className={cn(
+                          "widget-press inline-flex h-7 min-w-0 items-center rounded-full border px-3 text-xs font-medium",
+                          one.slug === postingTo.slug
+                            ? "border-primary/45 bg-soft text-soft-foreground"
+                            : "border-border bg-card text-muted-foreground group-hover:bg-muted group-hover:text-foreground",
+                        )}
+                      >
+                        <span className="truncate">{one.name}</span>
+                      </span>
                     </label>
                   ))}
                 </div>
