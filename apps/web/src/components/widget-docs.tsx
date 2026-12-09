@@ -1,5 +1,5 @@
 import { RichText } from "@tuti/content/react";
-import { ChevronRightIcon, ExternalLinkIcon, LanguagesIcon } from "lucide-react";
+import { ChevronRightIcon, LanguagesIcon } from "lucide-react";
 import Link from "next/link";
 
 import { articleLinkRenderer } from "@/components/article-links";
@@ -10,10 +10,13 @@ import { EmptyState } from "@/components/empty-state";
 import { ArticleLinks, LockedMark } from "@/components/docs-collections";
 import { AskAIButton } from "@/components/docs-assistant";
 import { FilterPills } from "@/components/filter-pills";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
+import { WidgetBar } from "@/components/widget-bar";
 import { WidgetDocsSearch, WidgetNoResults, WidgetSearchResults } from "@/components/widget-docs-search";
 import { WidgetLocked } from "@/components/widget-locked";
-import { WIDGET_BACK_LABEL, WIDGET_LABEL, WIDGET_PINNED, WIDGET_PINNED_LINK, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_LABEL, WIDGET_TILE } from "@/lib/portal-look";
+import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { docsHref } from "@/lib/widget-docs";
 import { articleCount, findCollection } from "@/lib/docs-tree";
@@ -157,36 +160,13 @@ async function WidgetOperation({
   back: string;
   backLabel: string;
 }) {
-  const { t: w } = await pageTranslator("widget");
   if (!found || (found.reference.kind !== "locked" && !found.operation)) {
-    return (
-      <EmptyState
-        title={w("articleNotFound")}
-        description={w("articleNotFoundLine")}
-        action={
-          <Link href={back} className={buttonVariants({ variant: "outline" })}>
-            {backLabel}
-          </Link>
-        }
-      />
-    );
+    return <NotFound back={back} backLabel={backLabel} />;
   }
   const { site, reference, operation, title } = found;
   return (
     <div className="flex flex-col gap-4">
-      <div className={WIDGET_PINNED}>
-        <BackLink href={back} className="min-w-0">
-          <span className={WIDGET_BACK_LABEL}>{backLabel}</span>
-        </BackLink>
-        <Link
-          href={await portalHref(`/help/${operation ? `${reference.reference.slug}/${operation.slug}` : address}`)}
-          target="_blank"
-          className={WIDGET_PINNED_LINK}
-        >
-          {w("openInNewTab")}
-          <ExternalLinkIcon aria-hidden />
-        </Link>
-      </div>
+      <WidgetBar back={back} backLabel={backLabel} open={await portalHref(`/help/${operation ? `${reference.reference.slug}/${operation.slug}` : address}`)} />
       {reference.kind === "locked" ? (
         // Its title, as a locked article's, and what to do to read it.
         <article className="flex flex-col gap-4" aria-labelledby="article-title">
@@ -361,6 +341,17 @@ async function Collections({
   );
 }
 
+/** An article or API operation that isn't there: the header's Back is the way out. */
+async function NotFound({ back, backLabel }: { back: string; backLabel: string }) {
+  const { t: w } = await pageTranslator("widget");
+  return (
+    <>
+      <WidgetBar back={back} backLabel={backLabel} />
+      <EmptyState title={w("articleNotFound")} description={w("articleNotFoundLine")} />
+    </>
+  );
+}
+
 async function WidgetArticle({
   view,
   back,
@@ -374,42 +365,20 @@ async function WidgetArticle({
   /** The collection it was opened from: the way back is named after it. */
   from?: string;
 }) {
-  const [link, { t: w }, { t: d, language: shown }, team] = await Promise.all([portalLinks(), pageTranslator("widget"), pageTranslator("docs"), teamLanguage()]);
+  const [link, { t: w, language: shown }, { t: d }, team] = await Promise.all([portalLinks(), pageTranslator("widget"), pageTranslator("docs"), teamLanguage()]);
   if (view.kind !== "article" && view.kind !== "locked") {
-    return (
-      <EmptyState
-        title={w("articleNotFound")}
-        description={w("articleNotFoundLine")}
-        action={
-          <Link href={back} className={buttonVariants({ variant: "outline" })}>
-            {backLabel}
-          </Link>
-        }
-      />
-    );
+    return <NotFound back={back} backLabel={backLabel} />;
   }
   const { slug, article } = view;
+  // Who wrote it and when it last changed (an open article only): a face, never whose.
+  const { author, updatedAt } = view.kind === "article" ? view.article : { author: null, updatedAt: null };
   return (
     <article className="flex flex-col gap-4" aria-labelledby="article-title">
-      <div className={WIDGET_PINNED}>
-        <BackLink href={back} className="min-w-0">
-          {from && article.collection?.slug === from ? (
-            <span lang={team} className={WIDGET_BACK_LABEL}>
-              {article.collection.name}
-            </span>
-          ) : (
-            <span className={WIDGET_BACK_LABEL}>{backLabel}</span>
-          )}
-        </BackLink>
-        <Link
-          href={await portalHref(`/help/${slug}`)}
-          target="_blank"
-          className={WIDGET_PINNED_LINK}
-        >
-          {w("openInNewTab")}
-          <ExternalLinkIcon aria-hidden />
-        </Link>
-      </div>
+      {/* Back named after where it goes: the collection it was opened from, the search, Home or Messages. */}
+      <WidgetBar
+        back={back}
+        {...(from && article.collection?.slug === from ? { backLabel: article.collection.name, backLang: team } : { backLabel })}
+        open={await portalHref(`/help/${slug}`)} />
       {/* Not translated into the address's language yet (docs/plan.md, "A page not yet translated"): said in the panel's. */}
       {article.untranslated && (
         <p className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-sm text-muted-foreground">
@@ -417,16 +386,22 @@ async function WidgetArticle({
           {d("notTranslated")}
         </p>
       )}
-      <div className="flex flex-col gap-1">
-        {article.collection && (
-          <p lang={team} className="text-sm text-muted-foreground">
-            {article.collection.name}
-          </p>
-        )}
+      <div className={cn("flex flex-col gap-2.5", (author || updatedAt) && "border-b pb-4")}>
         {/* In the address's language where it's translated (its current version there), else the team's. */}
-        <h1 id="article-title" lang={article.language ?? team} className="font-heading text-xl font-bold tracking-tight break-words">
+        <h1 id="article-title" lang={article.language ?? team} className="font-heading text-lg font-bold tracking-tight break-words">
           {article.title}
         </h1>
+        {(author || updatedAt) && (
+          <p className="flex items-center gap-2 text-[0.75rem] text-muted-foreground">
+            {author && (
+              <Avatar aria-hidden size="sm" className="size-[1.375rem]">
+                {author.image && <AvatarImage src={author.image} alt="" />}
+                <AvatarFallback>{author.initial}</AvatarFallback>
+              </Avatar>
+            )}
+            {updatedAt && <time dateTime={updatedAt}>{w("updatedWhen", { when: timeAgo(new Date(updatedAt), new Date(), shown) })}</time>}
+          </p>
+        )}
       </div>
       {view.kind === "article" ? (
         <RichText
@@ -439,7 +414,8 @@ async function WidgetArticle({
           headingIds
           // Its links to the portal's other articles open them here in the panel; to its other docs pages, on the portal.
           link={articleLinkRenderer(view.article.doc, view.links, ({ slug, hash, article: isArticle }) => (isArticle ? `${link(docsHref({ article: slug }))}${hash}` : null))}
-          className="rich-text break-words"
+          // At the panel's size (globals.css, .widget-article): the portal's articles keep theirs.
+          className="rich-text widget-article break-words"
         />
       ) : (
         <LockedMessage signedIn={view.article.signedIn} />

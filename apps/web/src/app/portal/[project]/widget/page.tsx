@@ -163,8 +163,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   // A new message, its own screen (`new` on Messages, no tabs): Back to Home or Messages, where it was opened from.
   const composing = tab === "messages" && typeof newParam === "string";
   const composeBack = composing ? (docsBack(from, undefined) ?? docsBack("messages", undefined)!) : null;
-  // A post or a new message: its own header in place of the tab's (WidgetBar, in what scrolls).
-  const ownHeader = post !== null || composing;
+  // A post, an article (or API operation) or a new message: its own header in place of the tab's (WidgetBar, in what scrolls).
+  const ownHeader = post !== null || composing || (tab === "docs" && typeof article === "string" && article !== "");
 
   return (
     <PortalBaseProvider base={base} slug={slug} prefix={prefix}>
@@ -179,14 +179,15 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <WidgetThemeScript scheme={brand.colorScheme} />
       <WidgetBodyFonts style={fonts} />
       {css && <style>{css}</style>}
-      {home || tab === "docs" ? (
+      {ownHeader ? null : home || tab === "docs" ? (
         // The project's logo and name and Close, on the tab's own surface (WM17; the other tabs to follow): Home's page
-        // colour, its greeting scrolling with the cards; the Help center's card colour, a hairline under it.
+        // colour, its greeting scrolling with the cards; the Help center's card colour, a hairline under it (an article in
+        // it has its own, WidgetBar).
         <header className={cn("flex items-center justify-between gap-2 px-4 py-2", home ? "bg-background" : "border-b bg-card")}>
           <TabLogo name={frame.name} brand={brand} />
           <WidgetClose inline={display === "inline"} />
         </header>
-      ) : ownHeader ? null : (
+      ) : (
       <header style={widgetHeaderStyle(brand.color)} className="flex flex-col gap-5 px-4 py-2">
         <div className="flex items-center justify-between gap-2">
           {/* Not a heading: an article in Docs has the page's. */}

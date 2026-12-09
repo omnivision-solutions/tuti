@@ -1,12 +1,12 @@
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
-import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 
 import ArticlePage from "@/app/portal/[project]/(site)/help/[slug]/page";
 import { GET as markdown } from "@/app/portal/[project]/(site)/help/[slug]/md/route";
 import { WidgetDocs } from "@/components/widget-docs";
 import { call } from "@/test/call";
+import { rendered } from "@/test/rendered";
 import { actAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
 
 import {
@@ -147,22 +147,18 @@ async function read(slug: string) {
   );
   const response = await markdown(new Request("http://x"), params);
   const md = response.status === 308 ? `308 ${response.headers.get("location")}` : String(response.status);
-  // WidgetDocs hands the article to WidgetArticle, rendered here: the article's title, or "Article not found".
-  const widget = (await WidgetDocs({ projectSlug: project.slug, query: "", article: slug })) as ReactElement<object>;
-  const texts = (node: ReactNode): string[] =>
-    Array.isArray(node)
-      ? node.flatMap(texts)
-      : typeof node === "string"
-        ? [node]
-        : isValidElement<{ children?: ReactNode; title?: string }>(node)
-          ? [...(node.props.title ? [node.props.title] : []), ...texts(node.props.children)]
-          : [];
-  const shown = texts(await (widget.type as (props: object) => Promise<ReactNode>)(widget.props));
-  return { page, md, widget: shown.find((text) => ["Gamma", "Article not found"].includes(text)) };
+  // WidgetDocs's server components rendered all the way down (props that loop back once each): which of the article's
+  // title and "Article not found" it holds, both if both (so a mixed view fails rather than passing as either).
+  const seenObjects = new WeakSet<object>();
+  const view = JSON.stringify(await rendered(await WidgetDocs({ projectSlug: project.slug, query: "", article: slug })), (_key, value: unknown) =>
+    typeof value === "object" && value !== null ? (seenObjects.has(value) ? undefined : (seenObjects.add(value), value)) : value,
+  );
+  const shown = ["Gamma", "Article not found"].filter((text) => view.includes(JSON.stringify(text)));
+  return { page, md, widget: shown };
 }
 
-const moved = { page: "308 /help/gamma", md: "308 /help/gamma.md", widget: "Gamma" };
-const missing = { page: "404", md: "404", widget: "Article not found" };
+const moved = { page: "308 /help/gamma", md: "308 /help/gamma.md", widget: ["Gamma"] };
+const missing = { page: "404", md: "404", widget: ["Article not found"] };
 
 describe("readers follow an article's old slugs", () => {
   beforeEach(async () => {
@@ -177,7 +173,7 @@ describe("readers follow an article's old slugs", () => {
     await call(publishArticle, as(), { slug: "gamma" });
     expect(await read("alpha")).toEqual(moved);
     expect(await read("beta")).toEqual(moved);
-    expect(await read("gamma")).toEqual({ page: "page", md: "200", widget: "Gamma" });
+    expect(await read("gamma")).toEqual({ page: "page", md: "200", widget: ["Gamma"] });
   });
 
   test("only while the reader may read it: hidden, unpublished, deleted or for other groups, it's a 404", async () => {

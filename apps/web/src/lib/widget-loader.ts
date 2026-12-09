@@ -718,8 +718,12 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   function widen(to) {
     if (to === wide) return;
     wide = to;
-    // Growing or shrinking from the side it's pinned to, not jumping (unless the visitor asks for less motion).
-    panel.style.transition = moves() ? "width 0.25s ease, height 0.25s ease" : "";
+    // Growing or shrinking from the side it's pinned to, not jumping (unless the visitor asks for less motion): wider with a
+    // slight overshoot, narrower without one, a little quicker.
+    var settle = "cubic-bezier(0.32, 0.72, 0, 1)";
+    panel.style.transition = moves()
+      ? (wide ? "width 380ms cubic-bezier(0.34, 1.4, 0.64, 1)" : "width 280ms " + settle) + ", height 320ms " + settle
+      : "";
     if (sidebar) panel.style.width = panelWidth("100vw");
     else layoutPanel();
   }

@@ -713,6 +713,7 @@
     "articleNotFound": "記事が見つかりません",
     "articleNotFoundLine": "移動されたか、公開が取り消された可能性があります。",
     "openInNewTab": "新しいタブで開く",
+    "updatedWhen": "{when}更新",
     "back": "戻る",
     "request": "リクエスト",
     "tryingAgain": "再試行しています…",

@@ -713,6 +713,7 @@
     "articleNotFound": "找不到文章",
     "articleNotFoundLine": "它可能已被移动或取消发布。",
     "openInNewTab": "在新标签页中打开",
+    "updatedWhen": "{when}已更新",
     "back": "返回",
     "request": "请求",
     "tryingAgain": "正在重试…",
