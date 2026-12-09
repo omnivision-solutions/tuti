@@ -80,7 +80,7 @@ Never hard-code a colour in a component; add a token if one is missing.
 | `secondary-hover` | A secondary (grey) button's hover and open state on the portal: the grey a step toward the text |
 | `secondary`, `accent` | Neutral fills and hover backgrounds |
 | `destructive` | Delete, remove, errors; the spam filter's Test a message result "Spam detected" (its "Goes to Inbox" `primary`) |
-| `destructive-foreground` | Text on the destructive tint (a destructive badge or button, the picked Breaking tag), dark enough for 4.5:1 at small sizes; a tint under it stays light enough to keep that (a destructive button hovers at 15% in light mode, 25% in dark, also on a dialog's muted footer) |
+| `destructive-foreground` | Text on the destructive tint (a destructive badge or button), dark enough for 4.5:1 at small sizes; a tint under it stays light enough to keep that (a destructive button hovers at 15% in light mode, 25% in dark, also on a dialog's muted footer) |
 | `series-1`, `series-2` | Reporting's charts (`DailyChart`): the first series (what went well) the brand's green, the second (what needs the team) orange, a lightness step (≥0.15) apart so colour-blind readers tell them apart (`colours.test.ts`), checked against the card in light and dark; a period still under way (today, the month so far) a dashed outline in its colour around a light fill of it, said "so far". Never a status's colour |
 
 Post statuses in the app (`PostStatusBadge`, `STATUS_STYLES` the one map of their look; the public portal's own hues and
@@ -97,8 +97,7 @@ the badge.
 
 Changelog tags (`TagBadge`, `TAG_VARIANTS` the one map): Breaking in the
 destructive colour (its text `destructive-foreground`), the rest neutral, the same in the widget and
-in the team's list, and on the portal's own changelog pages (there a little bigger); a tag picked in the editor takes its
-badge's colours.
+in the team's list, and on the portal's own changelog pages (there a little bigger); the editor's chips are all neutral.
 States that aren't a status (the running draft's "Collecting pull requests")
 are neutral (outline), never a status's colour.
 
