@@ -91,7 +91,7 @@ its own so a list of mixed statuses can be scanned: Open grey, Under review ambe
 Planned violet, In progress blue, Completed green, Closed light grey. Orange (the
 highlight) is kept for what needs the team; no status uses it. Any other
 state shown as a pill (a conversation's, a check's) follows the same shape: a tint, a
-dot, sentence case; never solid fills, never spaced capitals. Where the place already
+dot, sentence case; never solid fills (the one exception: a changelog draft's Status pill in its editor's sidebar, below), never spaced capitals. Where the place already
 says the status (a roadmap column, "Recently shipped"), its cards don't repeat
 the badge.
 
@@ -99,7 +99,9 @@ Changelog tags (`TagBadge`, `TAG_VARIANTS` the one map): Breaking in the
 destructive colour (its text `destructive-foreground`), the rest neutral, the same in the widget and
 in the team's list, and on the portal's own changelog pages (there a little bigger); the editor's chips are all neutral.
 States that aren't a status (the running draft's "Collecting pull requests")
-are neutral (outline), never a status's colour.
+are neutral (outline), never a status's colour. The exception is the changelog entry editor's sidebar: there a draft's
+Status pill, collecting or not, is filled in `primary` (no dot), and a published one's is neutral. It's the only pill
+there, with no post statuses beside it to be mistaken for Completed, and it marks what Publish will change.
 
 People (`Avatar`; on the public portal one neutral style, `PortalAvatar`): their photo, or else their initials in white on one of the
 muted `avatar-*` colours (low chroma, so a list of faces isn't a rainbow beside the green), picked by the first letter (`AvatarFallback`), so a person has
