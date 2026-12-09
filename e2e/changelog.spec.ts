@@ -361,8 +361,11 @@ test("people see a published entry on the portal: they react, follow its feed an
   // There as grey fills too, not bare emoji; and they react there, above the title's link stretched over the entry.
   const listThumbs = ada.getByRole("article", { name: "Dark mode is here" }).getByRole("button", { name: /^React with 👍/ });
   await expect(listThumbs).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  // The emoji grey until picked, and theirs with the accent's ring (as the entry's page, not the widget card's pills).
+  await expect(listThumbs.locator("span").first()).toHaveCSS("filter", "grayscale(1)");
   await listThumbs.click();
   await expect(listThumbs).toHaveAttribute("aria-pressed", "true");
+  await expect(listThumbs).not.toHaveCSS("box-shadow", "none");
   await expect(listThumbs).toBeEnabled();
   await listThumbs.click();
   await expect(listThumbs).toHaveAttribute("aria-pressed", "false");

@@ -56,6 +56,11 @@ export function formatDay(date: Date, language = "en"): string {
   return date.toLocaleDateString(dateLocale(language), { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
+/** A row's date in a list in the page's language: "6 Oct" this year, "6 Oct 2025" another (Updates' Earlier rows). */
+export function rowDate(date: Date, language: string, now = new Date()): string {
+  return date.getUTCFullYear() === now.getUTCFullYear() ? formatDay(date, language) : shortDate(date, language);
+}
+
 /** A calendar day in the viewer's explicit time zone, independent of the server's zone and DST. */
 export function conversationDayKey(date: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "numeric", day: "numeric" }).formatToParts(date);

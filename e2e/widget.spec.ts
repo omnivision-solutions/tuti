@@ -158,14 +158,19 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-  // An earlier announcement, then the latest.
+  // An earlier announcement, ten quiet entries after it (the announcements still show in Updates: they're what the dot is
+  // about), then the latest.
   expect((await api("/changelog", { title: "Faster search", body: "Results as you type." })).ok).toBe(true);
   expect((await api("/changelog/1/publish", {})).ok).toBe(true);
+  for (let n = 2; n <= 11; n++) {
+    expect((await api("/changelog", { title: `Quiet fix ${n}`, body: "Small things." })).ok).toBe(true);
+    expect((await api(`/changelog/${n}/publish`, { announce: false })).ok).toBe(true);
+  }
   // Long enough to be cut to two lines on its card.
   const darkModeBody = `Switch themes from your profile menu. ${"Every screen follows your system's setting until you pick one. ".repeat(6)}`;
   expect((await api("/changelog", { title: "Dark mode is here", body: darkModeBody, tags: ["new"] })).ok).toBe(true);
   // With a cover, uploaded in the team's editor.
-  await owner.goto(`/app/${slug}/changelog/2`);
+  await owner.goto(`/app/${slug}/changelog/12`);
   const scratch = await owner.context().newPage();
   await scratch.setContent('<div id="cover" style="width:1200px;height:600px;background:#1d4ed8"></div>');
   const coverPicture = await scratch.locator("#cover").screenshot();
@@ -175,12 +180,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(featured.getByRole("img")).toBeVisible();
   await owner.getByRole("button", { name: "Save", exact: true }).click();
   await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
-  expect((await api("/changelog/2/publish", {})).ok).toBe(true);
-  // Ten quiet entries after it: the announcements still show in What's new (they're what the dot is about).
-  for (let n = 3; n <= 12; n++) {
-    expect((await api("/changelog", { title: `Quiet fix ${n}`, body: "Small things." })).ok).toBe(true);
-    expect((await api(`/changelog/${n}/publish`, { announce: false })).ok).toBe(true);
-  }
+  expect((await api("/changelog/12/publish", {})).ok).toBe(true);
 
   const ada = await signUp(browser, portalUrl(slug), "Ada");
   await ada.goto("/feedback/feature-requests");
@@ -207,7 +207,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   // Home's card: the latest update and how many are new to this browser (the announcement; quiet ones aren't news);
   // it opens Updates.
   const whatsNewCard = widget.getByRole("link", { name: /^Latest update/ });
-  await expect(whatsNewCard).toContainText("Quiet fix 12");
+  await expect(whatsNewCard).toContainText("Dark mode is here");
   await expect(whatsNewCard).toContainText("2 new");
   await checkpoint(ada, "widget-home");
   // Feedback: anyone may read the trending ideas; voting and posting sign in on the portal, in a new tab.
@@ -262,13 +262,10 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await widget.getByRole("link", { name: "Back" }).click();
   await tabs.getByRole("link", { name: "Home" }).click();
   await whatsNewCard.click();
-  // A card per update: the date, its tag, the title, the cover and two lines of it; the announcement unread.
+  // The latest as a card: its date, "New" while it's unread, the title, the cover, two lines of it and its reactions.
   const darkMode = widget.getByRole("article", { name: "Dark mode is here" });
-  await expect(darkMode.getByText("Unread")).toBeAttached();
   await expect(darkMode.getByText("New", { exact: true })).toBeVisible();
   const cover = darkMode.locator("img");
-  // Below the ten quiet ones: scrolled to, so its lazy image loads (and the screenshots show it).
-  await cover.scrollIntoViewIfNeeded();
   await expect(cover).toBeVisible();
   await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   const excerpt = darkMode.getByText(/^Switch themes from your profile menu\./);
@@ -276,13 +273,20 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   const lines = await excerpt.evaluate((p) => ({ height: p.clientHeight, full: p.scrollHeight, line: parseFloat(getComputedStyle(p).lineHeight) }));
   expect(lines.height).toBeCloseTo(2 * lines.line, 0);
   expect(lines.full).toBeGreaterThan(lines.height);
-  // Both announcements are listed and unread (the earlier one after the ten quiet ones), and quiet ones aren't news.
-  await expect(widget.getByRole("article", { name: "Faster search" }).getByText("Unread")).toBeAttached();
-  const quiet = widget.getByRole("article", { name: "Quiet fix 12" });
+  // Signed in only on the portal, not by this site: shown, but not hers to give.
+  await expect(darkMode.getByRole("button", { name: /^React with 🎉/ })).toBeDisabled();
+  // As pills with the emoji in full colour, not greyed out.
+  await expect(darkMode.getByRole("button", { name: /^React with 🎉/ }).locator("span").first()).toHaveCSS("filter", "none");
+  // The earlier ones under "Earlier", a row each of its title and date: the other announcement (older than the ten newest,
+  // listed all the same) unread, quiet ones not news.
+  const earlier = widget.getByRole("region", { name: "Earlier" });
+  await expect(earlier.getByRole("listitem")).toHaveCount(10);
+  await expect(earlier.getByRole("link", { name: /Faster search/ })).toContainText("Unread");
+  const quiet = earlier.getByRole("link", { name: /^Quiet fix 11/ });
   await expect(quiet).toBeVisible();
-  await expect(quiet.getByText("Unread")).toHaveCount(0);
-  // Its own tab, lit.
-  await expect(widget.locator("header").getByText("Updates", { exact: true })).toBeVisible();
+  await expect(quiet).not.toContainText("Unread");
+  // Its own tab, lit, under the tab's header (the project's name, on the panel's surface).
+  await expect(widget.locator("header").getByText("Acme", { exact: true })).toBeVisible();
   await expect(tabs.getByRole("link", { name: "Updates" })).toHaveAttribute("aria-current", "page");
   const backHome = tabs.getByRole("link", { name: "Home" });
   await checkpoint(ada, "widget-whats-new");
@@ -299,7 +303,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(tabs).toHaveCount(0);
   const entryCover = widget.getByRole("img", { name: "Dark mode is here" });
   await expect.poll(() => entryCover.evaluate((img) => img.getBoundingClientRect().height)).toBeLessThanOrEqual(192);
-  // At its top, though the list was scrolled down to it.
+  // At its top.
   await expect(widget.getByRole("link", { name: "Updates", exact: true })).toBeInViewport();
   await expect(widget.getByText("Every screen follows your system's setting until you pick one.").first()).toBeVisible();
   // Its reactions: signed in only on the portal, not by this site, so they're shown but not hers to give.
@@ -315,7 +319,8 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect.poll(panelWidth).toBe(400);
   await expect(tabs).toBeVisible();
   await expect.poll(answers).toBeGreaterThan(0);
-  await expect(darkMode.getByText("Unread")).toHaveCount(0);
+  await expect(darkMode.getByText("New", { exact: true })).toHaveCount(0);
+  await expect(earlier.getByText("Unread")).toHaveCount(0);
   // Home and the list, dark and on a phone.
   await ada.emulateMedia({ colorScheme: "dark" });
   await checkpoint(ada, "widget-whats-new-dark");
@@ -1735,7 +1740,7 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   const widget = phone.frameLocator('iframe[title="Feedback"]');
   await expect(widget.getByRole("link", { name: /^Latest update/ })).toContainText("1 new");
   await widget.getByRole("link", { name: /^Latest update/ }).click();
-  await expect(widget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread")).toBeAttached();
+  await expect(widget.getByRole("article", { name: "Calendar sync is here" }).getByText("New", { exact: true })).toBeVisible();
   await expect(launcher).toHaveAttribute("aria-label", "Feedback");
   await checkpoint(phone, "widget-whats-new-seen");
 
@@ -1755,7 +1760,7 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await laptopWidget.getByRole("link", { name: /^Latest update/ }).click();
   await expect(laptopWidget.getByRole("article", { name: "Calendar sync is here" })).toBeVisible();
   await expect.poll(answered).toBeGreaterThan(0);
-  await expect(laptopWidget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread")).toHaveCount(0);
+  await expect(laptopWidget.getByRole("article", { name: "Calendar sync is here" }).getByText("New", { exact: true })).toHaveCount(0);
   await checkpoint(laptop, "widget-seen-on-another-device");
   // Reacting in the panel, as them: 🎉 on the laptop is theirs on the phone too.
   await laptopWidget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
@@ -2583,11 +2588,20 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   // that time is stored, not shown.
   const recorded = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.seen"));
   await widget.getByRole("link", { name: /^Latest update/ }).click();
-  const unread = widget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread");
-  await expect(unread).toBeAttached();
+  const unread = widget.getByRole("article", { name: "Calendar sync is here" }).getByText("New", { exact: true });
+  await expect(unread).toBeVisible();
   await recorded;
   await expect(unread).toHaveCount(1);
   await checkpoint(ada, "widget-whats-new-portal-session");
+  // She reacts on the latest card itself, without opening it (its reactions sit above the card's link).
+  const card = widget.getByRole("article", { name: "Calendar sync is here" });
+  const cardSaved = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.react"));
+  await card.getByRole("button", { name: "React with 👍" }).click();
+  await expect(card.getByRole("button", { name: "React with 👍 (1)" })).toHaveAttribute("aria-pressed", "true");
+  expect((await cardSaved).ok()).toBe(true);
+  const panelUrl = () => ada.frames().find((frame) => frame.url().includes("/widget"))!.url();
+  expect(panelUrl()).toContain("tab=whats-new");
+  expect(panelUrl()).not.toContain("entry=");
   // She reacts as herself, and after a reload it's still hers.
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
   // The panel widens for it, moving its buttons: a click waits for them to get there.
@@ -2599,7 +2613,14 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   expect((await saved).ok()).toBe(true);
   await ada.reload();
   await ada.getByRole("button", { name: /^Feedback/ }).click();
+  // On this next visit, recorded as seen: no "New" once the widget's script has said what she's seen. Her 👍 on the card
+  // is still hers.
+  await expect(widget.getByRole("link", { name: /^Latest update/ })).toBeVisible();
+  const answered = await seenAnswers(ada, "whats-new");
   await widget.getByRole("link", { name: /^Latest update/ }).click();
+  await expect(card.getByRole("button", { name: "React with 👍 (1)" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(answered).toBeGreaterThan(0);
+  await expect(unread).toHaveCount(0);
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toHaveAttribute("aria-pressed", "true");
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toBeEnabled();

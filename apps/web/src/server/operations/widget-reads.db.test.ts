@@ -357,6 +357,8 @@ test("each read returns what its output says in every shape it has (checked fail
   await prisma.postEvent.create({ data: { postId: idea.id, from: "OPEN", to: "PLANNED" } });
   actAs(sam);
   expect(await asTheApp((caller) => caller.changelog.seen({ project: project.slug, at: new Date().toISOString() }))).not.toHaveProperty("error");
+  const { number: reactedTo } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id }, orderBy: { publishedAt: "desc" } });
+  expect(await asTheApp((caller) => caller.changelog.react({ project: project.slug, number: reactedTo, reaction: "tada", reacted: true }))).not.toHaveProperty("error");
   // Uploads and AI answers on (placeholders: nothing here reaches either).
   for (const name of ["MEDIA_S3_ENDPOINT", "MEDIA_S3_BUCKET", "MEDIA_S3_ACCESS_KEY_ID", "MEDIA_S3_SECRET_ACCESS_KEY"]) {
     vi.stubEnv(name, name === "MEDIA_S3_ENDPOINT" ? "http://127.0.0.1:9" : "placeholder");
@@ -374,7 +376,8 @@ test("each read returns what its output says in every shape it has (checked fail
   // Each shape is there to be checked.
   expect(frame).toMatchObject({ aiFirst: true, signedIn: true, assistant: { viewer: sam.id }, uploads: {}, settings: { links: [{ label: "Status" }], title: "Hi there" } });
   expect(home).toMatchObject({ portalReader: { name: "Sam", news: [{ title: "Dark mode", status: "PLANNED" }] }, seen: { seen: expect.any(String) } });
-  expect(whatsNew.entries[0]).toMatchObject({ tags: ["NEW"], cover: { type: "doc" } });
+  expect(whatsNew.entries[0]).toMatchObject({ tags: ["NEW"], cover: { type: "doc" }, reactions: { tada: 1 }, reacted: ["tada"] });
+  expect(whatsNew.reacter).toBe(true);
   expect(Object.keys(whatsNew.media ?? {})).not.toHaveLength(0);
   expect(list.view).toMatchObject({ kind: "list", docs: { tabs: [{ slug: "guides", collections: [{ slug: "basics", collections: [{ slug: "billing", articles: [{ slug }] }] }] }] } });
   // A collection opened in the panel keeps its tab: the way back to the one it's in goes there.

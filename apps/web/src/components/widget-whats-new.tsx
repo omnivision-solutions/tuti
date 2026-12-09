@@ -64,3 +64,12 @@ export function UnreadCount() {
     </span>
   );
 }
+
+/** Updates' latest card: "New" while it's unread (in place of its dot). */
+export function NewBadge({ slug }: { slug: string }) {
+  const t = useTranslations("widget");
+  if (!use(Unread).includes(slug)) {
+    return null;
+  }
+  return <span className="rounded-full bg-soft px-2 text-xs font-semibold text-soft-foreground">{t("newUpdate")}</span>;
+}

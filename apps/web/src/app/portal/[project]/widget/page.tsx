@@ -6,7 +6,6 @@ import { notFound, redirect } from "next/navigation";
 
 import { BackLink } from "@/components/back-link";
 import { ChangelogEntryView } from "@/components/changelog-entry";
-import { TagBadge } from "@/components/changelog-tag";
 import { PoweredByTuti } from "@/components/portal-look";
 import { PORTAL_FONT_CLASSES } from "@/components/portal-fonts";
 import { SampleBadge } from "@/components/sample-badge";
@@ -31,7 +30,7 @@ import { WidgetDocs } from "@/components/widget-docs";
 import { WidgetLocked } from "@/components/widget-locked";
 import { WidgetBodyFonts, WidgetLookProvider, WidgetPart, WidgetQuickLinks, WidgetTitle } from "@/components/widget-look";
 import { TeamReplyLine, WidgetMessages } from "@/components/widget-messages";
-import { UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-new";
+import { NewBadge, UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-new";
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
@@ -51,7 +50,7 @@ import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@/components/u
 import { boardTexts } from "@/lib/board-texts";
 import { postButtonText } from "@/components/new-post-menu";
 import { searchWords, WIDGET_SORTS } from "@/lib/post-filters";
-import { formatDate } from "@/lib/format";
+import { rowDate, shortDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 import { isEmptyDoc } from "@tuti/content";
 import { PortalAvatar } from "@/components/portal-avatar";
@@ -187,9 +186,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <WidgetThemeScript scheme={brand.colorScheme} />
       <WidgetBodyFonts style={fonts} />
       {css && <style>{css}</style>}
-      {ownHeader ? null : home || tab === "docs" || tab === "feedback" ? (
+      {ownHeader ? null : home || tab === "docs" || tab === "feedback" || (tab === "whats-new" && !reading) ? (
         // The project's logo and name and Close, on the tab's own surface (WM17; the other tabs to follow): Home's page
-        // colour, its greeting scrolling with the cards; the Help center's and Feedback's card colour, a hairline under it
+        // colour, its greeting scrolling with the cards; the Help center's, Feedback's and Updates' card colour, a hairline under it
         // (an article in it has its own, WidgetBar). Feedback's filter and search beside Close.
         // Not over a new post (it has its own, WidgetBar).
         <WidgetTabHeader feedback={feedbackForm} posting={posting}>
@@ -226,8 +225,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       {reading && post === null && <WidgetWide />}
       {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, an update opened from
           Updates, an article, from another's link too) starts at its top: the same element would keep the scroll from the
-          one before. A new message keeps Messages' (the conversation it starts opens in place, keeping the focus). Home's and
-          Updates' cards are white on the page colour. Moving from one view to another animates (WidgetScreen), whichever way
+          one before. A new message keeps Messages' (the conversation it starts opens in place, keeping the focus). Home's
+          cards are white on the page colour. Moving from one view to another animates (WidgetScreen), whichever way
           it's done: its place in the panel, its tab and what's open in it, and how deep. */}
       <WidgetScreen
         key={panelScreenKey({
@@ -246,7 +245,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         data-widget-scroll
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row or header (WIDGET_PINNED, WidgetBar).
         // A new post's too, which opens in the panel without the server (data-widget-posting).
-        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", (reading || inCollection) && "scroll-pt-14", "has-[[data-widget-posting]]:scroll-pt-14")}>
+        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background", (reading || inCollection) && "scroll-pt-14", "has-[[data-widget-posting]]:scroll-pt-14")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
           (update ? (
@@ -683,14 +682,15 @@ async function Messages({
 }
 
 /**
- * Updates, the changelog's tab: a card per entry (its cover, date, title and two lines; the whole card opens it), the ones
- * published since the visitor last looked marked unread. Showing them marks them seen.
+ * Updates, the changelog's tab (as the approved mock): the latest as a card (its cover, date, "New" while it's unread, title,
+ * two lines and its reactions; the card opens it), then the earlier ones under "Earlier" as rows of their title and date,
+ * an unread one with its dot. Showing them marks them seen.
  */
 async function WhatsNew({ slug }: { slug: string }) {
-  // The updates as cards (widget.whatsNew): the latest announcement and every one that may be unread are in the list,
+  // The updates (widget.whatsNew): the latest announcement and every one that may be unread are in the list,
   // what the button's "new" dot and Home's "2 new" are about; opening this tab marks them seen. Only on the portal's own
   // site: elsewhere its cookies aren't sent, and the page's script records it for people it signs in (Tuti.identify).
-  const [{ entries, announcedAt: at, seen, signedIn, media }, link, { t, language }, team] = await Promise.all([
+  const [{ entries, announcedAt: at, seen, signedIn, reacter, media }, link, { t, language }, team] = await Promise.all([
     (await serverCaller()).widget.whatsNew({ project: slug }),
     portalLinks(),
     pageTranslator("widget"),
@@ -699,46 +699,72 @@ async function WhatsNew({ slug }: { slug: string }) {
   if (entries.length === 0) {
     return <EmptyState title={t("noUpdates")} className="my-auto border-0" />;
   }
+  const [latest, ...earlier] = entries;
+  const href = (entrySlug: string) => link(`/widget?tab=whats-new&entry=${entrySlug}`);
   return (
     <WidgetUnread {...seen} at={at}>
       <ChangelogSeen projectSlug={slug} at={at} signedIn={signedIn} />
-      <div className="flex flex-col gap-3">
-        {entries.map((entry) => (
-          <article
-            key={entry.slug}
-            aria-labelledby={`entry-${entry.slug}`}
-            className="relative flex flex-col overflow-hidden rounded-xl bg-card shadow-card ring-1 ring-card-edge widget-hover has-[a:hover]:bg-muted"
-          >
-            {entry.cover && (
-              <div aria-hidden>
-                <RichText doc={entry.cover} mediaUrls={media} className="[&_img]:aspect-[2/1] [&_img]:w-full [&_img]:rounded-none [&_img]:border-0 [&_img]:object-cover" />
-              </div>
-            )}
-            <div className="flex flex-col gap-1 px-4 pt-3 pb-4">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <UnreadDot slug={entry.slug} />
-                <time dateTime={entry.publishedAt.toISOString()}>{formatDate(entry.publishedAt, language)}</time>
-                {entry.tags.map((tag) => (
-                  <TagBadge key={tag} tag={tag} />
-                ))}
-                {entry.sample && <SampleBadge />}
-              </div>
-              <h2 id={`entry-${entry.slug}`} lang={entry.lang ?? team} className="font-heading font-semibold break-words">
-                {/* The whole card opens it (the link's area stretched over it). */}
+      <article
+        aria-labelledby={`entry-${latest.slug}`}
+        className="widget-hover relative flex shrink-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-card-edge shadow-card has-[h2_a:hover]:bg-muted dark:bg-muted/40 dark:has-[h2_a:hover]:bg-muted"
+      >
+        {latest.cover && (
+          <div aria-hidden>
+            <RichText doc={latest.cover} mediaUrls={media} className="[&_img]:h-30 [&_img]:w-full [&_img]:rounded-none [&_img]:border-0 [&_img]:object-cover" />
+          </div>
+        )}
+        <div className="flex flex-col px-3.5 pt-3 pb-3.5">
+          <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <time dateTime={latest.publishedAt.toISOString()}>{shortDate(latest.publishedAt, language)}</time>
+            <NewBadge slug={latest.slug} />
+            {latest.sample && <SampleBadge />}
+          </div>
+          <h2 id={`entry-${latest.slug}`} lang={latest.lang ?? team} className="mb-1 font-heading text-sm font-bold tracking-tight break-words">
+            {/* The whole card opens it (the link's area stretched over it), its reactions above that. */}
+            <Link
+              href={href(latest.slug)}
+              className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+            >
+              {latest.title}
+            </Link>
+          </h2>
+          <p lang={latest.lang ?? team} className="mb-3 line-clamp-2 text-xs break-words text-muted-foreground">
+            {latest.summary}
+          </p>
+          <div className="relative z-10 self-start">
+            <WidgetReactions pills projectSlug={slug} slug={latest.slug} counts={latest.reactions} reacted={latest.reacted} portalSignedIn={reacter} />
+          </div>
+        </div>
+      </article>
+      {earlier.length > 0 && (
+        <section aria-labelledby="earlier-updates" className="flex flex-col gap-1">
+          <h2 id="earlier-updates" className={cn(WIDGET_LABEL, "px-1")}>
+            {t("earlierUpdates")}
+          </h2>
+          <ul className="-mx-1 flex flex-col">
+            {earlier.map((entry) => (
+              <li key={entry.slug} className="group/row">
+                {/* Hairlines between rows, gone around the one hovered (as Help's rows). */}
                 <Link
-                  href={link(`/widget?tab=whats-new&entry=${entry.slug}`)}
-                  className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+                  href={href(entry.slug)}
+                  className="widget-hover group flex items-center rounded-lg px-3 text-left hover:bg-muted focus-visible:bg-muted"
                 >
-                  {entry.title}
+                  <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-b py-2.5 group-hover:border-transparent group-focus-visible:border-transparent group-last/row:border-transparent">
+                    <UnreadDot slug={entry.slug} />
+                    <span lang={entry.lang ?? team} className="min-w-0 flex-1 text-xs font-medium break-words">
+                      {entry.title}
+                    </span>
+                    {entry.sample && <SampleBadge />}
+                    <time dateTime={entry.publishedAt.toISOString()} className="shrink-0 text-xs text-muted-foreground">
+                      {rowDate(entry.publishedAt, language, new Date())}
+                    </time>
+                  </span>
                 </Link>
-              </h2>
-              <p lang={entry.lang ?? team} className="line-clamp-2 text-sm break-words text-muted-foreground">
-                {entry.summary}
-              </p>
-            </div>
-          </article>
-        ))}
-      </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </WidgetUnread>
   );
 }

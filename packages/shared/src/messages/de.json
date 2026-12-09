@@ -659,6 +659,8 @@
     "messages": "Nachrichten",
     "whatsNew": "Neuigkeiten",
     "latestUpdate": "Neuestes Update",
+    "earlierUpdates": "Früher",
+    "newUpdate": "Neu",
     "seeAll": "Alle ansehen",
     "newUpdates": "{label}, Neuigkeiten",
     "newCount": "{count} neu",
