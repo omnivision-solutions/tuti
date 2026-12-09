@@ -753,7 +753,7 @@ the list picks none to approve at once.
   has the shared header (`WidgetBar`, below) with no title: ‹, ↗ (its help center page in a new tab) and ×. Back goes
   where it was opened from, named for a screen reader after it: the collection (its name in the team's language), the
   search results, the Help center's list (from a link in another article too), Home, or the conversation whose AI
-  answer cited it. Its body starts with the title (18px), then one muted 12px line: the writer's face (a 22px picture
+  answer cited it. Its body starts with the title (18px), then one muted 13px line (`text-xs`): the writer's face (a 22px picture
   or initial, never their name; only while they're on the team and only where the panel shows the team's faces, i.e.
   it has Messages, `panelMessages`: without, no face, and the date stands alone) and "Updated <when>" (relative, `updatedWhen`), the date
   only by the portal page's rule (changes went live after it was published) and while the team shows the Last updated

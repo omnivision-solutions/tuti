@@ -474,7 +474,7 @@ async function WidgetArticle({
           {article.title}
         </h1>
         {(author || updatedAt) && (
-          <p className="flex items-center gap-2 text-[0.75rem] text-muted-foreground">
+          <p className="flex items-center gap-2 text-xs text-muted-foreground">
             {author && (
               <Avatar aria-hidden size="sm" className="size-[1.375rem]">
                 {author.image && <AvatarImage src={author.image} alt="" />}
