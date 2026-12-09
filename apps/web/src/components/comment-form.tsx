@@ -43,7 +43,8 @@ const drafts = {
  * `notes`: the team's form, which can write an internal note (only the team sees it) instead, or email the
  * reply to the post's `voters` (how many it would email; "paused" while the project's email is).
  *
- * `signedIn`: the portal's box (the team's forms leave it out; signed out, the portal shows a bar to sign in instead).
+ * `signedIn`: the portal's box (the team's forms leave it out; signed out, the portal shows a bar to sign in instead, the
+ * widget a box that asks them to sign in as they send).
  * What's written in it is kept in this tab till it's sent or emptied, and is back in the box when it opens again in this tab.
  *
  * `uploads`: images can be added (pasted, dropped or picked), as in a post; without it (signed out, or no media

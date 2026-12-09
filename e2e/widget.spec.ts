@@ -776,6 +776,10 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect
     .poll(() => postScroller.evaluate((element) => Math.round(element.getBoundingClientRect().bottom - element.querySelector('[role="textbox"][aria-label="Comment"]')!.closest("form")!.parentElement!.getBoundingClientRect().bottom)))
     .toBe(0);
+  // What's scrolled to lands above it: its height is the scroller's bottom scroll padding.
+  await expect
+    .poll(() => postScroller.evaluate((element) => element.style.scrollPaddingBottom === `${(element.querySelector('[role="textbox"][aria-label="Comment"]')!.closest("form")!.parentElement as HTMLElement).offsetHeight}px`))
+    .toBe(true);
   await rita.setViewportSize({ width: 1280, height: 720 });
   // Back: the board and order it came from, with the tabs.
   await rita.getByRole("link", { name: "Back" }).click();

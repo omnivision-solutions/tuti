@@ -35,7 +35,7 @@ import { UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
-import { WIDGET_PINNED, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_LABEL, WIDGET_PINNED, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsBack, docsHref } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
@@ -227,7 +227,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <div
         data-widget-scroll
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row or header (WIDGET_PINNED, WidgetBar).
-        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", reading && "scroll-pt-14", post !== null && "scroll-pb-28")}>
+        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", reading && "scroll-pt-14")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
           (typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry) ? (
@@ -885,7 +885,7 @@ async function WidgetPostView({
         )}
       </article>
       <section className="flex flex-col gap-3 border-t pt-5" aria-label={f("commentsLabel")}>
-        <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{f("comments", { count: comments.length })}</h2>
+        <h2 className={WIDGET_LABEL}>{f("comments", { count: comments.length })}</h2>
         <CommentList
           portal
           lang={lang}

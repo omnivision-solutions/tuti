@@ -148,6 +148,19 @@ export function WidgetPostComment() {
   const link = usePortalHref();
   // Signed out, they've tried to send: the way to sign in, under the box.
   const [asked, setAsked] = useState(false);
+  // Its height as the scroller's bottom scroll padding, while it's there.
+  const dock = (element: HTMLDivElement) => {
+    const scroller = element.closest<HTMLElement>("[data-widget-scroll]");
+    if (!scroller) {
+      return;
+    }
+    const observer = new ResizeObserver(() => (scroller.style.scrollPaddingBottom = `${element.offsetHeight}px`));
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      scroller.style.scrollPaddingBottom = "";
+    };
+  };
   const SIGNING_IN = { error: t("signingInRetry"), waiting: true };
   // As the widget's person (their token), or a guest (their guest's token, made on their first comment).
   const send = async (_prev: FormState, formData: FormData): Promise<FormState & { held?: boolean }> => {
@@ -188,8 +201,8 @@ export function WidgetPostComment() {
     known &&
     !pending &&
     !signingOut && (
-      // Sending asks them to sign in, never sends (stopped before the form's own submit): what they wrote stays, kept as the
-      // portal reader's draft, back in their box once they've signed in there.
+      // Sending asks them to sign in, never sends (stopped before the form's own submit): what they wrote stays in the box,
+      // kept in this tab as the portal reader's draft (their box once the panel is read again signed in).
       <div
         className="flex flex-col gap-2"
         onSubmitCapture={(event) => {
@@ -222,6 +235,13 @@ export function WidgetPostComment() {
       </div>
     )
   );
-  // Docked at the bottom of what scrolls, over the comments, as the header is at its top (WidgetBar).
-  return box && <div className="sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 flex flex-col gap-2 border-t bg-card p-3">{box}</div>;
+  // Docked at the bottom of what scrolls, over the comments, as the header is at its top (WidgetBar); what's scrolled to
+  // (a focused Like or Reply) lands above it, however tall it is (a long draft, a guest's fields, the sign-in ask).
+  return (
+    box && (
+      <div ref={dock} className="sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 flex flex-col gap-2 border-t bg-card p-3">
+        {box}
+      </div>
+    )
+  );
 }
