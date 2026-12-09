@@ -1479,8 +1479,8 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await expect(visitor.getByText("Was sich geändert hat.").locator("xpath=ancestor::*[@lang][1]")).toHaveAttribute("lang", "de");
   await expect(visitor.getByText("Diese Seite gibt es noch nicht auf Deutsch", { exact: false })).toBeHidden();
 
-  // Messages with the docs to answer from: the box first, in German.
-  await visitor.goto("/de/widget?tab=messages");
+  // Messages with the docs to answer from: a new message's box, in German.
+  await visitor.goto("/de/widget?tab=messages&new=1");
   await expect(visitor.getByRole("textbox", { name: "Nachricht" })).toHaveAttribute("placeholder", "Nachricht schreiben…");
 
   // Messages where the team answers (no docs for the AI yet), signed out: the message, then where to reply, in German, and
@@ -1491,6 +1491,7 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await turnOnMessages(team, quiet);
   await visitor.goto(`${portalUrl(quiet)}/de/widget?tab=messages`);
   await expect(visitor.getByRole("link", { name: "Melde dich an" })).toBeVisible();
+  await visitor.getByRole("button", { name: "Neue Nachricht" }).click();
   await visitor.getByRole("textbox", { name: "Nachricht" }).fill("Gibt es eine Telefonnummer?");
   await visitor.getByRole("button", { name: "Senden" }).click();
   await visitor.getByRole("textbox", { name: "Wohin sollen wir antworten?" }).fill(`e2e-${randomUUID()}@example.com`);

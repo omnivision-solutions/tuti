@@ -767,10 +767,10 @@ the list picks none to approve at once.
   `cubic-bezier(.34,1.4,.64,1)`), narrower in 280ms `cubic-bezier(.32,.72,0,1)`, its height in 320ms on that curve;
   no motion for visitors who ask for less. A new post is its own
   screen too (`new` in the panel's address, no tabs), and so is a new message (`new` on Messages, from Home's card or
-  Messages' Send us a message: the shared header (WidgetBar: ‹ and ×), "What can we help you with?" at the top
+  Messages' New message: the shared header (WidgetBar: ‹ and ×), "What can we help you with?" at the top
   with the team's small faces beside when they usually reply, the box docked at its bottom with the focus in it; signed
   out, Send swaps the box for one email field ("Where should we reply?", their browser's address filled in), which sends
-  it, and a small sign-in line sits under it; Back to the list puts it on Send us a message; once sent, the
+  it, and a small sign-in line sits under it; Back to the list puts it on New message; once sent, the
   conversation in Messages). A new post: the shared header (`WidgetBar`: ‹ Back to the list it came from, the
   board's own words for posting or "New idea", ×), then a one-line title over the details filling the panel, no boxes
   (the board's placeholders, else "What's on your mind?" for the details), the similar posts under the title, and one
@@ -840,11 +840,12 @@ the list picks none to approve at once.
   A new announcement's popup (Settings → Changelog) is a card above the launcher, on its side, 300px wide (the screen less
   20px each side on a phone, never over the button): cover, title, two muted lines, Read more as a pill in the launcher's
   colours and a round Close on it, in the panel's light or dark; it fades up and never takes focus.
-  Messages is a chat list, newest first: each conversation a row with a round icon tile, its subject and when on one
-  line, its latest line ("You:" before theirs), then "Closed", "Replied" or "Waiting for a reply" (unread: bold, the
-  orange dot), and "Send us a message" docked at the panel's bottom, across it; with none yet, centred, the
-  team's faces, "No messages yet", when they usually reply and that button. Someone writing their first message has the
-  team on top instead, centred above a line (their faces, and when they usually reply, as on Home). While it loads,
+  Messages has the tab's header on the panel's surface (as the Help center's) and is a list, newest first: each
+  conversation a row with the face and name of who last answered (a teammate, "AI", or the project's name while nobody
+  has) and when on one line, its latest line ("You:" before theirs; a new reply's in bold with the unread dot, read as
+  "New reply"), then "Closed", "Replied" or "Waiting for a reply", hairlines between rows; and a floating "New message"
+  pill (as Feedback's) over its bottom. With none yet, "No messages yet" in the middle and the pill, never a form;
+  signed out, the small "Sign in to see your past conversations" line under it. While it loads,
   a skeleton of that list, never "Loading…" (screen readers are told), and if it
   can't load, the error with Try again.
   A conversation in Messages opens at its newest message, its reply box at the

@@ -186,9 +186,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <WidgetThemeScript scheme={brand.colorScheme} />
       <WidgetBodyFonts style={fonts} />
       {css && <style>{css}</style>}
-      {ownHeader ? null : home || tab === "docs" || tab === "feedback" || (tab === "whats-new" && !reading) ? (
-        // The project's logo and name and Close, on the tab's own surface (WM17; the other tabs to follow): Home's page
-        // colour, its greeting scrolling with the cards; the Help center's, Feedback's and Updates' card colour, a hairline under it
+      {ownHeader ? null : home || tab === "docs" || tab === "feedback" || tab === "messages" || (tab === "whats-new" && !reading) ? (
+        // The project's logo and name and Close, on the tab's own surface (WM17, WM14): Home's page
+        // colour, its greeting scrolling with the cards; the Help center's, Feedback's, Updates' and Messages' card colour, a hairline under it
         // (an article in it has its own, WidgetBar). Feedback's filter and search beside Close.
         // Not over a new post (it has its own, WidgetBar).
         <WidgetTabHeader feedback={feedbackForm} posting={posting}>
@@ -625,8 +625,7 @@ async function Feedback({
 
 /**
  * Their conversations with the team: signed in on the portal itself, or by the customer's page (Tuti.identify).
- * Someone writing their first message sees who they're writing to (the team's faces and when they usually reply, as on
- * Home); an empty list, the faces and that line.
+ * A new message's own screen says who they're writing to (the team's faces and when they usually reply, as on Home).
  */
 async function Messages({
   projectName,
@@ -647,16 +646,6 @@ async function Messages({
 }) {
   const { t } = await pageTranslator("widget");
   const replyLine = <TeamReplyLine replyMs={replyMs} backAt={backAt} />;
-  const team = (
-    // Centred atop someone's first message (WidgetMessages' TeamCard).
-    <section aria-label={t("theTeam")} className="flex flex-col items-center gap-2 text-center">
-      <TeamFaces faces={faces} />
-      <span className="flex max-w-full flex-col">
-        <span className="font-medium break-words">{t("teamOf", { name: projectName })}</span>
-        {replyLine}
-      </span>
-    </section>
-  );
   const intro = composing && (
     <section aria-labelledby="new-message" className="flex flex-col items-start gap-3">
       <h1 id="new-message" className="font-heading text-lg font-bold tracking-tight break-words">
@@ -671,10 +660,8 @@ async function Messages({
   return (
     <WidgetMessages
       projectSlug={slug}
+      projectName={projectName}
       portalSignedIn={portalSignedIn}
-      team={team}
-      faces={<TeamFaces faces={faces} />}
-      replyLine={replyLine}
       conversation={conversation}
       newMessage={intro || undefined}
     />

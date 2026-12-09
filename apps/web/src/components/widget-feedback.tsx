@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaUrls } from "@tuti/content";
-import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ComponentProps, type Ref, startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FunnelIcon, PlusIcon, SearchIcon } from "lucide-react";
@@ -945,18 +945,29 @@ export function WidgetFeedback({
 
           {/* The tab's one action, floating over the list at the bottom: the shown board's words, else "Share an idea" (its form's
               board pills pick). In the list's flow at its end, so the last idea scrolls clear of it. */}
-          <div ref={bar} className="pointer-events-none sticky -bottom-1 mt-auto flex justify-center pt-2">
-            <Button
-              className="pointer-events-auto h-9 gap-1.5 rounded-full px-4 text-xs font-semibold shadow-[0_8px_24px_rgb(0_0_0/0.16)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.45)] [&_svg:not([class*='size-'])]:size-3.5"
-              disabled={!hydrated}
-              onClick={() => open(opens.slug)}
-            >
-              <PlusIcon aria-hidden data-icon="inline-start" />
-              {only ? only.button : feedback("shareIdea")}
-            </Button>
-          </div>
+          <FloatingPill barRef={bar} disabled={!hydrated} onClick={() => open(opens.slug)}>
+            {only ? only.button : feedback("shareIdea")}
+          </FloatingPill>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * A tab's one action, floating over its list at the panel's bottom (Feedback's "Share an idea", Messages' "New message").
+ * Put it at the list's end, in its flow, so the last row scrolls clear of it.
+ */
+export function FloatingPill({ barRef, children, ...props }: ComponentProps<typeof Button> & { barRef?: Ref<HTMLDivElement> }) {
+  return (
+    <div ref={barRef} className="pointer-events-none sticky -bottom-1 mt-auto flex justify-center pt-2">
+      <Button
+        className="pointer-events-auto h-9 gap-1.5 rounded-full px-4 text-xs font-semibold shadow-[0_8px_24px_rgb(0_0_0/0.16)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.45)] [&_svg:not([class*='size-'])]:size-3.5"
+        {...props}
+      >
+        <PlusIcon aria-hidden data-icon="inline-start" />
+        {children}
+      </Button>
     </div>
   );
 }
