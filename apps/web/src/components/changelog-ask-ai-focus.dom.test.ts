@@ -32,7 +32,7 @@ const entry = (text: string) => ({
   subscribersSent: 0,
 });
 
-test("Draft with AI's new text makes the form again: the keyboard's focus ends on the new Ask AI, even when the dialog gave it to the old one first", async () => {
+test("Draft with AI's new text makes the form again: the keyboard's focus ends on the new Ask AI, even when the dialog gave it to the old one first; its instructions go with it, then the box is empty", async () => {
   let openDraft = () => {};
   // Ask AI's dialog opens Draft with AI's (saving.setDrafting), as "Draft with AI…" in it does.
   function Opener() {
@@ -62,6 +62,15 @@ test("Draft with AI's new text makes the form again: the keyboard's focus ends o
   const old = document.getElementById("ask-ai")!;
   old.focus();
   await act(async () => openDraft());
+  // Instructions typed in its box (as React hears typing: the value, then an input event).
+  const type = async (text: string) => {
+    const box = document.querySelector<HTMLTextAreaElement>("#draft-instructions-7")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  await type("  Lead with the dark theme ");
   const generate = [...document.querySelectorAll("button")].find((button) => button.textContent === "Generate draft")!;
   await act(async () => generate.click());
   // The draft is written and the dialog closes, giving the focus back to Ask AI, before the page has the new text.
@@ -73,4 +82,8 @@ test("Draft with AI's new text makes the form again: the keyboard's focus ends o
   const now = document.getElementById("ask-ai")!;
   expect(now).not.toBe(old);
   expect(document.activeElement).toBe(now);
+  expect(draft).toHaveBeenCalledWith({ project: "acme", number: 7, instructions: "Lead with the dark theme" });
+  // Used, they're gone: the next draft doesn't send them again unasked.
+  await act(async () => openDraft());
+  expect(document.querySelector<HTMLTextAreaElement>("#draft-instructions-7")!.value).toBe("");
 });
