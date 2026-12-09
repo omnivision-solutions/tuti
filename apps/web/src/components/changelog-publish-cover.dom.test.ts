@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
+import { TRPCClientError } from "@trpc/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 // The Publish dialog's Generate: images.generate (as the featured image's Generate), then changelog.publishWithCover.
@@ -10,7 +11,9 @@ vi.mock("@/components/trpc", async (original) => ({
   ...(await original<object>()),
   useTRPCClient: () => ({ images: { generate: { mutate: generated } }, changelog: { publishWithCover: { mutate: published } } }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+// The page read again (a spent credit or a refusal for credits is what turns the generator's paused on while it's open).
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
 const toast = { error: vi.fn(), success: vi.fn() };
 vi.mock("sonner", () => ({ toast }));
 
@@ -134,6 +137,8 @@ test("Try again keeps the keyboard's focus when its retry spends the last credit
   tryAgain.focus();
   await act(async () => tryAgain.click());
   await again.answer("ai2");
+  // Each image spent credits: the page is read again after each.
+  expect(refresh).toHaveBeenCalledTimes(2);
   // Out of credits now (the page read again): off, saying why, and still the same button, with the focus.
   await rerender({ generator: { ...generator, paused: true } });
   expect(button("Try again")).toBe(tryAgain);
@@ -150,9 +155,22 @@ test("Generate keeps the keyboard's focus when a refused first try leaves the pr
   const generate = button("Generate")!;
   generate.focus();
   await act(async () => generate.click());
-  await refused.refuse(new Error("Out of credits"));
+  await refused.refuse(
+    new TRPCClientError("This project is out of credits", { result: { error: { message: "This project is out of credits", code: -32600, data: { code: "no_credits", httpStatus: 402 } } } }),
+  );
+  // Refused for credits: the page is read again (which brings paused back, as the rerender below does).
+  expect(refresh).toHaveBeenCalledTimes(1);
   await rerender({ generator: { ...generator, paused: true } });
   expect(button("Generate")).toBe(generate);
   expect(document.activeElement).toBe(generate);
   expect(generate.getAttribute("aria-disabled")).toBe("true");
+});
+
+test("A Generate that couldn't reach Tuti spent nothing: the page isn't read again", async () => {
+  await publishDialog();
+  const lost = held();
+  await act(async () => button("Generate")!.click());
+  await lost.refuse(new TypeError("Failed to fetch"));
+  expect(toast.error).toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
 });
