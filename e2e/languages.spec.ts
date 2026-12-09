@@ -1274,7 +1274,9 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await expect(tabs.getByRole("link")).toHaveText(["Start", "Feedback", "Updates", "Nachrichten"]);
   await expect(visitor.getByRole("link", { name: /Schreib uns eine Nachricht/ })).toContainText("Nachricht schreiben…");
   await tabs.getByRole("link", { name: "Nachrichten" }).click();
-  await expect(visitor.getByRole("region", { name: "Das Team" })).toContainText("Das Team von Acme");
+  // None yet: "No messages yet" and the New message pill, in German.
+  await expect(visitor.getByText("Noch keine Nachrichten")).toBeVisible();
+  await expect(visitor.getByRole("button", { name: "Neue Nachricht" })).toBeVisible();
   await visitor.goto("/de/widget");
 
   // Feedback: suggesting an idea, and the ideas (the post's title the team's words).

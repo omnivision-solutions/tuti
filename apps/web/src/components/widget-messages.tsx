@@ -203,10 +203,10 @@ export function WidgetMessages({
       return;
     }
     backFromNew.current = false;
-    // Unless it's gone elsewhere: on the panel's body, Messages itself, or still on the Back link it came by (going as
-    // the screen moves).
+    // Unless it's gone elsewhere: out of the panel (the customer's page), or here other than on the panel's body, Messages
+    // itself, or the Back link it came by (going as the screen moves).
     const active = document.activeElement;
-    if (firstPill.current && (active === document.body || active === root.current || (active?.closest("[data-widget-scroll]") && !root.current?.contains(active)))) {
+    if (firstPill.current && document.hasFocus() && (active === document.body || active === root.current || (active?.closest("[data-widget-scroll]") && !root.current?.contains(active)))) {
       firstPill.current.focus();
     }
   });
