@@ -576,7 +576,7 @@ the list picks none to approve at once.
     Then the rows on the paper between hairlines, as the widget's and the inbox panel's (one feedback row): the status
     label above the title (13px, none for Open), a 14px semibold title, one line of its text cut off with an ellipsis, a
     13px byline (a 16px face beside the name, when, "· N comments", none at 0; never its board), a boxed vote on the right,
-    centred (`VoteButton shape="compact"`: chevron over the count, 42×48, a grey fill; voted, the accent's soft tint with a thin inset ring and the chevron in the
+    centred (`VoteButton shape="compact"`, the widget's: chevron over the count, a grey fill; voted, the accent's soft tint with a thin inset ring and the chevron in the
     accent; a completed idea's a green-tinted box with a check). Under the default list "That's all N ideas still to come
     in <board>. Share yours"; under a search's results "Not here? Post it". The rail, a plain column (no card) with
     sentence-case labels: Boards (the open one a neutral fill, counts) and Recently shipped, the latest as one line

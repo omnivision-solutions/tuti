@@ -967,6 +967,8 @@ test("a board's posts are rows, in Trending, Top or New order, and its search na
   expect(await text.evaluate((p) => [p.clientHeight <= parseFloat(getComputedStyle(p).lineHeight) + 1, p.scrollWidth > p.clientWidth])).toEqual([true, true]);
   await expect(row.locator('[data-slot="avatar"]')).toHaveCSS("width", "16px");
   await expect(row).toContainText("· 1 comment");
+  // The vote box is the widget's (compact), 42px wide.
+  await expect(row.getByRole("link", { name: /^Sign in to vote/ })).toHaveCSS("width", "42px");
   await checkpoint(visitor, "portal-board-rows");
   // Under the list, how many are still to come, and a way to share one: it opens New idea's dialog.
   await expect(main.getByText("That's all 3 ideas still to come in Feature requests.")).toBeVisible();
@@ -1007,6 +1009,8 @@ test("a board's posts are rows, in Trending, Top or New order, and its search na
   // What it found is read out (the page doesn't reload).
   await expect(main.getByRole("status").filter({ hasText: "ideas match" })).toHaveText('2 ideas match "sync"');
   await expect(main.getByRole("listitem").filter({ hasText: "Sync contacts" })).toContainText("Completed");
+  // A shipped idea's count is as big as the vote box beside it.
+  await expect(main.getByRole("listitem").filter({ hasText: "Sync contacts" }).getByText("1 vote", { exact: true }).locator("..")).toHaveCSS("width", "42px");
   await expect(main.getByRole("region", { name: "Recently shipped" })).toHaveCount(0);
   await visitor.getByRole("button", { name: "New post" }).click();
   await expect(idea).toHaveValue("Calendar in week view");
