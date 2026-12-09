@@ -105,12 +105,12 @@ export function WidgetComments({
   }, [client, projectSlug, token, person, slug]);
 
   const box = portalSignedIn ? (
-    <CommentForm postId={`entry:${slug}:portal`} entry={{ project: projectSlug, slug }} signedIn uploads={uploads} />
+    <CommentForm postId={`entry:${projectSlug}:${slug}:portal`} entry={{ project: projectSlug, slug }} signedIn uploads={uploads} />
   ) : read ? (
     <CommentForm
       // Theirs: one person's draft is never another's box.
       key={person}
-      postId={`entry:${slug}:${person}`}
+      postId={`entry:${projectSlug}:${slug}:${person}`}
       waiting={!token}
       action={async (_prev, formData) => {
         if (!token) {

@@ -39,12 +39,17 @@ export async function claimChangelogSlug(tx: Prisma.TransactionClient, entryId: 
  * Deletes the changelog entries `where` names, for good, retiring their slugs (changelog_retired_slug): claimChangelogSlug
  * never gives them to another entry, so a deleted entry's links, feed guid and the widget's records of it stay its own.
  * Every way entries are deleted goes through here (a project's own deletion takes its retired slugs with it). Call it in a
- * transaction.
+ * transaction: project `projectId`'s entries only, its row locked so no publish (claimChangelogSlug, under lockProject's
+ * FOR UPDATE) gives one of them a slug between reading their slugs and deleting them. FOR NO KEY UPDATE is enough for that,
+ * and is the lock removing sample content already holds (lockSampleContent): unlike FOR UPDATE it doesn't hold off a vote's
+ * or comment's foreign key, which would deadlock with the posts that removal locks.
  */
-export async function deleteChangelogEntries(tx: Prisma.TransactionClient, where: Prisma.ChangelogEntryWhereInput) {
-  const slugged = await tx.changelogEntry.findMany({ where: { AND: [where, { slug: { not: null } }] }, select: { projectId: true, slug: true } });
-  await tx.changelogRetiredSlug.createMany({ data: slugged.map(({ projectId, slug }) => ({ projectId, slug: slug! })), skipDuplicates: true });
-  return tx.changelogEntry.deleteMany({ where });
+export async function deleteChangelogEntries(tx: Prisma.TransactionClient, projectId: string, where: Prisma.ChangelogEntryWhereInput) {
+  await tx.$queryRaw`SELECT id FROM project WHERE id = ${projectId} FOR NO KEY UPDATE`;
+  const theirs = { AND: [where, { projectId }] };
+  const slugged = await tx.changelogEntry.findMany({ where: { AND: [theirs, { slug: { not: null } }] }, select: { slug: true } });
+  await tx.changelogRetiredSlug.createMany({ data: slugged.map(({ slug }) => ({ projectId, slug: slug! })), skipDuplicates: true });
+  return tx.changelogEntry.deleteMany({ where: theirs });
 }
 
 /**

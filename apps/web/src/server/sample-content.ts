@@ -250,7 +250,7 @@ async function removeOnce(projectId: string) {
     await tx.article.deleteMany({ where: sample(projectId) });
     await tx.collection.deleteMany({ where: sample(projectId) });
     // Their slugs retired with them: the team's own entry with a sample one's title gets another.
-    await deleteChangelogEntries(tx, sample(projectId));
+    await deleteChangelogEntries(tx, projectId, sample(projectId));
     await tx.user.deleteMany({ where: { id: { in: people } } });
     if (touched.length > 0) {
       await tx.$executeRaw`

@@ -1905,7 +1905,7 @@ export const deleteChangelogEntry = defineOperation({
   run: async ({ projectId }, { number }) => {
     const entry = await teamEntry(projectId, number);
     // Its slug retired with it: never another entry's.
-    await prisma.$transaction((tx) => deleteChangelogEntries(tx, { id: entry.id }));
+    await prisma.$transaction((tx) => deleteChangelogEntries(tx, projectId, { id: entry.id }));
     return { deleted: number };
   },
 });
