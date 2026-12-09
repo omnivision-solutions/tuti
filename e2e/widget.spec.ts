@@ -519,6 +519,12 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(rita.getByLabel("Title")).toBeFocused();
   await expect(ideas).toBeHidden();
   await expect(tabBar).toBeHidden();
+  // Its own header only: the tab's ("Feedback" and its Close) gone, as the form opens in the panel and as the server reads it.
+  const oneHeader = async () => {
+    await expect(rita.getByRole("button", { name: "Close" })).toHaveCount(1);
+    await expect(rita.getByText("Feedback", { exact: true })).toHaveCount(0);
+  };
+  await oneHeader();
   const back = rita.getByRole("link", { name: "Back" });
   await expect(back).toBeVisible();
   // Similar posts under the title as it's typed.
@@ -548,6 +554,7 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await rita.reload();
   await expect(rita.getByRole("region", { name: "Report a bug" })).toBeVisible();
   await expect(tabBar).toBeHidden();
+  await oneHeader();
   await back.click();
   await expect(titles).toHaveText(["Dark mode", "Offline mode", "Crash on save"]);
   await expect(tabBar).toBeVisible();
