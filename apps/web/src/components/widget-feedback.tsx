@@ -203,6 +203,8 @@ export type WidgetBoard = {
   postButton: string;
   /** Its form's header: its button's own words, else "New idea". */
   heading: string;
+  /** The heading's language where it's the board's own words (the team's, never translated), not the panel's. */
+  headingLang?: string;
   titlePlaceholder: string;
   detailsPlaceholder: string;
 };
@@ -596,7 +598,7 @@ export function WidgetFeedback({
         // shared header (Back to the list it came from), its board's own words as its title, boxes and button, and the boards
         // to post on (with more than one) beside the button.
         <section aria-labelledby="new-post-heading" data-widget-posting className="flex flex-1 flex-col gap-3">
-          <WidgetBar back={listHref} onBack={() => close(true)} title={postingTo.heading} headingId="new-post-heading" />
+          <WidgetBar back={listHref} onBack={() => close(true)} title={postingTo.heading} titleLang={postingTo.headingLang} headingId="new-post-heading" />
           {error && <p className="text-sm text-destructive">{error}</p>}
           {signedIn && <p className="text-sm text-muted-foreground">{t("postingAs", { name: signedIn.name })}</p>}
           <NewPostForm

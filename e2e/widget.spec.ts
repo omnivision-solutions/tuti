@@ -514,6 +514,8 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   // Its own screen in the panel, in its address: the board's words, no list and no tabs, Back to the list.
   const tabBar = rita.getByRole("navigation", { name: "Widget" });
   await expect(rita.getByRole("region", { name: "Report a bug" })).toBeVisible();
+  // Its heading the board's own words, marked as the team's language; "New idea" (the panel's words) isn't.
+  await expect(rita.getByRole("heading", { name: "Report a bug" })).toHaveAttribute("lang", "en");
   await expect(rita).toHaveURL(/[?&]new=bugs/);
   await expect(rita.getByLabel("Title")).toHaveAttribute("placeholder", "What went wrong?");
   await expect(rita.getByLabel("Title")).toBeFocused();
@@ -544,6 +546,7 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(pill("Feature requests").locator("span").first()).toHaveCSS("scale", "0.97");
   await rita.mouse.up();
   await expect(rita.getByRole("region", { name: "New idea" })).toBeVisible();
+  await expect(rita.getByRole("heading", { name: "New idea" })).not.toHaveAttribute("lang", /./);
   await expect(rita).toHaveURL(/[?&]new=feature-requests/);
   await expect(rita.getByLabel("Title")).toHaveValue("Crash when saving");
   await expect(details).toHaveAttribute("data-placeholder", "What's on your mind?");
@@ -573,14 +576,21 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(titles).toHaveText(["Dark mode", "Offline mode", "Crash on save"]);
   await expect(tabBar).toBeVisible();
   await expect(rita).not.toHaveURL(/[?&]new=/);
-  // Posted there: on the bugs board, and back on the list with it.
+  // Opened on one board, posted on the one picked under the box (the bugs board), and back on the list with it.
   await rita.getByRole("button", { name: "New post" }).click();
-  await rita.getByRole("menuitem", { name: /Report a bug/ }).click();
+  await rita.getByRole("menuitem", { name: /^New post/ }).click();
+  await pill("Bugs").click();
   await rita.getByLabel("Title").fill("Typo in the footer");
   await rita.getByRole("button", { name: "Report a bug" }).click();
   await expect(rita.getByText("Feedback posted")).toBeVisible();
   await expect(crashRow).toBeVisible();
-  await expect(ideas.getByRole("listitem").filter({ hasText: "Typo in the footer" })).toContainText("Bugs");
+  await expect(ideas.getByRole("listitem").filter({ hasText: "Typo in the footer" })).toBeVisible();
+  expect(
+    await query(
+      `SELECT board.slug AS board FROM post JOIN board ON board.id = post."boardId" JOIN project ON project.id = post."projectId" WHERE project.slug = $1 AND post.title = 'Typo in the footer'`,
+      [slug],
+    ),
+  ).toEqual([{ board: "bugs" }]);
   await expect(tabBar).toBeVisible();
   await expect(rita).not.toHaveURL(/[?&]new=/);
   await expect(rita.getByRole("button", { name: "New post" })).toBeFocused();

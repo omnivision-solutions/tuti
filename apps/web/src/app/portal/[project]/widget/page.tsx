@@ -578,7 +578,7 @@ async function Feedback({
   // Each board's own words where the team set them, else the page's language's (as the portal's board page).
   // The panel's form: Post, and "What's on your mind?" under the title, where the board has no words of its own.
   const { t } = await pageTranslator("feedback");
-  const { t: widget } = await pageTranslator("widget");
+  const [{ t: widget }, team] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
   const defaults = { postButton: widget("post"), titlePlaceholder: t("titlePlaceholder"), detailsPlaceholder: widget("whatsOnYourMind") };
   // As WidgetFeedback asks as it first shows: Mine only for the portal's signed-in reader, a board only of several.
   const mine = portalSignedIn && sort === "mine";
@@ -591,7 +591,7 @@ async function Feedback({
   return (
     <WidgetFeedback
       projectSlug={slug}
-      boards={boards.map((one) => ({ slug: one.slug, name: one.name, lang: one.lang, count: one.count, button: postButtonText(one, t("newPost")), heading: postButtonText(one, widget("newIdea")), ...boardTexts(one, defaults) }))}
+      boards={boards.map((one) => ({ slug: one.slug, name: one.name, lang: one.lang, count: one.count, button: postButtonText(one, t("newPost")), heading: postButtonText(one, widget("newIdea")), headingLang: one.postButton ? team : undefined, ...boardTexts(one, defaults) }))}
       portalSignedIn={portalSignedIn}
       mediaUrls={uploads}
       screenshots={!!mediaStorage()}
