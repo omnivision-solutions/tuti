@@ -826,7 +826,7 @@ the list picks none to approve at once.
   and "New" as a pill in the project's tint while it's unread, the title 15px bold, two muted 13px lines and its
   reactions, small; the whole card opens it in the panel, the reactions above that), then the earlier ones under
   "Earlier" (the group label) as rows of the title (13px medium) and the date ("6 Oct", its year when it isn't this
-  one's), hairlines inset between them and a soft background on hover, an unread one with the orange dot Messages uses
+  one's; a sample one's Sample label before it), hairlines inset between them and a soft background on hover, an unread one with the orange dot Messages uses
   (read as "Unread"); no tags. With none, "No updates yet".
   It grows out of the launcher's corner as it opens (a sidebar slides in from
   its edge; the first time, once its page has loaded, half a second at most, so it

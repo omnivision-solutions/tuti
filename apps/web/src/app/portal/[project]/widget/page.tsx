@@ -752,6 +752,7 @@ async function WhatsNew({ slug }: { slug: string }) {
                     <span lang={entry.lang ?? team} className="min-w-0 flex-1 text-xs font-medium break-words">
                       {entry.title}
                     </span>
+                    {entry.sample && <SampleBadge />}
                     <time dateTime={entry.publishedAt.toISOString()} className="shrink-0 text-xs text-muted-foreground">
                       {/* "6 Oct", with its year when it isn't this one's. */}
                       {entry.publishedAt.getUTCFullYear() === new Date().getUTCFullYear() ? formatDay(entry.publishedAt, language) : shortDate(entry.publishedAt, language)}
