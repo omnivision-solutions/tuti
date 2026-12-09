@@ -2215,23 +2215,23 @@ test("on a server selling plans, a new project's email is capped in its first we
   await expect(waits).toHaveCount(0);
   await owner.getByRole("tab", { name: "Reply" }).click();
   await checkpoint(owner, "reply-waits-for-monthly-limit");
-  // On a phone, the author's line stays whole: the status wraps under it.
+  // On a phone, the icon and when stay whole: the status goes beside them or under them, never squeezing them.
   const viewport = owner.viewportSize()!;
   await owner.setViewportSize({ width: 390, height: 844 });
   await expect(waits).toBeVisible();
   const byLine = owner.locator(".inbox-message-by").filter({ hasText: "Olive Owner" });
-  const author = await byLine.getByText(/^Olive Owner · /).boundingBox();
-  // One line (18px) for who and when, the short status beside it or under it, never squeezing it.
+  // The icon and when (the name is the avatar's to tell, for screen readers only).
+  const author = await byLine.locator(":scope > span").first().boundingBox();
   expect(author!.height).toBeLessThan(20);
   await checkpoint(owner, "reply-waits-for-monthly-limit-phone");
-  // Narrower still, the status no longer fits beside it: it goes under it, whole, the author's line still one line.
+  // Narrower still, each is still one line (18px), the status whole and clear of them.
   await owner.setViewportSize({ width: 320, height: 700 });
-  const narrow = (await byLine.getByText(/^Olive Owner · /).boundingBox())!;
+  const narrow = (await byLine.locator(":scope > span").first().boundingBox())!;
   const held = (await byLine.getByText("Emailed next month", { exact: true }).boundingBox())!;
   expect(narrow.height).toBeLessThan(20);
   expect(held.height).toBeLessThan(20);
-  expect(held.y).toBeGreaterThanOrEqual(narrow.y + narrow.height);
-  // The mail icon stays on the author's line, not alone above it.
+  expect(held.x >= narrow.x + narrow.width || held.y >= narrow.y + narrow.height).toBe(true);
+  // The mail icon stays on the time's line, not alone above it.
   const icon = (await byLine.locator("svg").first().boundingBox())!;
   expect(Math.abs(icon.y + icon.height / 2 - (narrow.y + narrow.height / 2))).toBeLessThan(4);
   await owner.setViewportSize(viewport);
@@ -2431,6 +2431,7 @@ test("Insert article in a reply: ⌘K in the reply box, search, ↓ and Enter pu
   const visitor = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
   await visitor.goto("/widget");
   await visitor.getByRole("link", { name: "Messages" }).click();
+  await visitor.getByRole("button", { name: "New message" }).click();
   await visitor.getByRole("textbox", { name: "Message" }).fill("How do I export my reports?");
   await visitor.getByRole("button", { name: "Send" }).click();
   await visitor.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-kim-${slug}@example.com`);

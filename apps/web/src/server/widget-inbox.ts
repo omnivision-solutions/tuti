@@ -63,6 +63,7 @@ export async function widgetConversations(who: Person): Promise<{
     closed: boolean;
     lastMessageAt: Date;
     unseen: number;
+    by: { name: string | null; image: string | null; ai: boolean } | null;
   }[];
   unseen: number;
 }> {
@@ -83,7 +84,8 @@ export async function widgetConversations(who: Person): Promise<{
     }),
     prisma.conversationMessage.count({ where: { ...unseenReplies, conversation: { projectId: who.projectId, ...who.where } } }),
   ]);
-  const latest = await latestMessages(rows.map((row) => row.id));
+  const ids = rows.map((row) => row.id);
+  const [latest, repliers] = await Promise.all([latestMessages(ids), latestRepliers(ids)]);
   return {
     conversations: rows.map(({ id, status, handledBy, _count, ...row }) => {
       const message = latest.get(id);
@@ -95,10 +97,25 @@ export async function widgetConversations(who: Person): Promise<{
         // The AI's answer counts while the AI has it; once handed over, they wait for the team (as for "Ask a person"'s copy).
         replied: message?.author === "TEAM" || (message?.author === "AI" && handledBy === "AI"),
         unseen: _count.messages,
+        by: repliers.get(id) ?? null,
       };
     }),
     unseen,
   };
+}
+
+/** Who last answered in each conversation (the team's member, their name and photo, or the AI), by conversation id: none yet, not there. */
+async function latestRepliers(ids: string[]) {
+  const rows = ids.length
+    ? await prisma.$queryRaw<{ conversationId: string; author: "TEAM" | "AI"; name: string | null; image: string | null }[]>`
+        SELECT c.id AS "conversationId", m.author, u.name, u.image FROM unnest(${ids}::text[]) AS c(id)
+        CROSS JOIN LATERAL (
+          SELECT author, "authorId" FROM conversation_message
+          WHERE "conversationId" = c.id AND NOT note AND author IN ('TEAM', 'AI') ORDER BY "createdAt" DESC, id DESC LIMIT 1
+        ) m
+        LEFT JOIN "user" u ON u.id = m."authorId"`
+    : [];
+  return new Map(rows.map(({ conversationId, author, name, image }) => [conversationId, { name: author === "AI" ? null : name, image: author === "AI" ? null : image, ai: author === "AI" }]));
 }
 
 

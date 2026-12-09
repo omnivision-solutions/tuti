@@ -64,7 +64,9 @@ And the **Panel**, what its Home shows:
   follow-ups too. **Ask a person** under its answers hands the conversation to your team, with a
   short summary for you. Only where your server has Tuti AI and you've published articles. It reads
   the images people attach (up to 4, scaled down; on a model that can't, it hands over to your
-  team); a message with any other file goes straight to your team. Turned off, every new message goes to your team.
+  team); a message with any other file goes straight to your team. When it hands a conversation to your team, it
+  says so in the thread ("I've passed this to our team", or that your team is away, outside office hours), unless a
+  workflow's set reply for "Before handover" already did. Turned off, every new message goes to your team.
 - **Quick links**: up to 5 links (a label and an `https://` address) on the panel's Home,
   such as your status page or docs. They open in a new tab.
 
@@ -238,9 +240,10 @@ Before the script loads, `window.TutiSettings` takes `identify`, `hideLauncher`,
 
 With Settings → Widget → Tabs → Messages on (its one switch for chat), the panel has a Messages tab where
 the people you sign in with `identify` (or on your portal) write to your team and read
-its replies; your team answers them from the Inbox in Tuti. It shows your team's faces and
-when they usually reply, then their conversations, newest first, each with its latest message's
-first line and whether your team has replied (or closed it). The tab checks for replies
+its replies; your team answers them from the Inbox in Tuti. It shows their conversations, newest
+first, each with who last answered, its latest message's first line and whether your team has
+replied (or closed it), and a New message button; a new message's screen shows your team's faces
+and when they usually reply. The tab checks for replies
 every 10 seconds while it's open, and Tuti's button shows a dot (and `Tuti.unseen()` is
 `true`) while a reply is waiting for them (for people you sign in). People who aren't
 signed in leave their email to write; the panel keeps a token for 30 days in its own

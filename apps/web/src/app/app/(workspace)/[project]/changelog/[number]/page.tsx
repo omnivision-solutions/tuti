@@ -93,7 +93,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
   return (
     // Save in the pane's header submits the form below, and says when it's saving. On phones the title shows once, the
     // form's (the heading stays for screen readers), and Save and Publish stay at the bottom of the screen.
-    <ChangelogSaving>
+    <ChangelogSaving emailByDefault={!importedOn}>
       <PaneLayout>
         <Pane aria-label="Changelog entry">
           <PaneHeader

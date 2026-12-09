@@ -117,19 +117,22 @@ test("an entry emailed from the tool it was imported from says so, not that it w
   expect(sidebar({ ...imported, published: true })).not.toContain("0 subscribers");
 });
 
-test("where publishing can't announce it (a sample entry, an imported one, one published without email), the popup and the email are off and disabled, with the reason", () => {
+test("where publishing can't announce it (a sample entry, an imported one, one published without email), what's off is disabled, with the reason", () => {
   const draft = { published: false, emailedSubscribers: false, subscribersLeft: 0 };
-  for (const [entry, reason] of [
-    [{ ...draft, sample: true }, "Not for sample entries"],
-    [{ ...draft, importedOn: "2 April 2024" }, "Published before the import"],
-  ] as const) {
-    const html = markup(entry);
-    for (const label of ["Widget", "Email"]) {
-      expect(switchFor(html, label)).toContain('disabled=""');
-      expect(switchFor(html, label)).not.toContain('checked=""');
-    }
-    expect(sidebar(entry)).toContain(`Widget ${reason} Email ${reason}`);
+  const sample = markup({ ...draft, sample: true });
+  for (const label of ["Widget", "Email"]) {
+    expect(switchFor(sample, label)).toContain('disabled=""');
+    expect(switchFor(sample, label)).not.toContain('checked=""');
   }
+  expect(sidebar({ ...draft, sample: true })).toContain("Widget Not for sample entries Email Not for sample entries");
+  // Imported, published in the other tool: not announced in the widget, but emailed as picked, unless the other tool did.
+  const imported = { ...draft, importedOn: "2 April 2024" };
+  expect(switchFor(markup(imported), "Widget")).toContain('disabled=""');
+  expect(switchFor(markup(imported), "Email")).not.toContain('disabled=""');
+  expect(switchFor(markup(imported), "Email")).toContain('checked=""');
+  expect(sidebar(imported)).toContain("Widget Published before the import Email 3 subscribers");
+  expect(sidebar({ ...imported, emailedSubscribers: true, emailedFrom: "Ferndesk" })).toContain("Email Sent from Ferndesk");
+  expect(switchFor(markup({ ...imported, emailedSubscribers: true, emailedFrom: "Ferndesk" }), "Email")).toContain('disabled=""');
   const quietly = markup({ ...draft, published: true });
   expect(switchFor(quietly, "Email")).toContain('disabled=""');
   expect(switchFor(quietly, "Email")).not.toContain('checked=""');

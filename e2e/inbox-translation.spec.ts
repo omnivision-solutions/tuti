@@ -218,8 +218,14 @@ test("in the widget, a German customer gets the team's reply in German, with wha
   const german = `Wo finde ich meine Rechnungen (${slug})?`;
   await needsTranslation(slug);
   await nextModelReply(translated(`Where do I find my invoices (${slug})?`, "de"), slug);
+  // Before the page's script has run, New message waits for it (pressed then, it would do nothing).
+  const noScript = await browser.newContext({ javaScriptEnabled: false, storageState: await kai.context().storageState() });
+  const bare = await noScript.newPage();
+  await bare.goto(`${portalUrl(slug)}/widget?tab=messages`);
+  await expect(bare.getByRole("button", { name: "New message" })).toBeDisabled();
+  await noScript.close();
   await kai.goto(`${portalUrl(slug)}/widget?tab=messages`);
-  await kai.getByRole("button", { name: "Send us a message" }).click();
+  await kai.getByRole("button", { name: "New message" }).click();
   await kai.getByRole("textbox", { name: "Message" }).fill(german);
   await kai.getByRole("button", { name: "Send" }).click();
   const thread = kai.getByRole("list", { name: "Messages" });

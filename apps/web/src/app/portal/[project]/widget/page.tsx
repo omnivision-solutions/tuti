@@ -37,7 +37,7 @@ import { WIDGET_LABEL, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsBack, docsHref, panelScreenKey } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
-import { brandCss, widgetHeaderStyle } from "@/lib/colors";
+import { brandCss } from "@/lib/colors";
 import { MAX_POST_TITLE } from "@/server/operations/create";
 import { serverCaller, unlessForbidden } from "@/server/trpc/server";
 import { pageTranslator, portalBase, portalHref, portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/lib/portal-request";
@@ -185,9 +185,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <WidgetThemeScript scheme={brand.colorScheme} />
       <WidgetBodyFonts style={fonts} />
       {css && <style>{css}</style>}
-      {ownHeader ? null : home || tab === "docs" || tab === "feedback" || tab === "whats-new" ? (
-        // The project's logo and name and Close, on the tab's own surface (WM17; the other tabs to follow): Home's page
-        // colour, its greeting scrolling with the cards; the Help center's, Feedback's and Updates' card colour, a hairline under it
+      {ownHeader ? null : (
+        // The project's logo and name and Close, on the tab's own surface (WM17, WM14): Home's page
+        // colour, its greeting scrolling with the cards; the other tabs' card colour, a hairline under it
         // (an article in it has its own, WidgetBar). Feedback's filter and search beside Close.
         // Not over a new post (it has its own, WidgetBar).
         <WidgetTabHeader feedback={feedbackForm} posting={posting}>
@@ -205,18 +205,6 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           </div>
         </header>
         </WidgetTabHeader>
-      ) : (
-      <header style={widgetHeaderStyle(brand.color)} className="flex flex-col gap-5 px-4 py-2">
-        <div className="flex items-center justify-between gap-2">
-          {/* Not a heading: an article in Docs has the page's. */}
-          <p className="truncate font-heading text-base font-semibold">{t(TABS.find(({ tab: key }) => key === tab)!.name)}</p>
-          {/* In the header's text colour: the page's focus ring is the project's colour, the header's too. */}
-          <WidgetClose
-            inline={display === "inline"}
-            className="text-current hover:bg-current/15 hover:text-current focus-visible:border-current focus-visible:ring-current/50"
-          />
-        </div>
-      </header>
       )}
       {/* One item (an article or API operation, a changelog entry): the floating panel widens for it; a post stays at the
           list's width. Outside the keyed view below, so going from one item to another keeps it wide rather than narrowing
@@ -624,8 +612,7 @@ async function Feedback({
 
 /**
  * Their conversations with the team: signed in on the portal itself, or by the customer's page (Tuti.identify).
- * Someone writing their first message sees who they're writing to (the team's faces and when they usually reply, as on
- * Home); an empty list, the faces and that line.
+ * A new message's own screen says who they're writing to (the team's faces and when they usually reply, as on Home).
  */
 async function Messages({
   projectName,
@@ -646,16 +633,6 @@ async function Messages({
 }) {
   const { t } = await pageTranslator("widget");
   const replyLine = <TeamReplyLine replyMs={replyMs} backAt={backAt} />;
-  const team = (
-    // Centred atop someone's first message (WidgetMessages' TeamCard).
-    <section aria-label={t("theTeam")} className="flex flex-col items-center gap-2 text-center">
-      <TeamFaces faces={faces} />
-      <span className="flex max-w-full flex-col">
-        <span className="font-medium break-words">{t("teamOf", { name: projectName })}</span>
-        {replyLine}
-      </span>
-    </section>
-  );
   const intro = composing && (
     <section aria-labelledby="new-message" className="flex flex-col items-start gap-3">
       <h1 id="new-message" className="font-heading text-lg font-bold tracking-tight break-words">
@@ -670,10 +647,8 @@ async function Messages({
   return (
     <WidgetMessages
       projectSlug={slug}
+      projectName={projectName}
       portalSignedIn={portalSignedIn}
-      team={team}
-      faces={<TeamFaces faces={faces} />}
-      replyLine={replyLine}
       conversation={conversation}
       newMessage={intro || undefined}
     />

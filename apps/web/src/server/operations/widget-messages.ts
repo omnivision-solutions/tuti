@@ -88,6 +88,8 @@ export const listWidgetMessages = defineOperation({
         closed: z.boolean(),
         lastMessageAt: date,
         unseen: z.number().int(),
+        /** Who last answered: a team member (their name and photo) or the AI; none yet, null. */
+        by: z.object({ name: z.string().nullable(), image: z.string().nullable(), ai: z.boolean() }).nullable(),
       }),
     ),
     unseen: z.number().int(),

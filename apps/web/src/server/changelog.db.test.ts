@@ -293,14 +293,19 @@ describe("changelog entries", () => {
       vi.setSystemTime(new Date("2026-06-15T16:30:00Z"));
       await call(createChangelogEntry, as(owner), { title: "Today", body: "x", publishDate: "2026-06-15" });
       expect(await call(publishChangelogEntry, as(owner), { number: 2 })).toMatchObject({ publishedAt: "2026-06-15T16:30:00.000Z", announced: true });
-      // One imported as a draft though published in the other tool stays quiet, dated as picked.
+      // One imported as a draft though published in the other tool isn't announced, dated as picked; the other tool
+      // emailed it already, so it isn't emailed again.
       await call(createChangelogEntry, as(owner), { title: "Imported", body: "x" });
-      await prisma.changelogEntry.update({ where: { projectId_number: { projectId: project.id, number: 3 } }, data: { importedPublishedAt: new Date("2026-01-10") } });
+      await prisma.changelogEntry.update({
+        where: { projectId_number: { projectId: project.id, number: 3 } },
+        data: { importedPublishedAt: new Date("2026-01-10"), subscribersEmailedAt: new Date("2026-01-10") },
+      });
       // The Publish dialog names the day it's dated: the other tool's, or the one picked.
       expect(await call(getChangelogEditor, as(owner), { number: 3 })).toMatchObject({ importedOn: "10 January 2026" });
       await call(updateChangelogEntry, as(owner), { number: 3, publishDate: "2026-01-12" });
       expect(await call(getChangelogEditor, as(owner), { number: 3 })).toMatchObject({ importedOn: "12 January 2026" });
-      expect(await call(publishChangelogEntry, as(owner), { number: 3 })).toMatchObject({ publishedAt: "2026-01-12T16:30:00.000Z", announced: false });
+      expect(await call(publishChangelogEntry, as(owner), { number: 3, emailSubscribers: true })).toMatchObject({ publishedAt: "2026-01-12T16:30:00.000Z", announced: false });
+      expect(await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: 3 }, select: { subscribersEmailDueAt: true } })).toEqual({ subscribersEmailDueAt: null });
       await expect(call(updateChangelogEntry, as(owner), { number: 1, publishDate: "2026-06-16" })).rejects.toMatchObject({ status: 400 });
       // Dated today (the next morning) from a later time of day than now: now, never later.
       vi.setSystemTime(new Date("2026-06-16T10:00:00Z"));

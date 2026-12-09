@@ -1274,7 +1274,9 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await expect(tabs.getByRole("link")).toHaveText(["Start", "Feedback", "Updates", "Nachrichten"]);
   await expect(visitor.getByRole("link", { name: /Schreib uns eine Nachricht/ })).toContainText("Nachricht schreiben…");
   await tabs.getByRole("link", { name: "Nachrichten" }).click();
-  await expect(visitor.getByRole("region", { name: "Das Team" })).toContainText("Das Team von Acme");
+  // None yet: "No messages yet" and the New message pill, in German.
+  await expect(visitor.getByText("Noch keine Nachrichten")).toBeVisible();
+  await expect(visitor.getByRole("button", { name: "Neue Nachricht" })).toBeVisible();
   await visitor.goto("/de/widget");
 
   // Feedback: suggesting an idea, and the ideas (the post's title the team's words).
@@ -1479,8 +1481,8 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await expect(visitor.getByText("Was sich geändert hat.").locator("xpath=ancestor::*[@lang][1]")).toHaveAttribute("lang", "de");
   await expect(visitor.getByText("Diese Seite gibt es noch nicht auf Deutsch", { exact: false })).toBeHidden();
 
-  // Messages with the docs to answer from: the box first, in German.
-  await visitor.goto("/de/widget?tab=messages");
+  // Messages with the docs to answer from: a new message's box, in German.
+  await visitor.goto("/de/widget?tab=messages&new=1");
   await expect(visitor.getByRole("textbox", { name: "Nachricht" })).toHaveAttribute("placeholder", "Nachricht schreiben…");
 
   // Messages where the team answers (no docs for the AI yet), signed out: the message, then where to reply, in German, and
@@ -1491,6 +1493,7 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await turnOnMessages(team, quiet);
   await visitor.goto(`${portalUrl(quiet)}/de/widget?tab=messages`);
   await expect(visitor.getByRole("link", { name: "Melde dich an" })).toBeVisible();
+  await visitor.getByRole("button", { name: "Neue Nachricht" }).click();
   await visitor.getByRole("textbox", { name: "Nachricht" }).fill("Gibt es eine Telefonnummer?");
   await visitor.getByRole("button", { name: "Senden" }).click();
   await visitor.getByRole("textbox", { name: "Wohin sollen wir antworten?" }).fill(`e2e-${randomUUID()}@example.com`);
@@ -1503,7 +1506,7 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await visitor.getByRole("button", { name: "Nachrichten" }).click();
   await expect(visitor.getByRole("list", { name: "Unterhaltungen" })).toContainText("Wartet auf Antwort");
   // A new message, now that they're known here: attaching files, in German.
-  await visitor.getByRole("button", { name: "Schreib uns eine Nachricht" }).click();
+  await visitor.getByRole("button", { name: "Neue Nachricht" }).click();
   await expect(visitor.getByRole("button", { name: "Dateien anhängen" })).toBeVisible();
 });
 

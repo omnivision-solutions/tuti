@@ -310,6 +310,29 @@ test("the AI handing over outside office hours tells the user, in their language
   expect(kept).toEqual({ handledBy: "AI", replies: ["Thanks, we got it."] });
 });
 
+test("the AI handing over in the widget in office hours says it's passed it to the team, why where they asked or it found no answer; by email, nothing", async () => {
+  const { projectId, conversation, start, state } = await setup();
+  /** The AI's conversation, with a new message from the user on `channel` it hands over for `reason`. */
+  const handedByAi = async (reason: "user_asked" | "no_answer" | "off_limits" | "ai_off", { channel = "WIDGET", language = null, number }: { channel?: "WIDGET" | "EMAIL"; language?: string | null; number?: number } = {}) => {
+    const at = number ?? (await start("free-1"));
+    const { id } = await conversation(at);
+    await prisma.conversation.update({ where: { id }, data: { handledBy: "AI", language } });
+    const message = await addMessage(id, projectId, { author: "USER", authorId: null, channel, body: "Can someone help?" });
+    await handOver(projectId, id, message.id, reason, { onlyFromAi: true });
+    return { number: at, ...(await state(at)) };
+  };
+  const { widget } = MESSAGES.en;
+  expect(await handedByAi("user_asked")).toMatchObject({ handledBy: "TEAM", replies: [widget.handedOverAsked] });
+  expect(await handedByAi("no_answer")).toMatchObject({ replies: [widget.handedOverNoAnswer] });
+  expect(await handedByAi("off_limits")).toMatchObject({ replies: [widget.handedOver] });
+  // Couldn't answer at all (an image it couldn't read, the model down): the general line.
+  const failed = await handedByAi("ai_off", { language: "de" });
+  expect(failed.replies).toEqual([MESSAGES.de.widget.handedOver]);
+  // Handed back to the AI and over again: it's passed on again.
+  expect((await handedByAi("user_asked", { number: failed.number, language: "de" })).replies).toEqual([MESSAGES.de.widget.handedOver, MESSAGES.de.widget.handedOverAsked]);
+  expect((await handedByAi("user_asked", { channel: "EMAIL" })).replies).toEqual([]);
+});
+
 test("a handover that fails gives the conversation to the team, so its user's message is told", async () => {
   const { projectId, conversation, workflow, start, told } = await setup();
   await workflow("Keep", [{ kind: "dont_hand_over" }]);
