@@ -56,13 +56,13 @@ test("an email-only entry: the team marks it in the editor, it's emailed to subs
   // Kim gets it in full, with no link to a page.
   const received = await latestEmailTo(kim, { subject: /^Acme: Pricing change$/ });
   expect(received.text).toContain("Plans cost less from May.");
-  expect(received.text).not.toContain("/changelog/1");
+  expect(received.text).not.toContain("/changelog/");
 
   // A visitor finds it nowhere: not on the changelog, nor at its address.
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.goto("/changelog");
   await expect(visitor.getByText("Nothing here yet")).toBeVisible();
-  await visitor.goto("/changelog/1");
+  await visitor.goto("/changelog/pricing-change");
   await expect(visitor.getByRole("heading", { name: "Page not found" })).toBeVisible();
 
   // Published: Published in says what happened, nothing to change but the list.

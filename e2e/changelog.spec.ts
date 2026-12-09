@@ -213,7 +213,7 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   // Where it stands, in the sidebar; where readers see it, in More actions (as on a post's page).
   await expect(sidebar.getByRole("region", { name: "Status" })).toContainText(/^Status Published \d{1,2} \w+/);
   await team.getByRole("button", { name: "More actions" }).filter({ visible: true }).click();
-  await expect(team.getByRole("link", { name: "View on portal" })).toHaveAttribute("href", `${portalUrl(slug)}/changelog/1`);
+  await expect(team.getByRole("link", { name: "View on portal" })).toHaveAttribute("href", `${portalUrl(slug)}/changelog/dark-mode-is-here`);
   await team.keyboard.press("Escape");
   // Save and Unpublish together in the page's own sticky toolbar.
   for (const name of ["Save", "Unpublish"]) {
@@ -351,7 +351,7 @@ test("people see a published entry on the portal: they react, follow its feed an
   await expect(published.locator("time")).toHaveText(/^Published \d{1,2} [A-Z][a-z]{2,3}$/);
   // Signed out: the counts, and a nudge to sign in.
   const reader = await newPerson(browser, portalUrl(slug));
-  await reader.goto("/changelog/1");
+  await reader.goto("/changelog/dark-mode-is-here");
   const readerTada = reader.getByRole("button", { name: /^React with 🎉/ });
   await expect(readerTada).toHaveAccessibleName("React with 🎉 (1)");
   await expect(readerTada).toBeDisabled();
@@ -389,10 +389,10 @@ test("people see a published entry on the portal: they react, follow its feed an
   await built.click();
   await ada.waitForURL(/\/feedback\/[a-z0-9-]+\/dark-mode-1$/);
   await expect(ada.getByText("Completed").first()).toBeVisible();
-  await expect(ada.getByRole("link", { name: "Dark mode is here" })).toHaveAttribute("href", "/changelog/1");
+  await expect(ada.getByRole("link", { name: "Dark mode is here" })).toHaveAttribute("href", "/changelog/dark-mode-is-here");
 
   // A reaction the server refuses (the entry was unpublished meanwhile) says why and isn't shown as kept.
-  await ada.goto("/changelog/1");
+  await ada.goto("/changelog/dark-mode-is-here");
   const heart = ada.getByRole("button", { name: /^React with ❤️/ });
   await expect(heart).toHaveAccessibleName("React with ❤️");
   await team.goto(`/app/${slug}/changelog/1`);
@@ -752,7 +752,7 @@ test("the changelog's entries show excerpts, its tags their counts, and months j
       const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       return { inside: el.contains(at), link: at?.closest("a")?.getAttribute("href") ?? null };
     });
-  expect(await hit(excerptOf("Release 21"))).toEqual({ inside: false, link: "/changelog/21" });
+  expect(await hit(excerptOf("Release 21"))).toEqual({ inside: false, link: "/changelog/release-21" });
   expect(await hit(tagOf("Release 21", "New"))).toEqual({ inside: true, link: null });
   // (forced: the title's link over the text is what takes the click, which Playwright otherwise reads as blocked)
   await excerptOf("Release 21").click({ force: true });
@@ -879,7 +879,7 @@ test("the changelog's tags filter it, a page further are older entries, and a ph
   await reader.emulateMedia({ colorScheme: "dark" });
   await checkpoint(reader, "portal-changelog-phone-dark", { fullPage: false });
   await reader.emulateMedia({ colorScheme: "light" });
-  await reader.goto("/changelog/21");
+  await reader.goto("/changelog/release-21");
   await reader.getByRole("banner").getByRole("button", { name: "Menu" }).click();
   const entries = reader.getByRole("dialog", { name: "Menu" }).getByRole("navigation", { name: "Changelog entries" });
   const newest = entries.getByRole("link", { name: /^15 October 2026\s*Release 21$/ });
@@ -1771,7 +1771,7 @@ test("readers get the changelog by email: confirmed first, each entry published 
   // The entry arrives: its title, text and link, and a way out.
   const entry = await latestEmailTo(address, { subject: /^Acme: Dark mode is here$/ });
   expect(entry.text).toContain("Switch themes from your profile menu.");
-  expect(entry.text).toContain(`${portalUrl(slug)}/changelog/1`);
+  expect(entry.text).toContain(`${portalUrl(slug)}/changelog/dark-mode-is-here`);
   await team.reload();
   await expect(email).toHaveAccessibleDescription("Sent to 1 subscriber");
   // Said once: no "told 1 subscriber" beside it.
@@ -1813,7 +1813,7 @@ test("readers comment on an entry's page: they edit and delete their own, the te
 
   // Signed out: no box, a way to sign in.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/changelog/1");
+  await visitor.goto("/changelog/dark-mode-is-here");
   const visitorComments = visitor.getByRole("region", { name: "Comments" });
   await expect(visitorComments.getByRole("heading", { name: "0 comments" })).toBeVisible();
   await expect(visitorComments.getByText("Sign in to comment.")).toBeVisible();
@@ -1826,7 +1826,7 @@ test("readers comment on an entry's page: they edit and delete their own, the te
 
   // Signed in: they comment, under the reactions.
   const ada = await signUp(browser, portalUrl(slug), "Ada Reader");
-  await ada.goto("/changelog/1");
+  await ada.goto("/changelog/dark-mode-is-here");
   const comments = ada.getByRole("region", { name: "Comments" });
   const box = comments.getByRole("textbox", { name: "Comment" });
   await box.fill("Finally! My eyes thank you.");

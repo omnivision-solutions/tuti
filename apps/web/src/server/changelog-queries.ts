@@ -8,6 +8,8 @@ import type { Reader } from "@/lib/read-access";
 import { REACTIONS, type Reaction, type ReactionCounts } from "@/lib/reactions";
 import { visibleEntry } from "@/lib/reader-groups";
 
+import { changelogPath } from "@/lib/post-urls";
+
 import { displayDoc } from "./content";
 import { lastingImage } from "./media-urls";
 import { portalLanguage } from "@/lib/portal-request";
@@ -64,8 +66,8 @@ async function liveOthers(projectSlug: string) {
  * Where entry `number` reads in each language it's in (portalPageMetadata's `addresses`): the default language's, and each
  * live language it has a current version in (its canonical and `hreflang` follow them). Empty for none.
  */
-export async function entryAddresses(projectSlug: string, entry: EntryText & { number: number; projectLanguage: string }): Promise<Record<string, string>> {
-  const path = `/changelog/${entry.number}`;
+export async function entryAddresses(projectSlug: string, entry: EntryText & { number: number; slug: string | null; projectLanguage: string }): Promise<Record<string, string>> {
+  const path = changelogPath(entry);
   const versions = (await currentEntryVersions([entry], await liveOthers(projectSlug))).get(entry.id) ?? [];
   return Object.fromEntries([[entry.projectLanguage, path], ...versions.map((version) => [version.language, path])]);
 }
@@ -161,10 +163,10 @@ export async function changelogContents(projectSlug: string, reader: Reader, { t
     where: { project: { slug: projectSlug }, publishedAt: { not: null }, ...visibleEntry(reader) },
     orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
     take,
-    select: { id: true, number: true, title: true, body: true, content: true, publishedAt: true },
+    select: { id: true, number: true, slug: true, title: true, body: true, content: true, publishedAt: true },
   });
   // In `language` where translated there (docs/plan.md L17).
-  return (await inLanguage(entries, language)).map(({ number, title, publishedAt, lang }) => ({ number, title, publishedAt, lang }));
+  return (await inLanguage(entries, language)).map(({ number, slug, title, publishedAt, lang }) => ({ number, slug, title, publishedAt, lang }));
 }
 
 /**
@@ -180,7 +182,7 @@ export function changelogDates(projectSlug: string, reader: Reader) {
 }
 
 /**
- * A project's published changelog entries that `reader` may read (visibleEntry), newest first (or one of them, with `number`, or some, with `numbers`; or those with `tag`), `take`
+ * A project's published changelog entries that `reader` may read (visibleEntry), newest first (or one of them, with `number` or `slug`, or some, with `numbers`; or those with `tag`), `take`
  * from `skip`, with their reactions (and which ones `userId` left).
  */
 export async function publishedEntries(
@@ -189,6 +191,7 @@ export async function publishedEntries(
   // `withSample: false` leaves out sample content (server/sample-content.ts) before `take`: the RSS feed.
   {
     number,
+    slug,
     numbers,
     tag,
     take = 50,
@@ -198,6 +201,7 @@ export async function publishedEntries(
     language,
   }: {
     number?: number;
+    slug?: string;
     numbers?: number[];
     tag?: ChangelogTag;
     take?: number;
@@ -213,7 +217,7 @@ export async function publishedEntries(
       project: { slug: projectSlug },
       publishedAt: { not: null },
       // Both, if both are given.
-      AND: [...(number !== undefined ? [{ number }] : []), ...(numbers ? [{ number: { in: numbers } }] : [])],
+      AND: [...(number !== undefined ? [{ number }] : []), ...(slug !== undefined ? [{ slug }] : []), ...(numbers ? [{ number: { in: numbers } }] : [])],
       ...(tag && { tags: { has: tag } }),
       ...(!withSample && { sample: false }),
       ...visibleEntry(reader),
@@ -224,6 +228,7 @@ export async function publishedEntries(
     select: {
       id: true,
       number: true,
+      slug: true,
       title: true,
       tags: true,
       publishedAt: true,
@@ -249,6 +254,7 @@ export async function publishedEntries(
     (e): PublishedEntry => ({
       id: e.id,
       number: e.number,
+      slug: e.slug,
       title: e.title,
       tags: e.tags,
       publishedAt: e.publishedAt!,

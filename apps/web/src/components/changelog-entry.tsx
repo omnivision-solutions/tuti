@@ -15,7 +15,7 @@ import { PortalPageHeader } from "@/components/portal-page-header";
 import { SampleBadge } from "@/components/sample-badge";
 import { formatDate, shortDate } from "@/lib/format";
 import { withBase } from "@/lib/portal-base";
-import { postPath } from "@/lib/post-urls";
+import { changelogPath, postPath } from "@/lib/post-urls";
 import type { Reaction, ReactionCounts } from "@/lib/reactions";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +26,8 @@ const EXCERPT = { chars: 300, lines: 3 };
 export type PublishedEntry = {
   id: string;
   number: number;
+  /** Its address's last part (changelogPath); null for one published before entries had slugs, until it's given one. */
+  slug: string | null;
   title: string;
   tags: ChangelogTag[];
   publishedAt: Date;
@@ -130,7 +132,7 @@ export function ChangelogEntryView({
             >
               {heading === "h2" ? (
                 <Link
-                  href={at(`/changelog/${entry.number}`)}
+                  href={at(changelogPath(entry))}
                   target={linkTarget}
                   className={cn("hover:underline", excerpt && "after:absolute after:inset-0 after:z-[1]")}
                 >

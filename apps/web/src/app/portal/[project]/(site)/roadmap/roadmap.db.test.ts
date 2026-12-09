@@ -37,7 +37,7 @@ test("the roadmap's read (open to any reader at /api/trpc) gives no one's id, no
   expect(roadmap.boards.map(({ slug }) => slug)).toEqual([board.slug]);
   // All boards counts every card, the Team only board's public idea too; each listed board its own, and only those.
   expect(roadmap.counts).toEqual({ all: 3, boards: { [board.slug]: 2 } });
-  expect(roadmap.shipped).toEqual({ 3: { number: 1, title: "Offline at last" } });
+  expect(roadmap.shipped).toEqual({ 3: { number: 1, slug: null, title: "Offline at last" } });
 
   // Someone who voted: their votes by the ideas' numbers.
   actAs(voter);

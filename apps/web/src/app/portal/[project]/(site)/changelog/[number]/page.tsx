@@ -3,7 +3,7 @@ import { mediaStorage } from "@tuti/shared/storage";
 import { LanguagesIcon, MessageCircleIcon } from "lucide-react";
 import { createTranslator } from "next-intl";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
 import { BackLink } from "@/components/back-link";
@@ -15,6 +15,7 @@ import { PortalAvatar } from "@/components/portal-avatar";
 import { SignInLink } from "@/components/sign-in-link";
 import { buttonVariants } from "@/components/ui/button";
 import { displayDoc } from "@/lib/display-doc";
+import { changelogEntryParam, changelogPath } from "@/lib/post-urls";
 import { ChangelogMenu, changelogByEmail } from "@/components/changelog-pages";
 import { serverCaller, unlessForbidden } from "@/server/trpc/server";
 import { pageTranslator, portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/lib/portal-request";
@@ -25,13 +26,13 @@ import { COMMENTS_HEADING } from "@/lib/comment-threads";
 
 /**
  * A published entry's page (changelog.portalEntry), once per request (its metadata and the page): the entry, its comments
- * and its search listing, if it's for whoever's reading; null otherwise (the page's 404, no metadata).
+ * and its search listing, if it's for whoever's reading; null otherwise (the page's 404, no metadata). At /changelog/<slug>;
+ * /changelog/<number>, its old address, redirects there (the page), once it has a slug.
  */
-const entryPage = cache(async (project: string, number: string) =>
-  /^\d{1,9}$/.test(number) && Number(number) >= 1
-    ? unlessForbidden((caller) => caller.changelog.portalEntry({ project, number: Number(number) }))
-    : null,
-);
+const entryPage = cache(async (project: string, param: string) => {
+  const which = changelogEntryParam(param);
+  return which ? unlessForbidden((caller) => caller.changelog.portalEntry({ project, ...which })) : null;
+});
 
 /**
  * An entry's search listing and link card; sample content (server/sample-content.ts) and an entry for some groups only are
@@ -39,14 +40,15 @@ const entryPage = cache(async (project: string, number: string) =>
  */
 export async function generateMetadata(props: PageProps<"/portal/[project]/changelog/[number]">): Promise<Metadata> {
   const { project, number } = await props.params;
-  const entry = (await entryPage(project, number))?.listing;
-  if (!entry) {
+  const read = await entryPage(project, number);
+  if (!read) {
     return {};
   }
+  const entry = read.listing;
   return shellPageMetadata({
     title: entry.title,
     description: summary(entry.body),
-    path: `/changelog/${Number(number)}`,
+    path: changelogPath(read.entry),
     addresses: entry.addresses,
     article: { publishedTime: entry.publishedAt },
     noindex: entry.sample || entry.forGroups,
@@ -64,10 +66,13 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
   if (!read) {
     notFound();
   }
+  // Its old address (its number): to its slug's for good.
+  if (read.entry.slug && param !== read.entry.slug) {
+    permanentRedirect((await portalLinks())(changelogPath(read.entry)));
+  }
   const { project, entry, comments, commenter, listing: listed, you, media } = read;
   // The reader's own comments: they edit and delete them.
   const mine = new Set(comments.filter((comment) => comment.mine).map((comment) => comment.id));
-  const { number } = entry;
   const commentMedia = media.comments;
   // Images only once signed in: uploads are someone's. Those already in a comment show in its editor.
   const uploads = commenter && mediaStorage() ? { projectSlug: slug, mediaUrls: commentMedia ?? {} } : undefined;
@@ -82,7 +87,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
       title: listed.title,
       description: summary(listed.body),
       // Its address in the page's language where it's translated there (its canonical), else the default language's.
-      path: `${listed.translated ? prefix : ""}/changelog/${number}`,
+      path: `${listed.translated ? prefix : ""}${changelogPath(entry)}`,
       // Its publishing date alone: emails going out change updatedAt too.
       published: listed.publishedAt,
     });

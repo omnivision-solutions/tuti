@@ -1818,12 +1818,12 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   await expect(theirs.getByRole("listitem")).toContainText("Works with all my calendars.");
   await expect(theirs.getByText("Sign in to comment.")).toBeVisible();
   await expect(theirs.getByRole("link", { name: "Sign in" })).toHaveAttribute("target", "_blank");
-  await expect(theirs.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", /\/sign-in\?next=%2Fchangelog%2F1$/);
+  await expect(theirs.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", /\/sign-in\?next=%2Fchangelog%2Fcalendar-sync-is-here$/);
   await expect(theirs.getByRole("textbox", { name: "Comment" })).toHaveCount(0);
   await expect(theirs.getByRole("button", { name: /Edit|Delete/ })).toHaveCount(0);
   await checkpoint(visitor, "widget-entry-comments-signed-out");
   // The comment's on the portal's page for the update too.
-  await visitor.goto(`${portalUrl(slug)}/changelog/1`);
+  await visitor.goto(`${portalUrl(slug)}/changelog/calendar-sync-is-here`);
   await expect(visitor.getByRole("region", { name: "Comments" }).getByRole("listitem").filter({ hasText: "Sam from Acme" })).toContainText("Works with all my calendars.");
   await visitor.context().close();
 });

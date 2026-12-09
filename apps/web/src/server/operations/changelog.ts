@@ -7,6 +7,7 @@ import {
   creditBalance,
   enqueue,
   knownUrl,
+  claimChangelogSlug,
   lockProject,
   markdownToContent,
   mergedPullRequests,
@@ -36,7 +37,7 @@ import { z } from "zod";
 import { portalAddress } from "@/server/custom-domains";
 import { MAX_ADDED_PULL_REQUESTS } from "@/lib/added-pull-requests";
 import { costPerUse } from "@/lib/model-tiers";
-import { postPath } from "@/lib/post-urls";
+import { changelogPath, postPath } from "@/lib/post-urls";
 import { REACTIONS, type ReactionCounts } from "@/lib/reactions";
 import { claimsOf, groupClaims, MAX_READER_GROUPS, readerGroup, visibleEntry } from "@/lib/reader-groups";
 
@@ -199,7 +200,12 @@ const entryOutput = z
       )
       .describe("Merged pull requests the running draft collected"),
     reactions: reactionsOutput,
-    url: z.string().describe("Its page on the portal").meta({ examples: ["https://feedback.example.com/changelog/7"] }),
+    slug: z
+      .string()
+      .nullable()
+      .describe("Its address on the portal (/changelog/<slug>): from its title when it's first published, then kept; null for a draft never published")
+      .meta({ examples: ["dark-mode"] }),
+    url: z.string().describe("Its page on the portal").meta({ examples: ["https://feedback.example.com/changelog/dark-mode"] }),
     createdAt: z.string().describe("When it was written").meta({ examples: ["2026-11-01T14:30:00.000Z"] }),
     updatedAt: z
       .string()
@@ -212,6 +218,7 @@ const entrySelect = {
   id: true,
   emailOnly: true,
   number: true,
+  slug: true,
   title: true,
   body: true,
   content: true,
@@ -239,6 +246,7 @@ async function entryView(entry: EntryRow, portal: PortalAddress, counts?: (entry
   const text = displayDoc(entry);
   return {
     number: entry.number,
+    slug: entry.slug,
     title: entry.title,
     status: entry.publishedAt ? ("published" as const) : ("draft" as const),
     publishedAt: entry.publishedAt?.toISOString() ?? null,
@@ -260,7 +268,7 @@ async function entryView(entry: EntryRow, portal: PortalAddress, counts?: (entry
     pullRequests: entry.pullRequests,
     /** How many readers reacted with each: thumbs_up 👍, heart ❤️, tada 🎉. */
     reactions,
-    url: `${portal}/changelog/${entry.number}`,
+    url: `${portal}${changelogPath(entry)}`,
     createdAt: entry.createdAt.toISOString(),
     updatedAt: entry.updatedAt.toISOString(),
   };
@@ -1699,6 +1707,8 @@ export const publishChangelogEntry = defineOperation({
       if (count === 0) {
         return null;
       }
+      // Its address from its title now, kept from here on (a draft published before keeps its own).
+      await claimChangelogSlug(tx, entry.id);
       // Emailed to subscribers once per entry: never again when it's unpublished and published again (a private
       // portal's, to those who may read it: changelogEmailed), and never a sample entry (Home's sample content is for
       // the team to try things with) or a quiet imported one.

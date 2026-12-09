@@ -83,7 +83,7 @@ export const getPortalPost = defineOperation({
     events: z.array(z.object({ id: z.string(), from: z.enum(POST_STATUSES), to: z.enum(POST_STATUSES), createdAt: date })),
     voters: z.array(person),
     similar: z.array(z.object({ number: z.number(), title: z.string(), status: z.enum(POST_STATUSES), voteCount: z.number(), visibility: z.enum(POST_VISIBILITIES), boardSlug: z.string() })),
-    shippedIn: z.object({ number: z.number(), title: z.string() }).nullable(),
+    shippedIn: z.object({ number: z.number(), slug: z.string().nullable(), title: z.string() }).nullable(),
     you: person.nullable(),
     voter: z.boolean(),
     standing: z.object({ voted: z.boolean(), subscribed: z.boolean(), subscribable: z.boolean(), hears: z.boolean(), following: z.boolean() }).nullable(),
@@ -165,7 +165,7 @@ export const getPortalPost = defineOperation({
       prisma.changelogEntryPost.findFirst({
         where: { postId: post.id, entry: { publishedAt: { not: null }, ...visibleEntry(reader), project: changelogOn } },
         orderBy: { entry: { publishedAt: "desc" } },
-        select: { entry: { select: { number: true, title: true } } },
+        select: { entry: { select: { number: true, slug: true, title: true } } },
       }),
       portalAddress(post.project.slug),
       // A public post on a Team only board, read by someone not on the team: the board stays unnamed, and the way back is the portal's feedback.

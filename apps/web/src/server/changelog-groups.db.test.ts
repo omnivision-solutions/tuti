@@ -139,7 +139,7 @@ test("the portal and the widget: the list, its menu and month index, the newest 
 
 test("what's kept in shared caches or read by machines (RSS, the sitemap, llms.txt, its and a post's Markdown copy, the widget's latest) is everyone's only", async () => {
   const post = await call(createPost, as(owner), { board: "feature-requests", title: "Audit log" });
-  const everyone = await published("Public news");
+  await published("Public news");
   const before = (await (await widgetLatest(new Request(`http://x/api/widget/latest?project=${project.slug}`))).json()) as { latest: string | null };
   const enterprise = await published("Enterprise news", ["enterprise"], [post.number]);
   const text = async (response: Response | Promise<Response>) => (await response).text();
@@ -148,12 +148,14 @@ test("what's kept in shared caches or read by machines (RSS, the sitemap, llms.t
   expect(feed).toContain("Public news");
   expect(feed).not.toContain("Enterprise news");
   const map = await text(sitemap(new Request("http://x/"), params()));
-  expect(map).toContain(`/changelog/${everyone}<`);
-  expect(map).not.toContain(`/changelog/${enterprise}<`);
+  expect(map).toContain("/changelog/public-news<");
+  expect(map).not.toContain("/changelog/enterprise-news<");
   const agents = await text(llms(new Request("http://x/"), params()));
   expect(agents).toContain("Public news");
   expect(agents).not.toContain("Enterprise news");
-  expect((await entryMarkdown(new Request("http://x/"), params({ number: String(everyone) }))).status).toBe(200);
+  expect((await entryMarkdown(new Request("http://x/"), params({ number: "public-news" }))).status).toBe(200);
+  expect((await entryMarkdown(new Request("http://x/"), params({ number: "enterprise-news" }))).status).toBe(404);
+  // Nor does its number redirect to its address.
   expect((await entryMarkdown(new Request("http://x/"), params({ number: String(enterprise) }))).status).toBe(404);
   // The post it completed says it's done, not what shipped it.
   const postCopy = await text(postMarkdown(new Request("http://x/"), params({ board: "feature-requests", post: `audit-log-${post.number}` })));

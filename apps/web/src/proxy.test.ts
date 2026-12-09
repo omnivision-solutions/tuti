@@ -144,15 +144,20 @@ test("a changelog entry's .md URL and its page asked for as Markdown are served 
     const response = await proxy(new NextRequest(`http://acme.tuti.example${path}`, { method, headers: { host: "acme.tuti.example", ...(accept && { accept }) } }));
     return [response.headers.get("x-middleware-rewrite")?.replace("http://acme.tuti.example/portal/acme", ""), response.headers.get("vary")];
   };
+  expect(await served(null, "/changelog/dark-mode-2.md")).toEqual(["/changelog/dark-mode-2/md", null]);
+  expect(await served("text/markdown", "/changelog/dark-mode-2")).toEqual(["/changelog/dark-mode-2/md", "Accept"]);
+  expect(await served("text/html,*/*;q=0.8", "/changelog/dark-mode-2")).toEqual(["/changelog/dark-mode-2", "Accept"]);
+  expect(await served("text/markdown", "/changelog/dark-mode-2", "POST")).toEqual(["/changelog/dark-mode-2", "Accept"]);
+  // Its old address, its number, too: the route redirects it to its slug's.
   expect(await served(null, "/changelog/12.md")).toEqual(["/changelog/12/md", null]);
   expect(await served("text/markdown", "/changelog/12")).toEqual(["/changelog/12/md", "Accept"]);
-  expect(await served("text/html,*/*;q=0.8", "/changelog/12")).toEqual(["/changelog/12", "Accept"]);
-  expect(await served("text/markdown", "/changelog/12", "POST")).toEqual(["/changelog/12", "Accept"]);
   // Not the changelog's other pages.
   for (const path of ["/changelog", "/changelog/page/2", "/changelog/rss.xml", "/changelog/subscription"]) {
     expect(await served("text/markdown", path), path).toEqual([path, null]);
   }
-  expect(await served(null, "/changelog/page.md")).toEqual(["/changelog/page.md", null]);
+  for (const path of ["/changelog/page.md", "/changelog/subscription.md"]) {
+    expect(await served(null, path), path).toEqual([path, null]);
+  }
 });
 
 test("an off product's pages, files and Markdown are the portal's page not found (ST37); the other products' and the rest still answer", async () => {

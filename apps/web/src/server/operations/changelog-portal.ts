@@ -37,6 +37,8 @@ const media = z.record(z.string(), z.string()).nullable();
 /** A published entry as the list and its page show it (publishedEntries), without its id. */
 const entryCard = z.object({
   number: z.number().int(),
+  // Its address's last part (changelogPath).
+  slug: z.string().nullable(),
   title: z.string(),
   tags: z.array(z.enum(ChangelogTag)),
   publishedAt: z.iso.datetime(),
@@ -109,7 +111,7 @@ export const getPortalChangelogMenu = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({}),
-  output: z.object({ entries: z.array(z.object({ number: z.number().int(), title: z.string(), publishedAt: z.iso.datetime(), lang: z.string().optional() })) }),
+  output: z.object({ entries: z.array(z.object({ number: z.number().int(), slug: z.string().nullable(), title: z.string(), publishedAt: z.iso.datetime(), lang: z.string().optional() })) }),
   run: async (context) => {
     const [{ project, asked }, reader] = await Promise.all([portalOf(context), currentReader(context.projectId)]);
     return { entries: await changelogContents(project.slug, reader, { language: asked }) };
@@ -130,7 +132,8 @@ export const getPortalChangelogEntry = defineOperation({
   scope: "read",
   access: "reader",
   errors: [404],
-  input: z.object({ number: entryNumber }),
+  // By its number (its old address, /changelog/<number>) or its slug (its address).
+  input: z.object({ number: entryNumber.optional(), slug: z.string().max(100).optional() }).refine((input) => input.number !== undefined || input.slug !== undefined, "Give its number or its slug"),
   output: z.object({
     project: z.object({ portalAccess: z.enum(PortalAccess) }),
     // Its id keys the comment box's saved draft.
@@ -160,18 +163,16 @@ export const getPortalChangelogEntry = defineOperation({
     you: z.object({ name: z.string(), image: z.string().nullable() }).nullable(),
     media: z.object({ entry: media, comments: media }),
   }),
-  run: async (context, { number }) => {
+  run: async (context, { number: asNumber, slug }) => {
     const [{ project, asked }, reader] = await Promise.all([portalOf(context), currentReader(context.projectId)]);
     const userId = userOf(context);
-    const [[entry], listed] = await Promise.all([
-      publishedEntries(project.slug, reader, { number, take: 1, userId, language: asked }),
-      prisma.changelogEntry.findFirst({
-        where: { projectId: project.id, number, publishedAt: { not: null }, ...visibleEntry(reader) },
-        select: { id: true, title: true, body: true, content: true, publishedAt: true, sample: true, cover: { select: { id: true, status: true, width: true, height: true } }, _count: { select: { groups: true } } },
-      }),
-    ]);
+    const listed = await prisma.changelogEntry.findFirst({
+      where: { projectId: project.id, ...(asNumber !== undefined ? { number: asNumber } : { slug }), publishedAt: { not: null }, ...visibleEntry(reader) },
+      select: { id: true, number: true, slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, cover: { select: { id: true, status: true, width: true, height: true } }, _count: { select: { groups: true } } },
+    });
+    const [entry] = listed ? await publishedEntries(project.slug, reader, { number: listed.number, take: 1, userId, language: asked }) : [];
     if (!entry || !listed) {
-      throw new OperationError(404, "not_found", `There's no changelog entry #${number}`);
+      throw new OperationError(404, "not_found", `There's no changelog entry ${asNumber !== undefined ? `#${asNumber}` : `"${slug}"`}`);
     }
     const [comments, team, commenter, version, addresses] = await Promise.all([
       prisma.changelogComment.findMany({
@@ -183,7 +184,7 @@ export const getPortalChangelogEntry = defineOperation({
       // As reacting checks it.
       userId ? canActIn(userId, project.id) : false,
       asked ? currentEntryVersions([listed], [asked]).then((versions) => versions.get(listed.id)?.[0] ?? null) : null,
-      entryAddresses(project.slug, { ...listed, number, projectLanguage: project.language }),
+      entryAddresses(project.slug, { ...listed, projectLanguage: project.language }),
     ]);
     // Its featured image, once processed: its link card.
     const image = shareImage(listed.cover);

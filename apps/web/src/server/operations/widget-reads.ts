@@ -304,6 +304,8 @@ export const getWidgetWhatsNew = defineOperation({
     entries: z.array(
       z.object({
         number: z.number().int(),
+        // Its address's last part (changelogPath): its card opens it by it.
+        slug: z.string().nullable(),
         title: z.string(),
         summary: z.string(),
         cover,
@@ -339,6 +341,7 @@ export const getWidgetWhatsNew = defineOperation({
     return {
       entries: entries.map((entry) => ({
         number: entry.number,
+        slug: entry.slug,
         title: entry.title,
         summary: toPlainText(entry.doc).slice(0, 400),
         cover: entry.cover,

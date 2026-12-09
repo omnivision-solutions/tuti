@@ -141,7 +141,7 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
     [reader, `/feedback/feature-requests/${shipped.number}`],
     [reader, "/roadmap"],
     [reader, "/changelog"],
-    [reader, `/changelog/${entry.number}`],
+    [reader, "/changelog/csv-export-is-here"],
     [reader, "/help"],
     [reader, `/help/${article.slug}`],
     [reader, "/help?q=board"],
@@ -341,7 +341,7 @@ test("a vote cast and a reaction of yours show more than a tint, with Tuti's gre
   await reader.goto("/feedback/feature-requests");
   await rowOf("Calendar sync").getByRole("button", { name: /^Upvote \(/ }).click();
   await expect(rowOf("Calendar sync").getByRole("button", { name: /^Remove vote \(/ })).toBeEnabled();
-  await reader.goto(`/changelog/${entry.number}`);
+  await reader.goto("/changelog/csv-export-is-here");
   const thumbs = main.getByRole("button", { name: /^React with 👍/ });
   await thumbs.click();
   await expect(thumbs).toHaveAttribute("aria-pressed", "true");
@@ -355,7 +355,7 @@ test("a vote cast and a reaction of yours show more than a tint, with Tuti's gre
     await expect.soft.poll(() => ring(rowOf("Calendar sync").getByRole("button", { name: /^Remove vote \(/ })), `${color} vote cast`).not.toBe("");
     expect.soft(await ring(rowOf("Dark mode").getByRole("button", { name: /^Upvote \(/ })), `${color} no vote`).toBe("");
     await checkpoint(reader, `board ${color ?? "default"}`, { fullPage: false });
-    await reader.goto(`/changelog/${entry.number}`);
+    await reader.goto("/changelog/csv-export-is-here");
     await expect(thumbs).toHaveAttribute("aria-pressed", "true");
     expect.soft(await ring(thumbs), `${color} reaction of yours`).not.toBe("");
     expect.soft(await ring(main.getByRole("button", { name: /^React with 🎉/ })), `${color} no reaction`).toBe("");

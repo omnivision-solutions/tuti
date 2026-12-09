@@ -19,6 +19,7 @@ import { dateLocale, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { reachSentence } from "@/lib/changelog-reach";
 import { PAGE_SIZE } from "@/server/operations/changelog-portal";
+import { changelogPath as entryPath } from "@/lib/post-urls";
 import { serverCaller } from "@/server/trpc/server";
 import { pageTranslator, portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/lib/portal-request";
 import { shellPageMetadata } from "@/lib/portal-shell-metadata";
@@ -71,7 +72,7 @@ export async function ChangelogMenu({ slug, current }: { slug: string; current?:
           return (
             <Link
               key={entry.number}
-              href={at(`/changelog/${entry.number}`)}
+              href={at(entryPath(entry))}
               aria-current={active ? "page" : undefined}
               className={`flex flex-col rounded-md px-2 py-1.5 ${active ? "bg-accent" : "hover:bg-muted"}`}
             >

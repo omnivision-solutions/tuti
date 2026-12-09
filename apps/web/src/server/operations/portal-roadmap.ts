@@ -51,7 +51,7 @@ export const getPortalRoadmap = defineOperation({
     ),
     counts: z.object({ all: z.number(), boards: z.record(z.string(), z.number()) }),
     voted: z.array(z.number()),
-    shipped: z.record(z.string(), z.object({ number: z.number(), title: z.string() })),
+    shipped: z.record(z.string(), z.object({ number: z.number(), slug: z.string().nullable(), title: z.string() })),
     voter: z.boolean(),
     signedIn: z.boolean(),
     /** Signed out where the project takes guests (server/guests.ts): they may vote as one. */
@@ -93,7 +93,7 @@ export const getPortalRoadmap = defineOperation({
       prisma.changelogEntryPost.findMany({
         where: { postId: { in: columns[ROADMAP.length - 1]!.map((post) => post.id) }, entry: { publishedAt: { not: null }, ...visibleEntry(reader), project: changelogOn } },
         orderBy: { entry: { publishedAt: "desc" } },
-        select: { postId: true, entry: { select: { number: true, title: true } } },
+        select: { postId: true, entry: { select: { number: true, slug: true, title: true } } },
       }),
       // Each board's ideas on the roadmap, for its pill, counted as the cards are picked: a public idea on a board that isn't
       // listed (Team only) is a card under All boards, so it counts there.
@@ -106,7 +106,7 @@ export const getPortalRoadmap = defineOperation({
     ]);
     // By the posts' numbers and the boards' slugs, as the page finds them: no ids.
     const numbers = new Map(columns.flat().map((post) => [post.id, post.number]));
-    const entries: Record<string, { number: number; title: string }> = {};
+    const entries: Record<string, { number: number; slug: string | null; title: string }> = {};
     for (const { postId, entry } of shipped) {
       entries[numbers.get(postId)!] ??= entry;
     }

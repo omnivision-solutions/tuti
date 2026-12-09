@@ -2262,6 +2262,10 @@ model ChangelogEntry {
   /// Per-project number, like posts.
   number                    Int
   title                     String
+  /// Its portal address, /changelog/<slug> (@tuti/jobs claimChangelogSlug): from its title at its first publish, then
+  /// fixed, so a link never breaks when it's retitled; null while it's a draft that was never published. Never all
+  /// digits: /changelog/<number> is an old address, redirected to it.
+  slug                      String?
   /// Plain text of the entry (derived from `content`).
   body                      String         @default("")
   /// Rich content (@tuti/content "changelog" profile).
@@ -2315,6 +2319,7 @@ model ChangelogEntry {
   emailOnly        Boolean                     @default(false)
 
   @@unique([projectId, number])
+  @@unique([projectId, slug])
   @@index([projectId, publishedAt])
   @@index([translationsQueueFailedAt])
   @@map("changelog_entry")

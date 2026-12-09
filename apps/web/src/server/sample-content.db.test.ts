@@ -135,7 +135,7 @@ test("adds the sample content for the products that are on (the first run's pick
   await addSampleContent(project.slug);
   found = await samples(project.id);
   expect([found.posts.length, found.collections.length, found.articles.length]).toEqual([3, 1, 2]);
-  expect(found.entries.map((e) => [e.title, e.publishedAt !== null, e.announced])).toEqual([["Welcome to our changelog", true, false]]);
+  expect(found.entries.map((e) => [e.title, e.publishedAt !== null, e.announced, e.slug])).toEqual([["Welcome to our changelog", true, false, "welcome-to-our-changelog"]]);
   expect(found.conversations.map((c) => [c.subject, c.status, c.messages.length])).toEqual([["Can I export my data?", "OPEN", 1]]);
   expect(await prisma.user.count({ where: { sampleProjectId: project.id } })).toBe(3);
 
@@ -230,14 +230,14 @@ test("sample content is kept from search engines and AI tools: out of the sitema
   const xml = await (await sitemap(request, params())).text();
   expect(xml).toContain(`${postPath({ ...own, board: { slug: "feature-requests" } })}<`);
   expect(xml).toContain(`/help/${ownArticle.slug}<`);
-  expect(xml).toContain(`/changelog/${ownEntry.number}<`);
+  expect(xml).toContain("/changelog/faster-search<");
   for (const post of posts) {
     expect(xml).not.toContain(`-${post.number}<`);
   }
   for (const page of [...articles, ...collections]) {
     expect(xml).not.toContain(`/help/${page.slug}<`);
   }
-  expect(xml).not.toContain(`/changelog/${entries[0]!.number}<`);
+  expect(xml).not.toContain(`/changelog/${entries[0]!.slug}<`);
 
   const text = await (await llms(request, params())).text();
   expect(text).toContain(`/help/${ownArticle.slug}.md`);
@@ -291,8 +291,8 @@ test("later on, sample content still reaches nobody: no notice to the team, no w
   const ownEntry = await call(createChangelogEntry, team, { title: "Faster search", body: "Search is quicker." });
   await call(publishChangelogEntry, team, { number: ownEntry.number, announce: false });
   const feed = await (await rss(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) } as never)).text();
-  expect(feed).toContain(`/changelog/${ownEntry.number}<`);
-  expect(feed).not.toContain(`/changelog/${entries[0]!.number}<`);
+  expect(feed).toContain("/changelog/faster-search<");
+  expect(feed).not.toContain(`/changelog/${entries[0]!.slug}<`);
 
   // Embedding (an edit's job, or the backfill) leaves sample articles alone: no AI usage.
   const openai = await startOpenAIFake();

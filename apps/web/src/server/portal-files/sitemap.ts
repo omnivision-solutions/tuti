@@ -8,7 +8,7 @@ import { visibleEntry } from "@/lib/reader-groups";
 import { portalAddress } from "@/server/custom-domains";
 import { languagePrefix } from "@/lib/language-addresses";
 import { pageLanguages } from "@/server/language-addresses";
-import { boardPath, postPath } from "@/lib/post-urls";
+import { boardPath, changelogPath, postPath } from "@/lib/post-urls";
 import { portalPathOn } from "@/lib/portal-products";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { shownOperations } from "@/server/api-reference-queries";
@@ -62,7 +62,7 @@ export async function sitemapFile(slug: string): Promise<PortalFile | null> {
       collections: { where: { sample: false }, select: { slug: true, updatedAt: true } },
       docsTabs: { select: { slug: true, updatedAt: true } },
       apiReferences: { select: { slug: true, updatedAt: true } },
-      changelogEntries: { where: { publishedAt: { not: null }, sample: false, ...visibleEntry(SIGNED_OUT) }, orderBy: { number: "desc" }, select: { id: true, number: true, updatedAt: true, title: true, body: true, content: true } },
+      changelogEntries: { where: { publishedAt: { not: null }, sample: false, ...visibleEntry(SIGNED_OUT) }, orderBy: { number: "desc" }, select: { id: true, number: true, slug: true, updatedAt: true, title: true, body: true, content: true } },
     },
   });
   if (!project) {
@@ -148,10 +148,10 @@ export async function sitemapFile(slug: string): Promise<PortalFile | null> {
     { path: "/changelog", lastmod: newest(project.changelogEntries.map((entry) => entry.updatedAt)) },
     // An entry's page in the live languages it's translated into (docs/plan.md L17), at the same path under each's prefix.
     ...project.changelogEntries.map((entry) => ({
-      path: `/changelog/${entry.number}`,
+      path: changelogPath(entry),
       lastmod: entry.updatedAt,
       teamText: true,
-      inLanguages: (entryTranslations.get(entry.id) ?? []).map((version): [string, string] => [version.language, `/changelog/${entry.number}`]),
+      inLanguages: (entryTranslations.get(entry.id) ?? []).map((version): [string, string] => [version.language, changelogPath(entry)]),
     })),
     {
       path: "/help",

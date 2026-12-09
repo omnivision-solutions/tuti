@@ -25,14 +25,16 @@ test("a reader reads a changelog entry in German at its German address, and in F
   await api(`/changelog/${number}/languages/de`, { title: "Dunkler Modus", content, version }, "PATCH");
 
   const reader = await newPerson(browser, portalUrl(slug));
+  // Its old address, its number, goes on to its slug's (from its title), in the address's language.
   await reader.goto(`/de/changelog/${number}`);
+  await expect(reader).toHaveURL(`${portalUrl(slug)}/de/changelog/dark-mode`);
   const title = reader.getByRole("heading", { name: "Dunkler Modus", level: 1 });
   await expect(title).toBeVisible();
   await expect(title.locator("span[lang]")).toHaveAttribute("lang", "de");
   await expect(reader.getByText("Wechsle das Design im Profilmenü.")).toBeVisible();
-  await expect(reader.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portalUrl(slug)}/de/changelog/${number}`);
+  await expect(reader.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portalUrl(slug)}/de/changelog/dark-mode`);
   // Its alternates are the languages it's in: French isn't one.
-  await expect(reader.locator('link[rel="alternate"][hreflang="de"]')).toHaveAttribute("href", `${portalUrl(slug)}/de/changelog/${number}`);
+  await expect(reader.locator('link[rel="alternate"][hreflang="de"]')).toHaveAttribute("href", `${portalUrl(slug)}/de/changelog/dark-mode`);
   await expect(reader.locator('link[rel="alternate"][hreflang="fr"]')).toHaveCount(0);
   await checkpoint(reader, "changelog-entry-in-german");
   // The list too.
@@ -40,19 +42,19 @@ test("a reader reads a changelog entry in German at its German address, and in F
   await expect(reader.getByRole("link", { name: "Dunkler Modus" })).toBeVisible();
 
   // French: the English, with a line in French saying so; its canonical the English address.
-  await reader.goto(`/fr/changelog/${number}`);
+  await reader.goto("/fr/changelog/dark-mode");
   await expect(reader.getByRole("heading", { name: "Dark mode", level: 1 })).toBeVisible();
   const line = reader.getByText("Cette page n'est pas encore disponible en français");
   await expect(line).toBeVisible();
   await expect(line).toHaveAttribute("lang", "fr");
-  await expect(reader.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portalUrl(slug)}/changelog/${number}`);
+  await expect(reader.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portalUrl(slug)}/changelog/dark-mode`);
   await checkpoint(reader, "changelog-entry-not-in-french");
 
   // Phones too: the line above the entry.
   await reader.setViewportSize({ width: 390, height: 844 });
   await expect(line).toBeVisible();
   await checkpoint(reader, "changelog-entry-not-in-french-phone", { fullPage: false });
-  await reader.goto(`/de/changelog/${number}`);
+  await reader.goto("/de/changelog/dark-mode");
   await expect(reader.getByRole("heading", { name: "Dunkler Modus", level: 1 })).toBeVisible();
   await checkpoint(reader, "changelog-entry-in-german-phone", { fullPage: false });
 });

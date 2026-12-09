@@ -57,7 +57,7 @@ import { isEmptyDoc } from "@tuti/content";
 import { PortalAvatar } from "@/components/portal-avatar";
 import { StatusDotLabel } from "@/components/post-status-badge";
 import { WidgetPost, WidgetPostComment, WidgetPostVote } from "@/components/widget-post";
-import { postNumberFromParam, postPath } from "@/lib/post-urls";
+import { changelogEntryParam, changelogPath, postNumberFromParam, postPath } from "@/lib/post-urls";
 import { timeAgo } from "@/lib/format";
 
 export const metadata: Metadata = { robots: { index: false } };
@@ -159,7 +159,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   // Back link is the way out).
   // A post opened from Feedback (its number, `post`).
   const post = tab === "feedback" && frame.boards.length > 0 && typeof postParam === "string" && /^[1-9]\d{0,8}$/.test(postParam) ? Number(postParam) : null;
-  const reading = (tab === "docs" && typeof article === "string" && article !== "") || (tab === "whats-new" && typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry)) || post !== null;
+  // An update opened from Updates (its slug), or by its number (Tuti.open's `entry`, or an older link).
+  const update = tab === "whats-new" && typeof entry === "string" ? changelogEntryParam(entry) : null;
+  const reading = (tab === "docs" && typeof article === "string" && article !== "") || update !== null || post !== null;
   // A new message, its own screen (`new` on Messages, no tabs): Back to Home or Messages, where it was opened from.
   const composing = tab === "messages" && typeof newParam === "string";
   const composeBack = composing ? (docsBack(from, undefined) ?? docsBack("messages", undefined)!) : null;
@@ -230,8 +232,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", (reading || inCollection) && "scroll-pt-14")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
-          (typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry) ? (
-            <WhatsNewEntry slug={slug} number={Number(entry)} />
+          (update ? (
+            <WhatsNewEntry slug={slug} update={update} />
           ) : (
             <WhatsNew slug={slug} />
           ))}
@@ -696,7 +698,7 @@ async function WhatsNew({ slug }: { slug: string }) {
               <h2 id={`entry-${entry.number}`} lang={entry.lang ?? team} className="font-heading font-semibold break-words">
                 {/* The whole card opens it (the link's area stretched over it). */}
                 <Link
-                  href={link(`/widget?tab=whats-new&entry=${entry.number}`)}
+                  href={link(`/widget?tab=whats-new&entry=${entry.slug ?? entry.number}`)}
                   className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
                 >
                   {entry.title}
@@ -714,11 +716,11 @@ async function WhatsNew({ slug }: { slug: string }) {
 }
 
 /** One entry, from its card in Updates (or Home's), with the way back to Updates. */
-async function WhatsNewEntry({ slug, number }: { slug: string; number: number }) {
+async function WhatsNewEntry({ slug, update }: { slug: string; update: { number: number } | { slug: string } }) {
   // As on its portal page (changelog.portalEntry): the entry with its reactions, its comments (the team's marked, the
   // reader's own theirs to edit, no one's id), and whether the portal's signed-in reader may comment and react here, on
   // its own site; elsewhere whoever the customer's page signs in (WidgetReactions). None it may not see.
-  const read = await unlessForbidden((caller) => caller.changelog.portalEntry({ project: slug, number }));
+  const read = await unlessForbidden((caller) => caller.changelog.portalEntry({ project: slug, ...update }));
   const [{ t, language }, teamLang] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
   const back = (
     <div className={WIDGET_PINNED}>
@@ -757,6 +759,7 @@ async function WhatsNewEntry({ slug, number }: { slug: string; number: number })
         <WidgetComments
           projectSlug={slug}
           number={entry.number}
+          entryPath={changelogPath(entry)}
           entryId={entry.id}
           portalSignedIn={portalSignedIn}
           portalMine={portalSignedIn ? comments.filter((c) => c.mine).map((c) => c.id) : []}

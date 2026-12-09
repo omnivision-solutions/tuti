@@ -22,7 +22,7 @@ import { PortalPageHeader } from "@/components/portal-page-header";
 import { VoteButton } from "@/components/vote-button";
 import { SampleBadge } from "@/components/sample-badge";
 import { etaOnPortal, formatDate, formatMonth, timeAgo } from "@/lib/format";
-import { boardPath, postNumberFromParam, postPath } from "@/lib/post-urls";
+import { boardPath, changelogPath, postNumberFromParam, postPath } from "@/lib/post-urls";
 import { isEmptyDoc } from "@tuti/content";
 import { RichText } from "@tuti/content/react";
 import { displayDoc } from "@/lib/display-doc";
@@ -236,7 +236,7 @@ export default async function PortalPostPage(props: PageProps<"/portal/[project]
               title: shippedIn.title,
               // The entry's title is the team's words.
               entry: (chunks) => (
-                <Link href={at(`/changelog/${shippedIn.number}`)} lang={lang} className="font-medium text-foreground hover:underline">
+                <Link href={at(changelogPath(shippedIn))} lang={lang} className="font-medium text-foreground hover:underline">
                   {chunks}
                 </Link>
               ),

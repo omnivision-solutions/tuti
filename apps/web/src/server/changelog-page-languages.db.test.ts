@@ -57,7 +57,7 @@ beforeEach(async () => {
 /** A page's request at `language`'s address, as proxy.ts sends it on (null: the default language's). */
 const at = (language: string | null) =>
   (request.headers = language ? { "x-tuti-language": language, "x-tuti-language-prefix": `/${language}`, "x-tuti-language-default": "en" } : { "x-tuti-language": "en", "x-tuti-language-default": "en" });
-const params = () => ({ params: Promise.resolve({ project: project.slug, number: String(number) }), searchParams: Promise.resolve({}) }) as never;
+const params = () => ({ params: Promise.resolve({ project: project.slug, number: "dark-mode" }), searchParams: Promise.resolve({}) }) as never;
 
 /** Every element of the entry's page (as returned, components not rendered) with its props. */
 async function page() {
@@ -87,7 +87,7 @@ test("at a language's address an entry translated there reads in its version, in
   expect(elements.some(({ type, props }) => type === "p" && props.lang === "de")).toBe(false);
   const jsonLd = elements.find(({ props }) => typeof (props.dangerouslySetInnerHTML as { __html?: string } | undefined)?.__html === "string");
   const data = JSON.parse((jsonLd!.props.dangerouslySetInnerHTML as { __html: string }).__html) as { headline?: string; url?: string } | { headline?: string; url?: string }[];
-  expect(Array.isArray(data) ? data[0] : data).toMatchObject({ headline: "Dunkler Modus", url: `${portal}/de/changelog/${number}` });
+  expect(Array.isArray(data) ? data[0] : data).toMatchObject({ headline: "Dunkler Modus", url: `${portal}/de/changelog/dark-mode` });
 });
 
 test("hreflang, the canonical and the share card: the languages it's translated into; not translated, the default address", async () => {
@@ -95,20 +95,20 @@ test("hreflang, the canonical and the share card: the languages it's translated 
   const translated = await generateMetadata(params());
   expect(translated.title).toBe("Dunkler Modus");
   expect(translated.alternates).toMatchObject({
-    canonical: `${portal}/de/changelog/${number}`,
-    languages: { en: `${portal}/changelog/${number}`, de: `${portal}/de/changelog/${number}`, "x-default": `${portal}/changelog/${number}` },
+    canonical: `${portal}/de/changelog/dark-mode`,
+    languages: { en: `${portal}/changelog/dark-mode`, de: `${portal}/de/changelog/dark-mode`, "x-default": `${portal}/changelog/dark-mode` },
   });
   expect(translated.alternates?.languages).not.toHaveProperty("fr");
   // Its share card is made at its German address, and drawn there with the German title.
-  expect(translated.openGraph?.images).toMatchObject([{ url: `${portal}/de/og/changelog/${number}` }]);
+  expect(translated.openGraph?.images).toMatchObject([{ url: `${portal}/de/og/changelog/dark-mode` }]);
   vi.mocked(shareCard).mockClear();
-  expect((await shareImage(new Request("http://x"), { params: Promise.resolve({ project: project.slug, path: ["changelog", String(number)] }) })).status).toBe(200);
+  expect((await shareImage(new Request("http://x"), { params: Promise.resolve({ project: project.slug, path: ["changelog", "dark-mode"] }) })).status).toBe(200);
   expect(vi.mocked(shareCard).mock.calls[0]?.[1]).toMatchObject({ title: "Dunkler Modus" });
   at("fr");
   const fallback = await generateMetadata(params());
   expect(fallback.title).toBe("Dark mode");
-  expect(fallback.alternates?.canonical).toBe(`${portal}/changelog/${number}`);
-  expect(fallback.openGraph?.images).toMatchObject([{ url: `${portal}/og/changelog/${number}` }]);
+  expect(fallback.alternates?.canonical).toBe(`${portal}/changelog/dark-mode`);
+  expect(fallback.openGraph?.images).toMatchObject([{ url: `${portal}/og/changelog/dark-mode` }]);
 });
 
 test("a version kept up to date whose entry changed but wasn't translated again reads as not translated, never its old text, and hreflang and the sitemap leave it out", async () => {
@@ -119,14 +119,14 @@ test("a version kept up to date whose entry changed but wasn't translated again 
   const sitemapXml = async () => (await sitemap(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
   at(null);
   expect((await generateMetadata(params())).alternates?.languages?.de).toBeUndefined();
-  expect(await sitemapXml()).not.toContain(`${portal}/de/changelog/${number}`);
+  expect(await sitemapXml()).not.toContain(`${portal}/de/changelog/dark-mode`);
   // Made from the entry as it is: shown again, and pointed at.
   await prisma.changelogTranslation.updateMany({ where: { entryId }, data: { sourceHash: translationSource({ ...entry, content: entry.content as Doc | null }).hash } });
-  expect((await generateMetadata(params())).alternates?.languages).toMatchObject({ de: `${portal}/de/changelog/${number}` });
+  expect((await generateMetadata(params())).alternates?.languages).toMatchObject({ de: `${portal}/de/changelog/dark-mode` });
   const xml = await sitemapXml();
-  expect(xml).toContain(`<loc>${portal}/de/changelog/${number}</loc>`);
-  expect(xml).toContain(`hreflang="de" href="${portal}/de/changelog/${number}"`);
-  expect(xml).not.toContain(`${portal}/fr/changelog/${number}`);
+  expect(xml).toContain(`<loc>${portal}/de/changelog/dark-mode</loc>`);
+  expect(xml).toContain(`hreflang="de" href="${portal}/de/changelog/dark-mode"`);
+  expect(xml).not.toContain(`${portal}/fr/changelog/dark-mode`);
   at("de");
   expect(shownEntry(await page())).toMatchObject({ title: "Dunkler Modus" });
 });
@@ -203,25 +203,25 @@ test("an entry's title and text carry the language they're in: its version's whe
 
 test("an entry's Markdown and llms.txt read it in the address's language where it's translated there, else the default language's", async () => {
   at("de");
-  const markdown = (await entryFile(project.slug, String(number)))!;
+  const markdown = (await entryFile(project.slug, "dark-mode"))!;
   expect(markdown.body).toContain("# Dunkler Modus");
   expect(markdown.body).toContain("Wechsle das Design im Profilmenü.");
   // Its date in the address's language.
   const { publishedAt } = await prisma.changelogEntry.findUniqueOrThrow({ where: { id: entryId } });
   // ("30. November 2026", its number's dot escaped in Markdown, as it would start a list.)
   expect(markdown.body).toContain(formatDate(publishedAt!, "de").replace(/^(\d+)\./, "$1\\."));
-  expect(markdown.headers.link).toBe(`<${portal}/de/changelog/${number}>; rel="canonical"`);
-  expect((await llmsFile(project.slug))!.body).toContain(`[Dunkler Modus](${portal}/de/changelog/${number}.md)`);
+  expect(markdown.headers.link).toBe(`<${portal}/de/changelog/dark-mode>; rel="canonical"`);
+  expect((await llmsFile(project.slug))!.body).toContain(`[Dunkler Modus](${portal}/de/changelog/dark-mode.md)`);
   // Not translated into French: the English, canonical to its own address.
   at("fr");
-  const french = (await entryFile(project.slug, String(number)))!;
+  const french = (await entryFile(project.slug, "dark-mode"))!;
   expect(french.body).toContain("# Dark mode");
-  expect(french.headers.link).toBe(`<${portal}/changelog/${number}>; rel="canonical"`);
-  expect((await llmsFile(project.slug))!.body).toContain(`[Dark mode](${portal}/fr/changelog/${number}.md)`);
+  expect(french.headers.link).toBe(`<${portal}/changelog/dark-mode>; rel="canonical"`);
+  expect((await llmsFile(project.slug))!.body).toContain(`[Dark mode](${portal}/fr/changelog/dark-mode.md)`);
   // The team's preview of a language that isn't live: its version, canonical to the default language's address.
   await call(updateLanguages, as(), { languages: [{ code: "de", live: false, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] });
   at("de");
-  const preview = (await entryFile(project.slug, String(number)))!;
+  const preview = (await entryFile(project.slug, "dark-mode"))!;
   expect(preview.body).toContain("# Dunkler Modus");
-  expect(preview.headers.link).toBe(`<${portal}/changelog/${number}>; rel="canonical"`);
+  expect(preview.headers.link).toBe(`<${portal}/changelog/dark-mode>; rel="canonical"`);
 });

@@ -7,7 +7,7 @@ import { visibleEntry } from "@/lib/reader-groups";
 import { portalAddress } from "@/server/custom-domains";
 import { portalLanguage } from "@/lib/portal-request";
 import { formatDate } from "@/lib/format";
-import { boardPath } from "@/lib/post-urls";
+import { boardPath, changelogPath } from "@/lib/post-urls";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { firstLine, shownOperations } from "@/server/api-reference-queries";
 import { articleHref, type DocsArticleLink, type DocsCollection, type DocsReferenceLink, docsContents, docsTabPath } from "@/server/docs-queries";
@@ -46,7 +46,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
         where: { publishedAt: { not: null }, sample: false, ...visibleEntry(SIGNED_OUT) },
         orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
         take: LLMS_ENTRIES,
-        select: { id: true, number: true, title: true, body: true, content: true, publishedAt: true },
+        select: { id: true, number: true, slug: true, title: true, body: true, content: true, publishedAt: true },
       },
       boards: { where: PORTAL_BOARDS, orderBy: { createdAt: "asc" }, select: { slug: true, name: true, description: true } },
     },
@@ -156,7 +156,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
     heading(2, "Changelog"),
     links([
       { name: "Changelog", url: `${portal}/changelog`, note: `What's new, improved and fixed in ${project.name}` },
-      ...entries.map((entry) => ({ name: entry.title, url: `${portal}/changelog/${entry.number}.md`, note: formatDate(entry.publishedAt!) })),
+      ...entries.map((entry) => ({ name: entry.title, url: `${portal}${changelogPath(entry)}.md`, note: formatDate(entry.publishedAt!) })),
     ]),
   ];
   const feedbackBlocks = [

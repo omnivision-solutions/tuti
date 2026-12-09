@@ -53,6 +53,7 @@ const Commenter = createContext<{
 export function WidgetComments({
   projectSlug,
   number,
+  entryPath,
   entryId,
   portalSignedIn,
   portalMine,
@@ -62,6 +63,8 @@ export function WidgetComments({
 }: {
   projectSlug: string;
   number: number;
+  /** Its page on the portal (changelogPath), where signing in comes back to. */
+  entryPath: string;
   entryId: string;
   portalSignedIn: boolean;
   portalMine: string[];
@@ -140,7 +143,7 @@ export function WidgetComments({
         <MessageCircleIcon aria-hidden className="size-[1.125rem] shrink-0 text-muted-foreground" />
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("signInToComment")}</p>
         <a
-          href={link(signInTo(`/changelog/${number}`))}
+          href={link(signInTo(entryPath))}
           target="_blank"
           rel="noreferrer"
           className={buttonVariants({ variant: "outline", className: "font-semibold portal:bg-card portal:hover:bg-card/70" })}
