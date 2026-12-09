@@ -91,7 +91,7 @@ export function NewPostForm({
   postButton?: string;
   /** Just the title until it's clicked or typed in (a board's box). */
   collapsible?: boolean;
-  /** No details or posting: "Sign in to post" instead, coming back with the title (the widget's, `boxed`: the whole form, Post signing in). */
+  /** No details or posting: "Sign in to post" instead, coming back with the title (the widget's, `boxed`: its own button, Post, signs in). */
   signedOut?: boolean;
   /** After each post. */
   onPosted?: () => void;
@@ -114,8 +114,8 @@ export function NewPostForm({
   /** That token, once they have one: similar posts say whether the guest voted for them. */
   widgetGuestToken?: string | null;
   /**
-   * The widget panel's: the title on one line over the details, which fill the panel, its button in a row pinned at the
-   * bottom. Signed out, it all shows, and Post signs in (a new tab, back to the board with the title).
+   * The widget panel's: the title on one line over the details, which fill the panel, its button in a row at the bottom.
+   * Signed out, the title and that row, and Post signs in (a new tab, back to the board with the title).
    */
   boxed?: boolean;
   /** At the start of that row (the widget's boards). */
@@ -379,7 +379,8 @@ export function NewPostForm({
           </Button>
         ) : (
           <>
-            {expanded && (
+            {/* Signed out, not in the widget either: sign-in brings back the title alone, so what's typed in it would be lost. */}
+            {expanded && !signedOut && (
               <div
                 // The widget's: the rest of the panel, a press anywhere in it writing.
                 className={cn(boxed && "flex-1 cursor-text")}
@@ -408,8 +409,8 @@ export function NewPostForm({
             {expanded && guest === "ask" && !signedOut && <GuestFields />}
             {expanded && screenshots && !signedOut && <ScreenshotAttach shot={shot} onShot={setShot} onEditing={setEditingShot} busy={pending} />}
             {boxed ? (
-              // Pinned to the panel's bottom edge (past the scroll area's padding) once the text runs longer than the panel.
-              <div className="sticky -bottom-4 -mb-4 flex items-center gap-3 border-t bg-card pt-3 pb-4">
+              // At the panel's bottom while the text is short (the details fill the rest); after the text once it's longer, never over it.
+              <div className="mt-auto flex items-center gap-3 border-t pt-3">
                 {footStart}
                 <Button type="submit" size="sm" formNoValidate={signedOut} disabled={pending || editingShot} focusableWhenDisabled className="ml-auto font-semibold">
                   {pending ? t("posting") : (postButton ?? t("submitPost"))}

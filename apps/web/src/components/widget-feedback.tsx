@@ -595,7 +595,7 @@ export function WidgetFeedback({
         // A new post, in the panel in place of the list (no tabs: WidgetFooter, nor the tab's header: WidgetTabHeader): the
         // shared header (Back to the list it came from), its board's own words as its title, boxes and button, and the boards
         // to post on (with more than one) beside the button.
-        <section aria-label={postingTo.heading} className="flex flex-1 flex-col gap-3">
+        <section aria-label={postingTo.heading} data-widget-posting className="flex flex-1 flex-col gap-3">
           <WidgetBar back={listHref} onBack={() => close(true)} title={postingTo.heading} />
           {error && <p className="text-sm text-destructive">{error}</p>}
           {signedIn && <p className="text-sm text-muted-foreground">{t("postingAs", { name: signedIn.name })}</p>}

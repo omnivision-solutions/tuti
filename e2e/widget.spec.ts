@@ -227,7 +227,8 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await ada.emulateMedia({ colorScheme: "dark" });
   await checkpoint(ada, "widget-feedback-similar-signed-out-dark");
   await ada.emulateMedia({ colorScheme: "light" });
-  // Posting comes back to the board on the portal, with the title typed.
+  // Posting comes back to the board on the portal, with the title typed (only that: no details box to lose).
+  await expect(widget.getByRole("textbox", { name: "Details" })).toHaveCount(0);
   const [boardTab] = await Promise.all([ada.waitForEvent("popup"), widget.getByRole("button", { name: "Post", exact: true }).click()]);
   await boardTab.waitForURL(/\/sign-in\?/);
   const params = new URL(boardTab.url()).searchParams;
@@ -527,6 +528,7 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   // your mind?" and Post), in the address without a new entry.
   const details = rita.getByRole("textbox", { name: "Details" }).locator("p");
   const boardChoice = rita.getByRole("radiogroup", { name: "Board" });
+  const entries = await rita.evaluate(() => history.length);
   await expect(details).toHaveAttribute("data-placeholder", "Steps to reproduce?");
   await boardChoice.getByText("Feature requests").click();
   await expect(rita.getByRole("region", { name: "New idea" })).toBeVisible();
@@ -536,6 +538,7 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(rita.getByRole("button", { name: "Post", exact: true })).toBeVisible();
   await boardChoice.getByText("Bugs").click();
   await expect(boardChoice.getByRole("radio", { name: "Bugs" })).toBeChecked();
+  expect(await rita.evaluate(() => history.length)).toBe(entries);
   await expect(rita.getByRole("region", { name: "Report a bug" })).toBeVisible();
   await checkpoint(rita, "widget-new-post");
   await rita.emulateMedia({ colorScheme: "dark" });
