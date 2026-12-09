@@ -295,7 +295,7 @@ export function PersonSections({ slug, details, inbox }: { slug: string; details
                     <Link href={`/app/${slug}/p/${post.number}`} className="group/post flex min-w-0 items-center gap-2.5 rounded-md py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                       <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
                         {post.status !== "OPEN" && <StatusLabel status={post.status} className="[&>svg]:size-3" />}
-                        <span className="text-sm leading-[1.35] font-semibold break-words group-hover/post:underline">{post.title}</span>
+                        <span className="max-w-full text-sm leading-[1.35] font-semibold wrap-anywhere group-hover/post:underline">{post.title}</span>
                       </span>
                       {/* They wrote it or voted for it: voted. */}
                       <VoteTally count={post.voteCount} voted shape="compact" className="h-[2.625rem] w-[2.375rem] text-[0.8125rem] [&_svg]:size-3.5" />

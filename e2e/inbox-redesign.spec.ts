@@ -77,6 +77,8 @@ test("inbox cards keep triage in details, context folded, and phone details in a
       { id: "demo-jamie", properties: { company: "Fieldwork" } },
     ],
   });
+  // One unbroken token for a title: it breaks inside its column, never under the vote box (checked on a phone below).
+  await api("/posts", { board: "feature-requests", author: { id: "demo-sam" }, title: "ERR_CONNECTION_RESET_WHILE_UPLOADING_LARGE_ATTACHMENT_FILES" });
   const { number: post } = await api("/posts", {
     board: "feature-requests",
     author: { id: "demo-sam" },
@@ -119,7 +121,7 @@ test("inbox cards keep triage in details, context folded, and phone details in a
   // Their posts as the portal's board and the widget's rows: the status (none for Open) over the title, nothing else (no
   // Posted or Voted), the votes in a box on the right of the title, centred on the row.
   const feedbackRows = details.getByRole("region", { name: "Feedback" }).getByRole("listitem");
-  await expect(feedbackRows).toHaveText([/^Export reports to CSV\d+\d+ votes?$/, /^PlannedShared team calendars\d+\d+ votes?$/]);
+  await expect(feedbackRows).toHaveText([/^Export reports to CSV\d+\d+ votes?$/, /^PlannedShared team calendars\d+\d+ votes?$/, /^ERR_CONNECTION_RESET_WHILE_UPLOADING_LARGE_ATTACHMENT_FILES\d+\d+ votes?$/]);
   for (const row of await feedbackRows.all()) {
     const title = (await row.locator("a > span").first().boundingBox())!;
     const votes = (await row.locator("a > span").last().boundingBox())!;
@@ -210,6 +212,12 @@ test("inbox cards keep triage in details, context folded, and phone details in a
   // As this browser left them: Other conversations was opened above, so it opens here too, after a reload.
   await expect(sectionNamed(sheet, "Other conversations")).toHaveAttribute("open");
   await expect(sectionNamed(sheet, "Feedback")).toHaveAttribute("open");
+  // The long token wraps left of its vote box, and the list doesn't scroll sideways.
+  const longRow = sheet.getByRole("region", { name: "Feedback" }).getByRole("listitem").filter({ hasText: "ERR_CONNECTION_RESET" });
+  const longTitle = (await longRow.getByText(/^ERR_CONNECTION_RESET/).boundingBox())!;
+  const longVotes = (await longRow.locator("a > span").last().boundingBox())!;
+  expect(longTitle.x + longTitle.width).toBeLessThanOrEqual(longVotes.x);
+  expect(await sheet.getByRole("region", { name: "Feedback" }).getByRole("list").evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
   await checkpoint(owner, "phone-details-light", { fullPage: false });
   await owner.emulateMedia({ colorScheme: "dark" });
   await checkpoint(owner, "phone-details-dark", { fullPage: false });
