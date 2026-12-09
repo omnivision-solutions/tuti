@@ -5109,7 +5109,14 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   // Back is still there to press.
   await newcomer.setViewportSize({ width: 390, height: 360 });
   await newcomerBox.fill(Array.from({ length: 10 }, (_, n) => `Line ${n + 1}`).join("\n"));
-  await newcomerPanel.getByRole("heading", { level: 1 }).click();
+  await newcomerBox.blur();
+  // At most 60% of the scroll area, however tall what's in it.
+  expect(
+    await newcomerPanel.locator("[data-widget-scroll]").evaluate((element) => {
+      const dock = element.querySelector('[role="textbox"][aria-label="Comment"]')!.closest("form")!.parentElement!;
+      return dock.getBoundingClientRect().height / element.clientHeight;
+    }),
+  ).toBeLessThanOrEqual(0.6);
   await newcomerPanel.locator("[data-widget-scroll]").evaluate((element) => element.scrollTo(0, element.scrollHeight));
   await newcomerPanel.getByRole("link", { name: "Back" }).click();
   await expect(newcomerPanel.getByRole("region", { name: "Ideas" })).toBeVisible();
