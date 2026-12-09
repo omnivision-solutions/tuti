@@ -5048,6 +5048,8 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await page.mouse.down();
     await expect(upvote).toHaveCSS("scale", moving ? "0.97" : "none");
     await page.mouse.up();
+    // A dialog's button gives too (it opens outside the panel's <main>).
+    await held(widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }), "0.97");
     await widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }).click();
     await expect(darkMode.getByRole("button", { name: /^Remove vote/ })).toBeVisible();
     expect((await recorded()).moves).toHaveLength(3);

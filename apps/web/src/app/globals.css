@@ -124,11 +124,12 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
   }
 }
 
-/* Press and hover in the widget's panel (its <main>, .widget-panel), with UserJot's timings: a button, or a link drawn as
+/* Press and hover in the widget's page (the document with its panel, .widget-panel, so its dialogs too), with UserJot's
+   timings: a button, or a link drawn as
    one (buttonVariants' `group/button`; the vote box is one too), or a tab (.widget-press) shrinks a little while held, a small icon button (or a link drawn as one,
    .widget-press-icon) more; a row or card (.widget-hover)
    takes its soft background, its chevron nudges 3px right, and held, it gives a touch. */
-.widget-panel .group\/button,
+:root:has(.widget-panel) .group\/button,
 .widget-press,
 .widget-press-icon {
   transition-duration: 150ms;
@@ -137,10 +138,10 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
 .widget-press {
   transition-property: color, background-color, scale;
 }
-.widget-panel :is(.group\/button, .widget-press):active:not(:disabled, [aria-disabled="true"]) {
+:root:has(.widget-panel) :is(.group\/button, .widget-press):active:not(:disabled, [aria-disabled="true"]) {
   scale: 0.97;
 }
-.widget-panel :is(.group\/button[data-size^="icon"], .widget-press-icon):active:not(:disabled, [aria-disabled="true"]) {
+:root:has(.widget-panel) :is(.group\/button[data-size^="icon"], .widget-press-icon):active:not(:disabled, [aria-disabled="true"]) {
   scale: 0.92;
 }
 .widget-hover {
@@ -186,11 +187,12 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
   .widget-rise > * {
     animation: none !important;
   }
-  .widget-panel :is(.group\/button, .widget-press):active,
-  .widget-press-icon:active,
-  .widget-hover:active,
-  .widget-hover .lucide-chevron-right {
+  /* (Buttons keep their 1px press.) */
+  :root:has(.widget-panel) :is(.group\/button, .widget-press, .widget-press-icon):active,
+  .widget-hover:active {
     scale: none !important;
+  }
+  .widget-hover .lucide-chevron-right {
     translate: none !important;
   }
 }
