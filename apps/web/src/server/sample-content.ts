@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { fromPlainText } from "@tuti/content";
 import { type Prisma, prisma, type Product } from "@tuti/db";
-import { lockProject } from "@tuti/jobs";
+import { claimChangelogSlug, deleteChangelogEntries, lockProject } from "@tuti/jobs";
 import { articleLimit } from "@tuti/shared";
 
 import { withLockRetries } from "./lock-retries";
@@ -154,7 +154,11 @@ export async function addSampleContent(projectId: string, userId: string) {
 
     if (missing.changelog) {
       const { changelogCount: number } = await tx.project.update({ where: { id: projectId }, data: { changelogCount: { increment: 1 } }, select: { changelogCount: true } });
-      await tx.changelogEntry.create({ data: { ...sample(projectId), number, title: UPDATE.title, ...content(UPDATE.body), tags: ["NEW"], publishedAt: now, createdById: userId } });
+      const { id } = await tx.changelogEntry.create({
+        data: { ...sample(projectId), number, title: UPDATE.title, ...content(UPDATE.body), tags: ["NEW"], publishedAt: now, createdById: userId },
+        select: { id: true },
+      });
+      await claimChangelogSlug(tx, id);
     }
 
     if (missing.support) {
@@ -245,7 +249,8 @@ async function removeOnce(projectId: string) {
     await tx.post.deleteMany({ where: sample(projectId) });
     await tx.article.deleteMany({ where: sample(projectId) });
     await tx.collection.deleteMany({ where: sample(projectId) });
-    await tx.changelogEntry.deleteMany({ where: sample(projectId) });
+    // Their slugs retired with them: the team's own entry with a sample one's title gets another.
+    await deleteChangelogEntries(tx, projectId, sample(projectId));
     await tx.user.deleteMany({ where: { id: { in: people } } });
     if (touched.length > 0) {
       await tx.$executeRaw`

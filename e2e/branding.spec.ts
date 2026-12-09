@@ -386,7 +386,7 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
     await expect(header).toHaveCSS("background-image", "none");
     await checkpoint(visitor, `branded-widget-home-${colorScheme}`);
     // An update's header (its sample one) in the team's colour, with text that reads on it.
-    await visitor.goto("/widget?tab=whats-new&entry=1");
+    await visitor.goto("/widget?tab=whats-new&entry=welcome-to-our-changelog");
     await expect(header).toHaveCSS("background-image", /rgb\(37, 99, 235\)/);
     await expect(header).toHaveCSS("color", "rgb(255, 255, 255)");
     await expect(header).toContainText("Updates");

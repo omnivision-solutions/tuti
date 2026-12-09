@@ -3,10 +3,12 @@ import { prisma, type ChangelogTag, type Prisma } from "@tuti/db";
 import { translationSource } from "@tuti/jobs";
 import { languageLimit, liveLanguages } from "@tuti/shared";
 
-import type { PublishedEntry } from "@/components/changelog-entry";
+import type { PublishedEntry, ReaderEntry } from "@/components/changelog-entry";
 import type { Reader } from "@/lib/read-access";
 import { REACTIONS, type Reaction, type ReactionCounts } from "@/lib/reactions";
 import { visibleEntry } from "@/lib/reader-groups";
+
+import { changelogEntryParam, changelogKey, changelogPath } from "@/lib/post-urls";
 
 import { displayDoc } from "./content";
 import { lastingImage } from "./media-urls";
@@ -64,10 +66,23 @@ async function liveOthers(projectSlug: string) {
  * Where entry `number` reads in each language it's in (portalPageMetadata's `addresses`): the default language's, and each
  * live language it has a current version in (its canonical and `hreflang` follow them). Empty for none.
  */
-export async function entryAddresses(projectSlug: string, entry: EntryText & { number: number; projectLanguage: string }): Promise<Record<string, string>> {
-  const path = `/changelog/${entry.number}`;
+export async function entryAddresses(projectSlug: string, entry: EntryText & { number: number; slug: string | null; projectLanguage: string }): Promise<Record<string, string>> {
+  const path = changelogPath(entry);
   const versions = (await currentEntryVersions([entry], await liveOthers(projectSlug))).get(entry.id) ?? [];
   return Object.fromEntries([[entry.projectLanguage, path], ...versions.map((version) => [version.language, path])]);
+}
+
+/** What a reader's read gives of `entry`: neither its id nor its number (which would say the order entries were written in). */
+export const readerEntry = ({ id: _, number: __, ...entry }: PublishedEntry): ReaderEntry => entry;
+
+/**
+ * The entry a reader's address names by its last part (`param`: /changelog/<param>, a widget's `entry`, a reader's call's
+ * `slug`): by its slug; by its number only where that was its address (numberAddress: published before slugs; or not
+ * given its slug yet), so no other entry's number leads anywhere. Null for a part that can't be either.
+ */
+export function entryAt(param: string): Prisma.ChangelogEntryWhereInput | null {
+  const which = changelogEntryParam(param);
+  return !which ? null : "slug" in which ? { slug: which.slug } : { number: which.number, OR: [{ numberAddress: true }, { slug: null }] };
 }
 
 /** Each of `entries` in `language` where it has a current version there; `lang`: the language its text is in then. */
@@ -155,16 +170,23 @@ export async function draftToWrite(projectId: string) {
   );
 }
 
+/**
+ * How readers' lists order published entries: newest first, ties by slug. Not by number or id (a cuid starts with when it
+ * was made): either would say the order entries were written in. The number only between entries without a slug yet
+ * (published before slugs, until the server's start gives them one), whose address it is.
+ */
+export const READER_ORDER = [{ publishedAt: "desc" }, { slug: "asc" }, { number: "desc" }] satisfies Prisma.ChangelogEntryOrderByWithRelationInput[];
+
 /** The newest published changelog entries `reader` may read, by date (the header's menu on phones lists them): just enough to name and link them. */
 export async function changelogContents(projectSlug: string, reader: Reader, { take = 30, language }: { take?: number; language?: string | null } = {}) {
   const entries = await prisma.changelogEntry.findMany({
     where: { project: { slug: projectSlug }, publishedAt: { not: null }, ...visibleEntry(reader) },
-    orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
+    orderBy: READER_ORDER,
     take,
-    select: { id: true, number: true, title: true, body: true, content: true, publishedAt: true },
+    select: { id: true, number: true, slug: true, title: true, body: true, content: true, publishedAt: true },
   });
   // In `language` where translated there (docs/plan.md L17).
-  return (await inLanguage(entries, language)).map(({ number, title, publishedAt, lang }) => ({ number, title, publishedAt, lang }));
+  return (await inLanguage(entries, language)).map(({ number, slug, title, publishedAt, lang }) => ({ slug: changelogKey({ slug, number }), title, publishedAt, lang }));
 }
 
 /**
@@ -174,13 +196,13 @@ export async function changelogContents(projectSlug: string, reader: Reader, { t
 export function changelogDates(projectSlug: string, reader: Reader) {
   return prisma.changelogEntry.findMany({
     where: { project: { slug: projectSlug }, publishedAt: { not: null }, ...visibleEntry(reader) },
-    orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
+    orderBy: READER_ORDER,
     select: { number: true, tags: true, publishedAt: true },
   });
 }
 
 /**
- * A project's published changelog entries that `reader` may read (visibleEntry), newest first (or one of them, with `number`, or some, with `numbers`; or those with `tag`), `take`
+ * A project's published changelog entries that `reader` may read (visibleEntry), newest first (or those `at` names, or the one with `number`; or those with `tag`), `take`
  * from `skip`, with their reactions (and which ones `userId` left).
  */
 export async function publishedEntries(
@@ -189,7 +211,7 @@ export async function publishedEntries(
   // `withSample: false` leaves out sample content (server/sample-content.ts) before `take`: the RSS feed.
   {
     number,
-    numbers,
+    at,
     tag,
     take = 50,
     skip = 0,
@@ -198,7 +220,8 @@ export async function publishedEntries(
     language,
   }: {
     number?: number;
-    numbers?: number[];
+    /** Those a reader's address names (entryAt), or several of them (What's new's older unread ones). */
+    at?: Prisma.ChangelogEntryWhereInput;
     tag?: ChangelogTag;
     take?: number;
     skip?: number;
@@ -213,17 +236,18 @@ export async function publishedEntries(
       project: { slug: projectSlug },
       publishedAt: { not: null },
       // Both, if both are given.
-      AND: [...(number !== undefined ? [{ number }] : []), ...(numbers ? [{ number: { in: numbers } }] : [])],
+      AND: [...(number !== undefined ? [{ number }] : []), ...(at ? [at] : [])],
       ...(tag && { tags: { has: tag } }),
       ...(!withSample && { sample: false }),
       ...visibleEntry(reader),
     },
-    orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
+    orderBy: READER_ORDER,
     skip,
     take,
     select: {
       id: true,
       number: true,
+      slug: true,
       title: true,
       tags: true,
       publishedAt: true,
@@ -249,6 +273,7 @@ export async function publishedEntries(
     (e): PublishedEntry => ({
       id: e.id,
       number: e.number,
+      slug: changelogKey(e),
       title: e.title,
       tags: e.tags,
       publishedAt: e.publishedAt!,

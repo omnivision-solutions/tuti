@@ -513,7 +513,7 @@ test("the changelog comes across from Featurebase: its entries on the portal at 
   // On the list, the older entry's cover too, above its excerpt; on its page, its cover and the image in it.
   await expect(visitor.getByRole("article", { name: "Dark mode is here" }).getByRole("img", { name: "Dark mode is here", exact: true })).toBeVisible();
   await visitor.getByRole("link", { name: "Dark mode is here" }).click();
-  await expect(visitor).toHaveURL(/\/changelog\/\d+$/);
+  await expect(visitor).toHaveURL(/\/changelog\/dark-mode-is-here$/);
   await expect(visitor.getByRole("img", { name: "Dark mode is here", exact: true })).toBeVisible();
   await expect(visitor.getByRole("img", { name: "Dark mode", exact: true })).toBeVisible();
 

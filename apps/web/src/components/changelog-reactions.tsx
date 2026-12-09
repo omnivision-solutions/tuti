@@ -16,7 +16,7 @@ import { REACTION_EMOJI, REACTIONS, type Reaction, type ReactionCounts } from "@
  */
 export function ChangelogReactions({
   projectSlug,
-  number,
+  slug,
   counts,
   reacted,
   signedIn,
@@ -25,7 +25,8 @@ export function ChangelogReactions({
   onReact,
 }: {
   projectSlug: string;
-  number: number;
+  /** The entry's slug (readers know it by it). */
+  slug: string;
   counts: ReactionCounts;
   reacted: Reaction[];
   signedIn: boolean;
@@ -44,7 +45,7 @@ export function ChangelogReactions({
   const react =
     onReact ??
     ((reaction: Reaction, on: boolean): Promise<{ error?: string }> =>
-      client.changelog.react.mutate({ project: projectSlug, number, reaction, reacted: on }).then(
+      client.changelog.react.mutate({ project: projectSlug, slug, reaction, reacted: on }).then(
         () => {
           router.refresh();
           return {};

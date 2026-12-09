@@ -16,13 +16,14 @@ vi.mock("next/navigation", async (original) => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 
-/** A row's comment count (and a board's default line): the icon and the number for the eye, "3 comments" (or "1 comment") for screen readers. */
-test("a board's rows say how many comments in words to screen readers, the number alone hidden from them", async () => {
+/** A row's comment count (and a board's default line): "· 3 comments" (or "1 comment") after when, in words everyone reads; none at 0. */
+test("a board's rows say how many comments in words after when, and nothing for none", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
   const actor = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
   const many = await call(createPost, actor, { board: "feature-requests", title: "Dark mode" });
   const one = await call(createPost, actor, { board: "feature-requests", title: "Offline mode" });
+  await call(createPost, actor, { board: "feature-requests", title: "Calendar sync" });
   await prisma.post.updateMany({ where: { projectId: project.id, number: many.number }, data: { commentCount: 3 } });
   await prisma.post.updateMany({ where: { projectId: project.id, number: one.number }, data: { commentCount: 1 } });
 
@@ -30,12 +31,11 @@ test("a board's rows say how many comments in words to screen readers, the numbe
   const html = renderToStaticMarkup(
     await BoardPage({ params: Promise.resolve({ project: project.slug, board: "feature-requests" }), searchParams: Promise.resolve({}) } as never),
   );
-  expect(html).toContain('<span aria-hidden="true">3</span><span class="sr-only">3 comments</span>');
-  expect(html).toContain('<span aria-hidden="true">1</span><span class="sr-only">1 comment</span>');
+  expect(html).toContain("</time> · 3 comments</span>");
+  expect(html).toContain("</time> · 1 comment</span>");
+  expect(html).not.toContain("0 comments");
   // A board with no description of its own says how it works under its name.
   expect(html).toContain("Vote for the ideas you want most, or share your own.");
-  // No label on a role-less span (screen readers mostly skip those).
-  expect(html).not.toMatch(/<span[^>]*aria-label="\d+ comments?"/);
 });
 
 test("a ?status= or ?sort= longer than any there is is none: the board's page still opens, as with any other it doesn't know", async () => {

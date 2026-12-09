@@ -1610,7 +1610,7 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   await expect(owner.getByText("Announcements saved")).toBeVisible();
 
   // Published before Ada's last visit and still unseen: the dot, no popup.
-  expect(await visit(ada)).toMatchObject({ announcement: { number: 2, title: "Saved filters" } });
+  expect(await visit(ada)).toMatchObject({ announcement: { slug: "saved-filters", title: "Saved filters" } });
   await expect(launcherOf(ada)).toHaveAccessibleName("Feedback, new updates");
   await expect(popupOf(ada)).toHaveCount(0);
   await visit(bo);
@@ -2028,18 +2028,18 @@ test("someone a customer's site signs in comments on an update in the widget, ed
 
   // Signed out, a visitor reads the comments and the counts, and how to sign in to comment (on the portal, in a new tab).
   const visitor = await (await browser.newContext()).newPage();
-  await visitor.goto(`${portalUrl(slug)}/widget?tab=whats-new&entry=1`);
+  await visitor.goto(`${portalUrl(slug)}/widget?tab=whats-new&entry=calendar-sync-is-here`);
   const theirs = visitor.getByRole("region", { name: "Comments" });
   await expect(theirs.getByRole("heading", { name: "1 comment" })).toBeVisible();
   await expect(theirs.getByRole("listitem")).toContainText("Works with all my calendars.");
   await expect(theirs.getByText("Sign in to comment.")).toBeVisible();
   await expect(theirs.getByRole("link", { name: "Sign in" })).toHaveAttribute("target", "_blank");
-  await expect(theirs.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", /\/sign-in\?next=%2Fchangelog%2F1$/);
+  await expect(theirs.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", /\/sign-in\?next=%2Fchangelog%2Fcalendar-sync-is-here$/);
   await expect(theirs.getByRole("textbox", { name: "Comment" })).toHaveCount(0);
   await expect(theirs.getByRole("button", { name: /Edit|Delete/ })).toHaveCount(0);
   await checkpoint(visitor, "widget-entry-comments-signed-out");
   // The comment's on the portal's page for the update too.
-  await visitor.goto(`${portalUrl(slug)}/changelog/1`);
+  await visitor.goto(`${portalUrl(slug)}/changelog/calendar-sync-is-here`);
   await expect(visitor.getByRole("region", { name: "Comments" }).getByRole("listitem").filter({ hasText: "Sam from Acme" })).toContainText("Works with all my calendars.");
   await visitor.context().close();
 });

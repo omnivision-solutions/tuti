@@ -194,7 +194,7 @@ export default async function RoadmapPage(props: PageProps<"/portal/[project]/ro
                         </div>
                         {entry && (
                           <Link
-                            href={at(`/changelog/${entry.number}`)}
+                            href={at(`/changelog/${entry.slug}`)}
                             aria-label={t("inChangelogLabel", { title: entry.title })}
                             className="mt-3 inline-flex items-center gap-1.5 self-start text-sm font-semibold text-primary hover:underline"
                           >

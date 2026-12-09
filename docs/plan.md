@@ -1662,6 +1662,7 @@ blind vote against both today's widget and UserJot's. One screen per item.
 - [x] WM17. Help: the tab's header on the panel's surface (the logo, the project's name and ×), not a green bar, as Home's; the other tabs take it in their own items (WM8, WM13, WM14). Done (#1764)
 - [ ] WM18. An update opened: the shared header (WM6: ‹, no title, ↗, ×), no back row
 - [x] WM19. The inbox's details panel: its Feedback rows are the widget's (WM8), the status over the title and the vote box on the right, a little smaller; no Posted or Voted. Done (#1774)
+- [x] WM20. The portal's board: its rows are the widget's (WM8), the status over the title, one line of its text, a 16px face and "· N comments" under it, the widget's vote box on the right. Done (#1775)
 
 ## Later
 

@@ -550,6 +550,7 @@ model Project {
   emailOptOuts             EmailOptOut[]
   emailPreferences         EmailPreference[]
   changelogEntries         ChangelogEntry[]
+  changelogRetiredSlugs    ChangelogRetiredSlug[]
   changelogSubscribers     ChangelogSubscriber[]
   languages                ProjectLanguage[]
   glossary                 GlossaryTerm[]
@@ -2262,6 +2263,13 @@ model ChangelogEntry {
   /// Per-project number, like posts.
   number                    Int
   title                     String
+  /// Its portal address, /changelog/<slug> (@tuti/jobs claimChangelogSlug): from its title at its first publish, then
+  /// fixed, so a link never breaks when it's retitled; null while it's a draft that was never published. Never all
+  /// digits, so it's never taken for a number.
+  slug                      String?
+  /// Published before entries had slugs (given its slug by fillChangelogSlugs): /changelog/<number> was its address, so
+  /// it still redirects to its slug's, and its feed item keeps that guid. Any other entry's number is never on the portal.
+  numberAddress             Boolean        @default(false)
   /// Plain text of the entry (derived from `content`).
   body                      String         @default("")
   /// Rich content (@tuti/content "changelog" profile).
@@ -2315,9 +2323,24 @@ model ChangelogEntry {
   emailOnly        Boolean                     @default(false)
 
   @@unique([projectId, number])
+  @@unique([projectId, slug])
   @@index([projectId, publishedAt])
   @@index([translationsQueueFailedAt])
   @@map("changelog_entry")
+}
+
+/// A deleted changelog entry's slug: never another entry's (claimChangelogSlug), so its emailed links, feed guid and the
+/// widget's records of it never lead to a different entry.
+model ChangelogRetiredSlug {
+  id        String   @id @default(cuid())
+  projectId String
+  slug      String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, slug])
+  @@map("changelog_retired_slug")
 }
 
 /// Someone who asked for a project's changelog by email (on its portal). Nothing is sent until they confirm

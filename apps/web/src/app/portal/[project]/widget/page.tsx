@@ -56,7 +56,7 @@ import { isEmptyDoc } from "@tuti/content";
 import { PortalAvatar } from "@/components/portal-avatar";
 import { StatusDotLabel } from "@/components/post-status-badge";
 import { WidgetPost, WidgetPostComment, WidgetPostVote } from "@/components/widget-post";
-import { postNumberFromParam, postPath } from "@/lib/post-urls";
+import { changelogEntryParam, postNumberFromParam, postPath } from "@/lib/post-urls";
 import { timeAgo } from "@/lib/format";
 
 export const metadata: Metadata = { robots: { index: false } };
@@ -158,7 +158,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   // Back link is the way out).
   // A post opened from Feedback (its number, `post`).
   const post = tab === "feedback" && frame.boards.length > 0 && typeof postParam === "string" && /^[1-9]\d{0,8}$/.test(postParam) ? Number(postParam) : null;
-  const reading = (tab === "docs" && typeof article === "string" && article !== "") || (tab === "whats-new" && typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry)) || post !== null;
+  // An update opened from Updates (its slug), or by its number (Tuti.open's `entry`, or an older link).
+  const update = tab === "whats-new" && typeof entry === "string" && changelogEntryParam(entry) ? entry : null;
+  const reading = (tab === "docs" && typeof article === "string" && article !== "") || update !== null || post !== null;
   // A new message, its own screen (`new` on Messages, no tabs): Back to Home or Messages, where it was opened from.
   const composing = tab === "messages" && typeof newParam === "string";
   const composeBack = composing ? (docsBack(from, undefined) ?? docsBack("messages", undefined)!) : null;
@@ -246,8 +248,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background", (reading || inCollection) && "scroll-pt-14", "has-[[data-widget-posting]]:scroll-pt-14")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
-          (typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry) ? (
-            <WhatsNewEntry slug={slug} number={Number(entry)} />
+          (update ? (
+            <WhatsNewEntry slug={slug} update={update} />
           ) : (
             <WhatsNew slug={slug} />
           ))}
@@ -698,12 +700,12 @@ async function WhatsNew({ slug }: { slug: string }) {
     return <EmptyState title={t("noUpdates")} className="my-auto border-0" />;
   }
   const [latest, ...earlier] = entries;
-  const href = (number: number) => link(`/widget?tab=whats-new&entry=${number}`);
+  const href = (entrySlug: string) => link(`/widget?tab=whats-new&entry=${entrySlug}`);
   return (
     <WidgetUnread {...seen} at={at}>
       <ChangelogSeen projectSlug={slug} at={at} signedIn={signedIn} />
       <article
-        aria-labelledby={`entry-${latest.number}`}
+        aria-labelledby={`entry-${latest.slug}`}
         className="widget-hover relative flex shrink-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-card-edge shadow-card has-[h2_a:hover]:bg-muted dark:bg-muted/40 dark:has-[h2_a:hover]:bg-muted"
       >
         {latest.cover && (
@@ -714,13 +716,13 @@ async function WhatsNew({ slug }: { slug: string }) {
         <div className="flex flex-col px-3.5 pt-3 pb-3.5">
           <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <time dateTime={latest.publishedAt.toISOString()}>{shortDate(latest.publishedAt, language)}</time>
-            <NewBadge number={latest.number} />
+            <NewBadge slug={latest.slug} />
             {latest.sample && <SampleBadge />}
           </div>
-          <h2 id={`entry-${latest.number}`} lang={latest.lang ?? team} className="mb-1 font-heading text-sm font-bold tracking-tight break-words">
+          <h2 id={`entry-${latest.slug}`} lang={latest.lang ?? team} className="mb-1 font-heading text-sm font-bold tracking-tight break-words">
             {/* The whole card opens it (the link's area stretched over it), its reactions above that. */}
             <Link
-              href={href(latest.number)}
+              href={href(latest.slug)}
               className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
             >
               {latest.title}
@@ -730,7 +732,7 @@ async function WhatsNew({ slug }: { slug: string }) {
             {latest.summary}
           </p>
           <div className="relative z-10 self-start">
-            <WidgetReactions pills projectSlug={slug} number={latest.number} counts={latest.reactions} reacted={latest.reacted} portalSignedIn={reacter} />
+            <WidgetReactions pills projectSlug={slug} slug={latest.slug} counts={latest.reactions} reacted={latest.reacted} portalSignedIn={reacter} />
           </div>
         </div>
       </article>
@@ -741,14 +743,14 @@ async function WhatsNew({ slug }: { slug: string }) {
           </h2>
           <ul className="-mx-1 flex flex-col">
             {earlier.map((entry) => (
-              <li key={entry.number} className="group/row">
+              <li key={entry.slug} className="group/row">
                 {/* Hairlines between rows, gone around the one hovered (as Help's rows). */}
                 <Link
-                  href={href(entry.number)}
+                  href={href(entry.slug)}
                   className="widget-hover group flex items-center rounded-lg px-3 text-left hover:bg-muted focus-visible:bg-muted"
                 >
                   <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-b py-2.5 group-hover:border-transparent group-focus-visible:border-transparent group-last/row:border-transparent">
-                    <UnreadDot number={entry.number} />
+                    <UnreadDot slug={entry.slug} />
                     <span lang={entry.lang ?? team} className="min-w-0 flex-1 text-xs font-medium break-words">
                       {entry.title}
                     </span>
@@ -769,11 +771,11 @@ async function WhatsNew({ slug }: { slug: string }) {
 }
 
 /** One entry, from its card in Updates (or Home's), with the way back to Updates. */
-async function WhatsNewEntry({ slug, number }: { slug: string; number: number }) {
+async function WhatsNewEntry({ slug, update }: { slug: string; update: string }) {
   // As on its portal page (changelog.portalEntry): the entry with its reactions, its comments (the team's marked, the
   // reader's own theirs to edit, no one's id), and whether the portal's signed-in reader may comment and react here, on
   // its own site; elsewhere whoever the customer's page signs in (WidgetReactions). None it may not see.
-  const read = await unlessForbidden((caller) => caller.changelog.portalEntry({ project: slug, number }));
+  const read = await unlessForbidden((caller) => caller.changelog.portalEntry({ project: slug, slug: update }));
   const [{ t, language }, teamLang] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
   const back = (
     <div className={WIDGET_PINNED}>
@@ -804,15 +806,14 @@ async function WhatsNewEntry({ slug, number }: { slug: string; number: number })
         language={language}
         lang={teamLang}
       />
-      <WidgetReactions projectSlug={slug} number={entry.number} counts={entry.reactions} reacted={entry.reacted} portalSignedIn={portalSignedIn} />
+      <WidgetReactions projectSlug={slug} slug={entry.slug} counts={entry.reactions} reacted={entry.reacted} portalSignedIn={portalSignedIn} />
       <section className="flex flex-col gap-3 border-t pt-5" aria-label={t("comments")}>
         <h2 id={COMMENTS_HEADING} tabIndex={-1} className="font-heading font-semibold outline-none">
           {t("commentCount", { count: comments.length })}
         </h2>
         <WidgetComments
           projectSlug={slug}
-          number={entry.number}
-          entryId={entry.id}
+          slug={entry.slug}
           portalSignedIn={portalSignedIn}
           portalMine={portalSignedIn ? comments.filter((c) => c.mine).map((c) => c.id) : []}
           // Images only for the portal's reader: uploads need its session.
