@@ -378,7 +378,8 @@ export async function handOver(
       // The AI hands it over, with no set reply of the team's (and not past the automated replies' cap): it tells them.
       // Outside office hours, that the team replies once back; in hours, in the widget, that it's passed it to them (that
       // they asked, or that it found no answer; the widget's line under it says when). Email gets no line in hours.
-      // It carries their message as its requestId, as the AI's answers do, so it's emailed as theirs are.
+      // It carries their message as its requestId, as the AI's answers do, so it's emailed as theirs are, and it counts
+      // towards the automated replies' cap as they do (unlike a card's line, which answers a press, it's sent to them).
       if (conversation.handledBy === "AI" && !held.keep && !capped && held.reply === undefined) {
         const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { officeHours: true, language: true } });
         const { channel, pageLanguage } = await tx.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { channel: true, pageLanguage: true } });
