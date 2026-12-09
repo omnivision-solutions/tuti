@@ -69,7 +69,18 @@ test("Generate makes an image, picked once it's in while Publish waits; Try agai
   expect(status()).toBe("Generating…");
   expect(button("Publish")!.getAttribute("aria-disabled")).toBe("true");
   await second.answer("ai2");
+  expect(status()).toBe("Cover generated");
   expect(radio("Generate")!.closest("label")!.querySelector("img")!.getAttribute("src")).toBe("https://media.example/ai2.png");
+
+  // Tried again and failed: the toast says why, the status line doesn't say one came, and the image before stays picked.
+  const third = held();
+  await act(async () => button("Try again")!.click());
+  await third.refuse(new TypeError("Failed to fetch"));
+  expect(toast.error).toHaveBeenCalledWith("Couldn't reach Tuti. Try again.");
+  expect(status()).toBe("");
+  expect(radio("Generate")!.checked).toBe(true);
+  expect(radio("Generate")!.closest("label")!.querySelector("img")!.getAttribute("src")).toBe("https://media.example/ai2.png");
+  expect(button("Publish")!.getAttribute("aria-disabled")).not.toBe("true");
   await act(async () => button("Publish")!.click());
   expect(published).toHaveBeenCalledWith(expect.objectContaining({ number: 7, cover: undefined, coverImage: "ai2" }));
 });

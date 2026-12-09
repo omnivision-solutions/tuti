@@ -526,6 +526,16 @@ function CoverDesigns({
       generated.current?.focus({ preventScroll: true });
     }
   }, [shown]);
+  // What the status line says: Generating… while one's made, then "Cover generated" only if a new image came (a failed
+  // one says nothing here: its toast says why).
+  const [said, setSaid] = useState({ text: "", running: false, image: generate?.image?.id });
+  if (generate && (generate.running !== said.running || generate.image?.id !== said.image)) {
+    setSaid({
+      text: generate.running ? "Generating…" : generate.image?.id !== said.image ? "Cover generated" : said.text === "Generating…" ? "" : said.text,
+      running: generate.running,
+      image: generate.image?.id,
+    });
+  }
   const generateName = (
     <span className="flex items-center gap-1">
       <SparklesIcon aria-hidden className="size-3 text-primary" />
@@ -608,7 +618,7 @@ function CoverDesigns({
           )}
           {/* Always on the page, so each change is read out (Try again keeps the focus where it is). */}
           <span role="status" className="sr-only">
-            {generate.running ? "Generating…" : generate.image ? "Cover generated" : ""}
+            {said.text}
           </span>
         </div>
       )}
