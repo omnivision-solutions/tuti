@@ -3001,6 +3001,8 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await source.first().click();
   await expect(widget.getByRole("heading", { name: "Inviting your team", level: 1 })).toBeVisible();
   await expect(assistant).toBeHidden();
+  // Back once the panel has widened for the article: clicked while it grows (leftwards), the link moves out from under the click.
+  await expect.poll(async () => (await visitor.locator("#tuti-widget").boundingBox())?.width).toBe(560);
   await widget.getByRole("link", { name: "All articles" }).click();
   await widget.getByRole("button", { name: "Ask AI", exact: true }).click();
   await expect(ai.getByText("Only owners and admins can send invites.")).toBeVisible();
