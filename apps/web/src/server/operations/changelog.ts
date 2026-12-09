@@ -73,6 +73,7 @@ import { SCREENSHOTS_PLACED } from "./screenshots";
 /** Changelog entries (Phase 8): drafts the team writes, published on the portal's /changelog. */
 
 const TAGS = ["new", "improved", "fixed", "breaking"] as const;
+const DAY_MS = 86_400_000;
 const toTag = (tag: (typeof TAGS)[number]) => tag.toUpperCase() as ChangelogTag;
 
 const doc = z.record(z.string(), z.unknown());
@@ -875,7 +876,8 @@ async function saveEntry({ actor, projectId }: { actor: Actor; projectId: string
         const dated =
           input.publishedAt &&
           (row?.publishedAt
-            ? { publishedAt: new Date(input.publishedAt), announcedAt: row.announcedAt ?? row.publishedAt }
+            ? // Its time of day kept: the same day again changes nothing, and entries published that day keep their order.
+              { publishedAt: new Date(Date.parse(input.publishedAt) + (row.publishedAt.getTime() % DAY_MS)), announcedAt: row.announcedAt ?? row.publishedAt }
             : { publishDate: new Date(input.publishedAt) });
         const saved = await tx.changelogEntry.update({
           where: { id: entry.id },
@@ -1722,7 +1724,8 @@ export const publishChangelogEntry = defineOperation({
         throw new OperationError(409, "markers", `Replace or remove ${markers.length === 1 ? "the marker" : `the ${markers.length} markers`} in its text first: ${markers.join(" ")}`);
       }
       const now = new Date();
-      const dated = publishDate && publishDate.toISOString().slice(0, 10) !== now.toISOString().slice(0, 10) ? publishDate : null;
+      // A day the team picked, at this time of day (today's is this moment): entries published the same day keep their order.
+      const dated = publishDate && new Date(publishDate.getTime() + (now.getTime() % DAY_MS));
       // Published in the tool it was imported from: old news, so it keeps that date and isn't announced or emailed. A day
       // the team dated it (publishDate) is theirs to announce or not, as any entry.
       const quiet = sample || importedPublishedAt !== null;
@@ -1731,11 +1734,10 @@ export const publishChangelogEntry = defineOperation({
         where: { id: entry.id, publishedAt: null },
         // Published by hand, it stops collecting: the next merge starts a new draft.
         // Its release's notes are written: it no longer waits on the list ("Next release is ready to write").
-        // A day the team picked: dated so, and when it went out kept apart (What's new goes by that: changelog-seen);
-        // today's, the moment it's published.
+        // A day the team picked: dated so, and when it went out kept apart if that's earlier (What's new goes by it: changelog-seen).
         data: {
-          publishedAt: dated ?? (publishDate ? now : (importedPublishedAt ?? now)),
-          announcedAt: dated && now,
+          publishedAt: dated ?? importedPublishedAt ?? now,
+          announcedAt: dated && dated < now ? now : null,
           importedPublishedAt: null,
           publishDate: null,
           collecting: false,

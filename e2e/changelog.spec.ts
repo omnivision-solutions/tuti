@@ -696,22 +696,26 @@ test("an entry's publish date: a draft's is today until one is picked, which pub
   await createProject(team, "Acme", slug);
   const api = await apiFor(team, slug);
   await api("/changelog", { title: "Dark mode is here", body: "Switch themes from your profile menu." });
-  // Days as the field shows them ("9 Dec 2026", UTC); last month's, so they're always in the past.
-  const day = (date: Date) => `${date.getUTCDate()} ${date.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }).slice(0, 3)} ${date.getUTCFullYear()}`;
-  const now = new Date();
-  const lastMonth = (n: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, n));
   await team.goto(`/app/${slug}/changelog/1`);
   const field = team.getByRole("region", { name: "Publish date" }).getByRole("button");
-  await expect(field).toHaveText(day(now));
+  // Today's (picked in the calendar), until one is picked.
+  await expect(field).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
   await field.click();
   const calendar = team.getByRole("dialog");
   await checkpoint(team, "team-changelog-publish-date-open", { fullPage: false });
+  await expect(calendar.getByRole("button", { name: /^Today, .*, selected$/ })).toBeVisible();
   // No later day than today: no scheduling.
   await expect(calendar.getByRole("button", { name: "Go to the Next Month" })).toHaveAttribute("aria-disabled", "true");
+  // Last month's days (always past), by the month the calendar shows, as the field shows them ("15 Nov 2026").
+  const caption = calendar.getByRole("status");
+  const thisMonth = await caption.innerText();
   await calendar.getByRole("button", { name: "Go to the Previous Month" }).click();
-  await calendar.getByRole("button", { name: new RegExp(`${lastMonth(15).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" })} 15th`) }).click();
+  await expect(caption).not.toHaveText(thisMonth);
+  const [month, year] = (await caption.innerText()).split(" ");
+  const day = (n: number) => `${n} ${month!.slice(0, 3)} ${year}`;
+  await calendar.getByRole("button", { name: new RegExp(`${month} 15th`) }).click();
   await expect(calendar).toBeHidden();
-  await expect(field).toHaveText(day(lastMonth(15)));
+  await expect(field).toHaveText(day(15));
   await team.getByRole("button", { name: "Save", exact: true }).click();
   await expect(team.getByText("Saved", { exact: true })).toBeVisible();
   // Published, it's dated so, and announced as any entry (the widget's popup isn't switched off by a past day).
@@ -719,15 +723,15 @@ test("an entry's publish date: a draft's is today until one is picked, which pub
   await expect(team.getByRole("alertdialog")).toContainText("It goes on your portal and in your widget.");
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
-  await expect(field).toHaveText(`Published on ${day(lastMonth(15))}`);
+  await expect(field).toHaveText(`Published on ${day(15)}`);
   // Changed after publishing, saved with the page's Save.
   await field.click();
-  await calendar.getByRole("button", { name: new RegExp(`${lastMonth(10).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" })} 10th`) }).click();
-  await expect(field).toHaveText(`Published on ${day(lastMonth(10))}`);
+  await calendar.getByRole("button", { name: new RegExp(`${month} 10th`) }).click();
+  await expect(field).toHaveText(`Published on ${day(10)}`);
   await team.getByRole("button", { name: "Save", exact: true }).click();
   await expect(team.getByText("Saved", { exact: true })).toBeVisible();
   await team.reload();
-  await expect(field).toHaveText(`Published on ${day(lastMonth(10))}`);
+  await expect(field).toHaveText(`Published on ${day(10)}`);
   await checkpoint(team, "team-changelog-publish-date-published");
 });
 
