@@ -271,6 +271,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             number={post}
             board={typeof boardParam === "string" ? boardParam : undefined}
             sort={typeof sortParam === "string" ? sortParam : undefined}
+            home={from === "home"}
             portalSignedIn={frame.signedIn}
           />
         )}
@@ -802,6 +803,7 @@ async function WidgetPostView({
   number,
   board,
   sort,
+  home,
   portalSignedIn,
   boards,
 }: {
@@ -809,6 +811,8 @@ async function WidgetPostView({
   number: number;
   board?: string;
   sort?: string;
+  /** Opened from Home (its news of their ideas): Back goes there. */
+  home: boolean;
   portalSignedIn: boolean;
   /** Every board they see (widget.frame's): the post's own words for its header. */
   boards: { slug: string; postButton: string | null }[];
@@ -819,11 +823,14 @@ async function WidgetPostView({
   // Merged into another: that one, here too.
   const merged = read?.merged ? postNumberFromParam(read.merged.split("/").pop() ?? "") : null;
   if (merged !== null) {
-    redirect(await portalHref(list({ board, sort, post: String(merged) })));
+    redirect(await portalHref(list({ board, sort, post: String(merged), from: home ? "home" : undefined })));
   }
   const [{ t, language }, { t: f }, lang, at] = await Promise.all([pageTranslator("widget"), pageTranslator("feedback"), teamLanguage(), portalLinks()]);
   // Pinned at the top of what scrolls, outside the post so it stays over its comments too.
-  const back = <WidgetBar back={at(list({ board, sort }))} title={t("request")} />;
+  // Opened from Home (its news of their ideas): Back there.
+  const backHref = at(home ? "/widget" : list({ board, sort }));
+  const backLabel = home ? t("home") : undefined;
+  const back = <WidgetBar back={backHref} backLabel={backLabel} title={t("request")} />;
   if (!read?.post || !read.standing) {
     // As a locked article: signed in, that they may not; signed out, the way to sign in (a new tab).
     return (
@@ -854,7 +861,8 @@ async function WidgetPostView({
     >
       {/* Its title the board's own words where it has them ("Report a bug"), in the team's language; else "Request". */}
       <WidgetBar
-        back={at(list({ board, sort }))}
+        back={backHref}
+        backLabel={backLabel}
         title={ownWords ?? t("request")}
         titleLang={ownWords ? lang : undefined}
         open={at(path)}
