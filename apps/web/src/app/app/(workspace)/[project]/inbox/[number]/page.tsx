@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { UNUSED_UPLOAD_HOURS } from "@tuti/jobs";
 import { cn } from "cn";
-import { ListIcon, LockKeyholeIcon, MailIcon, SparklesIcon } from "lucide-react";
+import { ListIcon, LockKeyholeIcon, MailIcon, MessageSquareIcon, SparklesIcon } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -263,11 +263,19 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
                             // Folded, it's said from the copy below instead (a line of no height can be skipped).
                             aria-hidden={runs || undefined}
                           >
-                            {/* The icon, who and when as one, the status after it, wrapping as a whole onto a line of its own where they don't fit. */}
+                            {/* The icon and when as one, the status after it, wrapping as a whole onto a line of its own where they don't fit. */}
                             <span className="inline-flex min-w-0 items-center gap-x-1.25">
-                              {message.note ? <LockKeyholeIcon aria-hidden className="size-3.25 flex-none" /> : <MailIcon aria-hidden className="size-3.25 flex-none" />}
+                              {/* A note's lock; else how it came or reached them: the widget's bubble (Activity's), email's envelope, or nothing yet. */}
+                              {message.note ? (
+                                <LockKeyholeIcon aria-hidden className="size-3.25 flex-none" />
+                              ) : message.via === "widget" ? (
+                                <MessageSquareIcon aria-hidden className="size-3.25 flex-none" />
+                              ) : message.via === "email" ? (
+                                <MailIcon aria-hidden className="size-3.25 flex-none" />
+                              ) : null}
                               <span className="min-w-0">
-                                {!message.note && `${name} · `}
+                                {/* Who is the avatar's and the icon's to tell; the name is for screen readers. */}
+                                {!message.note && <span className="sr-only">{name} · </span>}
                                 {timeAgo(message.createdAt)}
                               </span>
                             </span>

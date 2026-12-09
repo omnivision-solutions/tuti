@@ -52,6 +52,37 @@ test("inbox.conversation gives the AI's card on a feature request no email statu
   ]);
 });
 
+// Each message's icon (`via`): the user's by how it came, the team's and the AI's by how it reached them (seen in the
+// widget wins over emailed), none for a note, one the team wrote as the user, or a reply that hasn't reached them yet.
+test("inbox.conversation says how each message came or reached them", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  const { id } = await prisma.conversation.create({
+    data: { projectId: project.id, number: 1, subject: "Cancel", email: "e2e-sam@example.com", visitorHash: "matrix-visitor", origin: "WIDGET" },
+  });
+  const message = (data: { author: "USER" | "TEAM" | "AI"; channel: "WIDGET" | "EMAIL" | "API" | "APP"; body: string; note?: boolean; seenAt?: Date; emailStatus?: "SENT" | "BOUNCED" }) =>
+    prisma.conversationMessage.create({ data: { projectId: project.id, conversationId: id, authorId: data.author === "TEAM" ? owner.id : null, ...data } });
+  await message({ author: "USER", channel: "WIDGET", body: "cancel my account." });
+  await message({ author: "TEAM", channel: "APP", body: "Emailed.", emailStatus: "SENT" });
+  await message({ author: "USER", channel: "EMAIL", body: "Done, thanks." });
+  await message({ author: "TEAM", channel: "APP", body: "Seen after it was emailed.", emailStatus: "SENT", seenAt: new Date() });
+  await message({ author: "AI", channel: "WIDGET", body: "Bounced.", emailStatus: "BOUNCED" });
+  await message({ author: "TEAM", channel: "APP", body: "Not yet.", note: false });
+  await message({ author: "TEAM", channel: "APP", body: "A note.", note: true });
+  await message({ author: "USER", channel: "API", body: "Written as them." });
+  const { conversation } = await (await callerAs(owner)).inbox.conversation({ project: project.slug, number: 1 });
+  expect(conversation!.messages.map((m) => [m.body, m.via])).toEqual([
+    ["cancel my account.", "widget"],
+    ["Emailed.", "email"],
+    ["Done, thanks.", "email"],
+    ["Seen after it was emailed.", "widget"],
+    ["Bounced.", "email"],
+    ["Not yet.", null],
+    ["A note.", null],
+    ["Written as them.", null],
+  ]);
+});
+
 // A post the AI linked through its card (chat-votes.ts) says the person voted for it or posted it, followed through a merge
 // as the link was (their post merged into another: their vote moved there); one the team linked, a card not done, a vote
 // taken back since, or one from before the card says nothing; a post wins over a vote.
