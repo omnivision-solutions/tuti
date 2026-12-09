@@ -135,6 +135,23 @@ export function WidgetPostVote({ count, voted }: { count: number; voted: boolean
 }
 
 /**
+ * The docked box's ref: its height as the scroller's bottom scroll padding, while it's there. One function for every render,
+ * so React never detaches and attaches it again (which would reset the padding in between).
+ */
+function dock(element: HTMLDivElement) {
+  const scroller = element.closest<HTMLElement>("[data-widget-scroll]");
+  if (!scroller) {
+    return;
+  }
+  const observer = new ResizeObserver(() => (scroller.style.scrollPaddingBottom = `${element.offsetHeight}px`));
+  observer.observe(element);
+  return () => {
+    observer.disconnect();
+    scroller.style.scrollPaddingBottom = "";
+  };
+}
+
+/**
  * The post's comment box, docked under it: for the portal's signed-in reader, the person the customer's page signs in
  * (comments.create with their token), or a guest; anyone else writes too, and sending asks them to sign in on the portal (a
  * new tab), what they wrote kept for when they're back signed in (the portal reader's draft).
@@ -148,19 +165,6 @@ export function WidgetPostComment() {
   const link = usePortalHref();
   // Signed out, they've tried to send: the way to sign in, under the box.
   const [asked, setAsked] = useState(false);
-  // Its height as the scroller's bottom scroll padding, while it's there.
-  const dock = (element: HTMLDivElement) => {
-    const scroller = element.closest<HTMLElement>("[data-widget-scroll]");
-    if (!scroller) {
-      return;
-    }
-    const observer = new ResizeObserver(() => (scroller.style.scrollPaddingBottom = `${element.offsetHeight}px`));
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      scroller.style.scrollPaddingBottom = "";
-    };
-  };
   const SIGNING_IN = { error: t("signingInRetry"), waiting: true };
   // As the widget's person (their token), or a guest (their guest's token, made on their first comment).
   const send = async (_prev: FormState, formData: FormData): Promise<FormState & { held?: boolean }> => {
