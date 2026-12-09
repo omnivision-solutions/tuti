@@ -2596,12 +2596,6 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(search).toHaveValue("invite");
   await expect.poll(panelWidth).toBe(400);
   await expect(tabs).toBeVisible();
-  // Changes that went live after it was published: when, on its own (no face without Messages).
-  await query(`UPDATE article SET "publishedAt" = now() - interval '20 days', "revisedAt" = now() - interval '8 days' WHERE slug = $1 AND "projectId" = (SELECT id FROM project WHERE slug = $2)`, [inviting.slug, slug]);
-  const revised = await (await browser.newContext()).newPage();
-  await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${inviting.slug}`);
-  await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
-  await expect(revised.getByRole("article").locator("time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
   // Reporting counts what they searched for: "export" (from Home), "refunds" and "billing" (Enter),
   // "invite" (typed, then a result opened) and its results again (going back); not what they typed on the way.
   await owner.goto(`/app/${slug}/reporting/searches`);
@@ -2627,6 +2621,33 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect.poll(panelWidth).toBe(560);
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect(widget.getByRole("list", { name: "Collections" }).getByRole("link", { name: "Getting started" })).toBeVisible();
+});
+
+test("an API reference's operation opens in the widget's panel from a customer's site: widened, its page a tab away, locked or missing as an article would be", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const key = await createApiKey(owner, slug, "Widget help test");
+  const api = async (path: string, body: object) => {
+    const response = await fetch(`${APP_URL}/api/v1${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(response.ok).toBe(true);
+    return (await response.json()) as { id: string; slug: string };
+  };
+  // An article, so the panel has its Help center to go back to.
+  const exporting = await api("/articles", { title: "Exporting your data", body: "Download a CSV of every post from the board's menu." });
+  await api(`/articles/${exporting.slug}/publish`, {});
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(sitePage("customer.localhost", slug));
+  await visitor.getByRole("button", { name: "Feedback" }).click();
+  const widget = visitor.frameLocator('iframe[title="Feedback"]');
+  await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" })).toBeVisible();
+  // The panel widens for one item and narrows back, moving what's in it: a click waits for it to get there.
+  const panelWidth = async () => (await visitor.locator("#tuti-widget").boundingBox())?.width;
 
   // An API reference's operation opens in the panel too ("<reference>/<operation>", as AI answers cite it), widened, with its page a tab away.
   const paths = { "/posts": { get: { summary: "List posts", description: "Every post on the board, newest first.", responses: { 200: { description: "OK" } } } } };
@@ -2645,6 +2666,49 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await visitor.setViewportSize({ width: 1280, height: 720 });
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect.poll(panelWidth).toBe(400);
+  // One in a tab for signed-in readers only, shown locked: its title, and how to read it.
+  const { slug: privateTab } = await api("/tabs", { name: "Partners", access: "signed_in", noAccess: "lock" });
+  await api("/api-references", { name: "Partner API", tab: privateTab, spec: JSON.stringify({ openapi: "3.1.0", info: { title: "Partner API", version: "1" }, paths }) });
+  await visitor.evaluate(() => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article: "partner-api/list-posts" }));
+  await expect(widget.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
+  await expect(widget.getByText("Every post on the board, newest first.")).toHaveCount(0);
+  await expect(widget.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", "/help/partner-api/list-posts");
+  await checkpoint(visitor, "widget-docs-api-operation-locked");
+  await expect.poll(panelWidth).toBe(560);
+  await widget.getByRole("link", { name: "All articles" }).click();
+  // One without its reference (or an operation that isn't there) is a missing article, not an error.
+  for (const missing of ["/list-posts", "acme-api/delete-everything"]) {
+    await visitor.evaluate((article) => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article }), missing);
+    await expect(widget.getByText("Article not found")).toBeVisible();
+    await expect.poll(panelWidth).toBe(560);
+    await widget.getByRole("link", { name: "All articles" }).click();
+    await expect(widget.getByText("Article not found")).toBeHidden();
+  }
+});
+
+test("an article in the widget's panel: when it last changed, and its text at the panel's size (the accent's list numbers, its own steps, smaller sub-headings), not on the portal", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const key = await createApiKey(owner, slug, "Widget help test");
+  const api = async (path: string, body: object) => {
+    const response = await fetch(`${APP_URL}/api/v1${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(response.ok).toBe(true);
+    return (await response.json()) as { id: string; slug: string };
+  };
+  const text = (value: string) => ({ type: "text", text: value });
+  const article = await api("/articles", { title: "Inviting your team", body: "Owners and admins send invites from the Team page." });
+  await api(`/articles/${article.slug}/publish`, {});
+  // Changes that went live after it was published: when, on its own (no face without Messages).
+  await query(`UPDATE article SET "publishedAt" = now() - interval '20 days', "revisedAt" = now() - interval '8 days' WHERE slug = $1 AND "projectId" = (SELECT id FROM project WHERE slug = $2)`, [article.slug, slug]);
+  const revised = await (await browser.newContext()).newPage();
+  await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${article.slug}`);
+  await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
+  await expect(revised.getByRole("article").locator("time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
   // An article's numbered list in the panel: its numbers in the accent, as on the mock; on the portal, as they were. Its
   // numbered steps keep their own look, and a sub-heading is no larger than its section's heading.
   const step = (lead: string, rest: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ ...text(lead), marks: [{ type: "bold" }] }, text(rest)] }] });
@@ -2683,25 +2747,6 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await revised.goto(`${portalUrl(slug)}/help/${steps.slug}`);
   const onPortal = await colours(revised);
   expect(onPortal.marker).not.toBe(onPortal.accent);
-  // One in a tab for signed-in readers only, shown locked: its title, and how to read it.
-  const { slug: privateTab } = await api("/tabs", { name: "Partners", access: "signed_in", noAccess: "lock" });
-  await api("/api-references", { name: "Partner API", tab: privateTab, spec: JSON.stringify({ openapi: "3.1.0", info: { title: "Partner API", version: "1" }, paths }) });
-  await visitor.evaluate(() => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article: "partner-api/list-posts" }));
-  await expect(widget.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
-  await expect(widget.getByText("Every post on the board, newest first.")).toHaveCount(0);
-  await expect(widget.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", "/help/partner-api/list-posts");
-  await checkpoint(visitor, "widget-docs-api-operation-locked");
-  await expect.poll(panelWidth).toBe(560);
-  await widget.getByRole("link", { name: "All articles" }).click();
-  // One without its reference (or an operation that isn't there) is a missing article, not an error.
-  for (const missing of ["/list-posts", "acme-api/delete-everything"]) {
-    await visitor.evaluate((article) => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article }), missing);
-    await expect(widget.getByText("Article not found")).toBeVisible();
-    await expect.poll(panelWidth).toBe(560);
-    await widget.getByRole("link", { name: "All articles" }).click();
-    await expect(widget.getByText("Article not found")).toBeHidden();
-  }
-
 });
 
 test("a visitor who may read none of the docs sees an empty Help center in the widget, with Ask AI and Send us a message", async ({ browser }, testInfo) => {
