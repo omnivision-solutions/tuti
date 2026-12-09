@@ -1,6 +1,6 @@
 import { type ConversationOrigin, type ConversationOwner, type ConversationStatus, type MessageAuthor, type MessageChannel, Prisma, prisma } from "@tuti/db";
 import { enqueue, historySince, inSomePlansHistory, replyTranslation, translationFailed, translationSettings, visibleConversations } from "@tuti/jobs";
-import { aiEnabled, log } from "@tuti/shared";
+import { aiEnabled, log, MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { z } from "zod";
 
 import type { NewEvent } from "@/lib/conversation-events";
@@ -34,7 +34,6 @@ export const toApiStatus = (status: ConversationStatus) => status.toLowerCase() 
 /** Who has a conversation (docs/plan.md, Inbox automation: one owner per conversation), as the API says it. */
 const HANDLERS = ["ai", "team"] as const;
 
-export const MAX_MESSAGE_LENGTH = 10_000;
 const MAX_SUBJECT_LENGTH = 200;
 
 export const conversationNumber = z.coerce.number().int().positive().describe("The conversation's number in the project").meta({ examples: [12] });

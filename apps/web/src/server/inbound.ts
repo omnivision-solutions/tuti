@@ -3,13 +3,13 @@ import { createHash } from "node:crypto";
 import { type Prisma, prisma } from "@tuti/db";
 import { emailConfigured, inboxOffEmail, sendEmail } from "@tuti/email";
 import { claimProjectEmail, emailBrand, lockProject, releaseProjectEmail, sesTenantHeaders } from "@tuti/jobs";
-import { log } from "@tuti/shared";
+import { log, MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { REPLY_PREFIXES, stripQuotes } from "@tuti/shared/email-quotes";
 import { simpleParser } from "mailparser";
 
 import { LOOP_HEADER, noiseReason } from "@/lib/email-noise";
 
-import { addMessage, conversationPerson, MAX_MESSAGE_LENGTH, startConversation } from "./operations/conversations";
+import { addMessage, conversationPerson, startConversation } from "./operations/conversations";
 import { storeAttachments } from "./attachments";
 import { emailText, PARSER_OPTIONS } from "./email-text";
 import { inboxPath } from "./inbox-path";
