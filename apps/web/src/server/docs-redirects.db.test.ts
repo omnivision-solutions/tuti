@@ -147,17 +147,18 @@ async function read(slug: string) {
   );
   const response = await markdown(new Request("http://x"), params);
   const md = response.status === 308 ? `308 ${response.headers.get("location")}` : String(response.status);
-  // WidgetDocs's server components rendered all the way down (props that loop back once each): the article's title, or "Article not found".
+  // WidgetDocs's server components rendered all the way down (props that loop back once each): which of the article's
+  // title and "Article not found" it holds, both if both (so a mixed view fails rather than passing as either).
   const seenObjects = new WeakSet<object>();
   const view = JSON.stringify(await rendered(await WidgetDocs({ projectSlug: project.slug, query: "", article: slug })), (_key, value: unknown) =>
     typeof value === "object" && value !== null ? (seenObjects.has(value) ? undefined : (seenObjects.add(value), value)) : value,
   );
   const shown = ["Gamma", "Article not found"].filter((text) => view.includes(JSON.stringify(text)));
-  return { page, md, widget: shown[0] };
+  return { page, md, widget: shown };
 }
 
-const moved = { page: "308 /help/gamma", md: "308 /help/gamma.md", widget: "Gamma" };
-const missing = { page: "404", md: "404", widget: "Article not found" };
+const moved = { page: "308 /help/gamma", md: "308 /help/gamma.md", widget: ["Gamma"] };
+const missing = { page: "404", md: "404", widget: ["Article not found"] };
 
 describe("readers follow an article's old slugs", () => {
   beforeEach(async () => {
@@ -172,7 +173,7 @@ describe("readers follow an article's old slugs", () => {
     await call(publishArticle, as(), { slug: "gamma" });
     expect(await read("alpha")).toEqual(moved);
     expect(await read("beta")).toEqual(moved);
-    expect(await read("gamma")).toEqual({ page: "page", md: "200", widget: "Gamma" });
+    expect(await read("gamma")).toEqual({ page: "page", md: "200", widget: ["Gamma"] });
   });
 
   test("only while the reader may read it: hidden, unpublished, deleted or for other groups, it's a 404", async () => {

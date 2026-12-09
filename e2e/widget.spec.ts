@@ -2642,13 +2642,27 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await visitor.setViewportSize({ width: 1280, height: 720 });
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect.poll(panelWidth).toBe(400);
-  // An article's numbered list in the panel: its numbers in the accent, as on the mock; on the portal, as they were.
+  // An article's numbered list in the panel: its numbers in the accent, as on the mock; on the portal, as they were. Its
+  // numbered steps keep their own look, and a sub-heading is no larger than its section's heading.
   const step = (lead: string, rest: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ ...text(lead), marks: [{ type: "bold" }] }, text(rest)] }] });
-  const steps = await api("/articles", { title: "Moving your posts", content: { type: "doc", content: [{ type: "orderedList", content: [step("Export:", " a CSV."), step("Import:", " the CSV.")] }] } });
+  const heading = (level: number, value: string) => ({ type: "heading", attrs: { level }, content: [text(value)] });
+  const stepBlock = (title: string) => ({ type: "step", content: [{ type: "stepTitle", content: [text(title)] }] });
+  const steps = await api("/articles", {
+    title: "Moving your posts",
+    content: {
+      type: "doc",
+      content: [
+        { type: "orderedList", content: [step("Export:", " a CSV."), step("Import:", " the CSV.")] },
+        heading(2, "Before you start"),
+        heading(3, "On a phone"),
+        { type: "steps", content: [stepBlock("Open Settings"), stepBlock("Pick Import")] },
+      ],
+    },
+  });
   await api(`/articles/${steps.slug}/publish`, {});
   // The marker's colour, and the accent's as the page resolves it.
   const colours = (page: Page) =>
-    page.getByRole("article").locator("li").first().evaluate((li) => {
+    page.getByRole("article").locator("ol:not(.rich-steps) > li").first().evaluate((li) => {
       const accent = li.ownerDocument.createElement("span");
       accent.style.color = "var(--primary)";
       li.ownerDocument.body.append(accent);
@@ -2659,6 +2673,10 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${steps.slug}`);
   const inPanel = await colours(revised);
   expect(inPanel.marker).toBe(inPanel.accent);
+  await expect(revised.locator("ol.rich-steps")).toHaveCSS("padding-left", "0px");
+  await expect(revised.locator("ol.rich-steps")).toHaveCSS("display", "block");
+  const size = (name: string) => revised.getByRole("heading", { name }).evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  expect(await size("On a phone")).toBeLessThanOrEqual(await size("Before you start"));
   await revised.goto(`${portalUrl(slug)}/help/${steps.slug}`);
   const onPortal = await colours(revised);
   expect(onPortal.marker).not.toBe(onPortal.accent);

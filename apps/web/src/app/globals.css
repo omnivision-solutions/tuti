@@ -5,13 +5,14 @@
 
 /* An article in the widget's panel (widget-docs.tsx), at the panel's size as in its approved mock: the text muted, its bold
    and headings in full ink, list numbers in the accent with room between items. Only there: the portal's articles keep
-   .rich-text's. The table of contents' list keeps its own. */
+   .rich-text's. The table of contents' list and numbered steps (.rich-steps) keep their own. Sub-headings are no larger
+   than the sections above them. */
 .widget-article {
   font-size: 0.8125rem;
   line-height: 1.1875rem;
   color: var(--muted-foreground);
 }
-.widget-article :where(h2, h3, strong, b) {
+.widget-article :where(h2, h3, h4, strong, b) {
   color: var(--foreground);
 }
 .widget-article :where(strong, b) {
@@ -24,16 +25,22 @@
   font-weight: 600;
   letter-spacing: normal;
 }
+.widget-article :where(h3, h4) {
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+  font-weight: 600;
+  letter-spacing: normal;
+}
 .widget-article > :where(h2:first-child) {
   margin-top: 0;
 }
-.widget-article :where(ol, ul):not(.rich-toc *) {
+.widget-article :where(ol, ul):not(.rich-toc *, .rich-steps) {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
   padding-left: 1.125rem;
 }
-.widget-article :where(li > p) {
+.widget-article :where(li > p):not(.rich-steps *) {
   margin-block: 0;
 }
 .widget-article :where(li)::marker {
