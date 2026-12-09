@@ -637,6 +637,28 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await rita.getByRole("menuitem", { name: /Report a bug/ }).click();
   await expect(rita.getByLabel("Title")).toBeFocused();
   await checkpoint(rita, "widget-new-post-phone");
+  // The details fill the panel: a press in the empty space under them writes there.
+  await rita.getByLabel("Title").fill("Crash when saving");
+  const similarLink = rita.getByRole("status").getByRole("link", { name: /Crash on save/ });
+  await expect(similarLink).toBeVisible();
+  const detailsBox = rita.getByRole("textbox", { name: "Details" });
+  const under = (await detailsBox.boundingBox())!;
+  await rita.mouse.click(under.x + 20, under.y + under.height + 120);
+  await expect(detailsBox).toBeFocused();
+  // Longer than the panel: the line being written stays in view, Post after it rather than over it.
+  await rita.keyboard.type(Array.from({ length: 30 }, (_, line) => `Step ${line + 1}`).join("\n"));
+  const inView = (locator: Locator) =>
+    locator.evaluate((element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(left + Math.min(width / 2, 20), top + height / 2)) ? "shown" : "covered";
+    });
+  await expect.poll(() => inView(detailsBox.locator("p").last())).toBe("shown");
+  // Something above, focused again, scrolls clear of the header pinned over the form.
+  await similarLink.focus();
+  await expect.poll(() => similarLink.evaluate((link) => {
+    const { left, top } = link.getBoundingClientRect();
+    return link.contains(document.elementFromPoint(left + 10, top + 2)) ? "shown" : "covered";
+  })).toBe("shown");
   await rita.getByRole("link", { name: "Back" }).click();
   // Back on the list once its move has run (the browser scrolls a list focused mid-move again as it ends).
   await moved(rita);
