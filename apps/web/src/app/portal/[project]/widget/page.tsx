@@ -305,7 +305,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
                 href={withBase(base, withLanguage(prefix, href))}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "widget-press group flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 text-xs",
+                  // Its focus ring inset: the bar clips what reaches past the panel's sides (the held tab's hit area).
+                  "widget-press group flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 text-xs focus-visible:outline-offset-[-2px]",
                   // The open tab only changes colour: a bolder label would be wider and could wrap where the others fit.
                   active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
