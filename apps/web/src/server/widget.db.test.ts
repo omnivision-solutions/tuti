@@ -117,7 +117,7 @@ test("without SSO set up, the widget says so", async () => {
 
 /** A post on `in`'s first board (or `board`), `daysAgo` old. */
 let posts = 0;
-const post = (title: string, data: { daysAgo?: number; voteCount?: number; status?: "COMPLETED"; authorId?: string; in?: typeof project; board?: string } = {}) => {
+const post = (title: string, data: { daysAgo?: number; voteCount?: number; status?: "COMPLETED" | "IN_PROGRESS"; authorId?: string; in?: typeof project; board?: string } = {}) => {
   const where = data.in ?? project;
   return prisma.post.create({
     data: {
@@ -535,6 +535,24 @@ test("widgetIdeas.list's `post` is that idea alone, any status, with its person'
   expect(await one(9999)).toEqual([]);
   await prisma.board.update({ where: { id: project.boards[0]!.id }, data: { off: true } });
   expect(await one(shipped.number)).toEqual([]);
+});
+
+/** Home's In progress: that status's ideas alone, in Trending's order, as nobody sees them too. */
+test("widgetIdeas.list's `status` lists that status's ideas alone, and `limit` the first that many", async () => {
+  onPortalHost(project.slug);
+  const nobody = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin" })));
+  await post("Dark mode", { voteCount: 5 });
+  await post("Offline mode", { status: "IN_PROGRESS", voteCount: 1 });
+  await post("Slack alerts", { status: "IN_PROGRESS", voteCount: 3 });
+  const hidden = await post("Secret plan", { status: "IN_PROGRESS", voteCount: 9 });
+  await prisma.post.update({ where: { id: hidden.id }, data: { visibility: "PRIVATE" } });
+  const titles = async (status?: "IN_PROGRESS") => (await nobody.widgetIdeas.list({ project: project.slug, ...(status && { status }) })).ideas.map((idea) => idea.title);
+
+  expect(await titles("IN_PROGRESS")).toEqual(["Slack alerts", "Offline mode"]);
+  expect(await titles()).toEqual(["Dark mode", "Slack alerts", "Offline mode"]);
+  // Home's sections ask for what they show: the first that many, no more said; never past a page.
+  expect(await nobody.widgetIdeas.list({ project: project.slug, limit: 2 })).toMatchObject({ ideas: [{ title: "Dark mode" }, { title: "Slack alerts" }], more: false });
+  await expect(nobody.widgetIdeas.list({ project: project.slug, limit: 51 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
 });
 
 /** The panel's Feedback search: the ideas with every word typed, in the order and on the list (Mine too) it shows. */

@@ -1,11 +1,11 @@
-import { prisma } from "@tuti/db";
+import { PostStatus, prisma } from "@tuti/db";
 import { SignJWT } from "jose";
 import { cookies } from "next/headers";
 import { z } from "zod";
 
 import { appWidgetProject } from "@/lib/app-portal";
 
-import { ACTIVE_STATUSES, MAX_SEARCH, parsePostFilters, TEAM_SORTS, WIDGET_SORTS } from "@/lib/post-filters";
+import { ACTIVE_STATUSES, MAX_SEARCH, POSTS_PER_PAGE, parsePostFilters, TEAM_SORTS, WIDGET_SORTS } from "@/lib/post-filters";
 import { REACTIONS, type Reaction } from "@/lib/reactions";
 
 import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
@@ -45,6 +45,8 @@ const idea = z.object({
   voted: z.boolean(),
   /** Held for the team's approval: only its author (and the team) sees it. */
   held: z.boolean(),
+  /** Sample content (server/sample-content.ts): labelled Sample wherever it's shown. */
+  sample: z.boolean().optional(),
   /** Only its author and the team see it (PRIVATE). */
   private: z.boolean().optional(),
   /** Who posted it (the list's row: their face and name). */
@@ -155,6 +157,10 @@ export const listWidgetIdeas = defineOperation({
     sort: z.enum(WIDGET_SORTS).optional(),
     /** Words each idea has in its title or text (the portal board's search). */
     q: z.string().max(MAX_SEARCH).refine((text) => !text.includes("\0")).optional(),
+    /** That status alone, in place of every one not done yet (Home's In progress); not with `mine`. */
+    status: z.enum(PostStatus).optional(),
+    /** Only the first this many, no pages (`more` false): Home's sections show three. At most a page's. */
+    limit: z.number().int().min(1).max(POSTS_PER_PAGE).optional(),
     /** One post's number: that idea alone (any status), for the panel's post view, if they may see it (as its portal page). */
     post: z.number().int().min(1).max(2_147_483_647).optional(),
   }),
@@ -167,12 +173,12 @@ export const listWidgetIdeas = defineOperation({
     /** They've been a guest here already: their name and email aren't asked for again. */
     guest: z.boolean(),
   }),
-  run: async (context, { mine, board, sort, q, post }) => {
+  run: async (context, { mine, board, sort, q, status, limit, post }) => {
     const { actor, projectId } = context;
     // Not by their guest key: a first visit's panel has no token yet (widgetSession.guest makes it on their first action).
     const guests = actor.kind === "visitor" && !actor.staleWidget && (await guestsOn(projectId));
     // As the widget's guest token's guest only: the panel says it's the panel (WIDGET_PANEL), so never the cookie's.
-    const { ideas, more } = post === undefined ? await ideasFor(actor, projectId, mine, board, sort, q) : { ideas: await ideaFor(actor, projectId, post), more: false };
+    const { ideas, more } = post === undefined ? await ideasFor(actor, projectId, mine, board, sort, q, status, limit) : { ideas: await ideaFor(actor, projectId, post), more: false };
     return { ideas, more, guests, guest: guests && (await guestKnown(context)) };
   },
 });
@@ -206,6 +212,7 @@ async function ideaFor(actor: Actor, projectId: string, number: number): Promise
       visibility: true,
       authorId: true,
       heldAt: true,
+      sample: true,
       createdAt: true,
       author: { select: { name: true, image: true } },
       board: { select: { slug: true, off: true } },
@@ -227,6 +234,7 @@ async function ideaFor(actor: Actor, projectId: string, number: number): Promise
       commentCount: post.commentCount,
       voted: post.votes.length > 0,
       held: !!post.heldAt,
+      sample: post.sample,
       private: post.visibility === "PRIVATE",
       author: post.author,
       createdAt: post.createdAt.toISOString(),
@@ -234,7 +242,7 @@ async function ideaFor(actor: Actor, projectId: string, number: number): Promise
   ];
 }
 
-async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlug?: string, sort?: WidgetSort, q?: string): Promise<{ ideas: WidgetIdea[]; more: boolean }> {
+async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlug?: string, sort?: WidgetSort, q?: string, status?: PostStatus, limit?: number): Promise<{ ideas: WidgetIdea[]; more: boolean }> {
   const viewer = await widgetViewer(actor, projectId);
   if (mine && !viewer.userId) {
     return { ideas: [], more: false };
@@ -245,7 +253,7 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlu
     return { ideas: [], more: false };
   }
   const filters = parsePostFilters(mine ? {} : { sort }, TEAM_SORTS, mine ? "new" : "trending");
-  const { posts, more } = await boardPosts({ projectId, slug: board?.slug }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, q, mine });
+  const { posts, more } = await boardPosts({ projectId, slug: board?.slug }, filters, viewer, { statuses: mine ? undefined : status ? [status] : ACTIVE_STATUSES, q, mine, take: limit });
   const ideas = posts.map((post) => ({
     id: post.id,
     number: post.number,
@@ -258,6 +266,7 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlu
     commentCount: post.commentCount,
     voted: post.votes.length > 0,
     held: !!post.heldAt,
+    sample: post.sample,
     private: post.visibility === "PRIVATE",
     author: post.author,
     createdAt: post.createdAt.toISOString(),
