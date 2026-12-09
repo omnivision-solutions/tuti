@@ -69,8 +69,8 @@ export async function inboxPath(projectId: string, arrival: Started | Replied, {
     ? await handOver(projectId, conversation.id, message.id, "straight_to_person", { onlyFromAi: true, skipWorkflows: true })
     : (await toAi(projectId, conversation.id, message.id).catch((error: unknown) => {
           log.error("Giving a reply to the AI failed: it's handed over", { projectId, conversationId: conversation.id, error });
-          return false;
-        }))
+          return null;
+        })) === "due"
       ? { handedOver: null, changed: {} }
       : await handOver(projectId, conversation.id, message.id, "ai_off", { onlyFromAi: true });
   const told = await announceUserMessage(projectId, conversation.number, message);
@@ -84,19 +84,22 @@ const handoverReason = (conversation: { origin: string }): HandoverReason => (co
 /**
  * Who has a new conversation once "A conversation starts" has run: the team, straight (a workflow's Straight to a person);
  * the AI, whose turn it is, where it answers first for the conversation's channel and can answer now; else it's about to
- * go to a person ("Ask a person" because the user asked, the rest as the AI is off).
+ * go to a person ("Ask a person" because the user asked, the rest as the AI is off). Where the AI would have answered
+ * but the widget message has files it can't read, it hands over as the AI, telling them it has (`fromAi`).
  */
 async function firstOwner(projectId: string, conversation: { id: string; origin: ConversationOrigin }, messageId: string, straight: boolean): Promise<Handed> {
   if (straight) {
     return handOver(projectId, conversation.id, messageId, "straight_to_person", { skipWorkflows: true });
   }
-  const withAi = await (async () => (await aiAnswersFirst(projectId, conversation.origin)) && (await toAi(projectId, conversation.id, messageId, { start: true })))().catch(
+  const turn = await (async () => ((await aiAnswersFirst(projectId, conversation.origin)) ? toAi(projectId, conversation.id, messageId, { start: true }) : null))().catch(
     (error: unknown) => {
       log.error("Giving a new conversation to the AI failed: it's handed over", { projectId, conversationId: conversation.id, error });
-      return false;
+      return null;
     },
   );
-  return withAi ? { handedOver: null, changed: { handledBy: "AI" } } : handOver(projectId, conversation.id, messageId, handoverReason(conversation));
+  return turn === "due"
+    ? { handedOver: null, changed: { handledBy: "AI" } }
+    : handOver(projectId, conversation.id, messageId, handoverReason(conversation), { fromAi: turn === "files" });
 }
 
 /**
@@ -281,7 +284,8 @@ type Handed = { handedOver: HandoverReason | null; changed: { priority?: boolean
  * where a newer message from the user has come since `messageId`, whose own turn hands over or answers all of it (the
  * AI's turn). `note`: for the team, where it goes to them (the AI's summary).
  */
-type HandOverOptions = { onlyFromAi?: boolean; skipWorkflows?: boolean; onlyIfLatest?: boolean; note?: string | null };
+/** `fromAi`: the AI hands over a new conversation it would have answered (one it never had), so it tells them as its own. */
+type HandOverOptions = { onlyFromAi?: boolean; skipWorkflows?: boolean; onlyIfLatest?: boolean; note?: string | null; fromAi?: boolean };
 
 /**
  * "About to go to a person" (docs/plan.md, Inbox automation, W11): the conversation would go to the team for `reason`, for
@@ -302,7 +306,7 @@ export async function handOver(
   conversationId: string,
   messageId: string,
   reason: HandoverReason,
-  { onlyFromAi = false, skipWorkflows = false, onlyIfLatest = false, note = null }: HandOverOptions = {},
+  { onlyFromAi = false, skipWorkflows = false, onlyIfLatest = false, note = null, fromAi = false }: HandOverOptions = {},
 ): Promise<Handed | null> {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -380,7 +384,8 @@ export async function handOver(
       // they asked, or that it found no answer; the widget's line under it says when). Email gets no line in hours.
       // It carries their message as its requestId, as the AI's answers do, so it's emailed as theirs are, and it counts
       // towards the automated replies' cap as they do (unlike a card's line, which answers a press, it's sent to them).
-      if (conversation.handledBy === "AI" && !held.keep && !capped && held.reply === undefined) {
+      let said = false;
+      if ((conversation.handledBy === "AI" || fromAi) && !held.keep && !capped && held.reply === undefined) {
         const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { officeHours: true, language: true } });
         const { channel, pageLanguage } = await tx.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { channel: true, pageLanguage: true } });
         const line = !isOpen(storedOfficeHours(project.officeHours), now)
@@ -400,6 +405,7 @@ export async function handOver(
           const at = new Date(Math.max(Date.now(), latest ? latest.getTime() + 1 : 0));
           await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel, body, requestId: messageId, createdAt: at } });
           await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
+          said = true;
         }
       }
       if (note && !held.keep) {
@@ -421,9 +427,9 @@ export async function handOver(
         ...(checked.length > 0 ? [{ kind: "workflows_ran" as const, actor: "workflow" as const, details: { trigger: "about_to_hand_over", reason: why, workflows: checked } }] : []),
         ...(held.keep ? [] : [{ kind: "handed_over" as const, actor: "workflow" as const, details: { reason: why } }]),
       ]);
-      // Open pages hear of what they show changing: a workflow's run, a reply, a new owner. A conversation that was the
-      // team's and stays so (every new one with no workflows) changed nothing a list shows.
-      if (checked.length > 0 || held.reply !== undefined || handledBy !== conversation.handledBy) {
+      // Open pages hear of what they show changing: a workflow's run, a reply or the AI's line, a new owner. A conversation
+      // that was the team's and stays so with nothing said (every new one with no workflows) changed nothing a list shows.
+      if (checked.length > 0 || held.reply !== undefined || said || handledBy !== conversation.handledBy) {
         await notifyInbox(tx, { projectId, conversationId, number: conversation.number, userId: conversation.userId, visitorHash: conversation.visitorHash, email: conversation.email });
       }
       return { handedOver: held.keep ? null : why, changed: { priority: held.priority, handledBy } };

@@ -168,17 +168,18 @@ export async function handBackOffered(
 /**
  * Gives the AI its turn for the user's message `messageId`, where it can answer now: a new conversation's (`start`, made
  * the AI's) or one the AI has. Under the conversation's lock: never one in Spam or held by the spam filter, nor a message
- * handed over already (a rerun). Returns whether the AI has the turn; false leaves the caller to hand over.
+ * handed over already (a rerun). Returns "due" where the AI has the turn; "files" where it would have, but the widget
+ * message has files it can't read (it reads images); else null. Either of the last leaves the caller to hand over.
  */
-export async function toAi(projectId: string, conversationId: string, messageId: string, { start = false } = {}): Promise<boolean> {
+export async function toAi(projectId: string, conversationId: string, messageId: string, { start = false } = {}): Promise<"due" | "files" | null> {
   if (!start) {
     const conversation = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { handledBy: true } });
     if (conversation?.handledBy !== "AI") {
-      return false;
+      return null;
     }
   }
   if (!(await aiAvailable(projectId))) {
-    return false;
+    return null;
   }
   const due = await prisma.$transaction(async (tx) => {
     const [conversation] = await tx.$queryRaw<
@@ -196,7 +197,7 @@ export async function toAi(projectId: string, conversationId: string, messageId:
       SELECT "spam", "spamHeldAt", "handledBy", "number", "userId", "visitorHash", "email", "emailVerified" FROM "conversation"
       WHERE "id" = ${conversationId} AND "projectId" = ${projectId} FOR NO KEY UPDATE`;
     if (!conversation || conversation.spam || conversation.spamHeldAt || (!start && conversation.handledBy !== "AI")) {
-      return false;
+      return null;
     }
     const message = await tx.conversationMessage.findFirst({
       where: { id: messageId, conversationId, author: "USER", handedOverAt: null },
@@ -204,16 +205,19 @@ export async function toAi(projectId: string, conversationId: string, messageId:
     });
     // An email whose sender isn't proven would never get the answer (never an automated reply to mail we can't prove):
     // the team has it instead. So has a widget message with files other than images, which the AI can't read (it reads images).
-    if (!message || (message.channel === "EMAIL" && !automatedRepliesEmailed(conversation)) || (message.channel === "WIDGET" && message._count.attachments > 0)) {
-      return false;
+    if (!message || (message.channel === "EMAIL" && !automatedRepliesEmailed(conversation))) {
+      return null;
+    }
+    if (message.channel === "WIDGET" && message._count.attachments > 0) {
+      return "files";
     }
     await tx.conversation.update({ where: { id: conversationId }, data: { handledBy: "AI", pathDueAt: new Date(Date.now() + AI_TURN_DUE_MS) } });
     if (conversation.handledBy !== "AI") {
       await notifyInbox(tx, { projectId, conversationId, number: conversation.number, userId: conversation.userId, visitorHash: conversation.visitorHash, email: conversation.email });
     }
-    return true;
+    return "due" as const;
   });
-  if (due) {
+  if (due === "due") {
     try {
       after(async () => {
         await new Promise((resolve) => setTimeout(resolve, AI_TURN_WAIT_MS));

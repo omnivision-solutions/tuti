@@ -17,6 +17,7 @@ import { request } from "@/test/next-headers";
 import { escalateDocs } from "@/test/ask-ai";
 import { handOver } from "./inbox-path";
 import { mailSubdomain, supportAddress } from "./inbound";
+import { listening, notifyInboxNow, subscribeInbox } from "./live";
 import { addMessage, createConversation, replyToConversation, updateConversation } from "./operations/conversations";
 import { createWorkflow } from "./operations/workflows";
 import { upsertProjectUser } from "./project-users";
@@ -331,6 +332,25 @@ test("the AI handing over in the widget in office hours says it's passed it to t
   // Handed back to the AI and over again: it's passed on again.
   expect((await handedByAi("user_asked", { number: failed.number, language: "de" })).replies).toEqual([MESSAGES.de.widget.handedOver, MESSAGES.de.widget.handedOverAsked]);
   expect((await handedByAi("user_asked", { channel: "EMAIL" })).replies).toEqual([]);
+
+  // One it would have answered but never had (a first message with a file it can't read): the team's already, it still
+  // says so, and open pages (the visitor's thread, the inbox) hear of the line. NOTIFYs arrive in order: once a marker
+  // sent after the handover is heard, so is all it said.
+  const at = await start("free-1");
+  const { id } = await conversation(at);
+  const message = await addMessage(id, projectId, { author: "USER", authorId: null, channel: "WIDGET", body: "Here's the invoice" });
+  const heard: string[] = [];
+  const stop = subscribeInbox((c) => c.projectId === projectId && !!heard.push(c.conversationId), () => {});
+  try {
+    await listening();
+    await handOver(projectId, id, message.id, "ai_off", { fromAi: true });
+    await notifyInboxNow({ projectId, conversationId: "marker", userId: null, visitorHash: null });
+    await vi.waitFor(() => expect(heard).toContain("marker"));
+    expect(heard).toContain(id);
+  } finally {
+    stop();
+  }
+  expect(await state(at)).toMatchObject({ handledBy: "TEAM", replies: [widget.handedOver] });
 });
 
 test("a handover that fails gives the conversation to the team, so its user's message is told", async () => {

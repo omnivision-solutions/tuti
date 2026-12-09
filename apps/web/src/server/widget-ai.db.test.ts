@@ -199,10 +199,13 @@ test("a message with an image goes to the AI, which reads it scaled down, even w
   const file = await upload(pdf.project.slug, pdf.auth, "invoice.pdf", "application/pdf", new TextEncoder().encode("%PDF-1.4"));
   expect(await widgetStartConversation(pdf.project.slug, pdf.auth, QUESTION, undefined, [file])).toEqual({ number: 1 });
   expect(await pdf.conversation()).toMatchObject({ handledBy: "TEAM", pathDueAt: null });
+  // The AI would have answered it: it says it's passed it on, as when it hands over.
+  expect(await lastAiLine(pdf.conversation)).toBe("I've passed this to our team.");
 
   const off = await setup({ aiFirst: false });
   expect(await widgetStartConversation(off.project.slug, off.auth, QUESTION)).toEqual({ number: 1 });
   expect(await off.conversation()).toMatchObject({ handledBy: "TEAM", pathDueAt: null });
+  expect(await lastAiLine(off.conversation)).toBeUndefined();
   // Ask a person on one the team has does nothing.
   expect(await widgetAskPerson(off.project.slug, off.auth, 1)).toEqual({});
   expect(await prisma.conversationEvent.count({ where: { conversationId: (await off.conversation()).id, kind: "handed_over" } })).toBe(1);
@@ -280,7 +283,14 @@ test("a later message with a file that isn't an image, on a conversation the AI 
   const file = await upload(project.slug, auth, "invoice.pdf", "application/pdf", new TextEncoder().encode("%PDF-1.4"));
   expect(await widgetSendMessage(project.slug, auth, 1, "Here's the invoice", [file])).toEqual({});
   expect(await conversation()).toMatchObject({ handledBy: "TEAM" });
+  expect(await lastAiLine(conversation)).toBe("I've passed this to our team.");
 });
+
+/** The body of the AI's latest message in the conversation, if it wrote any. */
+async function lastAiLine(conversation: () => Promise<{ id: string }>) {
+  const { id } = await conversation();
+  return (await prisma.conversationMessage.findFirst({ where: { conversationId: id, author: "AI", note: false }, orderBy: { createdAt: "desc" }, select: { body: true } }))?.body;
+}
 
 test("a message that needs no reply ends the turn with none, and the open thread hears it stopped answering", async () => {
   const { project, auth, conversation, turn, opened } = await setup();
