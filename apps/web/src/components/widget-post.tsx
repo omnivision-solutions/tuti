@@ -1,6 +1,5 @@
 "use client";
 
-import { MessageCircleIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { createContext, startTransition, use, useEffect, useRef, useState } from "react";
@@ -109,7 +108,7 @@ export function WidgetPostVote({ count, voted }: { count: number; voted: boolean
       number={number}
       count={now.count}
       voted={now.voted}
-      shape="box"
+      shape="compact"
       disabled={!known || pending}
       guest={guest}
       vote={
@@ -136,8 +135,26 @@ export function WidgetPostVote({ count, voted }: { count: number; voted: boolean
 }
 
 /**
- * The post's comment box, as on its portal page: for the portal's signed-in reader, the person the customer's page signs
- * in (comments.create with their token), or a guest; else the way to sign in on the portal (a new tab), as an update's.
+ * The docked box's ref: its height as the scroller's bottom scroll padding, while it's there. One function for every render,
+ * so React never detaches and attaches it again (which would reset the padding in between).
+ */
+function dock(element: HTMLDivElement) {
+  const scroller = element.closest<HTMLElement>("[data-widget-scroll]");
+  if (!scroller) {
+    return;
+  }
+  const observer = new ResizeObserver(() => (scroller.style.scrollPaddingBottom = `${element.offsetHeight}px`));
+  observer.observe(element);
+  return () => {
+    observer.disconnect();
+    scroller.style.scrollPaddingBottom = "";
+  };
+}
+
+/**
+ * The post's comment box, docked under it: for the portal's signed-in reader, the person the customer's page signs in
+ * (comments.create with their token), or a guest; anyone else writes too, and sending asks them to sign in on the portal (a
+ * new tab), what they wrote kept for when they're back signed in (the portal reader's draft).
  */
 export function WidgetPostComment() {
   const t = useTranslations("widget");
@@ -146,6 +163,8 @@ export function WidgetPostComment() {
   const client = useTRPCClient();
   const router = useRouter();
   const link = usePortalHref();
+  // Signed out, they've tried to send: the way to sign in, under the box.
+  const [asked, setAsked] = useState(false);
   const SIGNING_IN = { error: t("signingInRetry"), waiting: true };
   // As the widget's person (their token), or a guest (their guest's token, made on their first comment).
   const send = async (_prev: FormState, formData: FormData): Promise<FormState & { held?: boolean }> => {
@@ -175,31 +194,60 @@ export function WidgetPostComment() {
       (error: unknown) => ({ error: errorMessage(error) }),
     );
   };
-  if (portalSignedIn) {
-    return <CommentForm postId={`${postId}:portal`} post={{ project: projectSlug, number }} signedIn uploads={uploads} />;
-  }
-  if (signedIn) {
-    // Theirs: one person's draft is never another's box.
-    return <CommentForm key={signedIn.id} postId={`${postId}:${signedIn.id}`} waiting={!token} action={send} signedIn />;
-  }
-  if (guest) {
-    return <CommentForm key="guest" postId={`${postId}:guest`} action={send} signedIn guest={guest} />;
-  }
-  return (
+  const box = portalSignedIn ? (
+    <CommentForm docked postId={`${postId}:portal`} post={{ project: projectSlug, number }} signedIn uploads={uploads} />
+  ) : signedIn ? (
+    // Theirs: one person's draft is never another's box. What they wrote signed out, before the page signed them in, is
+    // theirs to send now.
+    <CommentForm docked key={signedIn.id} postId={`${postId}:${signedIn.id}`} draftFrom={`${postId}:portal`} waiting={!token} action={send} signedIn />
+  ) : guest ? (
+    <CommentForm docked key="guest" postId={`${postId}:guest`} action={send} signedIn guest={guest} />
+  ) : (
     known &&
-    !pending &&
     !signingOut && (
-      <div className="flex items-center gap-3 rounded-xl bg-muted p-4">
-        <MessageCircleIcon aria-hidden className="size-[1.125rem] shrink-0 text-muted-foreground" />
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("signInToComment")}</p>
-        <a
-          href={link(signInTo(path))}
-          target="_blank"
-          rel="noreferrer"
-          className={buttonVariants({ variant: "outline", className: "font-semibold portal:bg-card portal:hover:bg-card/70" })}
-        >
-          {t("signIn")}
-        </a>
+      // Sending asks them to sign in, never sends (stopped before the form's own submit): what they wrote stays in the box,
+      // kept in this tab as the portal reader's draft (their box once the panel is read again signed in, or once the page
+      // signs them in: kept, waiting, while it does, and taken over by their own box).
+      <div
+        className="flex flex-col gap-2"
+        onSubmitCapture={(event) => {
+          // The comment's form only (its child), not the link dialog's inside it.
+          if ((event.target as Element).parentElement !== event.currentTarget) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          setAsked(true);
+        }}
+      >
+        <CommentForm docked key="signed-out" postId={`${postId}:portal`} signedIn waiting={pending} action={async () => ({})} />
+        {/* Said as it shows (focus stays on the arrow): always there, only out of sight while empty. */}
+        <div role="status" className="flex items-center gap-3 empty:sr-only">
+          {asked && (
+            <>
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("signInToComment")}</p>
+              <a
+                href={link(signInTo(path))}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonVariants({ variant: "outline", size: "sm", className: "font-semibold portal:bg-card portal:hover:bg-card/70" })}
+              >
+                {t("signIn")}
+              </a>
+            </>
+          )}
+        </div>
+      </div>
+    )
+  );
+  // Docked at the bottom of what scrolls, over the comments, as the header is at its top (WidgetBar); what's scrolled to
+  // (a focused Like or Reply) lands above it, however tall it is (a long draft, a guest's fields, the sign-in ask). At most
+  // 60% of the panel's scroll area, scrolling itself past that, and under the header: on a short screen (a phone turned
+  // sideways) a first-time guest's box with a long draft never covers Back or Close.
+  return (
+    box && (
+      <div ref={dock} className="sticky -bottom-4 z-1 -mx-4 mt-auto -mb-4 flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto border-t bg-card px-3.5 py-2.5">
+        {box}
       </div>
     )
   );

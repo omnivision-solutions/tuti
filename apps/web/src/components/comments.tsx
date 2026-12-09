@@ -65,6 +65,7 @@ export function CommentList({
   editable,
   pins,
   lang,
+  widget = false,
 }: {
   comments: CommentView[];
   /** The comments' language, where the page around them is in another (teamLanguage). */
@@ -81,13 +82,18 @@ export function CommentList({
   ability?: CommentAbility;
   /** The portal page's language, for its words and times (the app's and the widget's are English). */
   language?: Language;
+  /**
+   * The widget's post (with `portal`): smaller, as its panel's type (all at the 13px floor, `text-xs`; 24px faces),
+   * the team's comment plain, its Team badge saying so.
+   */
+  widget?: boolean;
 }) {
   const t = createTranslator({ locale: language, messages: MESSAGES[language], namespace: "feedback" });
   const pill = (status: PostStatus) => (portal ? <StatusPill status={status} /> : <PostStatusBadge status={status} />);
   const byTeam = (comment: CommentView) => (comment.team ?? (!!comment.author.id && !!teamUserIds?.has(comment.author.id))) && !comment.asReader;
   if (comments.length === 0 && events.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className={cn("text-muted-foreground", widget ? "text-xs" : "text-sm")}>
         {t("noComments")}
       </p>
     );
@@ -99,7 +105,7 @@ export function CommentList({
   );
 
   const text = (comment: CommentView) => (
-    <RichText lang={lang} doc={displayDoc(comment)} mediaUrls={mediaUrls} className={cn("rich-text break-words", portal ? "text-[0.96875rem] leading-relaxed" : "text-sm")} />
+    <RichText lang={lang} doc={displayDoc(comment)} mediaUrls={mediaUrls} className={cn("rich-text break-words", widget ? "text-xs leading-snug" : portal ? "text-[0.96875rem] leading-relaxed" : "text-sm")} />
   );
   const row = (comment: CommentView) => (
     <div
@@ -108,8 +114,10 @@ export function CommentList({
         // Every one inset by a line's room, so the team's and a note's line down the left (and light tint) keep the
         // avatars in one column: the team's green, a note the highlight's.
         // The portal's: the faces on the page's edge; the team's on the accent's soft tint, inset by its 2px rule.
-        portal ? "flex gap-3.5 py-2" : "flex gap-3 border-l-[3px] border-transparent pl-3",
-        comment.internal
+        widget ? "flex gap-2.5" : portal ? "flex gap-3.5 py-2" : "flex gap-3 border-l-[3px] border-transparent pl-3",
+        widget
+          ? undefined
+          : comment.internal
           ? "rounded-r-lg border-highlight-foreground/60 bg-highlight/35 py-2.5 pr-3"
           : byTeam(comment) &&
               (portal
@@ -118,18 +126,20 @@ export function CommentList({
       )}
     >
       {portal ? (
-        <PortalAvatar person={comment.author} team={byTeam(comment)} className="size-[2.125rem] text-[0.8125rem]" />
+        <PortalAvatar person={comment.author} team={byTeam(comment)} className={widget ? "mt-px size-6 text-xs" : "size-[2.125rem] text-[0.8125rem]"} />
       ) : (
         <Avatar className="size-8">
           {comment.author.image && <AvatarImage src={comment.author.image} alt="" />}
           <AvatarFallback>{comment.author.name.slice(0, 1).toUpperCase()}</AvatarFallback>
         </Avatar>
       )}
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+      <div className={cn("flex min-w-0 flex-1 flex-col", widget ? "gap-0.5" : "gap-1")}>
+        <div className={cn("flex flex-wrap items-center", widget ? "gap-1.5 text-xs" : "gap-2 text-sm")}>
           <span className={portal ? "font-semibold" : "font-medium"}>{comment.author.name}</span>
           {/* A note is always the team's: its own badge says enough. */}
-          {byTeam(comment) && !comment.internal && <Badge className={cn(portal && "rounded-full bg-card")}>{t("team")}</Badge>}
+          {byTeam(comment) && !comment.internal && (
+            <Badge className={cn(widget ? "h-auto rounded-full border-transparent bg-soft px-1.5 py-0 text-xs leading-4 text-soft-foreground" : portal && "rounded-full bg-card")}>{t("team")}</Badge>
+          )}
           {comment.internal && <Badge variant="highlight">Internal note</Badge>}
           {comment.pinned && (
             <Badge variant="outline" className={cn(portal && "rounded-full")}>
@@ -137,7 +147,7 @@ export function CommentList({
               {t("pinned")}
             </Badge>
           )}
-          <time dateTime={comment.createdAt.toISOString()} className={cn("text-muted-foreground", portal ? "text-sm" : "text-xs")}>
+          <time dateTime={comment.createdAt.toISOString()} className={cn("text-muted-foreground", widget ? "text-xs" : portal ? "text-sm" : "text-xs")}>
             {timeAgo(comment.createdAt, undefined, language)}
           </time>
           {comment.held && (portal ? <HeldBadge /> : <Badge variant="outline">Awaiting approval</Badge>)}
@@ -157,7 +167,7 @@ export function CommentList({
   );
 
   return (
-    <ol className={cn("flex flex-col", portal ? "gap-4" : "gap-5")}>
+    <ol className={cn("flex flex-col", widget ? "gap-3" : portal ? "gap-4" : "gap-5")}>
       {items.map(({ item, replies }) =>
         item.event ? (
           // On the avatars' line: the dot centred under them, the words where a comment's start.
@@ -188,7 +198,7 @@ export function CommentList({
               {row(item.comment!)}
               {/* Under the comment, indented to its words (on phones less: room for theirs). */}
               {(replies.length > 0 || ability) && (
-                <div className={cn("flex flex-col gap-2 empty:hidden", portal ? "pl-6 sm:pl-12" : "pl-14")}>
+                <div className={cn("flex flex-col gap-2 empty:hidden", widget ? "pl-[2.125rem]" : portal ? "pl-6 sm:pl-12" : "pl-14")}>
                   {replies.length > 0 && (
                     <ol aria-label={t("repliesTo", { name: item.comment!.author.name })} className="flex flex-col gap-2">
                       {replies.map((reply) => (

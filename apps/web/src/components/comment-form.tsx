@@ -1,6 +1,7 @@
 "use client";
 
 import { type Doc, isEmptyDoc, readableBy } from "@tuti/content";
+import { ArrowUpIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -42,7 +43,8 @@ const drafts = {
  * `notes`: the team's form, which can write an internal note (only the team sees it) instead, or email the
  * reply to the post's `voters` (how many it would email; "paused" while the project's email is).
  *
- * `signedIn`: the portal's box (the team's forms leave it out; signed out, the portal shows a bar to sign in instead).
+ * `signedIn`: the portal's box (the team's forms leave it out; signed out, the portal shows a bar to sign in instead, the
+ * widget a box that asks them to sign in as they send).
  * What's written in it is kept in this tab till it's sent or emptied, and is back in the box when it opens again in this tab.
  *
  * `uploads`: images can be added (pasted, dropped or picked), as in a post; without it (signed out, or no media
@@ -56,6 +58,9 @@ const drafts = {
  * `post`: the post it comments on (comments.create through /api/trpc), the page refreshed once it's saved; `entry`, a
  * changelog entry's (changelogComments.create). `action`: where it's sent instead (the widget's); `postId` then only keys
  * the kept draft.
+ *
+ * `docked`: the widget's box under a post, one line until it's focused (then its formatting row and room to write), sent
+ * by an arrow inside it.
  */
 export function CommentForm({
   postId,
@@ -73,6 +78,8 @@ export function CommentForm({
   action: sendTo,
   waiting = false,
   guest,
+  docked = false,
+  draftFrom,
 }: {
   postId: string;
   post?: { project: string; number: number };
@@ -91,6 +98,9 @@ export function CommentForm({
   signedIn?: boolean;
   uploads?: EditorUploads;
   guest?: "ask" | "known";
+  docked?: boolean;
+  /** Another box's draft key (its `postId`) whose words this one takes over when it has none of its own. */
+  draftFrom?: string;
 }) {
   const portal = signedIn !== undefined;
   const client = useTRPCClient();
@@ -137,6 +147,8 @@ export function CommentForm({
   // would be lost with it.
   const [sent, setSent] = useState(false);
   const [draftKept, setDraftKept] = useState(false);
+  // Nothing written in it (so before its editor is made too): a docked box's guest fields wait while it's also not in use.
+  const [empty, setEmpty] = useState(true);
   const keptNoteId = useId();
   const [internal, setInternal] = useState(false);
   const [emailVoters, setEmailVoters] = useState(false);
@@ -197,7 +209,10 @@ export function CommentForm({
         }
         kept.onSubmit(event);
       }}
-      className="flex flex-col gap-2"
+      className={cn("flex flex-col gap-2", docked && "relative")}
+      // Docked, its buttons (the arrow, the formatting row's) keep the editor's focus when pressed (Safari doesn't focus a
+      // clicked button): the box collapsing under the pointer would lose the click.
+      onMouseDown={docked ? (event) => (event.target as Element).closest("button") && event.preventDefault() : undefined}
     >
       <input type="hidden" name="postId" value={postId} />
       {replyTo && <input type="hidden" name="replyTo" value={replyTo} />}
@@ -215,13 +230,32 @@ export function CommentForm({
           </Tabs>
         </>
       )}
-      <Field data-invalid={state.error ? true : undefined} className={cn(internal && "rounded-lg bg-highlight/25")}>
+      <Field
+        data-invalid={state.error ? true : undefined}
+        className={cn(
+          internal && "rounded-lg bg-highlight/25",
+          // One line, its formatting row out of the way, until it's written in; room on the right for the arrow.
+          // At most a few lines, scrolling past them, so the arrow stays in reach; the text and the formatting row (an
+          // image's longer one too) wrap before the arrow. 13px as the mock where a pointer types; a
+          // touch screen keeps 16px, under which iOS zooms in on focus.
+          docked &&
+            "[&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-2 [&_[role=textbox]]:pr-10 [&_[role=textbox]]:leading-5 [&_[role=toolbar]]:pr-10 pointer-fine:[&_[role=textbox]]:text-xs [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
+        )}
+      >
         <RichEditor
           key={submitted}
           // The portal box's draft, read once as it's made (in the browser, so the page renders the same on both sides).
           onCreate={(editor) => {
             setSent(false);
-            const draft = portal && drafts.take(draftKey);
+            // Its own draft, else the one it takes over (`draftFrom`), moved to its own key.
+            const fromKey = draftFrom && `tuti:comment-draft:${draftFrom}`;
+            const own = portal && drafts.take(draftKey);
+            const taken = portal && !own && fromKey ? drafts.take(fromKey) : null;
+            if (taken) {
+              drafts.save(draftKey, taken);
+              drafts.save(fromKey!, null);
+            }
+            const draft = own || taken;
             // A draft written by a newer release (a deploy running both) that this one can't read: left in storage, as it
             // is, rather than restored without what it can't show and saved over.
             // (Set on every editor made: the form makes a new one after each comment.)
@@ -230,11 +264,13 @@ export function CommentForm({
             if (draft && !draftUnreadable.current) {
               editor.commands.setContent(draft, { emitUpdate: true });
             }
+            setEmpty(editor.isEmpty);
             if (autoFocus) {
               editor.commands.focus("end");
             }
           }}
           onChange={(editor) => {
+            setEmpty(editor.isEmpty);
             if (!portal) {
               return;
             }
@@ -271,8 +307,25 @@ export function CommentForm({
           </p>
         )}
       </Field>
-      {guest === "ask" && <GuestFields />}
-      <div className="flex flex-wrap items-center justify-end gap-3">
+      {docked && (
+        // The form's, not the box's Field (which stretches its children): at the form's top, where the box is. 4px inside
+        // the box's border on every side of its one line (a 38px box), at the end of its formatting row once it's written
+        // in; the text and the row keep clear of it (their right padding). After the editor, as it's read and tabbed to.
+        <Button type="submit" size="icon-xs" aria-label={pending ? t("posting") : t("comment")} disabled={pending || waiting} focusableWhenDisabled className="absolute top-1.25 right-1.25 z-1">
+          <ArrowUpIcon aria-hidden />
+        </Button>
+      )}
+      {guest === "ask" &&
+        (docked ? (
+          // Docked, only once the box is in use or has their words (never hidden with what they typed in it; hidden too
+          // before the editor is made, so the box doesn't jump as it is): the comments keep the panel.
+          <div className={cn(empty && "[form:not(:focus-within)_&]:hidden")}>
+            <GuestFields />
+          </div>
+        ) : (
+          <GuestFields />
+        ))}
+      {!docked && <div className="flex flex-wrap items-center justify-end gap-3">
         {notes &&
           (internal ? (
             <p className="mr-auto text-sm text-muted-foreground">Only your team sees it.</p>
@@ -298,7 +351,7 @@ export function CommentForm({
         <Button type="submit" variant={portal ? "outline" : "default"} disabled={pending || waiting} focusableWhenDisabled>
           {pending ? t("posting") : replyTo ? t("reply") : internal ? "Add note" : emailVoters ? "Comment and email" : t("comment")}
         </Button>
-      </div>
+      </div>}
     </form>
   );
 }
