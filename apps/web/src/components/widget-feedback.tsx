@@ -34,7 +34,7 @@ import { type KnownVotes, withAnswer } from "@/lib/widget-votes";
 import { postPath } from "@/lib/post-urls";
 import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-messages";
 import type { WidgetIdea } from "@/server/operations/widget-panel";
-import { MAX_SEARCH, WIDGET_SORTS } from "@/lib/post-filters";
+import { MAX_SEARCH, searchWords, WIDGET_SORTS } from "@/lib/post-filters";
 import { cn } from "@/lib/utils";
 import { moveScreen } from "@/components/widget-screen";
 import { useLocale, useTranslations } from "next-intl";
@@ -576,7 +576,7 @@ export function WidgetFeedback({
   const address = useSyncExternalStore(subscribeAddress, () => addressOf(window.location.search), () => givenAddress(given, defaultTitle));
   const [boardAsked, asked, postAsked, q] = JSON.parse(address) as Address;
   // As much as widgetIdeas.list takes (an address can say more).
-  const words = q?.trim().slice(0, MAX_SEARCH) ?? "";
+  const words = searchWords(q);
   const board = boards.length > 1 ? boards.find(({ slug }) => slug === boardAsked) : undefined;
   const mine = (viewer || guest === "known") && asked === "mine";
   const sort = mine ? "mine" : (WIDGET_SORTS.find((name) => name === asked) ?? "trending");
@@ -596,7 +596,7 @@ export function WidgetFeedback({
   // panel brought back from Next's router cache may be at another address now (its own entries): that one's asked for.
   const readMine = portalSignedIn && given.sort === "mine";
   const readBoard = boards.length > 1 ? boards.find(({ slug }) => slug === given.board)?.slug : undefined;
-  const readKey = `${null}:${readMine ? "mine" : (WIDGET_SORTS.find((name) => name === given.sort) ?? "trending")}:${readBoard ?? ""}:${given.q?.trim().slice(0, MAX_SEARCH) ?? ""}`;
+  const readKey = `${null}:${readMine ? "mine" : (WIDGET_SORTS.find((name) => name === given.sort) ?? "trending")}:${readBoard ?? ""}:${searchWords(given.q)}`;
   const [list, setList] = useState<{ for: string; ideas: WidgetIdea[]; failed?: true }>(() => ({ for: readKey, ideas: initialIdeas }));
   // Each idea's votes, and whether they voted, as the server last answered (a list, similar ideas, or a vote): every
   // list shows these. Calls overlap, so each answer carries how recent it is (`stamp`: a read's when it was sent, a
@@ -800,6 +800,12 @@ export function WidgetFeedback({
       ) : (
         <>
           {q !== null && <FeedbackSearch q={q} />}
+          {/* What the search found, said to screen readers as it changes (there from the field's opening, so it's heard). */}
+          {q !== null && (
+            <p role="status" className="sr-only">
+              {loading || !words ? "" : list.failed ? t("couldntLoad") : list.ideas.length > 0 ? feedback("matchesFor", { count: list.ideas.length, q: words }) : feedback("noMatchFor", { q: words })}
+            </p>
+          )}
           <section aria-label={t("ideas")} aria-busy={loading} className="flex flex-col">
             {loading ? (
               <div className="flex flex-col gap-5 py-3">

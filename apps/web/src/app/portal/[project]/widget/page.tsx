@@ -50,7 +50,7 @@ import { MESSAGES } from "@tuti/shared/messages";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@/components/ui/avatar";
 import { boardTexts } from "@/lib/board-texts";
 import { postButtonText } from "@/components/new-post-menu";
-import { MAX_SEARCH, WIDGET_SORTS } from "@/lib/post-filters";
+import { searchWords, WIDGET_SORTS } from "@/lib/post-filters";
 import { formatDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 import { isEmptyDoc } from "@tuti/content";
@@ -593,7 +593,7 @@ async function Feedback({
   const order = WIDGET_SORTS.find((name) => name === sort);
   // Its person is told on the page (useWidgetSignIn): as the page is read, only the portal's session, if any.
   const read = await unlessForbidden((caller) =>
-    caller.widgetIdeas.list({ project: slug, mine, ...(shown && { board: shown }), ...(!mine && order && order !== "trending" && { sort: order }), ...(q?.trim() && { q: q.trim().slice(0, MAX_SEARCH) }) }),
+    caller.widgetIdeas.list({ project: slug, mine, ...(shown && { board: shown }), ...(!mine && order && order !== "trending" && { sort: order }), ...(searchWords(q) && { q: searchWords(q) }) }),
   );
   return (
     <WidgetFeedback

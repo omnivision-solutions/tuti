@@ -595,6 +595,8 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await expect(field).toBeFocused();
   await field.fill("mode");
   await expect(titles).toHaveText(["Dark mode", "Offline mode"]);
+  // Said to screen readers too.
+  await expect(rita.getByRole("status")).toHaveText('2 ideas match "mode"');
   await expect(rita).toHaveURL(/[?&]q=mode/);
   await checkpoint(rita, "widget-feedback-search");
   await rita.reload();
@@ -617,6 +619,9 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   // An address with more words than a search takes: searched for as many as it does.
   await rita.goto(`/widget?tab=feedback&q=${"z".repeat(300)}`);
   await expect(ideas.getByText(`No ideas match "${"z".repeat(255)}"`)).toBeVisible();
+  // And one Postgres couldn't hold (a NUL) leaves it out.
+  await rita.goto("/widget?tab=feedback&q=da%00rk");
+  await expect(titles).toHaveText(["Dark mode"]);
   await rita.goto("/widget?tab=feedback");
 
   // A board picked in the panel, then Home and Back (the panel brought back from the router's cache, read at All boards):

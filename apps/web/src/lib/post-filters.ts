@@ -30,6 +30,9 @@ export type Sort = keyof typeof TEAM_SORTS;
 /** The most of a search the widget's Feedback takes (widgetIdeas.list's `q`). */
 export const MAX_SEARCH = 255;
 
+/** A search's words as widgetIdeas.list takes them: no NUL (Postgres' text can't hold one), as much as it takes. */
+export const searchWords = (q: string | null | undefined) => (q ?? "").replaceAll("\0", "").trim().slice(0, MAX_SEARCH);
+
 /** The widget's orders for its ideas, as the portal's board page has them (Trending first). */
 export const WIDGET_SORTS = ["trending", "top", "new"] as const satisfies readonly Sort[];
 

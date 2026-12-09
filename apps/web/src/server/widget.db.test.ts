@@ -553,6 +553,8 @@ test("widgetIdeas.list's `q` lists the ideas with its words only, Mine too", asy
   expect(await titles({ q: "dark mode" })).toEqual(["Dark mode"]);
   expect(await titles({ q: "dark", mine: true })).toEqual(["Dark logo"]);
   expect(await titles({ q: "  " })).toEqual(["Dark mode", "Offline mode", "Dark logo"]);
+  // Words Postgres can't hold: refused as a bad request, not a server error.
+  await expect(titles({ q: "dark\0mode" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
 });
 
 /** A widget guest's token lasts as the portal's reader cookie does (a year): an active guest stays the same guest. */

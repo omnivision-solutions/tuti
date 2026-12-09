@@ -148,7 +148,7 @@ export const listWidgetIdeas = defineOperation({
     board: z.string().max(200).optional(),
     sort: z.enum(WIDGET_SORTS).optional(),
     /** Words each idea has in its title or text (the portal board's search). */
-    q: z.string().max(MAX_SEARCH).optional(),
+    q: z.string().max(MAX_SEARCH).refine((text) => !text.includes("\0")).optional(),
     /** One post's number: that idea alone (any status), for the panel's post view, if they may see it (as its portal page). */
     post: z.number().int().min(1).max(2_147_483_647).optional(),
   }),
