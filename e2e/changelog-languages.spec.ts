@@ -22,6 +22,13 @@ test("the team writes a published entry's German from its editor's language pill
   const languages = team.getByRole("region", { name: "Languages" });
   await expect(languages.getByRole("link", { name: /Deutsch/ })).toContainText("Not written");
   await checkpoint(team, "team-changelog-languages");
+  // The comments under the text, in its centred column: its title's left edge, and as wide.
+  const commentsEdges = async () => {
+    const field = (await team.getByRole("textbox", { name: "Title" }).boundingBox())!;
+    const comments = (await team.getByRole("region", { name: "Comments" }).boundingBox())!;
+    return [Math.round(comments.x - field.x), Math.round(comments.width - field.width)];
+  };
+  expect(await commentsEdges()).toEqual([0, 0]);
 
   // The pill: English, and Deutsch not written yet.
   await team.getByRole("button", { name: "Language: English" }).click();
@@ -35,6 +42,8 @@ test("the team writes a published entry's German from its editor's language pill
   await title.fill("Dunkler Modus");
   await team.getByRole("textbox", { name: "What changed" }).fill("Wechsle das Design im Profilmenü.");
   await checkpoint(team, "team-changelog-version");
+  // A version's comments start at its text's left edge too.
+  expect((await commentsEdges())[0]).toBe(0);
   await team.getByRole("button", { name: "Save", exact: true }).click();
   await expect(team.getByRole("region", { name: /Notifications/ }).getByText("Saved", { exact: true })).toBeVisible();
   await expect(languages.getByRole("link", { name: /Deutsch/ })).toContainText("Written by your team");

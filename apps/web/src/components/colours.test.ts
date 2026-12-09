@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import type { ChangelogTag, PostStatus } from "@tuti/db";
+import type { PostStatus } from "@tuti/db";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { expect, test } from "vitest";
@@ -11,7 +11,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 
-import { PICKED_CHIP, TAG_LABELS, TAG_VARIANTS, TagBadge } from "./changelog-tag";
+import { TAG_VARIANTS, TagBadge } from "./changelog-tag";
 import { STATUS_STYLES, STATUS_TEXT } from "./post-status-badge";
 import { TargetBadge } from "./target-badge";
 
@@ -96,17 +96,6 @@ test.each(themes)("a card and an input's edge show on the page (%s): the border 
 test("Breaking is the destructive colour, the other tags neutral", () => {
   expect(TAG_VARIANTS).toEqual({ NEW: "secondary", IMPROVED: "secondary", FIXED: "secondary", BREAKING: "destructive" });
   expect(renderToString(createElement(TagBadge, { tag: "BREAKING" }))).toContain("bg-destructive/10");
-});
-
-test("a tag picked in the editor has the colours of its badge on the portal", () => {
-  for (const tag of Object.keys(TAG_LABELS) as ChangelogTag[]) {
-    const badge = badgeVariants({ variant: TAG_VARIANTS[tag] }).split(" ");
-    const picked = PICKED_CHIP[TAG_VARIANTS[tag]]
-      .split(" ")
-      .map((name) => name.replace("has-checked:", ""))
-      .filter((name) => name !== "border-transparent");
-    expect(badge, tag).toEqual(expect.arrayContaining(picked));
-  }
 });
 
 test.each(themes)("a tag's text reads at its small size (%s): 4.5:1 on its fill, on the page and on a card", (theme) => {

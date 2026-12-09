@@ -536,18 +536,18 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(owner.getByText("A tidier theme store")).toBeVisible();
   // Not its title in the text (the sidebar lists the draft's pull requests by title).
   await expect(owner.getByRole("textbox", { name: "What changed" })).not.toContainText(chore);
-  // Still only Autopilot's lines, not release notes: Draft with AI is the main action (filled), Publish asks first.
-  // (By the primary variant's class, not the colour: buttons fade between fills.)
+  // Still only Autopilot's lines, not release notes: Draft with AI is in the top bar (outlined: Publish is the one filled
+  // button), and Publish asks first. (By the primary variant's class, not the colour: buttons fade between fills.)
   const primary = /(^|\s)bg-primary(\s|$)/;
-  await expect(owner.getByRole("button", { name: "Draft with AI", exact: true })).toHaveClass(primary);
-  await expect(owner.getByRole("button", { name: "Publish", exact: true })).not.toHaveClass(primary);
+  await expect(owner.getByRole("button", { name: "Draft with AI", exact: true })).not.toHaveClass(primary);
+  await expect(owner.getByRole("button", { name: "Publish", exact: true })).toHaveClass(primary);
   await expect(owner.getByRole("button", { name: "Ask AI", exact: true })).toHaveCount(0);
   await checkpoint(owner, "changelog-autopilot-lines", { fullPage: false });
   await owner.getByRole("button", { name: "Publish", exact: true }).click();
   const asTheyAre = owner.getByRole("alertdialog", { name: "Publish “Next release”?" });
   await expect(asTheyAre).toContainText("Its text is still Tuti AI's lines, one per pull request.");
   await asTheyAre.getByRole("button", { name: "Cancel" }).click();
-  // Edited by hand, it's written: Publish is the main action, and Draft with AI is in the header's Ask AI.
+  // Edited by hand, it's written: Draft with AI is in the header's Ask AI.
   await owner.getByRole("textbox", { name: "What changed" }).getByText("Dark theme", { exact: true }).click();
   await owner.keyboard.press("End");
   await owner.keyboard.type(", in Settings");

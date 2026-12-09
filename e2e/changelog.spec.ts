@@ -62,9 +62,10 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   await linkPost.getByRole("button", { name: /#1\s*Dark mode/ }).click();
   await expect(linkPost).toBeHidden();
   await expect(completes.getByRole("link", { name: "Dark mode" })).toBeVisible();
-  // Its count beside the heading, the actions in the same row.
-  const postsRow = completes.getByRole("heading", { name: "Posts" }).locator("..");
-  await expect(postsRow).toHaveText(/^Posts\s*1\s*Link$/);
+  // Its action at the end of the label's row, its count on the line under it.
+  const postsRow = completes.getByRole("heading", { name: "Posts it completes" }).locator("..");
+  await expect(postsRow).toHaveText(/^Posts it completes\s*Link$/);
+  await expect(completes.getByText("1 post", { exact: true })).toBeVisible();
   // Linked, it's not offered again.
   await completes.getByRole("button", { name: "Link post…" }).click();
   await expect(linkPost.getByText("No matching posts.")).toBeVisible();
@@ -87,10 +88,11 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   await expect(team.locator("a", { hasText: "View on portal" })).toHaveCount(0);
   // A line on its left, as a post's sidebar has, not a card: no ring, no rounded box.
   expect(await sidebar.evaluate((aside) => [getComputedStyle(aside).borderLeftWidth, getComputedStyle(aside).borderTopWidth, getComputedStyle(aside).borderRadius])).toEqual(["1px", "0px", "0px"]);
-  // Breaking, picked, is the destructive colour, as readers will see it (and the team's list); the others neutral.
+  // One neutral style for every tag (Breaking's colour is the portal's badge, not the editor's): a picked one a shade darker.
   const chip = (name: string) => team.locator("label").filter({ has: team.getByRole("checkbox", { name, exact: true }) });
-  const breaking = await chip("Breaking").evaluate((label) => getComputedStyle(label).color);
-  expect(breaking).not.toBe(await chip("New").evaluate((label) => getComputedStyle(label).color));
+  const looks = (name: string) => chip(name).evaluate((label) => [getComputedStyle(label).color, getComputedStyle(label).backgroundColor]);
+  expect(await looks("Breaking")).toEqual(await looks("New"));
+  expect((await looks("Improved"))[1]).not.toBe((await looks("New"))[1]);
   await checkpoint(team, "team-changelog-draft");
   // On a phone the sidebar goes under the text, and Save draft stays in reach at the bottom of the screen (no menu
   // for it), the page leaving room for it under the sidebar.
@@ -143,6 +145,9 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   await expect(team.getByRole("complementary", { name: "Entry settings" })).toContainText("Publishing completes linked posts and emails their voters.");
   // Saved, not published: its status says Draft, first in the sidebar (as a post's is), and there's nothing to view on the portal yet.
   await expect(sidebar.getByRole("region", { name: "Status" })).toHaveText("Status Draft");
+  // A draft's pill filled in the primary colour (by its class: fills fade); a published one's neutral.
+  const filled = /(^|\s)bg-primary(\s|$)/;
+  await expect(sidebar.getByRole("region", { name: "Status" }).getByText("Draft", { exact: true })).toHaveClass(filled);
   await expect(team.locator("a", { hasText: "View on portal" })).toHaveCount(0);
   // The entry is the Changelog's: the sidebar keeps Changelog marked on its page.
   await expect(team.locator('[data-slot="sidebar"][data-state]').getByRole("link", { name: "Changelog", exact: true })).toHaveAttribute("data-active");
@@ -192,8 +197,8 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   await completes.getByRole("button", { name: "Remove “Dark mode”" }).click();
   await expect(completes.getByRole("link", { name: "Dark mode" })).toHaveCount(0);
   await expect(completes.getByRole("button", { name: "Link post…" })).toBeFocused();
-  // None now: the count says so, with no line of its own.
-  await expect(postsRow).toHaveText(/^Posts\s*0\s*Link$/);
+  // None now: no count line, nor any line of its own.
+  await expect(completes.getByText(/^\d+ posts?$/)).toHaveCount(0);
   await expect(completes).not.toContainText("None.");
   await team.getByRole("button", { name: "Publish", exact: true }).click();
   const dialog = team.getByRole("alertdialog");
@@ -212,6 +217,7 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   await expect(completes.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
   // Where it stands, in the sidebar; where readers see it, in More actions (as on a post's page).
   await expect(sidebar.getByRole("region", { name: "Status" })).toContainText(/^Status Published \d{1,2} \w+/);
+  await expect(sidebar.getByRole("region", { name: "Status" }).getByText(/^Published /)).not.toHaveClass(filled);
   await team.getByRole("button", { name: "More actions" }).filter({ visible: true }).click();
   await expect(team.getByRole("link", { name: "View on portal" })).toHaveAttribute("href", `${portalUrl(slug)}/changelog/dark-mode-is-here`);
   await team.keyboard.press("Escape");
@@ -278,7 +284,15 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   await team.waitForURL(`**/app/${slug}/changelog`);
   // Its tags in its row's line, as words.
   await expect(team.getByRole("listitem").filter({ hasText: "Dark mode is here" })).toContainText("New, Breaking");
-  await expect(team.getByRole("listitem").filter({ hasText: "Dark mode is here" }).getByText("Breaking", { exact: true })).toHaveCSS("color", breaking);
+  // Breaking in the destructive colour there (TAG_VARIANTS), as readers see its badge; the editor's chips are all neutral.
+  const destructive = await team.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("span"));
+    probe.className = "text-destructive-foreground";
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  await expect(team.getByRole("listitem").filter({ hasText: "Dark mode is here" }).getByText("Breaking", { exact: true })).toHaveCSS("color", destructive);
 });
 
 // (Split from the team's journey above: as one they ran past the time a journey gets on a loaded runner.)
@@ -1237,17 +1251,17 @@ test("the next release waits to be written; its entry gets a featured image read
   await checkpoint(team, "team-changelog-cover-phone", { fullPage: false });
   await team.setViewportSize({ width: 1280, height: 720 });
 
-  // Its text is still the pull requests' titles: Draft with AI is the main action (filled, as Save and Publish
-  // aren't), and Publish asks first, offering it.
+  // Its text is still the pull requests' titles: Draft with AI is in the top bar, outlined as Save is (Publish is the
+  // one filled button), and Publish asks first, offering it.
   // (By the primary variant's class, not the colour: buttons fade between fills.)
   const primary = /(^|\s)bg-primary(\s|$)/;
-  await expect(team.getByRole("button", { name: "Draft with AI", exact: true })).toHaveClass(primary);
-  await expect(team.getByRole("button", { name: "Publish", exact: true })).not.toHaveClass(primary);
+  await expect(team.getByRole("button", { name: "Draft with AI", exact: true })).not.toHaveClass(primary);
+  await expect(team.getByRole("button", { name: "Publish", exact: true })).toHaveClass(primary);
   await expect(team.getByRole("button", { name: "Save", exact: true })).not.toHaveClass(primary);
-  // The main action on the right: [Save] [Publish] [Draft with AI].
+  // [Draft with AI] [Save] [Publish].
   const left = async (name: string) => (await team.getByRole("button", { name, exact: true }).boundingBox())!.x;
+  expect(await left("Draft with AI")).toBeLessThan(await left("Save"));
   expect(await left("Save")).toBeLessThan(await left("Publish"));
-  expect(await left("Publish")).toBeLessThan(await left("Draft with AI"));
   await team.getByRole("button", { name: "Publish", exact: true }).click();
   const titles = team.getByRole("alertdialog", { name: "Publish “Dark mode is here”?" });
   // Said in the description, so it's read out as the dialog opens.
@@ -2078,7 +2092,8 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   // Each as Autopilot shows it: a "PR #14" chip, its title beside it; the chip opens its repo#number and GitHub's link.
   const chip = (number: number, title: string) => section.getByRole("button", { name: `PR #${number}: ${title}` });
   await expect(section.getByRole("listitem").first()).toHaveText(/^PR #14\s*Remember the theme$/);
-  await expect(section.getByRole("heading", { name: "Pull requests" }).locator("..")).toHaveText(/^Pull requests\s*1\s*Add$/);
+  await expect(section.getByRole("heading", { name: "Pull requests" }).locator("..")).toHaveText(/^Pull requests\s*Add$/);
+  await expect(section.getByText("1 merged PR", { exact: true })).toBeVisible();
   await chip(14, "Remember the theme").click();
   await expect(team.getByRole("link", { name: "Open on GitHub" })).toHaveAttribute("href", `https://github.com/${repo}/pull/14`);
   // Autopilot is off here, so it never read it: no who merged it when, no activity page.

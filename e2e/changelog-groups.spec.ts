@@ -108,6 +108,8 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   // The team makes Dark mode for enterprise customers too, in the editor's Who sees it: now Bea has none.
   await owner.goto(`/app/${slug}/changelog/1`);
   const audience = owner.getByRole("group", { name: "Who sees it" });
+  // Where it goes, then who sees it.
+  expect((await owner.getByRole("group", { name: "Published in" }).boundingBox())!.y).toBeLessThan((await audience.boundingBox())!.y);
   // Everyone to start with: no chips until Some groups.
   await expect(audience.getByRole("radio", { name: "Everyone" })).toBeChecked();
   await expect(audience.getByRole("checkbox", { name: "Enterprise" })).toHaveCount(0);

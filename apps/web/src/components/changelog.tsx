@@ -33,7 +33,7 @@ import { toast } from "sonner";
 import { keepingFields } from "@/lib/forms";
 import { lateFocus } from "@/lib/late-focus";
 import { useImageUpload } from "@/components/branding-settings";
-import { PICKED_CHIP, TAG_LABELS, TAG_VARIANTS } from "@/components/changelog-tag";
+import { TAG_LABELS } from "@/components/changelog-tag";
 import { useCustomizeForm, useFieldChanged } from "@/components/customize-shell";
 import { ImageGenerator, type PickedImage } from "@/components/image-generator";
 import { type PickablePost, PostPicker, usePostSearch } from "@/components/post-picker";
@@ -284,8 +284,10 @@ export function FeaturedImage({
       replace.current?.focus({ preventScroll: true });
     }
   }, [image]);
+  // Over the cover, grey; in the empty row, outlined as Add is.
+  const toolVariant = image ? "secondary" : "outline";
   const make = entry && covers && (
-    <Button type="button" variant="secondary" size="sm" disabled={uploading} focusableWhenDisabled onClick={() => setMaking(true)}>
+    <Button type="button" variant={toolVariant} size="sm" disabled={uploading} focusableWhenDisabled onClick={() => setMaking(true)}>
       Make a cover
     </Button>
   );
@@ -299,7 +301,7 @@ export function FeaturedImage({
   const generateButton = entry && generator && (
     <Button
       type="button"
-      variant="secondary"
+      variant={toolVariant}
       size="sm"
       disabled={uploading || generator.paused}
       focusableWhenDisabled
@@ -395,12 +397,12 @@ export function FeaturedImage({
         <div
           {...drop}
           className={cn(
-            "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed px-3 py-2 transition-colors",
+            "flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-muted/50 p-2.5 transition-colors",
             dragging && "border-primary bg-soft",
           )}
         >
           {/* Dropping one here works too. */}
-          <Button type="button" variant="ghost" size="sm" className="-ml-1.5" ref={add} disabled={uploading} focusableWhenDisabled title="1200×630 works best" aria-describedby={`${id}-cover-size`} onClick={pick}>
+          <Button type="button" variant="outline" size="sm" ref={add} disabled={uploading} focusableWhenDisabled title="1200×630 works best" aria-describedby={`${id}-cover-size`} onClick={pick}>
             <ImageIcon />
             Add featured image
           </Button>
@@ -966,10 +968,10 @@ export function ChangelogForm({
       {...keepingFields(action)}
       onInput={(event) => event.currentTarget.contains(event.target as Node) && setDirty(true)}
       // One column on phones, no wider than the screen (a long pull request title is cut to its line, not run off it).
-      className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]"
+      className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]"
     >
-      {/* Written as it's published: the title, then the text, no boxes. */}
-      <FieldGroup className="min-w-0">
+      {/* Written as it's published: the title, then the text, no boxes, centred at a reading width (the page's comments too). */}
+      <FieldGroup className="mx-auto w-full max-w-[51.25rem] min-w-0">
         <div className="flex flex-col gap-2">
           {/* A line that wraps (a long title stays in sight on a phone), as an article's: Enter adds none, nor does a paste. */}
           <textarea
@@ -995,7 +997,7 @@ export function ChangelogForm({
               }
               fit(field);
             }}
-            className={`${BARE_TITLE} resize-none text-2xl [field-sizing:content]`}
+            className={`${BARE_TITLE} resize-none text-[1.875rem] leading-tight [field-sizing:content]`}
           />
           {state.error && <FieldError id="entry-error">{state.error}</FieldError>}
         </div>
@@ -1078,7 +1080,7 @@ export function ChangelogForm({
       {/* Beside the text with a line on its left, as a post's sidebar is, scrolling with the page (one scrollbar, not one
           inside another), its line as tall as the text and at least the pane (its PaneBody, a size container, less its
           padding), with room under its last rows for the support chat's button; under it on phones, after a line. */}
-      <aside aria-label="Entry settings" className="flex flex-col gap-6 border-t pt-6 text-sm lg:min-h-[calc(100cqh-3rem)] lg:border-t-0 lg:border-l lg:pt-0 lg:pb-16 lg:pl-6">
+      <aside aria-label="Entry settings" className="flex flex-col gap-6 border-t pt-6 text-sm lg:min-h-[calc(100cqh-3rem)] lg:border-t-0 lg:border-l lg:pt-0 lg:pb-16 lg:pl-5">
         {standing && (
           <section aria-label="Status" className="flex flex-col gap-2">
             <h2 className="group-label">Status</h2>
@@ -1116,15 +1118,12 @@ export function ChangelogForm({
         )}
         <fieldset className="flex flex-col gap-2">
           <legend className="group-label mb-2">Tags</legend>
-          {/* Chips: each its checkbox, unseen, laid over it. */}
-          <div className="flex flex-wrap gap-2">
+          {/* Chips, all one neutral style (a picked one ticked, a shade darker): each its checkbox, unseen, laid over it. */}
+          <div className="flex flex-wrap gap-x-2 gap-y-1.5">
             {(Object.keys(TAG_LABELS) as ChangelogTag[]).map((tag) => (
               <label
                 key={tag}
-                className={cn(
-                  "group/tag relative inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm text-muted-foreground transition-colors select-none hover:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-                  PICKED_CHIP[TAG_VARIANTS[tag]],
-                )}
+                className="group/tag relative inline-flex h-7 items-center gap-1 rounded-full border px-3 text-[0.8125rem] transition-[background-color,border-color,scale] select-none hover:bg-foreground/4 motion-safe:active:scale-[0.97] has-checked:border-foreground/20 has-checked:bg-foreground/8 has-checked:pl-2.5 has-checked:font-semibold has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
               >
                 <input
                   type="checkbox"
@@ -1170,9 +1169,9 @@ export function ChangelogForm({
 }
 
 /**
- * Who an entry is for and where it goes, under two group labels. Who sees it: Everyone, or Some groups (the reader groups
- * as chips; not shown without any). Published in: the changelog list (saved: off is `emailOnly`), the widget popup and the
- * email announcement (picked here for Publish, ChangelogSaving; a published entry's say what happened). The groups and
+ * Where an entry goes and who it's for, under two group labels. Published in: the changelog list (saved: off is
+ * `emailOnly`), the widget popup and the email announcement (picked here for Publish, ChangelogSaving; a published entry's
+ * say what happened). Who sees it: Everyone, or Some groups (the reader groups as chips; not shown without any). The groups and
  * the list are sent only once changed, so a save of the text never touches ones set meanwhile (by the API, or a
  * teammate), nor needs the plan for groups it already has.
  */
@@ -1234,6 +1233,25 @@ export function WhoSeesIt({
       {changed && <input type="hidden" name="groupsEditable" value="1" />}
       {listChanged && <input type="hidden" name="emailOnlyEditable" value="1" />}
       {!listed && <input type="hidden" name="emailOnly" value="1" />}
+      {/* Where it goes, then who sees it. */}
+      <fieldset className="flex flex-col gap-2">
+        <legend className="group-label mb-2">Published in</legend>
+        <div className="flex flex-col gap-1">
+        <GoesToRow
+          label="Changelog list"
+          checked={listed}
+          // Off, but in the keyboard's reach while a save runs.
+          aria-disabled={pending || undefined}
+          onChange={() => {
+            if (!pending) {
+              setListed(!listed);
+              onChange();
+            }
+          }}
+        />
+        {entry && <AnnounceRows entry={entry} subscribers={subscribers} listed={listed} announce={announce} pick={pick} />}
+        </div>
+      </fieldset>
       {groups.length > 0 && (
         <fieldset className="flex flex-col gap-2">
           <legend className="group-label mb-2">Who sees it</legend>
@@ -1326,24 +1344,6 @@ export function WhoSeesIt({
           )}
         </fieldset>
       )}
-      <fieldset className="flex flex-col gap-2">
-        <legend className="group-label mb-2">Published in</legend>
-        <div className="flex flex-col gap-1">
-        <GoesToRow
-          label="Changelog list"
-          checked={listed}
-          // Off, but in the keyboard's reach while a save runs.
-          aria-disabled={pending || undefined}
-          onChange={() => {
-            if (!pending) {
-              setListed(!listed);
-              onChange();
-            }
-          }}
-        />
-        {entry && <AnnounceRows entry={entry} subscribers={subscribers} listed={listed} announce={announce} pick={pick} />}
-        </div>
-      </fieldset>
     </>
   );
 }
@@ -1495,14 +1495,16 @@ export function publishSummary({
   return emails > 0 ? { start: `${where}${posts > 0 ? "" : ","} and sends `, count: plural(emails, "email"), who: `${who}.` } : { start: where, count: null, who: "" };
 }
 
-/** A sidebar group's heading row: its label, how many it has (muted) and, at the row's end, its action. */
-function GroupHeading({ count, children }: { count: number; children: [heading: ReactNode, action: ReactNode] }) {
+/** A sidebar group's heading row: its label and, at the row's end, its action; then how many it has ("2 posts"), while it has any. */
+function GroupHeading({ count, children }: { count: string | null; children: [heading: ReactNode, action: ReactNode] }) {
   return (
-    <div className="flex min-h-7 items-center gap-2">
-      {children[0]}
-      <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
-      <span className="ml-auto">{children[1]}</span>
-    </div>
+    <>
+      <div className="flex min-h-7 items-center gap-2">
+        {children[0]}
+        <span className="ml-auto">{children[1]}</span>
+      </div>
+      {count && <p className="font-medium tabular-nums">{count}</p>}
+    </>
   );
 }
 
@@ -1544,12 +1546,12 @@ function CompletedPosts({
   const shown = linked.flatMap((number) => known.find((post) => post.number === number) ?? []);
 
   return (
-    <section aria-label="Posts" className="flex flex-col gap-2">
+    <section aria-label="Posts it completes" className="flex flex-col gap-2">
       {editable && <input type="hidden" name="postsEditable" value="1" />}
       {/* The ones shown: a linked post merged away since isn't (saving drops it; it can't be listed). */}
       {editable && shown.map((post) => <input key={post.number} type="hidden" name="posts" value={post.number} />)}
-      <GroupHeading count={shown.length}>
-        <h2 className="group-label">Posts</h2>
+      <GroupHeading count={shown.length > 0 ? plural(shown.length, "post") : null}>
+        <h2 className="group-label">Posts it completes</h2>
         {editable && (
           <Dialog
             open={open}
@@ -1711,7 +1713,7 @@ function EntryPullRequests({
 
   return (
     <section aria-labelledby={PULL_REQUESTS_HEADING} className="flex flex-col gap-2">
-      <GroupHeading count={list.length}>
+      <GroupHeading count={list.length > 0 ? plural(list.length, "merged PR") : null}>
         <h2 id={PULL_REQUESTS_HEADING} tabIndex={-1} className="group-label outline-none">
           Pull requests
         </h2>
@@ -2573,7 +2575,8 @@ export function ChangelogEntryActions({
     <AlertDialog key="draft" open={drafting} onOpenChange={setDrafting}>
       {/* Its button while the text isn't written; once it is, the header's Ask AI offers it in its dialog. */}
       {unwritten && (
-        <AlertDialogTrigger render={<Button variant={aiFirst ? "default" : "outline"} disabled={busy || aiPaused || locked} focusableWhenDisabled />}>
+        <AlertDialogTrigger render={<Button variant="outline" disabled={busy || aiPaused || locked} focusableWhenDisabled />}>
+          <SparklesIcon />
           Draft with AI
         </AlertDialogTrigger>
       )}
@@ -2628,7 +2631,7 @@ export function ChangelogEntryActions({
   ) : (
     <AlertDialog key="publish">
       {/* Off while busy, but keeping the keyboard's focus. */}
-      <AlertDialogTrigger render={<Button variant={aiFirst ? "outline" : "default"} disabled={busy} focusableWhenDisabled />}>Publish</AlertDialogTrigger>
+      <AlertDialogTrigger render={<Button disabled={busy} focusableWhenDisabled />}>Publish</AlertDialogTrigger>
       {/* With the cover's designs it can be taller than a phone's screen: it scrolls, so Publish is in reach. Wider with
           them, so the designs fit in one row (four of them with Generate). */}
       <AlertDialogContent className={cn("max-h-[calc(100dvh-2rem)] overflow-y-auto", covers && (generator ? "sm:max-w-lg" : "sm:max-w-md"))}>
@@ -2728,9 +2731,13 @@ export function ChangelogEntryActions({
       </AlertDialogContent>
     </AlertDialog>
   );
-  // Its buttons sit with the page's other actions (in the pane's header, PageActions), in the top bar or the phone menu. As the main action,
-  // Draft with AI comes last, on the right of Save and Publish: keyed, so it's moved rather than made again (its
-  // dialog and the keyboard's focus on it stay) when that changes.
-  const saveButton = <ChangelogSaveButton key="save" />;
-  return <div className="contents">{aiFirst ? [saveButton, publishOrUnpublish, draftWithAi] : [draftWithAi, saveButton, publishOrUnpublish]}</div>;
+  // Its buttons sit with the page's other actions (in the pane's header, PageActions), in the top bar or the phone menu:
+  // Draft with AI, Save, then Publish (the one filled button) or Unpublish.
+  return (
+    <div className="contents">
+      {draftWithAi}
+      <ChangelogSaveButton />
+      {publishOrUnpublish}
+    </div>
+  );
 }
