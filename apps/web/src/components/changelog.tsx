@@ -177,6 +177,9 @@ export const ChangelogSavingContext = createContext<{
   /** Who sees it or the changelog list changed and isn't saved: Publish waits (it publishes what's saved, to whoever that's for). */
   groupsChanged: boolean;
   setGroupsChanged: (changed: boolean) => void;
+  /** A publish date picked and not saved: Publish waits (it dates the entry by what's saved). */
+  dateChanged: boolean;
+  setDateChanged: (changed: boolean) => void;
   /** Who sees it is Some groups with none ticked: neither Save nor Publish goes until one is, or it's Everyone. */
   noGroupPicked: boolean;
   setNoGroupPicked: (none: boolean) => void;
@@ -193,10 +196,11 @@ export function ChangelogSaving({ children }: { children: ReactNode }) {
   const [locked, setLocked] = useState(false);
   const [coverChanged, setCoverChanged] = useState(false);
   const [groupsChanged, setGroupsChanged] = useState(false);
+  const [dateChanged, setDateChanged] = useState(false);
   const [noGroupPicked, setNoGroupPicked] = useState(false);
   return (
     <ChangelogSavingContext
-      value={{ pending, setPending, publishing, setPublishing, uploading, setUploading, announce, setAnnounce, drafting, setDrafting, locked, setLocked, coverChanged, setCoverChanged, groupsChanged, setGroupsChanged, noGroupPicked, setNoGroupPicked }}
+      value={{ pending, setPending, publishing, setPublishing, uploading, setUploading, announce, setAnnounce, drafting, setDrafting, locked, setLocked, coverChanged, setCoverChanged, groupsChanged, setGroupsChanged, dateChanged, setDateChanged, noGroupPicked, setNoGroupPicked }}
     >
       {/* The page's one queue: the form's save, the top bar's actions and the sidebar's land in the order they're asked for. */}
       <InOrderProvider>{children}</InOrderProvider>
@@ -779,6 +783,13 @@ function PublishDate({ published, saved, onChange }: { published: boolean; saved
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const id = useId();
+  // Told to Publish, which waits for it while a picked day isn't saved (it dates the entry by the saved one).
+  const saving = useContext(ChangelogSavingContext);
+  const unsaved = picked !== null && picked !== saved;
+  useEffect(() => {
+    saving?.setDateChanged(unsaved);
+    return () => saving?.setDateChanged(false);
+  }, [saving, unsaved]);
   const day = new Date(picked ?? saved ?? new Date().toISOString().slice(0, 10));
   return (
     <section aria-labelledby={`${id}-label`} className="flex flex-col gap-2">
@@ -1073,7 +1084,13 @@ export function ChangelogForm({
             {fillIns > 0 && <p className="text-xs text-highlight-foreground">{`${fillIns} ${fillIns === 1 ? "line" : "lines"} to fill in`}</p>}
           </section>
         )}
-        <PublishDate key={saves} published={entry?.published ?? false} saved={entry?.publishDate ?? null} onChange={() => setDirty(true)} />
+        {/* Afresh after a save, a publish or unpublish, or a read that brings another saved date: never an unsaved pick as the saved one. */}
+        <PublishDate
+          key={`${saves}:${entry?.published ?? false}:${entry?.publishDate ?? ""}`}
+          published={entry?.published ?? false}
+          saved={entry?.publishDate ?? null}
+          onChange={() => setDirty(true)}
+        />
         {languages}
         {/* When the text shown was saved: a save refuses to put back lines screenshots replaced since (saveChangelogEntry). */}
         {screenshots && <input type="hidden" name="screenshotsSeenAt" value={screenshots.savedAt} />}
@@ -2420,8 +2437,8 @@ export function ChangelogEntryActions({
   // Pull requests' titles aren't release notes: writing them is the next step, not publishing them.
   // Text this release's editor can't show isn't rewritten by AI either (ChangelogForm's onUnreadable).
   const locked = saving?.locked ?? false;
-  // Who it's for changed and isn't saved: Publish would send it to whoever the saved groups say.
-  const groupsUnsaved = saving?.groupsChanged ?? false;
+  // Who it's for, or its publish date, changed and isn't saved: Publish would go by what's saved.
+  const groupsUnsaved = (saving?.groupsChanged || saving?.dateChanged) ?? false;
   const aiFirst = unwritten !== undefined && canDraftWithAi && !aiPaused && !locked;
   // Sample and imported entries go out without announcing (changelog.publish): no subscriber is emailed.
   const summary = publishSummary({
@@ -2632,7 +2649,9 @@ export function ChangelogEntryActions({
               <p>
                 {saving?.noGroupPicked
                   ? `“${title}” is for some groups, but none is picked. Pick one, or choose Everyone.`
-                  : `You changed who “${title}” is for or where it goes and haven't saved it. Save, then publish.`}
+                  : saving?.groupsChanged
+                    ? `You changed who “${title}” is for or where it goes and haven't saved it. Save, then publish.`
+                    : `You picked a publish date for “${title}” and haven't saved it. Save, then publish.`}
               </p>
             ) : markers.length > 0 ? (
               <p>{`“${title}” still has ${markers.length === 1 ? "a line" : "lines"} left to fill in: ${markers.join(" ")} Replace or remove ${markers.length === 1 ? "it" : "them"}, save, then publish.`}</p>

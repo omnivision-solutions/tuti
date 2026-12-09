@@ -12,7 +12,7 @@ import { connectGithub, mergedOnGithub, mergePullRequest, publishRelease } from 
 import { afterIntersections, apiFor, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { linkPullRequest, publishedOn } from "./changelog-dates";
-import { shortDate } from "../apps/web/src/lib/format";
+import { formatDate, shortDate } from "../apps/web/src/lib/format";
 import { modelRequests, nextModelReply } from "./model";
 
 test("the team writes what shipped and publishes it", async ({ browser }, testInfo) => {
@@ -722,6 +722,11 @@ test("an entry's publish date: a draft's is today until one is picked, which pub
   await calendar.getByRole("button", { name: new RegExp(`${month} 15th`) }).click();
   await expect(calendar).toBeHidden();
   await expect(field).toHaveText(day(15));
+  // Not saved yet: Publish asks to save first (it dates the entry by what's saved).
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(team.getByRole("alertdialog").getByRole("heading", { name: "Save before publishing" })).toBeVisible();
+  await team.keyboard.press("Escape");
+  await expect(team.getByRole("alertdialog")).toBeHidden();
   await team.getByRole("button", { name: "Save", exact: true }).click();
   await expect(team.getByText("Saved", { exact: true })).toBeVisible();
   // Published, it's dated so, and announced as any entry (the widget's popup isn't switched off by a past day).
@@ -730,6 +735,8 @@ test("an entry's publish date: a draft's is today until one is picked, which pub
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
   await expect(field).toHaveText(`Published on ${day(15)}`);
+  // The date it went out with, as the server has it.
+  await expect(team.getByRole("region", { name: "Status" })).toContainText(`Published ${formatDate(new Date(`${month} 15, ${year} 00:00 UTC`))}`);
   // Changed after publishing, saved with the page's Save.
   await field.click();
   await calendar.getByRole("button", { name: new RegExp(`${month} 10th`) }).click();
