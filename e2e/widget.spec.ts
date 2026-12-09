@@ -5081,6 +5081,14 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await newcomerBox.fill("Same here.");
   await newcomerPanel.getByRole("heading", { level: 1 }).click();
   await expect(newcomerPanel.getByLabel("Name (optional)")).toBeVisible();
+  // On a short screen (a phone turned sideways), its box with their fields and a long draft stays under the header:
+  // Back is still there to press.
+  await newcomer.setViewportSize({ width: 390, height: 360 });
+  await newcomerBox.fill(Array.from({ length: 10 }, (_, n) => `Line ${n + 1}`).join("\n"));
+  await newcomerPanel.getByRole("heading", { level: 1 }).click();
+  await newcomerPanel.locator("[data-widget-scroll]").evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await newcomerPanel.getByRole("link", { name: "Back" }).click();
+  await expect(newcomerPanel.getByRole("region", { name: "Ideas" })).toBeVisible();
   await newcomer.context().close();
 
   // Last (every visitor of the site is then signed in): the customer's page signs Sam in (single sign-on) in the same browser: their vote and held post are the account's.

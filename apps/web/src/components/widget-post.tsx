@@ -240,10 +240,12 @@ export function WidgetPostComment() {
     )
   );
   // Docked at the bottom of what scrolls, over the comments, as the header is at its top (WidgetBar); what's scrolled to
-  // (a focused Like or Reply) lands above it, however tall it is (a long draft, a guest's fields, the sign-in ask).
+  // (a focused Like or Reply) lands above it, however tall it is (a long draft, a guest's fields, the sign-in ask). At most
+  // 60% of the panel's scroll area, scrolling itself past that, and under the header: on a short screen (a phone turned
+  // sideways) a first-time guest's box with a long draft never covers Back or Close.
   return (
     box && (
-      <div ref={dock} className="sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 flex flex-col gap-2 border-t bg-card px-3.5 py-2.5">
+      <div ref={dock} className="sticky -bottom-4 z-1 -mx-4 mt-auto -mb-4 flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto border-t bg-card px-3.5 py-2.5">
         {box}
       </div>
     )
