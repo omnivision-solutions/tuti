@@ -871,6 +871,30 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await checkpoint(visitor, "widget-post-signed-out");
   await visitor.context().close();
 
+  // Signed out on the customer's page (it signs nobody in as it loads), they write; then the page signs them in: what they
+  // wrote is still in the box, and goes as theirs.
+  const later = await (await browser.newContext()).newPage();
+  // (The site's page signs nobody in while it has no secret for the project; its token address needs it back.)
+  const siteSecret = ssoSecrets.get(slug)!;
+  ssoSecrets.delete(slug);
+  await later.goto(sitePage("customer.localhost", slug));
+  ssoSecrets.set(slug, siteSecret);
+  await later.getByRole("button", { name: /^Feedback/ }).click();
+  const laterWidget = later.frameLocator('iframe[title="Feedback"]');
+  await laterWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+  await laterWidget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
+  const laterBox = laterWidget.getByRole("textbox", { name: "Comment" });
+  await laterBox.fill("Written before signing in.");
+  const traded = later.waitForResponse((response) => callsTrpc(response.request(), "widgetSession.signIn"));
+  await later.evaluate(() =>
+    (window as unknown as { Tuti: { identify(getToken: () => Promise<string>): void } }).Tuti.identify(() => fetch(`/token${location.pathname}`).then((r) => r.text())),
+  );
+  await traded;
+  await expect(laterBox).toHaveText("Written before signing in.");
+  await laterWidget.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(laterWidget.getByRole("region", { name: "Comments" }).getByRole("listitem").filter({ hasText: "Written before signing in." })).toContainText("Sam from Acme");
+  await later.context().close();
+
   // Sam, whom the customer's site signs in: votes and comments on a post in the panel as himself.
   // On a short phone screen (the panel full screen), so the list scrolls.
   const sam = await (await browser.newContext({ viewport: { width: 390, height: 600 } })).newPage();

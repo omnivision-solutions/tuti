@@ -197,16 +197,17 @@ export function WidgetPostComment() {
   const box = portalSignedIn ? (
     <CommentForm docked postId={`${postId}:portal`} post={{ project: projectSlug, number }} signedIn uploads={uploads} />
   ) : signedIn ? (
-    // Theirs: one person's draft is never another's box.
-    <CommentForm docked key={signedIn.id} postId={`${postId}:${signedIn.id}`} waiting={!token} action={send} signedIn />
+    // Theirs: one person's draft is never another's box. What they wrote signed out, before the page signed them in, is
+    // theirs to send now.
+    <CommentForm docked key={signedIn.id} postId={`${postId}:${signedIn.id}`} draftFrom={`${postId}:portal`} waiting={!token} action={send} signedIn />
   ) : guest ? (
     <CommentForm docked key="guest" postId={`${postId}:guest`} action={send} signedIn guest={guest} />
   ) : (
     known &&
-    !pending &&
     !signingOut && (
       // Sending asks them to sign in, never sends (stopped before the form's own submit): what they wrote stays in the box,
-      // kept in this tab as the portal reader's draft (their box once the panel is read again signed in).
+      // kept in this tab as the portal reader's draft (their box once the panel is read again signed in, or once the page
+      // signs them in: kept, waiting, while it does, and taken over by their own box).
       <div
         className="flex flex-col gap-2"
         onSubmitCapture={(event) => {
@@ -219,7 +220,7 @@ export function WidgetPostComment() {
           setAsked(true);
         }}
       >
-        <CommentForm docked key="signed-out" postId={`${postId}:portal`} signedIn action={async () => ({})} />
+        <CommentForm docked key="signed-out" postId={`${postId}:portal`} signedIn waiting={pending} action={async () => ({})} />
         {/* Said as it shows (focus stays on the arrow): always there, only out of sight while empty. */}
         <div role="status" className="flex items-center gap-3 empty:sr-only">
           {asked && (

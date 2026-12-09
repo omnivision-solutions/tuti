@@ -79,6 +79,7 @@ export function CommentForm({
   waiting = false,
   guest,
   docked = false,
+  draftFrom,
 }: {
   postId: string;
   post?: { project: string; number: number };
@@ -98,6 +99,8 @@ export function CommentForm({
   uploads?: EditorUploads;
   guest?: "ask" | "known";
   docked?: boolean;
+  /** Another box's draft key (its `postId`) whose words this one takes over when it has none of its own. */
+  draftFrom?: string;
 }) {
   const portal = signedIn !== undefined;
   const client = useTRPCClient();
@@ -244,7 +247,15 @@ export function CommentForm({
           // The portal box's draft, read once as it's made (in the browser, so the page renders the same on both sides).
           onCreate={(editor) => {
             setSent(false);
-            const draft = portal && drafts.take(draftKey);
+            // Its own draft, else the one it takes over (`draftFrom`), moved to its own key.
+            const fromKey = draftFrom && `tuti:comment-draft:${draftFrom}`;
+            const own = portal && drafts.take(draftKey);
+            const taken = portal && !own && fromKey ? drafts.take(fromKey) : null;
+            if (taken) {
+              drafts.save(draftKey, taken);
+              drafts.save(fromKey!, null);
+            }
+            const draft = own || taken;
             // A draft written by a newer release (a deploy running both) that this one can't read: left in storage, as it
             // is, rather than restored without what it can't show and saved over.
             // (Set on every editor made: the form makes a new one after each comment.)
