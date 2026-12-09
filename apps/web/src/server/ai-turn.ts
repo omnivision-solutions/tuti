@@ -5,7 +5,7 @@ import { after } from "next/server";
 
 import { AUTOMATED_REPLIES_PER_HOUR, type HandoverReason } from "@/lib/workflows";
 
-import { IMAGE_TYPES, imagesForAi, MAX_FILE_BYTES } from "./attachments";
+import { IMAGE_TYPES, imagesForAi, MAX_FILE_BYTES, UnreadableImage } from "./attachments";
 import { type AiCard, chatCard, FEATURE, FEATURE_AT } from "./chat-votes";
 import { readerToSend } from "./docs-search";
 import { handOverAndTell } from "./inbox-path";
@@ -445,13 +445,14 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     }
     askPerson = read === null;
   }
-  // Read and scaled down for the model: one that can't be read hands it over, as a file it can't read.
+  // Read and scaled down for the model: one it can't decode hands it over as a file it can't read; the media storage
+  // failing, as the AI being off (the file may be fine).
   let seen: string[];
   try {
     seen = await imagesForAi(images);
   } catch (error) {
     log.warn("Reading a message's images for the AI's turn failed: it's handed over", { projectId, conversationId, error });
-    return handTo("unreadable_file");
+    return handTo(error instanceof UnreadableImage ? "unreadable_file" : "ai_off");
   }
   const follows = await prisma.docsQuestion.findFirst({ where: { projectId, conversationId, source: "INBOX" }, orderBy: { createdAt: "desc" }, select: { id: true } });
   const answer = await answerTurn(projectId, {
