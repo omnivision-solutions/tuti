@@ -97,6 +97,16 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
       setTyped(query);
     }
   }
+  // React hears no input while it commits a view transition (the panel's move to a search's address, between leaving
+  // the old screen and showing the new one), and sets the box back to what it rendered: a key pressed then is lost.
+  // Heard here as well (the same text as onChange's, when React hears it too).
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const input = box.current!;
+    const heard = () => setTyped(input.value);
+    input.addEventListener("input", heard);
+    return () => input.removeEventListener("input", heard);
+  }, []);
   /** The latest search that came back; `failed` when it couldn't search (not counted in the insights). */
   const [found, setFound] = useState<{ query: string; results: DocsSearchResult[]; failed?: true } | null>(null);
   const latest = useRef(0);
@@ -163,6 +173,7 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
         >
           <input type="hidden" name="tab" value="docs" />
           <Input
+            ref={box}
             type="search"
             name="q"
             value={typed}

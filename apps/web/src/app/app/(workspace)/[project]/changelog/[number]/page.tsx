@@ -152,6 +152,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                   markers={markers}
                   // Offered while it has no cover: Publish can add one.
                   covers={entry.hasCover ? null : covers}
+                  generator={imageGenerator}
                   emailOnly={entry.emailOnly}
                   part="publish"
                 />

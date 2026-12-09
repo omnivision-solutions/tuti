@@ -82,3 +82,44 @@ test("the team generates an entry's cover with AI from a prompt and a reference,
   const shown = reader.getByRole("img", { name: "Dark mode is here" });
   await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
 });
+
+test("Publish's Generate makes the cover with AI: picked once it's in, Try again replaces it, and the entry goes out with it", async ({ browser }, testInfo) => {
+  test.setTimeout(120_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Pia Publish");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  await api("/changelog", { title: "Shared inbox views", body: "Save a filter as a view." });
+  const saved = async () => (await api("/changelog/1", undefined, "GET")) as unknown as { status: string; cover: { id: string; width: number; height: number } | null };
+
+  await team.goto(`/app/${slug}/changelog/1`);
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
+  const publishing = team.getByRole("alertdialog");
+  const covers = publishing.getByRole("group", { name: "Cover" });
+  await expect(covers.getByRole("radio", { name: "Title", exact: true })).toBeChecked();
+  await checkpoint(team, "publish-dialog-generate", { fullPage: false });
+  await covers.getByRole("button", { name: "Generate" }).click();
+  // In (the model fake answers with a picture): picked, its picture in the tile.
+  const picked = covers.getByRole("radio", { name: "Generate" });
+  await expect(picked).toBeChecked({ timeout: 60_000 });
+  // The focus, on Generate's button while it was made, goes to the image's radio.
+  await expect(picked).toBeFocused();
+  const picture = covers.locator("label").filter({ has: team.getByRole("radio", { name: "Generate" }) }).locator("img");
+  const first = await picture.getAttribute("src");
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  await checkpoint(team, "publish-dialog-generated", { fullPage: false });
+
+  // Try again: a new image takes its place, still picked.
+  await covers.getByRole("button", { name: "Try again" }).click();
+  await expect(picture).not.toHaveAttribute("src", first!, { timeout: 60_000 });
+  await expect(picked).toBeChecked();
+  const second = await picture.getAttribute("src");
+
+  await publishing.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(team.getByText("Published", { exact: true })).toBeVisible();
+  const { status, cover } = await saved();
+  expect(status).toBe("published");
+  expect(cover).toMatchObject({ width: 1200, height: 630 });
+  expect(second).toContain(cover!.id);
+});
