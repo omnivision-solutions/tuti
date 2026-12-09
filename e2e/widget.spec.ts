@@ -550,6 +550,14 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(rita.getByRole("button", { name: "Post", exact: true })).toBeVisible();
   await pill("Bugs").click();
   await expect(boardChoice.getByRole("radio", { name: "Bugs" })).toBeChecked();
+  // By the keyboard, as radios: the arrows pick the next board, the focus staying on it (not sent back to the title).
+  await boardChoice.getByRole("radio", { name: "Bugs" }).focus();
+  for (const [key, name] of [["ArrowRight", "Feature requests"], ["ArrowLeft", "Bugs"]] as const) {
+    await rita.keyboard.press(key);
+    await expect(boardChoice.getByRole("radio", { name })).toBeChecked();
+    await expect(boardChoice.getByRole("radio", { name })).toBeFocused();
+    await expect(rita.getByLabel("Title")).not.toBeFocused();
+  }
   expect(await rita.evaluate(() => history.length)).toBe(entries);
   await expect(rita.getByRole("region", { name: "Report a bug" })).toBeVisible();
   await checkpoint(rita, "widget-new-post");
