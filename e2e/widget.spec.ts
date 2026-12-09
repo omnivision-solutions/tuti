@@ -5187,6 +5187,14 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await panel.getByRole("menuitemradio", { name: "Mine" }).click();
   await expect(offline).toBeVisible();
   await expect(darkMode).toBeVisible();
+  // On the customer's site, Escape in the search closes the search, not the widget.
+  await panel.getByRole("button", { name: "Search" }).click();
+  const field = panel.getByRole("searchbox", { name: "Search ideas" });
+  await field.fill("offline");
+  await field.press("Escape");
+  await expect(field).toBeHidden();
+  await expect(panel.getByRole("button", { name: "Search" })).toBeFocused();
+  await expect(visitor.locator("#tuti-widget")).toBeVisible();
 
   // Still theirs after a reload: the panel keeps the guest's token.
   await visitor.reload();
