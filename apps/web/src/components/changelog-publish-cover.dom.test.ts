@@ -51,11 +51,13 @@ test("Generate makes an image, picked once it's in while Publish waits; Try agai
   const first = held();
   button("Generate")!.focus();
   await act(async () => button("Generate")!.click());
-  // Being made: it says so, and Publish waits, still in the keyboard's reach.
-  expect(dialog.textContent).toContain("Generating…");
+  // Being made: it says so (read out by its status line), and Publish waits, still in the keyboard's reach.
+  const status = () => dialog.querySelector('fieldset [role="status"]')!.textContent;
+  expect(status()).toBe("Generating…");
   expect(button("Publish")!.getAttribute("aria-disabled")).toBe("true");
   expect(generated).toHaveBeenCalledWith(expect.objectContaining({ project: "acme", width: 1200, height: 630, prompt: expect.stringContaining("Dark mode") }));
   await first.answer("ai1");
+  expect(status()).toBe("Cover generated");
   expect(radio("Generate")!.checked).toBe(true);
   // The keyboard's focus, on Generate's button while it was made, is on the image's radio now.
   expect(document.activeElement).toBe(radio("Generate"));
@@ -64,6 +66,7 @@ test("Generate makes an image, picked once it's in while Publish waits; Try agai
 
   const second = held();
   await act(async () => button("Try again")!.click());
+  expect(status()).toBe("Generating…");
   expect(button("Publish")!.getAttribute("aria-disabled")).toBe("true");
   await second.answer("ai2");
   expect(radio("Generate")!.closest("label")!.querySelector("img")!.getAttribute("src")).toBe("https://media.example/ai2.png");

@@ -552,7 +552,8 @@ function CoverDesigns({
         {generate.running ? (
           <>
             <LoaderCircleIcon aria-hidden className="size-4 animate-spin text-muted-foreground" />
-            <span role="status" className="text-xs text-muted-foreground">
+            {/* Said by the status line beside the button (read out: a status inside a button isn't). */}
+            <span aria-hidden className="text-xs text-muted-foreground">
               Generating…
             </span>
           </>
@@ -605,6 +606,10 @@ function CoverDesigns({
               {OUT_OF_CREDITS}
             </span>
           )}
+          {/* Always on the page, so each change is read out (Try again keeps the focus where it is). */}
+          <span role="status" className="sr-only">
+            {generate.running ? "Generating…" : generate.image ? "Cover generated" : ""}
+          </span>
         </div>
       )}
       {none && (
