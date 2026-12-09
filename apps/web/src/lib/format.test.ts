@@ -175,6 +175,7 @@ test("a portal page's days, months and times ago are in its language; English ke
   const weeks = new Date(now.getTime() - 21 * 86_400_000);
   const yesterday = new Date(now.getTime() - 86_400_000);
   expect([timeAgo(weeks, now, "en", "narrow"), timeAgo(yesterday, now, "en", "narrow"), timeAgo(now, now, "en", "narrow")]).toEqual(["3w ago", "1d ago", "just now"]);
+  expect(timeAgo(new Date(now.getTime() - 20_000), now, "de", "narrow")).toBe("jetzt");
 });
 
 test("the changelog timeline's dates: English months in three letters (Sep, not en-GB's Sept), another language's own short month", () => {
