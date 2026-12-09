@@ -9,7 +9,7 @@ const RESERVED = ["subscription", "page"];
 
 /**
  * Gives entry `entryId` its portal address, /changelog/<slug>, if it has none, and returns it: from its title ("dark-mode",
- * then "dark-mode-2", … where another entry in the project has it), never all digits (so it's never taken for a number
+ * then "dark-mode-2", … where another entry in the project has it, or a deleted one had it), never all digits (so it's never taken for a number
  * at /changelog/<number>), "update" for those. Set at its first publish, then kept: retitling a published entry never
  * breaks its links, and until then a draft's slug follows its title. Call it with the project locked (lockProject), in the
  * transaction that publishes it, so two publishes can't pick the same one.
@@ -21,8 +21,12 @@ export async function claimChangelogSlug(tx: Prisma.TransactionClient, entryId: 
   }
   const fromTitle = titleSlug(entry.title, "update");
   const base = /^\d+$/.test(fromTitle) ? "update" : fromTitle;
-  const taken = await tx.changelogEntry.findMany({ where: { projectId: entry.projectId, slug: { startsWith: base } }, select: { slug: true } });
-  const used = new Set([...RESERVED, ...taken.map((row) => row.slug)]);
+  const [taken, retired] = await Promise.all([
+    tx.changelogEntry.findMany({ where: { projectId: entry.projectId, slug: { startsWith: base } }, select: { slug: true } }),
+    // A deleted entry's (changelog.delete): its old links still name it.
+    tx.changelogRetiredSlug.findMany({ where: { projectId: entry.projectId, slug: { startsWith: base } }, select: { slug: true } }),
+  ]);
+  const used = new Set([...RESERVED, ...taken.map((row) => row.slug), ...retired.map((row) => row.slug)]);
   let slug = base;
   for (let n = 2; used.has(slug); n++) {
     slug = `${base}-${n}`;

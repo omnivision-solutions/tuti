@@ -1903,7 +1903,13 @@ export const deleteChangelogEntry = defineOperation({
   output: z.object({ deleted: z.number().int().describe("The deleted entry's number").meta({ examples: [7] }) }).describe("What was deleted"),
   run: async ({ projectId }, { number }) => {
     const entry = await teamEntry(projectId, number);
-    await prisma.changelogEntry.delete({ where: { id: entry.id } });
+    // Its slug is never another entry's (claimChangelogSlug): its links, feed guid and the widget's records of it stay its own.
+    await prisma.$transaction(async (tx) => {
+      const { slug } = await tx.changelogEntry.delete({ where: { id: entry.id }, select: { slug: true } });
+      if (slug) {
+        await tx.changelogRetiredSlug.createMany({ data: [{ projectId, slug }], skipDuplicates: true });
+      }
+    });
     return { deleted: number };
   },
 });

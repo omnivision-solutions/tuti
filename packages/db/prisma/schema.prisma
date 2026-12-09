@@ -550,6 +550,7 @@ model Project {
   emailOptOuts             EmailOptOut[]
   emailPreferences         EmailPreference[]
   changelogEntries         ChangelogEntry[]
+  changelogRetiredSlugs    ChangelogRetiredSlug[]
   changelogSubscribers     ChangelogSubscriber[]
   languages                ProjectLanguage[]
   glossary                 GlossaryTerm[]
@@ -2326,6 +2327,20 @@ model ChangelogEntry {
   @@index([projectId, publishedAt])
   @@index([translationsQueueFailedAt])
   @@map("changelog_entry")
+}
+
+/// A deleted changelog entry's slug: never another entry's (claimChangelogSlug), so its emailed links, feed guid and the
+/// widget's records of it never lead to a different entry.
+model ChangelogRetiredSlug {
+  id        String   @id @default(cuid())
+  projectId String
+  slug      String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, slug])
+  @@map("changelog_retired_slug")
 }
 
 /// Someone who asked for a project's changelog by email (on its portal). Nothing is sent until they confirm

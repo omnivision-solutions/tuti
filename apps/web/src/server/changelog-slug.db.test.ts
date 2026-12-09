@@ -14,7 +14,7 @@ import { request } from "@/test/next-headers";
 import { entryFile } from "./portal-files/entry-md";
 import { requestContext } from "./trpc/context";
 import { createCaller } from "./trpc/server";
-import { createChangelogEntry, getChangelogEntry, publishChangelogEntry, unpublishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
+import { createChangelogEntry, deleteChangelogEntry, getChangelogEntry, publishChangelogEntry, unpublishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
 
 /** A changelog entry's portal address, /changelog/<slug>: its number's order stays out of it. */
 
@@ -73,6 +73,17 @@ test("a slug is unique in the project, never all digits and never one of the cha
   const other = await createProject(owner);
   const number = (await call(createChangelogEntry, { ...as(), projectId: other.id }, { title: "Night mode", body: "What changed." })).number;
   expect((await call(publishChangelogEntry, { ...as(), projectId: other.id }, { number })).slug).toBe("night-mode");
+});
+
+test("a deleted entry's slug is never another's: the next entry with its title gets the next one", async () => {
+  const number = await write("Dark mode");
+  expect((await publish(number)).slug).toBe("dark-mode");
+  await call(deleteChangelogEntry, as(), { number });
+  expect((await publish(await write("Dark mode"))).slug).toBe("dark-mode-2");
+  // Another project's are its own.
+  const other = await createProject(owner);
+  const elsewhere = (await call(createChangelogEntry, { ...as(), projectId: other.id }, { title: "Dark mode", body: "What changed." })).number;
+  expect((await call(publishChangelogEntry, { ...as(), projectId: other.id }, { number: elsewhere })).slug).toBe("dark-mode");
 });
 
 test("only an entry published before slugs keeps its number as an address (redirected for good, its Markdown too); any other entry's number is nothing", async () => {
