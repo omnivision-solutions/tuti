@@ -4,7 +4,7 @@ import { expect, type Page, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { createProject, signUp, trpcRequest } from "./helpers";
+import { createProject, signUp, trpcRequest, turnOnMessages } from "./helpers";
 
 /** A logo to upload, drawn in the browser: a `color` letter on a transparent background (square enough for the sidebar too). */
 async function drawLogo(page: Page, color: string) {
@@ -334,6 +334,8 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await expect(dialog).toBeHidden();
   await expect(poweredBy).toBeChecked();
 
+  // Messages on: its tab keeps the header in the team's colour.
+  await turnOnMessages(owner, slug);
   // Someone signed in on the portal (so the board shows its post form), in light and dark mode.
   const ada = await signUp(browser, portalUrl(slug), "Ada");
   const storageState = await ada.context().storageState();
@@ -385,11 +387,11 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
     await expect.poll(() => widgetLogo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     await expect(header).toHaveCSS("background-image", "none");
     await checkpoint(visitor, `branded-widget-home-${colorScheme}`);
-    // An update's header (its sample one) in the team's colour, with text that reads on it.
-    await visitor.goto("/widget?tab=whats-new&entry=welcome-to-our-changelog");
+    // Messages' header in the team's colour, with text that reads on it.
+    await visitor.goto("/widget?tab=messages");
     await expect(header).toHaveCSS("background-image", /rgb\(37, 99, 235\)/);
     await expect(header).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(header).toContainText("Updates");
+    await expect(header).toContainText("Messages");
     // Its close button's focus ring is in the header's text colour, not the header's own blue.
     await header.getByRole("button", { name: "Close" }).focus();
     await expect(header.getByRole("button", { name: "Close" })).toHaveCSS("border-color", "rgb(255, 255, 255)");

@@ -110,13 +110,6 @@ export const MAX_WIDGET_HOME_TEXT = 60;
 export const WIDGET_ROW = "widget-hover -mx-2 flex items-center gap-3 rounded-[0.625rem] px-2 py-3 text-left hover:bg-muted";
 export const WIDGET_LABEL = "text-[0.8125rem] font-medium text-muted-foreground";
 export const WIDGET_TILE = "grid size-9 shrink-0 place-items-center rounded-[0.625rem] bg-secondary text-foreground [&_svg]:size-[1.0625rem]";
-/**
- * An update read in the panel: its Back link's row pinned at the top of what
- * scrolls, on the panel's own surface, so a long item's way out stays in view (on a phone, where the panel is the whole
- * screen, as anywhere). It starts where the row stood and sticks at the very top, the scroller's padding taken into it.
- * One line (Back's label truncated, `WIDGET_BACK_LABEL`), so the scroller's fixed scroll padding clears it.
- */
-export const WIDGET_PINNED = "sticky -top-4 z-10 -mx-4 -mt-4 flex items-center justify-between gap-2 self-stretch bg-card px-4 pt-4 pb-2";
 /** A Back link's label cut short rather than wrapping. */
 export const WIDGET_BACK_LABEL = "block truncate";
 
