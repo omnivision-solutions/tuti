@@ -2834,6 +2834,11 @@ test("a collection in the widget's Help center: the shared header, its icon's ti
   await header.getByRole("link", { name: "Help", exact: true }).click();
   await expect(panel.getByRole("navigation", { name: "Widget" })).toBeVisible();
   await expect(panel.getByRole("searchbox", { name: "Search the help center" })).toBeVisible();
+  // One that isn't there (deleted, or hidden from them): the Help center's list under the way back to it.
+  await panel.goto(`${portalUrl(slug)}/widget?tab=docs&collection=gone`);
+  await expect(panel.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Support inbox/ })).toBeVisible();
+  await panel.getByRole("link", { name: "Help", exact: true }).click();
+  await expect(panel.getByRole("searchbox", { name: "Search the help center" })).toBeVisible();
 });
 
 test("a visitor who may read none of the docs sees an empty Help center in the widget, with Ask AI and Send us a message", async ({ browser }, testInfo) => {

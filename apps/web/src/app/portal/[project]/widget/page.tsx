@@ -216,6 +216,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             ? `whats-new-${typeof entry === "string" ? entry : ""}`
             : tab === "docs" && typeof article === "string"
               ? `docs-${article}`
+              : inCollection
+                ? `docs-collection-${collection}`
               : post !== null
                 ? `post-${post}`
                 : tab
