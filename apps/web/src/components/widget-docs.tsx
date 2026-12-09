@@ -365,7 +365,7 @@ async function Collections({
   popular: Extract<DocsView, { kind: "list" }>["popular"];
   docsTab?: string;
 }) {
-  const [link, { t }, { t: w }, team] = await Promise.all([portalLinks(), pageTranslator("helpCenter"), pageTranslator("widget"), teamLanguage()]);
+  const [link, { t }, team] = await Promise.all([portalLinks(), pageTranslator("helpCenter"), teamLanguage()]);
   if (!docs) {
     return null;
   }
