@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { fillChangelogSlugs } from "@tuti/jobs";
+import { claimChangelogSlug, fillChangelogSlugs, lockProject } from "@tuti/jobs";
 import type { ReactNode } from "react";
 import { beforeEach, expect, test } from "vitest";
 
@@ -84,6 +84,38 @@ test("a deleted entry's slug is never another's: the next entry with its title g
   const other = await createProject(owner);
   const elsewhere = (await call(createChangelogEntry, { ...as(), projectId: other.id }, { title: "Dark mode", body: "What changed." })).number;
   expect((await call(publishChangelogEntry, { ...as(), projectId: other.id }, { number: elsewhere })).slug).toBe("dark-mode");
+});
+
+test("a delete racing a publish waits for it, then retires the slug the publish gave", async () => {
+  const number = await write("Dark mode");
+  const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number } });
+  let deleted: Promise<unknown> = Promise.resolve();
+  // A publish, as publishChangelogEntry takes it: the project's lock, then the entry published with its slug.
+  await prisma.$transaction(
+    async (tx) => {
+      await lockProject(tx, project.id);
+      await tx.changelogEntry.update({ where: { id }, data: { publishedAt: new Date() } });
+      expect(await claimChangelogSlug(tx, id)).toBe("dark-mode");
+      // Started before this publish commits (a draft without a slug then).
+      let settled = false;
+      deleted = call(deleteChangelogEntry, as(), { number })
+        .catch((error: unknown) => error)
+        .finally(() => (settled = true));
+      // Until it's done, or waits for a lock (this publish's): then the publish commits.
+      await expect
+        .poll(
+          async () =>
+            settled ||
+            (await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0]!.n > 0,
+          { timeout: 5000 },
+        )
+        .toBe(true);
+    },
+    { timeout: 10_000 },
+  );
+  expect(await deleted).toEqual({ deleted: number });
+  expect(await prisma.changelogRetiredSlug.findMany({ where: { projectId: project.id }, select: { slug: true } })).toEqual([{ slug: "dark-mode" }]);
+  expect((await publish(await write("Dark mode"))).slug).toBe("dark-mode-2");
 });
 
 test("only an entry published before slugs keeps its number as an address (redirected for good, its Markdown too); any other entry's number is nothing", async () => {
