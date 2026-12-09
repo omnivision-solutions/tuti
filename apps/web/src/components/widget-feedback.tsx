@@ -826,7 +826,7 @@ export function WidgetFeedback({
                 {list.ideas.map((idea) => (
                   <li
                     key={idea.id}
-                    className="widget-hover relative flex items-center gap-3 rounded-[0.625rem] px-2.5 py-[0.6875rem] not-first:before:absolute not-first:before:inset-x-2.5 not-first:before:-top-px not-first:before:h-px not-first:before:bg-divider not-first:before:transition-opacity has-[a:hover,a:focus-visible]:bg-muted has-[a:hover,a:focus-visible]:before:opacity-0 [&:has(a:hover,a:focus-visible)+li]:before:opacity-0"
+                    className="widget-hover relative flex items-center gap-3 rounded-lg px-2.5 py-[0.6875rem] not-first:before:absolute not-first:before:inset-x-2.5 not-first:before:-top-px not-first:before:h-px not-first:before:bg-divider not-first:before:transition-opacity has-[a:hover,a:focus-visible]:bg-muted has-[a:hover,a:focus-visible]:before:opacity-0 [&:has(a:hover,a:focus-visible)+li]:before:opacity-0"
                   >
                     <div className="flex min-w-0 flex-1 flex-col items-start">
                       {/* Where it stands, above the title, once that says something: open ideas leave it out (most are), Mine doesn't. */}
@@ -849,7 +849,7 @@ export function WidgetFeedback({
                           data-post-link={idea.number}
                           onClick={() => leftForPost.keep({ list: address, post: idea.number, scroll: document.querySelector("[data-widget-scroll]")?.scrollTop ?? 0 })}
                           lang={team}
-                          className="w-full truncate text-[0.8125rem] leading-[1.0625rem] font-semibold outline-none after:absolute after:inset-0 after:rounded-[0.625rem] focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+                          className="w-full truncate text-[0.8125rem] leading-[1.0625rem] font-semibold outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
                         >
                           {idea.title}
                         </Link>
