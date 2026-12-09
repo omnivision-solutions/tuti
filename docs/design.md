@@ -47,7 +47,8 @@ cute at the expense of clarity.
   cards 14px, through the same `rounded-lg` and `rounded-xl`. The portal board search variant below uses the larger corners.
   A workspace's panes, the large surfaces that sit on the page's canvas side by side (the Inbox's list, conversation
   and details; the composer card; Docs' tree, page and article tools), are a step larger, `rounded-2xl` (~14px), so they read as panes, not as cards inside one.
-- **Controls:** 36px tall (`h-9`: `Button`, `Input`, `SelectTrigger`), 32px in dense rows (`size="sm"`).
+- **Controls:** 36px tall (`h-9`: `Button`, `Input`, `SelectTrigger`), 32px in dense rows (`size="sm"`); an icon button
+  inside a field or on a thumbnail 28px (`size="icon-xs"`: the widget's comment box's send arrow, an attachment's remove).
   Fields (`Input`, `Textarea`, `SelectTrigger`) sit on the card's colour in light (white) and on the
   page's in dark (a step below the card), with the `input` border, their placeholder lighter than a value; a textarea grows with its text and has no resize grip (the spam filter's Test a message stops its Message box at `min(10rem, 25dvh)` and scrolls inside, so Test stays in view). A card's footer (`CardFooter`) is a
   line above its buttons, never a grey band. The primary

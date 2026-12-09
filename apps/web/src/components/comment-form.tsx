@@ -206,7 +206,10 @@ export function CommentForm({
         }
         kept.onSubmit(event);
       }}
-      className="flex flex-col gap-2"
+      className={cn("flex flex-col gap-2", docked && "relative")}
+      // Docked, its buttons (the arrow, the formatting row's) keep the editor's focus when pressed (Safari doesn't focus a
+      // clicked button): the box collapsing under the pointer would lose the click.
+      onMouseDown={docked ? (event) => (event.target as Element).closest("button") && event.preventDefault() : undefined}
     >
       <input type="hidden" name="postId" value={postId} />
       {replyTo && <input type="hidden" name="replyTo" value={replyTo} />}
@@ -233,11 +236,8 @@ export function CommentForm({
           // image's longer one too) wrap before the arrow. 13px as the mock where a pointer types; a
           // touch screen keeps 16px, under which iOS zooms in on focus.
           docked &&
-            "relative [&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-[0.4375rem] [&_[role=textbox]]:pr-10 [&_[role=textbox]]:leading-5 [&_[role=toolbar]]:pr-10 pointer-fine:[&_[role=textbox]]:text-[0.8125rem] [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
+            "[&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-2 [&_[role=textbox]]:pr-10 [&_[role=textbox]]:leading-5 [&_[role=toolbar]]:pr-10 pointer-fine:[&_[role=textbox]]:text-[0.8125rem] [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
         )}
-        // Its buttons keep the editor's focus when pressed (Safari doesn't focus a clicked button): the box collapsing
-        // under the pointer would lose the click.
-        onMouseDown={docked ? (event) => (event.target as Element).closest("button") && event.preventDefault() : undefined}
       >
         <RichEditor
           key={submitted}
@@ -289,13 +289,6 @@ export function CommentForm({
           // Read with the box, before typing replaces the held draft.
           hintId={draftKept ? keptNoteId : undefined}
         />
-        {docked && (
-          // 4px inside the box's border on every side of its one line (a 36px box), at the end of its formatting row once it's
-          // written in; the text and the row keep clear of it (their right padding).
-          <Button type="submit" size="icon-sm" aria-label={pending ? t("posting") : t("comment")} disabled={pending || waiting} focusableWhenDisabled className="absolute top-1.25 right-1.25 z-1 size-6.5 w-6.5! rounded-md [&_svg]:size-3.5">
-            <ArrowUpIcon aria-hidden />
-          </Button>
-        )}
         {state.error && <FieldError id={errorId}>{state.error}</FieldError>}
         {draftKept && (
           <p id={keptNoteId} className="text-sm text-muted-foreground">
@@ -303,6 +296,14 @@ export function CommentForm({
           </p>
         )}
       </Field>
+      {docked && (
+        // The form's, not the box's Field (which stretches its children): at the form's top, where the box is. 4px inside
+        // the box's border on every side of its one line (a 38px box), at the end of its formatting row once it's written
+        // in; the text and the row keep clear of it (their right padding). After the editor, as it's read and tabbed to.
+        <Button type="submit" size="icon-xs" aria-label={pending ? t("posting") : t("comment")} disabled={pending || waiting} focusableWhenDisabled className="absolute top-1.25 right-1.25 z-1">
+          <ArrowUpIcon aria-hidden />
+        </Button>
+      )}
       {guest === "ask" &&
         (docked ? (
           // Docked, only once the box is in use or has their words (never hidden with what they typed in it; hidden too
