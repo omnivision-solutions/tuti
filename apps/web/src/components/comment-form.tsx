@@ -144,6 +144,8 @@ export function CommentForm({
   // would be lost with it.
   const [sent, setSent] = useState(false);
   const [draftKept, setDraftKept] = useState(false);
+  // Nothing written in it (so before its editor is made too): a docked box's guest fields wait while it's also not in use.
+  const [empty, setEmpty] = useState(true);
   const keptNoteId = useId();
   const [internal, setInternal] = useState(false);
   const [emailVoters, setEmailVoters] = useState(false);
@@ -227,10 +229,11 @@ export function CommentForm({
         className={cn(
           internal && "rounded-lg bg-highlight/25",
           // One line, its formatting row out of the way, until it's written in; room on the right for the arrow.
-          // At most a few lines, scrolling past them, so the arrow stays in reach. 13px as the mock where a pointer types; a
+          // At most a few lines, scrolling past them, so the arrow stays in reach; the text and the formatting row (an
+          // image's longer one too) wrap before the arrow. 13px as the mock where a pointer types; a
           // touch screen keeps 16px, under which iOS zooms in on focus.
           docked &&
-            "relative [&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-1.5 [&_[role=textbox]]:pr-9 pointer-fine:[&_[role=textbox]]:text-[0.8125rem] [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
+            "relative [&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-1.5 [&_[role=textbox]]:pr-9 [&_[role=toolbar]]:pr-9 pointer-fine:[&_[role=textbox]]:text-[0.8125rem] [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
         )}
         // Its buttons keep the editor's focus when pressed (Safari doesn't focus a clicked button): the box collapsing
         // under the pointer would lose the click.
@@ -250,11 +253,13 @@ export function CommentForm({
             if (draft && !draftUnreadable.current) {
               editor.commands.setContent(draft, { emitUpdate: true });
             }
+            setEmpty(editor.isEmpty);
             if (autoFocus) {
               editor.commands.focus("end");
             }
           }}
           onChange={(editor) => {
+            setEmpty(editor.isEmpty);
             if (!portal) {
               return;
             }
@@ -299,9 +304,9 @@ export function CommentForm({
       </Field>
       {guest === "ask" &&
         (docked ? (
-          // Docked, only once the box is in use or has their words (never hidden with what they typed in it): the
-          // comments keep the panel.
-          <div className="[form:not(:focus-within):has(.is-editor-empty)_&]:hidden">
+          // Docked, only once the box is in use or has their words (never hidden with what they typed in it; hidden too
+          // before the editor is made, so the box doesn't jump as it is): the comments keep the panel.
+          <div className={cn(empty && "[form:not(:focus-within)_&]:hidden")}>
             <GuestFields />
           </div>
         ) : (
