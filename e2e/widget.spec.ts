@@ -2476,6 +2476,11 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   // And it has a Docs tab: a search box with Ask AI in it, the collections (each opens its own list), the most read
   // articles, and the articles in none.
   await tabs.getByRole("link", { name: "Help" }).click();
+  // Its header is Home's on the panel's surface: the project's name (its first letter's tile, with no logo) and Close, not the tab's name.
+  const header = widget.locator("header");
+  await expect(header.getByText("Acme", { exact: true })).toBeVisible();
+  await expect(header.getByText("Help", { exact: true })).toHaveCount(0);
+  await expect(header.getByRole("button", { name: "Close" })).toBeVisible();
   const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await expect(search).toHaveAttribute("placeholder", "Search…");
   await expect(widget.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
