@@ -4431,8 +4431,13 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "widget-messages-signed-out-dark");
   await visitor.emulateMedia({ colorScheme: "light" });
-  // New message and Back: "No messages yet" again, the focus on New message.
+  // New message and Back: "No messages yet" again, the focus on New message. (Pressed once the tab's move has finished:
+  // a press during one lands on the transition's snapshot.)
+  const settled = () => expect.poll(() => widget.locator("body").evaluate(() => document.activeViewTransition === null)).toBe(true);
+  await settled();
   await widget.getByRole("button", { name: "New message" }).click();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toBeVisible();
+  await settled();
   await widget.getByRole("link", { name: "Messages" }).click();
   await expect(widget.getByRole("button", { name: "New message" })).toBeFocused();
   await widget.getByRole("button", { name: "New message" }).click();
