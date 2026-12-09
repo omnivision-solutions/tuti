@@ -35,7 +35,7 @@ import { UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
-import { WIDGET_PINNED, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_LABEL, WIDGET_PINNED, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsBack, docsHref, panelScreenKey } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
@@ -55,7 +55,7 @@ import { formatDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 import { isEmptyDoc } from "@tuti/content";
 import { PortalAvatar } from "@/components/portal-avatar";
-import { StatusPill } from "@/components/post-status-badge";
+import { StatusDotLabel } from "@/components/post-status-badge";
 import { WidgetPost, WidgetPostComment, WidgetPostVote } from "@/components/widget-post";
 import { postNumberFromParam, postPath } from "@/lib/post-urls";
 import { timeAgo } from "@/lib/format";
@@ -208,9 +208,10 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       </header>
       </WidgetTabHeader>
       )}
-      {/* One item (an article or API operation, a changelog entry): the floating panel widens for it. Outside the keyed
-          view below, so going from one item to another keeps it wide rather than narrowing it in between. */}
-      {reading && <WidgetWide />}
+      {/* One item (an article or API operation, a changelog entry): the floating panel widens for it; a post stays at the
+          list's width. Outside the keyed view below, so going from one item to another keeps it wide rather than narrowing
+          it in between. */}
+      {reading && post === null && <WidgetWide />}
       {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, an update opened from
           Updates, an article, from another's link too) starts at its top: the same element would keep the scroll from the
           one before. A new message keeps Messages' (the conversation it starts opens in place, keeping the focus). Home's and
@@ -795,8 +796,8 @@ async function WhatsNewEntry({ slug, number }: { slug: string; number: number })
 /**
  * A post opened from Feedback, in the panel (its tab bar gone): Back to the list it came from (its board and order), and the
  * post as its portal page has it (feedback.portalPost: none they may not see, as there): its status, title and vote box, who
- * posted it and when, its text, and its comments with the box above them (WidgetPost: as on Feedback's list, the portal's
- * reader, the person the customer's page signs in, or a guest; else the way to sign in).
+ * posted it and when, its text, and its comments (not its status changes), with the box docked under them (WidgetPost:
+ * as on Feedback's list, the portal's reader, the person the customer's page signs in, or a guest; else the way to sign in).
  */
 async function WidgetPostView({
   slug,
@@ -846,7 +847,8 @@ async function WidgetPostView({
       </>
     );
   }
-  const { post, comments, events, standing, voter, media, guests, guest } = read;
+  // Its comments only: the status changes ("Moved to Planned") are its portal page's.
+  const { post, comments, standing, voter, media, guests, guest } = read;
   const path = postPath(post);
   const ownWords = boards.find((one) => one.slug === post.board.slug)?.postButton ?? null;
   return (
@@ -867,46 +869,50 @@ async function WidgetPostView({
         titleLang={ownWords ? lang : undefined}
         open={at(path)}
       />
-      <article aria-labelledby="post-title" className="flex flex-col gap-4">
+      {/* The panel's own type, smaller than its portal page's: the title 16px, the rest at the 13px floor (`text-xs`). */}
+      <article aria-labelledby="post-title" className="flex flex-col">
         <div className="flex items-start gap-3">
-          <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusPill status={post.status} />
+              <StatusDotLabel status={post.status} />
               {post.sample && <SampleBadge />}
             </div>
-            <h1 id="post-title" lang={lang} className="font-heading text-xl font-bold tracking-tight break-words">
+            <h1 id="post-title" lang={lang} className="font-heading text-base leading-snug font-bold tracking-tight break-words">
               {post.title}
             </h1>
           </div>
           <WidgetPostVote count={post.voteCount} voted={standing.voted} />
         </div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-          <PortalAvatar person={post.author} className="size-6 text-xs" />
-          <span className="text-foreground">{post.author.name}</span>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+          <PortalAvatar person={post.author} className="size-5 text-xs" />
+          <span>{post.author.name}</span>
           <span aria-hidden>·</span>
           <time dateTime={post.createdAt.toISOString()}>{timeAgo(post.createdAt, undefined, language)}</time>
         </div>
         {!isEmptyDoc(displayDoc(post)) && (
           // Images no wider than the panel, and no taller than most of it.
-          <RichText lang={lang} doc={displayDoc(post)} mediaUrls={media?.post ?? null} className="rich-text break-words [&_img]:max-h-80 [&_img]:w-auto [&_img]:max-w-full" />
+          <RichText
+            lang={lang}
+            doc={displayDoc(post)}
+            mediaUrls={media?.post ?? null}
+            className="rich-text mt-3 text-xs leading-normal break-words [&_img]:max-h-80 [&_img]:w-auto [&_img]:max-w-full"
+          />
         )}
       </article>
-      <section className="flex flex-col gap-3 border-t pt-5" aria-label={f("commentsLabel")}>
-        <h2 className="font-heading font-semibold">{f("comments", { count: comments.length })}</h2>
-        <WidgetPostComment />
-        <div className="pt-2">
-          <CommentList
-            portal
-            lang={lang}
-            language={language}
-            comments={comments}
-            events={events}
-            mediaUrls={media?.comments ?? null}
-            // Reply and Like for the portal's signed-in reader, as its page; the widget's person only comments.
-            ability={voter ? { can: "act", postId: post.id, project: slug, number: post.number, portal: true } : undefined}
-          />
-        </div>
+      <section className="flex flex-col gap-3 border-t pt-3.5" aria-label={f("commentsLabel")}>
+        <h2 className={WIDGET_LABEL}>{f("comments", { count: comments.length })}</h2>
+        <CommentList
+          portal
+          widget
+          lang={lang}
+          language={language}
+          comments={comments}
+          mediaUrls={media?.comments ?? null}
+          // Reply and Like for the portal's signed-in reader, as its page; the widget's person only comments.
+          ability={voter ? { can: "act", postId: post.id, project: slug, number: post.number, portal: true } : undefined}
+        />
       </section>
+      <WidgetPostComment />
     </WidgetPost>
   );
 }
