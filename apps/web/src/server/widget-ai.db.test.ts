@@ -241,7 +241,7 @@ test("the AI reads a question's latest 4 images, not one over the widget's cap o
   expect(model.requests.filter((request) => request.images)).toHaveLength(1);
 });
 
-test("thanks with a screenshot the docs can't be searched for is handed over, not logged as a gap in the docs", async () => {
+test("thanks with a screenshot the docs can't be searched for is handed over, not logged as a gap in the docs; a question with one is a gap", async () => {
   const { project, auth, conversation, turn } = await setup();
   const screenshot = await upload(project.slug, auth, "fixed.png", "image/png", await sharp({ create: { width: 100, height: 50, channels: 3, background: "#000000" } }).png().toBuffer());
   expect(await widgetStartConversation(project.slug, auth, "Thanks, see attached", undefined, [screenshot])).toEqual({ number: 1 });
@@ -253,6 +253,15 @@ test("thanks with a screenshot the docs can't be searched for is handed over, no
   // To the team as the AI couldn't answer, not as it's off.
   const events = await prisma.conversationEvent.findMany({ where: { conversationId: (await conversation()).id, kind: "handed_over" }, select: { details: true } });
   expect(events.map((event) => event.details)).toEqual([{ reason: "no_answer" }]);
+
+  // A question the docs don't cover, with a screenshot: a gap in the docs as without one.
+  const asked = await setup();
+  const image = await upload(asked.project.slug, asked.auth, "error.png", "image/png", await sharp({ create: { width: 100, height: 50, channels: 3, background: "#000000" } }).png().toBuffer());
+  expect(await widgetStartConversation(asked.project.slug, asked.auth, "How do I invite my team?", undefined, [image])).toEqual({ number: 1 });
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, "How do I invite my team?");
+  model.reply("They asked about invites.", undefined, "How do I invite my team?");
+  expect(await asked.turn()).toBe("handed_over");
+  expect(await prisma.docsQuestion.findMany({ where: { projectId: asked.project.id }, select: { status: true, cause: true } })).toEqual([{ status: "NO_ANSWER", cause: "NO_RELEVANT_SECTION" }]);
 });
 
 test("a later message with a file that isn't an image, on a conversation the AI has, goes to the team", async () => {

@@ -400,6 +400,8 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
   }
   // Asked before the docs are searched, where the server has a decision model; else the answer model says so.
   let askPerson = !decisionsAvailable();
+  /** The text alone needs no reply, with images: what's asked is in them ("Thanks, see attached" with an error's screenshot). */
+  let askedInImages = false;
   if (!askPerson) {
     // A feature request in the widget may get a card (chat-votes.ts), where the project has it on; never by email, nor
     // while Feedback is off (Project.productsOff): its posts and votes refuse then.
@@ -415,6 +417,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
       return handTo("user_asked");
     }
     // With images, the text alone can't say it needs none ("Thanks, see attached" with a screenshot of an error).
+    askedInImages = !!read && !read.needsReply && images.length > 0;
     if (read && !read.needsReply && images.length === 0) {
       // Thanks, "ok", a lone "hi": nothing to answer or hand over. The AI keeps it; their next message gets a turn.
       await settle(conversationId, latest.id);
@@ -451,6 +454,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     askerId: conversation.userId ?? conversationId,
     question,
     images: seen,
+    askedInImages,
     source: "INBOX",
     reader,
     earlier,

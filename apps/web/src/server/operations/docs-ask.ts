@@ -302,7 +302,8 @@ export async function answerQuestion(
  * `askPerson`: the model also says whether the user asks for a person (`person`; a server without a decision model).
  * `language`: the reader's (answerQuestion's); the Inbox's turn answers in the default one. `images`: the user's images
  * (data URLs, server/ai-turn.ts), sent to the answer model with the question; the docs are searched by its text, and
- * where nothing matches it, `unsearched` says so (the turn hands over as the AI couldn't answer).
+ * `askedInImages` (the text alone needs no reply, the decision model's) with nothing matching it, `unsearched` says it
+ * wasn't a gap in the docs (the turn hands over as the AI couldn't answer).
  */
 export async function answerTurn(
   projectId: string,
@@ -310,6 +311,7 @@ export async function answerTurn(
     askerId,
     question,
     images = [],
+    askedInImages = false,
     source,
     reader,
     earlier,
@@ -322,6 +324,7 @@ export async function answerTurn(
     askerId: string;
     question: string;
     images?: string[];
+    askedInImages?: boolean;
     source: DocsQuestionSource;
     reader: Reader;
     earlier: Turn[];
@@ -389,10 +392,10 @@ export async function answerTurn(
   if (!sections) {
     return finish("failed");
   }
-  // Nothing close enough: "I don't know", without asking the model. With images, the docs were searched by the text alone
-  // ("Thanks, see attached"), and what's asked may be in the images: no gap in the docs, so it's logged as failed.
+  // Nothing close enough: "I don't know", without asking the model. Where what's asked is in the images (`askedInImages`),
+  // the text searched for nothing ("Thanks, see attached"): no gap in the docs, so it's logged as failed.
   if (sections.length === 0) {
-    return (await asksPerson()) ? person() : images.length > 0 ? { ...(await finish("failed")), unsearched: true } : finish("no_answer", { cause: "NO_RELEVANT_SECTION" });
+    return (await asksPerson()) ? person() : askedInImages ? { ...(await finish("failed")), unsearched: true } : finish("no_answer", { cause: "NO_RELEVANT_SECTION" });
   }
   let ai: Ai;
   try {
