@@ -2593,6 +2593,15 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await recorded;
   await expect(unread).toHaveCount(1);
   await checkpoint(ada, "widget-whats-new-portal-session");
+  // She reacts on the latest card itself, without opening it (its reactions sit above the card's link).
+  const card = widget.getByRole("article", { name: "Calendar sync is here" });
+  const cardSaved = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.react"));
+  await card.getByRole("button", { name: "React with 👍" }).click();
+  await expect(card.getByRole("button", { name: "React with 👍 (1)" })).toHaveAttribute("aria-pressed", "true");
+  expect((await cardSaved).ok()).toBe(true);
+  const panelUrl = () => ada.frames().find((frame) => frame.url().includes("/widget"))!.url();
+  expect(panelUrl()).toContain("tab=whats-new");
+  expect(panelUrl()).not.toContain("entry=");
   // She reacts as herself, and after a reload it's still hers.
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
   // The panel widens for it, moving its buttons: a click waits for them to get there.
@@ -2604,7 +2613,14 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   expect((await saved).ok()).toBe(true);
   await ada.reload();
   await ada.getByRole("button", { name: /^Feedback/ }).click();
+  // On this next visit, recorded as seen: no "New" once the widget's script has said what she's seen. Her 👍 on the card
+  // is still hers.
+  await expect(widget.getByRole("link", { name: /^Latest update/ })).toBeVisible();
+  const answered = await seenAnswers(ada, "whats-new");
   await widget.getByRole("link", { name: /^Latest update/ }).click();
+  await expect(card.getByRole("button", { name: "React with 👍 (1)" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(answered).toBeGreaterThan(0);
+  await expect(unread).toHaveCount(0);
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toHaveAttribute("aria-pressed", "true");
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toBeEnabled();
