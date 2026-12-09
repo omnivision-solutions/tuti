@@ -121,7 +121,7 @@ test("where publishing can't announce it (a sample entry, an imported one, one p
   const draft = { published: false, emailedSubscribers: false, subscribersLeft: 0 };
   for (const [entry, reason] of [
     [{ ...draft, sample: true }, "Not for sample entries"],
-    [{ ...draft, importedOn: "2 April 2024" }, "Published 2 April 2024, before the import"],
+    [{ ...draft, importedOn: "2 April 2024" }, "Published before the import"],
   ] as const) {
     const html = markup(entry);
     for (const label of ["Widget", "Email"]) {

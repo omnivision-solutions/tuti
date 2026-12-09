@@ -36,7 +36,7 @@ test("an email-only entry: the team marks it in the editor, it's emailed to subs
   await expect(popup).toHaveAccessibleDescription("Needs the changelog list");
   await expect(email).toBeChecked();
   // Not saved yet: Publish waits.
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   const dialog = team.getByRole("alertdialog");
   await expect(dialog.getByRole("heading", { name: "Save before publishing" })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -46,7 +46,7 @@ test("an email-only entry: the team marks it in the editor, it's emailed to subs
   await team.reload();
   await expect(list).not.toBeChecked();
   await expect(popup).toBeDisabled();
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(dialog).toContainText("It's listed nowhere, and sends 1 email.");
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
@@ -95,7 +95,7 @@ test("an owner publishes a release note without email: Email off, no subscriber 
   await expect(popup).toBeEnabled();
   await email.uncheck();
   await checkpoint(team, "editor-no-email");
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   const dialog = team.getByRole("alertdialog");
   await expect(dialog).toContainText("It goes on your portal and in your widget.");
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();

@@ -23,6 +23,7 @@ import { boardsWithCounts } from "../post-lists";
 import { PORTAL_BOARDS } from "../post-visibility";
 import { getSession } from "../session";
 import { backAt, portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "../widget-home";
+import { latestAnnouncement } from "./changelog-seen";
 import { type Context, defineOperation } from "./define";
 import { productsOff } from "./products";
 import { askAPerson } from "./docs-escalate";
@@ -332,11 +333,14 @@ export const getWidgetWhatsNew = defineOperation({
     const userId = context.actor.kind === "user" ? context.actor.userId : undefined;
     const [recent, announced, seen, reacter] = await Promise.all([
       publishedEntries(slug, reader, { take: 10, language, userId }),
-      prisma.changelogEntry.findFirst({
-        where: { projectId, announced: true, publishedAt: { not: null }, ...visibleEntry(reader) },
-        orderBy: READER_ORDER,
-        select: { number: true, slug: true, publishedAt: true },
-      }),
+      // The latest that went out lately (a backdated one by when it went out), else the latest by date.
+      latestAnnouncement({ id: projectId }, reader).then(
+        async (fresh) =>
+          fresh ??
+          prisma.changelogEntry
+            .findFirst({ where: { projectId, announced: true, publishedAt: { not: null }, ...visibleEntry(reader) }, orderBy: READER_ORDER, select: { number: true, slug: true, publishedAt: true } })
+            .then((entry) => entry && { ...entry, at: entry.publishedAt! }),
+      ),
       whatsNewSeen(projectId, session?.user.id ?? null, reader),
       userId ? canActIn(userId, projectId) : false,
     ]);
@@ -363,7 +367,7 @@ export const getWidgetWhatsNew = defineOperation({
         reactions: entry.reactions,
         reacted: entry.reacted,
       })),
-      announcedAt: announced?.publishedAt?.toISOString() ?? null,
+      announcedAt: announced?.at.toISOString() ?? null,
       seen,
       signedIn: !!session,
       reacter,

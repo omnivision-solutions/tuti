@@ -194,6 +194,19 @@ test("the first page marks the latest announcement seen even when quieter entrie
   expect(await changelog("2")).toEqual(expect.objectContaining({ entries: "46–27", seen: announcedAt.toISOString() }));
 });
 
+test("an announcement dated earlier than it went out is marked seen, as of when it went out, only on the page that shows it", async () => {
+  const wentOut = new Date(Date.now() - 60 * 60 * 1000);
+  // Dated before the 45 (on the last page), announced an hour ago.
+  await prisma.changelogEntry.create({
+    data: { projectId: project.id, number: 46, title: "Dark mode", announced: true, publishedAt: new Date(Date.UTC(2025, 11, 1)), announcedAt: wentOut },
+  });
+  actAs(await signUp());
+  const latest = await changelog();
+  expect(latest).toEqual(expect.objectContaining({ entries: "45–26" }));
+  expect(latest).not.toHaveProperty("seen");
+  expect(await changelog("3")).toEqual(expect.objectContaining({ entries: "5–46", seen: wentOut.toISOString() }));
+});
+
 test("two announcements published together: a tag's page showing only the earlier-numbered one doesn't mark the latest seen", async () => {
   // Seen is kept as a time, so marking this one's time would clear the other, which the reader didn't see.
   const publishedAt = new Date();

@@ -12,6 +12,7 @@ import { connectGithub, mergedOnGithub, mergePullRequest, publishRelease } from 
 import { afterIntersections, apiFor, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { linkPullRequest, publishedOn } from "./changelog-dates";
+import { formatDate, shortDate } from "../apps/web/src/lib/format";
 import { modelRequests, nextModelReply } from "./model";
 
 test("the team writes what shipped and publishes it", async ({ browser }, testInfo) => {
@@ -194,7 +195,7 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   // None now: the count says so, with no line of its own.
   await expect(postsRow).toHaveText(/^Posts\s*0\s*Link$/);
   await expect(completes).not.toContainText("None.");
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   const dialog = team.getByRole("alertdialog");
   // One line: where it goes and the post it completes; nobody has subscribed, so no subscriber is emailed.
   await expect(dialog).toContainText("It goes on your portal and in your widget, completes 1 post");
@@ -643,7 +644,7 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   // While it saves (held here), Publish waits: publishing meanwhile would complete the post being taken off.
   const releaseSave = await holdActions(team);
   // Saved while the keyboard is on Publish (the click doesn't move focus): it stays there, and Enter does nothing yet.
-  const publishButton = team.getByRole("button", { name: "Publish" });
+  const publishButton = team.getByRole("button", { name: "Publish", exact: true });
   await publishButton.focus();
   await team.getByRole("button", { name: "Save", exact: true }).dispatchEvent("click");
   await expect(publishButton).toBeDisabled();
@@ -664,7 +665,7 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   // Quietly: no widget popup.
   const goesTo = team.getByRole("group", { name: "Published in" });
   await goesTo.getByRole("switch", { name: "Widget" }).uncheck();
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   // What's saved is published: the post taken off here is still in it.
   await expect(team.getByRole("alertdialog")).toContainText("It goes on your portal and in your widget, completes 1 post.");
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish", exact: true }).click();
@@ -689,9 +690,62 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   await expect(completes.getByRole("link")).toHaveText(["Dark mode"]);
   await checkpoint(team, "team-changelog-saved-posts-after-unpublish");
   // Published again, it completes nothing: its post is Completed already.
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByRole("alertdialog")).toContainText("It goes on your portal and in your widget.");
   await expect(team.getByRole("alertdialog")).not.toContainText("completes");
+});
+
+test("an entry's publish date: a draft's is today until one is picked, which publishing uses; published, it's changed with Save", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  await api("/changelog", { title: "Dark mode is here", body: "Switch themes from your profile menu." });
+  await team.goto(`/app/${slug}/changelog/1`);
+  const field = team.getByRole("region", { name: "Publish date" }).getByRole("button");
+  // Today's (picked in the calendar), until one is picked.
+  await expect(field).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
+  await field.click();
+  const calendar = team.getByRole("dialog");
+  await checkpoint(team, "team-changelog-publish-date-open", { fullPage: false });
+  await expect(calendar.getByRole("button", { name: /^Today, .*, selected$/ })).toBeVisible();
+  // No later day than today: no scheduling.
+  await expect(calendar.getByRole("button", { name: "Go to the Next Month" })).toHaveAttribute("aria-disabled", "true");
+  // Last month's days (always past), by the month the calendar shows, as the field shows them (the app's shortDate: "15 Nov 2026").
+  const caption = calendar.getByRole("status");
+  const thisMonth = await caption.innerText();
+  await calendar.getByRole("button", { name: "Go to the Previous Month" }).click();
+  await expect(caption).not.toHaveText(thisMonth);
+  const [month, year] = (await caption.innerText()).split(" ");
+  const day = (n: number) => shortDate(new Date(`${month} ${n}, ${year} 00:00 UTC`), "en");
+  await calendar.getByRole("button", { name: new RegExp(`${month} 15th`) }).click();
+  await expect(calendar).toBeHidden();
+  await expect(field).toHaveText(day(15));
+  // Not saved yet: Publish asks to save first (it dates the entry by what's saved).
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(team.getByRole("alertdialog").getByRole("heading", { name: "Save before publishing" })).toBeVisible();
+  await team.keyboard.press("Escape");
+  await expect(team.getByRole("alertdialog")).toBeHidden();
+  await team.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(team.getByText("Saved", { exact: true })).toBeVisible();
+  // Published, it's dated so, and announced as any entry (the widget's popup isn't switched off by a past day).
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(team.getByRole("alertdialog")).toContainText("It goes on your portal and in your widget.");
+  await team.getByRole("alertdialog").getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(team.getByText("Published", { exact: true })).toBeVisible();
+  await expect(field).toHaveText(`Published on ${day(15)}`);
+  // The date it went out with, as the server has it.
+  await expect(team.getByRole("region", { name: "Status" })).toContainText(`Published ${formatDate(new Date(`${month} 15, ${year} 00:00 UTC`))}`);
+  // Changed after publishing, saved with the page's Save.
+  await field.click();
+  await calendar.getByRole("button", { name: new RegExp(`${month} 10th`) }).click();
+  await expect(field).toHaveText(`Published on ${day(10)}`);
+  await team.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(team.getByText("Saved", { exact: true })).toBeVisible();
+  await team.reload();
+  await expect(field).toHaveText(`Published on ${day(10)}`);
+  await checkpoint(team, "team-changelog-publish-date-published");
 });
 
 /**
@@ -1078,7 +1132,7 @@ test("the next release waits to be written; its entry gets a featured image read
   await expect(featured.getByRole("status").filter({ hasText: "Uploading…" })).toBeVisible();
   await expect(replaceButton).toBeFocused();
   await expect(team.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-  await expect(team.getByRole("button", { name: "Publish" })).toBeDisabled();
+  await expect(team.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
   await expect(replaceButton).toBeDisabled();
   await expect(removeButton).toBeDisabled();
   await removeButton.focus();
@@ -1089,7 +1143,7 @@ test("the next release waits to be written; its entry gets a featured image read
   releaseUpload();
   await expect(preview).not.toHaveAttribute("src", firstSrc!);
   await expect(team.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
-  await expect(team.getByRole("button", { name: "Publish" })).toBeEnabled();
+  await expect(team.getByRole("button", { name: "Publish", exact: true })).toBeEnabled();
   await expect(replaceButton).toBeEnabled();
   await expect(replaceButton).toBeFocused();
   await team.unroute("**/*");
@@ -1194,7 +1248,7 @@ test("the next release waits to be written; its entry gets a featured image read
   const left = async (name: string) => (await team.getByRole("button", { name, exact: true }).boundingBox())!.x;
   expect(await left("Save")).toBeLessThan(await left("Publish"));
   expect(await left("Publish")).toBeLessThan(await left("Draft with AI"));
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   const titles = team.getByRole("alertdialog", { name: "Publish “Dark mode is here”?" });
   // Said in the description, so it's read out as the dialog opens.
   await expect(titles).toHaveAccessibleDescription(/Its text is still the pull requests' titles\./);
@@ -1215,7 +1269,7 @@ test("the next release waits to be written; its entry gets a featured image read
     await expect(team.getByRole("button", { name, exact: true })).toBeInViewport();
   }
   await checkpoint(team, "team-changelog-unwritten-phone", { fullPage: false });
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(titles).toBeVisible();
   await checkpoint(team, "team-changelog-publish-titles-phone");
   await titles.getByRole("button", { name: "Cancel" }).click();
@@ -1248,7 +1302,7 @@ test("the next release waits to be written; its entry gets a featured image read
   // With no text at all (say, every analysis failed and took its title out), Publish says so.
   await api("/changelog/1", { body: "" }, "PATCH");
   await team.reload();
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   const empty = team.getByRole("alertdialog", { name: "Publish “Dark mode is here”?" });
   await expect(empty).toContainText("It has no text yet, only its pull requests.");
   await checkpoint(team, "team-changelog-publish-empty");
@@ -1779,7 +1833,7 @@ test("readers get the changelog by email: confirmed first, each entry published 
   // The sidebar scrolls with the page: to Email, where this is.
   await email.scrollIntoViewIfNeeded();
   await checkpoint(team, "team-changelog-goes-to");
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   const dialog = team.getByRole("alertdialog");
   await expect(dialog).toContainText("It goes on your portal and in your widget, and sends 1 email.");
   // Who to, behind the count.
@@ -1817,7 +1871,7 @@ test("readers get the changelog by email: confirmed first, each entry published 
   await expect(team).toHaveURL(new RegExp(`/app/${slug}/changelog/2$`));
   await expect(email).toBeDisabled();
   await expect(email).toHaveAccessibleDescription("No subscribers yet");
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
   await expect(email).toHaveAccessibleDescription("Not sent");

@@ -159,9 +159,10 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
   }
   const older = found.length > PAGE_SIZE;
   // A signed-in reader has seen the latest announcement (the nav's "New" goes) on the first page, as it's what's new, and on
-  // any other page (older, or a tag's) that shows that very entry. Seen is a time, so only ever that entry's own.
+  // any other page (older, or a tag's) that shows that very entry. One dated earlier than it went out (backdated) may be
+  // pages back: only where it's shown. Seen is a time, so only ever that entry's own.
   const seen =
-    announced && ((page === 1 && !tag) || entries.some((entry) => entry.slug === announced.slug)) ? announced.publishedAt! : null;
+    announced && ((page === 1 && !tag && !announced.backdated) || entries.some((entry) => entry.slug === announced.slug)) ? announced.publishedAt! : null;
   // A chip for each tag some entry has, in the editor's order.
   const tags = (Object.keys(TAG_LABELS) as ChangelogTag[]).filter((t) => dates.some((entry) => entry.tags.includes(t)));
   // The month index: each month the (picked) entries span, how many, and the page its newest one is on.

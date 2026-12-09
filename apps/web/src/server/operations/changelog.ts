@@ -75,6 +75,7 @@ import { SCREENSHOTS_PLACED } from "./screenshots";
 /** Changelog entries (Phase 8): drafts the team writes, published on the portal's /changelog. */
 
 const TAGS = ["new", "improved", "fixed", "breaking"] as const;
+const DAY_MS = 86_400_000;
 const toTag = (tag: (typeof TAGS)[number]) => tag.toUpperCase() as ChangelogTag;
 
 const doc = z.record(z.string(), z.unknown());
@@ -134,6 +135,15 @@ const fields = {
       "Its featured image, also its link-preview image: an image upload's id (uploaded in the app), or an image's https:// URL, copied into your project as your upload (a 400 if it can't be fetched or isn't an image), and again each time it's sent (the link Tuti gave for one of your project's own images, a `cover.url` or one in an entry's `markdown`, is that upload, not a copy): to keep a cover, leave it out or send its `cover.id`; null for none, or to remove it",
     )
     .meta({ examples: ["https://cdn.example.com/releases/dark-mode.png", "cm3k9q2xv0001abcd1234efgh"] }),
+  publishDate: z.iso
+    .date()
+    // UTC's today, as entries' dates are shown: no scheduling, so never a later day.
+    .refine((day) => day <= new Date().toISOString().slice(0, 10), "Pick today or an earlier day")
+    .optional()
+    .describe(
+      "Its publish date (YYYY-MM-DD, today at the latest): a draft is dated so when it's published (left out: the moment it's published), a published one is dated so now. It's announced and emailed as any entry",
+    )
+    .meta({ examples: ["2026-11-03"] }),
 };
 
 
@@ -153,7 +163,7 @@ const entryOutput = z
     publishedAt: z
       .string()
       .nullable()
-      .describe("When it was published (an imported one: when the other tool published it); null for a draft")
+      .describe("When it was published (an imported one: when the other tool published it; one the team dated: that day); null for a draft")
       .meta({ examples: ["2026-11-03T10:00:00.000Z"] }),
     announced: z.boolean().describe("Published with an announcement (shown as new in the widget), not quietly").meta({ examples: [true] }),
     collecting: z.boolean().describe("The running draft: merged pull requests are being added to it").meta({ examples: [false] }),
@@ -755,6 +765,7 @@ export const createChangelogEntry = defineOperation({
             tags: input.tags.map(toTag),
             emailOnly: input.emailOnly,
             coverId: cover ?? null,
+            publishDate: input.publishDate ? new Date(input.publishDate) : null,
             createdById: actingUserId(actor),
           },
           select: { id: true },
@@ -790,6 +801,7 @@ const updateInput = z.object({
       .optional()
       .describe("The posts it completes, by number: they replace the list. Only while it's a draft (published, the same list or a 409)"),
     cover: fields.cover,
+    publishDate: fields.publishDate,
     expectedUpdatedAt: z.iso
       .datetime()
       .optional()
@@ -921,6 +933,18 @@ async function saveEntry({ actor, projectId }: { actor: Actor; projectId: string
           }
         }
         await attachCover(tx, projectId, cover);
+        // The date goes where the entry is as it's saved, held so a publish committing meanwhile is seen (it takes the lock
+        // too). Published, it's dated anew, and keeps when it went out (What's new goes by that: changelog-seen).
+        const [row] = input.publishDate
+          ? await tx.$queryRaw<{ publishedAt: Date | null; announcedAt: Date | null }[]>`SELECT "publishedAt", "announcedAt" FROM changelog_entry WHERE id = ${entry.id} FOR UPDATE`
+          : [];
+        const dated =
+          input.publishDate &&
+          (row?.publishedAt
+            ? // Its time of day kept (the same day again changes nothing; entries published that day keep their order), never
+              // later than now: today's from a later time of day is now.
+              { publishedAt: new Date(Math.min(Date.parse(input.publishDate) + (row.publishedAt.getTime() % DAY_MS), Date.now())), announcedAt: row.announcedAt ?? row.publishedAt }
+            : { publishDate: new Date(input.publishDate) });
         const saved = await tx.changelogEntry.update({
           where: { id: entry.id },
           data: {
@@ -931,6 +955,7 @@ async function saveEntry({ actor, projectId }: { actor: Actor; projectId: string
             // to its page (a 404 for readers); its text is all there. A release apart if that matters.
             ...(input.emailOnly !== undefined && { emailOnly: input.emailOnly }),
             ...(cover !== undefined && { coverId: cover }),
+            ...dated,
           },
           select: entrySelect,
         });
@@ -1779,22 +1804,35 @@ export const publishChangelogEntry = defineOperation({
       // draft left for the team to fill in ("[Check: …]", "[Screenshot: …]") doesn't go out to readers, or by email,
       // which can't be taken back.
       await tx.$queryRaw`SELECT 1 FROM changelog_entry WHERE id = ${entry.id} FOR UPDATE`;
-      const { sample, importedPublishedAt, publishedAt, emailOnly, ...text } = await tx.changelogEntry.findUniqueOrThrow({
+      const { sample, importedPublishedAt, publishDate, publishedAt, emailOnly, ...text } = await tx.changelogEntry.findUniqueOrThrow({
         where: { id: entry.id },
-        select: { sample: true, importedPublishedAt: true, publishedAt: true, emailOnly: true, body: true, content: true },
+        select: { sample: true, importedPublishedAt: true, publishDate: true, publishedAt: true, emailOnly: true, body: true, content: true },
       });
       const markers = publishedAt ? [] : markersIn(displayDoc(text));
       if (markers.length > 0) {
         throw new OperationError(409, "markers", `Replace or remove ${markers.length === 1 ? "the marker" : `the ${markers.length} markers`} in its text first: ${markers.join(" ")}`);
       }
-      // Published in the tool it was imported from: old news, so it keeps that date and isn't announced or emailed.
+      const now = new Date();
+      // A day the team picked, at this time of day (today's is this moment): entries published the same day keep their order.
+      const dated = publishDate && new Date(publishDate.getTime() + (now.getTime() % DAY_MS));
+      // Published in the tool it was imported from: old news, so it keeps that date and isn't announced or emailed. A day
+      // the team dated it (publishDate) is theirs to announce or not, as any entry.
       const quiet = sample || importedPublishedAt !== null;
       // Only the first publish counts (a repeated call changes nothing).
       const { count } = await tx.changelogEntry.updateMany({
         where: { id: entry.id, publishedAt: null },
         // Published by hand, it stops collecting: the next merge starts a new draft.
         // Its release's notes are written: it no longer waits on the list ("Next release is ready to write").
-        data: { publishedAt: importedPublishedAt ?? new Date(), importedPublishedAt: null, collecting: false, releasedAt: null, announced: announce && !quiet && !emailOnly },
+        // A day the team picked: dated so, and when it went out kept apart if that's earlier (What's new goes by it: changelog-seen).
+        data: {
+          publishedAt: dated ?? importedPublishedAt ?? now,
+          announcedAt: dated && dated < now ? now : null,
+          importedPublishedAt: null,
+          publishDate: null,
+          collecting: false,
+          releasedAt: null,
+          announced: announce && !quiet && !emailOnly,
+        },
       });
       if (count === 0) {
         return null;
@@ -1908,7 +1946,7 @@ export const unpublishChangelogEntry = defineOperation({
     // Only a published one: its notes were written, so it doesn't wait on the list again, even if the release that
     // published it (an older one, during a deploy) left `releasedAt` set. A draft (say, one a release closed) keeps it.
     // Published once (by a release that didn't know an imported date, say), it's no longer old news: that date goes too.
-    await prisma.changelogEntry.updateMany({ where: { id: entry.id, publishedAt: { not: null } }, data: { publishedAt: null, releasedAt: null, importedPublishedAt: null } });
+    await prisma.changelogEntry.updateMany({ where: { id: entry.id, publishedAt: { not: null } }, data: { publishedAt: null, releasedAt: null, importedPublishedAt: null, announcedAt: null } });
     return entryView(await teamEntry(projectId, number), portal);
   },
 });

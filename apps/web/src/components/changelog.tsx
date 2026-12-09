@@ -5,7 +5,7 @@ import { type Doc, type MediaUrls } from "@tuti/content";
 import type { ChangelogTag, PostStatus } from "@tuti/db";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cn } from "cn";
-import { CheckIcon, ChevronDownIcon, ImageIcon, LoaderCircleIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react";
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ImageIcon, LoaderCircleIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react";
 import { TRPCClientError } from "@trpc/client";
 import Link from "next/link";
 
@@ -55,6 +55,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -65,7 +66,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { plural } from "@/lib/autopilot-words";
 import { untickedByDefault } from "@/lib/added-pull-requests";
 import { MAX_DRAFT_INSTRUCTIONS } from "@/lib/changelog-draft";
-import { formatDate } from "@/lib/format";
+import { formatDate, shortDate } from "@/lib/format";
 import { MAX_IMAGE_REFERENCES } from "@/lib/image-limits";
 import { credits } from "@/lib/usage-format";
 import { errorMessage, InOrderProvider, useInOrder, useTRPCClient } from "@/components/trpc";
@@ -108,10 +109,12 @@ type Entry = {
   emailedFrom?: string | null;
   /** Sample content (server/sample-content.ts): it completes sample posts only. */
   sample?: boolean;
-  /** A draft imported though it was published in the other tool: that date, which publishing keeps, quietly (changelog.publish). */
+  /** A draft imported though it was published in the other tool: the day publishing dates it (that day there, or one the team picked), quietly (changelog.publish). */
   importedOn?: string | null;
   /** The project's email is paused (its bounces or complaints): nobody's emailed, and the resume doesn't send it later. */
   emailPaused?: boolean;
+  /** Its publish date, YYYY-MM-DD: a published one's, or the day a draft is dated when it's published; none: today's. */
+  publishDate?: string | null;
 };
 type PostOption = PickablePost & { status: PostStatus };
 
@@ -174,6 +177,9 @@ export const ChangelogSavingContext = createContext<{
   /** Who sees it or the changelog list changed and isn't saved: Publish waits (it publishes what's saved, to whoever that's for). */
   groupsChanged: boolean;
   setGroupsChanged: (changed: boolean) => void;
+  /** A publish date picked and not saved: Publish waits (it dates the entry by what's saved). */
+  dateChanged: boolean;
+  setDateChanged: (changed: boolean) => void;
   /** Who sees it is Some groups with none ticked: neither Save nor Publish goes until one is, or it's Everyone. */
   noGroupPicked: boolean;
   setNoGroupPicked: (none: boolean) => void;
@@ -190,10 +196,11 @@ export function ChangelogSaving({ children }: { children: ReactNode }) {
   const [locked, setLocked] = useState(false);
   const [coverChanged, setCoverChanged] = useState(false);
   const [groupsChanged, setGroupsChanged] = useState(false);
+  const [dateChanged, setDateChanged] = useState(false);
   const [noGroupPicked, setNoGroupPicked] = useState(false);
   return (
     <ChangelogSavingContext
-      value={{ pending, setPending, publishing, setPublishing, uploading, setUploading, announce, setAnnounce, drafting, setDrafting, locked, setLocked, coverChanged, setCoverChanged, groupsChanged, setGroupsChanged, noGroupPicked, setNoGroupPicked }}
+      value={{ pending, setPending, publishing, setPublishing, uploading, setUploading, announce, setAnnounce, drafting, setDrafting, locked, setLocked, coverChanged, setCoverChanged, groupsChanged, setGroupsChanged, dateChanged, setDateChanged, noGroupPicked, setNoGroupPicked }}
     >
       {/* The page's one queue: the form's save, the top bar's actions and the sidebar's land in the order they're asked for. */}
       <InOrderProvider>{children}</InOrderProvider>
@@ -763,7 +770,62 @@ function entryInput(formData: FormData) {
     // The saved version the form's text was shown from: a save is refused, not putting their lines back, if screenshots
     // went in since (changelog.takeScreenshots).
     screenshotsSince: String(formData.get("screenshotsSeenAt") ?? "") || undefined,
+    // Only once picked (PublishDate): a draft left alone is dated the moment it's published.
+    publishDate: String(formData.get("publishDate") ?? "") || undefined,
   };
+}
+
+/**
+ * When it's dated, a day (UTC, as dates are shown): a draft's is today until someone picks one (then it's dated the
+ * moment it's published), a published one's can be changed. Sent with Save once picked; no later day than today.
+ */
+function PublishDate({ published, saved, onChange }: { published: boolean; saved: string | null; onChange: () => void }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  // Told to Publish, which waits for it while a picked day isn't saved (it dates the entry by the saved one).
+  const saving = useContext(ChangelogSavingContext);
+  const unsaved = picked !== null && picked !== saved;
+  useEffect(() => {
+    saving?.setDateChanged(unsaved);
+    return () => saving?.setDateChanged(false);
+  }, [saving, unsaved]);
+  const day = new Date(picked ?? saved ?? new Date().toISOString().slice(0, 10));
+  return (
+    <section aria-labelledby={`${id}-label`} className="flex flex-col gap-2">
+      <h2 id={`${id}-label`} className="group-label">
+        Publish date
+      </h2>
+      {picked && <input type="hidden" name="publishDate" value={picked} />}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          id={id}
+          aria-labelledby={`${id}-label ${id}`}
+          className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input bg-card px-2.5 text-left text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:border-ring dark:bg-background"
+        >
+          <span className="truncate">{published ? `Published on ${shortDate(day, "en")}` : shortDate(day, "en")}</span>
+          <CalendarIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        </PopoverTrigger>
+        <PopoverContent className="p-3">
+          <Calendar
+            mode="single"
+            required
+            timeZone="UTC"
+            selected={day}
+            defaultMonth={day}
+            disabled={{ after: new Date() }}
+            endMonth={new Date()}
+            autoFocus
+            onSelect={(date) => {
+              setPicked(date.toISOString().slice(0, 10));
+              setOpen(false);
+              onChange();
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+    </section>
+  );
 }
 
 export function ChangelogForm({
@@ -1022,6 +1084,13 @@ export function ChangelogForm({
             {fillIns > 0 && <p className="text-xs text-highlight-foreground">{`${fillIns} ${fillIns === 1 ? "line" : "lines"} to fill in`}</p>}
           </section>
         )}
+        {/* Afresh after a save, a publish or unpublish, or a read that brings another saved date: never an unsaved pick as the saved one. */}
+        <PublishDate
+          key={`${saves}:${entry?.published ?? false}:${entry?.publishDate ?? ""}`}
+          published={entry?.published ?? false}
+          saved={entry?.publishDate ?? null}
+          onChange={() => setDirty(true)}
+        />
         {languages}
         {/* When the text shown was saved: a save refuses to put back lines screenshots replaced since (saveChangelogEntry). */}
         {screenshots && <input type="hidden" name="screenshotsSeenAt" value={screenshots.savedAt} />}
@@ -1321,7 +1390,7 @@ function AnnounceRows({
     const text = lines.filter(Boolean).join(" · ");
     return text && text[0].toUpperCase() + text.slice(1);
   };
-  const quietReason = entry.sample ? "Not for sample entries" : entry.importedOn ? `Published ${entry.importedOn}, before the import` : null;
+  const quietReason = entry.sample ? "Not for sample entries" : entry.importedOn ? "Published before the import" : null;
   const popup = entry.published ? (
     <GoesToRow label="Widget" checked={listed && entry.announced} disabled line={listed ? null : "Needs the changelog list"} readOnly />
   ) : quietReason ? (
@@ -2342,7 +2411,7 @@ export function ChangelogEntryActions({
   emails: number;
   /** Sample content (server/sample-content.ts): published, never announced. */
   sample?: boolean;
-  /** Imported as a draft though it was published there: that date, kept by publishing, which doesn't announce it. */
+  /** Imported as a draft though it was published there: the day publishing dates it (that day there, or one the team picked), not announcing it. */
   importedOn?: string | null;
   /** AI is set up on this server and the entry is a draft: Draft with AI's dialog (its button here only while `unwritten`, in Ask AI's dialog otherwise). */
   canDraftWithAi: boolean;
@@ -2368,8 +2437,8 @@ export function ChangelogEntryActions({
   // Pull requests' titles aren't release notes: writing them is the next step, not publishing them.
   // Text this release's editor can't show isn't rewritten by AI either (ChangelogForm's onUnreadable).
   const locked = saving?.locked ?? false;
-  // Who it's for changed and isn't saved: Publish would send it to whoever the saved groups say.
-  const groupsUnsaved = saving?.groupsChanged ?? false;
+  // Who it's for, or its publish date, changed and isn't saved: Publish would go by what's saved.
+  const groupsUnsaved = (saving?.groupsChanged || saving?.dateChanged) ?? false;
   const aiFirst = unwritten !== undefined && canDraftWithAi && !aiPaused && !locked;
   // Sample and imported entries go out without announcing (changelog.publish): no subscriber is emailed.
   const summary = publishSummary({
@@ -2580,7 +2649,9 @@ export function ChangelogEntryActions({
               <p>
                 {saving?.noGroupPicked
                   ? `“${title}” is for some groups, but none is picked. Pick one, or choose Everyone.`
-                  : `You changed who “${title}” is for or where it goes and haven't saved it. Save, then publish.`}
+                  : saving?.groupsChanged
+                    ? `You changed who “${title}” is for or where it goes and haven't saved it. Save, then publish.`
+                    : `You picked a publish date for “${title}” and haven't saved it. Save, then publish.`}
               </p>
             ) : markers.length > 0 ? (
               <p>{`“${title}” still has ${markers.length === 1 ? "a line" : "lines"} left to fill in: ${markers.join(" ")} Replace or remove ${markers.length === 1 ? "it" : "them"}, save, then publish.`}</p>
@@ -2596,7 +2667,7 @@ export function ChangelogEntryActions({
                   </Popover>
                 )}
                 .{sample && " Sample updates are published without announcing."}
-                {importedOn && ` Published before you imported it, it keeps that date (${importedOn}) and isn't announced.`}
+                {importedOn && ` Published before you imported it, it's dated ${importedOn} and isn't announced.`}
               </p>
             )}
             {/* Not written yet: said in one tinted line, with Draft with AI beside it (it closes this dialog and opens its own, which says what it replaces). */}

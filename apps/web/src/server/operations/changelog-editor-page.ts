@@ -153,6 +153,7 @@ export const getChangelogEditor = defineOperation({
         collecting: true,
         sample: true,
         importedPublishedAt: true,
+        publishDate: true,
         cover: { select: { id: true, status: true, width: true, height: true } },
         posts: { select: { post: { select: { number: true } } } },
         pullRequests: { select: { repo: true, number: true, title: true, url: true }, orderBy: [{ createdAt: "asc" }, { url: "asc" }] },
@@ -268,6 +269,8 @@ export const getChangelogEditor = defineOperation({
         groups: claimsOf(entry),
         emailOnly: entry.emailOnly,
         publishedAt: entry.publishedAt,
+        // A draft's date as publishing would use it (changelog.publish); none: the day it's published.
+        publishDate: entry.publishDate ?? entry.importedPublishedAt,
         announced: entry.announced,
         emailedSubscribers: entry.subscribersEmailedAt !== null,
         collecting: entry.collecting,
@@ -286,8 +289,9 @@ export const getChangelogEditor = defineOperation({
       unwritten,
       cover,
       wideCoverUrl,
-      // Imported as a draft though published there: publishing keeps that date, quietly (changelog.publish).
-      importedOn: entry.importedPublishedAt && formatDate(entry.importedPublishedAt),
+      // Imported as a draft though published there: publishing dates it so (or on the day the team picked), quietly
+      // (changelog.publish).
+      importedOn: entry.importedPublishedAt && formatDate(entry.publishDate ?? entry.importedPublishedAt),
       comments: comments.map((comment) => ({ ...comment, doc: displayDoc(comment) })),
       teamUserIds: team.map((m) => m.userId),
       commentMedia,

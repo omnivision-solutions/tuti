@@ -37,6 +37,7 @@
     "next-intl": "^4.16.1",
     "next-themes": "^0.4.6",
     "react": "19.2.8",
+    "react-day-picker": "^9.14.0",
     "react-dom": "19.2.8",
     "satori": "^0.63.2",
     "shadcn": "^4.23.0",

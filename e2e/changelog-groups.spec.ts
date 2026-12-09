@@ -202,19 +202,19 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   await owner.goto(`/app/${slug}/changelog/3`);
   await audience.getByText("Some groups", { exact: true }).click();
   // None ticked yet: it would go to everyone, so Publish says to pick one.
-  await owner.getByRole("button", { name: "Publish" }).click();
+  await owner.getByRole("button", { name: "Publish", exact: true }).click();
   const publish = owner.getByRole("alertdialog");
   await expect(publish.getByRole("heading", { name: "Pick a group before publishing" })).toBeVisible();
   await expect(publish).toContainText("“Roles” is for some groups, but none is picked. Pick one, or choose Everyone.");
   await publish.getByRole("button", { name: "Cancel" }).click();
   await audience.getByRole("checkbox", { name: "Enterprise" }).check();
-  await owner.getByRole("button", { name: "Publish" }).click();
+  await owner.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(publish.getByRole("heading", { name: "Save before publishing" })).toBeVisible();
-  await expect(publish.getByRole("button", { name: "Publish" })).toBeDisabled();
+  await expect(publish.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
   await publish.getByRole("button", { name: "Cancel" }).click();
   await owner.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(async () => ((await api("/changelog/3", undefined, "GET")) as unknown as { groups: string[] }).groups).toEqual(["enterprise"]);
-  await owner.getByRole("button", { name: "Publish" }).click();
+  await owner.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(publish.getByRole("heading", { name: "Publish “Roles”?" })).toBeVisible();
   await publish.getByRole("button", { name: "Cancel" }).click();
 
