@@ -875,8 +875,11 @@ export function WidgetFeedback({
                         {/* Who posted it and when (as the portal's board: their face and name), then its comments, if any. Never its board. */}
                         {idea.author && (
                           <span className="mt-1.25 flex max-w-full min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                            <PortalAvatar person={idea.author} className="size-4 text-[0.625rem]" />
-                            <span className="min-w-0 font-semibold break-words text-foreground/80">{idea.author.name}</span>
+                            {/* Face and name together: a long name breaks beside the face, not on a line of its own. */}
+                            <span className="inline-flex min-w-0 items-start gap-1.5">
+                              <PortalAvatar person={idea.author} className="size-4 text-[0.625rem]" />
+                              <span className="min-w-0 font-semibold break-words text-foreground/80">{idea.author.name}</span>
+                            </span>
                             <span>
                               {idea.createdAt && (
                                 <time dateTime={idea.createdAt} suppressHydrationWarning>

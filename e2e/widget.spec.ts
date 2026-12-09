@@ -515,6 +515,9 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   const [nameBox, rowBox] = [(await name.boundingBox())!, (await crashRow.boundingBox())!];
   expect(nameBox.height).toBeGreaterThan(20);
   expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+  // Beside the face, not under it: the face's top on the name's first line.
+  const faceBox = (await name.locator("xpath=preceding-sibling::*[1]").boundingBox())!;
+  expect(Math.abs(faceBox.y - nameBox.y)).toBeLessThanOrEqual(2);
   await rita.setViewportSize({ width: 1280, height: 720 });
   // The header: the project, then Filter, Search and Close; on All boards the button says "Share an idea".
   expect(await rita.locator("header").getByRole("button").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")))).toEqual(["Filter", "Search", "Close"]);
