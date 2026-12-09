@@ -220,8 +220,11 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
                       <MessageDay at={message.createdAt.toISOString()} previous={conversation.messages[index - 1]?.createdAt.toISOString()} />
                       <div className={cn("inbox-message flex items-end gap-2", fromTeam && "team flex-row-reverse justify-start", message.note && "note mx-5 flex-row justify-center @max-[57rem]/app:mx-3.75 @min-[77rem]/app:group-data-[details=hidden]/thread:mx-17.5")}>
                         <Avatar className={cn("inbox-chat-avatar mb-7.75 size-6.5 flex-none text-xs max-md:size-6", message.note && "hidden", runs && "invisible mb-0 in-[li:has(+li_.inbox-day)]:visible in-[li:has(+li_.inbox-day)]:mb-7.75")}>
-                          {/* The name's no longer under the message: here when an initial isn't enough (Alex and the AI). */}
-                          <AvatarFallback title={message.note ? undefined : name}>{initial(name)}</AvatarFallback>
+                          {/* The name's no longer under the message: the AI's sparkles tell it from a teammate (Alex and the AI) on any
+                              screen, and the name is the tooltip where a pointer can show one. */}
+                          <AvatarFallback title={message.note ? undefined : name}>
+                            {message.author === "AI" ? <SparklesIcon aria-hidden className="size-3.5" /> : initial(name)}
+                          </AvatarFallback>
                         </Avatar>
                         <div className={cn("inbox-message-body min-w-0 max-w-[min(30rem,72%)] max-md:max-w-[82%]", message.note && "max-w-full max-md:max-w-full")}>
                           <div className={cn("inbox-bubble rounded-2xl bg-inbox-customer px-3.25 py-2.25 wrap-anywhere max-md:px-2.75 [&_p]:text-sm [&>p:not(.inbox-message-by)]:leading-normal", fromTeam ? (runs ? "in-[li:has(+li_.inbox-day)]:rounded-br-sm" : "rounded-br-sm") : runs ? "in-[li:has(+li_.inbox-day)]:rounded-bl-sm" : "rounded-bl-sm", message.attachments.length === 0 && "w-fit max-w-full", fromTeam && !message.note && "ml-auto bg-primary text-primary-foreground [&_:focus-visible]:outline-primary-foreground [&_[aria-label=Attachments]_:focus-visible]:outline-ring [&_details]:text-primary-foreground [&>div>p.text-muted-foreground]:text-primary-foreground [&_[aria-label=Attachments]>li]:text-card-foreground", message.note && "mx-auto rounded-lg border border-dashed border-highlight-foreground/40 bg-inbox-note px-3 py-2 max-md:px-3 max-md:py-2 [&_.inbox-note-by]:text-xs [&_.inbox-note-by]:leading-4.5")}>

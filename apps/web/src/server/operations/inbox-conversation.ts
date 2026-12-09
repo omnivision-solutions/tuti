@@ -404,7 +404,10 @@ export const getInboxConversation = defineOperation({
             : message.author === "USER" || message.import
               ? CAME_VIA[message.channel]
               : message.seenAt
-                ? "widget"
+                ? // Seen as it was written (the AI's answer "Ask a person" copies in, read where they asked): by that channel.
+                  message.seenAt <= message.createdAt
+                  ? CAME_VIA[message.channel]
+                  : "widget"
                 : message.emailStatus || (wait && emailed(message) === wait.status)
                   ? "email"
                   : null,

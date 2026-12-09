@@ -62,17 +62,20 @@ test("inbox.conversation says how each message came or reached them", async () =
     data: { projectId: project.id, number: 1, subject: "Cancel", email: "e2e-sam@example.com", visitorHash: "matrix-visitor", origin: "WIDGET" },
   });
   const { id: importId } = await prisma.dataImport.create({ data: { projectId: project.id, source: "INTERCOM", startedById: owner.id } });
-  const message = (data: { author: "USER" | "TEAM" | "AI"; channel: "WIDGET" | "EMAIL" | "API" | "APP"; body: string; note?: boolean; seenAt?: Date; emailStatus?: "SENT" | "BOUNCED"; importId?: string }) =>
+  const message = (data: { author: "USER" | "TEAM" | "AI"; channel: "WIDGET" | "EMAIL" | "API" | "APP"; body: string; note?: boolean; seenAt?: Date; emailStatus?: "SENT" | "BOUNCED"; importId?: string; createdAt?: Date }) =>
     prisma.conversationMessage.create({ data: { projectId: project.id, conversationId: id, authorId: data.author === "TEAM" ? owner.id : null, ...data } });
   await message({ author: "USER", channel: "WIDGET", body: "cancel my account." });
   await message({ author: "TEAM", channel: "APP", body: "Emailed.", emailStatus: "SENT" });
   await message({ author: "USER", channel: "EMAIL", body: "Done, thanks." });
-  await message({ author: "TEAM", channel: "APP", body: "Seen after it was emailed.", emailStatus: "SENT", seenAt: new Date() });
+  await message({ author: "TEAM", channel: "APP", body: "Seen after it was emailed.", emailStatus: "SENT", seenAt: new Date(Date.now() + 60_000) });
   await message({ author: "AI", channel: "WIDGET", body: "Bounced.", emailStatus: "BOUNCED" });
   await message({ author: "TEAM", channel: "APP", body: "Not yet.", note: false });
   await message({ author: "TEAM", channel: "APP", body: "A note.", note: true });
   await message({ author: "USER", channel: "API", body: "Written as them." });
   await message({ author: "TEAM", channel: "EMAIL", body: "Imported, by email.", importId });
+  // Copied in already seen, as "Ask a person" over the API does: by its channel, not the widget.
+  const asked = new Date();
+  await message({ author: "AI", channel: "API", body: "Answered where they asked.", seenAt: asked, createdAt: new Date(asked.getTime() + 1) });
   const { conversation } = await (await callerAs(owner)).inbox.conversation({ project: project.slug, number: 1 });
   expect(conversation!.messages.map((m) => [m.body, m.via])).toEqual([
     ["cancel my account.", "widget"],
@@ -84,6 +87,7 @@ test("inbox.conversation says how each message came or reached them", async () =
     ["A note.", null],
     ["Written as them.", null],
     ["Imported, by email.", "email"],
+    ["Answered where they asked.", null],
   ]);
 });
 

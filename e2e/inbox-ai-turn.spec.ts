@@ -48,6 +48,9 @@ test("an email the AI answers first: answered from the docs and kept from the te
   await expect(messages.nth(0)).toContainText(question);
   await expect(messages.nth(1)).toContainText("Go to Settings → Export: it downloads everything as CSV.");
   await expect(messages.nth(1)).toContainText("Sources: Exporting");
+  // With no name under messages, the AI's avatar is its sparkles, never an initial a teammate could share.
+  await expect(messages.nth(1).locator(".inbox-chat-avatar svg")).toBeVisible();
+  await expect(messages.nth(1).locator(".inbox-chat-avatar")).not.toContainText("A");
   await expect(meta.getByText("With AI", { exact: true })).toBeVisible();
   // Not the team's: out of Needs reply.
   await expectMoreView(owner, "With AI 1");
