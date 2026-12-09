@@ -171,7 +171,7 @@ test("conversations from the API land in the inbox, where the team replies, assi
   const line = (await about.getByText("e2e-sam@example.com", { exact: true }).boundingBox())!.height;
   expect((await about.getByRole("definition").filter({ hasText: "enterprise" }).boundingBox())!.height).toBeLessThan(line * 1.5);
   await openPersonDetails(owner);
-  await expect(about.getByRole("region", { name: "Other conversations" })).toContainText("None.");
+  await expect(owner.getByRole("region", { name: "Other conversations" })).toContainText("None.");
 
   // The team replies (⌘/Ctrl+Enter sends): it's waiting on the user now, out of Needs reply, and stays open (only Send
   // and close moves on). The messages themselves (a message's attachments are a list of their own).
@@ -529,7 +529,7 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await checkpoint(owner, "team-reporting-inbox");
 });
 
-test("unlinking a post moves the keyboard's focus to the next one's Unlink, and after the last to More actions, where Link a post is; not once they've moved on", async ({ browser }) => {
+test("unlinking a post moves the keyboard's focus to the next one's Unlink, and after the last to Link a post beside it; not once they've moved on", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -549,11 +549,12 @@ test("unlinking a post moves the keyboard's focus to the next one's Unlink, and 
   await expect(owner.getByText("Unlinked #1")).toBeVisible();
   await expect(linkedPosts.getByRole("link")).toHaveText(["Shared calendars"]);
   await expect(linkedPosts.getByRole("button", { name: "Unlink “Shared calendars”" })).toBeFocused();
-  // The last one: the card goes, and the focus is on More actions, where Link a post… is.
+  // The last one: the focus is on Link a post, beside where the posts were.
   await owner.keyboard.press("Enter");
   await expect(owner.getByText("Unlinked #2")).toBeVisible();
   await expect(linkedPosts).toHaveCount(0);
-  await expect(more).toBeFocused();
+  await expect(owner.getByRole("button", { name: "Link a post to this conversation" })).toBeFocused();
+  await more.focus();
   await owner.keyboard.press("Enter");
   // Link a post… closes More actions as its dialog opens: closed, or once it links, the focus is back on More actions.
   const dialog = owner.getByRole("dialog", { name: "Link a post" });
@@ -1540,7 +1541,7 @@ test("a view lists a hundred conversations, and a hundred more with each Load mo
   await expect(owner.getByRole("heading", { level: 1, name: "The newest question" })).toBeVisible();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox/102\\?page=2$`));
   await openPersonDetails(owner);
-  await owner.getByRole("complementary", { name: "About them" }).getByRole("link", { name: "The oldest question" }).click();
+  await owner.getByRole("region", { name: "Other conversations", exact: true }).getByRole("link", { name: "The oldest question" }).click();
   await expect(owner.getByRole("heading", { level: 1, name: "The oldest question" })).toBeVisible();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox/1\\?page=2$`));
   await expect(rows).toHaveCount(102);
@@ -1892,14 +1893,14 @@ test("only a conversation the list opens gets its row focused: not after a click
   await expect(owner).toHaveURL(/\/inbox\/1\?view=unassigned$/);
   // Sam's other conversation, opened from who they are, not from the list: beside the same view.
   await openPersonDetails(owner);
-  await owner.getByRole("complementary", { name: "About them" }).getByRole("link", { name: /And invoices\?/ }).click();
+  await owner.getByRole("region", { name: "Other conversations", exact: true }).getByRole("link", { name: /And invoices\?/ }).click();
   await expect(owner).toHaveURL(/\/inbox\/3\?view=unassigned$/);
   await expect(owner.getByRole("navigation", { name: "Inbox", exact: true }).getByRole("link", { name: "Unassigned 3" })).toHaveAttribute("aria-current", "true");
   await expect(list.getByRole("link", { name: /And invoices\?/ })).toHaveAttribute("aria-current", "page");
   await expect(list.getByRole("link", { name: /And invoices\?/ })).not.toBeFocused();
   // One that isn't in Unassigned opens in the first view, where it has its row.
   await openPersonDetails(owner);
-  await owner.getByRole("complementary", { name: "About them" }).getByRole("link", { name: /And refunds\?/ }).click();
+  await owner.getByRole("region", { name: "Other conversations", exact: true }).getByRole("link", { name: /And refunds\?/ }).click();
   await expect(owner).toHaveURL(/\/inbox\/4$/);
   await expect(list.getByRole("link", { name: /And refunds\?/ })).toHaveAttribute("aria-current", "page");
 });
@@ -2430,8 +2431,9 @@ test("Insert article in a reply: ⌘K in the reply box, search, ↓ and Enter pu
   const visitor = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
   await visitor.goto("/widget");
   await visitor.getByRole("link", { name: "Messages" }).click();
-  await visitor.getByRole("textbox", { name: "Your email" }).fill(`e2e-kim-${slug}@example.com`);
   await visitor.getByRole("textbox", { name: "Message" }).fill("How do I export my reports?");
+  await visitor.getByRole("button", { name: "Send" }).click();
+  await visitor.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-kim-${slug}@example.com`);
   await visitor.getByRole("button", { name: "Send" }).click();
   const widgetMessages = visitor.getByRole("list", { name: "Messages" }).getByRole("listitem");
   await expect(widgetMessages).toHaveCount(1);

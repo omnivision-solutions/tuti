@@ -14,7 +14,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
-import { TRIGGER_HINTS, TRIGGER_KEYS, type WorkflowAction, type WorkflowCondition, type WorkflowTrigger, workflowSummary } from "@/lib/workflows";
+import { TRIGGER_HINTS, TRIGGER_KEYS, type WorkflowAction, type WorkflowCondition, type WorkflowTrigger } from "@/lib/workflows";
 import type { AiFirstSettings } from "@/server/operations/ai-first";
 
 export type WorkflowRow = { id: string; name: string; trigger: WorkflowTrigger; position: number; enabled: boolean; conditions: WorkflowCondition[]; actions: WorkflowAction[] };
@@ -61,13 +61,11 @@ function aiFirstLine(aiFirst: AiFirstSettings | null) {
 export function Workflows({
   projectSlug,
   workflows,
-  groupNames,
   aiFirst,
   spamRules,
 }: {
   projectSlug: string;
   workflows: WorkflowRow[];
-  groupNames: Record<string, string>;
   aiFirst: AiFirstSettings | null;
   /** The spam filter's block rules, counted on its step. */
   spamRules: number;
@@ -104,7 +102,7 @@ export function Workflows({
               }
             />
           )}
-          <Group projectSlug={projectSlug} trigger={trigger} workflows={workflows.filter((workflow) => workflow.trigger === trigger)} groupNames={groupNames} />
+          <Group projectSlug={projectSlug} trigger={trigger} workflows={workflows.filter((workflow) => workflow.trigger === trigger)} />
         </Fragment>
       ))}
       <Stop icon={UserIcon} name="Your team" info="Moves the conversation to your inbox and notifies you." end />
@@ -165,7 +163,7 @@ function Stop({
  * A trigger's workflows, top to bottom: dragged within the group (from a mouse; on phones the handle isn't there) or
  * moved from a row's menu (Move up, Move down), the order shown at once and kept until the page has it.
  */
-function Group({ projectSlug, trigger, workflows, groupNames }: { projectSlug: string; trigger: WorkflowTrigger; workflows: WorkflowRow[]; groupNames: Record<string, string> }) {
+function Group({ projectSlug, trigger, workflows }: { projectSlug: string; trigger: WorkflowTrigger; workflows: WorkflowRow[] }) {
   const { name, icon, title } = GROUPS[trigger];
   const ids = workflows.map((workflow) => workflow.id);
   // The order moved to, until the page comes back with it (or a teammate's change).
@@ -279,7 +277,6 @@ function Group({ projectSlug, trigger, workflows, groupNames }: { projectSlug: s
                     key={id}
                     projectSlug={projectSlug}
                     workflow={workflow}
-                    summary={workflowSummary(workflow, groupNames)}
                     menuId={menuId(id)}
                     dragging={dragging === id}
                     saving={saving}
@@ -299,11 +296,10 @@ function Group({ projectSlug, trigger, workflows, groupNames }: { projectSlug: s
   );
 }
 
-/** A workflow: its name and summary, its switch (saving as it's changed), and Move up, Move down and Delete under its ⋯. */
+/** A workflow: its name (what it does is in its editor), its switch (saving as it's changed), and Move up, Move down and Delete under its ⋯. */
 function Row({
   projectSlug,
   workflow,
-  summary,
   menuId,
   dragging,
   saving,
@@ -313,7 +309,6 @@ function Row({
 }: {
   projectSlug: string;
   workflow: WorkflowRow;
-  summary: string;
   menuId: string;
   dragging: boolean;
   saving: boolean;
@@ -349,14 +344,10 @@ function Row({
         <Link id={`${switchId}-name`} href={`/app/${projectSlug}/settings/workflows/${workflow.id}`} className="self-start font-medium break-words hover:underline">
           {workflow.name}
         </Link>
-        <span id={`${switchId}-description`} className="text-sm break-words text-muted-foreground">
-          {summary}
-        </span>
       </div>
       <Switch
         id={switchId}
         aria-labelledby={`${switchId}-name`}
-        aria-describedby={`${switchId}-description`}
         checked={turned ?? workflow.enabled}
         onChange={(event) => {
           const on = event.currentTarget.checked;

@@ -256,24 +256,34 @@ the list picks none to approve at once.
   under it, muted) and "Report spam and block domain" (the organisational domain under it), where the sender's address is
   proven and, for the domain, it isn't free mail. None asks first: for an owner or admin, Not spam undoes each ("Not spam,
   and unblock <address>", "Not spam, and remove the rule").
-  Close, More actions and the details toggle share the conversation's title row at every width. Assign lives in
-  details, followed by Status and Snooze (Waiting until while snoozed). The details card collapses, with that choice
+  Close, More actions and the details toggle share the conversation's title row at every width. Status, Assign and
+  Snooze (Waiting until while snoozed) live in details. The details card collapses, with that choice
   kept for the browser; without room for it (38rem beside a 480px conversation) its toggle folds an open app sidebar when that
   makes room, and otherwise opens the same controls and context in a sheet. The toggle uses the same rem threshold
   and current root font size as the CSS, so the sheet stays reachable with larger text.
-  The sections, each with an icon, count and chevron and a line above it: Customer details (who they are; their
-  companies under their address, comma-separated, each opening its page in Users; their properties, leaving out
-  `company` when it names one of those companies; groups, posts and votes), Other conversations, Activity, Linked posts, Looks related and Conversation
-  attributes. Customer details and Activity start open (what happened to it is what the team looks for beside a
-  conversation), and the posts once there are some; the rest start folded. Activity is a timeline, newest first, like
-  Other conversations: All, Workflows and People as small pills (buttons, `aria-pressed`) above it; each row a dot by who
-  did it (blue `status-in-progress` the workflows and built-in steps, green `status-completed` the spam filter, violet
-  `status-planned` the AI, orange `highlight-foreground` a teammate or API key, grey `status-open` the person, light grey
-  Tuti), the sentence with who in semibold, a muted line with the time (the viewer's) and a short detail, and for a
-  workflow run each workflow it checked on a muted tint under it ("Priority for everyone · marked this priority"); "Show
-  earlier" under the last, the next row taking focus. A snooze's time in a row is the API's words, in UTC. A section opened or folded by
-  hand stays so in that browser for every conversation. Other conversations is a timeline, newest first: a dot in the
-  status's colour on a line, a muted date · status · number line, the title, and one line of the latest message.
+  Details are cards on the panel, each under a small muted caption: Triage (Status, Assignee, then Snooze or Waiting
+  until, a row each, its name at the start and its picker at the end) and Customer (their avatar, name and address, their
+  app's id at the end; their companies under it, comma-separated, each opening its page in Users; their groups; their
+  properties two to a row, each name over its value, leaving out `company` when it names one of those companies). Then one
+  card of sections, a line between each, each heading an icon, its name, a count pill and a chevron: Other conversations,
+  Feedback (signed-in people only), Activity and Attributes & links. Other conversations lists up to 20 and Feedback
+  up to 20 posts and 20 votes, each in a list that scrolls past 15rem, its last row fading while there's more. Other conversations: each row its title on one
+  line, then a dot in the status's colour, the status and the date. Feedback: the posts they wrote, then those they voted
+  on, each row its votes in a box on the left (as the Feedback list's), the title on one line and the status (its dot
+  and name) under it. Attributes & links: Channel, Started and Email verified, then Linked posts ("Link a post" beside
+  its heading; "None" while there are none) and Looks related. Activity and, once they have some, Feedback start open,
+  and Attributes & links once posts are linked or look related; Other conversations starts folded. Activity is a timeline, oldest first, each step one line: an icon in a
+  tint by who did it (green `status-completed` the spam filter, violet `status-planned` a workflow or the AI, blue
+  `status-in-progress` the handover, orange `highlight` a teammate or API key, muted the person and Tuti), the step and
+  its time (the viewer's) at the end. A run is each workflow that matched ("“No LTDs support” ran"; one that didn't
+  match isn't shown), the spam filter its verdict ("Spam check passed"), the rest their sentence, wrapping when long; its detail (why, how, or what the workflow did) on hover, or opened below it with a tap, a click or the keyboard. Between two steps a
+  dashed line as long as the time between them (on a log scale) with that time ("2 s", "40 s", "6 h"), and after the
+  last a line down to Now (with its time): amber, "Waiting for a reply · 6 h", while they wait for the team (open, not with
+  the AI, not spam or snoozed), counted from their oldest unanswered message, not the last step.
+  "Started from <where>" is the first step once there's nothing earlier; "Show earlier" above the first loads the
+  ones before, the step that was first keeping its place and the focus. A snooze's time in a step is the API's words,
+  in UTC. A section opened or folded by
+  hand stays so in that browser for every conversation.
   Day dividers group each message by its own day in the viewer’s time zone, with "Today · <date>" or "Yesterday · <date>" when applicable. The widget-off notice is
   13px muted text. Inbox layout uses component Tailwind utilities; its message bubbles' fills use
   primary (the team's) and the `inbox-customer` and `inbox-note` tokens in `globals.css`.
@@ -443,7 +453,7 @@ the list picks none to approve at once.
   (Help center), Tuti AI (General, Answers, Code changes, Screenshots), Connections (Integrations,
   MCP & API, Import & export); a page that will merge into another (docs/plan.md, Settings, renamed and regrouped)
   sits beside it until it does. Each of its pages is a `SettingsPane`: a
-  pane titled by the page under its menu group, with one line under the title on what the page decides, then its `SettingsCard`s (a form that isn't a row in a
+  pane titled by the page under its menu group, with a line under the title on what the page decides only where the page doesn't already say it (Settings rows), then its `SettingsCard`s (a form that isn't a row in a
   `SettingBlock`); the pages about how the portal looks (`PORTAL_PAGES`: Branding, with Search & sharing and Custom
   code as its cards, Navigation, Widget, and Help center, with Home and Article page as its cards) are `PortalSettingsPane`s instead, their settings beside a preview
   (Portal settings, below; a card about another of the portal's pages opens it there on focus or a press in it, `PreviewShows`). Reporting is a
@@ -737,12 +747,17 @@ the list picks none to approve at once.
   phone: the header keeps the tab's name and Close in the project's colour, the same on every tab, and Back sits
   where it always does; it goes where the item was opened from, Home or a conversation too), and an update's cover is capped at 192px tall (cropped), so its title and text show under it. A new post is its own
   screen too (`new` in the panel's address, no tabs), and so is a new message (`new` on Messages, from Home's card or
-  Messages' Send us a message: Back and Close in a header on the panel's surface, the team's faces, "What can we help you
-  with?" and when they usually reply low on the panel, the box docked at its bottom with the focus in it (on the email field first while someone new hasn't given one); Back to the list puts it on Send us a message; once sent, the
+  Messages' Send us a message: the shared header (WidgetBar: ‹ and ×), "What can we help you with?" at the top
+  with the team's small faces beside when they usually reply, the box docked at its bottom with the focus in it; signed
+  out, Send swaps the box for one email field ("Where should we reply?", their browser's address filled in), which sends
+  it, and a small sign-in line sits under it; Back to the list puts it on Send us a message; once sent, the
   conversation in Messages). A new post: Back to the list it came from, the board's words as its heading, its 8px
   boxes' placeholders and its full-width button, the similar posts under the title, and the post landing on the list. A post
-   opens in the panel too (`post` in its address, no tabs), as its portal page tightened: Back to the list it came from, pinned over its comments too
-   (board and order kept) with "Open in new tab" at the other end, its status pill and its title (`text-xl`) beside the
+   opens in the panel too (`post` in its address, no tabs), as its portal page tightened: its own header in place of the
+   tab's (`WidgetBar`, on the panel's surface with a hairline under it, pinned over its comments too): a ‹ icon Back to
+   the list it came from (board and order kept), a short title (the board's own words for posting, "Report a bug",
+   else "Request"), ↗ (its portal page in a new tab, an icon with a tooltip) and ×; the other screens under a tab take
+   that header in their own items, keeping their Back row (`WIDGET_PINNED`) until then. Then its status pill and its title (`text-xl`) beside the
    portal's vote square (`VoteButton`'s `box`), who posted it and when, its text (images no taller than 320px), then its
    comments under their count with the box above them (or the muted bar to sign in), "No comments yet." with none. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
@@ -998,6 +1013,10 @@ widths, in light and dark (in development only).
   - A setting is one row. Under its label, at most one short line; a label that says it needs none. What takes longer
     to explain goes in `info` (an ⓘ beside the label, opening on hover or a press) or behind a link ("See
     details", "Show example"). No intro paragraphs, and no card title repeating the page's title or a field's label.
+  - Don't overtell. Leave out text that says what the title, the label, the icon or the layout already shows, what
+    opening the thing shows (a workflow's row is its name alone, no line on what's in its editor), or what someone needs to know once, not each
+    visit. A line earns its place only if most people need it most times they look; the rest goes behind an ⓘ, in
+    the help center, or nowhere. When unsure, cut it.
   - A page that connects the team's own code to Tuti (Access & sign-in's single sign-on): the round trip it makes is behind the switch's
     ⓘ, and a card gives a prompt for the team's coding agent with Copy (no secret in it) and the code as the other
     tab. The rows to fill in by hand follow.
@@ -1005,9 +1024,8 @@ widths, in light and dark (in development only).
     agent.", with "It will:" and two or three short steps only where the page doesn't already say them (Sub-folder),
     Copy prompt, and the full text only behind "Show full prompt". It's the first tab; doing it by hand (code, rules)
     is the other.
-  - Under the page's title, one line on what the page decides (`SettingsPane`'s `description`): in a menu this size
-    it's what tells pages apart. Each page gets its line as it's redone (docs/plan.md, Settings, renamed and
-    regrouped). A page with a preview (`PortalSettingsPane`) keeps its title to one line, as its scroll padding allows
+  - Under the page's title, a line on what the page decides (`SettingsPane`'s `description`) only where the title
+    and what's on the page don't already say it (Workflows' rail of stops says it: no line). A page with a preview (`PortalSettingsPane`) keeps its title to one line, as its scroll padding allows
     for. A rule someone may need goes behind an ⓘ on its card or row, or in the help center.
   - A product's first page (Feedback › General) opens on its status (`ProductStatus`: a soft green card, "<Product> is
     on" after a green dot, one line on what that means), then "Set up" (`SetupSteps`): a few steps as rows, "N of M
@@ -1046,8 +1064,8 @@ widths, in light and dark (in development only).
     dialog: a tinted "Picked from …" row with Change, then muted labels above their fields, From and To side by side from
     34rem and Subject full width, the Message box, and under them a bar with the result ("Spam detected" or "Goes to
     Inbox", why under it) and Test (under the result on a phone). The email scrolls on its own above the bar.
-  - A workflow's editor (Settings → Workflows → a workflow) is a form of its own, not rows: Name full width with On
-    beside it, When a full-width select under its title (the trigger's hint behind the ⓘ), If a `Segmented` (Everyone,
+  - A workflow's editor (Settings → Workflows → a workflow) is a form of its own, not rows: its name is the
+    title and On is beside Save changes (One Save), When a full-width select under its title (the trigger's hint behind the ⓘ), If a `Segmented` (Everyone,
     Conditions; Everyone keeps what it cleared until the page is left, as an arrow key picks it) over one line per
     condition (what it reads, how, the group or text, ×: the value under the two selects on a phone), Then its actions
     numbered in the order they run, each its name, one line and ×, with a full-width dashed "Add action" at the card's

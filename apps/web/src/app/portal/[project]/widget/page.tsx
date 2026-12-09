@@ -1,5 +1,5 @@
 import { TrpcProvider } from "@/components/trpc";
-import { ArrowUpIcon, BellIcon, BookOpenIcon, ChevronRightIcon, ExternalLinkIcon, FileTextIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
+import { ArrowUpIcon, BellIcon, BookOpenIcon, ChevronRightIcon, FileTextIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/empty-state";
 import { WidgetWide } from "@/components/widget-wide";
 import { WidgetScreen } from "@/components/widget-screen";
 import { WidgetClose } from "@/components/widget-close";
+import { WidgetBar } from "@/components/widget-bar";
 import { WidgetReactions } from "@/components/widget-reactions";
 import { WidgetComment, WidgetComments } from "@/components/widget-comments";
 import { CommentList } from "@/components/comments";
@@ -34,7 +35,7 @@ import { UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
-import { WIDGET_BACK_LABEL, WIDGET_PINNED, WIDGET_PINNED_LINK, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_PINNED, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsBack, docsHref } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
@@ -152,8 +153,6 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         askAPerson: frame.assistant.askAPerson,
       }
     : null;
-  // Messages' AI first (Settings → Tuti AI → Answers) where the AI can answer a new conversation now (widget.frame, on Messages).
-  const aiFirst = tab === "messages" && frame.aiFirst;
   // Home's own (widget.home): the latest update, suggested articles, what's new to them, the portal's reader's news.
   const home = tab === "home" ? await caller.widget.home({ project: slug, docs: hasDocs }) : null;
   // One item open (an article or API operation, a changelog entry): the panel widens for it and drops the tab bar (its
@@ -164,6 +163,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   // A new message, its own screen (`new` on Messages, no tabs): Back to Home or Messages, where it was opened from.
   const composing = tab === "messages" && typeof newParam === "string";
   const composeBack = composing ? (docsBack(from, undefined) ?? docsBack("messages", undefined)!) : null;
+  // A post or a new message: its own header in place of the tab's (WidgetBar, in what scrolls).
+  const ownHeader = post !== null || composing;
 
   return (
     <PortalBaseProvider base={base} slug={slug} prefix={prefix}>
@@ -184,15 +185,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           <HomeLogo name={frame.name} brand={brand} />
           <WidgetClose inline={display === "inline"} />
         </header>
-      ) : composeBack ? (
-        // A new message's: Back and Close on the panel's surface.
-        <header className="flex items-center justify-between gap-2 px-4 py-2">
-          <BackLink href={withBase(base, withLanguage(prefix, composeBack.href))} className="min-w-0">
-            <span className={WIDGET_BACK_LABEL}>{t(composeBack.label)}</span>
-          </BackLink>
-          <WidgetClose inline={display === "inline"} />
-        </header>
-      ) : (
+      ) : ownHeader ? null : (
       <header style={widgetHeaderStyle(brand.color)} className="flex flex-col gap-5 px-4 py-2">
         <div className="flex items-center justify-between gap-2">
           {/* Not a heading: an article in Docs has the page's. */}
@@ -230,7 +223,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       >
       <div
         data-widget-scroll
-        // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row (WIDGET_PINNED).
+        // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row or header (WIDGET_PINNED, WidgetBar).
         className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", reading && "scroll-pt-14")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
@@ -250,11 +243,11 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             messages={frame.messages}
           />
         )}
+        {composeBack && <WidgetBar back={withBase(base, withLanguage(prefix, composeBack.href))} backLabel={t(composeBack.label)} />}
         {tab === "messages" && (
           <Messages
             projectName={frame.name}
             slug={slug}
-            aiFirst={aiFirst}
             team={frame.team}
             portalSignedIn={frame.signedIn}
             composing={composing}
@@ -263,10 +256,12 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         )}
         {post !== null && (
           <WidgetPostView
+            boards={frame.boards}
             slug={slug}
             number={post}
             board={typeof boardParam === "string" ? boardParam : undefined}
             sort={typeof sortParam === "string" ? sortParam : undefined}
+            home={from === "home"}
             portalSignedIn={frame.signedIn}
           />
         )}
@@ -517,12 +512,12 @@ type LogoImage = { url: string; width: number; height: number };
 type Team = { faces: { initial: string; image: string | null }[]; replyMs: number | null; backAt: string | null };
 
 /** Up to three of the team's faces (teamFaces): on Home's "Send us a message", and atop Messages. */
-function TeamFaces({ faces }: { faces: Team["faces"] }) {
+function TeamFaces({ faces, size }: { faces: Team["faces"]; size?: "sm" }) {
   return (
     faces.length > 0 && (
       <AvatarGroup aria-hidden className="-space-x-0.5">
         {faces.map((face, i) => (
-          <Avatar key={i}>
+          <Avatar key={i} size={size}>
             {face.image && <AvatarImage src={face.image} alt="" />}
             <AvatarFallback>{face.initial}</AvatarFallback>
           </Avatar>
@@ -600,7 +595,6 @@ async function Feedback({
 async function Messages({
   projectName,
   slug,
-  aiFirst,
   team: { faces, replyMs, backAt },
   portalSignedIn,
   composing,
@@ -608,7 +602,6 @@ async function Messages({
 }: {
   projectName: string;
   slug: string;
-  aiFirst: boolean;
   team: Team;
   portalSignedIn: boolean;
   /** A new message's own screen: the team's faces, what they're asked and when they usually reply, over the box. */
@@ -629,12 +622,12 @@ async function Messages({
     </section>
   );
   const intro = composing && (
-    <section aria-labelledby="new-message" className="flex flex-col items-start gap-2">
-      <TeamFaces faces={faces} />
-      <span className="flex max-w-full flex-col">
-        <h1 id="new-message" className="font-heading text-xl font-bold tracking-tight break-words">
-          {t("helpWith")}
-        </h1>
+    <section aria-labelledby="new-message" className="flex flex-col items-start gap-3">
+      <h1 id="new-message" className="font-heading text-lg font-bold tracking-tight break-words">
+        {t("helpWith")}
+      </h1>
+      <span className="flex max-w-full items-center gap-2.5">
+        <TeamFaces faces={faces} size="sm" />
         {replyLine}
       </span>
     </section>
@@ -646,7 +639,6 @@ async function Messages({
       team={team}
       faces={<TeamFaces faces={faces} />}
       replyLine={replyLine}
-      aiFirst={aiFirst}
       conversation={conversation}
       newMessage={intro || undefined}
     />
@@ -791,23 +783,39 @@ async function WhatsNewEntry({ slug, number }: { slug: string; number: number })
  * posted it and when, its text, and its comments with the box above them (WidgetPost: as on Feedback's list, the portal's
  * reader, the person the customer's page signs in, or a guest; else the way to sign in).
  */
-async function WidgetPostView({ slug, number, board, sort, portalSignedIn }: { slug: string; number: number; board?: string; sort?: string; portalSignedIn: boolean }) {
+async function WidgetPostView({
+  slug,
+  number,
+  board,
+  sort,
+  home,
+  portalSignedIn,
+  boards,
+}: {
+  slug: string;
+  number: number;
+  board?: string;
+  sort?: string;
+  /** Opened from Home (its news of their ideas): Back goes there. */
+  home: boolean;
+  portalSignedIn: boolean;
+  /** Every board they see (widget.frame's): the post's own words for its header. */
+  boards: { slug: string; postButton: string | null }[];
+}) {
   const list = (params: Record<string, string | undefined>) =>
     `/widget?${new URLSearchParams({ tab: "feedback", ...Object.fromEntries(Object.entries(params).filter(([, value]) => value)) })}`;
   const read = await unlessForbidden((caller) => caller.feedback.portalPost({ project: slug, number }));
   // Merged into another: that one, here too.
   const merged = read?.merged ? postNumberFromParam(read.merged.split("/").pop() ?? "") : null;
   if (merged !== null) {
-    redirect(await portalHref(list({ board, sort, post: String(merged) })));
+    redirect(await portalHref(list({ board, sort, post: String(merged), from: home ? "home" : undefined })));
   }
   const [{ t, language }, { t: f }, lang, at] = await Promise.all([pageTranslator("widget"), pageTranslator("feedback"), teamLanguage(), portalLinks()]);
-  // Pinned at the top of what scrolls (WIDGET_PINNED), outside the post so it stays over its comments too.
-  const backLink = (
-    <BackLink href={at(list({ board, sort }))} className="min-w-0">
-      <span className={WIDGET_BACK_LABEL}>{t("feedback")}</span>
-    </BackLink>
-  );
-  const back = <div className={WIDGET_PINNED}>{backLink}</div>;
+  // Pinned at the top of what scrolls, outside the post so it stays over its comments too.
+  // Opened from Home (its news of their ideas): Back there.
+  const backHref = at(home ? "/widget" : list({ board, sort }));
+  const backLabel = home ? t("home") : undefined;
+  const back = <WidgetBar back={backHref} backLabel={backLabel} title={t("request")} />;
   if (!read?.post || !read.standing) {
     // As a locked article: signed in, that they may not; signed out, the way to sign in (a new tab).
     return (
@@ -825,6 +833,7 @@ async function WidgetPostView({ slug, number, board, sort, portalSignedIn }: { s
   }
   const { post, comments, events, standing, voter, media, guests, guest } = read;
   const path = postPath(post);
+  const ownWords = boards.find((one) => one.slug === post.board.slug)?.postButton ?? null;
   return (
     <WidgetPost
       projectSlug={slug}
@@ -835,13 +844,14 @@ async function WidgetPostView({ slug, number, board, sort, portalSignedIn }: { s
       guests={guests ? (guest ? "known" : "ask") : undefined}
       uploads={voter && read.uploads ? { projectSlug: slug, mediaUrls: {} } : undefined}
     >
-      <div className={WIDGET_PINNED}>
-        {backLink}
-        <Link href={at(path)} target="_blank" className={WIDGET_PINNED_LINK}>
-          {t("openInNewTab")}
-          <ExternalLinkIcon aria-hidden />
-        </Link>
-      </div>
+      {/* Its title the board's own words where it has them ("Report a bug"), in the team's language; else "Request". */}
+      <WidgetBar
+        back={backHref}
+        backLabel={backLabel}
+        title={ownWords ?? t("request")}
+        titleLang={ownWords ? lang : undefined}
+        open={at(path)}
+      />
       <article aria-labelledby="post-title" className="flex flex-col gap-4">
         <div className="flex items-start gap-3">
           <div className="flex min-w-0 flex-1 flex-col items-start gap-2">

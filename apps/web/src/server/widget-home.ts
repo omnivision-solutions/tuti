@@ -125,7 +125,7 @@ const NEWS_DAYS = 30;
 /** The statuses worth news: the public roadmap's (Planned, In progress, Completed). */
 const NEWS_STATUSES: PostStatus[] = ROADMAP.map(({ status }) => status);
 
-export type IdeaNews = { title: string; status: PostStatus; href: string; at: string };
+export type IdeaNews = { title: string; number: number; status: PostStatus; href: string; at: string };
 
 /**
  * The news of someone's ideas: posts they posted or voted on that moved to a roadmap status in the
@@ -151,7 +151,7 @@ export async function ideaNews(projectId: string, userId: string, now = new Date
       AND e."createdAt" >= ${since} AND ${visiblePostsSql(viewer)}
     ORDER BY e."createdAt" DESC, p.id
     LIMIT ${NEWS}`;
-  return rows.map((row) => ({ title: row.title, status: row.status, href: postPath({ ...row, board: { slug: row.board } }), at: row.at.toISOString() }));
+  return rows.map((row) => ({ title: row.title, number: row.number, status: row.status, href: postPath({ ...row, board: { slug: row.board } }), at: row.at.toISOString() }));
 }
 
 /**

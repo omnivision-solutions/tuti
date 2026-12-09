@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { type ConversationStatus, prisma } from "@tuti/db";
 import { handlers, pastConversations } from "@tuti/jobs";
 import { billingFile, type S3Fake, startS3Fake } from "@tuti/testkit";
+import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
@@ -14,7 +15,7 @@ import { actAs, addMember, asTheApp, createProject, signUp } from "@/test/helper
 import { OperationError } from "./operations/define";
 import ConversationPage, { generateMetadata as conversationMetadata } from "@/app/app/(workspace)/[project]/inbox/[number]/page";
 import TeamPostPage from "@/app/app/(workspace)/[project]/p/[number]/page";
-import { PersonPanel } from "@/components/inbox/person-panel";
+import { PersonPanel, PersonSections } from "@/components/inbox/person-panel";
 import { type Person, personPanel } from "@/server/operations/conversation-person";
 
 import type { AppSearchResult } from "./operations/command-menu";
@@ -26,9 +27,15 @@ import { getCompanyPage } from "./operations/users-page";
 import { upsertProjectUser } from "./project-users";
 import { widgetConversation, widgetConversations, widgetStartConversation } from "@/test/widget-messages";
 
-/** The panel as a page renders it, its data built by personPanel (as the Users page does; the Inbox reads it with inbox.conversation). */
-const Panel = async ({ projectId, person, besides, page, ...props }: { projectId: string; slug: string; person: Person; besides?: number; page?: boolean }) =>
-  PersonPanel({ ...props, besides, page, details: await personPanel(projectId, person, { besides, all: page }) });
+/**
+ * The panel as a page renders it, its data built by personPanel (as the Users page does; the Inbox reads it with
+ * inbox.conversation): beside a conversation, its customer card and their sections.
+ */
+const Panel = async ({ projectId, person, besides, page, ...props }: { projectId: string; slug: string; person: Person; besides?: number; page?: boolean }) => {
+  const details = await personPanel(projectId, person, { besides, all: page });
+  const panel = PersonPanel({ ...props, besides, page, details });
+  return page ? panel : createElement(Fragment, null, panel, PersonSections({ slug: props.slug, details }));
+};
 
 // The post page's client parts, rendered here without Next's router.
 vi.mock("next/navigation", async (original) => ({

@@ -212,6 +212,13 @@
                       "Priority for paying plans"
                     ]
                   },
+                  "matched": {
+                    "type": "boolean",
+                    "description": "Whether it matched (and did what `what` says)",
+                    "examples": [
+                      true
+                    ]
+                  },
                   "what": {
                     "type": "string",
                     "description": "What it did, or why it didn't match",
@@ -222,6 +229,7 @@
                 },
                 "required": [
                   "name",
+                  "matched",
                   "what"
                 ],
                 "additionalProperties": false

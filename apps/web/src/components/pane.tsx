@@ -172,7 +172,7 @@ function MenuButton() {
 /**
  * A Settings page's header, in the redesign's look (docs/design.md → Settings rows): the page's group over its title
  * (`eyebrow`, small capitals in the accent), the way back there instead on a page inside another (`back`), the title in
- * the serif on one line, and under it one line on what the page decides (`description`); `actions` at the right (its one Save).
+ * the serif on one line, and under it, where the page doesn't already say it, a line on what it decides (`description`); `actions` at the right (its one Save).
  * As the page scrolls it shrinks with it to one row, step by step (`--p`, 0 to 1; `data-compact` at 1): the way back
  * an arrow beside the title, the group and the line folded away (kept for screen readers); back up, it grows again.
  * `column`: where its row sits, the page's column (SettingsPane's, centred). On phones the menu's button comes first, as in `PaneHeader`.

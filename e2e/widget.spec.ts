@@ -731,6 +731,15 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(post).toContainText("Planned");
   await expect(post).toContainText("The editor freezes when a file is large.");
   await expect(tabBar).toBeHidden();
+  // Its header: Back, the board's own words ("Report a bug"), its portal page in a new tab, Close; no row of them in the post.
+  const postHeader = rita.locator("header", { hasText: "Report a bug" });
+  // The team's words, marked as theirs.
+  await expect(postHeader.getByText("Report a bug")).toHaveAttribute("lang", "en");
+  await expect(postHeader.getByRole("link", { name: "Back" })).toBeVisible();
+  await expect(postHeader.getByRole("link", { name: "Open in new tab" })).toBeVisible();
+  await expect(postHeader.getByRole("button", { name: "Close" })).toBeVisible();
+  await expect(rita.getByRole("button", { name: "Close" })).toHaveCount(1);
+  await expect(rita.getByRole("link", { name: "Feedback" })).toHaveCount(0);
   await expect(rita.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("target", "_blank");
   await expect(rita.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", new RegExp(`/feedback/bugs/crash-on-save-${crash.number}$`));
   const comments = rita.getByRole("region", { name: "Comments" });
@@ -755,10 +764,10 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(tabBar).toBeHidden();
   // On a phone, scrolled to its comments' end: Back stays in view.
   await rita.setViewportSize({ width: 390, height: 480 });
-  await backPinned(rita.getByRole("link", { name: "Feedback" }));
+  await backPinned(rita.getByRole("link", { name: "Back" }));
   await rita.setViewportSize({ width: 1280, height: 720 });
   // Back: the board and order it came from, with the tabs.
-  await rita.getByRole("link", { name: "Feedback" }).click();
+  await rita.getByRole("link", { name: "Back" }).click();
   await expect(rita.getByRole("button", { name: "Board: Bugs 2" })).toBeVisible();
   await expect(rita.getByRole("group", { name: "Show" }).getByRole("button", { name: "New" })).toHaveAttribute("aria-pressed", "true");
   await expect(ideas.getByRole("listitem").getByRole("link")).toHaveText(["Typo in the footer", "Crash on save"]);
@@ -778,7 +787,7 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   const scrolled = await scroller.evaluate((element) => element.scrollTop);
   expect(scrolled).toBeGreaterThan(0);
   const lastTitle = (await last.textContent())!;
-  for (const back of [() => rita.getByRole("link", { name: "Feedback" }).click(), () => rita.goBack()]) {
+  for (const back of [() => rita.getByRole("link", { name: "Back" }).click(), () => rita.goBack()]) {
     await ideas.getByRole("link", { name: lastTitle, exact: true }).click();
     await expect(rita.getByRole("article", { name: lastTitle })).toBeVisible();
     await back();
@@ -791,11 +800,14 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await rita.setViewportSize({ width: 1280, height: 720 });
   await ideas.getByRole("link", { name: "Dark mode" }).click();
   await expect(rita.getByRole("article", { name: "Dark mode" })).toContainText("Easier on the eyes at night.");
+  // A board without its own words: "Request", in the panel's language.
+  await expect(rita.locator("header", { hasText: "Request" }).getByRole("link", { name: "Back" })).toBeVisible();
+  await expect(rita.locator("header").getByText("Request")).not.toHaveAttribute("lang");
   await expect(rita.getByRole("region", { name: "Comments" })).toContainText("No comments yet.");
   await rita.setViewportSize({ width: 390, height: 844 });
   await checkpoint(rita, "widget-post-phone");
   await rita.setViewportSize({ width: 1280, height: 720 });
-  await rita.getByRole("link", { name: "Feedback" }).click();
+  await rita.getByRole("link", { name: "Back" }).click();
   await expect(rita.getByRole("button", { name: "Board: All boards 9" })).toBeVisible();
   await expect(rita).not.toHaveURL(/[?&]post=/);
 
@@ -805,7 +817,7 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await rita.goto(`/widget?tab=feedback&board=bugs&sort=new&post=${typo.number}`);
   await expect(rita.getByRole("article", { name: "Crash on save" })).toBeVisible();
   await expect(rita).toHaveURL(new RegExp(`[?&]post=${crash.number}(&|$)`));
-  await rita.getByRole("link", { name: "Feedback" }).click();
+  await rita.getByRole("link", { name: "Back" }).click();
   await expect(rita.getByRole("button", { name: "Board: Bugs 2" })).toBeVisible();
   await expect(rita.getByRole("group", { name: "Show" }).getByRole("button", { name: "New" })).toHaveAttribute("aria-pressed", "true");
 
@@ -814,10 +826,17 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(rita.getByText("That post isn't available any more.")).toBeVisible();
   await expect(rita.getByText("Secret plan")).toHaveCount(0);
   await expect(tabBar).toBeHidden();
+  // Its header is the way out: Back to the list and Close, nothing to open in a new tab.
+  const goneHeader = rita.locator("header", { hasText: "Request" });
+  await expect(goneHeader.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/widget?tab=feedback");
+  await expect(goneHeader.getByRole("link", { name: "Open in new tab" })).toHaveCount(0);
+  await expect(rita.getByRole("button", { name: "Close" })).toHaveCount(1);
   const visitor = await (await browser.newContext()).newPage();
   await visitor.goto(`${portalUrl(slug)}/widget?tab=feedback&post=${secret.number}`);
   await expect(visitor.getByText("That post isn't available any more.")).toBeVisible();
   await expect(visitor.getByRole("link", { name: "Sign in" })).toHaveAttribute("target", "_blank");
+  await expect(visitor.locator("header", { hasText: "Request" }).getByRole("link", { name: "Back" })).toHaveAttribute("href", "/widget?tab=feedback");
+  await expect(visitor.getByRole("button", { name: "Close" })).toHaveCount(1);
   // Signed out on one they may see: the box is the way to sign in (a new tab), coming back to the post.
   await visitor.goto(`${portalUrl(slug)}/widget?tab=feedback&post=${darkMode.number}`);
   const signIn = visitor.getByRole("region", { name: "Comments" }).getByRole("link", { name: "Sign in" });
@@ -846,7 +865,7 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   const samTitle = (await samLast.textContent())!;
   await samLast.click();
   await expect(widget.getByRole("article", { name: samTitle })).toBeVisible();
-  await widget.getByRole("link", { name: "Feedback" }).click();
+  await widget.getByRole("link", { name: "Back" }).click();
   await expect(widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: samTitle, exact: true })).toBeFocused();
   await expect.poll(() => samScroller.evaluate((element) => element.scrollTop)).toBe(samScrolled);
   await widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
@@ -2069,8 +2088,9 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await early.getByRole("button", { name: "Feedback" }).click();
   const earlyWidget = early.frameLocator('iframe[title="Feedback"]');
   await earlyWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
-  await earlyWidget.getByRole("textbox", { name: "Your email" }).fill(`e2e-early-${slug}@example.com`);
   await earlyWidget.getByRole("textbox", { name: "Message" }).fill("Is there a phone number?");
+  await earlyWidget.getByRole("button", { name: "Send" }).click();
+  await earlyWidget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-early-${slug}@example.com`);
   await earlyWidget.getByRole("button", { name: "Send" }).click();
   await expect(earlyWidget.getByRole("list", { name: "Messages" })).toContainText("Is there a phone number?");
   await expect(earlyWidget.getByText(/^We'll reply here/)).toBeVisible();
@@ -2085,13 +2105,13 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
-  await expect(widget.getByText("Ask anything: you'll get an answer right away, and a person if you need one.")).toBeVisible();
   await nextDecision({ person: 0.05, reply: 0.9, feature: 0.05 }, question);
   // The answer held till "Answering…" is seen, so the turn can't finish first.
   const writing = `writing-${slug}`;
   await heldModelReply(JSON.stringify({ answer: "Owners and admins send invites from the Team page.", sources: ["s1"] }), question, writing);
-  await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-asker-${slug}@example.com`);
   await widget.getByRole("textbox", { name: "Message" }).fill(question);
+  await widget.getByRole("button", { name: "Send" }).click();
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-asker-${slug}@example.com`);
   await widget.getByRole("button", { name: "Send" }).click();
   const thread = widget.getByRole("list", { name: "Messages" });
   await expect(thread).toContainText(question);
@@ -2169,6 +2189,8 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await widget.getByRole("button", { name: "Send us a message" }).click();
   await widget.getByRole("textbox", { name: "Message" }).fill("Can I pay by invoice?");
   await widget.getByRole("button", { name: "Send" }).click();
+  // Their address again, filled in: Send sends it.
+  await widget.getByRole("button", { name: "Send" }).click();
   await expect(thread).toContainText("Can I pay by invoice?");
   await expect(widget.getByText(/^We'll reply here/)).toBeVisible();
   await expect(widget.getByText("Answering…")).toHaveCount(0);
@@ -2210,8 +2232,9 @@ test("a feature request in the widget's Messages gets the AI's card: someone the
   const visitor = await (await browser.newContext()).newPage();
   const asVisitor = await open(visitor);
   await asks(visitorAsks);
-  await asVisitor.getByRole("textbox", { name: "Your email" }).fill(`e2e-visitor-${slug}@example.com`);
   await asVisitor.getByRole("textbox", { name: "Message" }).fill(visitorAsks);
+  await asVisitor.getByRole("button", { name: "Send" }).click();
+  await asVisitor.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-visitor-${slug}@example.com`);
   await asVisitor.getByRole("button", { name: "Send" }).click();
   const visitorCard = asVisitor.getByRole("list", { name: "Messages" }).getByRole("listitem").filter({ hasText: offer });
   await expect(visitorCard).toContainText("AI ·", { timeout: 30_000 });
@@ -3840,7 +3863,7 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await reply.focus();
   await visitor.route("**/*", (route) => (callsTrpc(route.request(), "widgetSession.signIn") ? route.abort() : route.fallback()));
   await visitor.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => string): void } }).Tuti.identify(() => "someone-else"));
-  await expect(widget.getByText("Leave your email so the team can get back to you.")).toBeVisible();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toBeVisible();
   await expect(widget.getByRole("region", { name: "Messages" })).toBeFocused();
   await expect(widget.getByText("Couldn't sign you in")).toBeVisible();
   await expect(messages).toHaveCount(0);
@@ -3869,9 +3892,30 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("link", { name: "Messages" }).click();
-  await expect(widget.getByText("Leave your email so the team can get back to you.")).toBeVisible();
-  await widget.getByRole("textbox", { name: "Your email" }).fill(kim);
+  // The message first; Send asks where to reply, in the box's place, and that sends it. One it can't send (too long)
+  // brings the box back with what they wrote and why.
+  const tooLong = "a".repeat(10_001);
+  await widget.getByRole("textbox", { name: "Message" }).fill(tooLong);
+  await widget.getByRole("button", { name: "Send" }).click();
+  // An address the server won't take (it checks that first) keeps them on it, saying so aloud.
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill("kim@localhost");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("alert").filter({ hasText: "Enter a valid email address" })).toBeVisible();
+  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toHaveAccessibleDescription("Enter a valid email address");
+  // The same error again is a new alert (one left in place isn't read again).
+  await widget.getByRole("alert").filter({ hasText: "Enter a valid email address" }).evaluate((alert) => alert.setAttribute("data-read", ""));
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill("kim@example");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.locator("[role=alert]:not([data-read])").filter({ hasText: "Enter a valid email address" })).toBeVisible();
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(kim);
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toHaveValue(tooLong);
+  await expect(widget.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toHaveAccessibleDescription("That's too long");
   await widget.getByRole("textbox", { name: "Message" }).fill("Is there a nonprofit discount?");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toHaveValue(kim);
   await checkpoint(visitor, "widget-signed-out-message");
   await widget.getByRole("button", { name: "Send" }).click();
   const messages = widget.getByRole("list", { name: "Messages" }).getByRole("listitem");
@@ -3990,7 +4034,7 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await stranger.goto(sitePage("customer.localhost", slug));
   await stranger.getByRole("button", { name: "Feedback" }).click();
   await stranger.frameLocator('iframe[title="Feedback"]').getByRole("link", { name: "Messages" }).click();
-  await expect(stranger.frameLocator('iframe[title="Feedback"]').getByRole("textbox", { name: "Your email" })).toBeVisible();
+  await expect(stranger.frameLocator('iframe[title="Feedback"]').getByRole("textbox", { name: "Message" })).toBeVisible();
   await expect(stranger.frameLocator('iframe[title="Feedback"]').getByRole("list", { name: "Conversations" })).toHaveCount(0);
 
   // A browser whose storage refuses writes still opens the conversation they start (for this visit).
@@ -4005,8 +4049,9 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await blocked.getByRole("button", { name: "Feedback" }).click();
   const blockedWidget = blocked.frameLocator('iframe[title="Feedback"]');
   await blockedWidget.getByRole("link", { name: "Messages" }).click();
-  await blockedWidget.getByRole("textbox", { name: "Your email" }).fill(`e2e-blocked-${slug}@example.com`);
   await blockedWidget.getByRole("textbox", { name: "Message" }).fill("Storage is off here");
+  await blockedWidget.getByRole("button", { name: "Send" }).click();
+  await blockedWidget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-blocked-${slug}@example.com`);
   await blockedWidget.getByRole("button", { name: "Send" }).click();
   await expect(blockedWidget.getByRole("list", { name: "Messages" }).getByRole("listitem")).toHaveCount(1);
 });
@@ -4120,9 +4165,7 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   await owner.getByRole("button", { name: "Save changes" }).click();
   await expect(owner.getByText("Added Enterprise stays with the AI")).toBeVisible();
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
-  await expect(main.getByRole("list", { name: "When a conversation is about to go to a person" }).getByRole("listitem")).toContainText(
-    "Enterprise stays with the AIIn Enterprise: reply with set text, don't hand over",
-  );
+  await expect(main.getByRole("list", { name: "When a conversation is about to go to a person" }).getByRole("listitem")).toHaveText("Enterprise stays with the AI");
 
   // Sam asks the docs' AI in the widget, then a person.
   const visitor = await (await browser.newContext()).newPage();
@@ -4185,8 +4228,9 @@ test("going Back to a visitor's conversation opens it for them, not for someone 
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
-  await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-visitor-${slug}@example.com`);
   await widget.getByRole("textbox", { name: "Message" }).fill("Where's my invoice?");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-visitor-${slug}@example.com`);
   await widget.getByRole("button", { name: "Send" }).click();
   const thread = widget.getByRole("list", { name: "Messages" });
   await expect(thread).toContainText("Where's my invoice?");
@@ -4338,9 +4382,11 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(newMessage).toContainText("Usually replies in under an hour");
   await expect(newMessage.locator('[data-slot="avatar"]')).toHaveCount(1);
   await expect(tabs).toHaveCount(0);
-  // Someone new gives their email first: the focus there.
-  await expect(widget.getByRole("textbox", { name: "Your email" })).toBeFocused();
-  expect(await top(newMessage)).toBeLessThan(await top(widget.getByRole("textbox", { name: "Your email" })));
+  // Someone new writes first: the focus in the box, nothing asked of them above it.
+  await expect(widget.getByRole("textbox", { name: "Message" })).toBeFocused();
+  expect(await top(newMessage)).toBeLessThan(await top(widget.getByRole("textbox", { name: "Message" })));
+  // Under the box, one small line for someone who has written before.
+  await expect(widget.getByText("to see your past conversations.")).toBeVisible();
   await checkpoint(visitor, "widget-new-message");
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "widget-new-message-dark");
@@ -4383,10 +4429,27 @@ test("the widget's Home: help first with suggested articles, a message to the te
   // Their first message, written from Home's card (to the team: the AI's first answers have their own journey): once
   // it's sent, the conversation opens in Messages.
   await api("/ai-first", { widget: false }, "PATCH");
+  // Back while they're asked where to reply: nothing is sent.
+  const starts: string[] = [];
+  const recordStart = (request: Request) => void (new URL(request.url()).pathname === "/api/trpc/widgetMessages.start" && starts.push(request.url()));
+  visitor.on("request", recordStart);
   await tabs.getByRole("link", { name: "Home" }).click();
   await message.click();
-  await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-visitor-${slug}@example.com`);
+  await widget.getByRole("textbox", { name: "Message" }).fill("Never sent");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toBeFocused();
+  await checkpoint(visitor, "widget-new-message-email");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "widget-new-message-email-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
+  await widget.getByRole("link", { name: "Home" }).click();
+  await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  visitor.off("request", recordStart);
+  expect(starts).toEqual([]);
+  await message.click();
   await widget.getByRole("textbox", { name: "Message" }).fill("Can I export to CSV?");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-visitor-${slug}@example.com`);
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(widget.getByRole("list", { name: "Messages" })).toContainText("Can I export to CSV?");
   await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
@@ -4406,6 +4469,9 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await tabs.getByRole("link", { name: "Home" }).click();
   await message.click();
   await widget.getByRole("textbox", { name: "Message" }).fill("And to Excel?");
+  // Back again, their address is the one they gave, which they may change.
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toHaveValue(`e2e-visitor-${slug}@example.com`);
   // Every address the panel asks for from here: a late send opening its conversation would ask for one.
   const opened: string[] = [];
   const recordOpened = (request: Request) => void (new URL(request.url()).searchParams.has("conversation") && opened.push(request.url()));
@@ -4449,13 +4515,13 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(samWidget.getByText("Feedback posted")).toBeVisible();
   await api("/posts/1", { status: "planned" }, "PATCH");
 
-  // Back on Home, Sam is greeted and told; the news opens the idea on the portal.
+  // Back on Home, Sam is greeted and told; the news opens the idea in the panel, Back returning to Home.
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(samWidget.getByText("Hi Sam 👋")).toBeVisible();
   const news = samWidget.getByRole("region", { name: "Your ideas" }).getByRole("link", { name: /Dark mode is now Planned/ });
   await expect(news).toBeVisible();
-  await expect(news).toHaveAttribute("href", "/feedback/feature-requests/dark-mode-1");
-  await expect(news).toHaveAttribute("target", "_blank");
+  await expect(news).toHaveAttribute("href", "/widget?tab=feedback&post=1&from=home");
+  await expect(news).not.toHaveAttribute("target");
   await news.scrollIntoViewIfNeeded();
   // Shot without the "Feedback posted" toast, which may still be showing.
   await checkpoint(sam, "widget-home-signed-in", { toasts: false });
@@ -4465,6 +4531,10 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await checkpoint(sam, "widget-home-signed-in-phone", { toasts: false });
   await sam.emulateMedia({ colorScheme: "light" });
   await sam.setViewportSize({ width: 1280, height: 720 });
+  await news.click();
+  await expect(samWidget.getByRole("heading", { name: "Dark mode", exact: true })).toBeVisible();
+  await samWidget.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(samWidget.getByText("Hi Sam 👋")).toBeVisible();
   // Feedback's ideas say where they stand once that isn't just open: Dark mode is planned.
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await samWidget.getByRole("button", { name: "New post" }).click();
@@ -4522,7 +4592,8 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(samWidget.getByRole("button", { name: "Attach files" })).toBeVisible();
   await samWidget.getByRole("textbox", { name: "Message" }).fill("Refund for order 1234");
   await sam.evaluate(() => (window as unknown as Identify).Tuti.identify(() => null));
-  await expect(samWidget.getByRole("textbox", { name: "Your email" })).toBeVisible();
+  // Someone new's box now: no files before their first message.
+  await expect(samWidget.getByRole("button", { name: "Attach files" })).toHaveCount(0);
   await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("");
   await signSamIn();
   await samWidget.getByRole("link", { name: "Home" }).click();
@@ -4868,7 +4939,7 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   // Theirs, held: it opens in the panel for them (the page's read knows them by the panel's reader cookie).
   await offline.getByRole("link", { name: "Offline mode" }).click();
   await expect(panel.getByRole("article", { name: "Offline mode" })).toBeVisible();
-  await panel.getByRole("link", { name: "Feedback" }).click();
+  await panel.getByRole("link", { name: "Back" }).click();
   await expect(panel.getByRole("group", { name: "Show" }).getByRole("button", { name: "Mine" })).toHaveAttribute("aria-pressed", "true");
   // Published but private, theirs: a link for them too, opening it.
   await query(`UPDATE post SET "heldAt" = NULL, visibility = 'PRIVATE' WHERE title = 'Offline mode' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
@@ -4877,7 +4948,7 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(offline.getByText("Waiting for approval")).toHaveCount(0);
   await offline.getByRole("link", { name: "Offline mode" }).click();
   await expect(panel.getByRole("article", { name: "Offline mode" })).toBeVisible();
-  await panel.getByRole("link", { name: "Feedback" }).click();
+  await panel.getByRole("link", { name: "Back" }).click();
 
   // The page signs Sam out: their guest is the account's now, so the next vote asks again.
   await visitor.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => null): void } }).Tuti.identify(() => null));
@@ -5020,7 +5091,7 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await expect.poll(() => widget.locator("body").evaluate(() => innerWidth)).toBeGreaterThan(400);
     await expect.poll(() => page.evaluate(() => document.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "width").length)).toBe(0);
     // Back: the list fades in, dropping into place, as the panel narrows.
-    await widget.getByRole("link", { name: "Feedback" }).click();
+    await widget.getByRole("link", { name: "Back" }).click();
     await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
     expect(await lastMove(5)).toEqual({ animations: returning, done: "finished" });
     // A new post's form, in the panel's own state: as into a post, and back.
@@ -5039,8 +5110,9 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     // staying), and into a new message's screen and back out, move as Back and Into do.
     await tabs.getByRole("link", { name: "Messages" }).click();
     expect(await lastMove(9)).toEqual({ animations: crossfade, done: "finished" });
-    await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-motion-${reducedMotion}-${slug}@example.com`);
     await widget.getByRole("textbox", { name: "Message" }).fill("Is there a nonprofit discount?");
+    await widget.getByRole("button", { name: "Send" }).click();
+    await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-motion-${reducedMotion}-${slug}@example.com`);
     await widget.getByRole("button", { name: "Send" }).click();
     const reply = widget.getByRole("textbox", { name: "Reply" });
     await expect(reply).toBeVisible();
@@ -5070,6 +5142,9 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await newMessage.click();
     expect(await lastMove(++count)).toEqual({ animations: away, done: "finished" });
     await message.fill("And one about invoices");
+    await widget.getByRole("button", { name: "Send" }).click();
+    // Their address, filled in: no screen move.
+    await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toBeVisible();
     await widget.getByRole("button", { name: "Send" }).click();
     await expect(reply).toBeVisible();
     expect(await lastMove(++count)).toEqual({ animations: moving ? ["widget-tabs-show"] : [], done: "finished" });
