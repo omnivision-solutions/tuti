@@ -64,7 +64,7 @@ And the **Panel**, what its Home shows:
   follow-ups too. **Ask a person** under its answers hands the conversation to your team, with a
   short summary for you. Only where your server has Tuti AI and you've published articles. It reads
   the images people attach (up to 4, scaled down; on a model that can't, it hands over to your
-  team); a message with any other file goes straight to your team. When it hands a conversation to your team, it
+  team); a message with any other file goes to your team. When it hands a conversation to your team, it
   says so in the thread ("I've passed this to our team", or that your team is away, outside office hours), unless a
   workflow's set reply for "Before handover" already did. Turned off, every new message goes to your team.
 - **Quick links**: up to 5 links (a label and an `https://` address) on the panel's Home,
