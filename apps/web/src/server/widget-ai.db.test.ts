@@ -1,6 +1,7 @@
 import { prisma } from "@tuti/db";
 import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
 import { type ModelFake, type S3Fake, startModelFake, startS3Fake } from "@tuti/testkit";
+import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 // What the path leaves to `after`: the turn is run by hand (without its wait), as Next.js would once the request has answered.
@@ -12,6 +13,7 @@ import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
 
 import { runAiTurn } from "./ai-turn";
+import { AI_IMAGE_SIDE } from "./attachments";
 import { rateDocsAnswer } from "@/test/ask-ai";
 import { createArticle, publishArticle } from "./operations/docs";
 import { replyToConversation } from "./operations/conversations";
@@ -167,16 +169,36 @@ test("a first message in Messages starts a conversation the AI has: answered in 
   expect(await conversation()).toMatchObject({ handledBy: "TEAM", pathDueAt: null });
 }, 30_000);
 
-test("a first message with files, or with Answer with AI first off, is the team's as before", async () => {
-  const { project, auth, conversation } = await setup();
-  const started = await widgetUploadAttachment(project.slug, auth, { filename: "error.png", contentType: "image/png", size: 4 });
+/** Uploads a file through the widget, as its panel does: the upload's id. */
+async function upload(slug: string, auth: { token: string }, filename: string, contentType: string, content: Uint8Array) {
+  const started = await widgetUploadAttachment(slug, auth, { filename, contentType, size: content.byteLength });
   if ("error" in started) {
     throw new Error(started.error);
   }
-  await fetch(started.uploadUrl, { method: "PUT", body: "\x89PNG", headers: { "content-type": "image/png" } });
-  expect(await widgetStartConversation(project.slug, auth, QUESTION, undefined, [started.id])).toEqual({ number: 1 });
-  expect(await conversation()).toMatchObject({ handledBy: "TEAM", pathDueAt: null });
-  expect(later).toHaveLength(0);
+  await fetch(started.uploadUrl, { method: "PUT", body: new Blob([new Uint8Array(content)]), headers: { "content-type": contentType } });
+  return started.id;
+}
+
+test("a message with an image goes to the AI, which reads it scaled down, even where the text alone needs no reply; one with another file, or with Answer with AI first off, is the team's", async () => {
+  const { project, auth, conversation, turn } = await setup();
+  const screenshot = await sharp({ create: { width: 3000, height: 2000, channels: 4, background: "#ff000080" } }).png().toBuffer();
+  const image = await upload(project.slug, auth, "error.png", "image/png", screenshot);
+  expect(await widgetStartConversation(project.slug, auth, QUESTION, undefined, [image])).toEqual({ number: 1 });
+  expect(await conversation()).toMatchObject({ handledBy: "AI" });
+  // Read alone, the text needs no reply: with a screenshot, it's still answered.
+  model.decide({ person: 0.05, reply: 0.1, feature: 0.05 }, QUESTION);
+  model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
+  expect(await turn()).toBe("answered");
+  const asked = model.requests.at(-1)!;
+  expect(asked.user).toContain("The user attached an image to it");
+  expect(asked.images).toHaveLength(1);
+  const [, data] = asked.images![0]!.split(",");
+  expect(await sharp(Buffer.from(data!, "base64")).metadata()).toMatchObject({ format: "jpeg", width: AI_IMAGE_SIDE, height: Math.round((AI_IMAGE_SIDE * 2) / 3) });
+
+  const pdf = await setup();
+  const file = await upload(pdf.project.slug, pdf.auth, "invoice.pdf", "application/pdf", new TextEncoder().encode("%PDF-1.4"));
+  expect(await widgetStartConversation(pdf.project.slug, pdf.auth, QUESTION, undefined, [file])).toEqual({ number: 1 });
+  expect(await pdf.conversation()).toMatchObject({ handledBy: "TEAM", pathDueAt: null });
 
   const off = await setup({ aiFirst: false });
   expect(await widgetStartConversation(off.project.slug, off.auth, QUESTION)).toEqual({ number: 1 });
@@ -186,16 +208,12 @@ test("a first message with files, or with Answer with AI first off, is the team'
   expect(await prisma.conversationEvent.count({ where: { conversationId: (await off.conversation()).id, kind: "handed_over" } })).toBe(1);
 });
 
-test("a later message with files, on a conversation the AI has, goes to the team", async () => {
+test("a later message with a file that isn't an image, on a conversation the AI has, goes to the team", async () => {
   const { project, auth, conversation } = await setup();
   await widgetStartConversation(project.slug, auth, QUESTION);
   expect(await conversation()).toMatchObject({ handledBy: "AI" });
-  const started = await widgetUploadAttachment(project.slug, auth, { filename: "error.png", contentType: "image/png", size: 4 });
-  if ("error" in started) {
-    throw new Error(started.error);
-  }
-  await fetch(started.uploadUrl, { method: "PUT", body: "\x89PNG", headers: { "content-type": "image/png" } });
-  expect(await widgetSendMessage(project.slug, auth, 1, "Here's the error", [started.id])).toEqual({});
+  const file = await upload(project.slug, auth, "invoice.pdf", "application/pdf", new TextEncoder().encode("%PDF-1.4"));
+  expect(await widgetSendMessage(project.slug, auth, 1, "Here's the invoice", [file])).toEqual({});
   expect(await conversation()).toMatchObject({ handledBy: "TEAM" });
 });
 

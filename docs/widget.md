@@ -62,8 +62,9 @@ And the **Panel**, what its Home shows:
 - **Tuti AI answers first** (on by default; in Settings → Tuti AI → Answers): a new message in Messages starts
   a conversation the docs' AI answers first, in the thread, with its sources and thumbs, and
   follow-ups too. **Ask a person** under its answers hands the conversation to your team, with a
-  short summary for you. Only where your server has Tuti AI and you've published articles; a
-  message with files goes straight to your team. Turned off, every new message goes to your team.
+  short summary for you. Only where your server has Tuti AI and you've published articles. It reads
+  the images people attach (up to 4, scaled down); a message with any other file goes straight to
+  your team. Turned off, every new message goes to your team.
 - **Quick links**: up to 5 links (a label and an `https://` address) on the panel's Home,
   such as your status page or docs. They open in a new tab.
 

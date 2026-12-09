@@ -4,6 +4,7 @@ import { attachmentName } from "@tuti/content/media";
 import { type Prisma, prisma } from "@tuti/db";
 import { log } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
+import sharp from "sharp";
 
 import { OperationError } from "./operations/define";
 
@@ -67,6 +68,35 @@ export async function attachmentLinks<T extends { id: string; key: string; filen
       const image = IMAGE_TYPES.has(attachment.contentType);
       const url = storage ? await storage.signedUrl(key, undefined, image ? undefined : attachment.filename) : null;
       return { ...attachment, image, url };
+    }),
+  );
+}
+
+/** The longest side of an image the AI reads: what a screenshot's text still reads at, for far fewer tokens than the original. */
+export const AI_IMAGE_SIDE = 1024;
+
+/**
+ * A message's images as the AI reads them (server/ai-turn.ts): each read from the media storage and scaled down to fit
+ * AI_IMAGE_SIDE (never up), as a JPEG data URL; a GIF's first frame. Throws where one can't be read.
+ */
+export async function imagesForAi(keys: string[]): Promise<string[]> {
+  if (keys.length === 0) {
+    return [];
+  }
+  const storage = mediaStorage();
+  if (!storage) {
+    throw new Error("Attachments aren't set up on this server");
+  }
+  return Promise.all(
+    keys.map(async (key) => {
+      const scaled = await sharp(await storage.get(key, MAX_FILE_BYTES))
+        .rotate()
+        .resize(AI_IMAGE_SIDE, AI_IMAGE_SIDE, { fit: "inside", withoutEnlargement: true })
+        // A transparent screenshot on white, not JPEG's black.
+        .flatten({ background: "#ffffff" })
+        .jpeg({ quality: 80 })
+        .toBuffer();
+      return `data:image/jpeg;base64,${scaled.toString("base64")}`;
     }),
   );
 }

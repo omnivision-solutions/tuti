@@ -148,11 +148,14 @@ export async function complete({
   maxTokens = 4000,
   timeoutMs = 60_000,
   reasoning,
+  images = [],
   model,
   meter,
 }: {
   system: string;
   user: string;
+  /** Images sent after the user's text (data URLs), for a model that reads them; a model that can't fails the request. */
+  images?: string[];
   /** The reply's cap, thinking included: a model that thinks by default (Claude Haiku through OpenRouter) can spend it all thinking. */
   maxTokens?: number;
   timeoutMs?: number;
@@ -172,7 +175,7 @@ export async function complete({
       model,
       messages: [
         { role: "system", content: system },
-        { role: "user", content: user },
+        { role: "user", content: images.length === 0 ? user : [{ type: "text", text: user }, ...images.map((url) => ({ type: "image_url", image_url: { url } }))] },
       ],
       max_tokens: maxTokens,
       // OpenRouter's own fields (data policy, what the request cost) only through it: other providers refuse unknown ones.
