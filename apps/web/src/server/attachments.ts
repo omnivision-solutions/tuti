@@ -85,8 +85,11 @@ const AI_IMAGE_FORMATS = new Set(["jpeg", "png", "webp", "gif"]);
 /**
  * A message's images as the AI reads them (server/ai-turn.ts): each read from the media storage and scaled down to fit
  * AI_IMAGE_SIDE (never up), as a JPEG data URL; a GIF's first frame. One at a time, each up to AI_IMAGE_PIXELS and in one
- * of AI_IMAGE_FORMATS by its content. Throws where one can't be read.
+ * of AI_IMAGE_FORMATS by its content. Throws where one can't be read: UnreadableImage where the file is the problem (not
+ * one it reads, too big, broken), anything else where the server is (the media storage down or not set up).
  */
+export class UnreadableImage extends Error {}
+
 export async function imagesForAi(keys: string[]): Promise<string[]> {
   if (keys.length === 0) {
     return [];
@@ -97,19 +100,24 @@ export async function imagesForAi(keys: string[]): Promise<string[]> {
   }
   const images: string[] = [];
   for (const key of keys) {
-    const image = sharp(await storage.get(key, MAX_FILE_BYTES), { limitInputPixels: AI_IMAGE_PIXELS });
-    // By what it is, not the type it was sent as: an SVG (or TIFF, HEIF…) sent as a PNG is never rendered.
-    const { format } = await image.metadata();
-    if (!format || !AI_IMAGE_FORMATS.has(format)) {
-      throw new Error(`Not an image the AI reads: ${format ?? "unknown"}`);
-    }
-    const scaled = await image
-      .rotate()
-      .resize(AI_IMAGE_SIDE, AI_IMAGE_SIDE, { fit: "inside", withoutEnlargement: true })
-      // A transparent screenshot on white, not JPEG's black.
-      .flatten({ background: "#ffffff" })
-      .jpeg({ quality: 80 })
-      .toBuffer();
+    const body = await storage.get(key, MAX_FILE_BYTES);
+    const scaled = await (async () => {
+      const image = sharp(body, { limitInputPixels: AI_IMAGE_PIXELS });
+      // By what it is, not the type it was sent as: an SVG (or TIFF, HEIF…) sent as a PNG is never rendered.
+      const { format } = await image.metadata();
+      if (!format || !AI_IMAGE_FORMATS.has(format)) {
+        throw new UnreadableImage(`Not an image the AI reads: ${format ?? "unknown"}`);
+      }
+      return image
+        .rotate()
+        .resize(AI_IMAGE_SIDE, AI_IMAGE_SIDE, { fit: "inside", withoutEnlargement: true })
+        // A transparent screenshot on white, not JPEG's black.
+        .flatten({ background: "#ffffff" })
+        .jpeg({ quality: 80 })
+        .toBuffer();
+    })().catch((error: unknown) => {
+      throw error instanceof UnreadableImage ? error : new UnreadableImage("An image the AI can't decode", { cause: error });
+    });
     images.push(`data:image/jpeg;base64,${scaled.toString("base64")}`);
   }
   return images;

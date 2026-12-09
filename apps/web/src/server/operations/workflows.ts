@@ -42,7 +42,7 @@ const fields = {
   trigger: z
     .enum(TRIGGER_KEYS)
     .describe(
-      "When it runs: `conversation_started` (a user's first message, once per conversation, after the spam filter passed it) `user_replied` (every later message from the user, one that reopens a closed conversation included; never one written while the conversation is in Spam), or `about_to_hand_over` (each time the conversation would go to the team: the user asked for a person, the AI is off, or too many automated replies)",
+      "When it runs: `conversation_started` (a user's first message, once per conversation, after the spam filter passed it) `user_replied` (every later message from the user, one that reopens a closed conversation included; never one written while the conversation is in Spam), or `about_to_hand_over` (each time the conversation would go to the team: the user asked for a person, the AI is off, a file the AI can't read, or too many automated replies)",
     )
     .meta({ examples: ["conversation_started"] }),
   conditions: workflowConditions
