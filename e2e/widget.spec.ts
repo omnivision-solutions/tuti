@@ -2703,12 +2703,23 @@ test("an article in the widget's panel: when it last changed, and its text at th
   const text = (value: string) => ({ type: "text", text: value });
   const article = await api("/articles", { title: "Inviting your team", body: "Owners and admins send invites from the Team page." });
   await api(`/articles/${article.slug}/publish`, {});
-  // Changes that went live after it was published: when, on its own (no face without Messages).
+  // Changes that went live after it was published: when, on its own (no face: no Messages yet).
   await query(`UPDATE article SET "publishedAt" = now() - interval '20 days', "revisedAt" = now() - interval '8 days' WHERE slug = $1 AND "projectId" = (SELECT id FROM project WHERE slug = $2)`, [article.slug, slug]);
   const revised = await (await browser.newContext()).newPage();
   await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${article.slug}`);
   await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
   await expect(revised.getByRole("article").locator("time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
+  // With Messages, where the panel shows the team's faces: its writer's face beside it (an initial: they have no photo).
+  await turnOnMessages(owner, slug);
+  await revised.reload();
+  const writerLine = revised.getByRole("article").locator("p", { has: revised.locator("time") });
+  await expect(writerLine.locator('[data-slot="avatar-fallback"]')).toHaveText("O");
+  await expect(writerLine.locator("time")).toHaveText("Updated last week");
+  // Messages off again: the date alone.
+  await query(`UPDATE project SET "supportInbox" = false WHERE slug = $1`, [slug]);
+  await revised.reload();
+  await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
+  await expect(revised.getByRole("article").locator('[data-slot="avatar"]')).toHaveCount(0);
   // An article's numbered list in the panel: its numbers in the accent, as on the mock; on the portal, as they were. Its
   // numbered steps keep their own look, and a sub-heading is no larger than its section's heading.
   const step = (lead: string, rest: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ ...text(lead), marks: [{ type: "bold" }] }, text(rest)] }] });
