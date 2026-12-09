@@ -1,11 +1,11 @@
-import { type ConversationOrigin, type MessageChannel, prisma } from "@tuti/db";
+import { type ConversationOrigin, type MessageChannel, type Prisma, prisma } from "@tuti/db";
 import { aiFor, aiPaused, automatedRepliesEmailed } from "@tuti/jobs";
 import { answersEnabled, decide, decisionsAvailable, log, type Meter } from "@tuti/shared";
 import { after } from "next/server";
 
 import { AUTOMATED_REPLIES_PER_HOUR, type HandoverReason } from "@/lib/workflows";
 
-import { IMAGE_TYPES, imagesForAi } from "./attachments";
+import { IMAGE_TYPES, imagesForAi, MAX_FILE_BYTES } from "./attachments";
 import { type AiCard, chatCard, FEATURE, FEATURE_AT } from "./chat-votes";
 import { readerToSend } from "./docs-search";
 import { handOverAndTell } from "./inbox-path";
@@ -280,6 +280,21 @@ type Message = {
 const IMAGES_READ = 4;
 
 /**
+ * What a turn reads of each message (a Message): its images too, those up to the widget's cap on a file (an email's may
+ * be bigger: read from its text alone, as before images were read).
+ */
+const MESSAGE_FIELDS = {
+  id: true,
+  author: true,
+  body: true,
+  channel: true,
+  createdAt: true,
+  handedOverAt: true,
+  pageLanguage: true,
+  attachments: { where: { contentType: { in: [...IMAGE_TYPES] }, size: { lte: MAX_FILE_BYTES } }, orderBy: { createdAt: "asc" }, select: { key: true } },
+} satisfies Prisma.ConversationMessageSelect;
+
+/**
  * The question (the user's messages since the last reply), its images (their storage keys, at most IMAGES_READ, the
  * latest) and the turns before it, from the conversation's messages, oldest first.
  */
@@ -336,16 +351,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
         where: { note: false, followsCard: false, author: { in: ["USER", "TEAM", "AI"] } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: MESSAGES_READ,
-        select: {
-          id: true,
-          author: true,
-          body: true,
-          channel: true,
-          createdAt: true,
-          handedOverAt: true,
-          pageLanguage: true,
-          attachments: { where: { contentType: { in: [...IMAGE_TYPES] } }, orderBy: { createdAt: "asc" }, select: { key: true } },
-        },
+        select: MESSAGE_FIELDS,
       },
     },
   });
@@ -499,7 +505,7 @@ export async function askPerson(projectId: string, conversation: { id: string; n
       where: { conversationId: conversation.id, note: false, followsCard: false, author: { in: ["USER", "TEAM", "AI"] } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: MESSAGES_READ,
-      select: { id: true, author: true, body: true, channel: true, createdAt: true, handedOverAt: true, pageLanguage: true },
+      select: MESSAGE_FIELDS,
     })
   ).reverse() as Message[];
   const latest = messages.findLast((message) => message.author === "USER");

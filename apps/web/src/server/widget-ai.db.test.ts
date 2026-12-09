@@ -13,7 +13,7 @@ import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
 
 import { runAiTurn } from "./ai-turn";
-import { AI_IMAGE_SIDE } from "./attachments";
+import { AI_IMAGE_SIDE, MAX_FILE_BYTES } from "./attachments";
 import { rateDocsAnswer } from "@/test/ask-ai";
 import { createArticle, publishArticle } from "./operations/docs";
 import { replyToConversation } from "./operations/conversations";
@@ -208,6 +208,34 @@ test("a message with an image goes to the AI, which reads it scaled down, even w
   expect(await prisma.conversationEvent.count({ where: { conversationId: (await off.conversation()).id, kind: "handed_over" } })).toBe(1);
 });
 
+test("the AI reads a question's latest 4 images, not one over the widget's cap on a file (an email's), and hands over where one can't be read", async () => {
+  const { project, auth, conversation, turn } = await setup();
+  const images = [];
+  for (const width of [100, 200, 300, 400, 500]) {
+    images.push(await upload(project.slug, auth, `${width}.png`, "image/png", await sharp({ create: { width, height: 50, channels: 3, background: "#000000" } }).png().toBuffer()));
+  }
+  expect(await widgetStartConversation(project.slug, auth, QUESTION, undefined, images)).toEqual({ number: 1 });
+  // An email's image may be bigger than the widget takes: it's left out, never read in part. (No file behind it: read, it would fail.)
+  const [message] = await prisma.conversationMessage.findMany({ where: { conversationId: (await conversation()).id } });
+  await prisma.conversationAttachment.create({
+    data: { projectId: project.id, messageId: message!.id, key: `attachments/${project.id}/big`, filename: "photo.jpg", contentType: "image/jpeg", size: MAX_FILE_BYTES + 1 },
+  });
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
+  expect(await turn()).toBe("answered");
+  const widths = await Promise.all(model.requests.at(-1)!.images!.map(async (url) => (await sharp(Buffer.from(url.split(",")[1]!, "base64")).metadata()).width));
+  expect(widths).toEqual([200, 300, 400, 500]);
+
+  // A file that says it's a PNG and isn't: it can't be read, so it's handed over, as a failed answer is.
+  const broken = await upload(project.slug, auth, "error.png", "image/png", new TextEncoder().encode("not a png"));
+  expect(await widgetSendMessage(project.slug, auth, 1, "And this?", [broken])).toEqual({});
+  expect(await conversation()).toMatchObject({ handledBy: "AI" });
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, "And this?");
+  model.reply("They sent an error.", undefined, "And this?");
+  expect(await turn()).toBe("handed_over");
+  expect(await conversation()).toMatchObject({ handledBy: "TEAM" });
+});
+
 test("a later message with a file that isn't an image, on a conversation the AI has, goes to the team", async () => {
   const { project, auth, conversation } = await setup();
   await widgetStartConversation(project.slug, auth, QUESTION);
@@ -240,8 +268,11 @@ test("a message that needs no reply ends the turn with none, and the open thread
   } finally {
     stop();
   }
-  // Ask a person is still there: a first "hi" isn't left with nowhere to go.
+  // Ask a person is still there: a first "hi" isn't left with nowhere to go. Pressed, it hands over with its summary.
   expect(await opened()).toMatchObject({ withAi: true, answering: false, askPerson: true, messages: [{ body: "Thanks!" }] });
+  model.reply("They said thanks.", undefined, "Thanks!");
+  expect(await widgetAskPerson(project.slug, auth, 1)).toEqual({});
+  expect(await conversation()).toMatchObject({ handledBy: "TEAM", pathDueAt: null });
 });
 
 test("kept with the AI by a workflow, Ask a person is gone, and pressing it again asks no model for a summary", async () => {
