@@ -29,6 +29,7 @@ import {
   toApiStatus,
   uploadImage,
   queueChangelogTranslations,
+  deleteChangelogEntries,
 } from "@tuti/jobs";
 import { mediaLimit, mediaStorage } from "@tuti/shared/storage";
 import { aiEnabled, complete, creditsEnabled, creditsPerUsageDollar, listModels, log, MAX_ENTRY_LENGTH } from "@tuti/shared";
@@ -1903,13 +1904,8 @@ export const deleteChangelogEntry = defineOperation({
   output: z.object({ deleted: z.number().int().describe("The deleted entry's number").meta({ examples: [7] }) }).describe("What was deleted"),
   run: async ({ projectId }, { number }) => {
     const entry = await teamEntry(projectId, number);
-    // Its slug is never another entry's (claimChangelogSlug): its links, feed guid and the widget's records of it stay its own.
-    await prisma.$transaction(async (tx) => {
-      const { slug } = await tx.changelogEntry.delete({ where: { id: entry.id }, select: { slug: true } });
-      if (slug) {
-        await tx.changelogRetiredSlug.createMany({ data: [{ projectId, slug }], skipDuplicates: true });
-      }
-    });
+    // Its slug retired with it: never another entry's.
+    await prisma.$transaction((tx) => deleteChangelogEntries(tx, { id: entry.id }));
     return { deleted: number };
   },
 });

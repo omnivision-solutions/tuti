@@ -198,6 +198,19 @@ test("removing takes exactly the sample content, edited or not, with what only i
   expect((await samples(project.id)).posts).toHaveLength(3);
 });
 
+test("removing takes the sample entry's slug out of use for good: the team's own entry with its title, or sample content added again, gets another", async () => {
+  const { project, team } = await setup();
+  await addSampleContent(project.slug);
+  const [sample] = (await samples(project.id)).entries;
+  expect(sample).toMatchObject({ title: "Welcome to our changelog", slug: "welcome-to-our-changelog" });
+  expect(await removeSampleContent(project.slug)).toEqual({});
+  // Its links, feed guid and the widget's records of it (a dismissed popup, a kept draft) never lead to another entry.
+  const own = await call(createChangelogEntry, team, { title: "Welcome to our changelog", body: "Hello!" });
+  expect((await call(publishChangelogEntry, team, { number: own.number })).slug).toBe("welcome-to-our-changelog-2");
+  await addSampleContent(project.slug);
+  expect((await samples(project.id)).entries.map((entry) => entry.slug)).toEqual(["welcome-to-our-changelog-3"]);
+});
+
 test("a reply in the sample conversation is never emailed: its person isn't real", async () => {
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
   const { project, team } = await setup();

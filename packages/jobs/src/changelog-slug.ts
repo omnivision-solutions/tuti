@@ -36,6 +36,18 @@ export async function claimChangelogSlug(tx: Prisma.TransactionClient, entryId: 
 }
 
 /**
+ * Deletes the changelog entries `where` names, for good, retiring their slugs (changelog_retired_slug): claimChangelogSlug
+ * never gives them to another entry, so a deleted entry's links, feed guid and the widget's records of it stay its own.
+ * Every way entries are deleted goes through here (a project's own deletion takes its retired slugs with it). Call it in a
+ * transaction.
+ */
+export async function deleteChangelogEntries(tx: Prisma.TransactionClient, where: Prisma.ChangelogEntryWhereInput) {
+  const slugged = await tx.changelogEntry.findMany({ where: { AND: [where, { slug: { not: null } }] }, select: { projectId: true, slug: true } });
+  await tx.changelogRetiredSlug.createMany({ data: slugged.map(({ projectId, slug }) => ({ projectId, slug: slug! })), skipDuplicates: true });
+  return tx.changelogEntry.deleteMany({ where });
+}
+
+/**
  * Gives every published entry without a slug one (claimChangelogSlug): those published before entries had slugs, and any
  * the previous release published during a deploy. When the server starts; until then their addresses are their numbers,
  * which is why they keep redirecting to their slugs' (numberAddress).

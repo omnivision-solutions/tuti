@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { fromPlainText } from "@tuti/content";
 import { type Prisma, prisma, type Product } from "@tuti/db";
-import { claimChangelogSlug, lockProject } from "@tuti/jobs";
+import { claimChangelogSlug, deleteChangelogEntries, lockProject } from "@tuti/jobs";
 import { articleLimit } from "@tuti/shared";
 
 import { withLockRetries } from "./lock-retries";
@@ -249,7 +249,8 @@ async function removeOnce(projectId: string) {
     await tx.post.deleteMany({ where: sample(projectId) });
     await tx.article.deleteMany({ where: sample(projectId) });
     await tx.collection.deleteMany({ where: sample(projectId) });
-    await tx.changelogEntry.deleteMany({ where: sample(projectId) });
+    // Their slugs retired with them: the team's own entry with a sample one's title gets another.
+    await deleteChangelogEntries(tx, sample(projectId));
     await tx.user.deleteMany({ where: { id: { in: people } } });
     if (touched.length > 0) {
       await tx.$executeRaw`
