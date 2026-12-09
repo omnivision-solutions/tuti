@@ -32,6 +32,8 @@ export type ModelRequest = {
   model: string;
   system: string;
   user: string;
+  /** Images sent after the user's text (their data URLs), where the user message had any. */
+  images?: string[];
   maxTokens?: number;
   messages: ModelMessage[];
   tools?: unknown[];
@@ -328,7 +330,11 @@ export async function startModelFake({ embeddings: given }: { embeddings?: OpenA
         });
       }
       const message = (role: string) => body.messages?.find((m) => m.role === role)?.content;
-      const [system, user] = [message("system"), message("user")];
+      const [system, content] = [message("system"), message("user")];
+      // A user message with images is parts: its text, then the images.
+      const parts = Array.isArray(content) ? (content as { type?: string; text?: string; image_url?: { url?: string } }[]) : null;
+      const user = parts ? parts.find((part) => part.type === "text")?.text : content;
+      const attached = parts?.filter((part) => part.type === "image_url").map((part) => part.image_url?.url ?? "");
       if (typeof body.model !== "string" || typeof system !== "string" || typeof user !== "string") {
         unexpected.push(`a request without a model, a system and a user message: ${raw.slice(0, 200)}`);
         return send(400, { error: { message: "expected a model, a system and a user message" } });
@@ -342,6 +348,7 @@ export async function startModelFake({ embeddings: given }: { embeddings?: OpenA
         model: body.model,
         system,
         user,
+        ...(attached && attached.length > 0 && { images: attached }),
         ...(typeof body.max_tokens === "number" && { maxTokens: body.max_tokens }),
         messages: body.messages!,
         ...(Array.isArray(body.tools) && { tools: body.tools }),

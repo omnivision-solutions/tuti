@@ -101,7 +101,7 @@ test("an owner sets Tuti AI's one level on Tuti AI › General; Custom shows eac
   const sent = owner.locator("#sent");
   await expect(sent.getByRole("heading", { name: "What's sent" })).toBeVisible();
   await expect(sent).toContainText("what each job needs");
-  await expect(sent).toContainText("Answers, drafts and summaries: the conversation, and the articles and knowledge they come from.");
+  await expect(sent).toContainText("Answers, drafts and summaries: the conversation (with the images people attach in the widget), and the articles and knowledge they come from.");
   await expect(sent).toContainText("Spam and duplicates: new messages and posts.");
   const usage = owner.locator("#usage");
   await expect(usage).toContainText("No usage yet.");

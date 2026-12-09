@@ -384,6 +384,8 @@ function AskAiDialog({
   const inputId = useId();
   /** Asked, not just closed: focus goes to the text the AI edits. */
   const asked = useRef(false);
+  /** Handed to Draft with AI: its dialog has the focus, and gives it back itself. */
+  const drafting = useRef(false);
   const ask = (instruction: string) => {
     asked.current = true;
     onAsk(instruction);
@@ -397,6 +399,11 @@ function AskAiDialog({
       <DialogContent
         // Back to the text, which the AI is now editing; closed without asking from a header's button, back to that button.
         finalFocus={() => {
+          // Draft with AI's dialog is open by the time this one is gone: taking the focus back would take it out of that one.
+          if (drafting.current) {
+            drafting.current = false;
+            return false;
+          }
           const toText = asked.current || !whole;
           asked.current = false;
           if (!toText) {
@@ -449,6 +456,7 @@ function AskAiDialog({
                 variant="ghost"
                 className="sm:mr-auto"
                 onClick={() => {
+                  drafting.current = true;
                   onClose();
                   draft();
                 }}

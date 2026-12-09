@@ -659,6 +659,8 @@
     "messages": "메시지",
     "whatsNew": "업데이트",
     "latestUpdate": "최신 업데이트",
+    "earlierUpdates": "이전",
+    "newUpdate": "새 소식",
     "seeAll": "모두 보기",
     "newUpdates": "{label}, 새 소식 있음",
     "newCount": "새 소식 {count}개",

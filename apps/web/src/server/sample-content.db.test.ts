@@ -135,7 +135,7 @@ test("adds the sample content for the products that are on (the first run's pick
   await addSampleContent(project.slug);
   found = await samples(project.id);
   expect([found.posts.length, found.collections.length, found.articles.length]).toEqual([3, 1, 2]);
-  expect(found.entries.map((e) => [e.title, e.publishedAt !== null, e.announced])).toEqual([["Welcome to our changelog", true, false]]);
+  expect(found.entries.map((e) => [e.title, e.publishedAt !== null, e.announced, e.slug])).toEqual([["Welcome to our changelog", true, false, "welcome-to-our-changelog"]]);
   expect(found.conversations.map((c) => [c.subject, c.status, c.messages.length])).toEqual([["Can I export my data?", "OPEN", 1]]);
   expect(await prisma.user.count({ where: { sampleProjectId: project.id } })).toBe(3);
 
@@ -198,6 +198,19 @@ test("removing takes exactly the sample content, edited or not, with what only i
   expect((await samples(project.id)).posts).toHaveLength(3);
 });
 
+test("removing takes the sample entry's slug out of use for good: the team's own entry with its title, or sample content added again, gets another", async () => {
+  const { project, team } = await setup();
+  await addSampleContent(project.slug);
+  const [sample] = (await samples(project.id)).entries;
+  expect(sample).toMatchObject({ title: "Welcome to our changelog", slug: "welcome-to-our-changelog" });
+  expect(await removeSampleContent(project.slug)).toEqual({});
+  // Its links, feed guid and the widget's records of it (a dismissed popup, a kept draft) never lead to another entry.
+  const own = await call(createChangelogEntry, team, { title: "Welcome to our changelog", body: "Hello!" });
+  expect((await call(publishChangelogEntry, team, { number: own.number })).slug).toBe("welcome-to-our-changelog-2");
+  await addSampleContent(project.slug);
+  expect((await samples(project.id)).entries.map((entry) => entry.slug)).toEqual(["welcome-to-our-changelog-3"]);
+});
+
 test("a reply in the sample conversation is never emailed: its person isn't real", async () => {
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
   const { project, team } = await setup();
@@ -230,14 +243,14 @@ test("sample content is kept from search engines and AI tools: out of the sitema
   const xml = await (await sitemap(request, params())).text();
   expect(xml).toContain(`${postPath({ ...own, board: { slug: "feature-requests" } })}<`);
   expect(xml).toContain(`/help/${ownArticle.slug}<`);
-  expect(xml).toContain(`/changelog/${ownEntry.number}<`);
+  expect(xml).toContain("/changelog/faster-search<");
   for (const post of posts) {
     expect(xml).not.toContain(`-${post.number}<`);
   }
   for (const page of [...articles, ...collections]) {
     expect(xml).not.toContain(`/help/${page.slug}<`);
   }
-  expect(xml).not.toContain(`/changelog/${entries[0]!.number}<`);
+  expect(xml).not.toContain(`/changelog/${entries[0]!.slug}<`);
 
   const text = await (await llms(request, params())).text();
   expect(text).toContain(`/help/${ownArticle.slug}.md`);
@@ -257,8 +270,8 @@ test("sample content is kept from search engines and AI tools: out of the sitema
   const postParam = (post: { number: number; title: string }) => params({ board: "feature-requests", post: postPath({ ...post, board: { slug: "feature-requests" } }).split("/").at(-1) });
   expect((await postMetadata(postParam(posts[0]!))).robots).toEqual({ index: false });
   expect((await postMetadata(postParam(own))).robots).toBeUndefined();
-  expect((await changelogMetadata(params({ number: String(entries[0]!.number) }))).robots).toEqual({ index: false });
-  expect((await changelogMetadata(params({ number: String(ownEntry.number) }))).robots).toBeUndefined();
+  expect((await changelogMetadata(params({ number: entries[0]!.slug! }))).robots).toEqual({ index: false });
+  expect((await changelogMetadata(params({ number: "faster-search" }))).robots).toBeUndefined();
 });
 
 const log = { info: () => {}, warn: () => {} };
@@ -291,8 +304,8 @@ test("later on, sample content still reaches nobody: no notice to the team, no w
   const ownEntry = await call(createChangelogEntry, team, { title: "Faster search", body: "Search is quicker." });
   await call(publishChangelogEntry, team, { number: ownEntry.number, announce: false });
   const feed = await (await rss(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) } as never)).text();
-  expect(feed).toContain(`/changelog/${ownEntry.number}<`);
-  expect(feed).not.toContain(`/changelog/${entries[0]!.number}<`);
+  expect(feed).toContain("/changelog/faster-search<");
+  expect(feed).not.toContain(`/changelog/${entries[0]!.slug}<`);
 
   // Embedding (an edit's job, or the backfill) leaves sample articles alone: no AI usage.
   const openai = await startOpenAIFake();

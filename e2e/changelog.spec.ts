@@ -168,11 +168,10 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   await expect(team.getByRole("button", { name: "Draft with AI" })).toHaveCount(0);
   await team.getByRole("button", { name: "Ask AI", exact: true }).click();
   await team.getByRole("dialog", { name: "Ask AI" }).getByRole("button", { name: "Draft with AI…" }).click();
-  const confirm = team.getByRole("alertdialog");
-  await expect(confirm).toContainText("Replace the text with an AI draft?");
-  await expect(confirm).toContainText("AI writes release notes from the entry's saved text, its pull requests and the posts it completes.");
+  const confirm = team.getByRole("alertdialog", { name: "Draft with AI" });
+  await expect(confirm).toHaveAccessibleDescription("Replaces the current text, including unsaved changes.");
   await checkpoint(team, "team-changelog-ai-draft-confirm", { fullPage: false });
-  await confirm.getByRole("button", { name: "Replace the text" }).click();
+  await confirm.getByRole("button", { name: "Generate draft" }).click();
   await expect(team.getByText("Drafted with AI")).toBeVisible();
   // The keyboard's focus back on Ask AI's button.
   await expect(team.getByRole("button", { name: "Ask AI", exact: true })).toBeFocused();
@@ -213,7 +212,7 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   // Where it stands, in the sidebar; where readers see it, in More actions (as on a post's page).
   await expect(sidebar.getByRole("region", { name: "Status" })).toContainText(/^Status Published \d{1,2} \w+/);
   await team.getByRole("button", { name: "More actions" }).filter({ visible: true }).click();
-  await expect(team.getByRole("link", { name: "View on portal" })).toHaveAttribute("href", `${portalUrl(slug)}/changelog/1`);
+  await expect(team.getByRole("link", { name: "View on portal" })).toHaveAttribute("href", `${portalUrl(slug)}/changelog/dark-mode-is-here`);
   await team.keyboard.press("Escape");
   // Save and Unpublish together in the page's own sticky toolbar.
   for (const name of ["Save", "Unpublish"]) {
@@ -313,7 +312,7 @@ test("people see a published entry on the portal: they react, follow its feed an
   await checkpoint(ada, "portal-changelog");
   // Readers react on the entry's own page, one of each, on and off; the team's list shows the counts.
   await entry.getByRole("link", { name: "Dark mode is here" }).click();
-  await ada.waitForURL(/\/changelog\/1$/);
+  await ada.waitForURL(/\/changelog\/dark-mode-is-here$/);
   await expect(entry.getByRole("heading", { name: "A darker look", level: 2 })).toBeVisible();
   // Its page: the way back, the 36px title, its tags and date under it.
   await expect(entry.getByRole("link", { name: "Changelog" })).toHaveAttribute("href", "/changelog");
@@ -351,7 +350,7 @@ test("people see a published entry on the portal: they react, follow its feed an
   await expect(published.locator("time")).toHaveText(/^Published \d{1,2} [A-Z][a-z]{2,3}$/);
   // Signed out: the counts, and a nudge to sign in.
   const reader = await newPerson(browser, portalUrl(slug));
-  await reader.goto("/changelog/1");
+  await reader.goto("/changelog/dark-mode-is-here");
   const readerTada = reader.getByRole("button", { name: /^React with 🎉/ });
   await expect(readerTada).toHaveAccessibleName("React with 🎉 (1)");
   await expect(readerTada).toBeDisabled();
@@ -362,8 +361,11 @@ test("people see a published entry on the portal: they react, follow its feed an
   // There as grey fills too, not bare emoji; and they react there, above the title's link stretched over the entry.
   const listThumbs = ada.getByRole("article", { name: "Dark mode is here" }).getByRole("button", { name: /^React with 👍/ });
   await expect(listThumbs).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  // The emoji grey until picked, and theirs with the accent's ring (as the entry's page, not the widget card's pills).
+  await expect(listThumbs.locator("span").first()).toHaveCSS("filter", "grayscale(1)");
   await listThumbs.click();
   await expect(listThumbs).toHaveAttribute("aria-pressed", "true");
+  await expect(listThumbs).not.toHaveCSS("box-shadow", "none");
   await expect(listThumbs).toBeEnabled();
   await listThumbs.click();
   await expect(listThumbs).toHaveAttribute("aria-pressed", "false");
@@ -389,17 +391,19 @@ test("people see a published entry on the portal: they react, follow its feed an
   await built.click();
   await ada.waitForURL(/\/feedback\/[a-z0-9-]+\/dark-mode-1$/);
   await expect(ada.getByText("Completed").first()).toBeVisible();
-  await expect(ada.getByRole("link", { name: "Dark mode is here" })).toHaveAttribute("href", "/changelog/1");
+  await expect(ada.getByRole("link", { name: "Dark mode is here" })).toHaveAttribute("href", "/changelog/dark-mode-is-here");
 
   // A reaction the server refuses (the entry was unpublished meanwhile) says why and isn't shown as kept.
-  await ada.goto("/changelog/1");
+  await ada.goto("/changelog/dark-mode-is-here");
   const heart = ada.getByRole("button", { name: /^React with ❤️/ });
   await expect(heart).toHaveAccessibleName("React with ❤️");
   await team.goto(`/app/${slug}/changelog/1`);
   await team.getByRole("button", { name: "Unpublish" }).click();
   await expect(team.getByText("Unpublished", { exact: true })).toBeVisible();
   await heart.click();
-  await expect(ada.getByText("There's no changelog entry #1")).toBeVisible();
+  // Named by its slug, the refusal doesn't give its number away.
+  await expect(ada.getByText("There's no such changelog entry")).toBeVisible();
+  await expect(ada.getByText(/changelog entry #\d/)).toHaveCount(0);
   await expect(heart).toHaveAccessibleName("React with ❤️");
   await expect(heart).toHaveAttribute("aria-pressed", "false");
 });
@@ -482,11 +486,30 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
     tone,
   );
   await team.getByRole("button", { name: "Ask AI", exact: true }).click();
-  await team.getByRole("dialog", { name: "Ask AI" }).getByRole("button", { name: "Draft with AI…" }).click();
-  await team.getByRole("alertdialog").getByRole("button", { name: "Replace the text" }).click();
+  const askAiDialog = team.getByRole("dialog", { name: "Ask AI" });
+  await askAiDialog.getByRole("button", { name: "Draft with AI…" }).click();
+  // With instructions of their own for this draft, typed as it opens: the keyboard's focus stays in the box once Ask AI's
+  // dialog is gone. Several lines (Enter doesn't draft), sent with the settings' tone.
+  const drafting = team.getByRole("alertdialog", { name: "Draft with AI" });
+  const instructions = drafting.getByLabel("Instructions");
+  await expect(askAiDialog).toBeHidden();
+  await expect(instructions).toBeFocused();
+  await team.keyboard.type("Lead with the speed");
+  await team.keyboard.press("Enter");
+  await team.keyboard.type("Keep it short");
+  await expect(instructions).toHaveValue("Lead with the speed\nKeep it short");
+  // However long they are, on a phone Generate draft stays on screen (the box scrolls).
+  await team.setViewportSize({ width: 390, height: 664 });
+  const typed = await instructions.inputValue();
+  await instructions.fill("Keep it short. ".repeat(66));
+  await expect(drafting.getByRole("button", { name: "Generate draft" })).toBeInViewport({ ratio: 1 });
+  await instructions.fill(typed);
+  await team.setViewportSize({ width: 1280, height: 720 });
+  await drafting.getByRole("button", { name: "Generate draft" }).click();
   await expect(team.getByText("Drafted with AI")).toBeVisible();
   const asked = (await modelRequests()).find((request) => request.user.includes(tone));
   expect(asked?.model).toBe("anthropic/claude-opus-5.5");
+  expect(asked?.user).toContain('"teamInstructions": "Lead with the speed\\nKeep it short"');
   expect(asked?.user).toContain('"title": "Dark mode is here"');
   expect(asked?.user).toContain("Switch to the dark theme from your profile menu.");
 
@@ -752,15 +775,15 @@ test("the changelog's entries show excerpts, its tags their counts, and months j
       const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       return { inside: el.contains(at), link: at?.closest("a")?.getAttribute("href") ?? null };
     });
-  expect(await hit(excerptOf("Release 21"))).toEqual({ inside: false, link: "/changelog/21" });
+  expect(await hit(excerptOf("Release 21"))).toEqual({ inside: false, link: "/changelog/release-21" });
   expect(await hit(tagOf("Release 21", "New"))).toEqual({ inside: true, link: null });
   // (forced: the title's link over the text is what takes the click, which Playwright otherwise reads as blocked)
   await excerptOf("Release 21").click({ force: true });
-  await expect(reader).toHaveURL(/\/changelog\/21$/);
+  await expect(reader).toHaveURL(/\/changelog\/release-21$/);
   await expect(main.getByText("And last, exports in CSV.")).toBeVisible();
   await reader.goBack();
   await excerptOf("Release 20").click({ force: true });
-  await expect(reader).toHaveURL(/\/changelog\/20$/);
+  await expect(reader).toHaveURL(/\/changelog\/release-20$/);
   await reader.goBack();
   // The month index, beside the list, stays in view as the page scrolls; a month opens the page its newest entry is on.
   const dot = latest.locator("p:has(> time) > span[aria-hidden]");
@@ -879,7 +902,7 @@ test("the changelog's tags filter it, a page further are older entries, and a ph
   await reader.emulateMedia({ colorScheme: "dark" });
   await checkpoint(reader, "portal-changelog-phone-dark", { fullPage: false });
   await reader.emulateMedia({ colorScheme: "light" });
-  await reader.goto("/changelog/21");
+  await reader.goto("/changelog/release-21");
   await reader.getByRole("banner").getByRole("button", { name: "Menu" }).click();
   const entries = reader.getByRole("dialog", { name: "Menu" }).getByRole("navigation", { name: "Changelog entries" });
   const newest = entries.getByRole("link", { name: /^15 October 2026\s*Release 21$/ });
@@ -887,7 +910,7 @@ test("the changelog's tags filter it, a page further are older entries, and a ph
   await expect(entries.getByRole("link", { name: /Release 20$/ })).not.toHaveAttribute("aria-current");
   await checkpoint(reader, "portal-changelog-phone-menu", { fullPage: false });
   await entries.getByRole("link", { name: /Release 20$/ }).click();
-  await expect(reader).toHaveURL(/\/changelog\/20$/);
+  await expect(reader).toHaveURL(/\/changelog\/release-20$/);
   await expect(reader.getByRole("dialog", { name: "Menu" })).toBeHidden();
 
   // Over more than six months, the index shows the latest six; the rest open under "Earlier months".
@@ -1179,7 +1202,7 @@ test("the next release waits to be written; its entry gets a featured image read
   await expect(titles.getByRole("button", { name: "Publish", exact: true })).toHaveClass(primary);
   await checkpoint(team, "team-changelog-publish-titles");
   await titles.getByRole("button", { name: "Draft with AI first" }).click();
-  const replace = team.getByRole("alertdialog", { name: "Replace the text with an AI draft?" });
+  const replace = team.getByRole("alertdialog", { name: "Draft with AI" });
   await expect(replace).toBeVisible();
   await expect(titles).toBeHidden();
   await replace.getByRole("button", { name: "Cancel" }).click();
@@ -1206,8 +1229,8 @@ test("the next release waits to be written; its entry gets a featured image read
   await draftButton.focus();
   await team.keyboard.press("Enter");
   await expect(replace).toBeVisible();
-  await replace.getByRole("button", { name: "Replace the text" }).focus();
-  await team.keyboard.press("Enter");
+  // Ctrl/⌘+Enter in the instructions' box drafts, as Generate draft does.
+  await replace.getByLabel("Instructions").press("ControlOrMeta+Enter");
   await expect(team.getByText("Drafted with AI")).toBeVisible();
   await expect(replace).toBeHidden();
   await expect(draftButton).toHaveCount(0);
@@ -1256,7 +1279,7 @@ test("the next release waits to be written; its entry gets a featured image read
   // The list's first cover, likely in view, loads at once.
   await expect(cover).toHaveAttribute("loading", "eager");
   await checkpoint(ada, "portal-changelog-cover");
-  await ada.goto("/changelog/1");
+  await ada.goto("/changelog/dark-mode-is-here");
   await expect(cover).toBeVisible();
   await ada.setViewportSize({ width: 390, height: 844 });
   await ada.emulateMedia({ colorScheme: "dark" });
@@ -1636,7 +1659,7 @@ test("an entry with no cover gets one composed: picked from its designs as it's 
   await expect.poll(() => featured.getByRole("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   expect(await saved(2)).toMatchObject({ status: "published", cover: { width: 1600, height: 840 } });
   const reader = await (await browser.newContext()).newPage();
-  await reader.goto(`${portalUrl(slug)}/changelog/2`);
+  await reader.goto(`${portalUrl(slug)}/changelog/small-fixes`);
   const shown = reader.getByRole("img", { name: "Small fixes" });
   await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   await checkpoint(reader, "portal-changelog-composed-cover");
@@ -1771,7 +1794,7 @@ test("readers get the changelog by email: confirmed first, each entry published 
   // The entry arrives: its title, text and link, and a way out.
   const entry = await latestEmailTo(address, { subject: /^Acme: Dark mode is here$/ });
   expect(entry.text).toContain("Switch themes from your profile menu.");
-  expect(entry.text).toContain(`${portalUrl(slug)}/changelog/1`);
+  expect(entry.text).toContain(`${portalUrl(slug)}/changelog/dark-mode-is-here`);
   await team.reload();
   await expect(email).toHaveAccessibleDescription("Sent to 1 subscriber");
   // Said once: no "told 1 subscriber" beside it.
@@ -1813,7 +1836,7 @@ test("readers comment on an entry's page: they edit and delete their own, the te
 
   // Signed out: no box, a way to sign in.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.goto("/changelog/1");
+  await visitor.goto("/changelog/dark-mode-is-here");
   const visitorComments = visitor.getByRole("region", { name: "Comments" });
   await expect(visitorComments.getByRole("heading", { name: "0 comments" })).toBeVisible();
   await expect(visitorComments.getByText("Sign in to comment.")).toBeVisible();
@@ -1826,13 +1849,13 @@ test("readers comment on an entry's page: they edit and delete their own, the te
 
   // Signed in: they comment, under the reactions.
   const ada = await signUp(browser, portalUrl(slug), "Ada Reader");
-  await ada.goto("/changelog/1");
+  await ada.goto("/changelog/dark-mode-is-here");
   const comments = ada.getByRole("region", { name: "Comments" });
   const box = comments.getByRole("textbox", { name: "Comment" });
   await box.fill("Finally! My eyes thank you.");
   // Posted, the box empties as the comment shows in the thread, in one commit: until the page's refresh lands (held here),
   // the box keeps what was posted.
-  const releasePosted = await holdNavigations(ada, /\/changelog\/1\?_rsc=/);
+  const releasePosted = await holdNavigations(ada, /\/changelog\/dark-mode-is-here\?_rsc=/);
   await comments.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(ada.getByText("Comment posted")).toBeVisible();
   await expect(box).toHaveText("Finally! My eyes thank you.");
@@ -1876,7 +1899,7 @@ test("readers comment on an entry's page: they edit and delete their own, the te
   await expect(comments.getByText("Write something first")).toHaveCount(0);
   await replaceText(edit, "Finally! Works on my phone too.");
   // Saved, the editor closes as the comment shows its new text, in one commit: never the old text in between.
-  const releaseSaved = await holdNavigations(ada, /\/changelog\/1\?_rsc=/);
+  const releaseSaved = await holdNavigations(ada, /\/changelog\/dark-mode-is-here\?_rsc=/);
   await comments.getByRole("button", { name: "Save" }).click();
   await expect(ada.getByText("Comment saved")).toBeVisible();
   await expect(edit).toHaveText("Finally! Works on my phone too.");

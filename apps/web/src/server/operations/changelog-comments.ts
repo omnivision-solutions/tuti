@@ -6,7 +6,7 @@ import { claimsOf, groupClaims } from "@/lib/reader-groups";
 
 import { attachMedia, displayDoc, readContent } from "../content";
 import { writesAsReader } from "../session";
-import { isTeam, mayReadEntry } from "./changelog";
+import { entrySlug, forEntry, isTeam, mayReadEntry, numberOrSlug } from "./changelog";
 import { authorId, describedAuthor, MAX_TEXT_LENGTH, saving } from "./create";
 import { type Actor, actingUserId, defineOperation, OperationError } from "./define";
 import { commentShape } from "./read";
@@ -17,6 +17,9 @@ import { commentShape } from "./read";
  */
 
 const entryNumber = z.coerce.number().int().positive().describe("The entry's number in the project").meta({ examples: [7] });
+/** Which entry: its number (the team's, the API's), or its slug (readers', who never learn its number). */
+const whichEntry = { number: entryNumber.optional(), slug: entrySlug.optional() };
+const oneOf = [numberOrSlug, "Give the entry's number or its slug, not both"] as const;
 const commentId = z.string().min(1).max(64).describe("The comment's id (changelogComments.list)").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] });
 const text = {
   body: z.string().max(MAX_TEXT_LENGTH * 2).optional().describe("Its text, as plain text; ignored when `content` is sent").meta({ examples: ["Love it, thanks!"] }),
@@ -113,16 +116,17 @@ export const listChangelogComments = defineOperation({
   path: "/changelog/{number}/comments",
   scope: "read",
   access: "anyone",
-  input: z.object({ number: entryNumber }),
+  input: z.object(whichEntry).refine(...oneOf),
   output: z.object({ comments: z.array(entryCommentOutput).describe("The comments, oldest first") }).describe("The entry's comments"),
-  run: async ({ actor, projectId }, { number }) => {
-    const entry = await visibleEntry(actor, projectId, number);
-    const [comments, team] = await Promise.all([
-      prisma.changelogComment.findMany({ where: { entryId: entry.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select }),
-      teamIds(projectId),
-    ]);
-    return { comments: comments.map((comment) => view(comment, team)) };
-  },
+  run: ({ actor, projectId }, input) =>
+    forEntry({ actor, projectId }, input, async (number) => {
+      const entry = await visibleEntry(actor, projectId, number);
+      const [comments, team] = await Promise.all([
+        prisma.changelogComment.findMany({ where: { entryId: entry.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select }),
+        teamIds(projectId),
+      ]);
+      return { comments: comments.map((comment) => view(comment, team)) };
+    }),
 });
 
 export const myChangelogComments = defineOperation({
@@ -134,13 +138,14 @@ export const myChangelogComments = defineOperation({
   scope: "read",
   access: "anyone",
   errors: [404],
-  input: z.object({ number: entryNumber }),
+  input: z.object(whichEntry).refine(...oneOf),
   output: z.object({ ids: z.array(z.string()) }),
-  run: async ({ actor, projectId }, { number }) => {
-    const entry = await visibleEntry(actor, projectId, number);
-    const own = await prisma.changelogComment.findMany({ where: { entryId: entry.id, authorId: actingUserId(actor) }, select: { id: true } });
-    return { ids: own.map(({ id }) => id) };
-  },
+  run: ({ actor, projectId }, input) =>
+    forEntry({ actor, projectId }, input, async (number) => {
+      const entry = await visibleEntry(actor, projectId, number);
+      const own = await prisma.changelogComment.findMany({ where: { entryId: entry.id, authorId: actingUserId(actor) }, select: { id: true } });
+      return { ids: own.map(({ id }) => id) };
+    }),
 });
 
 export const createChangelogComment = defineOperation({
@@ -152,30 +157,31 @@ export const createChangelogComment = defineOperation({
   scope: "write",
   access: "anyone",
   errors: [409],
-  input: z.object({ number: entryNumber, ...text, author: describedAuthor }),
+  input: z.object({ ...whichEntry, ...text, author: describedAuthor }).refine(...oneOf),
   output: entryCommentOutput.describe("The comment written"),
   example: { body: "Love it, thanks!", author: { id: "user-42", name: "Sam", email: "sam@example.com" } },
-  run: async (context, input) => {
-    const { projectId } = context;
-    const entry = await visibleEntry(context.actor, projectId, input.number);
-    published(entry);
-    const read = await readText(projectId, input);
-    const userId = await authorId(context, input.author);
-    // Written by the widget's person or with a portal's session: a reader's, never shown as the team's, whoever wrote it.
-    const asReader = await writesAsReader(context.actor, userId);
-    const comment = await saving(() =>
-      prisma.$transaction(async (tx) => {
-        await stillPublished(tx, entry.id, input.number);
-        const created = await tx.changelogComment.create({
-          data: { entryId: entry.id, authorId: userId, body: read.text, content: read.doc, asReader },
-          select,
-        });
-        await attachMedia(tx, projectId, read.mediaIds);
-        return created;
-      }),
-    );
-    return view(comment, await teamIds(projectId));
-  },
+  run: (context, input) =>
+    forEntry(context, input, async (number) => {
+      const { projectId } = context;
+      const entry = await visibleEntry(context.actor, projectId, number);
+      published(entry);
+      const read = await readText(projectId, input);
+      const userId = await authorId(context, input.author);
+      // Written by the widget's person or with a portal's session: a reader's, never shown as the team's, whoever wrote it.
+      const asReader = await writesAsReader(context.actor, userId);
+      const comment = await saving(() =>
+        prisma.$transaction(async (tx) => {
+          await stillPublished(tx, entry.id, number);
+          const created = await tx.changelogComment.create({
+            data: { entryId: entry.id, authorId: userId, body: read.text, content: read.doc, asReader },
+            select,
+          });
+          await attachMedia(tx, projectId, read.mediaIds);
+          return created;
+        }),
+      );
+      return view(comment, await teamIds(projectId));
+    }),
 });
 
 export const updateChangelogComment = defineOperation({
@@ -187,32 +193,33 @@ export const updateChangelogComment = defineOperation({
   scope: "write",
   access: "anyone",
   errors: [409],
-  input: z.object({ number: entryNumber, id: commentId, ...text, author: describedAuthor }),
+  input: z.object({ ...whichEntry, id: commentId, ...text, author: describedAuthor }).refine(...oneOf),
   output: entryCommentOutput.describe("The comment, edited"),
   example: { body: "Love it, thanks! Works great on my phone too.", author: { id: "user-42" } },
-  run: async (context, input) => {
-    const { projectId } = context;
-    const entry = await visibleEntry(context.actor, projectId, input.number);
-    published(entry);
-    const comment = await findComment(entry.id, input.id);
-    if (comment.authorId !== (await authorId(context, input.author))) {
-      throw new OperationError(403, "forbidden", "Only its author can edit a comment");
-    }
-    const read = await readText(projectId, input);
-    const edited = await saving(() =>
-      prisma.$transaction(async (tx) => {
-        await stillPublished(tx, entry.id, input.number);
-        // Deleted meanwhile (its author's other tab, the team): it's gone, not an error.
-        const { count } = await tx.changelogComment.updateMany({ where: { id: comment.id, entryId: entry.id }, data: { body: read.text, content: read.doc, editedAt: new Date() } });
-        if (count === 0) {
-          throw noSuchComment();
-        }
-        await attachMedia(tx, projectId, read.mediaIds);
-        return tx.changelogComment.findUniqueOrThrow({ where: { id: comment.id }, select });
-      }),
-    );
-    return view(edited, await teamIds(projectId));
-  },
+  run: (context, input) =>
+    forEntry(context, input, async (number) => {
+      const { projectId } = context;
+      const entry = await visibleEntry(context.actor, projectId, number);
+      published(entry);
+      const comment = await findComment(entry.id, input.id);
+      if (comment.authorId !== (await authorId(context, input.author))) {
+        throw new OperationError(403, "forbidden", "Only its author can edit a comment");
+      }
+      const read = await readText(projectId, input);
+      const edited = await saving(() =>
+        prisma.$transaction(async (tx) => {
+          await stillPublished(tx, entry.id, number);
+          // Deleted meanwhile (its author's other tab, the team): it's gone, not an error.
+          const { count } = await tx.changelogComment.updateMany({ where: { id: comment.id, entryId: entry.id }, data: { body: read.text, content: read.doc, editedAt: new Date() } });
+          if (count === 0) {
+            throw noSuchComment();
+          }
+          await attachMedia(tx, projectId, read.mediaIds);
+          return tx.changelogComment.findUniqueOrThrow({ where: { id: comment.id }, select });
+        }),
+      );
+      return view(edited, await teamIds(projectId));
+    }),
 });
 
 export const deleteChangelogComment = defineOperation({
@@ -223,18 +230,19 @@ export const deleteChangelogComment = defineOperation({
   path: "/changelog/{number}/comments/{id}",
   scope: "write",
   access: "anyone",
-  input: z.object({ number: entryNumber, id: commentId }),
+  input: z.object({ ...whichEntry, id: commentId }).refine(...oneOf),
   output: z.object({ deleted: z.string().describe("The deleted comment's id").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] }) }).describe("What was deleted"),
-  run: async ({ actor, projectId }, input) => {
-    const entry = await visibleEntry(actor, projectId, input.number);
-    const comment = await findComment(entry.id, input.id);
-    const mine = actor.kind === "user" && comment.authorId === actor.userId;
-    // The team moderates: a key, or a member in the app (on the portal they're a reader: onTeam).
-    if (!mine && !(await isTeam(actor, projectId))) {
-      throw new OperationError(403, "forbidden", "Only its author or the team can delete a comment");
-    }
-    // Its images are freed by release-media once nothing uses them.
-    await prisma.changelogComment.deleteMany({ where: { id: comment.id } });
-    return { deleted: comment.id };
-  },
+  run: ({ actor, projectId }, input) =>
+    forEntry({ actor, projectId }, input, async (number) => {
+      const entry = await visibleEntry(actor, projectId, number);
+      const comment = await findComment(entry.id, input.id);
+      const mine = actor.kind === "user" && comment.authorId === actor.userId;
+      // The team moderates: a key, or a member in the app (on the portal they're a reader: onTeam).
+      if (!mine && !(await isTeam(actor, projectId))) {
+        throw new OperationError(403, "forbidden", "Only its author or the team can delete a comment");
+      }
+      // Its images are freed by release-media once nothing uses them.
+      await prisma.changelogComment.deleteMany({ where: { id: comment.id } });
+      return { deleted: comment.id };
+    }),
 });

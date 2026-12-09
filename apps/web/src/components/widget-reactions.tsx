@@ -14,13 +14,17 @@ import { errorMessage, useTRPCClient, widgetCall } from "@/components/trpc";
  */
 export function WidgetReactions({
   projectSlug,
-  number,
+  slug,
   counts,
   reacted,
   portalSignedIn,
+  pills,
 }: {
+  /** Small hairline pills (on Updates' latest card). */
+  pills?: boolean;
   projectSlug: string;
-  number: number;
+  /** The entry's slug (readers know it by it). */
+  slug: string;
   counts: ReactionCounts;
   reacted: Reaction[];
   portalSignedIn: boolean;
@@ -41,7 +45,7 @@ export function WidgetReactions({
     }
     let current = true;
     // As the person the token is for (changelog.myReactions).
-    client.changelog.myReactions.query({ project: projectSlug, number }, widgetCall(token)).then(
+    client.changelog.myReactions.query({ project: projectSlug, slug }, widgetCall(token)).then(
       ({ reactions: theirs }) => current && setMine({ for: token, reacted: theirs }),
       // Unread, they show none: reacting again saves the state wanted, so nothing's undone by mistake.
       () => current && setMine({ for: token, reacted: [] }),
@@ -49,14 +53,16 @@ export function WidgetReactions({
     return () => {
       current = false;
     };
-  }, [client, projectSlug, token, number]);
+  }, [client, projectSlug, token, slug]);
 
   return (
     <ChangelogReactions
       // Remounted per person, so one's optimistic state never shows as another's.
       key={token ?? "portal"}
       projectSlug={projectSlug}
-      number={number}
+      slug={slug}
+      quiet={pills}
+      pills={pills}
       counts={total}
       reacted={shown}
       // Theirs to give once theirs are read: a click before then would be counted against a list that's about to change.
@@ -65,7 +71,7 @@ export function WidgetReactions({
         // As the widget's person (by their token), else the portal's session on its own site.
         let counts: ReactionCounts;
         try {
-          ({ reactions: counts } = await client.changelog.react.mutate({ project: projectSlug, number, reaction, reacted: on }, widgetCall(token)));
+          ({ reactions: counts } = await client.changelog.react.mutate({ project: projectSlug, slug, reaction, reacted: on }, widgetCall(token)));
         } catch (error) {
           return { error: errorMessage(error) };
         }

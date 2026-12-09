@@ -573,9 +573,10 @@ the list picks none to approve at once.
     without it). It opens the board's form in a dialog, `NewIdea`, open as the page loads with `?title=` or `?new`;
     signed out its title and "Sign in to post", which comes back with the title; without JavaScript the old box is in the
     page; after a search that found nothing it reads "Not here? Post it", and the empty list has "Post it as a new idea".
-    Then the rows on the paper between hairlines: the status label above the title (none for Open), a 17px title, two
-    lines of excerpt, a byline (initial, name, when, comments), a boxed vote on the right (`VoteButton shape="box"`:
-    chevron over the count, 52×58, a grey fill; voted, the accent's soft tint with a thin inset ring and the chevron in the
+    Then the rows on the paper between hairlines, as the widget's and the inbox panel's (one feedback row): the status
+    label above the title (13px, none for Open), a 14px semibold title, one line of its text cut off with an ellipsis, a
+    13px byline (a 16px face beside the name, when, "· N comments", none at 0; never its board), a boxed vote on the right,
+    centred (`VoteButton shape="compact"`, the widget's: chevron over the count, a grey fill; voted, the accent's soft tint with a thin inset ring and the chevron in the
     accent; a completed idea's a green-tinted box with a check). Under the default list "That's all N ideas still to come
     in <board>. Share yours"; under a search's results "Not here? Post it". The rail, a plain column (no card) with
     sentence-case labels: Boards (the open one a neutral fill, counts) and Recently shipped, the latest as one line
@@ -749,9 +750,8 @@ the list picks none to approve at once.
   A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
   name, ×), then its icon on a 40px tile in the project's tint (a book without one) and its name as an 18px heading over
   a hairline, its articles as rows (13px, a chevron; the Help center's row) and the collections in it; no search box. An update
-  keeps the tab's header with its Back row pinned at the top of what scrolls (on the panel's surface, `WIDGET_PINNED`,
-  so a long one's way out stays in view on a phone; Back goes where it was opened from), and its cover is capped at
-  192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")
+  has the shared header (`WidgetBar`) with no title: ‹ to Updates, ↗ (its portal page in a new tab) and ×; its cover is
+  capped at 192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")
   has the shared header (`WidgetBar`, below) with no title: ‹, ↗ (its help center page in a new tab) and ×. Back goes
   where it was opened from, named for a screen reader after it: the collection (its name in the team's language), the
   search results, the Help center's list (from a link in another article too), Home, or the conversation whose AI
@@ -780,8 +780,7 @@ the list picks none to approve at once.
    tab's (`WidgetBar`, on the panel's surface with a hairline under it, pinned over its comments too): a ‹ icon Back to
    the list it came from (board and order kept), a short title (the board's own words for posting, "Report a bug",
    else "Request"), ↗ (its portal page in a new tab, an icon with a tooltip) and ×; the other screens under a tab take
-   that header in their own items (an article and an API operation have it; an update keeps its Back row,
-   `WIDGET_PINNED`, until then). Then, in the panel's own type (smaller than its portal page's), its status as its
+   that header in their own items (an article, an API operation and an update have it). Then, in the panel's own type (smaller than its portal page's), its status as its
    colour's dot and its name in that colour (`StatusDotLabel`) over its title (16px) beside the list's vote box
    (`VoteButton`'s `compact`), who posted it and when (a 20px face), its text (images no taller than 320px), then its
    comments (24px faces; the team's plain, its Team badge saying so), everything but the title at 13px
@@ -821,9 +820,13 @@ the list picks none to approve at once.
   54px rows inset 8px from the box's edges; hairlines inset under the text, a soft
   background on hover and keyboard focus; the description only for screen readers), "Popular articles" and "More articles" as the
   portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message, no box.
-  Updates (the changelog's tab, between Feedback and Help center) is Home's page colour with a white card per update
-  (as Home's: its cover edge to edge, then the date and tags, the title and two lines; the whole card opens
-  it in the panel), unread ones with the orange dot Messages uses; with none, "No updates yet".
+  Updates (the changelog's tab, between Feedback and Help center) has the tab's header (as the Help center's) and the
+  panel's surface: the latest update as one card (its cover edge to edge, 120px tall; then its short date ("9 Dec 2026")
+  and "New" as a pill in the project's tint while it's unread, the title 15px bold, two muted 13px lines and its
+  reactions as small hairline pills on the card's colour, the emoji in full colour and a reaction of yours in the accent's tint; the whole card opens it in the panel, the reactions above that), then the earlier ones under
+  "Earlier" (the group label) as rows of the title (13px medium) and the date ("6 Oct", its year when it isn't this
+  one's; a sample one's Sample label before it), hairlines inset between them and a soft background on hover, an unread one with the orange dot Messages uses
+  (read as "Unread"); no tags. With none, "No updates yet".
   It grows out of the launcher's corner as it opens (a sidebar slides in from
   its edge; the first time, once its page has loaded, half a second at most, so it
   never grows in empty) and shrinks back as it closes; with reduced motion it just appears.

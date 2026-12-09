@@ -1,10 +1,11 @@
-import { type ConversationOrigin, type MessageChannel, prisma } from "@tuti/db";
+import { type ConversationOrigin, type MessageChannel, type Prisma, prisma } from "@tuti/db";
 import { aiFor, aiPaused, automatedRepliesEmailed } from "@tuti/jobs";
 import { answersEnabled, decide, decisionsAvailable, log, type Meter } from "@tuti/shared";
 import { after } from "next/server";
 
 import { AUTOMATED_REPLIES_PER_HOUR, type HandoverReason } from "@/lib/workflows";
 
+import { IMAGE_TYPES, imagesForAi, MAX_FILE_BYTES } from "./attachments";
 import { type AiCard, chatCard, FEATURE, FEATURE_AT } from "./chat-votes";
 import { readerToSend } from "./docs-search";
 import { handOverAndTell } from "./inbox-path";
@@ -199,10 +200,10 @@ export async function toAi(projectId: string, conversationId: string, messageId:
     }
     const message = await tx.conversationMessage.findFirst({
       where: { id: messageId, conversationId, author: "USER", handedOverAt: null },
-      select: { channel: true, _count: { select: { attachments: true } } },
+      select: { channel: true, _count: { select: { attachments: { where: { contentType: { notIn: [...IMAGE_TYPES] } } } } } },
     });
     // An email whose sender isn't proven would never get the answer (never an automated reply to mail we can't prove):
-    // the team has it instead. So has a widget message with files, which the AI can't read.
+    // the team has it instead. So has a widget message with files other than images, which the AI can't read (it reads images).
     if (!message || (message.channel === "EMAIL" && !automatedRepliesEmailed(conversation)) || (message.channel === "WIDGET" && message._count.attachments > 0)) {
       return false;
     }
@@ -264,17 +265,45 @@ export async function readMessage(
 /** What the widget shows of the AI's answer (`conversation_message.aiAnswer`): its text, sources, and question (the thumbs). */
 export type AiAnswer = { questionId: string; text: string; sources: DocsAnswer["sources"] };
 
-type Message = { id: string; author: "USER" | "TEAM" | "AI"; body: string; channel: MessageChannel; createdAt: Date; handedOverAt: Date | null; pageLanguage: string | null };
+type Message = {
+  id: string;
+  author: "USER" | "TEAM" | "AI";
+  body: string;
+  channel: MessageChannel;
+  createdAt: Date;
+  handedOverAt: Date | null;
+  pageLanguage: string | null;
+  attachments: { key: string }[];
+};
 
-/** The question (the user's messages since the last reply) and the turns before it, from the conversation's messages, oldest first. */
-function turnsOf(messages: Message[]): { question: string; earlier: Turn[] } {
+/** The images of a question the AI reads with it: its latest, as each is paid for in tokens. */
+const IMAGES_READ = 4;
+
+/** What a turn reads of each message (a Message): its images too, up to the widget's cap on a file. */
+const MESSAGE_FIELDS = {
+  id: true,
+  author: true,
+  body: true,
+  channel: true,
+  createdAt: true,
+  handedOverAt: true,
+  pageLanguage: true,
+  attachments: { where: { contentType: { in: [...IMAGE_TYPES] }, size: { lte: MAX_FILE_BYTES } }, orderBy: { createdAt: "asc" }, select: { key: true } },
+} satisfies Prisma.ConversationMessageSelect;
+
+/**
+ * The question (the user's messages since the last reply), its images (their storage keys, at most IMAGES_READ, the
+ * latest, from widget messages) and the turns before it, from the conversation's messages, oldest first.
+ */
+function turnsOf(messages: Message[]): { question: string; images: string[]; earlier: Turn[] } {
   const lastReply = messages.findLastIndex((message) => message.author !== "USER");
-  const question = newest(
-    messages
-      .slice(lastReply + 1)
-      .map((message) => message.body)
-      .join("\n\n"),
-  );
+  const latest = messages.slice(lastReply + 1);
+  const question = newest(latest.map((message) => message.body).join("\n\n"));
+  // The widget's only: an email is answered from its text, as before images were read (its files' types come from mail clients).
+  const images = latest
+    .filter((message) => message.channel === "WIDGET")
+    .flatMap((message) => message.attachments.map((attachment) => attachment.key))
+    .slice(-IMAGES_READ);
   const earlier: Turn[] = [];
   let asked: string[] = [];
   for (const message of messages.slice(0, lastReply + 1)) {
@@ -285,7 +314,7 @@ function turnsOf(messages: Message[]): { question: string; earlier: Turn[] } {
       asked = [];
     }
   }
-  return { question, earlier: earlier.slice(-MAX_EARLIER_TURNS) };
+  return { question, images, earlier: earlier.slice(-MAX_EARLIER_TURNS) };
 }
 
 /** What a turn came to. */
@@ -323,7 +352,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
         where: { note: false, followsCard: false, author: { in: ["USER", "TEAM", "AI"] } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: MESSAGES_READ,
-        select: { id: true, author: true, body: true, channel: true, createdAt: true, handedOverAt: true, pageLanguage: true },
+        select: MESSAGE_FIELDS,
       },
     },
   });
@@ -348,7 +377,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     await settle(conversationId, latest?.id ?? null);
     return "nothing";
   }
-  const { question, earlier } = turnsOf(messages);
+  const { question, images, earlier } = turnsOf(messages);
   const handTo = async (reason: HandoverReason, summary = true): Promise<TurnOutcome> => {
     const note = summary
       ? await summarize(projectId, { question, askedBefore: earlier.map((t) => t.question), answer: null, notHelpful: false, note: null })
@@ -372,6 +401,8 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
   }
   // Asked before the docs are searched, where the server has a decision model; else the answer model says so.
   let askPerson = !decisionsAvailable();
+  /** The text alone needs no reply, with images: what's asked is in them ("Thanks, see attached" with an error's screenshot). */
+  let askedInImages = false;
   if (!askPerson) {
     // A feature request in the widget may get a card (chat-votes.ts), where the project has it on; never by email, nor
     // while Feedback is off (Project.productsOff): its posts and votes refuse then.
@@ -386,7 +417,9 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     if (read?.person) {
       return handTo("user_asked");
     }
-    if (read && !read.needsReply) {
+    // With images, the text alone can't say it needs none ("Thanks, see attached" with a screenshot of an error).
+    askedInImages = !!read && !read.needsReply && images.length > 0;
+    if (read && !read.needsReply && images.length === 0) {
       // Thanks, "ok", a lone "hi": nothing to answer or hand over. The AI keeps it; their next message gets a turn.
       await settle(conversationId, latest.id);
       return "nothing";
@@ -408,11 +441,21 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     }
     askPerson = read === null;
   }
+  // Read and scaled down for the model: one that can't be read hands it over, as a failed answer does.
+  let seen: string[];
+  try {
+    seen = await imagesForAi(images);
+  } catch (error) {
+    log.warn("Reading a message's images for the AI's turn failed: it's handed over", { projectId, conversationId, error });
+    return handTo("ai_off");
+  }
   const follows = await prisma.docsQuestion.findFirst({ where: { projectId, conversationId, source: "INBOX" }, orderBy: { createdAt: "desc" }, select: { id: true } });
   const answer = await answerTurn(projectId, {
     // Its user, so Reporting names them; someone Tuti doesn't know by the conversation.
     askerId: conversation.userId ?? conversationId,
     question,
+    images: seen,
+    askedInImages,
     source: "INBOX",
     reader,
     earlier,
@@ -428,7 +471,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     return handTo("user_asked");
   }
   if (!answer || answer.status !== "answered" || !answer.answer) {
-    return handTo(answer?.status === "no_answer" ? "no_answer" : answer?.status === "off_limits" ? "off_limits" : "ai_off");
+    return handTo(answer?.status === "no_answer" || answer?.unsearched ? "no_answer" : answer?.status === "off_limits" ? "off_limits" : "ai_off");
   }
   const sources = answer.sources.map((source) => (source.url ? `${source.title} (${source.url})` : source.title));
   const body = sources.length > 0 ? `${answer.answer}\n\nSources: ${sources.join(", ")}` : answer.answer;
@@ -467,7 +510,7 @@ export async function askPerson(projectId: string, conversation: { id: string; n
       where: { conversationId: conversation.id, note: false, followsCard: false, author: { in: ["USER", "TEAM", "AI"] } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: MESSAGES_READ,
-      select: { id: true, author: true, body: true, channel: true, createdAt: true, handedOverAt: true, pageLanguage: true },
+      select: MESSAGE_FIELDS,
     })
   ).reverse() as Message[];
   const latest = messages.findLast((message) => message.author === "USER");

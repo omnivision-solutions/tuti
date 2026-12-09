@@ -6,10 +6,12 @@ import { z } from "zod";
 
 import { initial } from "@/lib/format";
 import { messagesOn, WIDGET_PARTS, type WidgetPart } from "@/lib/portal-look";
+import { REACTIONS } from "@/lib/reactions";
 import { visibleEntry } from "@/lib/reader-groups";
 
 import { aiAvailable } from "../ai-turn";
-import { publishedEntries } from "../changelog-queries";
+import { changelogKey } from "@/lib/post-urls";
+import { entryAt, publishedEntries, READER_ORDER } from "../changelog-queries";
 import { articleById, articleNamed, articleTabs, type DocsCollection, docsContents, listedArticle, lockedForReader, movedArticle, popularArticles, publishedArticle, stillAsked } from "../docs-queries";
 import { articleLinkTargets } from "../article-link-targets";
 import { searchForReader } from "../docs-search";
@@ -31,7 +33,7 @@ import { widgetViewer } from "./widget-panel";
 /** Signed links to the images and files shown, by their storage key (mediaUrls); null where the server has no uploads. */
 const media = z.record(z.string(), z.string()).nullable();
 /** What may be new to them in What's new (whatsNewSeen): the announcements they may not have seen, and up to when they have. */
-const seen = z.object({ fresh: z.array(z.object({ number: z.number().int(), at: z.iso.datetime() })), seen: z.iso.datetime().nullable() });
+const seen = z.object({ fresh: z.array(z.object({ slug: z.string(), at: z.iso.datetime() })), seen: z.iso.datetime().nullable() });
 /** An update's cover image, as a document of that one image (publishedEntries). */
 const cover = z
   .object({
@@ -303,7 +305,8 @@ export const getWidgetWhatsNew = defineOperation({
   output: z.object({
     entries: z.array(
       z.object({
-        number: z.number().int(),
+        // Its address's last part (changelogPath): its card opens it by it.
+        slug: z.string(),
         title: z.string(),
         summary: z.string(),
         cover,
@@ -311,34 +314,44 @@ export const getWidgetWhatsNew = defineOperation({
         sample: z.boolean(),
         publishedAt: z.iso.datetime(),
         lang,
+        // Its reactions (the latest's card shows them), and the reader's own.
+        reactions: z.record(z.enum(REACTIONS), z.number().int()),
+        reacted: z.array(z.enum(REACTIONS)),
       }),
     ),
     announcedAt: z.iso.datetime().nullable(),
     seen,
     signedIn: z.boolean(),
+    // Whether the portal's signed-in reader may react here (as changelog.portalEntry's `commenter`).
+    reacter: z.boolean(),
     media,
   }),
   run: async (context) => {
     const { projectId } = context;
     const [{ slug, language }, reader, session] = await Promise.all([panelOf(context), currentReader(projectId), getSession()]);
-    const [recent, announced, seen] = await Promise.all([
-      publishedEntries(slug, reader, { take: 10, language }),
+    const userId = context.actor.kind === "user" ? context.actor.userId : undefined;
+    const [recent, announced, seen, reacter] = await Promise.all([
+      publishedEntries(slug, reader, { take: 10, language, userId }),
       prisma.changelogEntry.findFirst({
         where: { projectId, announced: true, publishedAt: { not: null }, ...visibleEntry(reader) },
-        orderBy: { publishedAt: "desc" },
-        select: { number: true, publishedAt: true },
+        orderBy: READER_ORDER,
+        select: { number: true, slug: true, publishedAt: true },
       }),
       whatsNewSeen(projectId, session?.user.id ?? null, reader),
+      userId ? canActIn(userId, projectId) : false,
     ]);
     // The latest announcement and every one that may be unread are always in the list (after newer quiet ones if need be).
-    const wanted = new Set([...(announced ? [announced.number] : []), ...seen.fresh.map((entry) => entry.number)]);
-    const missing = [...wanted].filter((number) => !recent.some((entry) => entry.number === number));
-    const older = missing.length > 0 ? await publishedEntries(slug, reader, { numbers: missing, take: missing.length, language }) : [];
+    const wanted = new Set([...(announced ? [changelogKey(announced)] : []), ...seen.fresh.map((entry) => entry.slug)]);
+    const missing = [...wanted].filter((key) => !recent.some((entry) => entry.slug === key));
+    const older =
+      missing.length > 0
+        ? await publishedEntries(slug, reader, { at: { OR: missing.map((key) => entryAt(key) ?? { id: "" }) }, take: missing.length, language, userId })
+        : [];
     // Older than the ten newest, so after them; newest first too.
     const entries = [...recent, ...older];
     return {
       entries: entries.map((entry) => ({
-        number: entry.number,
+        slug: entry.slug,
         title: entry.title,
         summary: toPlainText(entry.doc).slice(0, 400),
         cover: entry.cover,
@@ -347,10 +360,13 @@ export const getWidgetWhatsNew = defineOperation({
         publishedAt: entry.publishedAt,
         // The language its title and text are in: the panel's where it's translated, else the team's (null).
         lang: entry.lang ?? null,
+        reactions: entry.reactions,
+        reacted: entry.reacted,
       })),
       announcedAt: announced?.publishedAt?.toISOString() ?? null,
       seen,
       signedIn: !!session,
+      reacter,
       media: await mediaUrls(...entries.map((entry) => entry.cover)),
     };
   },

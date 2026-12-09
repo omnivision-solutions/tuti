@@ -16,7 +16,7 @@ import { likeComment } from "./operations/more";
 import { getPortalPost } from "./operations/portal-post";
 import { getTeamPost } from "./operations/team-post";
 import { getPost, listBoards, listComments, listPosts } from "./operations/read";
-import { getChangelogEntry, publishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
+import { getChangelogEntry, listChangelog, publishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
 import { getPortalRoadmap } from "./operations/portal-roadmap";
 import { cardFile } from "./portal-files/card";
 import { addSampleContent, removeSampleContent } from "./sample-content";
@@ -293,7 +293,7 @@ test("a changelog entry lists a held post to the team only: readers and its webh
   const published = told(f).filter((event) => event.type === "changelog.published");
   expect(published.map((event) => (event.data as { posts: { number: number }[] }).posts.map((post) => post.number))).toEqual([[1]]);
   expect((await publishedEntries(f.project.slug, null, { number: 1 }))[0]!.posts.map((post) => post.number)).toEqual([1]);
-  expect((await call(getChangelogEntry, f.as(f.carol), { number: 1 })).posts.map((post) => post.number)).toEqual([1]);
+  expect((await call(listChangelog, f.as(f.carol), {})).entries[0]!.posts.map((post) => post.number)).toEqual([1]);
   // The team's view has both; writing them back (a published entry keeps its posts) changes nothing.
   const posts = (await call(getChangelogEntry, f.key, { number: 1 })).posts.map((post) => post.number);
   expect(posts.sort()).toEqual([1, 2]);

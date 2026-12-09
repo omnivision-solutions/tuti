@@ -11,6 +11,7 @@ import {
   composeChangelogCover,
   createChangelogEntry,
   getChangelogEntry,
+  GENERATED_COVER_GONE,
   getChangelogStyle,
   publishChangelogEntry,
   updateChangelogStyle,
@@ -229,6 +230,32 @@ test("in the app: Publish with a design picked adds that cover first, and publis
   const plain = await call(createChangelogEntry, team(), { title: "Fixes" });
   expect(await publishAction(project.slug, plain.number)).toEqual({});
   expect(await prisma.changelogEntry.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: plain.number } }, select: { coverId: true } })).toEqual({ coverId: null });
+});
+
+test("in the app: Publish with the image Generate made (images.generate's upload) makes it the cover, only on a draft that has none; another project's image is refused", async () => {
+  actAs(owner);
+  const publishWith = (number: number, coverImage: string) => asTheApp((caller) => caller.changelog.publishWithCover({ project: project.slug, number, announce: true, emailSubscribers: false, coverImage }));
+  const saved = (number: number) => prisma.changelogEntry.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } }, select: { coverId: true, publishedAt: true } });
+
+  const { number } = await call(createChangelogEntry, team(), { title: "Dark mode" });
+  const made = await storedImage(1200, 630);
+  expect(await publishWith(number, made.id)).toEqual({});
+  expect(await saved(number)).toEqual({ coverId: made.id, publishedAt: expect.any(Date) });
+  expect(await prisma.media.findUniqueOrThrow({ where: { id: made.id } })).toMatchObject({ attachedAt: expect.any(Date) });
+  expect(drawn()).toEqual([]);
+
+  // A cover a teammate set since the dialog opened stays.
+  const covered = await call(createChangelogEntry, team(), { title: "Search" });
+  const theirs = await storedImage(1200, 630);
+  await prisma.changelogEntry.update({ where: { projectId_number: { projectId: project.id, number: covered.number } }, data: { coverId: theirs.id } });
+  expect(await publishWith(covered.number, (await storedImage(1200, 630)).id)).toEqual({});
+  expect(await saved(covered.number)).toEqual({ coverId: theirs.id, publishedAt: expect.any(Date) });
+
+  // Another project's image: refused, and nothing published.
+  const other = await createProject(owner);
+  const fresh = await call(createChangelogEntry, team(), { title: "Exports" });
+  expect(await publishWith(fresh.number, (await storedImage(1200, 630, other.id)).id)).toEqual({ error: GENERATED_COVER_GONE });
+  expect(await saved(fresh.number)).toEqual({ coverId: null, publishedAt: null });
 });
 
 /** A finished image of the project's, stored at the widths processing keeps (the ones a cover reads). */

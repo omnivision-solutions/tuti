@@ -236,7 +236,7 @@ export default async function PortalPostPage(props: PageProps<"/portal/[project]
               title: shippedIn.title,
               // The entry's title is the team's words.
               entry: (chunks) => (
-                <Link href={at(`/changelog/${shippedIn.number}`)} lang={lang} className="font-medium text-foreground hover:underline">
+                <Link href={at(`/changelog/${shippedIn.slug}`)} lang={lang} className="font-medium text-foreground hover:underline">
                   {chunks}
                 </Link>
               ),

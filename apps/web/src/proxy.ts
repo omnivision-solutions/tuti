@@ -27,7 +27,7 @@ import type { Language } from "@tuti/shared/languages";
  *   acme.tuti.so/b/ideas renders app/portal/[project]/(site)/b/[board].
  *   An article's Markdown, /help/<slug>.md, goes to help/[slug]/md, an API operation's,
  *   /help/<reference>/<operation>.md, to help/[slug]/[operation]/md, a changelog
- *   entry's, /changelog/<number>.md, to changelog/[number]/md, and a post's,
+ *   entry's, /changelog/<slug>.md (or its old <number>.md), to changelog/[number]/md, and a post's,
  *   <its path>.md, to feedback/[board]/[post]/md (a route segment can't be part
  *   dynamic, part ".md"). The help center's old address, /docs/…, goes on to /help/… for good.
  * The auth API (/api/*) is served on every host so sessions stay per host.
@@ -399,7 +399,8 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   // /feedback/<board>/<post> is one, as every /help/<reference>/<operation> is an API operation's.
   const docsPage = /^\/help\/[^/]+$/.test(pathname) && !pathname.endsWith(".md");
   const operationPage = /^\/help\/[^/]+\/[^/]+$/.test(pathname) && !pathname.endsWith(".md");
-  const entryPage = /^\/changelog\/\d+$/.test(pathname);
+  // Its slug, or its old number (no entry's slug is one of the changelog's own pages').
+  const entryPage = /^\/changelog\/(?!(?:page|subscription)$)[a-z0-9-]+$/.test(pathname);
   const postPage = /^\/feedback\/[^/]+\/[^/]+$/.test(pathname) && !pathname.endsWith(".md");
   const markdown =
     !off &&
@@ -407,7 +408,7 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
     (request.method === "GET" || request.method === "HEAD") &&
     prefersMarkdown(request.headers.get("accept")) &&
     (entryPage || postPage || operationPage || (await isArticleSlug(slug, decodeURIComponent(pathname.slice("/help/".length)))));
-  const path = markdown ? `${pathname}/md` : pathname.replace(/^\/(help\/[^/]+(?:\/[^/]+)?|changelog\/\d+|feedback\/[^/]+\/[^/]+)\.md$/, "/$1/md");
+  const path = markdown ? `${pathname}/md` : pathname.replace(/^\/(help\/[^/]+(?:\/[^/]+)?|changelog\/(?!(?:page|subscription)\.md$)[a-z0-9-]+|feedback\/[^/]+\/[^/]+)\.md$/, "/$1/md");
   url.pathname = off ? `/portal/${slug}/${OFF_PRODUCT_PAGE}` : `/portal/${slug}${path === "/" ? "" : path}`;
   // Always set, so a request can't say a path of its own.
   const forwarded = mount ? fromSite(request, mount) : new Headers(request.headers);

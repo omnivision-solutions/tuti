@@ -152,6 +152,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                   markers={markers}
                   // Offered while it has no cover: Publish can add one.
                   covers={entry.hasCover ? null : covers}
+                  generator={imageGenerator}
                   emailOnly={entry.emailOnly}
                   part="publish"
                 />
@@ -257,7 +258,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                   editable={(comment, text) => (
                     <ChangelogComment
                       projectSlug={slug}
-                      number={entry.number}
+                      entry={{ number: entry.number }}
                       commentId={comment.id}
                       author={comment.author.name}
                       doc={commentDocs.get(comment.id)!}

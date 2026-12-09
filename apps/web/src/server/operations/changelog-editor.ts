@@ -4,7 +4,7 @@ import { MAX_ADDED_PULL_REQUESTS, MAX_PICKED_PULL_REQUESTS } from "@/lib/added-p
 
 import { COVER_DESIGNS } from "../cover-card";
 import { searchPosts } from "../post-lists";
-import { addChangelogPullRequests, addedAnalysisCost, composeCover, listMissingChanges, publishChangelogEntry } from "./changelog";
+import { addChangelogPullRequests, addedAnalysisCost, composeCover, listMissingChanges, publishChangelogEntry, setGeneratedCover } from "./changelog";
 import { defineOperation, OperationError, runOperation } from "./define";
 
 /** The team's changelog editor: what its dialogs read, and Publish with the cover picked in its dialog. */
@@ -87,8 +87,9 @@ export const addPickedPullRequests = defineOperation({
 
 /**
  * The editor's Publish (changelog.publish). With `cover` (the design picked in its dialog, for an entry with no cover),
- * that cover is composed and set first, only while the entry still has none (one a teammate added since the dialog
- * opened stays, and an entry published meanwhile is left as it went out); if it can't be, nothing is published.
+ * that cover is composed and set first, or with `coverImage` the image generated there (images.generate), only while
+ * the entry still has none (one a teammate added since the dialog opened stays, and an entry published meanwhile is
+ * left as it went out); if it can't be, nothing is published.
  */
 export const publishChangelogWithCover = defineOperation({
   name: "changelog.publishWithCover",
@@ -98,10 +99,12 @@ export const publishChangelogWithCover = defineOperation({
   internal: true,
   scope: "write",
   access: "team",
-  input: publishChangelogEntry.input.extend({ cover: z.enum(COVER_DESIGNS).optional() }),
+  input: publishChangelogEntry.input.extend({ cover: z.enum(COVER_DESIGNS).optional(), coverImage: z.string().trim().min(1).max(100).optional() }),
   output: z.object({}),
-  run: async (context, { cover, ...publish }) => {
-    if (cover !== undefined) {
+  run: async (context, { cover, coverImage, ...publish }) => {
+    if (coverImage !== undefined) {
+      await setGeneratedCover(context, publish.number, coverImage);
+    } else if (cover !== undefined) {
       await composeCover(context, { number: publish.number, design: cover }, { ifBare: true }).catch((error: unknown) => {
         // Picked for them unless they chose: say how to publish without it.
         if (error instanceof OperationError && error.code === "no_room") {

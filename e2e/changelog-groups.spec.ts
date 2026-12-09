@@ -46,7 +46,11 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.goto("/changelog");
   await expect(titles(visitor)).toHaveText(["Dark mode"]);
+  await visitor.goto("/changelog/audit-log-export");
+  await expect(visitor.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  // Nor does its number lead there: no redirect gives its address away.
   await visitor.goto("/changelog/2");
+  await expect(visitor).toHaveURL(`${portalUrl(slug)}/changelog/2`);
   await expect(visitor.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await checkpoint(visitor, "changelog-signed-out");
   // The post it completed is done, without saying what shipped it; nor does the roadmap, or the widget's What's new.
@@ -89,8 +93,10 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   await expect(shippedIn(ada)).toBeVisible();
   await ada.goto("/widget");
   await expect(ada.getByRole("link", { name: /^Latest update/ })).toContainText("Audit log export");
+  // Updates: hers as the latest card, everyone's under Earlier.
   await ada.goto("/widget?tab=whats-new");
-  await expect(ada.getByRole("heading", { level: 2 })).toHaveText(["Audit log export", "Dark mode"]);
+  await expect(ada.getByRole("article")).toHaveAccessibleName("Audit log export");
+  await expect(ada.getByRole("region", { name: "Earlier" }).getByRole("link")).toHaveText([/^Dark mode/]);
 
   // A customer on another plan: only everyone's.
   const bea = await newPerson(browser, portalUrl(slug));

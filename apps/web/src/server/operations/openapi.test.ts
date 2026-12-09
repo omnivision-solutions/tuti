@@ -171,8 +171,11 @@ test("a discriminated union stays one a result can fit once its objects are open
 
 test("every example request is one the operation takes", () => {
   for (const operation of operations.filter((operation) => operation.example)) {
-    const parsed = operation.input.safeParse(operation.example);
-    // Path values aren't in the example: the path has them.
+    // Path values aren't in the example: the path has them (its fields' own examples, where they give one, as a request
+    // would; an operation that needs one of two fields checks that it got one).
+    const fields = (z.toJSONSchema(operation.input, { io: "input", unrepresentable: "any" }) as { properties?: Record<string, { examples?: unknown[] }> }).properties ?? {};
+    const path = Object.fromEntries(pathParams(operation.path).flatMap((param) => (fields[param]?.examples ? [[param, fields[param].examples[0]]] : [])));
+    const parsed = operation.input.safeParse({ ...path, ...operation.example });
     const issues = (parsed.error?.issues ?? []).filter(
       (issue) => !(issue.path.length === 1 && pathParams(operation.path).includes(String(issue.path[0])) && !(String(issue.path[0]) in operation.example!)),
     );

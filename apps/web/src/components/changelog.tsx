@@ -5,7 +5,8 @@ import { type Doc, type MediaUrls } from "@tuti/content";
 import type { ChangelogTag, PostStatus } from "@tuti/db";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cn } from "cn";
-import { CheckIcon, ChevronDownIcon, ImageIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ImageIcon, LoaderCircleIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react";
+import { TRPCClientError } from "@trpc/client";
 import Link from "next/link";
 
 import { UpgradeDialog } from "@/components/upgrade-dialog";
@@ -63,7 +64,9 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { plural } from "@/lib/autopilot-words";
 import { untickedByDefault } from "@/lib/added-pull-requests";
+import { MAX_DRAFT_INSTRUCTIONS } from "@/lib/changelog-draft";
 import { formatDate } from "@/lib/format";
+import { MAX_IMAGE_REFERENCES } from "@/lib/image-limits";
 import { credits } from "@/lib/usage-format";
 import { errorMessage, InOrderProvider, useInOrder, useTRPCClient } from "@/components/trpc";
 import type { getChangelogAddChanges } from "@/server/operations/changelog-editor";
@@ -469,9 +472,18 @@ const COVER_DESIGN_NAMES: Record<CoverDesign, string> = { title: "Title", screen
 const coverOption = "relative flex cursor-pointer flex-col gap-1 text-xs text-muted-foreground has-checked:text-foreground";
 const coverPicture = "aspect-[1600/840] w-full rounded-md border bg-muted peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring";
 
+/** What the Publish dialog's Generate asks the AI for, with the project's logo and the entry's images to work from. */
+const coverPrompt = (title: string) =>
+  `A cover image for a product update announcing "${title}": a clean, modern illustration of the feature, in the brand's colours. No text, words or letters.`;
+
+/** The Publish dialog's Generate tile: the image made with AI (images.generate), one being made, or AI out of credits. */
+type CoverGenerate = { image: PickedImage | null; running: boolean; paused: boolean; onGenerate: () => void };
+
+const OUT_OF_CREDITS = "This project is out of credits";
+
 /**
  * The cover designs to pick from, each a picture of this entry's own cover in it (the team's preview route: the saved
- * title or `headline`, tag, headings and image, with the portal's branding), and "No cover" with `none`.
+ * title or `headline`, tag, headings and image, with the portal's branding), Generate with `generate`, and "No cover" with `none`.
  */
 function CoverDesigns({
   projectSlug,
@@ -481,15 +493,17 @@ function CoverDesigns({
   onChange,
   headline = "",
   none = false,
+  generate,
   className = "grid-cols-2",
 }: {
   projectSlug: string;
   number: number;
   covers: CoverChoices;
-  value: CoverDesign | "none";
-  onChange: (value: CoverDesign | "none") => void;
+  value: CoverDesign | "none" | "generate";
+  onChange: (value: CoverDesign | "none" | "generate") => void;
   headline?: string;
   none?: boolean;
+  generate?: CoverGenerate;
   /** Its columns. */
   className?: string;
 }) {
@@ -498,6 +512,80 @@ function CoverDesigns({
   // `relative` (coverOption): each radio (out of sight) stays within its own option, so focus and a click on it land there.
   const option = coverOption;
   const picture = coverPicture;
+  // The image in takes the place of Generate's button: if that had the keyboard's focus (gone with it), the image's radio takes it.
+  const generated = useRef<HTMLInputElement>(null);
+  const buttonFocused = useRef(false);
+  // Read as the button goes, before it leaves the page (a ref's cleanup): whether it had the focus then.
+  const readFocus = useCallback((picture: HTMLSpanElement | null) => () => {
+    buttonFocused.current = !!picture && !!document.activeElement?.contains(picture);
+  }, []);
+  const shown = generate?.image && !generate.running ? generate.image.id : null;
+  useEffect(() => {
+    if (shown && buttonFocused.current) {
+      buttonFocused.current = false;
+      generated.current?.focus({ preventScroll: true });
+    }
+  }, [shown]);
+  // What the status line says: Generating… while one's made, then "Cover generated" only if a new image came (a failed
+  // one says nothing here: its toast says why).
+  const [said, setSaid] = useState({ text: "", running: false, image: generate?.image?.id });
+  if (generate && (generate.running !== said.running || generate.image?.id !== said.image)) {
+    setSaid({
+      text: generate.running ? "Generating…" : generate.image?.id !== said.image ? "Cover generated" : said.text === "Generating…" ? "" : said.text,
+      running: generate.running,
+      image: generate.image?.id,
+    });
+  }
+  const generateName = (
+    <span className="flex items-center gap-1">
+      <SparklesIcon aria-hidden className="size-3 text-primary" />
+      Generate
+    </span>
+  );
+  const generateButton = generate && (
+    <ButtonPrimitive
+      className={cn(option, "w-full text-left")}
+      disabled={generate.running || generate.paused}
+      focusableWhenDisabled
+      aria-describedby={generate.paused ? `${name}-paused` : undefined}
+      onClick={generate.onGenerate}
+    >
+      <span
+        ref={readFocus}
+        className={cn(
+          picture,
+          "flex flex-col items-center justify-center gap-1 border-dashed bg-muted/40 text-primary",
+          value === "generate" && "ring-2 ring-primary",
+          generate.paused && "text-muted-foreground",
+        )}
+      >
+        {generate.running ? (
+          <>
+            <LoaderCircleIcon aria-hidden className="size-4 animate-spin text-muted-foreground" />
+            {/* Said by the status line beside the button (read out: a status inside a button isn't). */}
+            <span aria-hidden className="text-xs text-muted-foreground">
+              Generating…
+            </span>
+          </>
+        ) : (
+          <SparklesIcon aria-hidden className="size-4" />
+        )}
+      </span>
+      {generateName}
+    </ButtonPrimitive>
+  );
+  // Out of credits, it says why on hover and focus too, as Generate does.
+  const tryAgain = generate?.image && (
+    <ButtonPrimitive
+      className="rounded-sm text-xs text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring data-disabled:text-muted-foreground data-disabled:hover:no-underline"
+      disabled={generate.running || generate.paused}
+      focusableWhenDisabled
+      aria-describedby={generate.paused ? `${name}-paused` : undefined}
+      onClick={generate.onGenerate}
+    >
+      Try again
+    </ButtonPrimitive>
+  );
   return (
     <fieldset className={cn("grid gap-3", className)}>
       <legend className="mb-2 text-sm font-medium">Cover</legend>
@@ -509,6 +597,39 @@ function CoverDesigns({
           {COVER_DESIGN_NAMES[design]}
         </label>
       ))}
+      {/* A button until there's an image (picking it costs credits: arrowing through the radios mustn't), then a design like the others, with Try again under it. */}
+      {generate && (
+        <div className="flex flex-col items-start gap-1">
+          {shown ? (
+            <label className={cn(option, "w-full")}>
+              <input ref={generated} type="radio" name={name} className="peer sr-only" checked={value === "generate"} onChange={() => onChange("generate")} />
+              {/* eslint-disable-next-line @next/next/no-img-element -- the generated upload's lasting link */}
+              <img src={generate.image!.url} alt="" width={800} height={420} className={cn(picture, "object-cover")} />
+              {generateName}
+            </label>
+          ) : (
+            // Always wrapped, as Try again: a first try refused for credits leaves the focus on it.
+            <IconTooltip label={OUT_OF_CREDITS} disabled={!generate.paused}>
+              {generateButton!}
+            </IconTooltip>
+          )}
+          {/* Always wrapped: running out of credits while it has the focus (its own retry spent the last) keeps the focus on it. */}
+          {generate.image && (
+            <IconTooltip label={OUT_OF_CREDITS} disabled={!generate.paused}>
+              {tryAgain!}
+            </IconTooltip>
+          )}
+          {generate.paused && (
+            <span id={`${name}-paused`} className="sr-only">
+              {OUT_OF_CREDITS}
+            </span>
+          )}
+          {/* Always on the page, so each change is read out (Try again keeps the focus where it is). */}
+          <span role="status" className="sr-only">
+            {said.text}
+          </span>
+        </div>
+      )}
       {none && (
         <label className={option}>
           <input type="radio" name={name} className="peer sr-only" checked={value === "none"} onChange={() => onChange("none")} />
@@ -521,8 +642,8 @@ function CoverDesigns({
 }
 
 /** The design that's picked: theirs while the entry still offers it (a save can take its image away), else the entry's own. */
-const pickedCover = <None extends "none" | never>(covers: CoverChoices, picked: CoverDesign | None | undefined) =>
-  picked !== undefined && (picked === "none" || covers.designs.includes(picked as CoverDesign)) ? picked : covers.automatic;
+const pickedCover = <None extends "none" | "generate" | never>(covers: CoverChoices, picked: CoverDesign | None | undefined) =>
+  picked !== undefined && (picked === "none" || picked === "generate" || covers.designs.includes(picked as CoverDesign)) ? picked : covers.automatic;
 
 /**
  * "Make a cover" beside the featured image's buttons: the designs drawn for the saved entry, a headline to show in its
@@ -579,7 +700,7 @@ function MakeCover({
             as soon as you use it, without Save.{published && " Readers see it right away."}
           </DialogDescription>
         </DialogHeader>
-        <CoverDesigns projectSlug={projectSlug} number={number} covers={covers} value={design} onChange={(value) => value !== "none" && setPicked(value)} headline={shown} />
+        <CoverDesigns projectSlug={projectSlug} number={number} covers={covers} value={design} onChange={(value) => value !== "none" && value !== "generate" && setPicked(value)} headline={shown} />
         <Field>
           <FieldLabel htmlFor="cover-headline">Headline</FieldLabel>
           <Input id="cover-headline" value={headline} onChange={(event) => setHeadline(event.target.value)} maxLength={90} placeholder={title} autoComplete="off" />
@@ -2194,6 +2315,7 @@ export function ChangelogEntryActions({
   unwritten,
   markers = [],
   covers = null,
+  generator = null,
   emailOnly = false,
   part,
 }: {
@@ -2207,6 +2329,8 @@ export function ChangelogEntryActions({
   markers?: string[];
   /** The entry has no cover and one can be composed: the Publish dialog offers its designs, with one picked. */
   covers?: CoverChoices | null;
+  /** With `covers`, its Generate (an AI image, as the featured image's); null where the server can't make images. */
+  generator?: ImageGeneratorProps | null;
   /** How many posts publishing moves to Completed (not those Completed or Closed already). */
   postCount: number;
   /** How many people confirmed they want the changelog by email. */
@@ -2257,11 +2381,20 @@ export function ChangelogEntryActions({
     asked: emails,
     emailOnly,
   });
-  // The cover Publish adds (the entry's own design until they pick), or "none".
-  const [pickedCover_, setPickedCover] = useState<CoverDesign | "none">();
+  // The cover Publish adds (the entry's own design until they pick), "generate" (the image made with AI), or "none".
+  const [pickedCover_, setPickedCover] = useState<CoverDesign | "none" | "generate">();
+  // Draft with AI's instructions: kept while its dialog is closed, emptied once they're used.
+  const [instructions, setInstructions] = useState("");
   // Not over a featured image the form has and hasn't saved yet: Publish publishes what's saved, and theirs stays theirs.
   const cover = covers && !saving?.coverChanged && pickedCover(covers, pickedCover_);
-  const withCover = cover && cover !== "none" ? cover : undefined;
+  const withCover = cover && cover !== "none" && cover !== "generate" ? cover : undefined;
+  // Generate's image (images.generate, as the featured image's Generate), kept while the page is open; Publish waits while
+  // it's picked and still being made.
+  const trpc = useTRPCClient();
+  const [generated, setGenerated] = useState<PickedImage | null>(null);
+  const [generatingCover, startGenerating] = useTransition();
+  const coverImage = cover === "generate" ? generated?.id : undefined;
+  const waitingForCover = cover === "generate" && (generatingCover || !generated);
   useEffect(() => {
     if (part === "publish") {
       saving?.setPublishing(pending);
@@ -2320,6 +2453,49 @@ export function ChangelogEntryActions({
       </AlertDialog>
     );
   }
+  const generateCover = () => {
+    // A failure leaves the pick it had (a design, or the image before when it's tried again).
+    const before = cover || undefined;
+    setPickedCover("generate");
+    startGenerating(async () => {
+      const result = await trpc.images.generate
+        .mutate({
+          project: projectSlug,
+          prompt: coverPrompt(title),
+          width: 1200,
+          height: 630,
+          references: [...(generator?.logo ? [generator.logo] : []), ...(generator?.bodyImages ?? [])].slice(0, MAX_IMAGE_REFERENCES).map((each) => each.id),
+        })
+        .then(
+          (image) => ({ image, error: undefined, outOfCredits: false }),
+          (error: unknown) => ({ image: undefined, error: errorMessage(error, "Couldn't reach Tuti. Try again."), outOfCredits: error instanceof TRPCClientError && error.data?.httpStatus === 402 }),
+        );
+      commit(() => {
+        if (result.image) {
+          setGenerated({ id: result.image.id, url: result.image.url });
+          // It spent credits: the page read again says so once none are left (as the featured image's Generate).
+          router.refresh();
+        } else {
+          setPickedCover((now) => (now === "generate" ? before : now));
+          if (result.outOfCredits) {
+            router.refresh();
+          }
+        }
+      });
+      if (result.error) {
+        toast.error(result.error);
+      }
+    });
+  };
+  // Sent trimmed, and left out when there are none (changelog.draft's instructions).
+  const draft = () =>
+    run((trpc) => trpc.changelog.draft.mutate({ project: projectSlug, number, instructions: instructions.trim() || undefined }), "Drafted with AI", () => {
+      // Not there yet (the text was unwritten), or about to be made again (the new text remounts the form, often
+      // after the dialog has given the focus back to the button it replaces): it takes the focus as it shows.
+      askAiFocus.expect(number);
+      setDrafting(false);
+      setInstructions("");
+    });
   const draftWithAi = canDraftWithAi && (
     // Open while the model writes (a few seconds), closed once the new text is in.
     <AlertDialog key="draft" open={drafting} onOpenChange={setDrafting}>
@@ -2329,29 +2505,45 @@ export function ChangelogEntryActions({
           Draft with AI
         </AlertDialogTrigger>
       )}
-      {/* Written now (its button gone), or opened from Ask AI's dialog: focus goes back to Ask AI's button. */}
-      <AlertDialogContent finalFocus={() => document.getElementById(ASK_AI_BUTTON) ?? true}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Replace the text with an AI draft?</AlertDialogTitle>
-          <AlertDialogDescription>
-            AI writes release notes from the entry&apos;s saved text, its pull requests and the posts it completes. They replace
-            the current text, including changes you haven&apos;t saved.
-          </AlertDialogDescription>
+      {/* Written now (its button gone), or opened from Ask AI's dialog: focus goes back to Ask AI's button. As wide and roomy as its mock (440px, 20px in). */}
+      <AlertDialogContent className="gap-4.5 p-5 sm:max-w-110" finalFocus={() => document.getElementById(ASK_AI_BUTTON) ?? true}>
+        <AlertDialogHeader className="flex-row items-start gap-3">
+          <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-soft text-soft-foreground ring-1 ring-primary/25">
+            <SparklesIcon className="size-4" />
+          </span>
+          <div className="flex flex-col gap-1">
+            <AlertDialogTitle>Draft with AI</AlertDialogTitle>
+            <AlertDialogDescription>Replaces the current text, including unsaved changes.</AlertDialogDescription>
+          </div>
         </AlertDialogHeader>
-        <AlertDialogFooter>
+        <Field>
+          <div className="flex items-baseline justify-between gap-2">
+            <FieldLabel htmlFor={`draft-instructions-${number}`}>Instructions</FieldLabel>
+            <span className="text-xs text-muted-foreground">Optional</span>
+          </div>
+          {/* Several lines (Enter is a new line); Ctrl/⌘+Enter drafts, as the button does. */}
+          <Textarea
+            id={`draft-instructions-${number}`}
+            value={instructions}
+            onChange={(event) => setInstructions(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !busy && !locked) {
+                event.preventDefault();
+                draft();
+              }
+            }}
+            readOnly={pending}
+            maxLength={MAX_DRAFT_INSTRUCTIONS}
+            placeholder={'e.g. "Lead with the new inbox, keep it short"'}
+            // It grows with its text up to a point, then scrolls: a long instruction keeps Generate draft on a phone's screen.
+            className="max-h-[min(10rem,25dvh)] min-h-20 overflow-y-auto"
+          />
+        </Field>
+        <AlertDialogFooter className="-mx-5 -mb-5 px-5 py-3.5">
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={busy || locked}
-            onClick={() =>
-              run((trpc) => trpc.changelog.draft.mutate({ project: projectSlug, number }), "Drafted with AI", () => {
-                // Not there yet (the text was unwritten), or about to be made again (the new text remounts the form, often
-                // after the dialog has given the focus back to the button it replaces): it takes the focus as it shows.
-                askAiFocus.expect(number);
-                setDrafting(false);
-              })
-            }
-          >
-            {pending ? "Drafting…" : "Replace the text"}
+          <AlertDialogAction disabled={busy || locked} focusableWhenDisabled onClick={draft}>
+            <SparklesIcon aria-hidden />
+            {pending ? "Drafting…" : "Generate draft"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -2366,8 +2558,8 @@ export function ChangelogEntryActions({
       {/* Off while busy, but keeping the keyboard's focus. */}
       <AlertDialogTrigger render={<Button variant={aiFirst ? "outline" : "default"} disabled={busy} focusableWhenDisabled />}>Publish</AlertDialogTrigger>
       {/* With the cover's designs it can be taller than a phone's screen: it scrolls, so Publish is in reach. Wider with
-          them, so the designs fit in one row. */}
-      <AlertDialogContent className={cn("max-h-[calc(100dvh-2rem)] overflow-y-auto", covers && "sm:max-w-md")}>
+          them, so the designs fit in one row (four of them with Generate). */}
+      <AlertDialogContent className={cn("max-h-[calc(100dvh-2rem)] overflow-y-auto", covers && (generator ? "sm:max-w-lg" : "sm:max-w-md"))}>
         <AlertDialogHeader>
           <AlertDialogTitle>
             {markers.length > 0
@@ -2428,21 +2620,30 @@ export function ChangelogEntryActions({
         </AlertDialogHeader>
         {/* No cover yet: its designs, drawn for this entry, with one picked already (not while lines are left to fill in: it can't be published). */}
         {covers && cover && markers.length === 0 && (
-          <CoverDesigns projectSlug={projectSlug} number={number} covers={covers} value={cover} onChange={setPickedCover} none className="grid-cols-3 sm:grid-cols-4" />
+          <CoverDesigns
+            projectSlug={projectSlug}
+            number={number}
+            covers={covers}
+            value={cover}
+            onChange={setPickedCover}
+            none
+            generate={generator ? { image: generated, running: generatingCover, paused: generator.paused, onGenerate: generateCover } : undefined}
+            className="grid-cols-3 sm:grid-cols-4"
+          />
         )}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           {/* A sample entry is never announced or emailed (changelog.publish), nor an imported one the first time; a real one goes as the sidebar has it. */}
           <AlertDialogAction
             // Off while lines are left to fill in, but in the keyboard's reach: the description says why.
-            disabled={busy || markers.length > 0 || groupsUnsaved}
+            disabled={busy || markers.length > 0 || groupsUnsaved || waitingForCover}
             focusableWhenDisabled
             onClick={() =>
               sample || importedOn
-                ? run((trpc) => trpc.changelog.publishWithCover.mutate({ project: projectSlug, number, announce: false, emailSubscribers: false, cover: withCover }), "Published without announcing")
+                ? run((trpc) => trpc.changelog.publishWithCover.mutate({ project: projectSlug, number, announce: false, emailSubscribers: false, cover: withCover, coverImage }), "Published without announcing")
                 : // An email-only entry is in no widget: never announced (marked new), whatever the box said before.
                   run(
-                    (trpc) => trpc.changelog.publishWithCover.mutate({ project: projectSlug, number, announce: announce.markNew && !emailOnly, emailSubscribers: emailing, cover: withCover }),
+                    (trpc) => trpc.changelog.publishWithCover.mutate({ project: projectSlug, number, announce: announce.markNew && !emailOnly, emailSubscribers: emailing, cover: withCover, coverImage }),
                     "Published",
                   )
             }

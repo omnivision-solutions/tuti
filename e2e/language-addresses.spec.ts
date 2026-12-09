@@ -45,9 +45,9 @@ test("a reader opens the portal's German addresses while German is live; an offl
   // The page it's on, without the prefix, is the current part.
   await expect(reader.getByRole("link", { name: "Neuigkeiten" }).first()).toHaveAttribute("aria-current", "page");
   // Its entries' links too, and the entry's page; its text is still English, marked so under the German page.
-  await expect(reader.getByRole("link", { name: "CSV export is here" })).toHaveAttribute("href", "/de/changelog/1");
+  await expect(reader.getByRole("link", { name: "CSV export is here" })).toHaveAttribute("href", "/de/changelog/csv-export-is-here");
   await reader.getByRole("link", { name: "CSV export is here" }).click();
-  await expect(reader).toHaveURL(`${portalUrl(slug)}/de/changelog/1`);
+  await expect(reader).toHaveURL(`${portalUrl(slug)}/de/changelog/csv-export-is-here`);
   await expect(reader.getByRole("heading", { name: "CSV export is here", level: 1 }).locator("[lang]")).toHaveAttribute("lang", "en");
   await expect(reader.getByRole("link", { name: "Neuigkeiten" }).first()).toHaveAttribute("href", "/de/changelog");
 
