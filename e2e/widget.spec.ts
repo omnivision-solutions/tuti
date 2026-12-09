@@ -2638,6 +2638,26 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await visitor.setViewportSize({ width: 1280, height: 720 });
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect.poll(panelWidth).toBe(400);
+  // An article's numbered list in the panel: its numbers in the accent, as on the mock; on the portal, as they were.
+  const step = (lead: string, rest: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ ...text(lead), marks: [{ type: "bold" }] }, text(rest)] }] });
+  const steps = await api("/articles", { title: "Moving your posts", content: { type: "doc", content: [{ type: "orderedList", content: [step("Export:", " a CSV."), step("Import:", " the CSV.")] }] } });
+  await api(`/articles/${steps.slug}/publish`, {});
+  // The marker's colour, and the accent's as the page resolves it.
+  const colours = (page: Page) =>
+    page.getByRole("article").locator("li").first().evaluate((li) => {
+      const accent = li.ownerDocument.createElement("span");
+      accent.style.color = "var(--primary)";
+      li.ownerDocument.body.append(accent);
+      const colour = { marker: getComputedStyle(li, "::marker").color, accent: getComputedStyle(accent).color };
+      accent.remove();
+      return colour;
+    });
+  await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${steps.slug}`);
+  const inPanel = await colours(revised);
+  expect(inPanel.marker).toBe(inPanel.accent);
+  await revised.goto(`${portalUrl(slug)}/help/${steps.slug}`);
+  const onPortal = await colours(revised);
+  expect(onPortal.marker).not.toBe(onPortal.accent);
   // One in a tab for signed-in readers only, shown locked: its title, and how to read it.
   const { slug: privateTab } = await api("/tabs", { name: "Partners", access: "signed_in", noAccess: "lock" });
   await api("/api-references", { name: "Partner API", tab: privateTab, spec: JSON.stringify({ openapi: "3.1.0", info: { title: "Partner API", version: "1" }, paths }) });

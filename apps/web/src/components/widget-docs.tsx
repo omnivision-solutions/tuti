@@ -386,15 +386,15 @@ async function WidgetArticle({
           {d("notTranslated")}
         </p>
       )}
-      <div className={cn("flex flex-col gap-3", (author || updatedAt) && "border-b pb-4")}>
+      <div className={cn("flex flex-col gap-2.5", (author || updatedAt) && "border-b pb-4")}>
         {/* In the address's language where it's translated (its current version there), else the team's. */}
-        <h1 id="article-title" lang={article.language ?? team} className="font-heading text-xl font-bold tracking-tight break-words">
+        <h1 id="article-title" lang={article.language ?? team} className="font-heading text-lg font-bold tracking-tight break-words">
           {article.title}
         </h1>
         {(author || updatedAt) && (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <p className="flex items-center gap-2 text-[0.75rem] text-muted-foreground">
             {author && (
-              <Avatar aria-hidden size="sm">
+              <Avatar aria-hidden size="sm" className="size-[1.375rem]">
                 {author.image && <AvatarImage src={author.image} alt="" />}
                 <AvatarFallback>{author.initial}</AvatarFallback>
               </Avatar>
@@ -414,7 +414,8 @@ async function WidgetArticle({
           headingIds
           // Its links to the portal's other articles open them here in the panel; to its other docs pages, on the portal.
           link={articleLinkRenderer(view.article.doc, view.links, ({ slug, hash, article: isArticle }) => (isArticle ? `${link(docsHref({ article: slug }))}${hash}` : null))}
-          className="rich-text break-words"
+          // At the panel's size (globals.css, .widget-article): the portal's articles keep theirs.
+          className="rich-text widget-article break-words"
         />
       ) : (
         <LockedMessage signedIn={view.article.signedIn} />
