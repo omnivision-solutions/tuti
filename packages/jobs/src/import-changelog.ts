@@ -3,6 +3,7 @@ import { htmlToContent, type HtmlContent, sameFile } from "@tuti/content/html";
 import { type ChangelogTag, type Prisma, prisma } from "@tuti/db";
 import { MAX_ENTRY_LENGTH } from "@tuti/shared";
 
+import { claimChangelogSlug } from "./changelog-slug";
 import type { FeaturebaseChangelog } from "./featurebase";
 import { MEDIA_LEFT_OUT } from "./import-docs";
 import { mediaImporter } from "./import-media";
@@ -201,6 +202,10 @@ export async function changelogPage(job: ImportJob, cursor: string | null): Prom
           select: { id: true },
         });
         await tx.importedRecord.create({ data: { projectId: job.projectId, source: job.source, kind: "changelog", externalId: entry.id, localId: created.id } });
+        // Published: its address (under the project's row, locked by its number above).
+        if (publishedAt) {
+          await claimChangelogSlug(tx, created.id);
+        }
         await linkPosts(tx, job, created.id, entry);
         // Emailed by Featurebase, not Tuti: its sidebar says so (a send Tuti makes later is its own).
         if (entry.emailSentToSubscribers) {

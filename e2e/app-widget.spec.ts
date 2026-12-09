@@ -130,7 +130,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await owner.route("**/api/widget/latest*", async (route) => {
     const answer = await (await route.fetch()).json();
     await route.fulfill({
-      json: { ...answer, latest: new Date().toISOString(), announcement: { number: 1, title: "Calendar sync is here", excerpt: "Your events, both ways.", image: null } },
+      json: { ...answer, latest: new Date().toISOString(), announcement: { slug: "calendar-sync-is-here", title: "Calendar sync is here", excerpt: "Your events, both ways.", image: null } },
     });
   });
   await owner.evaluate((slug) => localStorage.setItem(`tuti:visit:${slug}`, "2000-01-01T00:00:00.000Z"), APP_WIDGET_SLUG);

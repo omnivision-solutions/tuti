@@ -1,12 +1,13 @@
 import { Prisma, type PostStatus, prisma } from "@tuti/db";
 import { nextOpen, storedOfficeHours } from "@tuti/shared";
 
-import { postPath } from "@/lib/post-urls";
+import { changelogKey, postPath } from "@/lib/post-urls";
 import type { Reader } from "@/lib/read-access";
 import { visibleEntry } from "@/lib/reader-groups";
 
 import type { Fresh } from "@/lib/whats-new";
 
+import { READER_ORDER } from "./changelog-queries";
 import { announcedAt, announcedSince, changelogOn, changelogSeenAt, freshSince } from "./operations/changelog-seen";
 import { productsOff } from "./operations/products";
 import { docsContents, popularArticles } from "./docs-queries";
@@ -186,10 +187,10 @@ export async function whatsNewSeen(projectId: string, userId: string | null, rea
   const [fresh, seen] = await Promise.all([
     prisma.changelogEntry.findMany({
       where: { projectId, project: changelogOn, ...visibleEntry(reader), ...announcedSince(freshSince(now)) },
-      orderBy: { publishedAt: "desc" },
-      select: { number: true, publishedAt: true, announcedAt: true },
+      orderBy: READER_ORDER,
+      select: { number: true, slug: true, publishedAt: true, announcedAt: true },
     }),
     userId ? changelogSeenAt(projectId, userId) : null,
   ]);
-  return { fresh: fresh.map((entry) => ({ number: entry.number, at: announcedAt(entry).toISOString() })), seen: seen?.toISOString() ?? null };
+  return { fresh: fresh.map((entry) => ({ slug: changelogKey(entry), at: announcedAt(entry).toISOString() })), seen: seen?.toISOString() ?? null };
 }

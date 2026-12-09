@@ -164,7 +164,6 @@ describe("changelog entries", () => {
 
     // Everyone sees it now.
     expect((await call(listChangelog, as(visitor), {})).entries.map((e) => e.title)).toEqual(["Themes"]);
-    expect(await call(getChangelogEntry, as(visitor), { number: 1 })).toMatchObject({ title: "Themes" });
 
     await call(unpublishChangelogEntry, as(owner), { number: 1 });
     expect((await call(listChangelog, as(visitor), {})).entries).toEqual([]);
@@ -279,7 +278,7 @@ describe("changelog entries", () => {
       expect(await call(publishChangelogEntry, as(owner), { number: 1, emailSubscribers: true })).toMatchObject({ publishedAt: "2026-05-02T15:00:00.000Z", announced: true });
       expect(await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: 1 }, select: { subscribersEmailedAt: true } })).not.toEqual({ subscribersEmailedAt: null });
       // New in What's new (the widget's dot and popup) by when it went out, though dated past its 30 days: still after it's dated anew.
-      expect((await whatsNewSeen(project.id, null, null)).fresh).toEqual([{ number: 1, at: "2026-06-15T15:00:00.000Z" }]);
+      expect((await whatsNewSeen(project.id, null, null)).fresh).toEqual([{ slug: expect.any(String), at: "2026-06-15T15:00:00.000Z" }]);
       // The launcher's dot (the widget's script) and the time the panel marks seen go by it too.
       expect(await (await GET(new Request(`http://tuti.localhost:3100/api/widget/latest?project=${project.slug}`))).json()).toMatchObject({ latest: "2026-06-15T15:00:00.000Z" });
       onPortalHost(project.slug);
@@ -731,8 +730,9 @@ describe("the cover and who was told", () => {
 });
 
 describe("reactions", () => {
-  const react = (user: TestUser, reaction: "thumbs_up" | "heart" | "tada", reacted = true, number = 1) =>
-    call(reactToChangelogEntry, as(user), { number, reaction, reacted });
+  // Readers name it by its slug; the team (and an API key) by its number.
+  const react = (user: TestUser, reaction: "thumbs_up" | "heart" | "tada", reacted = true, which: { number: number } | { slug: string } = { slug: "dark-mode" }) =>
+    call(reactToChangelogEntry, as(user), { ...which, reaction, reacted });
   const reactionRows = () => prisma.changelogReaction.count({ where: { entry: { projectId: project.id } } });
   const published = async () => {
     await call(createChangelogEntry, as(owner), { title: "Dark mode", body: "x" });
@@ -748,7 +748,7 @@ describe("reactions", () => {
     await react(visitor, "heart");
     expect(await react(other, "tada")).toMatchObject({ reactions: { thumbs_up: 0, heart: 1, tada: 2 } });
 
-    expect(await call(getChangelogEntry, as(visitor), { number: 1 })).toMatchObject({ reactions: { heart: 1, tada: 2 } });
+    expect(await call(getChangelogEntry, as(owner), { number: 1 })).toMatchObject({ reactions: { heart: 1, tada: 2 } });
     expect((await call(listChangelog, as(visitor), {})).entries[0]).toMatchObject({ reactions: { heart: 1, tada: 2 } });
     const [entry] = await publishedEntries(project.slug, null, { userId: visitor.id });
     expect(entry).toMatchObject({ reactions: { thumbs_up: 0, heart: 1, tada: 2 } });
@@ -763,20 +763,20 @@ describe("reactions", () => {
     await published();
     await Promise.all([react(visitor, "thumbs_up"), react(visitor, "thumbs_up"), react(visitor, "thumbs_up")]);
     expect(await reactionRows()).toBe(1);
-    expect(await call(getChangelogEntry, as(visitor), { number: 1 })).toMatchObject({ reactions: { thumbs_up: 1 } });
+    expect(await call(getChangelogEntry, as(owner), { number: 1 })).toMatchObject({ reactions: { thumbs_up: 1 } });
   });
 
   test("drafts take no reactions; unpublished entries keep theirs, and deleted ones lose them", async () => {
     await call(createChangelogEntry, as(owner), { title: "Draft", body: "x" });
     // A draft is as good as missing to readers; the team is told why.
-    await expect(react(visitor, "tada")).rejects.toMatchObject({ status: 404 });
-    await expect(react(owner, "tada")).rejects.toMatchObject({ status: 409, message: "Only published entries take reactions" });
+    await expect(react(visitor, "tada", true, { number: 1 })).rejects.toMatchObject({ status: 404 });
+    await expect(react(owner, "tada", true, { number: 1 })).rejects.toMatchObject({ status: 409, message: "Only published entries take reactions" });
     expect(await reactionRows()).toBe(0);
 
     await call(publishChangelogEntry, as(owner), { number: 1 });
-    await react(visitor, "tada");
+    await react(visitor, "tada", true, { slug: "draft" });
     await call(unpublishChangelogEntry, as(owner), { number: 1 });
-    await expect(react(visitor, "heart")).rejects.toMatchObject({ status: 404 });
+    await expect(react(visitor, "heart", true, { slug: "draft" })).rejects.toMatchObject({ status: 404 });
     expect(await call(getChangelogEntry, as(owner), { number: 1 })).toMatchObject({ reactions: { tada: 1, heart: 0 } });
 
     await call(deleteChangelogEntry, as(owner), { number: 1 });
@@ -798,17 +798,17 @@ describe("reactions", () => {
         { title: "Elsewhere", _count: { reactions: 0 } },
       ]),
     );
-    await expect(react(visitor, "heart", true, 2)).rejects.toMatchObject({ status: 404 });
+    await expect(react(visitor, "heart", true, { slug: "elsewhere" })).rejects.toMatchObject({ status: 404 });
   });
 
   test("a reaction to an entry deleted or unpublished meanwhile is refused, and nothing's saved", async () => {
     await published();
     meanwhile.run = () => call(unpublishChangelogEntry, as(owner), { number: 1 });
-    await expect(react(visitor, "tada")).rejects.toMatchObject({ status: 404, message: "There's no changelog entry #1" });
+    await expect(react(visitor, "tada")).rejects.toMatchObject({ status: 404, message: "There's no such changelog entry" });
     expect(await reactionRows()).toBe(0);
 
     await call(publishChangelogEntry, as(owner), { number: 1 });
     meanwhile.run = () => call(deleteChangelogEntry, as(owner), { number: 1 });
-    await expect(react(visitor, "tada")).rejects.toMatchObject({ status: 404, message: "There's no changelog entry #1" });
+    await expect(react(visitor, "tada")).rejects.toMatchObject({ status: 404, message: "There's no such changelog entry" });
   });
 });

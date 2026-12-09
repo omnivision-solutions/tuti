@@ -47,13 +47,13 @@ export async function latestAnnouncement(project: Prisma.ProjectWhereInput, read
   // A few (those of the last FRESH_DAYS); the latest by when they went out, which SQL's order here can't say.
   const fresh = await prisma.changelogEntry.findMany({
     where: { project: { AND: [project, changelogOn] }, ...visibleEntry(reader), ...announcedSince(freshSince()) },
-    select: { id: true, number: true, publishedAt: true, announcedAt: true },
+    select: { id: true, number: true, slug: true, publishedAt: true, announcedAt: true },
   });
   const latest = fresh.reduce<(typeof fresh)[number] | null>(
     (best, entry) => (!best || announcedAt(entry) > announcedAt(best) || (+announcedAt(entry) === +announcedAt(best) && entry.number > best.number) ? entry : best),
     null,
   );
-  return latest && { id: latest.id, number: latest.number, publishedAt: latest.publishedAt, at: announcedAt(latest) };
+  return latest && { id: latest.id, number: latest.number, slug: latest.slug, publishedAt: latest.publishedAt, at: announcedAt(latest) };
 }
 
 /** When the project's latest announcement from the last FRESH_DAYS that `reader` may read went out, if there is one. */

@@ -158,6 +158,19 @@ test("a new email conversation starts with the AI, which answers from the docs o
   expect((await state()).thread).toHaveLength(2);
 });
 
+test("an email's images aren't read: it's answered from its text, as before", async () => {
+  const { mail, turn, conversation } = await setup();
+  await mail();
+  // An attachment saying it's a PNG (mail clients' types can be wrong): no file behind it, so reading it would fail.
+  const { id, projectId } = await conversation();
+  const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id } });
+  await prisma.conversationAttachment.create({ data: { projectId, messageId: message.id, key: `attachments/${projectId}/photo`, filename: "photo.png", contentType: "image/png", size: 100 } });
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
+  expect(await turn()).toBe("answered");
+  expect(model.requests.at(-1)!.images).toBeUndefined();
+});
+
 test("the AI's emailed answer comes from the name the team gave it, at the project (W14)", async () => {
   const { admin, mail, turn, conversation, projectId } = await setup();
   expect(await call(updateAiFirst, admin, { name: "  Ada  " })).toMatchObject({ name: "Ada", email: true });

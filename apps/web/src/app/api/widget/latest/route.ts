@@ -7,6 +7,7 @@ import { customDomainTarget } from "@/lib/custom-domains";
 import { appUrl, portalUrl } from "@/lib/hosts";
 import { SLUG_PATTERN } from "@/lib/project-slugs";
 import { displayDoc } from "@/lib/display-doc";
+import { changelogKey } from "@/lib/post-urls";
 import { lastingImage } from "@/server/media-urls";
 import { inLanguage } from "@/server/changelog-queries";
 import { preferredLanguage } from "@/lib/language-addresses";
@@ -28,7 +29,7 @@ const PUBLISH_MARGIN_MS = 10_000;
  * a signed-in visitor has seen on other devices comes from /api/widget/seen. A private
  * portal says nothing about its changelog here (no latest), since anyone may ask, only that
  * it's private (`private`): /api/widget/seen tells someone the page signs in who may read it.
- * With the popup on (Settings → Changelog), the latest announcement itself too (`announcement`: its number, title,
+ * With the popup on (Settings → Changelog), the latest announcement itself too (`announcement`: its slug, title,
  * a short excerpt and cover), for the card the script shows by the launcher.
  */
 export async function GET(request: Request) {
@@ -100,7 +101,7 @@ export async function GET(request: Request) {
     entry && settings?.popup
       ? await prisma.changelogEntry.findUnique({
           where: { id: entry.id },
-          select: { id: true, number: true, title: true, body: true, content: true, cover: { select: { id: true, status: true, width: true, height: true } } },
+          select: { id: true, number: true, slug: true, title: true, body: true, content: true, cover: { select: { id: true, status: true, width: true, height: true } } },
         })
       : null;
   // The portal's languages, its default first (`languages`): the script opens the panel at the one the widget's locale picks
@@ -120,7 +121,7 @@ export async function GET(request: Request) {
   const shownLauncher = launcher && (translatedLabel ? { ...launcher, label: translatedLabel, lang: language! } : launcher);
   const announcement = shown
     ? {
-        number: shown.number,
+        slug: changelogKey(shown),
         title: shown.title,
         excerpt: excerpt(displayDoc(shown), 200).text.replace(/\s+/g, " "),
         image: lastingImage(shown.cover)?.url ?? null,

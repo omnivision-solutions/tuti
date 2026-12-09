@@ -258,7 +258,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                   editable={(comment, text) => (
                     <ChangelogComment
                       projectSlug={slug}
-                      number={entry.number}
+                      entry={{ number: entry.number }}
                       commentId={comment.id}
                       author={comment.author.name}
                       doc={commentDocs.get(comment.id)!}

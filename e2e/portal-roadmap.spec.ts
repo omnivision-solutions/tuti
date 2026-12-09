@@ -60,7 +60,7 @@ test("the portal's roadmap: what each column means, shipped entries, a column at
   const completed = column("Completed");
   await expect(completed.getByRole("listitem").filter({ hasText: "CSV export" }).getByRole("link", { name: "In the changelog: CSV export is here" })).toHaveAttribute(
     "href",
-    "/changelog/1",
+    "/changelog/csv-export-is-here",
   );
   await expect(completed.getByRole("listitem").filter({ hasText: "Webhooks" })).not.toContainText("In the changelog");
   // Shipped, there's nothing left to vote for: its votes as text, no button.

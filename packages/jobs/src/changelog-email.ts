@@ -3,6 +3,7 @@ import { Prisma, prisma } from "@tuti/db";
 import { changelogEmail, sendEmail } from "@tuti/email";
 import { type JobInput, languageLimit, liveLanguages, planIncludes, plansEnabled } from "@tuti/shared";
 import { type GroupRule, storedRule } from "@tuti/shared/group-conditions";
+import { changelogPath } from "@tuti/shared/post-urls";
 
 import { cappedProjects, claimProjectEmail, dueAgain, heldDueDates, monthCappedProjects, nextMonth, releaseProjectEmail, tellEmailLimit, tomorrow } from "./email-limits";
 import { enqueue, type JobLogger, type JobResult } from "./index";
@@ -310,6 +311,7 @@ export async function changelogEmailed({ entryId }: JobInput<"changelogEmailed">
     where: { id: entryId },
     select: {
       number: true,
+      slug: true,
       title: true,
       content: true,
       body: true,
@@ -367,7 +369,7 @@ export async function changelogEmailed({ entryId }: JobInput<"changelogEmailed">
   const [sender, brand] = await Promise.all([projectSender(projectId), emailBrand(projectId)]);
   // An email-only entry has no page for readers: no link to one. `base`: the portal's address in the email's language, under
   // its prefix for a translated version (/de, as the web app's languagePrefix), the default language's own otherwise.
-  const entryUrl = (base: string) => (entry.emailOnly ? null : `${base}/changelog/${entry.number}`);
+  const entryUrl = (base: string) => (entry.emailOnly ? null : `${base}${changelogPath(entry)}`);
   const doc = (entry.content as Doc | null) ?? fromPlainText(entry.body);
   const images = entryImages(doc, entry.cover?.status === "READY" ? entry.coverId : null, log);
   // Each subscriber gets it in their language (docs/plan.md L16) where its version there is current: one the team wrote,

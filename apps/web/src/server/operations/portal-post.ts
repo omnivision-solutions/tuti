@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { displayDoc } from "@/lib/display-doc";
 import { visibleEntry } from "@/lib/reader-groups";
-import { postPath } from "@/lib/post-urls";
+import { changelogKey, postPath } from "@/lib/post-urls";
 
 import { portalAddress } from "../custom-domains";
 import { mediaUrls } from "../media-urls";
@@ -83,7 +83,8 @@ export const getPortalPost = defineOperation({
     events: z.array(z.object({ id: z.string(), from: z.enum(POST_STATUSES), to: z.enum(POST_STATUSES), createdAt: date })),
     voters: z.array(person),
     similar: z.array(z.object({ number: z.number(), title: z.string(), status: z.enum(POST_STATUSES), voteCount: z.number(), visibility: z.enum(POST_VISIBILITIES), boardSlug: z.string() })),
-    shippedIn: z.object({ number: z.number(), title: z.string() }).nullable(),
+    // Its entry by its slug (changelogKey), never its number.
+    shippedIn: z.object({ slug: z.string(), title: z.string() }).nullable(),
     you: person.nullable(),
     voter: z.boolean(),
     standing: z.object({ voted: z.boolean(), subscribed: z.boolean(), subscribable: z.boolean(), hears: z.boolean(), following: z.boolean() }).nullable(),
@@ -165,7 +166,7 @@ export const getPortalPost = defineOperation({
       prisma.changelogEntryPost.findFirst({
         where: { postId: post.id, entry: { publishedAt: { not: null }, ...visibleEntry(reader), project: changelogOn } },
         orderBy: { entry: { publishedAt: "desc" } },
-        select: { entry: { select: { number: true, title: true } } },
+        select: { entry: { select: { number: true, slug: true, title: true } } },
       }),
       portalAddress(post.project.slug),
       // A public post on a Team only board, read by someone not on the team: the board stays unnamed, and the way back is the portal's feedback.
@@ -214,7 +215,7 @@ export const getPortalPost = defineOperation({
       voters: voters.map(({ user }) => ({ name: user.name.slice(0, 1), image: user.image })),
       // As the page lists them: no author's id, nor its own.
       similar: similar.map(({ number: shownNumber, title, status, voteCount, visibility, boardSlug }) => ({ number: shownNumber, title, status, voteCount, visibility, boardSlug })),
-      shippedIn: entry?.entry ?? null,
+      shippedIn: entry ? { slug: changelogKey(entry.entry), title: entry.entry.title } : null,
       you: session ? { name: session.user.name, image: session.user.image ?? null } : null,
       voter: !!voter,
       standing: {

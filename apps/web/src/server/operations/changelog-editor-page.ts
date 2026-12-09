@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { NO_AI_WAITING } from "@/lib/changelog-versions";
 import { formatDate } from "@/lib/format";
+import { changelogPath } from "@/lib/post-urls";
 import { IMPORT_SOURCES, type ImportSourceKey } from "@/lib/import-parts";
 import { claimsOf, groupClaims } from "@/lib/reader-groups";
 import { upgradePrompt } from "@/lib/upgrade-prompt";
@@ -138,6 +139,7 @@ export const getChangelogEditor = defineOperation({
       select: {
         id: true,
         number: true,
+        slug: true,
         title: true,
         body: true,
         content: true,
@@ -231,7 +233,7 @@ export const getChangelogEditor = defineOperation({
             addsTo: entry.collecting ? null : (runningDraft?.title ?? RUNNING_DRAFT_TITLE),
           }
         : null;
-    const readerUrl = entry.publishedAt ? `${await portalAddress(slug)}/changelog/${entry.number}` : null;
+    const readerUrl = entry.publishedAt ? `${await portalAddress(slug)}${changelogPath(entry)}` : null;
     // Its languages (docs/plan.md L16), once it's published (its versions are made from what's published; a sample entry is
     // never translated): the pill and the sidebar's Languages, and the version `language` opens.
     const languages = await entryLanguages(projectId, slug, entry);

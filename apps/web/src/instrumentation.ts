@@ -13,8 +13,11 @@ export async function register() {
     void checkAiProvider();
     // Articles' hashes missing (from before they were stored, or a previous release's writes during the deploy), stored
     // without waiting for the hourly job, which never runs with jobs inline (docs/plan.md L10). Not awaited either.
-    const { fillSourceHashes } = await import("@tuti/jobs");
+    const { fillChangelogSlugs, fillSourceHashes } = await import("@tuti/jobs");
     void fillSourceHashes(log).catch((error: unknown) => log.error("Storing articles' hashes failed", { error }));
+    // Published changelog entries' slugs missing (from before entries had them, or a previous release's publishes during
+    // the deploy): their addresses are their numbers until then. Not awaited.
+    void fillChangelogSlugs(log).catch((error: unknown) => log.error("Setting changelog entries' slugs failed", { error }));
   }
   // Without Hatchet (jobs inline), nothing runs on a schedule: the server applies Autopilot's due updates itself, every minute,
   // emails posts' authors the comments due to them (comment-emails-due), and every 10 minutes analyses again what the AI

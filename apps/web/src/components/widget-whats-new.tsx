@@ -2,11 +2,11 @@
 
 import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
 
-import { type Fresh, laterSeen, unreadNumbers } from "@/lib/whats-new";
+import { type Fresh, laterSeen, unreadSlugs } from "@/lib/whats-new";
 import { WIDGET_SEEN_BEFORE_MESSAGE, WIDGET_SEEN_MESSAGE } from "@/lib/widget-messages";
 import { useTranslations } from "next-intl";
 
-const Unread = createContext<number[]>([]);
+const Unread = createContext<string[]>([]);
 
 /**
  * What's unread in What's new: the fresh entries published after the visitor last saw them. The widget's
@@ -33,14 +33,14 @@ export function WidgetUnread({ fresh, seen, at, children }: { fresh: Fresh[]; se
     window.parent.postMessage({ type: WIDGET_SEEN_MESSAGE, ask: true, ...(at && { at }) }, "*");
     return () => window.removeEventListener("message", listen);
   }, [at]);
-  const unread = useMemo(() => (before === undefined ? [] : unreadNumbers(fresh, laterSeen(seenBefore, before))), [fresh, seenBefore, before]);
+  const unread = useMemo(() => (before === undefined ? [] : unreadSlugs(fresh, laterSeen(seenBefore, before))), [fresh, seenBefore, before]);
   return <Unread value={unread}>{children}</Unread>;
 }
 
 /** An entry's unread dot, with "Unread" for screen readers. */
-export function UnreadDot({ number }: { number: number }) {
+export function UnreadDot({ slug }: { slug: string }) {
   const t = useTranslations("widget");
-  if (!use(Unread).includes(number)) {
+  if (!use(Unread).includes(slug)) {
     return null;
   }
   return (
@@ -63,4 +63,13 @@ export function UnreadCount() {
       {t("newCount", { count })}
     </span>
   );
+}
+
+/** Updates' latest card: "New" while it's unread (in place of its dot). */
+export function NewBadge({ slug }: { slug: string }) {
+  const t = useTranslations("widget");
+  if (!use(Unread).includes(slug)) {
+    return null;
+  }
+  return <span className="rounded-full bg-soft px-2 text-xs font-semibold text-soft-foreground">{t("newUpdate")}</span>;
 }
