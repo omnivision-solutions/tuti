@@ -168,11 +168,10 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   await expect(team.getByRole("button", { name: "Draft with AI" })).toHaveCount(0);
   await team.getByRole("button", { name: "Ask AI", exact: true }).click();
   await team.getByRole("dialog", { name: "Ask AI" }).getByRole("button", { name: "Draft with AI…" }).click();
-  const confirm = team.getByRole("alertdialog");
-  await expect(confirm).toContainText("Replace the text with an AI draft?");
-  await expect(confirm).toContainText("AI writes release notes from the entry's saved text, its pull requests and the posts it completes.");
+  const confirm = team.getByRole("alertdialog", { name: "Draft with AI" });
+  await expect(confirm).toHaveAccessibleDescription("Replaces the current text, including unsaved changes.");
   await checkpoint(team, "team-changelog-ai-draft-confirm", { fullPage: false });
-  await confirm.getByRole("button", { name: "Replace the text" }).click();
+  await confirm.getByRole("button", { name: "Generate draft" }).click();
   await expect(team.getByText("Drafted with AI")).toBeVisible();
   // The keyboard's focus back on Ask AI's button.
   await expect(team.getByRole("button", { name: "Ask AI", exact: true })).toBeFocused();
@@ -482,11 +481,30 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
     tone,
   );
   await team.getByRole("button", { name: "Ask AI", exact: true }).click();
-  await team.getByRole("dialog", { name: "Ask AI" }).getByRole("button", { name: "Draft with AI…" }).click();
-  await team.getByRole("alertdialog").getByRole("button", { name: "Replace the text" }).click();
+  const askAiDialog = team.getByRole("dialog", { name: "Ask AI" });
+  await askAiDialog.getByRole("button", { name: "Draft with AI…" }).click();
+  // With instructions of their own for this draft, typed as it opens: the keyboard's focus stays in the box once Ask AI's
+  // dialog is gone. Several lines (Enter doesn't draft), sent with the settings' tone.
+  const drafting = team.getByRole("alertdialog", { name: "Draft with AI" });
+  const instructions = drafting.getByLabel("Instructions");
+  await expect(askAiDialog).toBeHidden();
+  await expect(instructions).toBeFocused();
+  await team.keyboard.type("Lead with the speed");
+  await team.keyboard.press("Enter");
+  await team.keyboard.type("Keep it short");
+  await expect(instructions).toHaveValue("Lead with the speed\nKeep it short");
+  // However long they are, on a phone Generate draft stays on screen (the box scrolls).
+  await team.setViewportSize({ width: 390, height: 664 });
+  const typed = await instructions.inputValue();
+  await instructions.fill("Keep it short. ".repeat(66));
+  await expect(drafting.getByRole("button", { name: "Generate draft" })).toBeInViewport({ ratio: 1 });
+  await instructions.fill(typed);
+  await team.setViewportSize({ width: 1280, height: 720 });
+  await drafting.getByRole("button", { name: "Generate draft" }).click();
   await expect(team.getByText("Drafted with AI")).toBeVisible();
   const asked = (await modelRequests()).find((request) => request.user.includes(tone));
   expect(asked?.model).toBe("anthropic/claude-opus-5.5");
+  expect(asked?.user).toContain('"teamInstructions": "Lead with the speed\\nKeep it short"');
   expect(asked?.user).toContain('"title": "Dark mode is here"');
   expect(asked?.user).toContain("Switch to the dark theme from your profile menu.");
 
@@ -1179,7 +1197,7 @@ test("the next release waits to be written; its entry gets a featured image read
   await expect(titles.getByRole("button", { name: "Publish", exact: true })).toHaveClass(primary);
   await checkpoint(team, "team-changelog-publish-titles");
   await titles.getByRole("button", { name: "Draft with AI first" }).click();
-  const replace = team.getByRole("alertdialog", { name: "Replace the text with an AI draft?" });
+  const replace = team.getByRole("alertdialog", { name: "Draft with AI" });
   await expect(replace).toBeVisible();
   await expect(titles).toBeHidden();
   await replace.getByRole("button", { name: "Cancel" }).click();
@@ -1206,8 +1224,8 @@ test("the next release waits to be written; its entry gets a featured image read
   await draftButton.focus();
   await team.keyboard.press("Enter");
   await expect(replace).toBeVisible();
-  await replace.getByRole("button", { name: "Replace the text" }).focus();
-  await team.keyboard.press("Enter");
+  // Ctrl/⌘+Enter in the instructions' box drafts, as Generate draft does.
+  await replace.getByLabel("Instructions").press("ControlOrMeta+Enter");
   await expect(team.getByText("Drafted with AI")).toBeVisible();
   await expect(replace).toBeHidden();
   await expect(draftButton).toHaveCount(0);
