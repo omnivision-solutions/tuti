@@ -17,9 +17,9 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await launcher.click();
   await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await panel.getByRole("button", { name: "New post" }).click();
-  // Post opens the portal's sign-in in a new tab.
+  // Sign in to post opens the portal's sign-in in a new tab.
   {
-    const [signIn] = await Promise.all([owner.waitForEvent("popup"), panel.getByRole("button", { name: "Post", exact: true }).click()]);
+    const [signIn] = await Promise.all([owner.waitForEvent("popup"), panel.getByRole("button", { name: "Sign in to post" }).click()]);
     await signIn.waitForURL(/\/sign-in\?/);
     await signIn.close();
   }
@@ -172,9 +172,9 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await owner.waitForURL(`${CLOUD_URL}/app/auth/sign-in`);
   await launcher.click();
   await panel.getByRole("button", { name: "New post" }).click();
-  // Post opens the portal's sign-in in a new tab.
+  // Sign in to post opens the portal's sign-in in a new tab.
   {
-    const [signIn] = await Promise.all([owner.waitForEvent("popup"), panel.getByRole("button", { name: "Post", exact: true }).click()]);
+    const [signIn] = await Promise.all([owner.waitForEvent("popup"), panel.getByRole("button", { name: "Sign in to post" }).click()]);
     await signIn.waitForURL(/\/sign-in\?/);
     await signIn.close();
   }

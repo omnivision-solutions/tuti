@@ -91,7 +91,7 @@ export function NewPostForm({
   postButton?: string;
   /** Just the title until it's clicked or typed in (a board's box). */
   collapsible?: boolean;
-  /** No details or posting: "Sign in to post" instead, coming back with the title (the widget's, `boxed`: its own button, Post, signs in). */
+  /** No details or posting: "Sign in to post" instead, coming back with the title (the widget's, `boxed`: the same words, its button in its row). */
   signedOut?: boolean;
   /** After each post. */
   onPosted?: () => void;
@@ -115,7 +115,7 @@ export function NewPostForm({
   widgetGuestToken?: string | null;
   /**
    * The widget panel's: the title on one line over the details, which fill the panel, its button in a row at the bottom.
-   * Signed out, the title and that row, and Post signs in (a new tab, back to the board with the title).
+   * Signed out, the title and that row, its button "Sign in to post" (a new tab, back to the board with the title).
    */
   boxed?: boolean;
   /** At the start of that row (the widget's boards). */
@@ -413,7 +413,7 @@ export function NewPostForm({
               <div className="mt-auto flex items-center gap-3 border-t pt-3">
                 {footStart}
                 <Button type="submit" size="sm" formNoValidate={signedOut} disabled={pending || editingShot} focusableWhenDisabled className="ml-auto font-semibold">
-                  {pending ? t("posting") : (postButton ?? t("submitPost"))}
+                  {signedOut ? t("signInToPost") : pending ? t("posting") : (postButton ?? t("submitPost"))}
                 </Button>
               </div>
             ) : (

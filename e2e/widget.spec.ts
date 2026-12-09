@@ -229,7 +229,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await ada.emulateMedia({ colorScheme: "light" });
   // Posting comes back to the board on the portal, with the title typed (only that: no details box to lose).
   await expect(widget.getByRole("textbox", { name: "Details" })).toHaveCount(0);
-  const [boardTab] = await Promise.all([ada.waitForEvent("popup"), widget.getByRole("button", { name: "Post", exact: true }).click()]);
+  const [boardTab] = await Promise.all([ada.waitForEvent("popup"), widget.getByRole("button", { name: "Sign in to post" }).click()]);
   await boardTab.waitForURL(/\/sign-in\?/);
   const params = new URL(boardTab.url()).searchParams;
   expect([params.get("next"), params.get("title")]).toEqual(["/feedback/feature-requests", "Dark mode"]);
@@ -4960,9 +4960,9 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(samWidget.getByText("Posting as Sam from Acme")).toBeVisible();
   await sam.evaluate(() => (window as unknown as Identify).Tuti.identify(() => null));
   await expect(samWidget.getByText("Posting as Sam from Acme")).toHaveCount(0);
-  // The open form goes signed out: no details box, and Post signs in on the portal, in a new tab.
+  // The open form goes signed out: no details box, and its button says so, signing in on the portal in a new tab.
   await expect(samWidget.getByRole("textbox", { name: "Details" })).toHaveCount(0);
-  const [signIn] = await Promise.all([sam.waitForEvent("popup"), samWidget.getByRole("button", { name: "Post", exact: true }).click()]);
+  const [signIn] = await Promise.all([sam.waitForEvent("popup"), samWidget.getByRole("button", { name: "Sign in to post" }).click()]);
   await signIn.waitForURL(/\/sign-in\?/);
   await signIn.close();
   await sam.evaluate(() => (window as unknown as Identify).Tuti.identify(() => new Promise<string>(() => {})));

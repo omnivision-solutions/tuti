@@ -773,8 +773,8 @@ the list picks none to approve at once.
   board's own words for posting or "New idea", ×), then a one-line title over the details filling the panel, no boxes
   (the board's placeholders, else "What's on your mind?" for the details), the similar posts under the title, and one
   row under a hairline at the bottom: the boards as outlined pills, the picked one in the accent (with more than one; picking another keeps what's typed) and
-  Post (the board's own words) on the right. Signed out, the title alone over that row, and Post signs in in a new tab
-  coming back with the title; the post lands on the list. A post
+  Post (the board's own words) on the right. Signed out, the title alone over that row, its button "Sign in to post" (a new tab,
+  coming back with the title); the post lands on the list. A post
    opens in the panel too (`post` in its address, no tabs), as its portal page tightened: its own header in place of the
    tab's (`WidgetBar`, on the panel's surface with a hairline under it, pinned over its comments too): a ‹ icon Back to
    the list it came from (board and order kept), a short title (the board's own words for posting, "Report a bug",
