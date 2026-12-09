@@ -4859,6 +4859,8 @@ test("the widget's Home: Trending and In progress, up to three of Feedback's pos
   await expect(rows).toHaveText([/^In progress\s*Offline mode\s*7/, /^Slack alerts\s*5/, /^In progress\s*CSV export\s*3/]);
   const inProgress = visitor.getByRole("region", { name: "In progress" });
   await expect(inProgress.getByRole("listitem")).toHaveText([/^In progress\s*Offline mode\s*7/, /^In progress\s*CSV export\s*3/]);
+  // The vote box only counts: Home never says whether they voted.
+  await expect(inProgress.getByRole("button")).toHaveCount(0);
   await checkpoint(visitor, "widget-home-trending-in-progress");
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "widget-home-trending-in-progress-dark");
@@ -4873,6 +4875,13 @@ test("the widget's Home: Trending and In progress, up to three of Feedback's pos
   await expect(visitor.getByRole("heading", { name: "CSV export" })).toBeVisible();
   await visitor.getByRole("link", { name: "Home" }).click();
   await expect(visitor.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  // More in progress than three: the top three.
+  for (const title of ["Webhooks", "Zapier"]) {
+    await api(`/posts/${(await api("/posts", { board: "feature-requests", title })).number}`, { status: "in_progress" }, "PATCH");
+  }
+  await query(`UPDATE post SET "voteCount" = 1 WHERE title = 'Zapier' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  await visitor.reload();
+  await expect(inProgress.getByRole("listitem")).toHaveText([/Offline mode/, /CSV export/, /Zapier/]);
   // "See all": Feedback.
   await trending.getByRole("link", { name: /See all/ }).click();
   await expect(visitor.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");

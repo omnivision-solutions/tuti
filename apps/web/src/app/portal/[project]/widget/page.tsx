@@ -153,13 +153,10 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       }
     : null;
   // Home's own (widget.home): the latest update, suggested articles, what's new to them, the portal's reader's news.
-  // And, where Feedback is on, the posts its list shows them as the page is read (its first page, trending): Home's Trending and In progress.
-  const [home, ideas] = tab === "home"
-    ? await Promise.all([
-        caller.widget.home({ project: slug, docs: hasDocs }),
-        frame.board ? unlessForbidden((c) => c.widgetIdeas.list({ project: slug }), null).then((read) => read?.ideas ?? []) : [],
-      ])
-    : [null, []];
+  // And, where Feedback is on, the posts its list shows them as the page is read: Home's Trending, and In progress's alone.
+  const ideasIn = (status?: "IN_PROGRESS") =>
+    frame.board ? unlessForbidden((c) => c.widgetIdeas.list({ project: slug, ...(status && { status }) }), null).then((read) => read?.ideas.slice(0, 3) ?? []) : [];
+  const [home, trending, inProgress] = tab === "home" ? await Promise.all([caller.widget.home({ project: slug, docs: hasDocs }), ideasIn(), ideasIn("IN_PROGRESS")]) : [null, [], []];
   // One item open (an article or API operation, a changelog entry): the panel widens for it and drops the tab bar (its
   // Back link is the way out).
   // A post opened from Feedback (its number, `post`).
@@ -240,7 +237,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned header (WidgetBar).
         // A new post's too, which opens in the panel without the server (data-widget-posting).
         className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background", (reading || inCollection) && "scroll-pt-14", "has-[[data-widget-posting]]:scroll-pt-14")}>
-        {home && <Home home={home} ideas={ideas} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
+        {home && <Home home={home} trending={trending} inProgress={inProgress} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
           (update ? (
             <WhatsNewEntry slug={slug} update={update} />
@@ -371,15 +368,17 @@ const CARD_ROW =
  */
 async function Home({
   home: { latest, media, suggested, seen },
-  ideas,
+  trending,
+  inProgress,
   messages,
   docs,
   feedback,
   team: { faces, replyMs, backAt },
 }: {
   home: Awaited<ReturnType<Awaited<ReturnType<typeof serverCaller>>["widget"]["home"]>>;
-  /** Feedback's list as the page is read (widgetIdeas.list): Trending's and In progress's rows. */
-  ideas: Awaited<ReturnType<Awaited<ReturnType<typeof serverCaller>>["widgetIdeas"]["list"]>>["ideas"];
+  /** Up to three of Feedback's posts as the page is read (widgetIdeas.list): Trending's, and In progress's. */
+  trending: Idea[];
+  inProgress: Idea[];
   messages: boolean;
   docs: boolean;
   feedback: boolean;
@@ -500,8 +499,8 @@ async function Home({
       )}
       {feedback && (
         <WidgetPart part="feedback">
-          <IdeaRows heading={t("trending")} ideas={ideas.slice(0, 3)} />
-          <IdeaRows heading={status("status.IN_PROGRESS")} ideas={ideas.filter((idea) => idea.status === "IN_PROGRESS").slice(0, 3)} />
+          <IdeaRows heading={t("trending")} ideas={trending} />
+          <IdeaRows heading={status("status.IN_PROGRESS")} ideas={inProgress} />
         </WidgetPart>
       )}
       <WidgetPart part="feedback">
@@ -512,12 +511,14 @@ async function Home({
   );
 }
 
+type Idea = Awaited<ReturnType<Awaited<ReturnType<typeof serverCaller>>["widgetIdeas"]["list"]>>["ideas"][number];
+
 /**
  * One of Home's Feedback sections (Trending, In progress): a card of up to three posts as the Feedback tab's rows in their
  * compact form (as the inbox's details panel: the status over the title, the votes on the right), each opening in the panel
  * with Back to Home, and "See all" opening Feedback. None: nothing.
  */
-async function IdeaRows({ heading, ideas }: { heading: string; ideas: Parameters<typeof Home>[0]["ideas"] }) {
+async function IdeaRows({ heading, ideas }: { heading: string; ideas: Idea[] }) {
   if (ideas.length === 0) {
     return null;
   }
@@ -544,7 +545,8 @@ async function IdeaRows({ heading, ideas }: { heading: string; ideas: Parameters
                     {idea.title}
                   </span>
                 </span>
-                <VoteTally count={idea.voteCount} voted={idea.voted} shape="compact" className="h-[2.625rem] w-[2.375rem] text-[0.8125rem] [&_svg]:size-3.5" />
+                {/* Never as voted: the page's read knows only the portal's session, not whom the customer's page signs in. */}
+                <VoteTally count={idea.voteCount} voted={false} shape="compact" className="h-[2.625rem] w-[2.375rem] text-[0.8125rem] [&_svg]:size-3.5" />
               </span>
             </Link>
           </li>
