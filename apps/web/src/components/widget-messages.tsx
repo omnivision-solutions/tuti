@@ -825,7 +825,7 @@ function Composer({
           placeholder={placeholder}
           value={text}
           rows={3}
-          required={askEmail !== undefined}
+          required={askEmail !== undefined && files.uploads.length === 0}
           autoFocus={autoFocus || returned}
           aria-describedby={error ? errorId : undefined}
           onChange={(event) => setText(event.target.value)}
