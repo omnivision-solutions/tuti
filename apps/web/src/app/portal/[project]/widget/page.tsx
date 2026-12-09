@@ -116,7 +116,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         {/* Its sign-in (WidgetLocked: widgetSession.signIn) goes through /api/trpc. */}
         <TrpcProvider base={base}>
         {intl(
-        <main {...look} className={cn("flex min-h-dvh flex-col gap-4 bg-card p-4", PORTAL_FONT_CLASSES)}>
+        <main {...look} className={cn("widget-panel flex min-h-dvh flex-col gap-4 bg-card p-4", PORTAL_FONT_CLASSES)}>
           <WidgetThemeScript scheme={brand.colorScheme} />
           <WidgetBodyFonts style={fonts} />
           {css && <style>{css}</style>}
@@ -174,7 +174,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <WithAssistant assistant={assistant}>
       <WidgetHomeVisitor projectSlug={slug} enabled={tab === "home"} portalReader={home?.portalReader ?? null}>
       <WidgetLookProvider saved={settings} appOrigin={appUrl().origin}>
-    <main {...look} className={cn("flex h-dvh flex-col bg-card", PORTAL_FONT_CLASSES)}>
+    <main {...look} className={cn("widget-panel flex h-dvh flex-col bg-card", PORTAL_FONT_CLASSES)}>
       {/* First, before anything shows. */}
       <WidgetThemeScript scheme={brand.colorScheme} />
       <WidgetBodyFonts style={fonts} />
@@ -286,7 +286,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         posting={tab === "feedback" && frame.boards.length > 0 && (typeof newParam === "string" || (typeof title === "string" && title !== ""))}
         poweredBy={!!brand.poweredBy}
         // None while one item is open (not even handed over).
-        tabs={!reading && !composing && <nav aria-label={t("nav")} style={{ viewTransitionName: "widget-tabs" }} className="flex">
+        tabs={!reading && !composing && <nav aria-label={t("nav")} style={{ viewTransitionName: "widget-tabs" }} className="flex overflow-x-clip">
           {tabs.map(({ tab: key, href, name, Icon }) => {
             const active = key === tab;
             const link = (
@@ -295,14 +295,17 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
                 href={withBase(base, withLanguage(prefix, href))}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 text-xs transition-colors",
+                  // Its focus ring inset: the bar clips what reaches past the panel's sides (the held tab's hit area).
+                  "widget-press group flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 text-xs focus-visible:outline-offset-[-2px]",
                   // The open tab only changes colour: a bolder label would be wider and could wrap where the others fit.
                   active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {/* The open tab: a neutral pill behind its icon (the accent is the header's). */}
-                <span className={cn("grid h-7 w-11 place-items-center rounded-full transition-colors", active ? "bg-accent" : "group-hover:bg-muted")}>
-                  <Icon aria-hidden className="size-5" />
+                <span className={cn("relative grid h-7 w-11 place-items-center rounded-full transition-colors", !active && "group-hover:bg-muted")}>
+                  {/* Its own box, so a move between tabs slides only the pill (globals.css), the icons staying in the bar. */}
+                  {active && <span className="widget-tab-pill absolute inset-0 rounded-full bg-accent" />}
+                  <Icon aria-hidden className="relative size-5" />
                 </span>
                 {/* Five tabs leave a label about 70px: a long one ("Centro de ayuda") wraps at its space, a single long word is hyphenated, never cut. */}
                 <span className="max-w-full text-center leading-4 break-words hyphens-auto">{t(name)}</span>
@@ -341,7 +344,7 @@ const CARD = "rounded-xl bg-card px-4 shadow-card ring-1 ring-card-edge";
  * inside it, where the card doesn't clip it.
  */
 const CARD_ROW =
-  "flex items-center gap-3 px-4 text-left outline-none transition-colors duration-140 hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset";
+  "widget-hover flex items-center gap-3 px-4 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset";
 
 /**
  * The panel's home, as cards: writing to the team (a few of their faces, when they usually reply, and a message box that
@@ -374,7 +377,7 @@ async function Home({
       {messages && (
         <WidgetPart part="messages">
           {/* One link, the whole card: its box only looks like one, and opens a new message's own screen. */}
-          <Link href={at("/widget?tab=messages&new=1&from=home")} className={cn(CARD, "group flex flex-col gap-3 py-4 transition-colors hover:bg-muted")}>
+          <Link href={at("/widget?tab=messages&new=1&from=home")} className={cn(CARD, "widget-hover group flex flex-col gap-3 py-4 hover:bg-muted")}>
             <span className="flex items-center gap-3">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-semibold">{t("sendMessage")}</span>
@@ -448,12 +451,13 @@ async function Home({
           {/* "2 new" once the widget's script says what this visitor has seen; the latest update either way. It opens
               Updates (the list marks them seen). */}
           <WidgetUnread {...seen}>
-            <Link href={at("/widget?tab=whats-new")} className={cn(CARD, "group flex flex-col overflow-hidden px-0 transition-colors hover:bg-muted")}>
+            <Link href={at("/widget?tab=whats-new")} className={cn(CARD, "widget-hover group flex flex-col px-0 hover:bg-muted")}>
               {latest.cover ? (
                 <div className="relative">
                   {/* Its title says what it is. */}
                   <div aria-hidden>
-                    <RichText doc={latest.cover} mediaUrls={media} className="[&_img]:aspect-[2/1] [&_img]:w-full [&_img]:rounded-none [&_img]:border-0 [&_img]:object-cover" />
+                    {/* Its top corners the card's: the card doesn't clip (it would clip its hit area while held, globals.css). */}
+                    <RichText doc={latest.cover} mediaUrls={media} className="[&_img]:aspect-[2/1] [&_img]:w-full [&_img]:rounded-none [&_img]:rounded-t-xl [&_img]:border-0 [&_img]:object-cover" />
                   </div>
                   <span className="absolute top-3 left-3 rounded-md bg-foreground/80 px-2 py-1 text-xs font-medium text-background">{t("latestUpdate")}</span>
                 </div>
@@ -670,7 +674,7 @@ async function WhatsNew({ slug }: { slug: string }) {
           <article
             key={entry.number}
             aria-labelledby={`entry-${entry.number}`}
-            className="relative flex flex-col overflow-hidden rounded-xl bg-card shadow-card ring-1 ring-card-edge transition-colors has-[a:hover]:bg-muted"
+            className="relative flex flex-col overflow-hidden rounded-xl bg-card shadow-card ring-1 ring-card-edge widget-hover has-[a:hover]:bg-muted"
           >
             {entry.cover && (
               <div aria-hidden>

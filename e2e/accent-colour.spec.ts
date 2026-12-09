@@ -240,7 +240,8 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
     await expect(ideaCard).toHaveCSS("border-bottom-width", "0px");
     await expect(ideaCard).not.toHaveCSS("box-shadow", "none");
     const home = reader.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" });
-    await expect(home.locator("span").first()).toHaveCSS("background-color", await token(reader, "--accent"));
+    // The pill is its own box behind the icon (it slides between tabs).
+    await expect(home.locator(".widget-tab-pill")).toHaveCSS("background-color", await token(reader, "--accent"));
     await expect(home.locator("svg")).toHaveCSS("color", await token(reader, "--foreground"));
     await checkpoint(reader, `widget home ${scheme}`);
 
