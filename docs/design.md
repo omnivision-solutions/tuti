@@ -741,28 +741,45 @@ the list picks none to approve at once.
   header, `--portal-header-height`, so the header's buttons stay in reach): a
   header in the project's colour (a gradient shading it away from the text
   on it, black or white, so that reads everywhere) with the tab's name and Close, the tab scrolling under
-  it, the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
-  under them. While one item is open (an article or API operation, an update) the tabs are hidden, its Back link the way
-  out (pinned at the top of what scrolls, on the panel's surface, `WIDGET_PINNED`, so a long item's stays in view on a
-  phone: the header keeps the tab's name and Close in the project's colour, the same on every tab, and Back sits
-  where it always does; it goes where the item was opened from, Home or a conversation too), and an update's cover is capped at 192px tall (cropped), so its title and text show under it. A new post is its own
+  it (Home's and Help's instead the project's logo and name and Close on the tab's own surface, Help's with a hairline
+  under it; the other tabs to follow), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
+  under them. While one item is open (an article or API operation, an update, a post) the tabs are hidden. An update
+  keeps the tab's header with its Back row pinned at the top of what scrolls (on the panel's surface, `WIDGET_PINNED`,
+  so a long one's way out stays in view on a phone; Back goes where it was opened from), and its cover is capped at
+  192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")
+  has the shared header (`WidgetBar`, below) with no title: ‹, ↗ (its help center page in a new tab) and ×. Back goes
+  where it was opened from, named for a screen reader after it: the collection (its name in the team's language), the
+  search results, the Help center's list (from a link in another article too), Home, or the conversation whose AI
+  answer cited it. Its body starts with the title (18px), then one muted 12px line: the writer's face (a 22px picture
+  or initial, never their name; only while they're on the team and only where the panel shows the team's faces, i.e.
+  it has Messages, `panelMessages`: without, no face, and the date stands alone) and "Updated <when>" (relative, `updatedWhen`), the date
+  only by the portal page's rule (changes went live after it was published) and while the team shows the Last updated
+  date; a hairline under that line. The article's text takes the panel's size, in the panel only (`widget-article`
+  in `globals.css`; the portal's articles keep `.rich-text`'s): 13px muted text with bold and headings in full ink,
+  semibold headings (h2 14px; h3 and h4 13px), list numbers in the accent and list items 10px apart. The floating panel widens for one item
+  (400px to 560px, and as tall as the window allows): wider with a slight overshoot (width 380ms
+  `cubic-bezier(.34,1.4,.64,1)`), narrower in 280ms `cubic-bezier(.32,.72,0,1)`, its height in 320ms on that curve;
+  no motion for visitors who ask for less. A new post is its own
   screen too (`new` in the panel's address, no tabs), and so is a new message (`new` on Messages, from Home's card or
-  Messages' Send us a message: Back and Close in a header on the panel's surface, the team's faces, "What can we help you
-  with?" and when they usually reply low on the panel, the box docked at its bottom with the focus in it (on the email field first while someone new hasn't given one); Back to the list puts it on Send us a message; once sent, the
+  Messages' Send us a message: the shared header (WidgetBar: ‹ and ×), "What can we help you with?" at the top
+  with the team's small faces beside when they usually reply, the box docked at its bottom with the focus in it; signed
+  out, Send swaps the box for one email field ("Where should we reply?", their browser's address filled in), which sends
+  it, and a small sign-in line sits under it; Back to the list puts it on Send us a message; once sent, the
   conversation in Messages). A new post: Back to the list it came from, the board's words as its heading, its 8px
   boxes' placeholders and its full-width button, the similar posts under the title, and the post landing on the list. A post
    opens in the panel too (`post` in its address, no tabs), as its portal page tightened: its own header in place of the
    tab's (`WidgetBar`, on the panel's surface with a hairline under it, pinned over its comments too): a ‹ icon Back to
    the list it came from (board and order kept), a short title (the board's own words for posting, "Report a bug",
    else "Request"), ↗ (its portal page in a new tab, an icon with a tooltip) and ×; the other screens under a tab take
-   that header in their own items, keeping their Back row (`WIDGET_PINNED`) until then. Then its status pill and its title (`text-xl`) beside the
+   that header in their own items (an article and an API operation have it; an update keeps its Back row,
+   `WIDGET_PINNED`, until then). Then its status pill and its title (`text-xl`) beside the
    portal's vote square (`VoteButton`'s `box`), who posted it and when, its text (images no taller than 320px), then its
    comments under their count with the box above them (or the muted bar to sign in), "No comments yet." with none. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
   the project's fonts (else Inter). Each tab is one white panel (`card`) of rows: hairlines between rows (`divide-y`,
-  `WIDGET_ROW`: a muted hover reaching a little past them), group labels 13px muted sentence case (`WIDGET_LABEL`), a
-  row's icon on a neutral tile (`WIDGET_TILE`), no card around a list or a link; the accent only on the header, the
-  launcher, the tab's one primary (Post, Send us a message), links and a vote cast. Vote boxes are the portal's (`VoteButton`'s
+  `WIDGET_ROW`: a muted hover reaching a little past them, its chevron nudging 3px right; any row or card with a hover opts in with `widget-hover`), group labels 13px muted sentence case (`WIDGET_LABEL`), a
+  row's icon on a neutral tile (`WIDGET_TILE`; the Help center's collections in the project's tint), no card around a list or a link; the accent only on the coloured header (the tabs that still have one), the
+  launcher, the tab's one primary (Post, Send us a message), the Help center's collection tiles, links and a vote cast. Buttons, vote boxes and tabs shrink a little while held (`scale(.97)`, a small icon button `.92`, a row or card that is one link `.98`, keeping its hit area while held; globals.css, nothing under reduced motion); the open tab's pill slides to the tab picked. Vote boxes are the portal's (`VoteButton`'s
   `compact` shape: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs and Trending/Mine
   the portal's pills. Home is
   the exception: all on the page's colour (`background`), only its header fixed (the portal's logo, else a square of the
@@ -774,8 +791,10 @@ the list picks none to approve at once.
   update (its cover edge to edge under a "Latest update" badge in the text's colour, then its title, "2 new" when some are unread, and
   "See all", opening Updates), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
   quick links.
-  The Help center: one 8px search box ("Search…") with Ask AI at its end, then "Collections" as one list (as UserJot's:
-  icon tile, name, the article count as a bare muted number and a chevron; hairlines inset under the text, a soft
+  The Help center: one 36px search box, 10px round ("Search…" in 13px) with Ask AI inside its end, then the collections as one
+  unlabelled list (12px under the box when nothing is between them; as UserJot's: a 32px tile (8px round) in the project's tint with the icon in its colour, a book where a collection
+  has none, so every row lines up; the name 15px semibold, the article count as a bare muted 13px number and a chevron;
+  54px rows inset 8px from the box's edges; hairlines inset under the text, a soft
   background on hover and keyboard focus; the description only for screen readers), "Popular articles" and "More articles" as the
   portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message, no box.
   Updates (the changelog's tab, between Feedback and Help center) is Home's page colour with a white card per update

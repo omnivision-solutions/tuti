@@ -2101,8 +2101,9 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await early.getByRole("button", { name: "Feedback" }).click();
   const earlyWidget = early.frameLocator('iframe[title="Feedback"]');
   await earlyWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
-  await earlyWidget.getByRole("textbox", { name: "Your email" }).fill(`e2e-early-${slug}@example.com`);
   await earlyWidget.getByRole("textbox", { name: "Message" }).fill("Is there a phone number?");
+  await earlyWidget.getByRole("button", { name: "Send" }).click();
+  await earlyWidget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-early-${slug}@example.com`);
   await earlyWidget.getByRole("button", { name: "Send" }).click();
   await expect(earlyWidget.getByRole("list", { name: "Messages" })).toContainText("Is there a phone number?");
   await expect(earlyWidget.getByText(/^We'll reply here/)).toBeVisible();
@@ -2117,13 +2118,13 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
-  await expect(widget.getByText("Ask anything: you'll get an answer right away, and a person if you need one.")).toBeVisible();
   await nextDecision({ person: 0.05, reply: 0.9, feature: 0.05 }, question);
   // The answer held till "Answering…" is seen, so the turn can't finish first.
   const writing = `writing-${slug}`;
   await heldModelReply(JSON.stringify({ answer: "Owners and admins send invites from the Team page.", sources: ["s1"] }), question, writing);
-  await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-asker-${slug}@example.com`);
   await widget.getByRole("textbox", { name: "Message" }).fill(question);
+  await widget.getByRole("button", { name: "Send" }).click();
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-asker-${slug}@example.com`);
   await widget.getByRole("button", { name: "Send" }).click();
   const thread = widget.getByRole("list", { name: "Messages" });
   await expect(thread).toContainText(question);
@@ -2201,6 +2202,8 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await widget.getByRole("button", { name: "Send us a message" }).click();
   await widget.getByRole("textbox", { name: "Message" }).fill("Can I pay by invoice?");
   await widget.getByRole("button", { name: "Send" }).click();
+  // Their address again, filled in: Send sends it.
+  await widget.getByRole("button", { name: "Send" }).click();
   await expect(thread).toContainText("Can I pay by invoice?");
   await expect(widget.getByText(/^We'll reply here/)).toBeVisible();
   await expect(widget.getByText("Answering…")).toHaveCount(0);
@@ -2242,8 +2245,9 @@ test("a feature request in the widget's Messages gets the AI's card: someone the
   const visitor = await (await browser.newContext()).newPage();
   const asVisitor = await open(visitor);
   await asks(visitorAsks);
-  await asVisitor.getByRole("textbox", { name: "Your email" }).fill(`e2e-visitor-${slug}@example.com`);
   await asVisitor.getByRole("textbox", { name: "Message" }).fill(visitorAsks);
+  await asVisitor.getByRole("button", { name: "Send" }).click();
+  await asVisitor.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-visitor-${slug}@example.com`);
   await asVisitor.getByRole("button", { name: "Send" }).click();
   const visitorCard = asVisitor.getByRole("list", { name: "Messages" }).getByRole("listitem").filter({ hasText: offer });
   await expect(visitorCard).toContainText("AI ·", { timeout: 30_000 });
@@ -2339,6 +2343,8 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await checkpoint(ada, "widget-whats-new-portal-session");
   // She reacts as herself, and after a reload it's still hers.
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
+  // The panel widens for it, moving its buttons: a click waits for them to get there.
+  await expect.poll(async () => (await ada.locator("#tuti-widget").boundingBox())?.width).toBe(560);
   // Saved before the reload (changelog.react): the count shows at once, before the server has it.
   const saved = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.react"));
   await widget.getByRole("button", { name: "React with ❤️" }).click();
@@ -2484,7 +2490,15 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
 
   // And it has a Docs tab: a search box with Ask AI in it, the collections (each opens its own list), the most read
   // articles, and the articles in none.
+  const billing = await api("/collections", { name: "Billing" });
+  const paying = await api("/articles", { title: "Paying by card", body: "Cards are charged monthly.", collection: billing.slug });
+  await api(`/articles/${paying.slug}/publish`, {});
   await tabs.getByRole("link", { name: "Help" }).click();
+  // Its header is Home's on the panel's surface: the project's name (its first letter's tile, with no logo) and Close, not the tab's name.
+  const header = widget.locator("header");
+  await expect(header.getByText("Acme", { exact: true })).toBeVisible();
+  await expect(header.getByText("Help", { exact: true })).toHaveCount(0);
+  await expect(header.getByRole("button", { name: "Close" })).toBeVisible();
   const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await expect(search).toHaveAttribute("placeholder", "Search…");
   await expect(widget.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
@@ -2497,8 +2511,13 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(gettingStarted.getByText("1", { exact: true })).toBeVisible();
   await expect(collections.getByText("The basics, in five minutes.")).toBeHidden();
   await expect(gettingStarted).toHaveCSS("border-top-width", "0px");
-  // With its icon, drawn on the server.
+  // With its icon, drawn on the server; one without an icon gets a book on its tile, so its name lines up with the others'.
+  // No label over the list: it's the tab's.
   await expect(collections.getByRole("listitem").filter({ hasText: "Getting started" }).locator("svg.lucide-rocket")).toBeVisible();
+  await expect(collections.getByRole("listitem").filter({ hasText: "Billing" }).locator("svg.lucide-book-open")).toBeVisible();
+  const nameLeft = async (name: string) => (await collections.getByText(name, { exact: true }).boundingBox())!.x;
+  expect(await nameLeft("Billing")).toBe(await nameLeft("Getting started"));
+  await expect(widget.getByRole("heading", { name: "Collections" })).toHaveCount(0);
   await expect(widget.getByRole("region", { name: "Popular articles" }).getByRole("link")).toHaveText(["Inviting your team"]);
   await expect(widget.getByRole("region", { name: "More articles" }).getByRole("link", { name: "Exporting your data" })).toBeVisible();
   await checkpoint(visitor, "widget-docs");
@@ -2517,6 +2536,9 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(widget.getByRole("heading", { name: "Getting started", level: 2 })).toBeVisible();
   await widget.getByRole("link", { name: "Inviting your team" }).click();
   await expect.poll(panelWidth).toBe(560);
+  // An article has its own header in place of the tab's: one header, without the project's name.
+  await expect(widget.locator("header")).toHaveCount(1);
+  await expect(widget.locator("header").getByText("Acme", { exact: true })).toHaveCount(0);
   // Back from an article: to the collection it was opened from.
   await widget.getByRole("article", { name: "Inviting your team" }).getByRole("link", { name: "Getting started" }).click();
   await expect.poll(panelWidth).toBe(400);
@@ -2586,7 +2608,14 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByText("Owners and admins send invites from the Team page.")).toBeVisible();
   await expect(tabs).toHaveCount(0);
-  await expect(article.getByText("Getting started")).toBeVisible();
+  // Its own header (Back named after the results, its page, Close; no title, and no tab header with a Close of its own) and no collection name: the title first.
+  await expect(article.getByText("Getting started")).toHaveCount(0);
+  await expect(article.locator("header p")).toBeEmpty();
+  await expect(widget.getByRole("button", { name: "Close" })).toHaveCount(1);
+  // No "Updated" while nothing changed since it was published, and no writer's face in a panel without Messages (which
+  // shows no team faces either): nothing under its title.
+  await expect(article.locator('[data-slot="avatar"]')).toHaveCount(0);
+  await expect(article.getByText(/^Updated/)).toHaveCount(0);
   const newTab = article.getByRole("link", { name: "Open in new tab" });
   await expect(newTab).toHaveAttribute("target", "_blank");
   await expect(newTab).toHaveAttribute("href", `/help/${inviting.slug}`);
@@ -2621,6 +2650,33 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect.poll(panelWidth).toBe(560);
   await widget.getByRole("link", { name: "All articles" }).click();
   await expect(widget.getByRole("list", { name: "Collections" }).getByRole("link", { name: "Getting started" })).toBeVisible();
+});
+
+test("an API reference's operation opens in the widget's panel from a customer's site: widened, its page a tab away, locked or missing as an article would be", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const key = await createApiKey(owner, slug, "Widget help test");
+  const api = async (path: string, body: object) => {
+    const response = await fetch(`${APP_URL}/api/v1${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(response.ok).toBe(true);
+    return (await response.json()) as { id: string; slug: string };
+  };
+  // An article, so the panel has its Help center to go back to.
+  const exporting = await api("/articles", { title: "Exporting your data", body: "Download a CSV of every post from the board's menu." });
+  await api(`/articles/${exporting.slug}/publish`, {});
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(sitePage("customer.localhost", slug));
+  await visitor.getByRole("button", { name: "Feedback" }).click();
+  const widget = visitor.frameLocator('iframe[title="Feedback"]');
+  await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" })).toBeVisible();
+  // The panel widens for one item and narrows back, moving what's in it: a click waits for it to get there.
+  const panelWidth = async () => (await visitor.locator("#tuti-widget").boundingBox())?.width;
 
   // An API reference's operation opens in the panel too ("<reference>/<operation>", as AI answers cite it), widened, with its page a tab away.
   const paths = { "/posts": { get: { summary: "List posts", description: "Every post on the board, newest first.", responses: { 200: { description: "OK" } } } } };
@@ -2657,7 +2713,80 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
     await widget.getByRole("link", { name: "All articles" }).click();
     await expect(widget.getByText("Article not found")).toBeHidden();
   }
+});
 
+test("an article in the widget's panel: when it last changed, and its text at the panel's size (the accent's list numbers, its own steps, smaller sub-headings), not on the portal", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const key = await createApiKey(owner, slug, "Widget help test");
+  const api = async (path: string, body: object) => {
+    const response = await fetch(`${APP_URL}/api/v1${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(response.ok).toBe(true);
+    return (await response.json()) as { id: string; slug: string };
+  };
+  const text = (value: string) => ({ type: "text", text: value });
+  const article = await api("/articles", { title: "Inviting your team", body: "Owners and admins send invites from the Team page." });
+  await api(`/articles/${article.slug}/publish`, {});
+  // Changes that went live after it was published: when, on its own (no face: no Messages yet).
+  await query(`UPDATE article SET "publishedAt" = now() - interval '20 days', "revisedAt" = now() - interval '8 days' WHERE slug = $1 AND "projectId" = (SELECT id FROM project WHERE slug = $2)`, [article.slug, slug]);
+  const revised = await (await browser.newContext()).newPage();
+  await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${article.slug}`);
+  await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
+  await expect(revised.getByRole("article").locator("time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
+  // With Messages, where the panel shows the team's faces: its writer's face beside it (an initial: they have no photo).
+  await turnOnMessages(owner, slug);
+  await revised.reload();
+  const writerLine = revised.getByRole("article").locator("p", { has: revised.locator("time") });
+  await expect(writerLine.locator('[data-slot="avatar-fallback"]')).toHaveText("O");
+  await expect(writerLine.locator("time")).toHaveText("Updated last week");
+  // Messages off again: the date alone.
+  await query(`UPDATE project SET "supportInbox" = false WHERE slug = $1`, [slug]);
+  await revised.reload();
+  await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
+  await expect(revised.getByRole("article").locator('[data-slot="avatar"]')).toHaveCount(0);
+  // An article's numbered list in the panel: its numbers in the accent, as on the mock; on the portal, as they were. Its
+  // numbered steps keep their own look, and a sub-heading is no larger than its section's heading.
+  const step = (lead: string, rest: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ ...text(lead), marks: [{ type: "bold" }] }, text(rest)] }] });
+  const heading = (level: number, value: string) => ({ type: "heading", attrs: { level }, content: [text(value)] });
+  const stepBlock = (title: string) => ({ type: "step", content: [{ type: "stepTitle", content: [text(title)] }] });
+  const steps = await api("/articles", {
+    title: "Moving your posts",
+    content: {
+      type: "doc",
+      content: [
+        { type: "orderedList", content: [step("Export:", " a CSV."), step("Import:", " the CSV.")] },
+        heading(2, "Before you start"),
+        heading(3, "On a phone"),
+        { type: "steps", content: [stepBlock("Open Settings"), stepBlock("Pick Import")] },
+      ],
+    },
+  });
+  await api(`/articles/${steps.slug}/publish`, {});
+  // The marker's colour, and the accent's as the page resolves it.
+  const colours = (page: Page) =>
+    page.getByRole("article").locator("ol:not(.rich-steps) > li").first().evaluate((li) => {
+      const accent = li.ownerDocument.createElement("span");
+      accent.style.color = "var(--primary)";
+      li.ownerDocument.body.append(accent);
+      const colour = { marker: getComputedStyle(li, "::marker").color, accent: getComputedStyle(accent).color };
+      accent.remove();
+      return colour;
+    });
+  await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${steps.slug}`);
+  const inPanel = await colours(revised);
+  expect(inPanel.marker).toBe(inPanel.accent);
+  await expect(revised.locator("ol.rich-steps")).toHaveCSS("padding-left", "0px");
+  await expect(revised.locator("ol.rich-steps")).toHaveCSS("display", "block");
+  const size = (name: string) => revised.getByRole("heading", { name }).evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  expect(await size("On a phone")).toBeLessThanOrEqual(await size("Before you start"));
+  await revised.goto(`${portalUrl(slug)}/help/${steps.slug}`);
+  const onPortal = await colours(revised);
+  expect(onPortal.marker).not.toBe(onPortal.accent);
 });
 
 test("a visitor who may read none of the docs sees an empty Help center in the widget, with Ask AI and Send us a message", async ({ browser }, testInfo) => {
@@ -3872,7 +4001,7 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await reply.focus();
   await visitor.route("**/*", (route) => (callsTrpc(route.request(), "widgetSession.signIn") ? route.abort() : route.fallback()));
   await visitor.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => string): void } }).Tuti.identify(() => "someone-else"));
-  await expect(widget.getByText("Leave your email so the team can get back to you.")).toBeVisible();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toBeVisible();
   await expect(widget.getByRole("region", { name: "Messages" })).toBeFocused();
   await expect(widget.getByText("Couldn't sign you in")).toBeVisible();
   await expect(messages).toHaveCount(0);
@@ -3901,9 +4030,30 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("link", { name: "Messages" }).click();
-  await expect(widget.getByText("Leave your email so the team can get back to you.")).toBeVisible();
-  await widget.getByRole("textbox", { name: "Your email" }).fill(kim);
+  // The message first; Send asks where to reply, in the box's place, and that sends it. One it can't send (too long)
+  // brings the box back with what they wrote and why.
+  const tooLong = "a".repeat(10_001);
+  await widget.getByRole("textbox", { name: "Message" }).fill(tooLong);
+  await widget.getByRole("button", { name: "Send" }).click();
+  // An address the server won't take (it checks that first) keeps them on it, saying so aloud.
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill("kim@localhost");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("alert").filter({ hasText: "Enter a valid email address" })).toBeVisible();
+  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toHaveAccessibleDescription("Enter a valid email address");
+  // The same error again is a new alert (one left in place isn't read again).
+  await widget.getByRole("alert").filter({ hasText: "Enter a valid email address" }).evaluate((alert) => alert.setAttribute("data-read", ""));
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill("kim@example");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.locator("[role=alert]:not([data-read])").filter({ hasText: "Enter a valid email address" })).toBeVisible();
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(kim);
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toHaveValue(tooLong);
+  await expect(widget.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toHaveAccessibleDescription("That's too long");
   await widget.getByRole("textbox", { name: "Message" }).fill("Is there a nonprofit discount?");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toHaveValue(kim);
   await checkpoint(visitor, "widget-signed-out-message");
   await widget.getByRole("button", { name: "Send" }).click();
   const messages = widget.getByRole("list", { name: "Messages" }).getByRole("listitem");
@@ -4022,7 +4172,7 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await stranger.goto(sitePage("customer.localhost", slug));
   await stranger.getByRole("button", { name: "Feedback" }).click();
   await stranger.frameLocator('iframe[title="Feedback"]').getByRole("link", { name: "Messages" }).click();
-  await expect(stranger.frameLocator('iframe[title="Feedback"]').getByRole("textbox", { name: "Your email" })).toBeVisible();
+  await expect(stranger.frameLocator('iframe[title="Feedback"]').getByRole("textbox", { name: "Message" })).toBeVisible();
   await expect(stranger.frameLocator('iframe[title="Feedback"]').getByRole("list", { name: "Conversations" })).toHaveCount(0);
 
   // A browser whose storage refuses writes still opens the conversation they start (for this visit).
@@ -4037,8 +4187,9 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await blocked.getByRole("button", { name: "Feedback" }).click();
   const blockedWidget = blocked.frameLocator('iframe[title="Feedback"]');
   await blockedWidget.getByRole("link", { name: "Messages" }).click();
-  await blockedWidget.getByRole("textbox", { name: "Your email" }).fill(`e2e-blocked-${slug}@example.com`);
   await blockedWidget.getByRole("textbox", { name: "Message" }).fill("Storage is off here");
+  await blockedWidget.getByRole("button", { name: "Send" }).click();
+  await blockedWidget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-blocked-${slug}@example.com`);
   await blockedWidget.getByRole("button", { name: "Send" }).click();
   await expect(blockedWidget.getByRole("list", { name: "Messages" }).getByRole("listitem")).toHaveCount(1);
 });
@@ -4215,8 +4366,9 @@ test("going Back to a visitor's conversation opens it for them, not for someone 
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
-  await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-visitor-${slug}@example.com`);
   await widget.getByRole("textbox", { name: "Message" }).fill("Where's my invoice?");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-visitor-${slug}@example.com`);
   await widget.getByRole("button", { name: "Send" }).click();
   const thread = widget.getByRole("list", { name: "Messages" });
   await expect(thread).toContainText("Where's my invoice?");
@@ -4368,9 +4520,11 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(newMessage).toContainText("Usually replies in under an hour");
   await expect(newMessage.locator('[data-slot="avatar"]')).toHaveCount(1);
   await expect(tabs).toHaveCount(0);
-  // Someone new gives their email first: the focus there.
-  await expect(widget.getByRole("textbox", { name: "Your email" })).toBeFocused();
-  expect(await top(newMessage)).toBeLessThan(await top(widget.getByRole("textbox", { name: "Your email" })));
+  // Someone new writes first: the focus in the box, nothing asked of them above it.
+  await expect(widget.getByRole("textbox", { name: "Message" })).toBeFocused();
+  expect(await top(newMessage)).toBeLessThan(await top(widget.getByRole("textbox", { name: "Message" })));
+  // Under the box, one small line for someone who has written before.
+  await expect(widget.getByText("to see your past conversations.")).toBeVisible();
   await checkpoint(visitor, "widget-new-message");
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "widget-new-message-dark");
@@ -4413,10 +4567,27 @@ test("the widget's Home: help first with suggested articles, a message to the te
   // Their first message, written from Home's card (to the team: the AI's first answers have their own journey): once
   // it's sent, the conversation opens in Messages.
   await api("/ai-first", { widget: false }, "PATCH");
+  // Back while they're asked where to reply: nothing is sent.
+  const starts: string[] = [];
+  const recordStart = (request: Request) => void (new URL(request.url()).pathname === "/api/trpc/widgetMessages.start" && starts.push(request.url()));
+  visitor.on("request", recordStart);
   await tabs.getByRole("link", { name: "Home" }).click();
   await message.click();
-  await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-visitor-${slug}@example.com`);
+  await widget.getByRole("textbox", { name: "Message" }).fill("Never sent");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toBeFocused();
+  await checkpoint(visitor, "widget-new-message-email");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "widget-new-message-email-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
+  await widget.getByRole("link", { name: "Home" }).click();
+  await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  visitor.off("request", recordStart);
+  expect(starts).toEqual([]);
+  await message.click();
   await widget.getByRole("textbox", { name: "Message" }).fill("Can I export to CSV?");
+  await widget.getByRole("button", { name: "Send" }).click();
+  await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-visitor-${slug}@example.com`);
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(widget.getByRole("list", { name: "Messages" })).toContainText("Can I export to CSV?");
   await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
@@ -4436,6 +4607,9 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await tabs.getByRole("link", { name: "Home" }).click();
   await message.click();
   await widget.getByRole("textbox", { name: "Message" }).fill("And to Excel?");
+  // Back again, their address is the one they gave, which they may change.
+  await widget.getByRole("button", { name: "Send" }).click();
+  await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toHaveValue(`e2e-visitor-${slug}@example.com`);
   // Every address the panel asks for from here: a late send opening its conversation would ask for one.
   const opened: string[] = [];
   const recordOpened = (request: Request) => void (new URL(request.url()).searchParams.has("conversation") && opened.push(request.url()));
@@ -4479,13 +4653,13 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(samWidget.getByText("Feedback posted")).toBeVisible();
   await api("/posts/1", { status: "planned" }, "PATCH");
 
-  // Back on Home, Sam is greeted and told; the news opens the idea on the portal.
+  // Back on Home, Sam is greeted and told; the news opens the idea in the panel, Back returning to Home.
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(samWidget.getByText("Hi Sam 👋")).toBeVisible();
   const news = samWidget.getByRole("region", { name: "Your ideas" }).getByRole("link", { name: /Dark mode is now Planned/ });
   await expect(news).toBeVisible();
-  await expect(news).toHaveAttribute("href", "/feedback/feature-requests/dark-mode-1");
-  await expect(news).toHaveAttribute("target", "_blank");
+  await expect(news).toHaveAttribute("href", "/widget?tab=feedback&post=1&from=home");
+  await expect(news).not.toHaveAttribute("target");
   await news.scrollIntoViewIfNeeded();
   // Shot without the "Feedback posted" toast, which may still be showing.
   await checkpoint(sam, "widget-home-signed-in", { toasts: false });
@@ -4495,6 +4669,10 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await checkpoint(sam, "widget-home-signed-in-phone", { toasts: false });
   await sam.emulateMedia({ colorScheme: "light" });
   await sam.setViewportSize({ width: 1280, height: 720 });
+  await news.click();
+  await expect(samWidget.getByRole("heading", { name: "Dark mode", exact: true })).toBeVisible();
+  await samWidget.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(samWidget.getByText("Hi Sam 👋")).toBeVisible();
   // Feedback's ideas say where they stand once that isn't just open: Dark mode is planned.
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await samWidget.getByRole("button", { name: "New post" }).click();
@@ -4552,7 +4730,8 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(samWidget.getByRole("button", { name: "Attach files" })).toBeVisible();
   await samWidget.getByRole("textbox", { name: "Message" }).fill("Refund for order 1234");
   await sam.evaluate(() => (window as unknown as Identify).Tuti.identify(() => null));
-  await expect(samWidget.getByRole("textbox", { name: "Your email" })).toBeVisible();
+  // Someone new's box now: no files before their first message.
+  await expect(samWidget.getByRole("button", { name: "Attach files" })).toHaveCount(0);
   await expect(samWidget.getByRole("textbox", { name: "Message" })).toHaveValue("");
   await signSamIn();
   await samWidget.getByRole("link", { name: "Home" }).click();
@@ -4946,7 +5125,7 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
  * What moves in the panel, recorded in its page from the start: each view transition (its animations and
  * whether they ran to their end) and the animations its elements start (Home's sections rising).
  */
-type Moves = { moves: { animations: string[]; done: string | null }[]; started: string[]; replaced: string[] };
+type Moves = { moves: { animations: string[]; parts: string[]; done: string | null }[]; started: string[]; replaced: string[] };
 function recordMoves() {
   const recorded = { moves: [], started: [], replaced: [] } as Moves;
   (window as unknown as { recorded: Moves }).recorded = recorded;
@@ -4960,12 +5139,13 @@ function recordMoves() {
   const start = Document.prototype.startViewTransition;
   Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<typeof start>) {
     const transition = start.apply(this, args);
-    const move: Moves["moves"][number] = { animations: [], done: null };
+    const move: Moves["moves"][number] = { animations: [], parts: [], done: null };
     recorded.moves.push(move);
     transition.ready.then(
       () => {
         const animations = document.documentElement.getAnimations({ subtree: true }).filter((animation) => (animation.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition"));
         move.animations = animations.map((animation) => (animation as CSSAnimation).animationName);
+        move.parts = animations.map((animation) => (animation.effect as KeyframeEffect).pseudoElement!);
         Promise.all(animations.map((animation) => animation.finished)).then(
           () => void (move.done = "finished"),
           () => void (move.done = "cut short"),
@@ -4977,7 +5157,7 @@ function recordMoves() {
   } as typeof start;
 }
 
-test("moving between the widget's screens animates: Home's sections as it opens, another tab, into a collection or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen", async ({ browser }) => {
+test("moving between the widget's screens animates: Home's sections as it opens, another tab (its pill sliding), a row's chevron on hover, a tab, a row (held at its edge, it still opens), a small icon button and a vote box held, into a collection or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen", async ({ browser }) => {
   test.setTimeout(90_000);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -5021,11 +5201,28 @@ test("moving between the widget's screens animates: Home's sections as it opens,
       await expect.poll(rises).toBeGreaterThan(0);
     }
 
-    // Another tab: a crossfade. Once React has the link (hydrated): before, it loads a new page.
+    // A row's chevron nudges right under the pointer.
+    await widget.getByRole("link", { name: /^Share feedback/ }).hover();
+    await expect(widget.getByRole("link", { name: /^Share feedback/ }).locator(".lucide-chevron-right")).toHaveCSS("translate", moving ? "3px" : "none");
+    // Held, a tab, a row and a small icon button give a little (the click let go of, so nothing opens or closes).
+    const held = async (control: Locator, scale: string) => {
+      await widget.locator("body").evaluate(() => addEventListener("click", (event) => (event.preventDefault(), event.stopPropagation()), { capture: true, once: true }));
+      await control.hover();
+      await page.mouse.down();
+      await expect(control).toHaveCSS("scale", moving ? scale : "none");
+      await page.mouse.up();
+    };
+    await held(tabs.getByRole("link", { name: "Feedback" }), "0.97");
+    await held(widget.getByRole("link", { name: /^Share feedback/ }), "0.98");
+    await held(widget.getByRole("button", { name: "Close" }), "0.92");
+    await expect(widget.getByText("How can we help?")).toBeVisible();
+
+    // Another tab: a crossfade, the open tab's pill sliding to it. Once React has the link (hydrated): before, it loads a new page.
     const helpTab = tabs.getByRole("link", { name: "Help" });
     await expect.poll(() => helpTab.evaluate((link) => Object.keys(link).some((key) => key.startsWith("__reactProps")))).toBe(true);
     await helpTab.click();
     expect(await lastMove(1)).toEqual({ animations: crossfade, done: "finished" });
+    expect((await recorded()).moves[0]!.parts.includes("::view-transition-group(widget-tab-pill)")).toBe(moving);
     // (Home's rise is over by now.)
     const rose = await rises();
     expect(rose > 0).toBe(moving);
@@ -5035,9 +5232,15 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     expect(await lastMove(2)).toEqual({ animations: into, done: "finished" });
     await tabs.getByRole("link", { name: "Feedback" }).click();
     expect(await lastMove(3)).toEqual({ animations: crossfade, done: "finished" });
-    // Nor a guest's vote.
+    // Nor a guest's vote. Its box shrinks a little while held.
     const darkMode = widget.getByRole("region", { name: "Ideas" }).getByRole("listitem").filter({ hasText: "Dark mode" });
-    await darkMode.getByRole("button", { name: /^Upvote/ }).click();
+    const upvote = darkMode.getByRole("button", { name: /^Upvote/ });
+    await upvote.hover();
+    await page.mouse.down();
+    await expect(upvote).toHaveCSS("scale", moving ? "0.97" : "none");
+    await page.mouse.up();
+    // A dialog's button gives too (it opens outside the panel's <main>).
+    await held(widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }), "0.97");
     await widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }).click();
     await expect(darkMode.getByRole("button", { name: /^Remove vote/ })).toBeVisible();
     expect((await recorded()).moves).toHaveLength(3);
@@ -5050,6 +5253,8 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
     await expect(widget.getByRole("article", { name: "Dark mode" })).toBeVisible();
     expect(await lastMove(4)).toEqual({ animations: away, done: "finished" });
+    // The header's Back, a link drawn as a small icon button, gives as Close does.
+    await held(widget.getByRole("link", { name: "Back" }), "0.92");
     // Back: the list fades in, dropping into place.
     await widget.getByRole("link", { name: "Back" }).click();
     await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
@@ -5071,8 +5276,9 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     // staying), and into a new message's screen and back out, move as Back and Into do.
     await tabs.getByRole("link", { name: "Messages" }).click();
     expect(await lastMove(9)).toEqual({ animations: crossfade, done: "finished" });
-    await widget.getByRole("textbox", { name: "Your email" }).fill(`e2e-motion-${reducedMotion}-${slug}@example.com`);
     await widget.getByRole("textbox", { name: "Message" }).fill("Is there a nonprofit discount?");
+    await widget.getByRole("button", { name: "Send" }).click();
+    await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-motion-${reducedMotion}-${slug}@example.com`);
     await widget.getByRole("button", { name: "Send" }).click();
     const reply = widget.getByRole("textbox", { name: "Reply" });
     await expect(reply).toBeVisible();
@@ -5103,6 +5309,9 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     expect(await lastMove(++count)).toEqual({ animations: away, done: "finished" });
     await message.fill("And one about invoices");
     await widget.getByRole("button", { name: "Send" }).click();
+    // Their address, filled in: no screen move.
+    await expect(widget.getByRole("textbox", { name: "Where should we reply?" })).toBeVisible();
+    await widget.getByRole("button", { name: "Send" }).click();
     await expect(reply).toBeVisible();
     expect(await lastMove(++count)).toEqual({ animations: moving ? ["widget-tabs-show"] : [], done: "finished" });
     // Back from it (in place), then a new message again: into it, as from the list, the page having signed nobody in
@@ -5129,6 +5338,23 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("link", { name: "Home" }).click();
     await expect(widget.getByText("How can we help?")).toBeVisible();
     expect(await lastMove(++count)).toEqual({ animations: returning, done: "finished" });
+    // Pressed 2px inside a row's edge and held until it has shrunk, it still opens: its hit area stays where it was.
+    const shareFeedback = widget.getByRole("link", { name: /^Share feedback/ });
+    const edge = (await shareFeedback.boundingBox())!;
+    await page.mouse.move(edge.x + 2, edge.y + edge.height / 2);
+    await page.mouse.down();
+    await expect(shareFeedback).toHaveCSS("scale", moving ? "0.98" : "none");
+    await page.mouse.up();
+    await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
+    expect(await lastMove(++count)).toEqual({ animations: crossfade, done: "finished" });
+    // The last tab held: its wider hit area stays inside the panel, so the page doesn't scroll sideways.
+    const lastTab = tabs.getByRole("link", { name: "Messages" });
+    const tab = (await lastTab.boundingBox())!;
+    await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
+    await page.mouse.down();
+    await expect(lastTab).toHaveCSS("scale", moving ? "0.97" : "none");
+    expect(await lastTab.evaluate((link) => link.ownerDocument.documentElement.scrollWidth - link.ownerDocument.documentElement.clientWidth)).toBe(0);
+    await page.mouse.up();
     await context.close();
   }
 });

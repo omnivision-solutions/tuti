@@ -1349,7 +1349,7 @@ test("the widget's panel in German framed by a page: a portal reader's named gre
   const panel = reader.frameLocator('iframe[title="Panel"]');
   await expect(panel.getByText("Hallo Rita 👋")).toBeVisible();
   const ideaNews = panel.getByRole("region", { name: "Deine Ideen" }).getByRole("link", { name: /Dark mode ist jetzt Geplant/ });
-  await expect(ideaNews).toHaveAttribute("href", `/de/feedback/feature-requests/dark-mode-${post.number}`);
+  await expect(ideaNews).toHaveAttribute("href", `/de/widget?tab=feedback&post=${post.number}&from=home`);
   // The idea's title is its people's words, in the default language.
   await expect(ideaNews.locator("[lang=en]")).toHaveText("Dark mode");
 
@@ -1472,20 +1472,21 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await expect(visitor.getByText("Was sich geändert hat.").locator("xpath=ancestor::*[@lang][1]")).toHaveAttribute("lang", "de");
   await expect(visitor.getByText("Diese Seite gibt es noch nicht auf Deutsch", { exact: false })).toBeHidden();
 
-  // Messages with the docs to answer from: the AI first, said in German.
+  // Messages with the docs to answer from: the box first, in German.
   await visitor.goto("/de/widget?tab=messages");
-  await expect(visitor.getByText("Frag einfach: Du bekommst sofort eine Antwort und bei Bedarf eine Person.")).toBeVisible();
+  await expect(visitor.getByRole("textbox", { name: "Nachricht" })).toHaveAttribute("placeholder", "Nachricht schreiben…");
 
-  // Messages where the team answers (no docs for the AI yet), signed out: the form in German, and once sent, where the reply comes.
+  // Messages where the team answers (no docs for the AI yet), signed out: the message, then where to reply, in German, and
+  // once sent, where the reply comes.
   const quiet = `e2e-${randomUUID().slice(0, 8)}`;
   await createProject(team, "Beta", quiet);
   await (await apiFor(team, quiet))("/languages", { languages: [{ code: "de", live: true, newPages: "manual" }] }, "PATCH");
   await turnOnMessages(team, quiet);
   await visitor.goto(`${portalUrl(quiet)}/de/widget?tab=messages`);
-  await expect(visitor.getByText("Hinterlass deine E-Mail-Adresse, damit das Team dir antworten kann.")).toBeVisible();
   await expect(visitor.getByRole("link", { name: "Melde dich an" })).toBeVisible();
-  await visitor.getByRole("textbox", { name: "Deine E-Mail-Adresse" }).fill(`e2e-${randomUUID()}@example.com`);
   await visitor.getByRole("textbox", { name: "Nachricht" }).fill("Gibt es eine Telefonnummer?");
+  await visitor.getByRole("button", { name: "Senden" }).click();
+  await visitor.getByRole("textbox", { name: "Wohin sollen wir antworten?" }).fill(`e2e-${randomUUID()}@example.com`);
   await visitor.getByRole("button", { name: "Senden" }).click();
   await expect(visitor.getByRole("list", { name: "Nachrichten" })).toContainText("Gibt es eine Telefonnummer?");
   await expect(visitor.getByText(/^Wir antworten hier/)).toBeVisible();

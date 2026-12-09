@@ -11,7 +11,7 @@ import { WidgetClose } from "@/components/widget-close";
 import { cn } from "@/lib/utils";
 
 /** The header's icon buttons: muted until hovered, as the panel's other quiet controls. */
-const ICON = "text-muted-foreground hover:text-foreground";
+const ICON = "widget-press-icon text-muted-foreground hover:text-foreground";
 
 /**
  * The header of a screen under a tab (a post; the others to follow): Back, a short title saying what the screen is (or none), its
@@ -19,10 +19,12 @@ const ICON = "text-muted-foreground hover:text-foreground";
  * of what scrolls, so a long item's way out stays in view (on a phone, where the panel is the whole screen, as anywhere):
  * it starts where the scroller's padding would and sticks at its very top, the padding taken into it; a hairline under it.
  */
-export function WidgetBar({ back, backLabel, title, titleLang, open }: {
+export function WidgetBar({ back, backLabel, backLang, title, titleLang, open }: {
   back: string;
   /** Back's name where it says where it goes (Home, for a post opened from there); else "Back". */
   backLabel?: string;
+  /** Back's name's language where it's the team's words (a collection's name), not the panel's. */
+  backLang?: string;
   title?: string;
   /** The title's language where it's the team's words, not the panel's. */
   titleLang?: string;
@@ -35,8 +37,14 @@ export function WidgetBar({ back, backLabel, title, titleLang, open }: {
   return (
     <header className="sticky -top-4 z-10 -mx-4 -mt-4 flex items-center gap-1 self-stretch border-b bg-card py-2.5 pr-4 pl-2">
       {/* No tooltip: one opening under the pointer as Back's move starts cuts the move short. */}
-      <Link href={back} aria-label={label} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), ICON)}>
+      {/* Its name in its own language where it's the team's words (an aria-label can't say which). */}
+      <Link href={back} aria-label={backLang ? undefined : label} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), ICON)}>
         <ChevronLeftIcon aria-hidden className="size-[1.125rem]" />
+        {backLang && (
+          <span lang={backLang} className="sr-only">
+            {label}
+          </span>
+        )}
       </Link>
       <p lang={titleLang} className="min-w-0 flex-1 truncate font-heading text-[0.9375rem] font-semibold">{title}</p>
       {open && (

@@ -3,7 +3,9 @@
 import { cn } from "cn";
 import { ArrowUpRightIcon, CheckIcon, ChevronLeftIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { MAX_MESSAGE_LENGTH } from "@tuti/shared/collections";
+import { z } from "zod";
 
 import { AttachButton, type StartUpload, UploadList, useUploads } from "@/components/attachment-uploads";
 import { AnswerSources } from "@/components/docs-answer";
@@ -97,9 +99,9 @@ export function useVisitor(projectSlug: string): Visitor | null {
 /**
  * The widget's Messages tab: someone's conversations with the team. Signed in by the customer's
  * page (Tuti.identify) or on the portal itself (`portalSignedIn`); signed out, they give their
- * email to write, and the panel keeps a visitor token to show them their conversations, as a chat list with Send us a
+ * email once they press Send on their first message, and the panel keeps a visitor token to show them their conversations, as a chat list with Send us a
  * message at the bottom. `team` (who they are, their faces, when they usually reply) heads someone's first message; an
- * empty list has the `faces` and `replyLine` alone. With `aiFirst` (Settings → Tuti AI → Answers), a
+ * empty list has the `faces` and `replyLine` alone. With AI first (Settings → Tuti AI → Answers), a
  * new conversation is the AI's first (server/ai-turn.ts): its answers come in the thread, with Ask a person under them.
  * With `newMessage` (what heads it), it's a new message's own screen (`new` in the panel's address, from Home or the list):
  * the box at its bottom, and once sent the conversation opens in Messages.
@@ -110,7 +112,6 @@ export function WidgetMessages({
   team,
   faces,
   replyLine,
-  aiFirst = false,
   conversation,
   newMessage,
 }: {
@@ -119,7 +120,6 @@ export function WidgetMessages({
   team: ReactNode;
   faces: ReactNode;
   replyLine: ReactNode;
-  aiFirst?: boolean;
   /** A conversation to open first (an article opened from its AI answer going back to it); one not theirs says so, as any. */
   conversation?: number;
   newMessage?: ReactNode;
@@ -228,7 +228,6 @@ export function WidgetMessages({
         projectSlug={projectSlug}
         team={team}
         intro={newMessage}
-        aiFirst={aiFirst}
         onStarted={(number) => {
           setStarted(number);
           openStarted(number);
@@ -691,11 +690,11 @@ function useMounted() {
   return mounted;
 }
 
-/** A new message's own screen: what heads it (`intro`) low on the panel, the box docked at its bottom. */
+/** A new message's own screen: what heads it (`intro`) at the top, the box docked at the panel's bottom. */
 function NewMessageScreen({ intro, children }: { intro: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex flex-1 flex-col justify-end pb-4">{intro}</div>
+      <div className="flex flex-1 flex-col pt-1 pb-4">{intro}</div>
       <Dock>{children}</Dock>
     </div>
   );
@@ -732,21 +731,22 @@ function ListSkeleton() {
 }
 
 /**
- * A message box (⌘/Ctrl+Enter sends), with an email field first when `email` is given (someone signed out). Without
- * `upload`, no attachments: someone new isn't anyone yet (their visitor token comes with their first message).
+ * A message box (⌘/Ctrl+Enter sends). With `askEmail` (someone signed out: "", or the address their browser keeps), Send
+ * swaps the box for their email (what they wrote kept), and that sends it; if it can't, the box comes back with the
+ * error. Without `upload`, no attachments: someone new isn't anyone yet (their visitor token comes with their first message).
  */
 function Composer({
   placeholder,
   label,
-  email,
+  askEmail,
   autoFocus = false,
   send,
   upload,
 }: {
   placeholder: string;
   label: string;
-  email?: string;
-  /** The focus in the form as it opens (a new message's own screen): on the message, or on an empty email field before it. */
+  askEmail?: string;
+  /** The focus on the message as it opens (a new message's own screen). */
   autoFocus?: boolean;
   send: (text: string, email: string, attachments: string[]) => Promise<{ error?: string }>;
   /** Where files they attach upload (with "Attach files"); without it, there's no attaching. */
@@ -757,20 +757,34 @@ function Composer({
   const noUploads: StartUpload = async () => ({ error: t("attachAfterFirst") });
   const files = useUploads(upload ?? noUploads);
   const [text, setText] = useState("");
-  // The email field first while it's empty (it's needed to send), else the message.
-  const focusEmail = autoFocus && email === "";
-  const [address, setAddress] = useState(email ?? "");
+  const emailId = useId();
+  const errorId = useId();
+  // Their email asked for, once they've pressed Send on a message.
+  const [emailStep, setEmailStep] = useState(false);
+  const [address, setAddress] = useState(askEmail ?? "");
+  // Back from the email step with an error (the message too long, say): the focus in the box again.
+  const [returned, setReturned] = useState(false);
   const [error, setError] = useState<string>();
   // Not a transition: one pending would hold the panel's navigations (Back while it sends) until it's done.
   const [pending, setPending] = useState(false);
   const submit = async () => {
     setPending(true);
+    // Cleared first, so the same error again is a new alert, read aloud again.
+    setError(undefined);
     // Offline, or the server failing: say so by the form, and keep what they wrote.
     const sent = text;
     const attached = files.ids;
     const result = await send(sent, address, attached).catch(() => ({ error: t("couldntSend") }));
     setPending(false);
     setError(result.error);
+    // The message the trouble (none, or too long) with an address the server takes (it checks the address first): the box
+    // again to fix it. Else it's the address (or a limit), and the step stays.
+    const trimmed = sent.trim();
+    const messageAtFault = !trimmed || trimmed.length > MAX_MESSAGE_LENGTH;
+    if (result.error && emailStep && messageAtFault && z.email().safeParse(address.trim()).success) {
+      setEmailStep(false);
+      setReturned(true);
+    }
     if (!result.error) {
       // Only what was sent: anything typed meanwhile stays.
       setText((now) => (now === sent ? "" : now));
@@ -782,36 +796,51 @@ function Composer({
       className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
+        if (askEmail !== undefined && !emailStep) {
+          setError(undefined);
+          setEmailStep(true);
+          return;
+        }
         void submit();
       }}
     >
-      {email !== undefined && (
-        <Input
-          type="email"
-          aria-label={t("yourEmail")}
-          placeholder={t("yourEmail")}
-          autoComplete="email"
-          required
-          autoFocus={focusEmail}
-          value={address}
-          onChange={(event) => setAddress(event.target.value)}
+      {emailStep ? (
+        <>
+          <label htmlFor={emailId} className="text-sm font-medium">
+            {t("whereReply")}
+          </label>
+          <Input
+            id={emailId}
+            type="email"
+            placeholder={t("yourEmail")}
+            autoComplete="email"
+            required
+            autoFocus
+            aria-describedby={error ? errorId : undefined}
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+          />
+        </>
+      ) : (
+        <Textarea
+          aria-label={label}
+          placeholder={placeholder}
+          value={text}
+          rows={3}
+          required={askEmail !== undefined}
+          autoFocus={autoFocus || returned}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !pending && !files.uploading) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
         />
       )}
-      <Textarea
-        aria-label={label}
-        placeholder={placeholder}
-        value={text}
-        rows={3}
-        autoFocus={autoFocus && !focusEmail}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !pending && !files.uploading) {
-            event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
-          }
-        }}
-      />
-      {error && <SendError error={error} />}
+      {/* Said aloud on the email step, where the focus stays; back in the box, it's the box's description as the focus lands. */}
+      {error && <SendError id={errorId} error={error} alert={emailStep} />}
       {upload && <UploadList uploads={files.uploads} remove={files.remove} />}
       <div className={upload ? "flex items-center justify-between gap-2" : "flex justify-end"}>
         {upload && <AttachButton attach={files.attach} />}
@@ -833,20 +862,18 @@ function BackButton({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** Someone signed out, writing for the first time: their email, so the team can reply once they've left. */
+/** Someone signed out, writing for the first time: their email after Send, so the team can reply once they've left. */
 function FirstMessage({
   projectSlug,
   team,
   intro,
   onStarted,
   onSignedIn,
-  aiFirst,
 }: {
   projectSlug: string;
   team: ReactNode;
   /** On a new message's own screen: what heads it, in place of the team's card. */
   intro?: ReactNode;
-  aiFirst: boolean;
   onStarted: (number: number) => void;
   /** It turned out they'd signed in on the portal meanwhile (no visitor token came back): the conversation is theirs. */
   onSignedIn: (number: number) => void;
@@ -855,23 +882,11 @@ function FirstMessage({
   const t = useTranslations("widget");
   const at = usePortalHref();
   const mounted = useMounted();
-  const line = (
-    <p className="text-sm text-muted-foreground">
-      {aiFirst ? t("aiFirstLine") : t("leaveEmail")}{" "}
-      {t.rich("signInPast", {
-        link: (chunks) => (
-          <a href={at("/sign-in")} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-            {chunks}
-          </a>
-        ),
-      })}
-    </p>
-  );
   const composer = (
     <Composer
       label={t("message")}
-      placeholder={t("howCanWeHelp")}
-      email=""
+      placeholder={t("writeMessage")}
+      askEmail=""
       autoFocus={!!intro}
       send={async (text, email) => {
         const result = await widgetStartConversation(projectSlug, {}, text, email);
@@ -893,18 +908,29 @@ function FirstMessage({
       }}
     />
   );
+  const signIn = (
+    <p className="mt-2 text-xs text-muted-foreground">
+      {t.rich("signInPast", {
+        link: (chunks) => (
+          <a href={at("/sign-in")} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+            {chunks}
+          </a>
+        ),
+      })}
+    </p>
+  );
   return intro ? (
     <NewMessageScreen intro={intro}>
-      <div className="flex flex-col gap-3">
-        {line}
-        {composer}
-      </div>
+      {composer}
+      {signIn}
     </NewMessageScreen>
   ) : (
     <div className="flex flex-col gap-4">
       <TeamCard team={team} />
-      {line}
-      {composer}
+      <div className="flex flex-col">
+        {composer}
+        {signIn}
+      </div>
     </div>
   );
 }
@@ -931,8 +957,8 @@ function NewConversation({
     <NewMessageScreen intro={intro}>
       <Composer
         label={t("message")}
-        placeholder={t("howCanWeHelp")}
-        email={visitorEmail ?? undefined}
+        placeholder={t("writeMessage")}
+        askEmail={visitorEmail ?? undefined}
         autoFocus
         upload={(file) => widgetUploadAttachment(projectSlug, auth, file)}
         send={async (text, email, attachments) => {

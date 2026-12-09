@@ -145,7 +145,7 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
 
   return (
     <>
-      {/* One 8px box: the search, and Ask AI at its end (the panel's assistant, when there is one). */}
+      {/* One 36px box, the portal's control corners (10px): the search, and Ask AI 4px inside its end (the panel's assistant, when there is one). */}
       <div className="flex items-center gap-2 rounded-lg border border-input bg-card pr-1 pl-2.5 transition-colors has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50 dark:bg-background">
         <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <form
@@ -177,7 +177,8 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
             maxLength={200}
             placeholder={w("searchPlaceholder")}
             aria-label={t("searchTheDocs")}
-            className="h-10 border-0 bg-transparent px-0 focus-visible:ring-0 dark:bg-transparent"
+            // 13px as the mock where a pointer types; a touch screen keeps 16px, under which iOS zooms in on focus.
+            className="h-[2.125rem] border-0 bg-transparent px-0 placeholder:text-[0.8125rem] focus-visible:ring-0 pointer-fine:text-[0.8125rem] dark:bg-transparent"
           />
           {/* Without the page's script, the only way to search. */}
           {!enhanced && (
@@ -186,7 +187,7 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
             </Button>
           )}
         </form>
-        <AskAIButton className="h-8 gap-1 rounded-md px-2 text-xs" />
+        <AskAIButton className="h-7 gap-1 rounded-md px-2 text-xs" />
       </div>
       {!live ? (
         <>
