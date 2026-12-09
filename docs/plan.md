@@ -1661,6 +1661,7 @@ blind vote against both today's widget and UserJot's. One screen per item.
 - [ ] WM16. Home, as UserJot's: under the latest update, "Trending" and "In progress" where Feedback is on, each up to three of the posts Feedback shows the visitor (a section with none left out) as one card of rows (the author's face, the title, its status with its icon, the vote count in a pill on the right) with "See all"; a post opens in the panel, never a new tab, Back returning to Home
 - [x] WM17. Help: the tab's header on the panel's surface (the logo, the project's name and ×), not a green bar, as Home's; the other tabs take it in their own items (WM8, WM13, WM14). Done (#1764)
 - [ ] WM18. An update opened: the shared header (WM6: ‹, no title, ↗, ×), no back row
+- [x] WM19. The inbox's details panel: its Feedback rows are the widget's (WM8), the status over the title and the vote box on the right, a little smaller; no Posted or Voted. Done
 
 ## Later
 

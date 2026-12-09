@@ -215,3 +215,19 @@ export function VoteCount({ count, shape }: { count: number; shape?: VoteShape }
     </p>
   );
 }
+
+/**
+ * A post's votes in a portal shape, shown and not cast: the inbox's details panel, beside the posts its person wrote or
+ * voted for (so `voted`). Smaller there through `className`.
+ */
+export function VoteTally({ count, voted, shape, className }: { count: number; voted: boolean; shape: VoteShape; className?: string }) {
+  const t = useTranslations("feedback");
+  return (
+    <span className={cn("inline-flex items-center justify-center", SHAPES[shape], portalLook(shape, voted), className)}>
+      <span aria-hidden className="contents">
+        <Contents count={count} voted={voted} />
+      </span>
+      <span className="sr-only">{t("votes", { count })}</span>
+    </span>
+  );
+}

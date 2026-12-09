@@ -116,8 +116,16 @@ test("inbox cards keep triage in details, context folded, and phone details in a
   await expect(sectionNamed(details, "Other conversations")).not.toHaveAttribute("open");
   await expect(sectionNamed(details, "Other conversations").locator("summary small")).toHaveText("1");
   for (const name of ["Feedback", "Activity", "Attributes & links"]) await expect(sectionNamed(details, name)).toHaveAttribute("open");
-  // Their posts, each one line under its votes, its status under it.
-  await expect(details.getByRole("region", { name: "Feedback" }).getByRole("listitem")).toHaveText([/^Votes: \d+Export reports to CSVOpen$/, /^Votes: \d+Shared team calendarsPlanned$/]);
+  // Their posts as the portal's board and the widget's rows: the status (none for Open) over the title, nothing else (no
+  // Posted or Voted), the votes in a box on the right of the title, centred on the row.
+  const feedbackRows = details.getByRole("region", { name: "Feedback" }).getByRole("listitem");
+  await expect(feedbackRows).toHaveText([/^Export reports to CSV\d+\d+ votes?$/, /^PlannedShared team calendars\d+\d+ votes?$/]);
+  for (const row of await feedbackRows.all()) {
+    const title = (await row.locator("a > span").first().boundingBox())!;
+    const votes = (await row.locator("a > span").last().boundingBox())!;
+    expect(votes.x).toBeGreaterThan(title.x + title.width);
+    expect(votes.y + votes.height / 2).toBeCloseTo(title.y + title.height / 2, 0);
+  }
   const customer = details.getByRole("complementary", { name: "About them" });
   await expect(customer.getByRole("group", { name: "Company" })).toHaveText("Northwind");
   await expect(customer.getByRole("definition")).toContainText(["Business", "12"]);

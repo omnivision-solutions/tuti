@@ -1,11 +1,12 @@
 import type { PostStatus } from "@tuti/db";
 import Link from "next/link";
-import { Building2Icon, ChevronUpIcon, LightbulbIcon, MessagesSquareIcon } from "lucide-react";
+import { Building2Icon, LightbulbIcon, MessagesSquareIcon } from "lucide-react";
 import { DetailSection, SCROLL_LIST } from "@/components/inbox/detail-section";
 import type { ReactNode } from "react";
 
 import { inboxHref, type View } from "@/components/inbox/inbox-panes";
-import { PostStatusBadge, STATUS_LABELS, StatusDot } from "@/components/post-status-badge";
+import { PostStatusBadge, StatusLabel } from "@/components/post-status-badge";
+import { VoteTally } from "@/components/vote-button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ConversationStatusText } from "./conversation-status";
@@ -290,19 +291,14 @@ export function PersonSections({ slug, details, inbox }: { slug: string; details
               <ul className={cn("flex min-w-0 flex-col divide-y", SCROLL_LIST)}>
                 {feedback.map((post) => (
                   <li key={post.number} className="min-w-0">
-                    <Link href={`/app/${slug}/p/${post.number}`} title={post.title} className="group/post flex min-w-0 items-center gap-2.5 rounded-md py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-                      <span className="flex w-9 flex-none flex-col items-center rounded-lg border bg-card py-0.5 text-xs leading-4 font-semibold tabular-nums">
-                        <ChevronUpIcon aria-hidden className="size-3.5 text-muted-foreground" />
-                        <span className="sr-only">Votes: </span>
-                        {post.voteCount}
+                    {/* As the portal's board and the widget's rows: the status (left out for Open) over the title, the votes on the right. */}
+                    <Link href={`/app/${slug}/p/${post.number}`} className="group/post flex min-w-0 items-center gap-2.5 rounded-md py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+                      <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+                        {post.status !== "OPEN" && <StatusLabel status={post.status} className="[&>svg]:size-3" />}
+                        <span className="text-sm leading-[1.35] font-semibold break-words group-hover/post:underline">{post.title}</span>
                       </span>
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate text-[0.8125rem] font-medium group-hover/post:underline">{post.title}</span>
-                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                          <StatusDot status={post.status} />
-                          {STATUS_LABELS[post.status]}
-                        </span>
-                      </span>
+                      {/* They wrote it or voted for it: voted. */}
+                      <VoteTally count={post.voteCount} voted shape="compact" className="h-[2.625rem] w-[2.375rem] text-[0.8125rem] [&_svg]:size-3.5" />
                     </Link>
                   </li>
                 ))}
