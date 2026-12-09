@@ -375,15 +375,25 @@ export async function handOver(
         });
         await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
       }
-      // The AI hands it over outside office hours, with no set reply of the team's: it tells them the team replies once back
-      // (not past the automated replies' cap). It carries their message as its requestId, as the AI's answers do, so it's
-      // emailed as theirs are.
+      // The AI hands it over, with no set reply of the team's (and not past the automated replies' cap): it tells them.
+      // Outside office hours, that the team replies once back; in hours, in the widget, that it's passed it to them (that
+      // they asked, or that it found no answer; the widget's line under it says when). Email gets no line in hours.
+      // It carries their message as its requestId, as the AI's answers do, so it's emailed as theirs are.
       if (conversation.handledBy === "AI" && !held.keep && !capped && held.reply === undefined) {
         const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { officeHours: true, language: true } });
-        if (!isOpen(storedOfficeHours(project.officeHours), now)) {
-          const { channel, pageLanguage } = await tx.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { channel: true, pageLanguage: true } });
+        const { channel, pageLanguage } = await tx.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { channel: true, pageLanguage: true } });
+        const line = !isOpen(storedOfficeHours(project.officeHours), now)
+          ? "teamAway"
+          : channel !== "WIDGET"
+            ? null
+            : why === "user_asked"
+              ? "handedOverAsked"
+              : why === "no_answer"
+                ? "handedOverNoAnswer"
+                : "handedOver";
+        if (line) {
           const language = messagesLanguage([conversation.language, pageLanguage, project.language]);
-          const body = createTranslator({ locale: language, messages: MESSAGES[language], namespace: "widget" })("teamAway");
+          const body = createTranslator({ locale: language, messages: MESSAGES[language], namespace: "widget" })(line);
           const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`
             SELECT MAX("createdAt") AS latest FROM "conversation_message" WHERE "conversationId" = ${conversationId}`;
           const at = new Date(Math.max(Date.now(), latest ? latest.getTime() + 1 : 0));
