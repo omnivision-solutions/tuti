@@ -1003,7 +1003,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     var query =
       ask !== null ? (frame ? null : TABS.home)
       : article ? "?tab=docs&article=" + encodeURIComponent(article)
-      : options && typeof options.entry === "string" && options.entry ? "?tab=whats-new&entry=" + encodeURIComponent(options.entry)
+      // An update by its slug, or by its number as before slugs (the panel finds it there only where that was its address).
+      : options && ((typeof options.entry === "string" && options.entry) || (typeof options.entry === "number" && options.entry > 0 && options.entry % 1 === 0))
+        ? "?tab=whats-new&entry=" + encodeURIComponent(String(options.entry))
       : tabQuery(options && options.tab);
     // Asked by message, never by reloading (nothing in the panel is lost, an answer still coming), once it's listening:
     // the latest ask waits for that.

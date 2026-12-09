@@ -54,7 +54,6 @@ const Commenter = createContext<{
 export function WidgetComments({
   projectSlug,
   slug,
-  entryId,
   portalSignedIn,
   portalMine,
   uploads,
@@ -64,7 +63,6 @@ export function WidgetComments({
   projectSlug: string;
   /** The entry's slug: readers know it by it, and its portal page (where signing in comes back to) is at it. */
   slug: string;
-  entryId: string;
   portalSignedIn: boolean;
   portalMine: string[];
   /** Images, for the portal's signed-in reader (uploads need its session). */
@@ -107,12 +105,12 @@ export function WidgetComments({
   }, [client, projectSlug, token, person, slug]);
 
   const box = portalSignedIn ? (
-    <CommentForm postId={`${entryId}:portal`} entry={{ project: projectSlug, slug }} signedIn uploads={uploads} />
+    <CommentForm postId={`entry:${slug}:portal`} entry={{ project: projectSlug, slug }} signedIn uploads={uploads} />
   ) : read ? (
     <CommentForm
       // Theirs: one person's draft is never another's box.
       key={person}
-      postId={`${entryId}:${person}`}
+      postId={`entry:${slug}:${person}`}
       waiting={!token}
       action={async (_prev, formData) => {
         if (!token) {

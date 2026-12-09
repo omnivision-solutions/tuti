@@ -3,7 +3,7 @@ import type { Language } from "@tuti/shared/languages";
 
 import type { PortalFile } from "./file";
 
-import { currentEntryVersions } from "@/server/changelog-queries";
+import { currentEntryVersions, READER_ORDER } from "@/server/changelog-queries";
 import { visibleEntry } from "@/lib/reader-groups";
 import { portalAddress } from "@/server/custom-domains";
 import { languagePrefix } from "@/lib/language-addresses";
@@ -62,7 +62,7 @@ export async function sitemapFile(slug: string): Promise<PortalFile | null> {
       collections: { where: { sample: false }, select: { slug: true, updatedAt: true } },
       docsTabs: { select: { slug: true, updatedAt: true } },
       apiReferences: { select: { slug: true, updatedAt: true } },
-      changelogEntries: { where: { publishedAt: { not: null }, sample: false, ...visibleEntry(SIGNED_OUT) }, orderBy: { number: "desc" }, select: { id: true, number: true, slug: true, updatedAt: true, title: true, body: true, content: true } },
+      changelogEntries: { where: { publishedAt: { not: null }, sample: false, ...visibleEntry(SIGNED_OUT) }, orderBy: READER_ORDER, select: { id: true, number: true, slug: true, updatedAt: true, title: true, body: true, content: true } },
     },
   });
   if (!project) {

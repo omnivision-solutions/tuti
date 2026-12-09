@@ -6,6 +6,7 @@ import type { Reader } from "@/lib/read-access";
 import { visibleEntry } from "@/lib/reader-groups";
 
 import { canReadPortal } from "../auth/portal-readers";
+import { READER_ORDER } from "../changelog-queries";
 import { readerOf } from "../portal-access";
 import { unseenRepliesOf } from "../widget-person";
 import { author, authorId } from "./create";
@@ -33,7 +34,7 @@ export const changelogOn = { NOT: { productsOff: { has: "CHANGELOG" } } } satisf
 export function latestAnnouncement(project: Prisma.ProjectWhereInput, reader: Reader) {
   return prisma.changelogEntry.findFirst({
     where: { project: { AND: [project, changelogOn] }, announced: true, ...visibleEntry(reader), publishedAt: { not: null, gte: freshSince() } },
-    orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
+    orderBy: READER_ORDER,
     select: { id: true, number: true, slug: true, publishedAt: true },
   });
 }

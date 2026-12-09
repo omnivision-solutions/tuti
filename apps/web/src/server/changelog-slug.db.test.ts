@@ -4,8 +4,11 @@ import type { ReactNode } from "react";
 import { beforeEach, expect, test } from "vitest";
 
 import ChangelogEntryPage from "@/app/portal/[project]/(site)/changelog/[number]/page";
+import { GET as rss } from "@/app/portal/[project]/(site)/changelog/rss.xml/route";
+import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
+import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { call } from "@/test/call";
-import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { entryFile } from "./portal-files/entry-md";
@@ -29,6 +32,12 @@ const write = async (title: string) => (await call(createChangelogEntry, as(), {
 const publish = (number: number) => call(publishChangelogEntry, as(), { number });
 
 /** The entry page at /changelog/<param>: "page", or where it redirects ("308 <path>"), or "404". */
+/** Someone signed in on the portal who isn't on the team, calling through /api/trpc. */
+async function readerCaller() {
+  actAs(await signUp("Reader"));
+  return createCaller(await requestContext(new Headers({ host: request.host, cookie: request.cookie })));
+}
+
 const opened = (param: string) =>
   ChangelogEntryPage({ params: Promise.resolve({ project: project.slug, number: param }), searchParams: Promise.resolve({}) } as never).then(
     (node: ReactNode) => (node ? "page" : "none"),
@@ -79,17 +88,44 @@ test("only an entry published before slugs keeps its number as an address (redir
   expect(await entryFile(project.slug, String(old))).toMatchObject({ status: 308, headers: { location: "/changelog/faster-search.md" } });
 });
 
-test("what readers get of the changelog names entries by their slugs, never their numbers", async () => {
-  await publish(await write("Dark mode"));
-  const reader = createCaller(await requestContext(new Headers({ host: request.host })));
+test("what readers get of the changelog names entries by their slugs, never their numbers, ids or when they were written", async () => {
+  const { id } = await publish(await write("Dark mode")).then(({ number }) => prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number } }));
+  const reader = await readerCaller();
   const reads = await Promise.all([
     reader.changelog.portalList({ project: project.slug, page: 1 }),
     reader.changelog.portalMenu({ project: project.slug }),
     reader.changelog.portalEntry({ project: project.slug, slug: "dark-mode" }),
     reader.widget.whatsNew({ project: project.slug }),
+    reader.changelog.list({ project: project.slug }),
+    // The API's own read, by its slug (its number names it to the team only).
+    reader.changelog.get({ project: project.slug, slug: "dark-mode" }),
   ]);
   for (const read of reads) {
-    expect(JSON.stringify(read)).toContain('"slug":"dark-mode"');
-    expect(JSON.stringify(read)).not.toContain('"number"');
+    const json = JSON.stringify(read);
+    expect(json).toContain('"slug":"dark-mode"');
+    // A cuid starts with when it was made.
+    for (const told of ['"number"', '"createdAt"', id]) {
+      expect(json).not.toContain(told);
+    }
   }
+});
+
+test("readers' lists order entries by when they were published, ties by slug, never by the order they were written", async () => {
+  // Written Alpha, Zulu, Mike; Alpha and Zulu published at the same moment, Mike (written last) a day before.
+  const at = new Date("2026-06-02T10:00:00.000Z");
+  for (const [title, publishedAt] of [["Alpha", at], ["Zulu", at], ["Mike", new Date("2026-06-01T10:00:00.000Z")]] as const) {
+    const { number } = await publish(await write(title));
+    await prisma.changelogEntry.update({ where: { projectId_number: { projectId: project.id, number } }, data: { publishedAt } });
+  }
+  const order = ["alpha", "zulu", "mike"];
+  const linked = (text: string) => [...text.matchAll(/\/changelog\/(alpha|zulu|mike)\b/g)].map((m) => m[1]).filter((slug, i, all) => all.indexOf(slug) === i);
+  const params = { params: Promise.resolve({ project: project.slug }) } as never;
+  expect(linked(await (await sitemap(new Request("http://x/"), params)).text())).toEqual(order);
+  expect(linked(await (await llms(new Request("http://x/"), params)).text())).toEqual(order);
+  expect(linked(await (await rss(new Request("http://x/"), params)).text())).toEqual(order);
+  const reader = await readerCaller();
+  expect((await reader.changelog.portalMenu({ project: project.slug })).entries.map((entry) => entry.slug)).toEqual(order);
+  expect((await reader.changelog.portalList({ project: project.slug, page: 1 })).entries.map((entry) => entry.slug)).toEqual(order);
+  expect((await reader.changelog.list({ project: project.slug })).entries.map((entry) => entry.slug)).toEqual(order);
+  expect((await reader.widget.whatsNew({ project: project.slug })).entries.map((entry) => entry.slug)).toEqual(order);
 });

@@ -10,7 +10,7 @@ import { visibleEntry } from "@/lib/reader-groups";
 
 import { aiAvailable } from "../ai-turn";
 import { changelogKey } from "@/lib/post-urls";
-import { entryAt, publishedEntries } from "../changelog-queries";
+import { entryAt, publishedEntries, READER_ORDER } from "../changelog-queries";
 import { articleById, articleNamed, articleTabs, type DocsCollection, docsContents, listedArticle, lockedForReader, movedArticle, popularArticles, publishedArticle, stillAsked } from "../docs-queries";
 import { articleLinkTargets } from "../article-link-targets";
 import { searchForReader } from "../docs-search";
@@ -327,7 +327,7 @@ export const getWidgetWhatsNew = defineOperation({
       publishedEntries(slug, reader, { take: 10, language }),
       prisma.changelogEntry.findFirst({
         where: { projectId, announced: true, publishedAt: { not: null }, ...visibleEntry(reader) },
-        orderBy: { publishedAt: "desc" },
+        orderBy: READER_ORDER,
         select: { number: true, slug: true, publishedAt: true },
       }),
       whatsNewSeen(projectId, session?.user.id ?? null, reader),

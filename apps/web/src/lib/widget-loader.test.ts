@@ -548,6 +548,19 @@ test("Tuti's own portal: the panel is its address on the app's domain, where the
   expect(other.frame!.src).toBe("https://acme.tuti.example/widget");
 });
 
+test("Tuti.open({ entry }) opens an update by its slug, or by its number as before slugs; anything else opens the panel as it was", () => {
+  const opened = (entry: unknown) => {
+    const page = loadWidget({});
+    page.Tuti.open({ entry });
+    return page.frame!.src;
+  };
+  expect(opened("dark-mode")).toBe("https://acme.tuti.example/widget?tab=whats-new&entry=dark-mode");
+  expect(opened(7)).toBe("https://acme.tuti.example/widget?tab=whats-new&entry=7");
+  for (const entry of [0, 1.5, "", null]) {
+    expect(opened(entry), String(entry)).toBe("https://acme.tuti.example/widget");
+  }
+});
+
 test("the portal's own tag under a path of the team's site: the panel is under that path; anything but a path is ignored", async () => {
   const at = (value: string) => {
     const page = loadWidget({ attributes: { "data-on-portal": value }, before: (page) => Object.assign(page.window, { location: { origin: "https://acme.example" } }) });

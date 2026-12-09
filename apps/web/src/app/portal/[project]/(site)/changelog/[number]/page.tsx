@@ -127,7 +127,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
           <div className="flex gap-3 border-b pb-5">
             <PortalAvatar person={you} className="size-8 text-[0.8125rem]" />
             <div className="min-w-0 flex-1">
-              <CommentForm postId={entry.id} entry={{ project: slug, slug: entry.slug }} signedIn uploads={uploads} />
+              <CommentForm postId={`entry:${entry.slug}`} entry={{ project: slug, slug: entry.slug }} signedIn uploads={uploads} />
             </div>
           </div>
         ) : (

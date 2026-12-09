@@ -7,6 +7,7 @@ import { visibleEntry } from "@/lib/reader-groups";
 
 import type { Fresh } from "@/lib/whats-new";
 
+import { READER_ORDER } from "./changelog-queries";
 import { changelogOn, changelogSeenAt, freshSince } from "./operations/changelog-seen";
 import { productsOff } from "./operations/products";
 import { docsContents, popularArticles } from "./docs-queries";
@@ -186,7 +187,7 @@ export async function whatsNewSeen(projectId: string, userId: string | null, rea
   const [fresh, seen] = await Promise.all([
     prisma.changelogEntry.findMany({
       where: { projectId, project: changelogOn, announced: true, publishedAt: { not: null, gte: freshSince(now) }, ...visibleEntry(reader) },
-      orderBy: { publishedAt: "desc" },
+      orderBy: READER_ORDER,
       select: { number: true, slug: true, publishedAt: true },
     }),
     userId ? changelogSeenAt(projectId, userId) : null,

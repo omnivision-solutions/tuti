@@ -170,11 +170,17 @@ export async function draftToWrite(projectId: string) {
   );
 }
 
+/**
+ * How readers' lists order published entries: newest first, ties by slug. Never by number or id (a cuid starts with when
+ * it was made): either would say the order entries were written in.
+ */
+export const READER_ORDER = [{ publishedAt: "desc" }, { slug: "asc" }] satisfies Prisma.ChangelogEntryOrderByWithRelationInput[];
+
 /** The newest published changelog entries `reader` may read, by date (the header's menu on phones lists them): just enough to name and link them. */
 export async function changelogContents(projectSlug: string, reader: Reader, { take = 30, language }: { take?: number; language?: string | null } = {}) {
   const entries = await prisma.changelogEntry.findMany({
     where: { project: { slug: projectSlug }, publishedAt: { not: null }, ...visibleEntry(reader) },
-    orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
+    orderBy: READER_ORDER,
     take,
     select: { id: true, number: true, slug: true, title: true, body: true, content: true, publishedAt: true },
   });
@@ -189,7 +195,7 @@ export async function changelogContents(projectSlug: string, reader: Reader, { t
 export function changelogDates(projectSlug: string, reader: Reader) {
   return prisma.changelogEntry.findMany({
     where: { project: { slug: projectSlug }, publishedAt: { not: null }, ...visibleEntry(reader) },
-    orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
+    orderBy: READER_ORDER,
     select: { number: true, tags: true, publishedAt: true },
   });
 }
@@ -234,7 +240,7 @@ export async function publishedEntries(
       ...(!withSample && { sample: false }),
       ...visibleEntry(reader),
     },
-    orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
+    orderBy: READER_ORDER,
     skip,
     take,
     select: {

@@ -12,7 +12,7 @@ import { SIGNED_OUT } from "@/lib/read-access";
 import { firstLine, shownOperations } from "@/server/api-reference-queries";
 import { articleHref, type DocsArticleLink, type DocsCollection, type DocsReferenceLink, docsContents, docsTabPath } from "@/server/docs-queries";
 import { PORTAL_BOARDS } from "@/server/post-visibility";
-import { entryLanguageAsked, inLanguage } from "@/server/changelog-queries";
+import { entryLanguageAsked, inLanguage, READER_ORDER } from "@/server/changelog-queries";
 
 const text = (value: string, href?: string) => ({ type: "text", text: value, ...(href && { marks: [{ type: "link", attrs: { href } }] }) });
 const heading = (level: number, value: string, href?: string) => ({ type: "heading", attrs: { level }, content: [text(value, href)] });
@@ -44,7 +44,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
       // For everyone only (an entry for some groups is on its page alone).
       changelogEntries: {
         where: { publishedAt: { not: null }, sample: false, ...visibleEntry(SIGNED_OUT) },
-        orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
+        orderBy: READER_ORDER,
         take: LLMS_ENTRIES,
         select: { id: true, number: true, slug: true, title: true, body: true, content: true, publishedAt: true },
       },

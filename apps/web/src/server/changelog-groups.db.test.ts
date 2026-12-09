@@ -92,7 +92,10 @@ test("the API: only the group's readers and the team list, get, react to and rea
   expect((await call(getChangelogEntry, as(owner), { number: everyone })).groups).toEqual([]);
   // A reader in one of its groups reads it, without being told which groups it's for (nor so of others).
   expect((await call(listChangelog, as(ada), {})).entries[0]).toMatchObject({ title: "For enterprise" });
+  // Nor its number or when it was written: either says the order entries were written in.
   expect((await call(listChangelog, as(ada), {})).entries[0]).not.toHaveProperty("number");
+  expect((await call(listChangelog, as(ada), {})).entries[0]).not.toHaveProperty("createdAt");
+  expect((await call(listChangelog, as(owner), {})).entries[0]).toHaveProperty("createdAt");
   expect((await call(listChangelog, as(ada), {})).entries.some((entry) => "groups" in entry)).toBe(false);
   await expect(call(getChangelogEntry, as(bob), { number: enterprise })).rejects.toMatchObject({ status: 404 });
   for (const run of [

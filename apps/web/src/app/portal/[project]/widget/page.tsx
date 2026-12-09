@@ -759,7 +759,6 @@ async function WhatsNewEntry({ slug, update }: { slug: string; update: string })
         <WidgetComments
           projectSlug={slug}
           slug={entry.slug}
-          entryId={entry.id}
           portalSignedIn={portalSignedIn}
           portalMine={portalSignedIn ? comments.filter((c) => c.mine).map((c) => c.id) : []}
           // Images only for the portal's reader: uploads need its session.

@@ -138,8 +138,8 @@ export const getPortalChangelogEntry = defineOperation({
   input: z.object({ number: entryNumber.optional(), slug: z.string().max(100).optional() }).refine((input) => input.number !== undefined || input.slug !== undefined, "Give its number or its slug"),
   output: z.object({
     project: z.object({ portalAccess: z.enum(PortalAccess) }),
-    // Its id keys the comment box's saved draft.
-    entry: entryCard.extend({ id: z.string() }),
+    // No id: a cuid starts with when it was made, the order entries were written in (its slug keys the comment box's draft).
+    entry: entryCard,
     comments: z.array(
       z.object({
         id: z.string(),
@@ -209,7 +209,7 @@ export const getPortalChangelogEntry = defineOperation({
     const [session, entryMedia, commentMedia] = await Promise.all([getSession(), mediaUrls(entry.doc, entry.cover), mediaUrls(...comments.map(displayDoc))]);
     return {
       project: { portalAccess: project.portalAccess },
-      entry: { ...readerEntry(entry), id: entry.id },
+      entry: readerEntry(entry),
       comments: shown,
       commenter,
       listing,

@@ -41,7 +41,7 @@ import { changelogPath, postPath } from "@/lib/post-urls";
 import { REACTIONS, type ReactionCounts } from "@/lib/reactions";
 import { claimsOf, groupClaims, MAX_READER_GROUPS, readerGroup, visibleEntry } from "@/lib/reader-groups";
 
-import { entryAt, reactionCounts } from "../changelog-queries";
+import { entryAt, reactionCounts, READER_ORDER } from "../changelog-queries";
 import { attachMedia, displayDoc, MEDIA_GONE, readContent } from "../content";
 import { automaticDesign, COVER_DESIGNS, type CoverDesign, coverContent, coverDesigns, CoverPictureUnread, drawCover, MAX_COVER_HEADLINE } from "../cover-card";
 import { lastingImage, lastingMediaUrls } from "../media-urls";
@@ -245,10 +245,12 @@ type EntryRow = NonNullable<Awaited<ReturnType<typeof findEntry>>>;
 /** An entry as changelog.list and changelog.get give it: its number only to the team (and an API key). */
 const readEntryOutput = entryOutput.extend({
   number: z.number().int().optional().describe("The entry's number in the project; left out for a reader, who knows it by its slug").meta({ examples: [7] }),
+  createdAt: z.string().optional().describe("When it was written; left out for a reader").meta({ examples: ["2026-11-01T14:30:00.000Z"] }),
 });
 
-/** A reader's view leaves the number out: it says the order entries were written in. */
-const forCaller = <T extends { number: number }>({ number, ...view }: T, team: boolean) => (team ? { number, ...view } : view);
+/** A reader's view leaves out its number and when it was written: both say the order entries were written in. */
+const forCaller = <T extends { number: number; createdAt: string }>({ number, createdAt, ...view }: T, team: boolean) =>
+  team ? { number, createdAt, ...view } : view;
 
 async function entryView(entry: EntryRow, portal: PortalAddress, counts?: (entryId: string) => ReactionCounts, { listed = false, team = true } = {}) {
   const reactions = (counts ?? (await reactionCounts([entry.id])))(entry.id);
@@ -593,7 +595,7 @@ export const listChangelog = defineOperation({
     const published = input.status === "published";
     const entries = await prisma.changelogEntry.findMany({
       where: { projectId, publishedAt: published ? { not: null } : null, ...visibleEntry(team ? null : await actorReader(actor, projectId)) },
-      orderBy: published ? [{ publishedAt: "desc" }, { number: "desc" }] : [{ updatedAt: "desc" }, { number: "desc" }],
+      orderBy: published ? READER_ORDER : [{ updatedAt: "desc" }, { number: "desc" }],
       skip: input.cursor,
       take: input.limit + 1,
       select: entrySelect,
@@ -610,24 +612,24 @@ export const listChangelog = defineOperation({
 export const getChangelogEntry = defineOperation({
   name: "changelog.get",
   title: "Get a changelog entry",
-  summary: "Get a changelog entry by its number. Drafts only for the team: to anyone else a draft isn't there (404)",
+  summary: "Get a changelog entry by its number, or by its slug (its portal address's last part). Drafts only for the team: to anyone else a draft isn't there (404)",
   method: "GET",
   path: "/changelog/{number}",
   scope: "read",
   access: "anyone",
-  input: z.object({ number: entryNumber }),
+  // A reader by its slug: from anyone off the team a number counts only where it was its address (forEntry).
+  input: z.object({ number: entryNumber.optional(), slug: entrySlug.optional() }).refine(numberOrSlug, "Give the entry's number or its slug, not both"),
   output: readEntryOutput.describe("The entry"),
-  run: async ({ actor, projectId }, { number }) => {
-    const portal = await projectPortal(projectId);
-    const [entry, team] = await Promise.all([findEntry(projectId, number), isTeam(actor, projectId)]);
-    // A draft is as good as missing to everyone but the team, and an entry for some groups to everyone outside them. To a
-    // reader, so is one whose number was never its address (entryAt): numbers don't lead readers to entries.
-    const numbered = entry && (entry.numberAddress || entry.slug === null);
-    if (!entry || (!team && (!entry.publishedAt || !numbered)) || !(team || (await mayReadEntry(actor, projectId, entry)))) {
-      throw new OperationError(404, "not_found", `There's no changelog entry #${number}`);
-    }
-    return forCaller(await entryView(asReaderSees(entry, team), portal, undefined, { team }), team);
-  },
+  run: ({ actor, projectId }, input) =>
+    forEntry({ actor, projectId }, input, async (number) => {
+      const portal = await projectPortal(projectId);
+      const [entry, team] = await Promise.all([findEntry(projectId, number), isTeam(actor, projectId)]);
+      // A draft is as good as missing to everyone but the team, and an entry for some groups to everyone outside them.
+      if (!entry || (!entry.publishedAt && !team) || !(team || (await mayReadEntry(actor, projectId, entry)))) {
+        throw new OperationError(404, "not_found", `There's no changelog entry #${number}`);
+      }
+      return forCaller(await entryView(asReaderSees(entry, team), portal, undefined, { team }), team);
+    }),
 });
 
 export const reactToChangelogEntry = defineOperation({
