@@ -633,6 +633,48 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(rita.getByRole("button", { name: "Board: Bugs 2" })).toBeVisible();
   await expect(titles).toHaveText(["Crash on save", "Typo in the footer"]);
 
+  // A board with nothing on it yet: its empty state names its own button, the one at the bottom.
+  await query(
+    `INSERT INTO board (id, "projectId", slug, name, "postButton", "createdAt", "updatedAt")
+       SELECT $2, id, 'questions', 'Questions', 'Ask a question', now() + interval '2 seconds', now() FROM project WHERE slug = $1`,
+    [slug, randomUUID()],
+  );
+  await rita.goto("/widget?tab=feedback&board=questions");
+  await expect(ideas.getByText("No posts yet")).toBeVisible();
+  await expect(ideas.getByText("Be the first: use “Ask a question” below.")).toBeVisible();
+  await expect(rita.getByRole("button", { name: "Ask a question" })).toBeVisible();
+  await checkpoint(rita, "widget-feedback-empty-board");
+
+  // No board to post on:an address asking for a new post shows Feedback's empty state, with the tabs to leave it.
+  const empty = `e2e-${randomUUID().slice(0, 8)}`;
+  await createProject(owner, "Empty", empty);
+  await query(`DELETE FROM board WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [empty]);
+  const stranger = await (await browser.newContext()).newPage();
+  await stranger.goto(`${portalUrl(empty)}/widget?tab=feedback&new=bugs`);
+  await expect(stranger.getByText("No boards yet")).toBeVisible();
+  await expect(stranger.getByRole("navigation", { name: "Widget" })).toBeVisible();
+});
+
+test("on a phone the widget's new post fills the panel, its form and the list each keep their place, and a post still sending lands on the list", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  // A second board with its own words for posting, and four ideas on the two.
+  await query(
+    `INSERT INTO board (id, "projectId", slug, name, "postButton", "titlePlaceholder", "createdAt", "updatedAt")
+       SELECT $2, id, 'bugs', 'Bugs', 'Report a bug', 'What went wrong?', now() + interval '1 second', now() FROM project WHERE slug = $1`,
+    [slug, randomUUID()],
+  );
+  await api("/posts", { board: "feature-requests", title: "Dark mode" });
+  await api("/posts", { board: "feature-requests", title: "Offline mode" });
+  await api("/posts", { board: "bugs", title: "Crash on save" });
+  await api("/posts", { board: "bugs", title: "Typo in the footer" });
+  const rita = await signUp(browser, portalUrl(slug), "Rita Reader");
+  const ideas = rita.getByRole("region", { name: "Ideas" });
+  const titles = ideas.getByRole("listitem").getByRole("link");
+
   // On a phone (the panel full screen): All boards, with its menu.
   await rita.setViewportSize({ width: 390, height: 844 });
   await rita.goto("/widget?tab=feedback");
@@ -718,27 +760,6 @@ test("the widget's Feedback switches boards and orders, kept in its address; eac
   await expect(rita.getByLabel("Title")).toHaveValue("Half-written idea");
   await expect(rita).toHaveURL(/[?&]new=feature-requests/);
   await rita.unroute(PANEL_CALLS);
-
-  // A board with nothing on it yet: its empty state names its own button, the one at the bottom.
-  await query(
-    `INSERT INTO board (id, "projectId", slug, name, "postButton", "createdAt", "updatedAt")
-       SELECT $2, id, 'questions', 'Questions', 'Ask a question', now() + interval '2 seconds', now() FROM project WHERE slug = $1`,
-    [slug, randomUUID()],
-  );
-  await rita.goto("/widget?tab=feedback&board=questions");
-  await expect(ideas.getByText("No posts yet")).toBeVisible();
-  await expect(ideas.getByText("Be the first: use “Ask a question” below.")).toBeVisible();
-  await expect(rita.getByRole("button", { name: "Ask a question" })).toBeVisible();
-  await checkpoint(rita, "widget-feedback-empty-board-phone");
-
-  // No board to post on:an address asking for a new post shows Feedback's empty state, with the tabs to leave it.
-  const empty = `e2e-${randomUUID().slice(0, 8)}`;
-  await createProject(owner, "Empty", empty);
-  await query(`DELETE FROM board WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [empty]);
-  const stranger = await (await browser.newContext()).newPage();
-  await stranger.goto(`${portalUrl(empty)}/widget?tab=feedback&new=bugs`);
-  await expect(stranger.getByText("No boards yet")).toBeVisible();
-  await expect(stranger.getByRole("navigation", { name: "Widget" })).toBeVisible();
 });
 
 test("a post opens in the widget's panel: its status, text and comments, voting and commenting there, Back to the list it came from", async ({ browser }, testInfo) => {
