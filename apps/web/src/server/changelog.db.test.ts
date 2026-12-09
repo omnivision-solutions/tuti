@@ -20,10 +20,14 @@ import {
 import { entryTold, publishedEntries } from "@/server/changelog-queries";
 import { latestAnnouncement } from "@/server/operations/changelog-seen";
 import { whatsNewSeen } from "@/server/widget-home";
+import { GET } from "@/app/api/widget/latest/route";
+import { requestContext } from "@/server/trpc/context";
+import { createCaller } from "@/server/trpc/server";
+import { request } from "@/test/next-headers";
 import { createPost } from "@/server/operations/create";
 import { type InputOf, OperationError } from "@/server/operations/define";
 import { call } from "@/test/call";
-import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 // Saving the changelog.published delivery can be made to fail, to check publishing is all or nothing.
@@ -271,25 +275,33 @@ describe("changelog entries", () => {
     // Days relative to a fixed today, so the test can't cross midnight.
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T15:00:00Z") });
     try {
-      await call(createChangelogEntry, as(owner), { title: "Backdated", body: "x", publishedAt: "2026-05-02" });
+      await call(createChangelogEntry, as(owner), { title: "Backdated", body: "x", publishDate: "2026-05-02" });
       expect(await call(publishChangelogEntry, as(owner), { number: 1, emailSubscribers: true })).toMatchObject({ publishedAt: "2026-05-02T15:00:00.000Z", announced: true });
       expect(await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: 1 }, select: { subscribersEmailedAt: true } })).not.toEqual({ subscribersEmailedAt: null });
       // New in What's new (the widget's dot and popup) by when it went out, though dated past its 30 days: still after it's dated anew.
       expect((await whatsNewSeen(project.id, null, null)).fresh).toEqual([{ number: 1, at: "2026-06-15T15:00:00.000Z" }]);
-      expect(await call(updateChangelogEntry, as(owner), { number: 1, publishedAt: "2026-04-20" })).toMatchObject({ publishedAt: "2026-04-20T15:00:00.000Z" });
+      // The launcher's dot (the widget's script) and the time the panel marks seen go by it too.
+      expect(await (await GET(new Request(`http://tuti.localhost:3100/api/widget/latest?project=${project.slug}`))).json()).toMatchObject({ latest: "2026-06-15T15:00:00.000Z" });
+      onPortalHost(project.slug);
+      actAs(null);
+      expect(await createCaller(await requestContext(new Headers({ host: request.host }))).widget.whatsNew({ project: project.slug })).toMatchObject({ announcedAt: "2026-06-15T15:00:00.000Z" });
+      expect(await call(updateChangelogEntry, as(owner), { number: 1, publishDate: "2026-04-20" })).toMatchObject({ publishedAt: "2026-04-20T15:00:00.000Z" });
       expect(await latestAnnouncement({ id: project.id }, null)).toMatchObject({ number: 1, at: new Date("2026-06-15T15:00:00Z") });
       // The same day again changes nothing.
-      expect(await call(updateChangelogEntry, as(owner), { number: 1, publishedAt: "2026-04-20" })).toMatchObject({ publishedAt: "2026-04-20T15:00:00.000Z" });
+      expect(await call(updateChangelogEntry, as(owner), { number: 1, publishDate: "2026-04-20" })).toMatchObject({ publishedAt: "2026-04-20T15:00:00.000Z" });
       // Today picked: the moment it's published.
       vi.setSystemTime(new Date("2026-06-15T16:30:00Z"));
-      await call(createChangelogEntry, as(owner), { title: "Today", body: "x", publishedAt: "2026-06-15" });
+      await call(createChangelogEntry, as(owner), { title: "Today", body: "x", publishDate: "2026-06-15" });
       expect(await call(publishChangelogEntry, as(owner), { number: 2 })).toMatchObject({ publishedAt: "2026-06-15T16:30:00.000Z", announced: true });
       // One imported as a draft though published in the other tool stays quiet, dated as picked.
       await call(createChangelogEntry, as(owner), { title: "Imported", body: "x" });
       await prisma.changelogEntry.update({ where: { projectId_number: { projectId: project.id, number: 3 } }, data: { importedPublishedAt: new Date("2026-01-10") } });
-      await call(updateChangelogEntry, as(owner), { number: 3, publishedAt: "2026-01-12" });
+      await call(updateChangelogEntry, as(owner), { number: 3, publishDate: "2026-01-12" });
       expect(await call(publishChangelogEntry, as(owner), { number: 3 })).toMatchObject({ publishedAt: "2026-01-12T16:30:00.000Z", announced: false });
-      await expect(call(updateChangelogEntry, as(owner), { number: 1, publishedAt: "2026-06-16" })).rejects.toMatchObject({ status: 400 });
+      await expect(call(updateChangelogEntry, as(owner), { number: 1, publishDate: "2026-06-16" })).rejects.toMatchObject({ status: 400 });
+      // Dated today (the next morning) from a later time of day than now: now, never later.
+      vi.setSystemTime(new Date("2026-06-16T10:00:00Z"));
+      expect(await call(updateChangelogEntry, as(owner), { number: 1, publishDate: "2026-06-16" })).toMatchObject({ publishedAt: "2026-06-16T10:00:00.000Z" });
     } finally {
       vi.useRealTimers();
     }

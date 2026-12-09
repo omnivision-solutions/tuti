@@ -133,7 +133,7 @@ const fields = {
       "Its featured image, also its link-preview image: an image upload's id (uploaded in the app), or an image's https:// URL, copied into your project as your upload (a 400 if it can't be fetched or isn't an image), and again each time it's sent (the link Tuti gave for one of your project's own images, a `cover.url` or one in an entry's `markdown`, is that upload, not a copy): to keep a cover, leave it out or send its `cover.id`; null for none, or to remove it",
     )
     .meta({ examples: ["https://cdn.example.com/releases/dark-mode.png", "cm3k9q2xv0001abcd1234efgh"] }),
-  publishedAt: z.iso
+  publishDate: z.iso
     .date()
     // UTC's today, as entries' dates are shown: no scheduling, so never a later day.
     .refine((day) => day <= new Date().toISOString().slice(0, 10), "Pick today or an earlier day")
@@ -700,7 +700,7 @@ export const createChangelogEntry = defineOperation({
             tags: input.tags.map(toTag),
             emailOnly: input.emailOnly,
             coverId: cover ?? null,
-            publishDate: input.publishedAt ? new Date(input.publishedAt) : null,
+            publishDate: input.publishDate ? new Date(input.publishDate) : null,
             createdById: actingUserId(actor),
           },
           select: { id: true },
@@ -736,7 +736,7 @@ const updateInput = z.object({
       .optional()
       .describe("The posts it completes, by number: they replace the list. Only while it's a draft (published, the same list or a 409)"),
     cover: fields.cover,
-    publishedAt: fields.publishedAt,
+    publishDate: fields.publishDate,
     expectedUpdatedAt: z.iso
       .datetime()
       .optional()
@@ -870,15 +870,16 @@ async function saveEntry({ actor, projectId }: { actor: Actor; projectId: string
         await attachCover(tx, projectId, cover);
         // The date goes where the entry is as it's saved, held so a publish committing meanwhile is seen (it takes the lock
         // too). Published, it's dated anew, and keeps when it went out (What's new goes by that: changelog-seen).
-        const [row] = input.publishedAt
+        const [row] = input.publishDate
           ? await tx.$queryRaw<{ publishedAt: Date | null; announcedAt: Date | null }[]>`SELECT "publishedAt", "announcedAt" FROM changelog_entry WHERE id = ${entry.id} FOR UPDATE`
           : [];
         const dated =
-          input.publishedAt &&
+          input.publishDate &&
           (row?.publishedAt
-            ? // Its time of day kept: the same day again changes nothing, and entries published that day keep their order.
-              { publishedAt: new Date(Date.parse(input.publishedAt) + (row.publishedAt.getTime() % DAY_MS)), announcedAt: row.announcedAt ?? row.publishedAt }
-            : { publishDate: new Date(input.publishedAt) });
+            ? // Its time of day kept (the same day again changes nothing; entries published that day keep their order), never
+              // later than now: today's from a later time of day is now.
+              { publishedAt: new Date(Math.min(Date.parse(input.publishDate) + (row.publishedAt.getTime() % DAY_MS), Date.now())), announcedAt: row.announcedAt ?? row.publishedAt }
+            : { publishDate: new Date(input.publishDate) });
         const saved = await tx.changelogEntry.update({
           where: { id: entry.id },
           data: {

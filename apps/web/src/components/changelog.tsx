@@ -647,7 +647,7 @@ function entryInput(formData: FormData) {
     // went in since (changelog.takeScreenshots).
     screenshotsSince: String(formData.get("screenshotsSeenAt") ?? "") || undefined,
     // Only once picked (PublishDate): a draft left alone is dated the moment it's published.
-    publishedAt: String(formData.get("publishedAt") ?? "") || undefined,
+    publishDate: String(formData.get("publishDate") ?? "") || undefined,
   };
 }
 
@@ -665,7 +665,7 @@ function PublishDate({ published, saved, onChange }: { published: boolean; saved
       <h2 id={`${id}-label`} className="group-label">
         Publish date
       </h2>
-      {picked && <input type="hidden" name="publishedAt" value={picked} />}
+      {picked && <input type="hidden" name="publishDate" value={picked} />}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           id={id}
