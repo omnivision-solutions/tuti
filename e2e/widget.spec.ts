@@ -4886,6 +4886,20 @@ test("the widget's Home: Trending and In progress, up to three of Feedback's pos
   await trending.getByRole("link", { name: /See all/ }).click();
   await expect(visitor.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
 
+  // Rita, signed in on the portal, has one waiting for approval at the top: her Home lists it, saying so, and it opens in
+  // the panel; the visitor's Home doesn't list it.
+  const rita = await signUp(browser, portalUrl(slug), "Rita Reader");
+  const held = await api("/posts", { board: "feature-requests", title: "Email digests" });
+  await query(`UPDATE post SET "heldAt" = now(), "voteCount" = 20, "authorId" = (SELECT id FROM "user" WHERE email = $2) WHERE number = $3 AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug, rita.email, held.number]);
+  await rita.goto("/widget");
+  const ritas = rita.getByRole("region", { name: "Trending" }).getByRole("listitem").first();
+  await expect(ritas).toContainText("Email digests");
+  await expect(ritas.getByText("Waiting for approval")).toBeVisible();
+  await ritas.getByRole("link").click();
+  await expect(rita.getByRole("heading", { name: "Email digests" })).toBeVisible();
+  await visitor.goto("/widget");
+  await expect(rows).toHaveText([/Offline mode/, /Slack alerts/, /CSV export/]);
+
   // Feedback off: neither section.
   await query(`UPDATE project SET "productsOff" = '{FEEDBACK}'::"Product"[] WHERE slug = $1`, [slug]);
   await visitor.goto("/widget");

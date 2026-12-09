@@ -207,6 +207,9 @@ test("sample content is labelled Sample on the portal and in the widget, and a s
   await owner.reload();
   await expect(owner.getByRole("article", { name: "CSV export is here" }).getByText("Sample", { exact: true })).toHaveCount(0);
   await expect(owner.getByRole("region", { name: "Earlier" }).getByRole("link", { name: /Welcome to our changelog/ })).toContainText("Sample");
+  // The widget's Home: a sample post among Trending's says Sample too.
+  await owner.goto(`${portalUrl(slug)}/widget`);
+  await expect(owner.getByRole("region", { name: "Trending" }).getByRole("listitem").filter({ hasText: "Dark mode" }).getByText("Sample", { exact: true })).toBeVisible();
   // The widget's Feedback: a sample post opened in the panel says Sample beside its status.
   await owner.goto(`${portalUrl(slug)}/widget?tab=feedback`);
   await owner.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();

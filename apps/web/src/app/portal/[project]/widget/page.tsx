@@ -155,7 +155,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   // Home's own (widget.home): the latest update, suggested articles, what's new to them, the portal's reader's news.
   // And, where Feedback is on, the posts its list shows them as the page is read: Home's Trending, and In progress's alone.
   const ideasIn = (status?: "IN_PROGRESS") =>
-    frame.board ? unlessForbidden((c) => c.widgetIdeas.list({ project: slug, ...(status && { status }) }), null).then((read) => read?.ideas.slice(0, 3) ?? []) : [];
+    frame.board ? unlessForbidden((c) => c.widgetIdeas.list({ project: slug, limit: 3, ...(status && { status }) }), null).then((read) => read?.ideas ?? []) : [];
   const [home, trending, inProgress] = tab === "home" ? await Promise.all([caller.widget.home({ project: slug, docs: hasDocs }), ideasIn(), ideasIn("IN_PROGRESS")]) : [null, [], []];
   // One item open (an article or API operation, a changelog entry): the panel widens for it and drops the tab bar (its
   // Back link is the way out).
@@ -540,11 +540,12 @@ async function IdeaRows({ heading, ideas }: { heading: string; ideas: Idea[] }) 
             <Link href={at(`/widget?tab=feedback&post=${idea.number}&from=home`)} className={cn(CARD_ROW, "group")}>
               <span data-hairline className={cn("flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2.5 transition-colors group-hover:border-transparent group-focus-visible:border-transparent", index > 0 && "border-t")}>
                 <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-                  {/* As the Feedback tab's: the status where it says something, and awaiting approval (their own, held). */}
-                  {(idea.status !== "OPEN" || idea.held) && (
+                  {/* The status where it says something and awaiting approval (their own, held), as the Feedback tab's; Sample, as the portal's board. */}
+                  {(idea.status !== "OPEN" || idea.held || idea.sample) && (
                     <span className="flex items-center gap-2">
                       {idea.status !== "OPEN" && <StatusLabel status={idea.status} className="gap-1.25 text-xs leading-4 [&>svg]:size-3" />}
                       {idea.held && <HeldBadge />}
+                      {idea.sample && <SampleBadge />}
                     </span>
                   )}
                   <span lang={team} className="max-w-full text-sm leading-[1.35] font-semibold wrap-anywhere">

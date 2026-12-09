@@ -538,7 +538,7 @@ test("widgetIdeas.list's `post` is that idea alone, any status, with its person'
 });
 
 /** Home's In progress: that status's ideas alone, in Trending's order, as nobody sees them too. */
-test("widgetIdeas.list's `status` lists that status's ideas alone", async () => {
+test("widgetIdeas.list's `status` lists that status's ideas alone, and `limit` the first that many", async () => {
   onPortalHost(project.slug);
   const nobody = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin" })));
   await post("Dark mode", { voteCount: 5 });
@@ -550,6 +550,9 @@ test("widgetIdeas.list's `status` lists that status's ideas alone", async () => 
 
   expect(await titles("IN_PROGRESS")).toEqual(["Slack alerts", "Offline mode"]);
   expect(await titles()).toEqual(["Dark mode", "Slack alerts", "Offline mode"]);
+  // Home's sections ask for what they show: the first that many, no more said; never past a page.
+  expect(await nobody.widgetIdeas.list({ project: project.slug, limit: 2 })).toMatchObject({ ideas: [{ title: "Dark mode" }, { title: "Slack alerts" }], more: false });
+  await expect(nobody.widgetIdeas.list({ project: project.slug, limit: 51 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
 });
 
 /** The panel's Feedback search: the ideas with every word typed, in the order and on the list (Mine too) it shows. */
