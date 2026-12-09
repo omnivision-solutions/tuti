@@ -62,8 +62,8 @@ test("Draft with AI's new text makes the form again: the keyboard's focus ends o
   const old = document.getElementById("ask-ai")!;
   old.focus();
   await act(async () => openDraft());
-  const replace = [...document.querySelectorAll("button")].find((button) => button.textContent === "Replace the text")!;
-  await act(async () => replace.click());
+  const generate = [...document.querySelectorAll("button")].find((button) => button.textContent === "Generate draft")!;
+  await act(async () => generate.click());
   // The draft is written and the dialog closes, giving the focus back to Ask AI, before the page has the new text.
   await act(async () => answer({}));
   expect(document.querySelector('[role="alertdialog"]')).toBeNull();

@@ -63,6 +63,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { plural } from "@/lib/autopilot-words";
 import { untickedByDefault } from "@/lib/added-pull-requests";
+import { MAX_DRAFT_INSTRUCTIONS } from "@/lib/changelog-draft";
 import { formatDate } from "@/lib/format";
 import { credits } from "@/lib/usage-format";
 import { errorMessage, InOrderProvider, useInOrder, useTRPCClient } from "@/components/trpc";
@@ -2259,6 +2260,8 @@ export function ChangelogEntryActions({
   });
   // The cover Publish adds (the entry's own design until they pick), or "none".
   const [pickedCover_, setPickedCover] = useState<CoverDesign | "none">();
+  // Draft with AI's instructions: kept while its dialog is closed, emptied once they're used.
+  const [instructions, setInstructions] = useState("");
   // Not over a featured image the form has and hasn't saved yet: Publish publishes what's saved, and theirs stays theirs.
   const cover = covers && !saving?.coverChanged && pickedCover(covers, pickedCover_);
   const withCover = cover && cover !== "none" ? cover : undefined;
@@ -2320,6 +2323,15 @@ export function ChangelogEntryActions({
       </AlertDialog>
     );
   }
+  // Sent trimmed, and left out when there are none (changelog.draft's instructions).
+  const draft = () =>
+    run((trpc) => trpc.changelog.draft.mutate({ project: projectSlug, number, instructions: instructions.trim() || undefined }), "Drafted with AI", () => {
+      // Not there yet (the text was unwritten), or about to be made again (the new text remounts the form, often
+      // after the dialog has given the focus back to the button it replaces): it takes the focus as it shows.
+      askAiFocus.expect(number);
+      setDrafting(false);
+      setInstructions("");
+    });
   const draftWithAi = canDraftWithAi && (
     // Open while the model writes (a few seconds), closed once the new text is in.
     <AlertDialog key="draft" open={drafting} onOpenChange={setDrafting}>
@@ -2329,29 +2341,44 @@ export function ChangelogEntryActions({
           Draft with AI
         </AlertDialogTrigger>
       )}
-      {/* Written now (its button gone), or opened from Ask AI's dialog: focus goes back to Ask AI's button. */}
-      <AlertDialogContent finalFocus={() => document.getElementById(ASK_AI_BUTTON) ?? true}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Replace the text with an AI draft?</AlertDialogTitle>
-          <AlertDialogDescription>
-            AI writes release notes from the entry&apos;s saved text, its pull requests and the posts it completes. They replace
-            the current text, including changes you haven&apos;t saved.
-          </AlertDialogDescription>
+      {/* Written now (its button gone), or opened from Ask AI's dialog: focus goes back to Ask AI's button. As wide and roomy as its mock (440px, 20px in). */}
+      <AlertDialogContent className="gap-4.5 p-5 sm:max-w-110" finalFocus={() => document.getElementById(ASK_AI_BUTTON) ?? true}>
+        <AlertDialogHeader className="flex-row items-start gap-3">
+          <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-soft text-soft-foreground ring-1 ring-primary/25">
+            <SparklesIcon className="size-4" />
+          </span>
+          <div className="flex flex-col gap-1">
+            <AlertDialogTitle>Draft with AI</AlertDialogTitle>
+            <AlertDialogDescription>Replaces the current text, including unsaved changes.</AlertDialogDescription>
+          </div>
         </AlertDialogHeader>
-        <AlertDialogFooter>
+        <Field>
+          <div className="flex items-baseline justify-between gap-2">
+            <FieldLabel htmlFor={`draft-instructions-${number}`}>Instructions</FieldLabel>
+            <span className="text-xs text-muted-foreground">Optional</span>
+          </div>
+          {/* Several lines (Enter is a new line); Ctrl/⌘+Enter drafts, as the button does. */}
+          <Textarea
+            id={`draft-instructions-${number}`}
+            value={instructions}
+            onChange={(event) => setInstructions(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !busy && !locked) {
+                event.preventDefault();
+                draft();
+              }
+            }}
+            readOnly={pending}
+            maxLength={MAX_DRAFT_INSTRUCTIONS}
+            placeholder={'e.g. "Lead with the new inbox, keep it short"'}
+            className="min-h-20"
+          />
+        </Field>
+        <AlertDialogFooter className="-mx-5 -mb-5 px-5 py-3.5">
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={busy || locked}
-            onClick={() =>
-              run((trpc) => trpc.changelog.draft.mutate({ project: projectSlug, number }), "Drafted with AI", () => {
-                // Not there yet (the text was unwritten), or about to be made again (the new text remounts the form, often
-                // after the dialog has given the focus back to the button it replaces): it takes the focus as it shows.
-                askAiFocus.expect(number);
-                setDrafting(false);
-              })
-            }
-          >
-            {pending ? "Drafting…" : "Replace the text"}
+          <AlertDialogAction disabled={busy || locked} onClick={draft}>
+            <SparklesIcon aria-hidden />
+            {pending ? "Drafting…" : "Generate draft"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

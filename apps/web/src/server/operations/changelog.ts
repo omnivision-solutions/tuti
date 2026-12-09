@@ -35,6 +35,7 @@ import { z } from "zod";
 
 import { portalAddress } from "@/server/custom-domains";
 import { MAX_ADDED_PULL_REQUESTS } from "@/lib/added-pull-requests";
+import { MAX_DRAFT_INSTRUCTIONS } from "@/lib/changelog-draft";
 import { costPerUse } from "@/lib/model-tiers";
 import { postPath } from "@/lib/post-urls";
 import { REACTIONS, type ReactionCounts } from "@/lib/reactions";
@@ -1033,9 +1034,6 @@ class Kept extends Error {
     super("kept");
   }
 }
-
-/** The team's instructions for a draft (changelog.draft). */
-export const MAX_DRAFT_INSTRUCTIONS = 1000;
 
 export const draftChangelogEntry = defineOperation({
   name: "changelog.draft",
