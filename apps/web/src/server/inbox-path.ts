@@ -384,6 +384,7 @@ export async function handOver(
       // they asked, or that it found no answer; the widget's line under it says when). Email gets no line in hours.
       // It carries their message as its requestId, as the AI's answers do, so it's emailed as theirs are, and it counts
       // towards the automated replies' cap as they do (unlike a card's line, which answers a press, it's sent to them).
+      let said = false;
       if ((conversation.handledBy === "AI" || fromAi) && !held.keep && !capped && held.reply === undefined) {
         const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { officeHours: true, language: true } });
         const { channel, pageLanguage } = await tx.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { channel: true, pageLanguage: true } });
@@ -404,6 +405,7 @@ export async function handOver(
           const at = new Date(Math.max(Date.now(), latest ? latest.getTime() + 1 : 0));
           await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel, body, requestId: messageId, createdAt: at } });
           await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
+          said = true;
         }
       }
       if (note && !held.keep) {
@@ -425,9 +427,9 @@ export async function handOver(
         ...(checked.length > 0 ? [{ kind: "workflows_ran" as const, actor: "workflow" as const, details: { trigger: "about_to_hand_over", reason: why, workflows: checked } }] : []),
         ...(held.keep ? [] : [{ kind: "handed_over" as const, actor: "workflow" as const, details: { reason: why } }]),
       ]);
-      // Open pages hear of what they show changing: a workflow's run, a reply, a new owner. A conversation that was the
-      // team's and stays so (every new one with no workflows) changed nothing a list shows.
-      if (checked.length > 0 || held.reply !== undefined || handledBy !== conversation.handledBy) {
+      // Open pages hear of what they show changing: a workflow's run, a reply or the AI's line, a new owner. A conversation
+      // that was the team's and stays so with nothing said (every new one with no workflows) changed nothing a list shows.
+      if (checked.length > 0 || held.reply !== undefined || said || handledBy !== conversation.handledBy) {
         await notifyInbox(tx, { projectId, conversationId, number: conversation.number, userId: conversation.userId, visitorHash: conversation.visitorHash, email: conversation.email });
       }
       return { handedOver: held.keep ? null : why, changed: { priority: held.priority, handledBy } };
