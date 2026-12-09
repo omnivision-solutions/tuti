@@ -512,11 +512,17 @@ function CoverDesigns({
   // `relative` (coverOption): each radio (out of sight) stays within its own option, so focus and a click on it land there.
   const option = coverOption;
   const picture = coverPicture;
-  // The first image in takes the place of Generate's button, which had the keyboard's focus while it was made: its radio takes it.
+  // The image in takes the place of Generate's button: if that had the keyboard's focus (gone with it), the image's radio takes it.
   const generated = useRef<HTMLInputElement>(null);
+  const buttonFocused = useRef(false);
+  // Read as the button goes, before it leaves the page (a ref's cleanup): whether it had the focus then.
+  const readFocus = useCallback((picture: HTMLSpanElement | null) => () => {
+    buttonFocused.current = !!picture && !!document.activeElement?.contains(picture);
+  }, []);
   const shown = generate?.image && !generate.running ? generate.image.id : null;
   useEffect(() => {
-    if (shown && (!document.activeElement || document.activeElement === document.body)) {
+    if (shown && buttonFocused.current) {
+      buttonFocused.current = false;
       generated.current?.focus({ preventScroll: true });
     }
   }, [shown]);
@@ -528,13 +534,14 @@ function CoverDesigns({
   );
   const generateButton = generate && (
     <ButtonPrimitive
-      className={cn(option, "text-left")}
+      className={cn(option, "w-full text-left")}
       disabled={generate.running || generate.paused}
       focusableWhenDisabled
       aria-describedby={generate.paused ? `${name}-paused` : undefined}
       onClick={generate.onGenerate}
     >
       <span
+        ref={readFocus}
         className={cn(
           picture,
           "flex flex-col items-center justify-center gap-1 border-dashed bg-muted/40 text-primary",
@@ -2528,8 +2535,8 @@ export function ChangelogEntryActions({
       {/* Off while busy, but keeping the keyboard's focus. */}
       <AlertDialogTrigger render={<Button variant={aiFirst ? "outline" : "default"} disabled={busy} focusableWhenDisabled />}>Publish</AlertDialogTrigger>
       {/* With the cover's designs it can be taller than a phone's screen: it scrolls, so Publish is in reach. Wider with
-          them, so the designs fit in one row. */}
-      <AlertDialogContent className={cn("max-h-[calc(100dvh-2rem)] overflow-y-auto", covers && "sm:max-w-md")}>
+          them, so the designs fit in one row (four of them with Generate). */}
+      <AlertDialogContent className={cn("max-h-[calc(100dvh-2rem)] overflow-y-auto", covers && (generator ? "sm:max-w-lg" : "sm:max-w-md"))}>
         <AlertDialogHeader>
           <AlertDialogTitle>
             {markers.length > 0

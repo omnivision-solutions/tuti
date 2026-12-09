@@ -103,7 +103,9 @@ test("Publish's Generate makes the cover with AI: picked once it's in, Try again
   // In (the model fake answers with a picture): picked, its picture in the tile.
   const picked = covers.getByRole("radio", { name: "Generate" });
   await expect(picked).toBeChecked({ timeout: 60_000 });
-  const picture = covers.locator("label", { has: picked }).locator("img");
+  // The focus, on Generate's button while it was made, goes to the image's radio.
+  await expect(picked).toBeFocused();
+  const picture = covers.locator("label").filter({ has: team.getByRole("radio", { name: "Generate" }) }).locator("img");
   const first = await picture.getAttribute("src");
   await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   await checkpoint(team, "publish-dialog-generated", { fullPage: false });

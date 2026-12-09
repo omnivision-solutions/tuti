@@ -6,12 +6,12 @@ import { type S3Fake, startS3Fake } from "@tuti/testkit";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { MEDIA_GONE } from "@/server/content";
 import * as coverCard from "@/server/cover-card";
 import {
   composeChangelogCover,
   createChangelogEntry,
   getChangelogEntry,
+  GENERATED_COVER_GONE,
   getChangelogStyle,
   publishChangelogEntry,
   updateChangelogStyle,
@@ -254,7 +254,7 @@ test("in the app: Publish with the image Generate made (images.generate's upload
   // Another project's image: refused, and nothing published.
   const other = await createProject(owner);
   const fresh = await call(createChangelogEntry, team(), { title: "Exports" });
-  expect(await publishWith(fresh.number, (await storedImage(1200, 630, other.id)).id)).toEqual({ error: MEDIA_GONE });
+  expect(await publishWith(fresh.number, (await storedImage(1200, 630, other.id)).id)).toEqual({ error: GENERATED_COVER_GONE });
   expect(await saved(fresh.number)).toEqual({ coverId: null, publishedAt: null });
 });
 

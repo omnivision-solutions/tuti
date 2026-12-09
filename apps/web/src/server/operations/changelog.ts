@@ -1035,6 +1035,8 @@ async function setCover(projectId: string, entryId: string, number: number, medi
   });
 }
 
+export const GENERATED_COVER_GONE = "The generated cover is gone. Try again, or pick another cover.";
+
 /**
  * The Publish dialog's generated cover (images.generate's upload, `mediaId`): the entry's cover while it's a draft with
  * none, as composeCover's `ifBare` (not with lines left to fill in, which publishing refuses).
@@ -1042,7 +1044,10 @@ async function setCover(projectId: string, entryId: string, number: number, medi
 export async function setGeneratedCover({ projectId }: { projectId: string }, number: number, mediaId: string) {
   const entry = await teamEntry(projectId, number);
   if (entry.cover === null && entry.publishedAt === null && markersIn(displayDoc(entry)).length === 0) {
-    await setCover(projectId, entry.id, number, mediaId, true);
+    await setCover(projectId, entry.id, number, mediaId, true).catch((error: unknown) => {
+      // Freed after a day or two unused (the dialog left open), or not this project's.
+      throw error instanceof OperationError && error.code === "media_gone" ? new OperationError(409, "media_gone", GENERATED_COVER_GONE) : error;
+    });
   }
 }
 
