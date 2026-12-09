@@ -165,7 +165,9 @@ the list picks none to approve at once.
 | Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Code changes' list: Feedback, Help center, a board, a collection) |
 
 `text-sm` is 15px and `text-xs` 13px here (`globals.css` raises Tailwind's 14px and 12px: Figtree reads small):
-`text-xs` is the smallest text anywhere but Settings' labels (`accent-label`). No `text-[11px]`,
+`text-xs` is the smallest text anywhere but Settings' labels (`accent-label`) and the widget's panel, which takes its
+mocks' sizes at 400px (Feedback's rows: the status 11px, a line of text 12px, the vote count 11.5px, the floating button
+12.5px; an article's byline 12px). No `text-[11px]`,
 `text-[0.625rem]` or other sizes below it for words a person reads.
 
 ## Layout
@@ -741,8 +743,8 @@ the list picks none to approve at once.
   header, `--portal-header-height`, so the header's buttons stay in reach): a
   header in the project's colour (a gradient shading it away from the text
   on it, black or white, so that reads everywhere) with the tab's name and Close, the tab scrolling under
-  it (Home's and Help's instead the project's logo and name and Close on the tab's own surface, Help's with a hairline
-  under it; the other tabs to follow), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
+  it (Home's, Help's and Feedback's instead the project's logo and name and Close on the tab's own surface, Help's and
+  Feedback's with a hairline under it, Feedback's with Filter and Search icons before Close; the other tabs to follow), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
   under them. While one item is open (an article or API operation, an update, a post) the tabs are hidden. An update
   keeps the tab's header with its Back row pinned at the top of what scrolls (on the panel's surface, `WIDGET_PINNED`,
   so a long one's way out stays in view on a phone; Back goes where it was opened from), and its cover is capped at
@@ -780,8 +782,14 @@ the list picks none to approve at once.
   `WIDGET_ROW`: a muted hover reaching a little past them, its chevron nudging 3px right; any row or card with a hover opts in with `widget-hover`), group labels 13px muted sentence case (`WIDGET_LABEL`), a
   row's icon on a neutral tile (`WIDGET_TILE`; the Help center's collections in the project's tint), no card around a list or a link; the accent only on the coloured header (the tabs that still have one), the
   launcher, the tab's one primary (Post, Send us a message), the Help center's collection tiles, links and a vote cast. Buttons, vote boxes and tabs shrink a little while held (`scale(.97)`, a small icon button `.92`, a row or card that is one link `.98`, keeping its hit area while held; globals.css, nothing under reduced motion); the open tab's pill slides to the tab picked. Vote boxes are the portal's (`VoteButton`'s
-  `compact` shape: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs and Trending/Mine
-  the portal's pills. Home is
+  `compact` shape, 42×44: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs the portal's
+  pills. Feedback: each idea a row (the whole row its link, 10px round, a muted hover; inset hairlines between rows
+  that give way to a hovered one): its status where it says something (icon and coloured name, 11px; Mine shows every
+  one), the title (13px semibold) and one line of its text (12px muted), both cut short on one line, and the vote box
+  on the right; no board or comment count. The header's Filter is a menu of the board (of several, with counts) and
+  the order (Trending, Top, New, Mine for someone with ideas here), its Search opens a field atop the list
+  ("Search ideas", `q` in the address, Escape closing it), and the tab's one action floats over the list's foot as a
+  36px pill (the board's own words where one board is shown, else "Share an idea", the first board's form). Home is
   the exception: all on the page's colour (`background`), only its header fixed (the portal's logo, else a square of the
   name's first letter, and the name; Close), the greeting ("Hi <first name>" for someone the page signs in) over the muted
   heading scrolling with the stacked white cards (`shadow-card`, `ring-card-edge`) under it: "Send us a message" (when they

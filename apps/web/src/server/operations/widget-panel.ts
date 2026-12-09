@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { appWidgetProject } from "@/lib/app-portal";
 
-import { ACTIVE_STATUSES, parsePostFilters, TEAM_SORTS, WIDGET_SORTS } from "@/lib/post-filters";
+import { ACTIVE_STATUSES, MAX_SEARCH, parsePostFilters, TEAM_SORTS, WIDGET_SORTS } from "@/lib/post-filters";
 import { REACTIONS, type Reaction } from "@/lib/reactions";
 
 import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
@@ -148,7 +148,7 @@ export const listWidgetIdeas = defineOperation({
     board: z.string().max(200).optional(),
     sort: z.enum(WIDGET_SORTS).optional(),
     /** Words each idea has in its title or text (the portal board's search). */
-    q: z.string().max(255).optional(),
+    q: z.string().max(MAX_SEARCH).optional(),
     /** One post's number: that idea alone (any status), for the panel's post view, if they may see it (as its portal page). */
     post: z.number().int().min(1).max(2_147_483_647).optional(),
   }),

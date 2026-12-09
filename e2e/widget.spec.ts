@@ -614,6 +614,10 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await expect(search).toBeFocused();
   await expect(titles).toHaveCount(4);
   await expect(rita).not.toHaveURL(/[?&]q=/);
+  // An address with more words than a search takes: searched for as many as it does.
+  await rita.goto(`/widget?tab=feedback&q=${"z".repeat(300)}`);
+  await expect(ideas.getByText(`No ideas match "${"z".repeat(255)}"`)).toBeVisible();
+  await rita.goto("/widget?tab=feedback");
 
   // A board picked in the panel, then Home and Back (the panel brought back from the router's cache, read at All boards):
   // that board's ideas, not the page's first read.

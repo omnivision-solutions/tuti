@@ -27,6 +27,9 @@ export const SORTS = { top: "Most votes", new: "Newest" } as const;
 export const TEAM_SORTS = { ...SORTS, trending: "Trending" } as const;
 export type Sort = keyof typeof TEAM_SORTS;
 
+/** The most of a search the widget's Feedback takes (widgetIdeas.list's `q`). */
+export const MAX_SEARCH = 255;
+
 /** The widget's orders for its ideas, as the portal's board page has them (Trending first). */
 export const WIDGET_SORTS = ["trending", "top", "new"] as const satisfies readonly Sort[];
 

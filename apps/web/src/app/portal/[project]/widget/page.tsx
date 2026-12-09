@@ -50,7 +50,7 @@ import { MESSAGES } from "@tuti/shared/messages";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@/components/ui/avatar";
 import { boardTexts } from "@/lib/board-texts";
 import { postButtonText } from "@/components/new-post-menu";
-import { WIDGET_SORTS } from "@/lib/post-filters";
+import { MAX_SEARCH, WIDGET_SORTS } from "@/lib/post-filters";
 import { formatDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 import { isEmptyDoc } from "@tuti/content";
@@ -593,7 +593,7 @@ async function Feedback({
   const order = WIDGET_SORTS.find((name) => name === sort);
   // Its person is told on the page (useWidgetSignIn): as the page is read, only the portal's session, if any.
   const read = await unlessForbidden((caller) =>
-    caller.widgetIdeas.list({ project: slug, mine, ...(shown && { board: shown }), ...(!mine && order && order !== "trending" && { sort: order }), ...(q?.trim() && { q: q.trim() }) }),
+    caller.widgetIdeas.list({ project: slug, mine, ...(shown && { board: shown }), ...(!mine && order && order !== "trending" && { sort: order }), ...(q?.trim() && { q: q.trim().slice(0, MAX_SEARCH) }) }),
   );
   return (
     <WidgetFeedback
@@ -828,8 +828,9 @@ async function WidgetPostView({
   /** Every board they see (widget.frame's): the post's own words for its header. */
   boards: { slug: string; postButton: string | null }[];
 }) {
+  // Every part given, an open search with nothing in it ("") too.
   const list = (params: Record<string, string | undefined>) =>
-    `/widget?${new URLSearchParams({ tab: "feedback", ...Object.fromEntries(Object.entries(params).filter(([, value]) => value)) })}`;
+    `/widget?${new URLSearchParams({ tab: "feedback", ...Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined)) })}`;
   const read = await unlessForbidden((caller) => caller.feedback.portalPost({ project: slug, number }));
   // Merged into another: that one, here too.
   const merged = read?.merged ? postNumberFromParam(read.merged.split("/").pop() ?? "") : null;

@@ -34,7 +34,7 @@ import { type KnownVotes, withAnswer } from "@/lib/widget-votes";
 import { postPath } from "@/lib/post-urls";
 import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-messages";
 import type { WidgetIdea } from "@/server/operations/widget-panel";
-import { WIDGET_SORTS } from "@/lib/post-filters";
+import { MAX_SEARCH, WIDGET_SORTS } from "@/lib/post-filters";
 import { cn } from "@/lib/utils";
 import { moveScreen } from "@/components/widget-screen";
 import { useLocale, useTranslations } from "next-intl";
@@ -504,7 +504,7 @@ function FeedbackSearch({ q }: { q: string }) {
         }}
         placeholder={feedback("searchIdeas")}
         aria-label={feedback("searchIdeas")}
-        maxLength={255}
+        maxLength={MAX_SEARCH}
         // 13px as the mock where a pointer types; a touch screen keeps 16px, under which iOS zooms in on focus.
         className="h-[2.125rem] border-0 bg-transparent px-0 placeholder:text-[0.8125rem] focus-visible:ring-0 pointer-fine:text-[0.8125rem] dark:bg-transparent"
       />
@@ -575,7 +575,8 @@ export function WidgetFeedback({
   // Read from the window's address, not Next's router: Back and Forward, and its own entries, as they happen.
   const address = useSyncExternalStore(subscribeAddress, () => addressOf(window.location.search), () => givenAddress(given, defaultTitle));
   const [boardAsked, asked, postAsked, q] = JSON.parse(address) as Address;
-  const words = q?.trim() ?? "";
+  // As much as widgetIdeas.list takes (an address can say more).
+  const words = q?.trim().slice(0, MAX_SEARCH) ?? "";
   const board = boards.length > 1 ? boards.find(({ slug }) => slug === boardAsked) : undefined;
   const mine = (viewer || guest === "known") && asked === "mine";
   const sort = mine ? "mine" : (WIDGET_SORTS.find((name) => name === asked) ?? "trending");
@@ -595,7 +596,7 @@ export function WidgetFeedback({
   // panel brought back from Next's router cache may be at another address now (its own entries): that one's asked for.
   const readMine = portalSignedIn && given.sort === "mine";
   const readBoard = boards.length > 1 ? boards.find(({ slug }) => slug === given.board)?.slug : undefined;
-  const readKey = `${null}:${readMine ? "mine" : (WIDGET_SORTS.find((name) => name === given.sort) ?? "trending")}:${readBoard ?? ""}:${given.q?.trim() ?? ""}`;
+  const readKey = `${null}:${readMine ? "mine" : (WIDGET_SORTS.find((name) => name === given.sort) ?? "trending")}:${readBoard ?? ""}:${given.q?.trim().slice(0, MAX_SEARCH) ?? ""}`;
   const [list, setList] = useState<{ for: string; ideas: WidgetIdea[]; failed?: true }>(() => ({ for: readKey, ideas: initialIdeas }));
   // Each idea's votes, and whether they voted, as the server last answered (a list, similar ideas, or a vote): every
   // list shows these. Calls overlap, so each answer carries how recent it is (`stamp`: a read's when it was sent, a
@@ -715,7 +716,7 @@ export function WidgetFeedback({
   }, [theirs, address]);
   // A post in the panel (`post`), with the address's board and order to come back to.
   const postHref = (number: number) =>
-    link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), ...(words && { q: words }), post: String(number) })}`);
+    link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), ...(q !== null && { q }), post: String(number) })}`);
 
   const voteFor = (post: { id: string; number: number; title: string; board: { slug: string }; voteCount: number; voted: boolean }) => {
     const shown = (votes.identity === identity && votes.ideas[post.id]) || post;
@@ -848,7 +849,7 @@ export function WidgetFeedback({
                         </Link>
                       )}
                       {idea.body && (
-                        <p lang={team} className="mt-[0.1875rem] w-full truncate text-xs text-muted-foreground">
+                        <p lang={team} className="mt-[0.1875rem] w-full truncate text-[0.75rem] leading-4 text-muted-foreground">
                           {idea.body}
                         </p>
                       )}
