@@ -4960,6 +4960,11 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(samWidget.getByText("Posting as Sam from Acme")).toBeVisible();
   await sam.evaluate(() => (window as unknown as Identify).Tuti.identify(() => null));
   await expect(samWidget.getByText("Posting as Sam from Acme")).toHaveCount(0);
+  // The open form goes signed out: no details box, and Post signs in on the portal, in a new tab.
+  await expect(samWidget.getByRole("textbox", { name: "Details" })).toHaveCount(0);
+  const [signIn] = await Promise.all([sam.waitForEvent("popup"), samWidget.getByRole("button", { name: "Post", exact: true }).click()]);
+  await signIn.waitForURL(/\/sign-in\?/);
+  await signIn.close();
   await sam.evaluate(() => (window as unknown as Identify).Tuti.identify(() => new Promise<string>(() => {})));
   await samWidget.getByRole("link", { name: "Back" }).click();
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
