@@ -233,7 +233,7 @@ export function CommentForm({
           // image's longer one too) wrap before the arrow. 13px as the mock where a pointer types; a
           // touch screen keeps 16px, under which iOS zooms in on focus.
           docked &&
-            "relative [&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-1.5 [&_[role=textbox]]:pr-9 [&_[role=toolbar]]:pr-9 pointer-fine:[&_[role=textbox]]:text-[0.8125rem] [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
+            "relative [&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-[0.4375rem] [&_[role=textbox]]:pr-10 [&_[role=textbox]]:leading-5 [&_[role=toolbar]]:pr-10 pointer-fine:[&_[role=textbox]]:text-[0.8125rem] [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
         )}
         // Its buttons keep the editor's focus when pressed (Safari doesn't focus a clicked button): the box collapsing
         // under the pointer would lose the click.
@@ -290,8 +290,9 @@ export function CommentForm({
           hintId={draftKept ? keptNoteId : undefined}
         />
         {docked && (
-          // In the box's top corner: beside its one line, and at the end of its formatting row once it's written in.
-          <Button type="submit" size="icon-sm" aria-label={pending ? t("posting") : t("comment")} disabled={pending || waiting} focusableWhenDisabled className="absolute top-1 right-1 z-1 size-6.5 w-6.5! rounded-md [&_svg]:size-3.5">
+          // 4px inside the box's border on every side of its one line (a 36px box), at the end of its formatting row once it's
+          // written in; the text and the row keep clear of it (their right padding).
+          <Button type="submit" size="icon-sm" aria-label={pending ? t("posting") : t("comment")} disabled={pending || waiting} focusableWhenDisabled className="absolute top-1.25 right-1.25 z-1 size-6.5 w-6.5! rounded-md [&_svg]:size-3.5">
             <ArrowUpIcon aria-hidden />
           </Button>
         )}
