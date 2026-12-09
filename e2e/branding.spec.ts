@@ -4,7 +4,7 @@ import { expect, type Page, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { createProject, signUp, trpcRequest } from "./helpers";
+import { createProject, signUp, trpcRequest, turnOnMessages } from "./helpers";
 
 /** A logo to upload, drawn in the browser: a `color` letter on a transparent background (square enough for the sidebar too). */
 async function drawLogo(page: Page, color: string) {
@@ -334,6 +334,10 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await expect(dialog).toBeHidden();
   await expect(poweredBy).toBeChecked();
 
+  // Messages on (in another tab, the owner's staying on Branding): its New message in the team's colour.
+  const widgetSettings = await owner.context().newPage();
+  await turnOnMessages(widgetSettings, slug);
+  await widgetSettings.close();
   // Someone signed in on the portal (so the board shows its post form), in light and dark mode.
   const ada = await signUp(browser, portalUrl(slug), "Ada");
   const storageState = await ada.context().storageState();
@@ -385,14 +389,14 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
     await expect.poll(() => widgetLogo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     await expect(header).toHaveCSS("background-image", "none");
     await checkpoint(visitor, `branded-widget-home-${colorScheme}`);
-    // An update's header (its sample one) in the team's colour, with text that reads on it.
-    await visitor.goto("/widget?tab=whats-new&entry=welcome-to-our-changelog");
-    await expect(header).toHaveCSS("background-image", /rgb\(37, 99, 235\)/);
-    await expect(header).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(header).toContainText("Updates");
-    // Its close button's focus ring is in the header's text colour, not the header's own blue.
-    await header.getByRole("button", { name: "Close" }).focus();
-    await expect(header.getByRole("button", { name: "Close" })).toHaveCSS("border-color", "rgb(255, 255, 255)");
+    // Messages: the header on the panel's surface with the logo, as every tab's; the team's colour on its New message, with
+    // text that reads on it.
+    await visitor.goto("/widget?tab=messages");
+    await expect(header).toHaveCSS("background-image", "none");
+    await expect(widgetLogo).toBeVisible();
+    const newMessage = visitor.getByRole("button", { name: "New message" });
+    await expect(newMessage).toHaveCSS("background-color", "rgb(37, 99, 235)");
+    await expect(newMessage).toHaveCSS("color", "rgb(255, 255, 255)");
     await checkpoint(visitor, `branded-widget-${colorScheme}`);
 
     // The docs are the same portal, branded the same way.

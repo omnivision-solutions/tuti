@@ -1066,19 +1066,27 @@ export async function composeCover(
       ? new OperationError(409, "no_room", "The cover can't be kept: this project has no space left for images, or you've uploaded a lot of images in the last hour")
       : new OperationError(503, "copy_failed", "Couldn't keep the cover just now: try again in a moment");
   }
-  const updated = await saving(() =>
+  return entryView(await setCover(projectId, entry.id, number, stored.mediaId, ifBare), portal);
+}
+
+/**
+ * Makes `mediaId` (a project image, unattached) the entry's cover. `ifBare`: only on a draft that still has none, so a
+ * cover a teammate set, or an entry they published, meanwhile stays as it is (and the image goes unused).
+ */
+async function setCover(projectId: string, entryId: string, number: number, mediaId: string, ifBare: boolean) {
+  return saving(() =>
     prisma.$transaction(async (tx) => {
-      await attachCover(tx, projectId, stored.mediaId);
+      await attachCover(tx, projectId, mediaId);
       // Deleted while its cover was drawn: gone, not an error of ours (the upload, in no entry, is freed like any unused one).
       const { count } = await tx.changelogEntry.updateMany({
-        where: { id: entry.id, ...(ifBare && { coverId: null, publishedAt: null }) },
-        data: { coverId: stored.mediaId },
+        where: { id: entryId, ...(ifBare && { coverId: null, publishedAt: null }) },
+        data: { coverId: mediaId },
       });
-      const now = await tx.changelogEntry.findUnique({ where: { id: entry.id }, select: entrySelect });
+      const now = await tx.changelogEntry.findUnique({ where: { id: entryId }, select: entrySelect });
       if (!now) {
         throw new OperationError(404, "not_found", `There's no changelog entry #${number}`);
       }
-      // Covered or published meanwhile: theirs stays, and the drawing (attached above) goes with this transaction.
+      // Covered or published meanwhile: theirs stays, and the image (attached above) goes with this transaction.
       if (count === 0) {
         throw new Kept(now);
       }
@@ -1090,7 +1098,22 @@ export async function composeCover(
     }
     throw error;
   });
-  return entryView(updated, portal);
+}
+
+export const GENERATED_COVER_GONE = "The generated cover is gone. Try again, or pick another cover.";
+
+/**
+ * The Publish dialog's generated cover (images.generate's upload, `mediaId`): the entry's cover while it's a draft with
+ * none, as composeCover's `ifBare` (not with lines left to fill in, which publishing refuses).
+ */
+export async function setGeneratedCover({ projectId }: { projectId: string }, number: number, mediaId: string) {
+  const entry = await teamEntry(projectId, number);
+  if (entry.cover === null && entry.publishedAt === null && markersIn(displayDoc(entry)).length === 0) {
+    await setCover(projectId, entry.id, number, mediaId, true).catch((error: unknown) => {
+      // Freed after a day or two unused (the dialog left open), or not this project's.
+      throw error instanceof OperationError && error.code === "media_gone" ? new OperationError(409, "media_gone", GENERATED_COVER_GONE) : error;
+    });
+  }
 }
 
 /** Rolls back a cover that's no longer wanted, carrying the entry as it is. */

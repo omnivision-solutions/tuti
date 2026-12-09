@@ -742,17 +742,14 @@ the list picks none to approve at once.
     of its articles (rows with a chevron), then a card per collection in it.
 - **Widget panel** (`/widget` on the portal, framed on customers' sites; floating on the portal it stays below the portal's
   header, `--portal-header-height`, so the header's buttons stay in reach): a
-  header in the project's colour (a gradient shading it away from the text
-  on it, black or white, so that reads everywhere) with the tab's name and Close, the tab scrolling under
-  it (Home's, Help's and Feedback's instead the project's logo and name and Close on the tab's own surface, Help's and
-  Feedback's with a hairline under it, Feedback's with Filter and Search icons before Close; the other tabs to follow), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
+  header of the project's logo and name and Close on the tab's own surface, the tab scrolling under it (every tab's
+  but Home's with a hairline under it, Feedback's with Filter and Search icons before Close), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
   under them. While one item is open (an article or API operation, an update, a post) or a collection, the tabs are hidden.
   A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
   name, ×), then its icon on a 40px tile in the project's tint (a book without one) and its name as an 18px heading over
   a hairline, its articles as rows (13px, a chevron; the Help center's row) and the collections in it; no search box. An update
-  keeps the tab's header with its Back row pinned at the top of what scrolls (on the panel's surface, `WIDGET_PINNED`,
-  so a long one's way out stays in view on a phone; Back goes where it was opened from), and its cover is capped at
-  192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")
+  has the shared header (`WidgetBar`) with no title: ‹ to Updates, ↗ (its portal page in a new tab) and ×; its cover is
+  capped at 192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")
   has the shared header (`WidgetBar`, below) with no title: ‹, ↗ (its help center page in a new tab) and ×. Back goes
   where it was opened from, named for a screen reader after it: the collection (its name in the team's language), the
   search results, the Help center's list (from a link in another article too), Home, or the conversation whose AI
@@ -781,8 +778,7 @@ the list picks none to approve at once.
    tab's (`WidgetBar`, on the panel's surface with a hairline under it, pinned over its comments too): a ‹ icon Back to
    the list it came from (board and order kept), a short title (the board's own words for posting, "Report a bug",
    else "Request"), ↗ (its portal page in a new tab, an icon with a tooltip) and ×; the other screens under a tab take
-   that header in their own items (an article and an API operation have it; an update keeps its Back row,
-   `WIDGET_PINNED`, until then). Then, in the panel's own type (smaller than its portal page's), its status as its
+   that header in their own items (an article, an API operation and an update have it). Then, in the panel's own type (smaller than its portal page's), its status as its
    colour's dot and its name in that colour (`StatusDotLabel`) over its title (16px) beside the list's vote box
    (`VoteButton`'s `compact`), who posted it and when (a 20px face), its text (images no taller than 320px), then its
    comments (24px faces; the team's plain, its Team badge saying so), everything but the title at 13px
@@ -793,8 +789,8 @@ the list picks none to approve at once.
   variant and the divider reach it, but not the page-level rules: the scrollbar's room, the header's scroll padding) and
   the project's fonts (else Inter). Each tab is one white panel (`card`) of rows: hairlines between rows (`divide-y`,
   `WIDGET_ROW`: a muted hover reaching a little past them, its chevron nudging 3px right; any row or card with a hover opts in with `widget-hover`), group labels 13px muted sentence case (`WIDGET_LABEL`), a
-  row's icon on a neutral tile (`WIDGET_TILE`; the Help center's collections in the project's tint), no card around a list or a link; the accent only on the coloured header (the tabs that still have one), the
-  launcher, the tab's one primary (Post, Send us a message), the Help center's collection tiles, links and a vote cast. Buttons, vote boxes and tabs shrink a little while held (`scale(.97)`, a small icon button `.92`, a row or card that is one link `.98`, keeping its hit area while held; globals.css, nothing under reduced motion); the open tab's pill slides to the tab picked. Vote boxes are the portal's (`VoteButton`'s
+  row's icon on a neutral tile (`WIDGET_TILE`; the Help center's collections in the project's tint), no card around a list or a link; the accent only on the
+  launcher, the tab's one primary (Post, New message), the Help center's collection tiles, links and a vote cast. Buttons, vote boxes and tabs shrink a little while held (`scale(.97)`, a small icon button `.92`, a row or card that is one link `.98`, keeping its hit area while held; globals.css, nothing under reduced motion); the open tab's pill slides to the tab picked. Vote boxes are the portal's (`VoteButton`'s
   `compact` shape, 42×48 with the `--radius` corners: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs the portal's
   pills. Feedback: each idea a row (the whole row its link, 10px round, a muted hover; hairlines between rows that give
   way to a hovered one; the text 14px from the panel's edges), the widget's form of the row the approved mock gives the

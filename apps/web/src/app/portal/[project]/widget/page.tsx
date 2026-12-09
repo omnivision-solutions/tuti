@@ -4,7 +4,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { BackLink } from "@/components/back-link";
 import { ChangelogEntryView } from "@/components/changelog-entry";
 import { PoweredByTuti } from "@/components/portal-look";
 import { PORTAL_FONT_CLASSES } from "@/components/portal-fonts";
@@ -34,11 +33,11 @@ import { NewBadge, UnreadCount, UnreadDot, WidgetUnread } from "@/components/wid
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { portalFontStyle } from "@/lib/portal-fonts";
-import { WIDGET_LABEL, WIDGET_PINNED, WIDGET_TILE } from "@/lib/portal-look";
+import { WIDGET_LABEL, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsBack, docsHref, panelScreenKey } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
-import { brandCss, widgetHeaderStyle } from "@/lib/colors";
+import { brandCss } from "@/lib/colors";
 import { MAX_POST_TITLE } from "@/server/operations/create";
 import { serverCaller, unlessForbidden } from "@/server/trpc/server";
 import { pageTranslator, portalBase, portalHref, portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/lib/portal-request";
@@ -166,8 +165,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   const composeBack = composing ? (docsBack(from, undefined) ?? docsBack("messages", undefined)!) : null;
   // A collection opened in the Help center (not a search in it, nor an article): its own screen, no tab bar (WM12).
   const inCollection = tab === "docs" && typeof collection === "string" && collection !== "" && !docsSearchQuery(q) && !(typeof article === "string" && article !== "");
-  // A post, an article (or API operation), a collection or a new message: its own header in place of the tab's (WidgetBar, in what scrolls).
-  const ownHeader = post !== null || composing || inCollection || (tab === "docs" && typeof article === "string" && article !== "");
+  // A post, an update, an article (or API operation), a collection or a new message: its own header in place of the tab's (WidgetBar, in what scrolls).
+  const ownHeader = post !== null || update !== null || composing || inCollection || (tab === "docs" && typeof article === "string" && article !== "");
   // Feedback's new post (`new`, or a title from Docs' "Post this as feedback"): its own header too, and no tabs, as the
   // panel's address says (WidgetTabHeader, WidgetFooter): its form opens and closes in the panel, without the server.
   const feedbackForm = tab === "feedback" && frame.boards.length > 0;
@@ -186,9 +185,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <WidgetThemeScript scheme={brand.colorScheme} />
       <WidgetBodyFonts style={fonts} />
       {css && <style>{css}</style>}
-      {ownHeader ? null : home || tab === "docs" || tab === "feedback" || tab === "messages" || (tab === "whats-new" && !reading) ? (
+      {ownHeader ? null : (
         // The project's logo and name and Close, on the tab's own surface (WM17, WM14): Home's page
-        // colour, its greeting scrolling with the cards; the Help center's, Feedback's, Updates' and Messages' card colour, a hairline under it
+        // colour, its greeting scrolling with the cards; the other tabs' card colour, a hairline under it
         // (an article in it has its own, WidgetBar). Feedback's filter and search beside Close.
         // Not over a new post (it has its own, WidgetBar).
         <WidgetTabHeader feedback={feedbackForm} posting={posting}>
@@ -206,18 +205,6 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           </div>
         </header>
         </WidgetTabHeader>
-      ) : (
-      <header style={widgetHeaderStyle(brand.color)} className="flex flex-col gap-5 px-4 py-2">
-        <div className="flex items-center justify-between gap-2">
-          {/* Not a heading: an article in Docs has the page's. */}
-          <p className="truncate font-heading text-base font-semibold">{t(TABS.find(({ tab: key }) => key === tab)!.name)}</p>
-          {/* In the header's text colour: the page's focus ring is the project's colour, the header's too. */}
-          <WidgetClose
-            inline={display === "inline"}
-            className="text-current hover:bg-current/15 hover:text-current focus-visible:border-current focus-visible:ring-current/50"
-          />
-        </div>
-      </header>
       )}
       {/* One item (an article or API operation, a changelog entry): the floating panel widens for it; a post stays at the
           list's width. Outside the keyed view below, so going from one item to another keeps it wide rather than narrowing
@@ -243,7 +230,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       >
       <div
         data-widget-scroll
-        // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row or header (WIDGET_PINNED, WidgetBar).
+        // One item open: what's scrolled to (a heading, a focused link) lands below its pinned header (WidgetBar).
         // A new post's too, which opens in the panel without the server (data-widget-posting).
         className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background", (reading || inCollection) && "scroll-pt-14", "has-[[data-widget-posting]]:scroll-pt-14")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
@@ -756,22 +743,18 @@ async function WhatsNew({ slug }: { slug: string }) {
   );
 }
 
-/** One entry, from its card in Updates (or Home's), with the way back to Updates. */
+/** One entry, from its card in Updates (or Home's), under the shared header: back to Updates, its portal page, Close. */
 async function WhatsNewEntry({ slug, update }: { slug: string; update: string }) {
   // As on its portal page (changelog.portalEntry): the entry with its reactions, its comments (the team's marked, the
   // reader's own theirs to edit, no one's id), and whether the portal's signed-in reader may comment and react here, on
   // its own site; elsewhere whoever the customer's page signs in (WidgetReactions). None it may not see.
   const read = await unlessForbidden((caller) => caller.changelog.portalEntry({ project: slug, slug: update }));
   const [{ t, language }, teamLang] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
-  const back = (
-    <div className={WIDGET_PINNED}>
-      <BackLink href={await portalHref("/widget?tab=whats-new")}>{t("updates")}</BackLink>
-    </div>
-  );
+  const backHref = await portalHref("/widget?tab=whats-new");
   if (!read) {
     return (
       <>
-        {back}
+        <WidgetBar back={backHref} backLabel={t("updates")} />
         <EmptyState title={t("updateGone")} description={t("updateGoneLine")} />
       </>
     );
@@ -780,7 +763,7 @@ async function WhatsNewEntry({ slug, update }: { slug: string; update: string })
   const commentMedia = media.comments;
   return (
     <div className="flex flex-col gap-4">
-      {back}
+      <WidgetBar back={backHref} backLabel={t("updates")} open={await portalHref(`/changelog/${entry.slug}`)} />
       <ChangelogEntryView
         entry={entry}
         heading="h1"

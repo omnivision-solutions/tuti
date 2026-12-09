@@ -303,8 +303,16 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(tabs).toHaveCount(0);
   const entryCover = widget.getByRole("img", { name: "Dark mode is here" });
   await expect.poll(() => entryCover.evaluate((img) => img.getBoundingClientRect().height)).toBeLessThanOrEqual(192);
-  // At its top.
+  // At its top, under its own header: ‹ back to Updates, no title, its portal page in a new tab, Close; not the tab's
+  // (the project's name) and no Back row.
   await expect(widget.getByRole("link", { name: "Updates", exact: true })).toBeInViewport();
+  const entryHeader = widget.locator("header").filter({ has: widget.getByRole("link", { name: "Updates", exact: true }) });
+  await expect(entryHeader.getByRole("link")).toHaveCount(2);
+  await expect(entryHeader.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("target", "_blank");
+  await expect(entryHeader.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", /\/changelog\/dark-mode-is-here$/);
+  await expect(entryHeader.getByRole("button", { name: "Close" })).toBeVisible();
+  await expect(widget.getByRole("button", { name: "Close" })).toHaveCount(1);
+  await expect(widget.getByText("Acme", { exact: true })).toHaveCount(0);
   await expect(widget.getByText("Every screen follows your system's setting until you pick one.").first()).toBeVisible();
   // Its reactions: signed in only on the portal, not by this site, so they're shown but not hers to give.
   await expect(widget.getByRole("button", { name: /^React with 🎉/ })).toBeDisabled();
@@ -1764,6 +1772,8 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await checkpoint(laptop, "widget-seen-on-another-device");
   // Reacting in the panel, as them: 🎉 on the laptop is theirs on the phone too.
   await laptopWidget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
+  // The update open, not still loading: until then the list's card is there, its own 🎉 live for them too.
+  await expect(laptopWidget.getByRole("heading", { level: 1, name: "Calendar sync is here" })).toBeVisible();
   const tada = laptopWidget.getByRole("button", { name: /^React with 🎉/ });
   await expect(tada).toBeEnabled();
   await tada.click();
@@ -1776,6 +1786,8 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await expect(tada).toHaveAttribute("aria-pressed", "false");
   await expect(tada).toBeDisabled();
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
+  // The update open (its own 🎉, not the list card's).
+  await expect(widget.getByRole("heading", { level: 1, name: "Calendar sync is here" })).toBeVisible();
   await expect(widget.getByRole("button", { name: "React with 🎉 (1)" })).toHaveAttribute("aria-pressed", "true");
   // The page signs them out: the count stays, but it isn't theirs any more, nor anyone's to give.
   await phone.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => null): void } }).Tuti.identify(() => null));
@@ -1799,6 +1811,8 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   const tabletWidget = tablet.frameLocator('iframe[title="Feedback"]');
   await tabletWidget.getByRole("link", { name: /^Latest update/ }).click();
   await tabletWidget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
+  // The update's own 🎉, not the list card's (which shows the count too).
+  await expect(tabletWidget.getByRole("heading", { level: 1, name: "Calendar sync is here" })).toBeVisible();
   await expect.poll(() => held).toBe(true);
   const tabletTada = tabletWidget.getByRole("button", { name: "React with 🎉 (1)" });
   await expect(tabletTada).toBeDisabled();
@@ -2626,6 +2640,7 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await expect.poll(answered).toBeGreaterThan(0);
   await expect(unread).toHaveCount(0);
   await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
+  await expect(widget.getByRole("heading", { level: 1, name: "Calendar sync is here" })).toBeVisible();
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toHaveAttribute("aria-pressed", "true");
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toBeEnabled();
   // She comments as herself too: hers to edit and delete, the team's answer not.
@@ -2866,10 +2881,24 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await tabs.getByRole("link", { name: "Home" }).click();
   await tabs.getByRole("link", { name: "Help" }).click();
   await expect(collections).toBeVisible();
-  // What they type before the panel gets to a search's address stays.
+  // What they type before the panel gets to a search's address stays, while it moves there too (the move held: React
+  // hears no input as it commits one).
+  const panel = visitor.frames().find((frame) => frame.url().includes("/widget"))!;
+  await panel.evaluate(() => {
+    const start = Document.prototype.startViewTransition;
+    const held = new Promise<void>((resolve) => ((window as unknown as { releaseMove: () => void }).releaseMove = resolve));
+    Document.prototype.startViewTransition = function (this: Document, options?: ViewTransitionUpdateCallback | StartViewTransitionOptions) {
+      Document.prototype.startViewTransition = start;
+      (window as unknown as { moving: boolean }).moving = true;
+      const { update, ...rest } = typeof options === "function" ? { update: options } : (options ?? {});
+      return start.call(this, { ...rest, update: () => held.then(() => update?.()) });
+    } as typeof start;
+  });
   await search.pressSequentially("billing");
   await search.press("Enter");
+  await expect.poll(() => panel.evaluate(() => "moving" in window)).toBe(true);
   await search.fill("invite");
+  await panel.evaluate(() => (window as unknown as { releaseMove: () => void }).releaseMove());
   await expect.poll(panelUrl).toContain("q=billing");
   await expect(search).toHaveValue("invite");
   // Read a result, and go back to the results: the panel widens for the article, and narrows again.
