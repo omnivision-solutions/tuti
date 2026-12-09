@@ -375,7 +375,10 @@ async function WidgetArticle({
   return (
     <article className="flex flex-col gap-4" aria-labelledby="article-title">
       {/* Back named after where it goes: the collection it was opened from, the search, Home or Messages. */}
-      <WidgetBar back={back} backLabel={from && article.collection?.slug === from ? article.collection.name : backLabel} open={await portalHref(`/help/${slug}`)} />
+      <WidgetBar
+        back={back}
+        {...(from && article.collection?.slug === from ? { backLabel: article.collection.name, backLang: team } : { backLabel })}
+        open={await portalHref(`/help/${slug}`)} />
       {/* Not translated into the address's language yet (docs/plan.md, "A page not yet translated"): said in the panel's. */}
       {article.untranslated && (
         <p className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-sm text-muted-foreground">
@@ -383,12 +386,12 @@ async function WidgetArticle({
           {d("notTranslated")}
         </p>
       )}
-      <div className={cn("flex flex-col gap-3", updatedAt && "border-b pb-4")}>
+      <div className={cn("flex flex-col gap-3", (author || updatedAt) && "border-b pb-4")}>
         {/* In the address's language where it's translated (its current version there), else the team's. */}
         <h1 id="article-title" lang={article.language ?? team} className="font-heading text-xl font-bold tracking-tight break-words">
           {article.title}
         </h1>
-        {updatedAt && (
+        {(author || updatedAt) && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             {author && (
               <Avatar aria-hidden size="sm">
@@ -396,7 +399,7 @@ async function WidgetArticle({
                 <AvatarFallback>{author.initial}</AvatarFallback>
               </Avatar>
             )}
-            <time dateTime={updatedAt}>{w("updatedWhen", { when: timeAgo(new Date(updatedAt), new Date(), shown) })}</time>
+            {updatedAt && <time dateTime={updatedAt}>{w("updatedWhen", { when: timeAgo(new Date(updatedAt), new Date(), shown) })}</time>}
           </p>
         )}
       </div>
