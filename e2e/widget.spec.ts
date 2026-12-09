@@ -4649,7 +4649,8 @@ test("with the support inbox on, “Ask a person” in the widget starts a conve
   await expect(ai.getByText("We've passed this to the team. Their reply will show in Messages.")).toBeVisible();
   await ai.getByRole("link", { name: "Open Messages" }).click();
   await expect(widget.getByRole("list", { name: "Conversations" }).getByRole("listitem")).toHaveCount(1);
-  // The AI's answer is the latest line, but it isn't the team's reply.
+  // The AI's answer is the latest line, but it isn't the team's reply; the row is with the AI (its face and name).
+  await expect(widget.getByRole("list", { name: "Conversations" }).getByRole("listitem")).toContainText(/^AAI/);
   await expect(widget.getByRole("list", { name: "Conversations" })).toContainText("Owners and admins send invites from the Team page.");
   await expect(widget.getByRole("list", { name: "Conversations" })).toContainText("Waiting for a reply");
 
