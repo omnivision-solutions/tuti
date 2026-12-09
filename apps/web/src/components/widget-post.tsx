@@ -188,29 +188,31 @@ export function WidgetPostComment() {
     known &&
     !pending &&
     !signingOut && (
-      <>
-        {/* Kept as the portal reader's draft: back in their box once they've signed in there. Never sent from here. */}
-        <CommentForm
-          docked
-          key="signed-out"
-          postId={`${postId}:portal`}
-          signedIn
-          action={async () => {
-            setAsked(true);
-            return { error: t("signInToComment") };
-          }}
-        />
+      // Sending asks them to sign in, never sends (stopped before the form's own submit): what they wrote stays, kept as the
+      // portal reader's draft, back in their box once they've signed in there.
+      <div
+        className="flex flex-col gap-2"
+        onSubmitCapture={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setAsked(true);
+        }}
+      >
+        <CommentForm docked key="signed-out" postId={`${postId}:portal`} signedIn action={async () => ({})} />
         {asked && (
-          <a
-            href={link(signInTo(path))}
-            target="_blank"
-            rel="noreferrer"
-            className={buttonVariants({ variant: "outline", size: "sm", className: "self-end font-semibold portal:bg-card portal:hover:bg-card/70" })}
-          >
-            {t("signIn")}
-          </a>
+          <div className="flex items-center gap-3">
+            <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("signInToComment")}</p>
+            <a
+              href={link(signInTo(path))}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonVariants({ variant: "outline", size: "sm", className: "font-semibold portal:bg-card portal:hover:bg-card/70" })}
+            >
+              {t("signIn")}
+            </a>
+          </div>
         )}
-      </>
+      </div>
     )
   );
   // Docked at the bottom of what scrolls, over the comments, as the header is at its top (WidgetBar).

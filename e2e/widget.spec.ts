@@ -848,7 +848,7 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(visitor.getByRole("button", { name: "Close" })).toHaveCount(1);
   // Signed out on one they may see: they write, and sending asks them to sign in (a new tab), coming back to the post.
   await visitor.goto(`${portalUrl(slug)}/widget?tab=feedback&post=${darkMode.number}`);
-  const signIn = visitor.getByRole("link", { name: "Sign in" });
+  const signIn = visitor.getByRole("link", { name: "Sign in", exact: true });
   await expect(signIn).toHaveCount(0);
   await visitor.getByRole("textbox", { name: "Comment" }).fill("Please!");
   await visitor.getByRole("button", { name: "Comment", exact: true }).click();

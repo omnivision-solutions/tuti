@@ -290,7 +290,15 @@ export function CommentForm({
           </p>
         )}
       </Field>
-      {guest === "ask" && <GuestFields />}
+      {guest === "ask" &&
+        (docked ? (
+          // Docked, only while the box is in use: the comments keep the panel.
+          <div className="[form:not(:focus-within)_&]:hidden">
+            <GuestFields />
+          </div>
+        ) : (
+          <GuestFields />
+        ))}
       {!docked && <div className="flex flex-wrap items-center justify-end gap-3">
         {notes &&
           (internal ? (

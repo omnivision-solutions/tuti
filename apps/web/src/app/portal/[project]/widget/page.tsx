@@ -200,8 +200,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         </div>
       </header>
       )}
-      {/* One item (an article or API operation, a changelog entry; a post stays at the list's width): the floating panel widens for it. Outside the keyed
-          view below, so going from one item to another keeps it wide rather than narrowing it in between. */}
+      {/* One item (an article or API operation, a changelog entry): the floating panel widens for it; a post stays at the
+          list's width. Outside the keyed view below, so going from one item to another keeps it wide rather than narrowing
+          it in between. */}
       {reading && post === null && <WidgetWide />}
       {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, an update opened from
           Updates, an article, from another's link too) starts at its top: the same element would keep the scroll from the
@@ -786,8 +787,8 @@ async function WhatsNewEntry({ slug, number }: { slug: string; number: number })
 /**
  * A post opened from Feedback, in the panel (its tab bar gone): Back to the list it came from (its board and order), and the
  * post as its portal page has it (feedback.portalPost: none they may not see, as there): its status, title and vote box, who
- * posted it and when, its text, and its comments (not its status changes), with the box docked under them (WidgetPost: as on Feedback's list, the portal's
- * reader, the person the customer's page signs in, or a guest; else the way to sign in).
+ * posted it and when, its text, and its comments (not its status changes), with the box docked under them (WidgetPost:
+ * as on Feedback's list, the portal's reader, the person the customer's page signs in, or a guest; else the way to sign in).
  */
 async function WidgetPostView({
   slug,
