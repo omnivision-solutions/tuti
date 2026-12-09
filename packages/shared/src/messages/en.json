@@ -674,6 +674,8 @@
     "search": "Search",
     "filter": "Filter",
     "suggestedArticles": "Suggested articles",
+    "findAnswer": "Find an answer",
+    "searchHelpCenter": "Search our help center",
     "sendMessage": "Send us a message",
     "usuallyReplies": "Usually replies in {unit, select, minutes {a few minutes} underHour {under an hour} hours {{count, plural, one {an hour} other {# hours}}} other {{count, plural, one {a day} other {# days}}}}",
     "backAt": "{when, select, today {Back at {time}} tomorrow {Back tomorrow at {time}} other {Back {day} at {time}}}",

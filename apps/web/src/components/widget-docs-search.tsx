@@ -1,8 +1,8 @@
 "use client";
 
-import { SearchIcon } from "lucide-react";
+import { LoaderCircleIcon, SearchIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { AskAIButton } from "@/components/docs-assistant";
@@ -79,6 +79,8 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
   const { search, log } = useDocsSearch();
   const at = usePortalHref();
   const router = useRouter();
+  // Opened from Home's search card (`focus=search`): the caret in the box, ready to type.
+  const focus = useSearchParams().get("focus") === "search";
   // Once the page's script runs (false while rendering on the server and hydrating).
   const enhanced = useSyncExternalStore(
     () => () => {},
@@ -186,6 +188,7 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
               }
             }}
             maxLength={200}
+            autoFocus={focus}
             placeholder={w("searchPlaceholder")}
             aria-label={t("searchTheDocs")}
             // 13px as the mock where a pointer types; a touch screen keeps 16px, under which iOS zooms in on focus.
@@ -198,6 +201,8 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
             </Button>
           )}
         </form>
+        {/* Searching as they type: so the box never looks stuck. */}
+        {pending && <LoaderCircleIcon aria-hidden className="size-4 shrink-0 animate-spin text-muted-foreground" />}
         <AskAIButton className="h-7 gap-1 rounded-md px-2 text-xs" />
       </div>
       {!live ? (
@@ -215,6 +220,7 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
                 <div aria-hidden className="flex flex-col gap-2">
                   <Skeleton className="h-4 w-2/3" />
                   <Skeleton className="h-3.5 w-5/6" />
+                  <Skeleton className="h-3.5 w-1/2" />
                 </div>
               )}
               {!pending && found?.failed && (

@@ -326,19 +326,21 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await visitor.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(visitor).toHaveURL(at(""));
 
-  // Home's search, a plain form, searches in the Help center there; so does the Help center's own.
-  await visitor.getByRole("searchbox", { name: "Search for help" }).fill("export");
-  await visitor.getByRole("searchbox", { name: "Search for help" }).press("Enter");
+  // Home's help card opens the Help center there, its search ready; Enter searches at its own address there. Once the
+  // page's script runs (its Search button goes), the box searches in the page; nothing found, it offers all articles;
+  // cleared, it's back to them.
+  await visitor.getByRole("link", { name: /^Find an answer/ }).click();
+  await expect(visitor).toHaveURL(at("?tab=docs&focus=search"));
+  const docsSearch = visitor.getByRole("searchbox", { name: "Search the help center" });
+  await expect(visitor.getByRole("search").filter({ has: docsSearch })).toHaveAttribute("action", "/support/widget");
+  await expect(visitor.getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
+  await docsSearch.fill("export");
+  await docsSearch.press("Enter");
   await expect(visitor).toHaveURL(at("?tab=docs&q=export"));
   await expect(visitor.getByRole("list", { name: "Search results" }).getByRole("link", { name: "Exporting your data" })).toHaveAttribute(
     "href",
     `/support/widget?tab=docs&q=export&article=${exporting.slug}`,
   );
-  // Once the page's script runs (its Search button goes), the box searches in the page; nothing found, it offers all
-  // articles; cleared, it's back to them.
-  const docsSearch = visitor.getByRole("searchbox", { name: "Search the help center" });
-  await expect(visitor.getByRole("search").filter({ has: docsSearch })).toHaveAttribute("action", "/support/widget");
-  await expect(visitor.getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
   await docsSearch.fill("invite");
   await docsSearch.press("Enter");
   await expect(visitor).toHaveURL(at("?tab=docs&q=invite"));

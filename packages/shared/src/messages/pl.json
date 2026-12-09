@@ -674,6 +674,8 @@
     "search": "Szukaj",
     "filter": "Filtruj",
     "suggestedArticles": "Proponowane artykuły",
+    "findAnswer": "Znajdź odpowiedź",
+    "searchHelpCenter": "Przeszukaj nasze centrum pomocy",
     "sendMessage": "Napisz do nas",
     "usuallyReplies": "Zwykle odpowiada {unit, select, minutes {w kilka minut} underHour {w mniej niż godzinę} hours {{count, plural, one {w godzinę} few {w # godziny} many {w # godzin} other {w # godziny}}} other {{count, plural, one {w dzień} few {w # dni} many {w # dni} other {w # dnia}}}}",
     "backAt": "{when, select, today {Wracamy o {time}} tomorrow {Wracamy jutro o {time}} other {Wracamy: {day}, {time}}}",

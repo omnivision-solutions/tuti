@@ -674,6 +674,8 @@
     "search": "Zoeken",
     "filter": "Filteren",
     "suggestedArticles": "Voorgestelde artikelen",
+    "findAnswer": "Vind een antwoord",
+    "searchHelpCenter": "Doorzoek ons helpcentrum",
     "sendMessage": "Stuur ons een bericht",
     "usuallyReplies": "Reageert meestal {unit, select, minutes {binnen een paar minuten} underHour {binnen een uur} hours {{count, plural, one {binnen een uur} other {binnen # uur}}} other {{count, plural, one {binnen een dag} other {binnen # dagen}}}}",
     "backAt": "{when, select, today {Terug om {time}} tomorrow {Terug morgen om {time}} other {Terug op {day} om {time}}}",
