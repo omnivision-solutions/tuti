@@ -193,25 +193,32 @@ export function WidgetPostComment() {
       <div
         className="flex flex-col gap-2"
         onSubmitCapture={(event) => {
+          // The comment's form only (its child), not the link dialog's inside it.
+          if ((event.target as Element).parentElement !== event.currentTarget) {
+            return;
+          }
           event.preventDefault();
           event.stopPropagation();
           setAsked(true);
         }}
       >
         <CommentForm docked key="signed-out" postId={`${postId}:portal`} signedIn action={async () => ({})} />
-        {asked && (
-          <div className="flex items-center gap-3">
-            <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("signInToComment")}</p>
-            <a
-              href={link(signInTo(path))}
-              target="_blank"
-              rel="noreferrer"
-              className={buttonVariants({ variant: "outline", size: "sm", className: "font-semibold portal:bg-card portal:hover:bg-card/70" })}
-            >
-              {t("signIn")}
-            </a>
-          </div>
-        )}
+        {/* Said as it shows: focus stays on the arrow. */}
+        <div role="status" className="flex items-center gap-3 empty:hidden">
+          {asked && (
+            <>
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("signInToComment")}</p>
+              <a
+                href={link(signInTo(path))}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonVariants({ variant: "outline", size: "sm", className: "font-semibold portal:bg-card portal:hover:bg-card/70" })}
+              >
+                {t("signIn")}
+              </a>
+            </>
+          )}
+        </div>
       </div>
     )
   );

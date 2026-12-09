@@ -754,8 +754,10 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   // Voting, as on the list (its author's vote was the first).
   await post.getByRole("button", { name: "Upvote (1 vote)" }).click();
   await expect(post.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
-  // Commenting, in the box docked under the post.
+  // Commenting, in the box docked under the post: one line, its formatting row once it's written in.
+  await expect(rita.getByRole("toolbar", { name: "Formatting" })).toBeHidden();
   await rita.getByRole("textbox", { name: "Comment" }).fill("Happens to me too.");
+  await expect(rita.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
   await rita.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(rita.getByText("Comment posted")).toBeVisible();
   await expect(comments.getByRole("heading", { name: "2 comments" })).toBeVisible();
@@ -852,7 +854,7 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(signIn).toHaveCount(0);
   await visitor.getByRole("textbox", { name: "Comment" }).fill("Please!");
   await visitor.getByRole("button", { name: "Comment", exact: true }).click();
-  await expect(visitor.getByText("Sign in to comment.")).toBeVisible();
+  await expect(visitor.getByRole("status").filter({ hasText: "Sign in to comment." })).toBeVisible();
   await expect(visitor.getByRole("textbox", { name: "Comment" })).toHaveText("Please!");
   await expect(signIn).toHaveAttribute("target", "_blank");
   expect(new URL((await signIn.getAttribute("href"))!, portalUrl(slug)).searchParams.get("next")).toBe(`/feedback/feature-requests/dark-mode-${darkMode.number}`);
@@ -5015,6 +5017,8 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   // A known guest here (their vote on the list): neither voting nor commenting asks their name and email again. (Once
   // the panel knows who's here: the vote box waits for that.)
   await expect(post.getByRole("button", { name: "Remove vote (2 votes)" })).toBeEnabled();
+  // (Its box in use: a first-time guest's fields show only then.)
+  await panel.getByRole("textbox", { name: "Comment" }).click();
   await expect(panel.getByLabel("Name (optional)")).toBeHidden();
   await post.getByRole("button", { name: "Remove vote (2 votes)" }).click();
   await post.getByRole("button", { name: "Upvote (1 vote)" }).click();

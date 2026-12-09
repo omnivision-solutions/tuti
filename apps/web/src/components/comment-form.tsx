@@ -226,15 +226,14 @@ export function CommentForm({
         className={cn(
           internal && "rounded-lg bg-highlight/25",
           // One line, its formatting row out of the way, until it's written in; room on the right for the arrow.
-          docked && "relative [&_[role=textbox]]:pr-11 [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
+          // At most a few lines, scrolling past them, so the arrow stays in reach.
+          docked &&
+            "relative [&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:pr-11 [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
         )}
+        // Its buttons keep the editor's focus when pressed (Safari doesn't focus a clicked button): the box collapsing
+        // under the pointer would lose the click.
+        onMouseDown={docked ? (event) => (event.target as Element).closest("button") && event.preventDefault() : undefined}
       >
-        {docked && (
-          // In the box's top corner: beside its one line, and at the end of its formatting row once it's written in.
-          <Button type="submit" size="icon-sm" aria-label={pending ? t("posting") : t("comment")} disabled={pending || waiting} focusableWhenDisabled className="absolute top-1 right-1 z-1 w-8!">
-            <ArrowUpIcon aria-hidden />
-          </Button>
-        )}
         <RichEditor
           key={submitted}
           // The portal box's draft, read once as it's made (in the browser, so the page renders the same on both sides).
@@ -283,6 +282,12 @@ export function CommentForm({
           // Read with the box, before typing replaces the held draft.
           hintId={draftKept ? keptNoteId : undefined}
         />
+        {docked && (
+          // In the box's top corner: beside its one line, and at the end of its formatting row once it's written in.
+          <Button type="submit" size="icon-sm" aria-label={pending ? t("posting") : t("comment")} disabled={pending || waiting} focusableWhenDisabled className="absolute top-1 right-1 z-1 w-8!">
+            <ArrowUpIcon aria-hidden />
+          </Button>
+        )}
         {state.error && <FieldError id={errorId}>{state.error}</FieldError>}
         {draftKept && (
           <p id={keptNoteId} className="text-sm text-muted-foreground">
