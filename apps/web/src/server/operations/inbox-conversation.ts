@@ -398,10 +398,10 @@ export const getInboxConversation = defineOperation({
           authorId: message.authorId,
           name: byName(message),
           status: emailed(message),
-          // A reply held by the email limits is on its way by email.
+          // An imported reply by the channel it was saved with; a reply held by the email limits is on its way by email.
           via: message.note
             ? null
-            : message.author === "USER"
+            : message.author === "USER" || message.import
               ? CAME_VIA[message.channel]
               : message.seenAt
                 ? "widget"

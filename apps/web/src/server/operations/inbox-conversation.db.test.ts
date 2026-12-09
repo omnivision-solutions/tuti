@@ -53,14 +53,16 @@ test("inbox.conversation gives the AI's card on a feature request no email statu
 });
 
 // Each message's icon (`via`): the user's by how it came, the team's and the AI's by how it reached them (seen in the
-// widget wins over emailed), none for a note, one the team wrote as the user, or a reply that hasn't reached them yet.
+// widget wins over emailed) or, imported, the channel it was saved with; none for a note, one the team wrote as the user,
+// or a reply that hasn't reached them yet.
 test("inbox.conversation says how each message came or reached them", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   const { id } = await prisma.conversation.create({
     data: { projectId: project.id, number: 1, subject: "Cancel", email: "e2e-sam@example.com", visitorHash: "matrix-visitor", origin: "WIDGET" },
   });
-  const message = (data: { author: "USER" | "TEAM" | "AI"; channel: "WIDGET" | "EMAIL" | "API" | "APP"; body: string; note?: boolean; seenAt?: Date; emailStatus?: "SENT" | "BOUNCED" }) =>
+  const { id: importId } = await prisma.dataImport.create({ data: { projectId: project.id, source: "INTERCOM", startedById: owner.id } });
+  const message = (data: { author: "USER" | "TEAM" | "AI"; channel: "WIDGET" | "EMAIL" | "API" | "APP"; body: string; note?: boolean; seenAt?: Date; emailStatus?: "SENT" | "BOUNCED"; importId?: string }) =>
     prisma.conversationMessage.create({ data: { projectId: project.id, conversationId: id, authorId: data.author === "TEAM" ? owner.id : null, ...data } });
   await message({ author: "USER", channel: "WIDGET", body: "cancel my account." });
   await message({ author: "TEAM", channel: "APP", body: "Emailed.", emailStatus: "SENT" });
@@ -70,6 +72,7 @@ test("inbox.conversation says how each message came or reached them", async () =
   await message({ author: "TEAM", channel: "APP", body: "Not yet.", note: false });
   await message({ author: "TEAM", channel: "APP", body: "A note.", note: true });
   await message({ author: "USER", channel: "API", body: "Written as them." });
+  await message({ author: "TEAM", channel: "EMAIL", body: "Imported, by email.", importId });
   const { conversation } = await (await callerAs(owner)).inbox.conversation({ project: project.slug, number: 1 });
   expect(conversation!.messages.map((m) => [m.body, m.via])).toEqual([
     ["cancel my account.", "widget"],
@@ -80,6 +83,7 @@ test("inbox.conversation says how each message came or reached them", async () =
     ["Not yet.", null],
     ["A note.", null],
     ["Written as them.", null],
+    ["Imported, by email.", "email"],
   ]);
 });
 
