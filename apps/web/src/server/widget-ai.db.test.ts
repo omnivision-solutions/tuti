@@ -208,7 +208,7 @@ test("a message with an image goes to the AI, which reads it scaled down, even w
   expect(await prisma.conversationEvent.count({ where: { conversationId: (await off.conversation()).id, kind: "handed_over" } })).toBe(1);
 });
 
-test("the AI reads a question's latest 4 images, not one over the widget's cap on a file (an email's), and hands over where one is too big to decode", async () => {
+test("the AI reads a question's latest 4 images, not one over the widget's cap on a file (an email's), and hands over where one is too big to decode or isn't one it reads", async () => {
   const { project, auth, conversation, turn } = await setup();
   const images = [];
   for (const width of [100, 200, 300, 400, 500]) {
@@ -238,6 +238,15 @@ test("the AI reads a question's latest 4 images, not one over the widget's cap o
   expect(await turn()).toBe("handed_over");
   expect(await conversation()).toMatchObject({ handledBy: "TEAM" });
   // Never sent to the model: only the first question's images were.
+  expect(model.requests.filter((request) => request.images)).toHaveLength(1);
+
+  // An SVG sent as a PNG: never rendered, handed over as well.
+  const svg = await setup();
+  const drawn = await upload(svg.project.slug, svg.auth, "error.png", "image/png", new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"/>'));
+  expect(await widgetStartConversation(svg.project.slug, svg.auth, QUESTION, undefined, [drawn])).toEqual({ number: 1 });
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.reply("They sent an image.", undefined, QUESTION);
+  expect(await svg.turn()).toBe("handed_over");
   expect(model.requests.filter((request) => request.images)).toHaveLength(1);
 });
 

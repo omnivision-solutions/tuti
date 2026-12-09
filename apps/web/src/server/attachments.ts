@@ -79,11 +79,13 @@ export const AI_IMAGE_SIDE = 1024;
  * still hold hundreds of millions (one colour compresses well), and a visitor could make the server decode them.
  */
 export const AI_IMAGE_PIXELS = 40_000_000;
+/** What an image the AI reads may be, by its content (IMAGE_TYPES' formats, as sharp names them). */
+const AI_IMAGE_FORMATS = new Set(["jpeg", "png", "webp", "gif"]);
 
 /**
  * A message's images as the AI reads them (server/ai-turn.ts): each read from the media storage and scaled down to fit
- * AI_IMAGE_SIDE (never up), as a JPEG data URL; a GIF's first frame. One at a time, each up to AI_IMAGE_PIXELS. Throws
- * where one can't be read.
+ * AI_IMAGE_SIDE (never up), as a JPEG data URL; a GIF's first frame. One at a time, each up to AI_IMAGE_PIXELS and in one
+ * of AI_IMAGE_FORMATS by its content. Throws where one can't be read.
  */
 export async function imagesForAi(keys: string[]): Promise<string[]> {
   if (keys.length === 0) {
@@ -95,7 +97,13 @@ export async function imagesForAi(keys: string[]): Promise<string[]> {
   }
   const images: string[] = [];
   for (const key of keys) {
-    const scaled = await sharp(await storage.get(key, MAX_FILE_BYTES), { limitInputPixels: AI_IMAGE_PIXELS })
+    const image = sharp(await storage.get(key, MAX_FILE_BYTES), { limitInputPixels: AI_IMAGE_PIXELS });
+    // By what it is, not the type it was sent as: an SVG (or TIFF, HEIF…) sent as a PNG is never rendered.
+    const { format } = await image.metadata();
+    if (!format || !AI_IMAGE_FORMATS.has(format)) {
+      throw new Error(`Not an image the AI reads: ${format ?? "unknown"}`);
+    }
+    const scaled = await image
       .rotate()
       .resize(AI_IMAGE_SIDE, AI_IMAGE_SIDE, { fit: "inside", withoutEnlargement: true })
       // A transparent screenshot on white, not JPEG's black.
