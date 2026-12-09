@@ -3,6 +3,7 @@ import { config } from "./config";
 import { embed, EMBEDDING_MODEL, embeddingModelId, embeddingsEnabled } from "./embeddings";
 import { log } from "./log";
 import { aiSetup, askProvider, chatEndpoint, decisionsAvailable, embeddingsEndpoint, isOpenRouter, ProviderDidNotAnswer, requestFailed, throughOpenRouter, webAddress } from "./provider";
+import type { Reasoning } from "./chat";
 import { answeredBy, dollars, type Meter, replyCost, tokens } from "./usage";
 
 /**
@@ -146,13 +147,17 @@ export async function complete({
   user,
   maxTokens = 4000,
   timeoutMs = 60_000,
+  reasoning,
   model,
   meter,
 }: {
   system: string;
   user: string;
+  /** The reply's cap, thinking included: a model that thinks by default (Claude Haiku through OpenRouter) can spend it all thinking. */
   maxTokens?: number;
   timeoutMs?: number;
+  /** How much it thinks (OpenRouter's reasoning effort); left out, the model's own default. */
+  reasoning?: Exclude<Reasoning, "off">;
 } & Ai): Promise<string> {
   const apiKey = chatKey();
   const { response, json } = await askProvider<{
@@ -171,7 +176,7 @@ export async function complete({
       ],
       max_tokens: maxTokens,
       // OpenRouter's own fields (data policy, what the request cost) only through it: other providers refuse unknown ones.
-      ...(throughOpenRouter(chatEndpoint()) && { provider: PROVIDER, usage: { include: true } }),
+      ...(throughOpenRouter(chatEndpoint()) && { provider: PROVIDER, usage: { include: true }, ...(reasoning && { reasoning: { effort: reasoning } }) }),
     }),
     signal: AbortSignal.timeout(timeoutMs),
   });

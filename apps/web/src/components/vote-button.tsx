@@ -16,11 +16,11 @@ import { cn } from "@/lib/utils";
 const SHAPE = "h-auto w-12 flex-col gap-0 py-1.5";
 /**
  * The portal's shapes: `box` (a board's row: the chevron over the count), `chip` (a roadmap card's footer: side by side,
- * small), `upvote` (a post's rail: "Upvote", then the count, the whole width) and `compact` (the widget's rows: a smaller box).
+ * small), `upvote` (a post's rail: "Upvote", then the count, the whole width) and `compact` (the widget's rows: a smaller box, 42×48).
  */
 const SHAPES = {
   box: "h-[3.625rem] w-[3.25rem] shrink-0 flex-col gap-0 rounded-xl text-[0.9375rem] font-bold tabular-nums [&_svg]:size-[1.125rem]",
-  compact: "h-[2.875rem] w-[2.625rem] shrink-0 flex-col gap-0 rounded-lg text-sm font-bold tabular-nums [&_svg]:size-4",
+  compact: "h-12 min-w-[2.625rem] shrink-0 flex-col gap-0 rounded-lg px-1.5 text-[0.875rem] leading-4 font-semibold tabular-nums [&_svg]:size-3",
   chip: "h-9 shrink-0 gap-1 rounded-lg px-2.5 text-[0.9375rem] font-bold tabular-nums",
   upvote: "h-12 gap-2.5 rounded-xl px-5 text-base font-semibold tabular-nums",
 } as const;
@@ -213,5 +213,21 @@ export function VoteCount({ count, shape }: { count: number; shape?: VoteShape }
       <span className="font-semibold text-foreground tabular-nums">{count}</span>
       <span className="text-xs">{count === 1 ? "vote" : "votes"}</span>
     </p>
+  );
+}
+
+/**
+ * A post's votes in a portal shape, shown and not cast: the inbox's details panel, beside the posts its person wrote or
+ * voted for (so `voted`). Smaller there through `className`.
+ */
+export function VoteTally({ count, voted, shape, className }: { count: number; voted: boolean; shape: VoteShape; className?: string }) {
+  const t = useTranslations("feedback");
+  return (
+    <span className={cn("inline-flex items-center justify-center", SHAPES[shape], portalLook(shape, voted), className)}>
+      <span aria-hidden className="contents">
+        <Contents count={count} voted={voted} />
+      </span>
+      <span className="sr-only">{t("votes", { count })}</span>
+    </span>
   );
 }

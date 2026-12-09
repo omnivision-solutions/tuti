@@ -670,6 +670,7 @@
     "searchForHelp": "ヘルプを検索",
     "searchPlaceholder": "検索…",
     "search": "検索",
+    "filter": "絞り込み",
     "suggestedArticles": "おすすめの記事",
     "sendMessage": "メッセージを送る",
     "usuallyReplies": "通常 {unit, select, minutes {数分以内} underHour {1 時間以内} hours {{count, plural, other {# 時間以内}}} other {{count, plural, other {# 日以内}}}}に返信します",
@@ -785,7 +786,10 @@
     "chatPostedCard": "投稿済み",
     "chatSignInToVote": "投票するには<link>ログイン</link>してください。",
     "chatSignInToPost": "投稿するには<link>ログイン</link>してください。",
-    "chatCardGone": "この投稿はもう利用できません。"
+    "chatCardGone": "この投稿はもう利用できません。",
+    "newIdea": "新しいアイデア",
+    "post": "投稿",
+    "whatsOnYourMind": "どんなことをお考えですか?"
   },
   "editor": {
     "formatting": "書式",

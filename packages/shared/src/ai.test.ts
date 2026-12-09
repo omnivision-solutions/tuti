@@ -117,19 +117,20 @@ test("a refusal reads as one, in the provider's words on one line; anything else
   fetch.mockRestore();
 });
 
-test("OpenRouter's own fields (data policy, cost) go only through OpenRouter: another provider refuses unknown ones", async () => {
+test("OpenRouter's own fields (data policy, cost, reasoning effort) go only through OpenRouter: another provider refuses unknown ones", async () => {
   const reply = () => new Response(JSON.stringify({ choices: [{ message: { content: "Hi" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }));
   const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => reply());
   const body = (call: number) => JSON.parse(String(fetch.mock.calls[call]![1]?.body)) as Record<string, unknown>;
   vi.stubEnv("OPENAI_API_KEY", "sk-proj-other");
   vi.stubEnv("OPENAI_BASE_URL", "https://api.openai.com/v1");
-  await complete({ system: "s", user: "u", ...ai });
+  await complete({ system: "s", user: "u", reasoning: "low", ...ai });
   expect(body(0)).not.toHaveProperty("provider");
   expect(body(0)).not.toHaveProperty("usage");
+  expect(body(0)).not.toHaveProperty("reasoning");
   vi.stubEnv("OPENAI_API_KEY", "sk-or-v1-test");
   vi.stubEnv("OPENAI_BASE_URL", "");
-  await complete({ system: "s", user: "u", ...ai });
-  expect(body(1)).toMatchObject({ provider: { data_collection: "deny" }, usage: { include: true } });
+  await complete({ system: "s", user: "u", reasoning: "low", ...ai });
+  expect(body(1)).toMatchObject({ provider: { data_collection: "deny" }, usage: { include: true }, reasoning: { effort: "low" } });
   fetch.mockRestore();
 });
 

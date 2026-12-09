@@ -72,6 +72,7 @@ Never hard-code a colour in a component; add a token if one is missing.
 | `primary` | The one main action on a screen, votes you've cast, active tab, links that need emphasis; the fill of the team's chat bubbles in the Inbox (with `primary-foreground` text at full strength) |
 | `soft` / `soft-foreground` | Quiet green emphasis (on the portal and the widget, the project's accent: Layout → Portals → Accent) |
 | `highlight` / `highlight-foreground` | Things that need the team's attention ("Possible duplicate") |
+| `beak` / `beak-foreground` | The highlight at full strength, filled: a count where people wait on the team (the sidebar's Inbox count) |
 | `unread` | A dot on what's new to the reader (the widget's Messages and What's new) |
 | `muted-foreground` | Secondary text, meta lines, placeholders: 4.5:1 or more on the page, a card, the sidebar and a muted fill, in light and dark (`colours.test.ts`) |
 | `border`, `input` | A card's or divider's edge (1.25:1 on the page), an input's (1.5:1) |
@@ -160,14 +161,12 @@ the list picks none to approve at once.
 | Body | default (`text-base`) or `text-sm` in dense UI |
 | Secondary | `text-sm text-muted-foreground` |
 | Meta | `text-xs text-muted-foreground` in rows, parts joined with ` · `; under a post's title in its pane `text-sm` |
-| Group label | `group-label` (a utility in `globals.css`: 12px semibold capitals, tracked 0.06em, muted; capitals read a size up, the one size under 13px): the heading of a group inside a list or card (a pull request's activity page's Help center and Feedback). Quieter than the items under it, never in a colour. A section pane's groups (Panes) are sentence case instead |
-| Settings label | `accent-label` (`globals.css`: 11px bold capitals in the text font, tracked 0.1em, in the accent): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows; Account's cards too) inside its sheet (`settings-card-title`; a card used elsewhere keeps a 16px semibold title). The redesign's, and the one exception to the 13px floor and to "never in a colour": capitals read a size up |
+| Group label | `group-label` (a utility in `globals.css`: 12px semibold capitals, tracked 0.06em, muted; capitals read a size up): the heading of a group inside a list or card (a pull request's activity page's Help center and Feedback). Quieter than the items under it, never in a colour. A section pane's groups (Panes) are sentence case instead |
+| Settings label | `accent-label` (`globals.css`: 11px bold capitals in the text font, tracked 0.1em, in the accent): Settings' group labels, in its menu, over a page's title, and as its cards' titles (Settings rows; Account's cards too) inside its sheet (`settings-card-title`; a card used elsewhere keeps a 16px semibold title). The redesign's, and the one exception to "never in a colour": capitals read a size up |
 
 | Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Code changes' list: Feedback, Help center, a board, a collection) |
 
-`text-sm` is 15px and `text-xs` 13px here (`globals.css` raises Tailwind's 14px and 12px: Figtree reads small):
-`text-xs` is the smallest text anywhere but Settings' labels (`accent-label`). No `text-[11px]`,
-`text-[0.625rem]` or other sizes below it for words a person reads.
+`text-sm` is 15px and `text-xs` 13px here (`globals.css` raises Tailwind's 14px and 12px: Figtree reads small).
 
 ## Layout
 
@@ -270,8 +269,9 @@ the list picks none to approve at once.
   Feedback (signed-in people only), Activity and Attributes & links. Other conversations lists up to 20 and Feedback
   up to 20 posts and 20 votes, each in a list that scrolls past 15rem, its last row fading while there's more. Other conversations: each row its title on one
   line, then a dot in the status's colour, the status and the date. Feedback: the posts they wrote, then those they voted
-  on, each row its votes in a box on the left (as the Feedback list's), the title on one line and the status (its dot
-  and name) under it. Attributes & links: Channel, Started and Email verified, then Linked posts ("Link a post" beside
+  on, each row as the portal board's and the widget's: the status (`StatusLabel`, left out for Open) over the title
+  (14px semibold, wrapping), the votes on the right in the widget's grey vote box made smaller (`VoteTally`, 38×42,
+  tinted: they wrote or voted for each), shown and not cast; no text, author or Posted/Voted. Attributes & links: Channel, Started and Email verified, then Linked posts ("Link a post" beside
   its heading; "None" while there are none) and Looks related. Activity and, once they have some, Feedback start open,
   and Attributes & links once posts are linked or look related; Other conversations starts folded. Activity is a timeline, oldest first, each step one line: an icon in a
   tint by who did it (green `status-completed` the spam filter, violet `status-planned` a workflow or the AI, blue
@@ -481,8 +481,9 @@ the list picks none to approve at once.
 
 - **Sidebar** (`AppSidebar`): its groups one under the other with a line between them (no gap
   pushing the last to the bottom); the page open is a raised neutral pill (the card's colour with a ring, semibold; green is for a page's own menu); a count
-  is a small round pill, in the highlight colour where people wait on the team (the Inbox's open
-  conversations), quiet otherwise (Feedback's to triage, Code changes' to review).
+  is a small filled pill (11.5px semibold numerals, 16px tall, "99+" past 99), solid orange (`beak`) where people wait on the
+  team (the Inbox's open conversations), neutral otherwise (Feedback's to triage, Code changes' to review); on the collapsed
+  rail and the phone tab bar it sits on the icon's corner, cut out of it by a 2px ring of the rail's colour (the card's on the tab bar's open tab, which the pill sits inside).
 - **Sign-in pages** (sign-in, sign-up, forgot and reset password, invitations): in the visitor's own
   light or dark, as the app is; the card's title in the heading font at 20px; the rest of the marketing site (`apps/marketing`) is light only (it never sets the dark theme), though a page may set dark brand bands inside it (the home page's forest-green sections and final band, `landing.css`).
   Continue with Google and Continue with GitHub are both outline buttons with their marks, under
@@ -514,7 +515,7 @@ the list picks none to approve at once.
     Tuti's own tints' lightness in each mode, in the accent's hue) on the portal's pages and the widget's panel. Used
     sparingly: the accent is only the letter mark, the page's one filled primary, links, a docs article's collection over its title (an API operation's group), an API operation's field names and its path's parameter chips, focus rings, toggles that are
     on, a vote cast (its soft tint and a thin inset ring in it, the chevron in the accent: never a fill alone, as a grey or
-    black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint),
+    black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint), the picked board on the widget's new-post form (its soft tint, text and a border in it; the others outlined),
     the widget's header and launcher (unless Settings → Widget gives it a colour of its own, or the accent wouldn't stand
     out on a light page and a dark one: the launcher is one colour on any site, so it's the brand green then). Every
     other selected state is neutral (`bg-accent text-foreground`): the open board in a rail, the picked pill, the open
@@ -742,8 +743,8 @@ the list picks none to approve at once.
   header, `--portal-header-height`, so the header's buttons stay in reach): a
   header in the project's colour (a gradient shading it away from the text
   on it, black or white, so that reads everywhere) with the tab's name and Close, the tab scrolling under
-  it (Home's and Help's instead the project's logo and name and Close on the tab's own surface, Help's with a hairline
-  under it; the other tabs to follow), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
+  it (Home's, Help's and Feedback's instead the project's logo and name and Close on the tab's own surface, Help's and
+  Feedback's with a hairline under it, Feedback's with Filter and Search icons before Close; the other tabs to follow), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
   under them. While one item is open (an article or API operation, an update, a post) or a collection, the tabs are hidden.
   A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
   name, ×), then its icon on a 40px tile in the project's tint (a book without one) and its name as an 18px heading over
@@ -769,8 +770,12 @@ the list picks none to approve at once.
   with the team's small faces beside when they usually reply, the box docked at its bottom with the focus in it; signed
   out, Send swaps the box for one email field ("Where should we reply?", their browser's address filled in), which sends
   it, and a small sign-in line sits under it; Back to the list puts it on Send us a message; once sent, the
-  conversation in Messages). A new post: Back to the list it came from, the board's words as its heading, its 8px
-  boxes' placeholders and its full-width button, the similar posts under the title, and the post landing on the list. A post
+  conversation in Messages). A new post: the shared header (`WidgetBar`: ‹ Back to the list it came from, the
+  board's own words for posting or "New idea", ×), then a one-line title over the details filling the panel, no boxes
+  (the board's placeholders, else "What's on your mind?" for the details), the similar posts under the title, and one
+  row under a hairline at the bottom: the boards as outlined pills, the picked one in the accent (with more than one; picking another keeps what's typed) and
+  Post (the board's own words) on the right. Signed out, the title alone over that row, its button "Sign in to post" (a new tab,
+  coming back with the title); the post lands on the list. A post
    opens in the panel too (`post` in its address, no tabs), as its portal page tightened: its own header in place of the
    tab's (`WidgetBar`, on the panel's surface with a hairline under it, pinned over its comments too): a ‹ icon Back to
    the list it came from (board and order kept), a short title (the board's own words for posting, "Report a bug",
@@ -779,7 +784,7 @@ the list picks none to approve at once.
    `WIDGET_PINNED`, until then). Then, in the panel's own type (smaller than its portal page's), its status as its
    colour's dot and its name in that colour (`StatusDotLabel`) over its title (16px) beside the list's vote box
    (`VoteButton`'s `compact`), who posted it and when (a 20px face), its text (images no taller than 320px), then its
-   comments (24px faces; the team's plain, its Team badge saying so), everything but the title at the 13px floor
+   comments (24px faces; the team's plain, its Team badge saying so), everything but the title at 13px
    (`text-xs`; the mock's 11–12.5px raised to it), under their count (`WIDGET_LABEL`; not its status changes, which stay on its portal page), "No comments
    yet." with none, and the comment box docked at the bottom over them: one line with an arrow inside until it's in use
    (then its formatting row; a first-time guest's name and email under it). Signed out where guests can't comment,
@@ -789,8 +794,18 @@ the list picks none to approve at once.
   `WIDGET_ROW`: a muted hover reaching a little past them, its chevron nudging 3px right; any row or card with a hover opts in with `widget-hover`), group labels 13px muted sentence case (`WIDGET_LABEL`), a
   row's icon on a neutral tile (`WIDGET_TILE`; the Help center's collections in the project's tint), no card around a list or a link; the accent only on the coloured header (the tabs that still have one), the
   launcher, the tab's one primary (Post, Send us a message), the Help center's collection tiles, links and a vote cast. Buttons, vote boxes and tabs shrink a little while held (`scale(.97)`, a small icon button `.92`, a row or card that is one link `.98`, keeping its hit area while held; globals.css, nothing under reduced motion); the open tab's pill slides to the tab picked. Vote boxes are the portal's (`VoteButton`'s
-  `compact` shape: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs and Trending/Mine
-  the portal's pills. Home is
+  `compact` shape, 42×48 with the `--radius` corners: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs the portal's
+  pills. Feedback: each idea a row (the whole row its link, 10px round, a muted hover; hairlines between rows that give
+  way to a hovered one; the text 14px from the panel's edges), the widget's form of the row the approved mock gives the
+  board, the widget and the inbox (the board's with one line of its text, the widget's none, the inbox's no text and no
+  meta line; the board and the inbox move to it in their own PRs): its status where it says something (icon and coloured name, 13px semibold; Mine shows every one), the title
+  (14px semibold, wrapping), then a 13px muted line: the author's face (16px, `PortalAvatar`), their name in semibold,
+  how long ago, narrow (`timeAgo`'s `narrow`: "3w ago") and " · N comments" (left out with none); no line of its text,
+  and never its board. The vote box (`compact`, 42×48, 14px) on the right, centred. The header's Filter is a menu of the board (of several, with counts) and
+  the order (Trending, Top, New, Mine for someone with ideas here), its Search opens a field atop the list
+  ("Search ideas", `q` in the address, Escape closing it), and the tab's one action floats over the list's foot as a
+  36px pill: on one board, in that board's own words ("Share an idea" where it has none); on All boards, "Share an idea",
+  opening the first board's form, where the board pills pick another. A search's live count says "50+" past the list's first page. Home is
   the exception: all on the page's colour (`background`), only its header fixed (the portal's logo, else a square of the
   name's first letter, and the name; Close), the greeting ("Hi <first name>" for someone the page signs in) over the muted
   heading scrolling with the stacked white cards (`shadow-card`, `ring-card-edge`) under it: "Send us a message" (when they

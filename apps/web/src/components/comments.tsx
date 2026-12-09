@@ -83,7 +83,7 @@ export function CommentList({
   /** The portal page's language, for its words and times (the app's and the widget's are English). */
   language?: Language;
   /**
-   * The widget's post (with `portal`): smaller, as its panel's type (all at the 13px floor, `text-xs`; 24px faces),
+   * The widget's post (with `portal`): smaller, as its panel's type (all at 13px, `text-xs`; 24px faces),
    * the team's comment plain, its Team badge saying so.
    */
   widget?: boolean;

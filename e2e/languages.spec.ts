@@ -1280,19 +1280,24 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   // Feedback: suggesting an idea, and the ideas (the post's title the team's words).
   await tabs.getByRole("link", { name: "Feedback" }).click();
   await expect(visitor).toHaveURL(/\/de\/widget\?tab=feedback$/);
-  await expect(visitor.getByRole("group", { name: "Anzeigen" }).getByRole("button")).toHaveText(["Im Trend", "Top", "Neu"]);
+  await visitor.getByRole("button", { name: "Filtern" }).click();
+  await expect(visitor.getByRole("menuitemradio")).toHaveText(["Im Trend", "Top", "Neu"]);
+  await visitor.keyboard.press("Escape");
+  await expect(visitor.getByRole("menu")).toBeHidden();
   await expect(visitor.getByRole("region", { name: "Ideen" }).getByRole("link", { name: "Offline mode" })).toHaveAttribute("lang", "en");
   await checkpoint(visitor, "widget-feedback-in-german-phone", { fullPage: false });
   // The board's words for posting, the team hasn't set its own: the page's language's.
-  await visitor.getByRole("button", { name: "Neuer Beitrag" }).click();
-  await expect(visitor.getByRole("heading", { name: "Neuer Beitrag" })).toBeVisible();
+  await visitor.getByRole("button", { name: "Idee teilen" }).click();
+  // Its own screen in German: "Neue Idee" in its header, the title's placeholder, signing in to post (nobody's signed in), and Back.
+  await expect(visitor.getByRole("region", { name: "Neue Idee" })).toBeVisible();
   await expect(visitor.getByPlaceholder("Kurzer, aussagekräftiger Titel")).toBeVisible();
-  // Back to the list, by the tab's name.
-  await expect(visitor.getByRole("button", { name: "Feedback", exact: true })).toBeVisible();
+  await expect(visitor.getByRole("button", { name: "Zum Posten anmelden" })).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "Zurück" })).toBeVisible();
   // Signed in on the portal: the orders, or theirs.
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
   await reader.goto("/de/widget?tab=feedback");
-  await expect(reader.getByRole("group", { name: "Anzeigen" }).getByRole("button")).toHaveText(["Im Trend", "Top", "Neu", "Meine"]);
+  await reader.getByRole("button", { name: "Filtern" }).click();
+  await expect(reader.getByRole("menuitemradio")).toHaveText(["Im Trend", "Top", "Neu", "Meine"]);
 
   // Updates: the update, its title the team's words, the tab's name in German.
   await visitor.goto("/de/widget?tab=whats-new");

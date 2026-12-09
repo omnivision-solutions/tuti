@@ -670,6 +670,7 @@
     "searchForHelp": "Zoek hulp",
     "searchPlaceholder": "Zoeken…",
     "search": "Zoeken",
+    "filter": "Filteren",
     "suggestedArticles": "Voorgestelde artikelen",
     "sendMessage": "Stuur ons een bericht",
     "usuallyReplies": "Reageert meestal {unit, select, minutes {binnen een paar minuten} underHour {binnen een uur} hours {{count, plural, one {binnen een uur} other {binnen # uur}}} other {{count, plural, one {binnen een dag} other {binnen # dagen}}}}",
@@ -785,7 +786,10 @@
     "chatPostedCard": "Geplaatst",
     "chatSignInToVote": "<link>Log in</link> om je stem toe te voegen.",
     "chatSignInToPost": "<link>Log in</link> om het te plaatsen.",
-    "chatCardGone": "Dat bericht is niet meer beschikbaar."
+    "chatCardGone": "Dat bericht is niet meer beschikbaar.",
+    "newIdea": "Nieuw idee",
+    "post": "Plaatsen",
+    "whatsOnYourMind": "Waar denk je aan?"
   },
   "editor": {
     "formatting": "Opmaak",

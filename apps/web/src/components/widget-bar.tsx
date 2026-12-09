@@ -19,8 +19,10 @@ const ICON = "widget-press-icon text-muted-foreground hover:text-foreground";
  * of what scrolls, so a long item's way out stays in view (on a phone, where the panel is the whole screen, as anywhere):
  * it starts where the scroller's padding would and sticks at its very top, the padding taken into it; a hairline under it.
  */
-export function WidgetBar({ back, backLabel, backLang, title, titleLang, open }: {
+export function WidgetBar({ back, onBack, backLabel, backLang, title, titleLang, headingId, open }: {
   back: string;
+  /** Back in the panel itself (a new post, whose form is the address's `new`): `back` is then only where it goes before the page's script runs. */
+  onBack?: () => void;
   /** Back's name where it says where it goes (Home, for a post opened from there); else "Back". */
   backLabel?: string;
   /** Back's name's language where it's the team's words (a collection's name), not the panel's. */
@@ -28,17 +30,32 @@ export function WidgetBar({ back, backLabel, backLang, title, titleLang, open }:
   title?: string;
   /** The title's language where it's the team's words, not the panel's. */
   titleLang?: string;
+  /**
+   * The title as the screen's heading (an h1 with this id), where it's the screen's only name (a new post); the others
+   * have their own h1 in what scrolls (a post's title, an article's, a collection's name), the bar's title only a label.
+   */
+  headingId?: string;
   open?: string;
 }) {
   const t = useTranslations("widget");
   // Not in an inline panel (WidgetClose): the loader opens it with `display=inline`.
   const inline = useSearchParams().get("display") === "inline";
   const label = backLabel ?? t("back");
+  const Title = headingId ? "h1" : "p";
   return (
     <header className="sticky -top-4 z-10 -mx-4 -mt-4 flex items-center gap-1 self-stretch border-b bg-card py-2.5 pr-4 pl-2">
       {/* No tooltip: one opening under the pointer as Back's move starts cuts the move short. */}
       {/* Its name in its own language where it's the team's words (an aria-label can't say which). */}
-      <Link href={back} aria-label={backLang ? undefined : label} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), ICON)}>
+      <Link
+        href={back}
+        onClick={
+          onBack &&
+          ((event) => {
+            event.preventDefault();
+            onBack();
+          })
+        }
+        aria-label={backLang ? undefined : label} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), ICON)}>
         <ChevronLeftIcon aria-hidden className="size-[1.125rem]" />
         {backLang && (
           <span lang={backLang} className="sr-only">
@@ -46,7 +63,9 @@ export function WidgetBar({ back, backLabel, backLang, title, titleLang, open }:
           </span>
         )}
       </Link>
-      <p lang={titleLang} className="min-w-0 flex-1 truncate font-heading text-[0.9375rem] font-semibold">{title}</p>
+      <Title id={headingId} lang={titleLang} className="min-w-0 flex-1 truncate font-heading text-[0.9375rem] font-semibold">
+        {title}
+      </Title>
       {open && (
         <IconTooltip label={t("openInNewTab")}>
           <Link href={open} target="_blank" aria-label={t("openInNewTab")} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), ICON)}>

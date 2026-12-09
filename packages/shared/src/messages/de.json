@@ -670,6 +670,7 @@
     "searchForHelp": "Hilfe suchen",
     "searchPlaceholder": "Suchen…",
     "search": "Suchen",
+    "filter": "Filtern",
     "suggestedArticles": "Vorgeschlagene Artikel",
     "sendMessage": "Schreib uns eine Nachricht",
     "usuallyReplies": "Antwortet meist {unit, select, minutes {in wenigen Minuten} underHour {in unter einer Stunde} hours {{count, plural, one {in einer Stunde} other {in # Stunden}}} other {{count, plural, one {in einem Tag} other {in # Tagen}}}}",
@@ -785,7 +786,10 @@
     "chatPostedCard": "Gepostet",
     "chatSignInToVote": "<link>Melde dich an</link>, um deine Stimme abzugeben.",
     "chatSignInToPost": "<link>Melde dich an</link>, um es zu posten.",
-    "chatCardGone": "Dieser Beitrag ist nicht mehr verfügbar."
+    "chatCardGone": "Dieser Beitrag ist nicht mehr verfügbar.",
+    "newIdea": "Neue Idee",
+    "post": "Posten",
+    "whatsOnYourMind": "Was hast du im Sinn?"
   },
   "editor": {
     "formatting": "Formatierung",

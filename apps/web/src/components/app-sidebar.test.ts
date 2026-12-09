@@ -1,7 +1,9 @@
 import { InboxIcon, LightbulbIcon } from "lucide-react";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { expect, test } from "vitest";
 
-import { phoneTabs, type ProjectSummary } from "./app-sidebar";
+import { NavCount, phoneTabs, type ProjectSummary } from "./app-sidebar";
 
 const acme: ProjectSummary = { slug: "acme", name: "Acme", role: "OWNER", portalUrl: "https://acme.example.com", logo: null, logoDark: null, openConversations: 4, toTriage: 0, changesWaiting: 0, productsOff: [] };
 const open = (pathname: string, params: Record<string, string> = {}) => {
@@ -60,4 +62,10 @@ test("a slug the team picks is never taken for a route", () => {
   expect(phoneTabs(settings, "/app/settings/feedback", { project: "settings" })?.open?.title).toBe("Feedback");
   expect(phoneTabs(settings, "/app/settings/inbox", { project: "settings" })?.open?.title).toBe("Inbox");
   expect(phoneTabs(settings, "/app/settings/settings/team", { project: "settings" })).toBeNull();
+});
+
+test("a count's pill shows up to 99, then 99+, read out in full", () => {
+  const count = (n: number) => renderToString(createElement(NavCount, { badge: { count: n, label: "open" } }));
+  expect(count(99)).toBe('99<span class="sr-only"> <!-- -->open</span>');
+  expect(count(150)).toBe('<span aria-hidden="true">99+</span><span class="sr-only">150<!-- --> <!-- -->open</span>');
 });
