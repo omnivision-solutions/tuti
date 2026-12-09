@@ -1,5 +1,6 @@
 import { type Prisma, prisma } from "@tuti/db";
 import { replyRecipient, translationSettings } from "@tuti/jobs";
+import { MAX_MESSAGE_LENGTH } from "@tuti/shared";
 import { headers } from "next/headers";
 import { z } from "zod";
 
@@ -11,7 +12,7 @@ import { attachmentLinks, checkUploads, claimUploads, startUpload, type Uploader
 import { countEmailedLink } from "./email-link-limits";
 import { type Context, OperationError } from "./operations/define";
 import { inboxPath } from "./inbox-path";
-import { addMessage, latestMessages, MAX_MESSAGE_LENGTH, startConversation } from "./operations/conversations";
+import { addMessage, latestMessages, startConversation } from "./operations/conversations";
 import { notifyInboxNow } from "./live";
 import { presenceKey, touchPresence } from "./presence";
 import { arrivalOf, spamVerdict } from "./spam";
