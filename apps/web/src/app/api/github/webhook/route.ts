@@ -5,13 +5,13 @@ import { log } from "@tuti/shared";
 import { githubConfig, verifyWebhookSignature } from "@/lib/github";
 import { readBody } from "@/server/read-body";
 
+/** GitHub caps its webhook payloads at 25 MB. */
+const MAX_BYTES = 25 * 1024 * 1024;
+
 /**
  * The Tuti App's webhook. Only correctly signed deliveries are read; work beyond
  * bookkeeping goes to background jobs so GitHub gets its answer quickly.
  */
-/** GitHub caps its webhook payloads at 25 MB. */
-const MAX_BYTES = 25 * 1024 * 1024;
-
 export async function POST(request: Request) {
   const config = githubConfig();
   if (!config) {

@@ -4,9 +4,10 @@ import { takeBackCharge } from "@/server/refunds";
 import { grantPlanCredits, syncSubscription } from "@/server/subscriptions";
 import { readBody } from "@/server/read-body";
 
-/** Checkout Session events that can mean it's paid: at once (cards), or later (bank debits). */
 /** Stripe's events are a few KB (lists in them are cut to 10 items). */
 const MAX_BYTES = 1024 * 1024;
+
+/** Checkout Session events that can mean it's paid: at once (cards), or later (bank debits). */
 const PAID_EVENTS = new Set(["checkout.session.completed", "checkout.session.async_payment_succeeded"]);
 
 type EventObject = TopUpSession & {

@@ -55,3 +55,17 @@ test.each(receivers)("$route answers 413 to an oversized body without Content-Le
   expect(response.status).toBe(413);
   expect(sent).toBeLessThanOrEqual(max + 3 * CHUNK);
 });
+
+test.each(receivers)("$route answers 413 to a Content-Length over its limit without reading the body", async ({ route, max, env, load }) => {
+  for (const [name, value] of Object.entries(env)) {
+    vi.stubEnv(name, value);
+  }
+  const { POST } = await load();
+  let read = false;
+  // Pulled only when the route reads it.
+  const body = new ReadableStream<Uint8Array>({ pull: () => void (read = true) }, { highWaterMark: 0 });
+  const request = new Request(`https://tuti.example${route}`, { method: "POST", body, duplex: "half", headers: { "content-length": String(max + 1) } } as RequestInit);
+  const response = await POST(request);
+  expect(response.status).toBe(413);
+  expect(read).toBe(false);
+});
