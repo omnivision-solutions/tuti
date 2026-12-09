@@ -91,7 +91,8 @@ export const getPortalChangelog = defineOperation({
       project: { name: project.name },
       // No entry's id: the page finds the latest announcement among them by its number.
       entries: entries.map(({ id: _, ...entry }) => entry),
-      announced: announced && { number: announced.number, publishedAt: announced.publishedAt! },
+      // When it went out (a backdated one's later than its date): what's seen goes by it.
+      announced: announced && { number: announced.number, publishedAt: announced.at },
       dates: dates.map(({ tags, publishedAt }) => ({ tags, publishedAt })),
       media,
       signedIn: !!userId,

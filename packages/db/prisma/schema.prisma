@@ -2277,6 +2277,9 @@ model ChangelogEntry {
   /// The day the team dated it while a draft (the entry page's Publish date): publishing dates it so, announced and emailed
   /// as any entry (unlike `importedPublishedAt`), and clears it. None: dated the moment it's published.
   publishDate               DateTime?      @db.Date
+  /// Published under an earlier day the team picked: the moment it went out, which What's new goes by (new to readers
+  /// who hadn't looked since, and the time they've seen up to). None: `publishedAt` is that moment.
+  announcedAt               DateTime?
   /// The running draft: merged pull requests are added to it until a release (or
   /// publishing it) closes it. At most one per project (a partial unique index).
   collecting                Boolean        @default(false)

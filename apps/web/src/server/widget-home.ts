@@ -7,7 +7,7 @@ import { visibleEntry } from "@/lib/reader-groups";
 
 import type { Fresh } from "@/lib/whats-new";
 
-import { changelogOn, changelogSeenAt, freshSince } from "./operations/changelog-seen";
+import { announcedAt, announcedSince, changelogOn, changelogSeenAt, freshSince } from "./operations/changelog-seen";
 import { productsOff } from "./operations/products";
 import { docsContents, popularArticles } from "./docs-queries";
 import { canReadPortal } from "@/server/auth/portal-readers";
@@ -185,11 +185,11 @@ export async function portalReaderHome(projectId: string): Promise<{ name: strin
 export async function whatsNewSeen(projectId: string, userId: string | null, reader: Reader, now = new Date()): Promise<{ fresh: Fresh[]; seen: string | null }> {
   const [fresh, seen] = await Promise.all([
     prisma.changelogEntry.findMany({
-      where: { projectId, project: changelogOn, announced: true, publishedAt: { not: null, gte: freshSince(now) }, ...visibleEntry(reader) },
+      where: { projectId, project: changelogOn, ...visibleEntry(reader), ...announcedSince(freshSince(now)) },
       orderBy: { publishedAt: "desc" },
-      select: { number: true, publishedAt: true },
+      select: { number: true, publishedAt: true, announcedAt: true },
     }),
     userId ? changelogSeenAt(projectId, userId) : null,
   ]);
-  return { fresh: fresh.map((entry) => ({ number: entry.number, at: entry.publishedAt!.toISOString() })), seen: seen?.toISOString() ?? null };
+  return { fresh: fresh.map((entry) => ({ number: entry.number, at: announcedAt(entry).toISOString() })), seen: seen?.toISOString() ?? null };
 }

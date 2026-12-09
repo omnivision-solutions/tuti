@@ -867,11 +867,15 @@ async function saveEntry({ actor, projectId }: { actor: Actor; projectId: string
           }
         }
         await attachCover(tx, projectId, cover);
-        // The date goes where the entry is as it's saved, held so a publish committing meanwhile is seen (it takes the lock too).
+        // The date goes where the entry is as it's saved, held so a publish committing meanwhile is seen (it takes the lock
+        // too). Published, it's dated anew, and keeps when it went out (What's new goes by that: changelog-seen).
+        const [row] = input.publishedAt
+          ? await tx.$queryRaw<{ publishedAt: Date | null; announcedAt: Date | null }[]>`SELECT "publishedAt", "announcedAt" FROM changelog_entry WHERE id = ${entry.id} FOR UPDATE`
+          : [];
         const dated =
           input.publishedAt &&
-          ((await tx.$queryRaw<{ publishedAt: Date | null }[]>`SELECT "publishedAt" FROM changelog_entry WHERE id = ${entry.id} FOR UPDATE`)[0]?.publishedAt
-            ? { publishedAt: new Date(input.publishedAt) }
+          (row?.publishedAt
+            ? { publishedAt: new Date(input.publishedAt), announcedAt: row.announcedAt ?? row.publishedAt }
             : { publishDate: new Date(input.publishedAt) });
         const saved = await tx.changelogEntry.update({
           where: { id: entry.id },
@@ -1717,6 +1721,8 @@ export const publishChangelogEntry = defineOperation({
       if (markers.length > 0) {
         throw new OperationError(409, "markers", `Replace or remove ${markers.length === 1 ? "the marker" : `the ${markers.length} markers`} in its text first: ${markers.join(" ")}`);
       }
+      const now = new Date();
+      const dated = publishDate && publishDate.toISOString().slice(0, 10) !== now.toISOString().slice(0, 10) ? publishDate : null;
       // Published in the tool it was imported from: old news, so it keeps that date and isn't announced or emailed. A day
       // the team dated it (publishDate) is theirs to announce or not, as any entry.
       const quiet = sample || importedPublishedAt !== null;
@@ -1725,7 +1731,17 @@ export const publishChangelogEntry = defineOperation({
         where: { id: entry.id, publishedAt: null },
         // Published by hand, it stops collecting: the next merge starts a new draft.
         // Its release's notes are written: it no longer waits on the list ("Next release is ready to write").
-        data: { publishedAt: publishDate ?? importedPublishedAt ?? new Date(), importedPublishedAt: null, publishDate: null, collecting: false, releasedAt: null, announced: announce && !quiet && !emailOnly },
+        // A day the team picked: dated so, and when it went out kept apart (What's new goes by that: changelog-seen);
+        // today's, the moment it's published.
+        data: {
+          publishedAt: dated ?? (publishDate ? now : (importedPublishedAt ?? now)),
+          announcedAt: dated && now,
+          importedPublishedAt: null,
+          publishDate: null,
+          collecting: false,
+          releasedAt: null,
+          announced: announce && !quiet && !emailOnly,
+        },
       });
       if (count === 0) {
         return null;
@@ -1837,7 +1853,7 @@ export const unpublishChangelogEntry = defineOperation({
     // Only a published one: its notes were written, so it doesn't wait on the list again, even if the release that
     // published it (an older one, during a deploy) left `releasedAt` set. A draft (say, one a release closed) keeps it.
     // Published once (by a release that didn't know an imported date, say), it's no longer old news: that date goes too.
-    await prisma.changelogEntry.updateMany({ where: { id: entry.id, publishedAt: { not: null } }, data: { publishedAt: null, releasedAt: null, importedPublishedAt: null } });
+    await prisma.changelogEntry.updateMany({ where: { id: entry.id, publishedAt: { not: null } }, data: { publishedAt: null, releasedAt: null, importedPublishedAt: null, announcedAt: null } });
     return entryView(await teamEntry(projectId, number), portal);
   },
 });

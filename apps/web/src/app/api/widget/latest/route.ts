@@ -11,7 +11,7 @@ import { lastingImage } from "@/server/media-urls";
 import { inLanguage } from "@/server/changelog-queries";
 import { preferredLanguage } from "@/lib/language-addresses";
 import { DEFAULT_LANGUAGE, isLanguage, languageLimit, liveLanguages } from "@tuti/shared";
-import { changelogOn, freshSince, latestAnnouncement } from "@/server/operations/changelog-seen";
+import { announcedAt, announcedSince, changelogOn, freshSince, latestAnnouncement } from "@/server/operations/changelog-seen";
 import { DEFAULT_WIDGET_COLOR, defaultLauncherColor, servedIcon, textColorOn, widgetSettings } from "@/server/operations/widget";
 
 /** Longer than a publish's transaction lasts: see `now` below. */
@@ -59,10 +59,9 @@ export async function GET(request: Request) {
       },
     }),
     // The newest announcement for some groups (`groups` below), read alongside.
-    prisma.changelogEntry.findFirst({
-      where: { project: { slug, portalAccess: "PUBLIC", ...changelogOn }, announced: true, emailOnly: false, groups: { some: {} }, publishedAt: { not: null, gte: freshSince() } },
-      orderBy: { publishedAt: "desc" },
-      select: { publishedAt: true },
+    prisma.changelogEntry.findMany({
+      where: { project: { slug, portalAccess: "PUBLIC", ...changelogOn }, emailOnly: false, groups: { some: {} }, ...announcedSince(freshSince()) },
+      select: { publishedAt: true, announcedAt: true },
     }),
   ]);
   // The launcher's own colour, else the portal's accent (Settings → Branding) where it stands out in light and dark; null
@@ -91,10 +90,10 @@ export async function GET(request: Request) {
   // `hidden`: the parts the team turned off (Customize → Widget), which light no dot on the launcher (its panel doesn't
   // lead to them) but still count for the page (Tuti.unseen), which may open them itself. `private`: a portal that isn't
   // public, whose latest announcement /api/widget/seen tells only someone signed in who may read it.
-  const latest = entry?.publishedAt ?? null;
+  const latest = entry?.at ?? null;
   // `groups`: a newer announcement is for some reader groups only (not said which, or what): the script asks
   // /api/widget/seen for the newest one the person the page signs in may read, as it does on a private portal.
-  const forGroups = !!forSome?.publishedAt && (!latest || forSome.publishedAt > latest);
+  const forGroups = forSome.some((each) => !latest || announcedAt(each) > latest);
   // The popup's card: plain text only (the script puts it in as text), its cover a lasting link to its smallest size.
   // Read only with the popup on: every page load of every site with the widget asks this.
   const card =

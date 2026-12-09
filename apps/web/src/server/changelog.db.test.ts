@@ -18,6 +18,7 @@ import {
   updateChangelogEntry,
 } from "@/server/operations/changelog";
 import { entryTold, publishedEntries } from "@/server/changelog-queries";
+import { latestAnnouncement } from "@/server/operations/changelog-seen";
 import { createPost } from "@/server/operations/create";
 import { type InputOf, OperationError } from "@/server/operations/define";
 import { call } from "@/test/call";
@@ -269,14 +270,16 @@ describe("changelog entries", () => {
     await call(createChangelogEntry, as(owner), { title: "Backdated", body: "x", publishedAt: "2025-06-02" });
     expect(await call(publishChangelogEntry, as(owner), { number: 1, emailSubscribers: true })).toMatchObject({ publishedAt: "2025-06-02T00:00:00.000Z", announced: true });
     expect(await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: 1 }, select: { subscribersEmailedAt: true } })).not.toEqual({ subscribersEmailedAt: null });
+    // New in What's new (the widget's dot and popup) by when it went out, not by its date: still after it's dated anew.
+    expect(await latestAnnouncement({ id: project.id }, null)).toMatchObject({ number: 1 });
     expect(await call(updateChangelogEntry, as(owner), { number: 1, publishedAt: "2025-05-20" })).toMatchObject({ publishedAt: "2025-05-20T00:00:00.000Z" });
+    expect(await latestAnnouncement({ id: project.id }, null)).toMatchObject({ number: 1 });
     // One imported as a draft though published in the other tool stays quiet, dated as picked.
     const imported = await call(createChangelogEntry, as(owner), { title: "Imported", body: "x" });
     await prisma.changelogEntry.update({ where: { projectId_number: { projectId: project.id, number: imported.number } }, data: { importedPublishedAt: new Date("2025-01-10") } });
     await call(updateChangelogEntry, as(owner), { number: imported.number, publishedAt: "2025-01-12" });
     expect(await call(publishChangelogEntry, as(owner), { number: imported.number })).toMatchObject({ publishedAt: "2025-01-12T00:00:00.000Z", announced: false });
-    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-    await expect(call(updateChangelogEntry, as(owner), { number: 1, publishedAt: tomorrow })).rejects.toMatchObject({ status: 400 });
+    await expect(call(updateChangelogEntry, as(owner), { number: 1, publishedAt: "2999-01-01" })).rejects.toMatchObject({ status: 400 });
   });
 
   test("text a changelog can't hold is refused", async () => {

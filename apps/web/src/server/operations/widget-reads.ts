@@ -21,6 +21,7 @@ import { boardsWithCounts } from "../post-lists";
 import { PORTAL_BOARDS } from "../post-visibility";
 import { getSession } from "../session";
 import { backAt, portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "../widget-home";
+import { latestAnnouncement } from "./changelog-seen";
 import { type Context, defineOperation } from "./define";
 import { productsOff } from "./products";
 import { askAPerson } from "./docs-escalate";
@@ -323,11 +324,14 @@ export const getWidgetWhatsNew = defineOperation({
     const [{ slug, language }, reader, session] = await Promise.all([panelOf(context), currentReader(projectId), getSession()]);
     const [recent, announced, seen] = await Promise.all([
       publishedEntries(slug, reader, { take: 10, language }),
-      prisma.changelogEntry.findFirst({
-        where: { projectId, announced: true, publishedAt: { not: null }, ...visibleEntry(reader) },
-        orderBy: { publishedAt: "desc" },
-        select: { number: true, publishedAt: true },
-      }),
+      // The latest that went out lately (a backdated one by when it went out), else the latest by date.
+      latestAnnouncement({ id: projectId }, reader).then(
+        async (fresh) =>
+          fresh ??
+          prisma.changelogEntry
+            .findFirst({ where: { projectId, announced: true, publishedAt: { not: null }, ...visibleEntry(reader) }, orderBy: { publishedAt: "desc" }, select: { number: true, publishedAt: true } })
+            .then((entry) => entry && { number: entry.number, at: entry.publishedAt! }),
+      ),
       whatsNewSeen(projectId, session?.user.id ?? null, reader),
     ]);
     // The latest announcement and every one that may be unread are always in the list (after newer quiet ones if need be).
@@ -348,7 +352,7 @@ export const getWidgetWhatsNew = defineOperation({
         // The language its title and text are in: the panel's where it's translated, else the team's (null).
         lang: entry.lang ?? null,
       })),
-      announcedAt: announced?.publishedAt?.toISOString() ?? null,
+      announcedAt: announced?.at.toISOString() ?? null,
       seen,
       signedIn: !!session,
       media: await mediaUrls(...entries.map((entry) => entry.cover)),
