@@ -399,7 +399,9 @@ test("people see a published entry on the portal: they react, follow its feed an
   await team.getByRole("button", { name: "Unpublish" }).click();
   await expect(team.getByText("Unpublished", { exact: true })).toBeVisible();
   await heart.click();
-  await expect(ada.getByText("There's no changelog entry #1")).toBeVisible();
+  // Named by its slug, the refusal doesn't give its number away.
+  await expect(ada.getByText("There's no such changelog entry")).toBeVisible();
+  await expect(ada.getByText(/changelog entry #\d/)).toHaveCount(0);
   await expect(heart).toHaveAccessibleName("React with ❤️");
   await expect(heart).toHaveAttribute("aria-pressed", "false");
 });

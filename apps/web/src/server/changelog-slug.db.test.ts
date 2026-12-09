@@ -14,7 +14,7 @@ import { request } from "@/test/next-headers";
 import { entryFile } from "./portal-files/entry-md";
 import { requestContext } from "./trpc/context";
 import { createCaller } from "./trpc/server";
-import { createChangelogEntry, publishChangelogEntry, unpublishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
+import { createChangelogEntry, getChangelogEntry, publishChangelogEntry, unpublishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
 
 /** A changelog entry's portal address, /changelog/<slug>: its number's order stays out of it. */
 
@@ -55,6 +55,10 @@ test("an entry's slug follows its title while it's a draft, is set at its first 
   expect(published).toMatchObject({ slug: "night-mode", url: expect.stringMatching(/\/changelog\/night-mode$/) });
   await call(updateChangelogEntry, as(), { number, title: "Night mode, everywhere" });
   await call(unpublishChangelogEntry, as(), { number });
+  // Unpublished, the team still gets it by its slug; to a reader it isn't there.
+  expect(await call(getChangelogEntry, as(), { slug: "night-mode" })).toMatchObject({ number, status: "draft" });
+  await expect((await readerCaller()).changelog.get({ project: project.slug, slug: "night-mode" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  actAs(owner);
   await call(updateChangelogEntry, as(), { number, title: "Dark theme" });
   expect((await publish(number)).slug).toBe("night-mode");
 });

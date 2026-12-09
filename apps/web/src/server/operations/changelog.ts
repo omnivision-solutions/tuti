@@ -323,12 +323,14 @@ export async function forEntry<T>(
   input: { number?: number; slug?: string },
   run: (number: number) => Promise<T>,
 ): Promise<T> {
-  if (input.number !== undefined && (await isTeam(actor, projectId))) {
+  const team = await isTeam(actor, projectId);
+  if (input.number !== undefined && team) {
     return run(input.number);
   }
   const param = input.slug ?? (input.number === undefined ? undefined : String(input.number));
   const at = param === undefined ? null : entryAt(param);
-  const found = at && (await prisma.changelogEntry.findFirst({ where: { projectId, publishedAt: { not: null }, ...at }, select: { number: true } }));
+  // The team by its slug too, unpublished (it keeps its slug): `run` says what a draft may do.
+  const found = at && (await prisma.changelogEntry.findFirst({ where: { projectId, ...(!team && { publishedAt: { not: null } }), ...at }, select: { number: true } }));
   // Named by its number, the refusal says the number it was given, as the team's does.
   const missing = () => new OperationError(404, "not_found", input.slug === undefined ? `There's no changelog entry #${input.number}` : "There's no such changelog entry");
   if (!found) {
@@ -612,7 +614,7 @@ export const listChangelog = defineOperation({
 export const getChangelogEntry = defineOperation({
   name: "changelog.get",
   title: "Get a changelog entry",
-  summary: "Get a changelog entry by its number, or by its slug (its portal address's last part). Drafts only for the team: to anyone else a draft isn't there (404)",
+  summary: "Get a changelog entry by its number. Drafts only for the team: to anyone else a draft isn't there (404)",
   method: "GET",
   path: "/changelog/{number}",
   scope: "read",

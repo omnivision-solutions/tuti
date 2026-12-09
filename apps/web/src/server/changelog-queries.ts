@@ -171,10 +171,11 @@ export async function draftToWrite(projectId: string) {
 }
 
 /**
- * How readers' lists order published entries: newest first, ties by slug. Never by number or id (a cuid starts with when
- * it was made): either would say the order entries were written in.
+ * How readers' lists order published entries: newest first, ties by slug. Not by number or id (a cuid starts with when it
+ * was made): either would say the order entries were written in. The number only between entries without a slug yet
+ * (published before slugs, until the server's start gives them one), whose address it is.
  */
-export const READER_ORDER = [{ publishedAt: "desc" }, { slug: "asc" }] satisfies Prisma.ChangelogEntryOrderByWithRelationInput[];
+export const READER_ORDER = [{ publishedAt: "desc" }, { slug: "asc" }, { number: "desc" }] satisfies Prisma.ChangelogEntryOrderByWithRelationInput[];
 
 /** The newest published changelog entries `reader` may read, by date (the header's menu on phones lists them): just enough to name and link them. */
 export async function changelogContents(projectSlug: string, reader: Reader, { take = 30, language }: { take?: number; language?: string | null } = {}) {
