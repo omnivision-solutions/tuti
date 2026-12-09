@@ -16,7 +16,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   // SSO off: the panel asks to sign in on the portal.
   await launcher.click();
   await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
-  await panel.getByRole("button", { name: "New post" }).click();
+  await panel.getByRole("button", { name: "Share an idea" }).click();
   // Sign in to post opens the portal's sign-in in a new tab.
   {
     const [signIn] = await Promise.all([owner.waitForEvent("popup"), panel.getByRole("button", { name: "Sign in to post" }).click()]);
@@ -158,7 +158,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await owner.reload();
   await launcher.click();
   await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
-  await panel.getByRole("button", { name: "New post" }).click();
+  await panel.getByRole("button", { name: "Share an idea" }).click();
   await panel.getByLabel("Title").fill("Export to CSV");
   await panel.getByRole("button", { name: "Post", exact: true }).click();
   await expect(panel.getByText("Feedback posted")).toBeVisible();
@@ -171,7 +171,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await owner.getByRole("menuitem", { name: "Sign out" }).press("Enter");
   await owner.waitForURL(`${CLOUD_URL}/app/auth/sign-in`);
   await launcher.click();
-  await panel.getByRole("button", { name: "New post" }).click();
+  await panel.getByRole("button", { name: "Share an idea" }).click();
   // Sign in to post opens the portal's sign-in in a new tab.
   {
     const [signIn] = await Promise.all([owner.waitForEvent("popup"), panel.getByRole("button", { name: "Sign in to post" }).click()]);

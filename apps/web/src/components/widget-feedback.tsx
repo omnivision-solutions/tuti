@@ -4,29 +4,40 @@ import type { MediaUrls } from "@tuti/content";
 import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckIcon, ChevronDownIcon, Clock3Icon, FlameIcon, PlusIcon, TrendingUpIcon, UserIcon } from "lucide-react";
+import { FunnelIcon, PlusIcon, SearchIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import type { GuestDetails } from "@/components/guest-details";
 import { HeldBadge } from "@/components/sample-badge";
 import { NewPostForm } from "@/components/new-post-form";
 import { usePortalHref } from "@/components/portal-base";
+import { PortalAvatar } from "@/components/portal-avatar";
 import { StatusLabel } from "@/components/post-status-badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { WidgetBar } from "@/components/widget-bar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { pillClass } from "@/components/filter-pills";
 import { Skeleton } from "@/components/ui/skeleton";
 import { alone, errorMessage, useTRPCClient, widgetCall } from "@/components/trpc";
 import { VoteButton } from "@/components/vote-button";
 import { heardSignOut } from "@/lib/heard-sign-out";
+import { timeAgo } from "@/lib/format";
 import { latestOnly } from "@/lib/latest-only";
 import { guestTokenFor, guestTokenToSend, readGuestToken, subscribeGuestTokens } from "@/lib/widget-guest-token";
 import { type KnownVotes, withAnswer } from "@/lib/widget-votes";
 import { postPath } from "@/lib/post-urls";
 import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-messages";
 import type { WidgetIdea } from "@/server/operations/widget-panel";
-import { WIDGET_SORTS } from "@/lib/post-filters";
+import { MAX_SEARCH, searchWords, WIDGET_SORTS } from "@/lib/post-filters";
 import { cn } from "@/lib/utils";
 import { moveScreen } from "@/components/widget-screen";
 import { useLocale, useTranslations } from "next-intl";
@@ -225,11 +236,139 @@ const noStore = () => () => {};
 /** The board a new post is being written on (`new`: its slug), "" for the address's board or the first (a title from Docs), else null. */
 const postingIn = (params: URLSearchParams) => params.get("new") ?? (params.get("title") ? "" : null);
 
-/** The address's board, order and new post, as one string (a snapshot useSyncExternalStore can compare). */
+/** The address's board, order, new post and search (`q`: none while it's closed), as one string (a snapshot useSyncExternalStore can compare). */
 const addressOf = (search: string) => {
   const params = new URLSearchParams(search);
-  return JSON.stringify([params.get("board"), params.get("sort"), postingIn(params)]);
+  return JSON.stringify([params.get("board"), params.get("sort"), postingIn(params), params.get("q")]);
 };
+type Address = [board: string | null, sort: string | null, posting: string | null, q: string | null];
+/** The address as the page was read (`given`), before the page's script runs. */
+const givenAddress = (given: { board?: string; sort?: string; new?: string; q?: string }, defaultTitle?: string) =>
+  JSON.stringify([given.board ?? null, given.sort ?? null, given.new ?? (defaultTitle ? "" : null), given.q ?? null]);
+
+/**
+ * `changes` in the panel's address, without `title` (that post was started): a new entry (Back goes to the board or order
+ * before), or in place of this one (`replace`, as a search is typed).
+ */
+function moveAddress(changes: Record<string, string | null>, replace = false) {
+  // A search still waiting to be written (FeedbackSearch's 250ms) goes into this entry first, so Back comes to what was
+  // typed, not the words before it.
+  const typing = document.getElementById(SEARCH_ID) as HTMLInputElement | null;
+  const here = new URL(window.location.href);
+  if (typing && !("q" in changes) && typing.value !== here.searchParams.get("q")) {
+    here.searchParams.set("q", typing.value);
+    window.history.replaceState(null, "", here);
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.delete("title");
+  for (const [name, value] of Object.entries(changes)) {
+    if (value === null) {
+      url.searchParams.delete(name);
+    } else {
+      url.searchParams.set(name, value);
+    }
+  }
+  // Null, not Next's own history state: Next takes it as the page's own change and follows (useSearchParams).
+  window.history[replace ? "replaceState" : "pushState"](null, "", url);
+  window.dispatchEvent(new Event(ADDRESS_CHANGED));
+}
+
+/** Whether Feedback offers Mine (someone's here with ideas of their own), as its list last knew: for the header's filter. */
+let mineOffered: boolean | null = null;
+const mineWatchers = new Set<() => void>();
+const offerMine = (offered: boolean) => {
+  if (offered !== mineOffered) {
+    mineOffered = offered;
+    mineWatchers.forEach((changed) => changed());
+  }
+};
+const watchMine = (changed: () => void) => {
+  mineWatchers.add(changed);
+  return () => void mineWatchers.delete(changed);
+};
+
+/** The search field's id: the header's Search opens it and gives it the focus. */
+const SEARCH_ID = "widget-feedback-search";
+
+/**
+ * Feedback's header controls, beside Close: Filter (the board, of several, and the order, Mine included where it's offered)
+ * and Search (a field atop the list, its words in the address's `q`). None while a new post is written.
+ */
+export function WidgetFeedbackTools({
+  boards,
+  portalSignedIn,
+  address: given,
+}: {
+  boards: Pick<WidgetBoard, "slug" | "name" | "lang" | "count">[];
+  portalSignedIn: boolean;
+  address: { board?: string; sort?: string; new?: string; q?: string };
+}) {
+  const t = useTranslations("widget");
+  const feedback = useTranslations("feedback");
+  const locale = useLocale();
+  const address = useSyncExternalStore(subscribeAddress, () => addressOf(window.location.search), () => givenAddress(given));
+  const [boardAsked, asked, posting, q] = JSON.parse(address) as Address;
+  const mine = useSyncExternalStore(watchMine, () => mineOffered ?? portalSignedIn, () => portalSignedIn);
+  const hydrated = useSyncExternalStore(noStore, () => true, () => false);
+  if (posting !== null) {
+    return null;
+  }
+  const board = boards.length > 1 ? (boards.find(({ slug }) => slug === boardAsked)?.slug ?? "") : "";
+  const sort = mine && asked === "mine" ? "mine" : (WIDGET_SORTS.find((name) => name === asked) ?? "trending");
+  const total = boards.reduce((sum, one) => sum + one.count, 0);
+  const label = "text-xs font-medium text-muted-foreground";
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger disabled={!hydrated} render={<Button variant="ghost" size="icon-sm" aria-label={t("filter")} title={t("filter")} />}>
+          <FunnelIcon aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto min-w-52">
+          {boards.length > 1 && (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className={label}>{feedback("board")}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={board} onValueChange={(value: string) => value !== board && moveAddress({ board: value || null })}>
+                  {[{ slug: "", name: feedback("allBoards"), lang: undefined, count: total }, ...boards].map((one) => (
+                    <DropdownMenuRadioItem key={one.slug} value={one.slug} closeOnClick>
+                      <span lang={one.lang}>{one.name}</span>
+                      <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">{one.count.toLocaleString(locale)}</span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className={label}>{feedback("sort")}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={sort} onValueChange={(value: string) => value !== sort && moveAddress({ sort: value === "trending" ? null : value })}>
+              {SORTS.map(([key, name]) => (
+                <DropdownMenuRadioItem key={key} value={key} closeOnClick>
+                  {feedback(name)}
+                </DropdownMenuRadioItem>
+              ))}
+              {mine && <DropdownMenuRadioItem value="mine" closeOnClick>{t("mine")}</DropdownMenuRadioItem>}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        data-feedback-search
+        disabled={!hydrated}
+        aria-label={t("search")}
+        title={t("search")}
+        aria-expanded={q !== null}
+        aria-controls={q !== null ? SEARCH_ID : undefined}
+        onClick={() => moveAddress({ q: q === null ? "" : null })}
+      >
+        <SearchIcon aria-hidden />
+      </Button>
+    </>
+  );
+}
 
 /** Whether a new post is being written on Feedback (`feedback`: there's a board to post on), as the panel's address says as it changes. */
 const usePostingNow = (feedback: boolean, given: boolean) =>
@@ -335,19 +474,77 @@ const leftForPost = {
   },
 };
 
+/**
+ * Feedback's search, atop the list while it's open (the address's `q`, "" with nothing typed yet): its words go in the
+ * address as they're typed (in place, not as entries of their own), a moment after the last key. Opened by the header's
+ * Search, it takes the focus; Escape closes it (not the panel), the focus back on Search.
+ */
+function FeedbackSearch({ q }: { q: string }) {
+  const feedback = useTranslations("feedback");
+  const [typed, setTyped] = useState(q);
+  // The address moved on its own (Back, Forward): its words.
+  const [was, setWas] = useState(q);
+  if (q !== was) {
+    setWas(q);
+    if (q.trim() !== typed.trim()) {
+      setTyped(q);
+    }
+  }
+  useEffect(() => {
+    if (typed === new URLSearchParams(window.location.search).get("q")) {
+      return;
+    }
+    const later = setTimeout(() => moveAddress({ q: typed }, true), 250);
+    return () => clearTimeout(later);
+  }, [typed]);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // Opened with nothing in it: by Search (a reload or Back with words keeps the focus where it is).
+    if (q === "") {
+      field.current?.focus();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
+  }, []);
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-input bg-card pl-2.5 transition-colors has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50 dark:bg-background">
+      <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <Input
+        ref={field}
+        id={SEARCH_ID}
+        type="search"
+        value={typed}
+        onChange={(event) => setTyped(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            // Closes the search, not the panel (CLOSE_SCRIPT leaves a handled Escape alone).
+            event.preventDefault();
+            moveAddress({ q: null });
+            document.querySelector<HTMLElement>("[data-feedback-search]")?.focus();
+          }
+        }}
+        placeholder={feedback("searchIdeas")}
+        aria-label={feedback("searchIdeas")}
+        maxLength={MAX_SEARCH}
+        // 13px as the mock where a pointer types; a touch screen keeps 16px, under which iOS zooms in on focus.
+        className="h-[2.125rem] border-0 bg-transparent px-0 placeholder:text-[0.8125rem] focus-visible:ring-0 pointer-fine:text-[0.8125rem] dark:bg-transparent"
+      />
+    </div>
+  );
+}
+
 /** The orders, as the portal's board page names them (Trending first); Mine after them, for someone it has ideas for. */
 const SORTS = [
-  ["trending", "trending", FlameIcon],
-  ["top", "top", TrendingUpIcon],
-  ["new", "newest", Clock3Icon],
+  ["trending", "trending"],
+  ["top", "top"],
+  ["new", "newest"],
 ] as const;
 
 /**
- * The widget's Feedback tab, as the portal's board: a board switcher (with more than one board), Trending / Top / New (and
- * Mine once someone's signed in), the ideas with their vote boxes, and the tab's one button at the bottom: the board's own
- * words on one board, "New post" with a menu of every board's on All boards, opening that board's form (the similar ideas
- * as they type, to vote on instead). The board and order are in the panel's address (`board`, `sort`), so Back and a
- * reload keep them. Reading needs no one; voting and posting are the portal's signed-in user's (`portalSignedIn`, on the
+ * The widget's Feedback tab, as the portal's board: the ideas (its status where it says something, the title and a line
+ * of its text) with their vote boxes, the search field once the header's Search opens it, and a floating button for the
+ * tab's one action: the words of the board it opens (the one shown, else the first; "Share an idea" for a board without
+ * its own), opening that board's form (the similar ideas as they type, to vote on instead). The board, order and search (WidgetFeedbackTools,
+ * in the header) are in the panel's address (`board`, `sort`, `q`), so Back and a reload keep them. Reading needs no one; voting and posting are the portal's signed-in user's (`portalSignedIn`, on the
  * portal's own site) or the person the customer's page signs in (useWidgetSignIn); otherwise they sign in on the portal in
  * a new tab, coming back to that idea, or to the board with the title they typed. Where the project takes guests
  * (server/guests.ts), someone nobody signed in votes and posts as one instead, by the panel's own reader cookie.
@@ -359,6 +556,7 @@ export function WidgetFeedback({
   mediaUrls,
   screenshots,
   ideas: initialIdeas,
+  more: initialMore = false,
   defaultTitle,
   guests: initialGuests,
   address: given,
@@ -373,6 +571,8 @@ export function WidgetFeedback({
   screenshots: boolean;
   /** The ideas the address asks for, as whoever's here on the portal's own site (or nobody) sees them. */
   ideas: WidgetIdea[];
+  /** More match than those (the list's first page). */
+  more?: boolean;
   /** A title to start a post with (Docs' "Post this as feedback"): the form opens with it, on the address's board or the first. */
   defaultTitle?: string;
   /**
@@ -380,8 +580,8 @@ export function WidgetFeedback({
    * here yet, so their first vote or post asks for a name and email (both optional); `known`, they have.
    */
   guests?: "ask" | "known";
-  /** The address's `board`, `sort` and `new` (a new post's board) as the page was read (the panel reads its own address after that). */
-  address: { board?: string; sort?: string; new?: string };
+  /** The address's `board`, `sort`, `new` (a new post's board) and `q` as the page was read (the panel reads its own address after that). */
+  address: { board?: string; sort?: string; new?: string; q?: string };
 }) {
   const t = useTranslations("widget");
   const feedback = useTranslations("feedback");
@@ -397,39 +597,31 @@ export function WidgetFeedback({
   }, [identity]);
   // The board and order the address asks for: a board they don't see is All boards; Mine only for whoever has ideas here.
   // Read from the window's address, not Next's router: Back and Forward, and its own entries, as they happen.
-  const address = useSyncExternalStore(
-    subscribeAddress,
-    () => addressOf(window.location.search),
-    () => JSON.stringify([given.board ?? null, given.sort ?? null, given.new ?? (defaultTitle ? "" : null)]),
-  );
-  const [boardAsked, asked, postAsked] = JSON.parse(address) as [string | null, string | null, string | null];
+  const address = useSyncExternalStore(subscribeAddress, () => addressOf(window.location.search), () => givenAddress(given, defaultTitle));
+  const [boardAsked, asked, postAsked, q] = JSON.parse(address) as Address;
+  // As much as widgetIdeas.list takes (an address can say more).
+  const words = searchWords(q);
   const board = boards.length > 1 ? boards.find(({ slug }) => slug === boardAsked) : undefined;
   const mine = (viewer || guest === "known") && asked === "mine";
   const sort = mine ? "mine" : (WIDGET_SORTS.find((name) => name === asked) ?? "trending");
   // A new entry in the panel's history (Back goes to the board or order before), without `title`: that post was started.
   const go = (changes: Record<string, string | null>) => {
     setStartTitle(undefined);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("title");
-    for (const [name, value] of Object.entries(changes)) {
-      if (value) {
-        url.searchParams.set(name, value);
-      } else {
-        url.searchParams.delete(name);
-      }
-    }
-    // Null, not Next's own history state: Next takes it as the page's own change and follows (useSearchParams).
-    window.history.pushState(null, "", url);
-    window.dispatchEvent(new Event(ADDRESS_CHANGED));
+    moveAddress(changes);
   };
-  // The list shown and what it was asked for (whose, Mine or the order, and the board).
-  const listKey = `${token}:${sort}:${board?.slug ?? ""}`;
+  // The header's filter offers Mine as this list does.
+  const offered = viewer || guest === "known";
+  useEffect(() => {
+    offerMine(offered);
+  }, [offered]);
+  // The list shown and what it was asked for (whose, Mine or the order, the board and the search's words).
+  const listKey = `${token}:${sort}:${board?.slug ?? ""}:${words}`;
   // What the page's list was read for (the page's Feedback: `given`, nobody's token, Mine only for the portal's reader). A
   // panel brought back from Next's router cache may be at another address now (its own entries): that one's asked for.
   const readMine = portalSignedIn && given.sort === "mine";
   const readBoard = boards.length > 1 ? boards.find(({ slug }) => slug === given.board)?.slug : undefined;
-  const readKey = `${null}:${readMine ? "mine" : (WIDGET_SORTS.find((name) => name === given.sort) ?? "trending")}:${readBoard ?? ""}`;
-  const [list, setList] = useState<{ for: string; ideas: WidgetIdea[]; failed?: true }>(() => ({ for: readKey, ideas: initialIdeas }));
+  const readKey = `${null}:${readMine ? "mine" : (WIDGET_SORTS.find((name) => name === given.sort) ?? "trending")}:${readBoard ?? ""}:${searchWords(given.q)}`;
+  const [list, setList] = useState<{ for: string; ideas: WidgetIdea[]; more?: boolean; failed?: true }>(() => ({ for: readKey, ideas: initialIdeas, more: initialMore }));
   // Each idea's votes, and whether they voted, as the server last answered (a list, similar ideas, or a vote): every
   // list shows these. Calls overlap, so each answer carries how recent it is (`stamp`: a read's when it was sent, a
   // vote's when it came back) and an older one never undoes a newer (withAnswer).
@@ -518,11 +710,12 @@ export function WidgetFeedback({
     listed.current = key;
     const ask = ++latest.current;
     const at = identity;
+    // eslint-disable-next-line react-hooks/purity -- in an effect, when the ask is sent, not during render
     const sent = performance.now();
-    client.widgetIdeas.list.query({ project: projectSlug, mine, ...(board && { board: board.slug }), ...(sort !== "mine" && sort !== "trending" && { sort }) }, as()).then(
-      ({ ideas: found, guests: on, guest: been }) => {
+    client.widgetIdeas.list.query({ project: projectSlug, mine, ...(board && { board: board.slug }), ...(sort !== "mine" && sort !== "trending" && { sort }), ...(words && { q: words }) }, as()).then(
+      ({ ideas: found, more, guests: on, guest: been }) => {
         if (ask === latest.current) {
-          setList({ for: listKey, ideas: found });
+          setList({ for: listKey, ideas: found, more });
           setAnsweredFor(key);
           // Known stays known: an answer read before their first vote came back doesn't ask again.
           setGuests((before) => (on ? (been || before === "known" ? "known" : "ask") : undefined));
@@ -553,12 +746,11 @@ export function WidgetFeedback({
     document.querySelector<HTMLElement>(`[data-post-link="${left.post}"]`)?.focus({ preventScroll: true });
     document.querySelector("[data-widget-scroll]")?.scrollTo({ top: left.scroll });
   }, [theirs, address]);
-  const nameOf = new Map(boards.map((one) => [one.slug, one]));
   // The list as the address has it (a new post's Back, before the page's script runs).
-  const listHref = link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }) })}`);
+  const listHref = link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), ...(q !== null && { q }) })}`);
   // A post in the panel (`post`), with the address's board and order to come back to.
   const postHref = (number: number) =>
-    link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), post: String(number) })}`);
+    link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), ...(q !== null && { q }), post: String(number) })}`);
 
   const voteFor = (post: { id: string; number: number; title: string; board: { slug: string }; voteCount: number; voted: boolean }) => {
     const shown = (votes.identity === identity && votes.ideas[post.id]) || post;
@@ -587,8 +779,9 @@ export function WidgetFeedback({
 
   // Its button does nothing until the page's script runs: shown as such, so an early click isn't lost.
   const hydrated = useSyncExternalStore(noStore, () => true, () => false);
-  const total = boards.reduce((sum, one) => sum + one.count, 0);
   const only = board ?? (boards.length === 1 ? boards[0] : undefined);
+  // The board the floating button opens: the one shown, in its words; else the first, as "Share an idea" (its form picks the board).
+  const opens = only ?? boards[0]!;
   return (
     <div className="flex min-h-full flex-1 flex-col gap-3">
       {/* Under a new post's header (WidgetBar is the first thing in what scrolls). */}
@@ -659,148 +852,109 @@ export function WidgetFeedback({
         </section>
       ) : (
         <>
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2">
-        {boards.length > 1 && (
-          <DropdownMenu>
-            {/* Named by its content, "Board: Bugs" (BoardSwitcher's). */}
-            <DropdownMenuTrigger className={pillClass(false, "max-w-full min-w-0 portal:border-input portal:text-foreground")}>
-              <span className="sr-only">{feedback("boardMenu")}</span>
-              <span lang={board?.lang} className="truncate">
-                {board ? board.name : feedback("allBoards")}
-              </span>
-              <span className="text-xs text-muted-foreground tabular-nums">{(board ? board.count : total).toLocaleString(locale)}</span>
-              <ChevronDownIcon aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-auto min-w-52">
-              {[{ slug: null, name: feedback("allBoards"), lang: undefined, count: total }, ...boards].map((one) => {
-                const current = (board?.slug ?? null) === one.slug;
-                return (
-                  <DropdownMenuItem key={one.slug ?? ""} aria-current={current ? "true" : undefined} onClick={() => !current && go({ board: one.slug })}>
-                    <span lang={one.lang}>{one.name}</span>
-                    <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">{one.count.toLocaleString(locale)}</span>
-                    <CheckIcon aria-hidden className={current ? "text-primary" : "invisible"} />
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        <div role="group" aria-label={t("show")} className="flex gap-1 sm:ml-auto">
-          {[...SORTS, ...(viewer || guest === "known" ? [["mine", "mine", UserIcon] as const] : [])].map(([key, name, Icon]) => (
-            <button
-              key={key}
-              type="button"
-              className={pillClass(sort === key, "h-7 px-2.5")}
-              aria-pressed={sort === key}
-              onClick={() => sort !== key && go({ sort: key === "trending" ? null : key })}
-            >
-              <Icon aria-hidden />
-              {key === "mine" ? t("mine") : feedback(name)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <section aria-label={t("ideas")} aria-busy={loading} className="flex flex-col">
-        {loading ? (
-          <div className="flex flex-col gap-3 py-3">
-            {[0, 1, 2].map((row) => (
-              <div key={row} className="flex items-center gap-3">
-                <Skeleton className="h-4 flex-1" />
-                <Skeleton className="h-[2.875rem] w-[2.625rem]" />
+          {q !== null && <FeedbackSearch q={q} />}
+          {/* What the search found, said to screen readers as it changes (there from the field's opening, so it's heard). */}
+          {q !== null && (
+            <p role="status" className="sr-only">
+              {loading || !words ? "" : list.failed ? t("couldntLoad") : list.more ? feedback("moreMatchFor", { count: list.ideas.length, q: words }) : list.ideas.length > 0 ? feedback("matchesFor", { count: list.ideas.length, q: words }) : feedback("noMatchFor", { q: words })}
+            </p>
+          )}
+          <section aria-label={t("ideas")} aria-busy={loading} className="flex flex-col">
+            {loading ? (
+              <div className="flex flex-col gap-6 py-3">
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="flex items-center gap-3">
+                    <div className="flex flex-1 flex-col gap-2">
+                      <Skeleton className="h-4 w-2/3" />
+                      <Skeleton className="h-3.5 w-1/3" />
+                    </div>
+                    <Skeleton className="h-12 w-[2.625rem]" />
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        ) : list.ideas.length > 0 ? (
-          // A focused title or vote box scrolls clear of the bar at the bottom (about 64px, down to the panel's edge) and
-          // its focus ring with room to spare.
-          <ul className="flex flex-col divide-y [&_:is(a,button)]:scroll-mb-22">
-            {list.ideas.map((idea) => {
-              const on = nameOf.get(idea.board.slug);
-              return (
-                <li key={idea.id} className="flex items-start gap-3 py-3">
-                  <div className="flex min-w-0 flex-1 flex-col items-start">
-                    {/* Where it stands, above the title, once that says something: open ideas leave it out (most are), Mine doesn't. */}
-                    {(mine || idea.status !== "OPEN") && <StatusLabel status={idea.status} className="mb-1 text-xs [&>svg]:size-3.5" />}
-                    {/* Held or private: only its author's, whom the page's read of a post knows by the portal's session or the
-                        panel's reader cookie (the person the page signs in), never by a guest's token. */}
-                    {!viewer && (idea.held || idea.private) ? (
-                      <span lang={team} className="text-[0.9375rem] leading-snug font-semibold break-words">
-                        {idea.title}
-                      </span>
-                    ) : (
-                      // Opens in the panel, Back coming to this board and order.
-                      <Link
-                        href={postHref(idea.number)}
-                        data-post-link={idea.number}
-                        onClick={() => leftForPost.keep({ list: address, post: idea.number, scroll: document.querySelector("[data-widget-scroll]")?.scrollTop ?? 0 })}
-                        lang={team}
-                        className="text-[0.9375rem] leading-snug font-semibold break-words hover:underline"
-                      >
-                        {idea.title}
-                      </Link>
-                    )}
-                    {idea.body && (
-                      <p lang={team} className="mt-0.5 w-full truncate text-sm text-muted-foreground">
-                        {idea.body}
-                      </p>
-                    )}
-                    {/* Its board on All boards, its comments and whether it's held. */}
-                    {((!only && on) || !!idea.commentCount || idea.held) && (
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                        {!only && on && (
-                          <span lang={on.lang} className="rounded-md bg-secondary px-1.5 py-0.5 font-medium text-secondary-foreground">
-                            {on.name}
+            ) : list.ideas.length > 0 ? (
+              // Rows divided by lines, which give way to a row's hover; the text 14px from the panel's edges. A focused title or
+              // vote box scrolls clear of the floating button (36px and its 4px off the bottom) and its focus ring with room to spare.
+              <ul className="-mx-3 -my-2.5 flex flex-col [&_:is(a,button)]:scroll-mb-16">
+                {list.ideas.map((idea) => {
+                  const title = "text-[0.875rem] leading-[1.35] font-semibold break-words";
+                  return (
+                    <li
+                      key={idea.id}
+                      className="widget-hover relative flex items-center gap-3 rounded-lg px-2.5 py-3 not-first:before:absolute not-first:before:inset-x-2.5 not-first:before:top-0 not-first:before:h-px not-first:before:bg-divider not-first:before:transition-opacity has-[a:hover,a:focus-visible]:bg-muted has-[a:hover,a:focus-visible]:before:opacity-0 [&:has(a:hover,a:focus-visible)+li]:before:opacity-0"
+                    >
+                      <div className="flex min-w-0 flex-1 flex-col items-start">
+                        {/* Where it stands, above the title, once that says something: open ideas leave it out (most are), Mine doesn't. */}
+                        {(mine || idea.status !== "OPEN" || idea.held) && (
+                          <span className="mb-0.5 flex items-center gap-2">
+                            {(mine || idea.status !== "OPEN") && <StatusLabel status={idea.status} className="gap-1.25 text-xs leading-4 [&>svg]:size-3" />}
+                            {idea.held && <HeldBadge />}
                           </span>
                         )}
-                        {!!idea.commentCount && <span>{feedback("comments", { count: idea.commentCount })}</span>}
-                        {idea.held && <HeldBadge />}
+                        {/* Held or private: only its author's, whom the page's read of a post knows by the portal's session or the
+                            panel's reader cookie (the person the page signs in), never by a guest's token. */}
+                        {!viewer && (idea.held || idea.private) ? (
+                          <span lang={team} className={cn("w-full", title)}>
+                            {idea.title}
+                          </span>
+                        ) : (
+                          // Opens in the panel, Back coming to this board, order and search; the whole row is its link.
+                          <Link
+                            href={postHref(idea.number)}
+                            data-post-link={idea.number}
+                            onClick={() => leftForPost.keep({ list: address, post: idea.number, scroll: document.querySelector("[data-widget-scroll]")?.scrollTop ?? 0 })}
+                            lang={team}
+                            className={cn("w-full outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50", title)}
+                          >
+                            {idea.title}
+                          </Link>
+                        )}
+                        {/* Who posted it and when (as the portal's board: their face and name), then its comments, if any. Never its board. */}
+                        {idea.author && (
+                          <span className="mt-1.25 flex max-w-full min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            {/* Face and name together: a long name breaks beside the face, not on a line of its own. */}
+                            <span className="inline-flex min-w-0 items-start gap-1.5">
+                              <PortalAvatar person={idea.author} className="size-4 text-[0.625rem]" />
+                              <span className="min-w-0 font-semibold break-words text-foreground/80">{idea.author.name}</span>
+                            </span>
+                            <span>
+                              {idea.createdAt && (
+                                <time dateTime={idea.createdAt} suppressHydrationWarning>
+                                  {timeAgo(new Date(idea.createdAt), undefined, locale, "narrow")}
+                                </time>
+                              )}
+                              {!!idea.commentCount && ` · ${feedback("comments", { count: idea.commentCount })}`}
+                            </span>
+                          </span>
+                        )}
                       </div>
-                    )}
-                  </div>
-                  {voteFor(idea)}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <EmptyState
-            title={list.failed ? t("couldntLoad") : mine ? t("nothingMine") : only ? t("noPosts") : t("noIdeas")}
-            description={
-              list.failed ? t("tryAgain") : mine ? t("nothingMineLine") : only ? t("noPostsLine", { button: only.button }) : t("noIdeasLine")
-            }
-          />
-        )}
-      </section>
+                      {voteFor(idea)}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <EmptyState
+                title={list.failed ? t("couldntLoad") : words ? feedback("noMatchFor", { q: words }) : mine ? t("nothingMine") : only ? t("noPosts") : t("noIdeas")}
+                description={
+                  list.failed ? t("tryAgain") : words ? undefined : mine ? t("nothingMineLine") : only ? t("noPostsLine", { button: only.button }) : t("noIdeasLine")
+                }
+              />
+            )}
+          </section>
 
-      {/* The tab's one primary, kept in view at the bottom: the board's own words, else a menu of every board's. Pinned to the
-          panel's edge (-bottom-4, past the scroll area's padding), so nothing in the list shows under it. */}
-      <div ref={bar} className="sticky -bottom-4 -mx-4 -mb-4 mt-auto bg-card px-4 pt-2 pb-4">
-        {only ? (
-          <Button className="w-full font-semibold" disabled={!hydrated} onClick={() => open(only.slug)}>
-            <PlusIcon aria-hidden data-icon="inline-start" />
-            {only.button}
-          </Button>
-        ) : (
-          <DropdownMenu>
-            <DropdownMenuTrigger disabled={!hydrated} render={<Button className="w-full font-semibold" />}>
+          {/* The tab's one action, floating over the list at the bottom: the shown board's words, else "Share an idea" (its form's
+              board pills pick). In the list's flow at its end, so the last idea scrolls clear of it. */}
+          <div ref={bar} className="pointer-events-none sticky -bottom-1 mt-auto flex justify-center pt-2">
+            <Button
+              className="pointer-events-auto h-9 gap-1.5 rounded-full px-4 text-xs font-semibold shadow-[0_8px_24px_rgb(0_0_0/0.16)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.45)] [&_svg:not([class*='size-'])]:size-3.5"
+              disabled={!hydrated}
+              onClick={() => open(opens.slug)}
+            >
               <PlusIcon aria-hidden data-icon="inline-start" />
-              {feedback("newPost")}
-              <ChevronDownIcon aria-hidden data-icon="inline-end" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="center">
-              {boards.map((one) => (
-                <DropdownMenuItem key={one.slug} onClick={() => open(one.slug)} className="flex-col items-start gap-0 px-2.5 py-1.5">
-                  <span className="font-medium">{one.button}</span>
-                  <span lang={one.lang} className="text-xs text-muted-foreground">
-                    {one.name}
-                  </span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
+              {only ? only.button : feedback("shareIdea")}
+            </Button>
+          </div>
         </>
       )}
     </div>

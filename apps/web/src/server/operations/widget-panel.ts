@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { appWidgetProject } from "@/lib/app-portal";
 
-import { ACTIVE_STATUSES, parsePostFilters, TEAM_SORTS, WIDGET_SORTS } from "@/lib/post-filters";
+import { ACTIVE_STATUSES, MAX_SEARCH, parsePostFilters, TEAM_SORTS, WIDGET_SORTS } from "@/lib/post-filters";
 import { REACTIONS, type Reaction } from "@/lib/reactions";
 
 import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
@@ -45,6 +45,10 @@ const idea = z.object({
   held: z.boolean(),
   /** Only its author and the team see it (PRIVATE). */
   private: z.boolean().optional(),
+  /** Who posted it (the list's row: their face and name). */
+  author: z.object({ name: z.string(), image: z.string().nullable() }).optional(),
+  /** When it was posted (ISO). */
+  createdAt: z.string().optional(),
 });
 export type WidgetIdea = z.infer<typeof idea>;
 
@@ -131,8 +135,8 @@ type WidgetSort = (typeof WIDGET_SORTS)[number];
 
 /**
  * The widget's ideas, across the project's boards (or `board`'s alone): those not done yet in `sort`'s order (Trending
- * unless asked), or `mine`, those its caller posted or voted for, every status, newest first; with whether they voted for
- * each. A board they may not see has none. Someone who may not act in the project (a token outlives a reader's access to
+ * unless asked), or `mine`, those its caller posted or voted for, every status, newest first; with `q`'s words only; with
+ * whether they voted for each. A board they may not see has none. Someone who may not act in the project (a token outlives a reader's access to
  * a private portal) reads as nobody.
  */
 export const listWidgetIdeas = defineOperation({
@@ -147,23 +151,27 @@ export const listWidgetIdeas = defineOperation({
     mine: z.boolean().default(false),
     board: z.string().max(200).optional(),
     sort: z.enum(WIDGET_SORTS).optional(),
+    /** Words each idea has in its title or text (the portal board's search). */
+    q: z.string().max(MAX_SEARCH).refine((text) => !text.includes("\0")).optional(),
     /** One post's number: that idea alone (any status), for the panel's post view, if they may see it (as its portal page). */
     post: z.number().int().min(1).max(2_147_483_647).optional(),
   }),
   output: z.object({
     ideas: z.array(idea),
+    /** More ideas match than the list holds (its first page): a search says "50+". */
+    more: z.boolean(),
     /** Signed out where the project takes guests (server/guests.ts): they may vote and post as one. */
     guests: z.boolean(),
     /** They've been a guest here already: their name and email aren't asked for again. */
     guest: z.boolean(),
   }),
-  run: async (context, { mine, board, sort, post }) => {
+  run: async (context, { mine, board, sort, q, post }) => {
     const { actor, projectId } = context;
     // Not by their guest key: a first visit's panel has no token yet (widgetSession.guest makes it on their first action).
     const guests = actor.kind === "visitor" && !actor.staleWidget && (await guestsOn(projectId));
     // As the widget's guest token's guest only: the panel says it's the panel (WIDGET_PANEL), so never the cookie's.
-    const ideas = post === undefined ? await ideasFor(actor, projectId, mine, board, sort) : await ideaFor(actor, projectId, post);
-    return { ideas, guests, guest: guests && (await guestKnown(context)) };
+    const { ideas, more } = post === undefined ? await ideasFor(actor, projectId, mine, board, sort, q) : { ideas: await ideaFor(actor, projectId, post), more: false };
+    return { ideas, more, guests, guest: guests && (await guestKnown(context)) };
   },
 });
 
@@ -196,6 +204,8 @@ async function ideaFor(actor: Actor, projectId: string, number: number): Promise
       visibility: true,
       authorId: true,
       heldAt: true,
+      createdAt: true,
+      author: { select: { name: true, image: true } },
       board: { select: { slug: true, off: true } },
       votes: { where: { userId: viewer.userId ?? "" }, select: { userId: true } },
     },
@@ -216,23 +226,25 @@ async function ideaFor(actor: Actor, projectId: string, number: number): Promise
       voted: post.votes.length > 0,
       held: !!post.heldAt,
       private: post.visibility === "PRIVATE",
+      author: post.author,
+      createdAt: post.createdAt.toISOString(),
     },
   ];
 }
 
-async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlug?: string, sort?: WidgetSort): Promise<WidgetIdea[]> {
+async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlug?: string, sort?: WidgetSort, q?: string): Promise<{ ideas: WidgetIdea[]; more: boolean }> {
   const viewer = await widgetViewer(actor, projectId);
   if (mine && !viewer.userId) {
-    return [];
+    return { ideas: [], more: false };
   }
   // One board: only one they may see (a Team only board, or one turned off, has none for them).
   const board = boardSlug ? await prisma.board.findFirst({ where: { projectId, slug: boardSlug }, select: { slug: true, postVisibility: true, off: true } }) : null;
   if (boardSlug && !(board && seesBoard(viewer, board))) {
-    return [];
+    return { ideas: [], more: false };
   }
   const filters = parsePostFilters(mine ? {} : { sort }, TEAM_SORTS, mine ? "new" : "trending");
-  const { posts } = await boardPosts({ projectId, slug: board?.slug }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, mine });
-  return posts.map((post) => ({
+  const { posts, more } = await boardPosts({ projectId, slug: board?.slug }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, q, mine });
+  const ideas = posts.map((post) => ({
     id: post.id,
     number: post.number,
     title: post.title,
@@ -245,7 +257,10 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean, boardSlu
     voted: post.votes.length > 0,
     held: !!post.heldAt,
     private: post.visibility === "PRIVATE",
+    author: post.author,
+    createdAt: post.createdAt.toISOString(),
   }));
+  return { ideas, more };
 }
 
 /**

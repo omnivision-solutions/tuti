@@ -25,7 +25,7 @@ import { COMMENTS_HEADING } from "@/lib/comment-threads";
 import { displayDoc } from "@/lib/display-doc";
 import { mediaStorage } from "@tuti/shared/storage";
 import { WidgetThemeScript } from "@/components/widget-theme-script";
-import { WidgetFeedback, WidgetFooter, WidgetTabHeader } from "@/components/widget-feedback";
+import { WidgetFeedback, WidgetFeedbackTools, WidgetFooter, WidgetTabHeader } from "@/components/widget-feedback";
 import { WidgetGreeting, WidgetHomeRise, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
 import { WidgetDocs } from "@/components/widget-docs";
 import { WidgetLocked } from "@/components/widget-locked";
@@ -50,7 +50,7 @@ import { MESSAGES } from "@tuti/shared/messages";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@/components/ui/avatar";
 import { boardTexts } from "@/lib/board-texts";
 import { postButtonText } from "@/components/new-post-menu";
-import { WIDGET_SORTS } from "@/lib/post-filters";
+import { searchWords, WIDGET_SORTS } from "@/lib/post-filters";
 import { formatDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 import { isEmptyDoc } from "@tuti/content";
@@ -185,16 +185,27 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <WidgetThemeScript scheme={brand.colorScheme} />
       <WidgetBodyFonts style={fonts} />
       {css && <style>{css}</style>}
-      {ownHeader ? null : home || tab === "docs" ? (
+      {ownHeader ? null : home || tab === "docs" || tab === "feedback" ? (
         // The project's logo and name and Close, on the tab's own surface (WM17; the other tabs to follow): Home's page
-        // colour, its greeting scrolling with the cards; the Help center's card colour, a hairline under it (an article in
-        // it has its own, WidgetBar).
+        // colour, its greeting scrolling with the cards; the Help center's and Feedback's card colour, a hairline under it
+        // (an article in it has its own, WidgetBar). Feedback's filter and search beside Close.
+        // Not over a new post (it has its own, WidgetBar).
+        <WidgetTabHeader feedback={feedbackForm} posting={posting}>
         <header className={cn("flex items-center justify-between gap-2 px-4 py-2", home ? "bg-background" : "border-b bg-card")}>
           <TabLogo name={frame.name} brand={brand} />
-          <WidgetClose inline={display === "inline"} />
+          <div className="flex shrink-0 items-center gap-1">
+            {tab === "feedback" && frame.boards.length > 0 && (
+              <WidgetFeedbackTools
+                boards={frame.boards}
+                portalSignedIn={frame.signedIn}
+                address={{ board: str(boardParam), sort: str(sortParam), new: str(newParam) ?? (str(title) ? "" : undefined), q: str(q) }}
+              />
+            )}
+            <WidgetClose inline={display === "inline"} />
+          </div>
         </header>
+        </WidgetTabHeader>
       ) : (
-      <WidgetTabHeader feedback={feedbackForm} posting={posting}>
       <header style={widgetHeaderStyle(brand.color)} className="flex flex-col gap-5 px-4 py-2">
         <div className="flex items-center justify-between gap-2">
           {/* Not a heading: an article in Docs has the page's. */}
@@ -206,7 +217,6 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           />
         </div>
       </header>
-      </WidgetTabHeader>
       )}
       {/* One item (an article or API operation, a changelog entry): the floating panel widens for it; a post stays at the
           list's width. Outside the keyed view below, so going from one item to another keeps it wide rather than narrowing
@@ -271,6 +281,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             number={post}
             board={typeof boardParam === "string" ? boardParam : undefined}
             sort={typeof sortParam === "string" ? sortParam : undefined}
+            q={str(q)}
             home={from === "home"}
             portalSignedIn={frame.signedIn}
           />
@@ -282,6 +293,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             board={typeof boardParam === "string" ? boardParam : undefined}
             sort={typeof sortParam === "string" ? sortParam : undefined}
             posting={typeof newParam === "string" ? newParam : undefined}
+            q={str(q)}
             portalSignedIn={frame.signedIn}
             uploads={frame.uploads}
             title={typeof title === "string" ? title.slice(0, MAX_POST_TITLE) : undefined}
@@ -522,6 +534,9 @@ function TabLogo({ name, brand }: { name: string; brand: { logo: LogoImage | nul
 
 type LogoImage = { url: string; width: number; height: number };
 
+/** A query parameter given once, else none. */
+const str = (value: string | string[] | undefined) => (typeof value === "string" ? value : undefined);
+
 /** Who's on the team (widget.frame): up to three faces, and how soon they usually reply. */
 type Team = { faces: { initial: string; image: string | null }[]; replyMs: number | null; backAt: string | null };
 
@@ -552,6 +567,7 @@ async function Feedback({
   board,
   sort,
   posting,
+  q,
   portalSignedIn,
   uploads,
   title,
@@ -564,6 +580,8 @@ async function Feedback({
   sort?: string;
   /** A new post's board (`?new=`), its form open in place of the list. */
   posting?: string;
+  /** The search's words (`?q=`), its field open atop the list ("" with none yet). */
+  q?: string;
   /** Whoever's signed in on the portal itself, and may act in it (widget.frame). */
   portalSignedIn: boolean;
   uploads: React.ComponentProps<typeof WidgetFeedback>["mediaUrls"];
@@ -586,19 +604,20 @@ async function Feedback({
   const order = WIDGET_SORTS.find((name) => name === sort);
   // Its person is told on the page (useWidgetSignIn): as the page is read, only the portal's session, if any.
   const read = await unlessForbidden((caller) =>
-    caller.widgetIdeas.list({ project: slug, mine, ...(shown && { board: shown }), ...(!mine && order && order !== "trending" && { sort: order }) }),
+    caller.widgetIdeas.list({ project: slug, mine, ...(shown && { board: shown }), ...(!mine && order && order !== "trending" && { sort: order }), ...(searchWords(q) && { q: searchWords(q) }) }),
   );
   return (
     <WidgetFeedback
       projectSlug={slug}
-      boards={boards.map((one) => ({ slug: one.slug, name: one.name, lang: one.lang, count: one.count, button: postButtonText(one, t("newPost")), heading: postButtonText(one, widget("newIdea")), headingLang: one.postButton ? team : undefined, ...boardTexts(one, defaults) }))}
+      boards={boards.map((one) => ({ slug: one.slug, name: one.name, lang: one.lang, count: one.count, button: postButtonText(one, t("shareIdea")), heading: postButtonText(one, widget("newIdea")), headingLang: one.postButton ? team : undefined, ...boardTexts(one, defaults) }))}
       portalSignedIn={portalSignedIn}
       mediaUrls={uploads}
       screenshots={!!mediaStorage()}
       ideas={read?.ideas ?? []}
+      more={read?.more}
       guests={read?.guests ? (read.guest ? "known" : "ask") : undefined}
       defaultTitle={title}
-      address={{ board, sort, new: posting }}
+      address={{ board, sort, new: posting, q }}
     />
   );
 }
@@ -804,6 +823,7 @@ async function WidgetPostView({
   number,
   board,
   sort,
+  q,
   home,
   portalSignedIn,
   boards,
@@ -812,24 +832,27 @@ async function WidgetPostView({
   number: number;
   board?: string;
   sort?: string;
+  /** Feedback's search, to come back to. */
+  q?: string;
   /** Opened from Home (its news of their ideas): Back goes there. */
   home: boolean;
   portalSignedIn: boolean;
   /** Every board they see (widget.frame's): the post's own words for its header. */
   boards: { slug: string; postButton: string | null }[];
 }) {
+  // Every part given, an open search with nothing in it ("") too.
   const list = (params: Record<string, string | undefined>) =>
-    `/widget?${new URLSearchParams({ tab: "feedback", ...Object.fromEntries(Object.entries(params).filter(([, value]) => value)) })}`;
+    `/widget?${new URLSearchParams({ tab: "feedback", ...Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined)) })}`;
   const read = await unlessForbidden((caller) => caller.feedback.portalPost({ project: slug, number }));
   // Merged into another: that one, here too.
   const merged = read?.merged ? postNumberFromParam(read.merged.split("/").pop() ?? "") : null;
   if (merged !== null) {
-    redirect(await portalHref(list({ board, sort, post: String(merged), from: home ? "home" : undefined })));
+    redirect(await portalHref(list({ board, sort, q, post: String(merged), from: home ? "home" : undefined })));
   }
   const [{ t, language }, { t: f }, lang, at] = await Promise.all([pageTranslator("widget"), pageTranslator("feedback"), teamLanguage(), portalLinks()]);
   // Pinned at the top of what scrolls, outside the post so it stays over its comments too.
   // Opened from Home (its news of their ideas): Back there.
-  const backHref = at(home ? "/widget" : list({ board, sort }));
+  const backHref = at(home ? "/widget" : list({ board, sort, q }));
   const backLabel = home ? t("home") : undefined;
   const back = <WidgetBar back={backHref} backLabel={backLabel} title={t("request")} />;
   if (!read?.post || !read.standing) {

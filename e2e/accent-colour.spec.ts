@@ -253,7 +253,9 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
     const voted = ideas.getByRole("button", { name: /^Remove vote \(/ });
     await expect(voted).toHaveCSS("background-color", await token(reader, "--soft"));
     await expect.poll(() => voted.evaluate((button) => getComputedStyle(button).boxShadow)).toMatch(/inset/);
-    await expect(ideas.getByRole("listitem").first()).toHaveCSS("border-bottom-color", await token(reader, "--divider"));
+    // The rows' inset lines, drawn above each row after the first.
+    const divider = await token(reader, "--divider");
+    await expect.poll(() => ideas.getByRole("listitem").nth(1).evaluate((row) => getComputedStyle(row, "::before").backgroundColor)).toBe(divider);
     await expect(ideas.getByRole("list")).toHaveCSS("border-top-width", "0px");
     await checkpoint(reader, `widget feedback ${scheme}`);
   }

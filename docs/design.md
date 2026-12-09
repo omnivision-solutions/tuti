@@ -743,8 +743,8 @@ the list picks none to approve at once.
   header, `--portal-header-height`, so the header's buttons stay in reach): a
   header in the project's colour (a gradient shading it away from the text
   on it, black or white, so that reads everywhere) with the tab's name and Close, the tab scrolling under
-  it (Home's and Help's instead the project's logo and name and Close on the tab's own surface, Help's with a hairline
-  under it; the other tabs to follow), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
+  it (Home's, Help's and Feedback's instead the project's logo and name and Close on the tab's own surface, Help's and
+  Feedback's with a hairline under it, Feedback's with Filter and Search icons before Close; the other tabs to follow), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
   under them. While one item is open (an article or API operation, an update, a post) or a collection, the tabs are hidden.
   A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
   name, ×), then its icon on a 40px tile in the project's tint (a book without one) and its name as an 18px heading over
@@ -794,8 +794,18 @@ the list picks none to approve at once.
   `WIDGET_ROW`: a muted hover reaching a little past them, its chevron nudging 3px right; any row or card with a hover opts in with `widget-hover`), group labels 13px muted sentence case (`WIDGET_LABEL`), a
   row's icon on a neutral tile (`WIDGET_TILE`; the Help center's collections in the project's tint), no card around a list or a link; the accent only on the coloured header (the tabs that still have one), the
   launcher, the tab's one primary (Post, Send us a message), the Help center's collection tiles, links and a vote cast. Buttons, vote boxes and tabs shrink a little while held (`scale(.97)`, a small icon button `.92`, a row or card that is one link `.98`, keeping its hit area while held; globals.css, nothing under reduced motion); the open tab's pill slides to the tab picked. Vote boxes are the portal's (`VoteButton`'s
-  `compact` shape: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs and Trending/Mine
-  the portal's pills. Home is
+  `compact` shape, 42×48 with the `--radius` corners: a grey fill, cast the soft tint and ring); secondaries grey fills; the docs tabs the portal's
+  pills. Feedback: each idea a row (the whole row its link, 10px round, a muted hover; hairlines between rows that give
+  way to a hovered one; the text 14px from the panel's edges), the widget's form of the row the approved mock gives the
+  board, the widget and the inbox (the board's with one line of its text, the widget's none, the inbox's no text and no
+  meta line; the board and the inbox move to it in their own PRs): its status where it says something (icon and coloured name, 13px semibold; Mine shows every one), the title
+  (14px semibold, wrapping), then a 13px muted line: the author's face (16px, `PortalAvatar`), their name in semibold,
+  how long ago, narrow (`timeAgo`'s `narrow`: "3w ago") and " · N comments" (left out with none); no line of its text,
+  and never its board. The vote box (`compact`, 42×48, 14px) on the right, centred. The header's Filter is a menu of the board (of several, with counts) and
+  the order (Trending, Top, New, Mine for someone with ideas here), its Search opens a field atop the list
+  ("Search ideas", `q` in the address, Escape closing it), and the tab's one action floats over the list's foot as a
+  36px pill: on one board, in that board's own words ("Share an idea" where it has none); on All boards, "Share an idea",
+  opening the first board's form, where the board pills pick another. A search's live count says "50+" past the list's first page. Home is
   the exception: all on the page's colour (`background`), only its header fixed (the portal's logo, else a square of the
   name's first letter, and the name; Close), the greeting ("Hi <first name>" for someone the page signs in) over the muted
   heading scrolling with the stacked white cards (`shadow-card`, `ring-card-edge`) under it: "Send us a message" (when they

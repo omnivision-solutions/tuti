@@ -59,6 +59,12 @@ html[data-selection-bar]:has([aria-label="Selected posts"] [aria-expanded="true"
   z-index: 40 !important;
 }
 
+/* In the widget, top toasts appear below the panel's header (its logo, Feedback's filter and search, Close), not over
+   it: a toast over them takes their clicks for as long as it shows. */
+:root:has(.widget-panel > header) [data-sonner-toaster][data-y-position="top"] {
+  top: 4rem !important;
+}
+
 /* While a select's list is open (closed, it can stay in the page), toasts go under it too: the list opens over its
    field, so near a pane's top it reaches where the toasts are, and a toast over an option takes its click (and stays for
    as long as the pointer is on it). Not with a dialog or popover open, whose toasts stay on top: under its backdrop
