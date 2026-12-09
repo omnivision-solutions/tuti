@@ -65,7 +65,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { plural } from "@/lib/autopilot-words";
 import { untickedByDefault } from "@/lib/added-pull-requests";
 import { MAX_DRAFT_INSTRUCTIONS } from "@/lib/changelog-draft";
-import { formatDate } from "@/lib/format";
+import { formatDate, shortDate } from "@/lib/format";
 import { credits } from "@/lib/usage-format";
 import { errorMessage, InOrderProvider, useInOrder, useTRPCClient } from "@/components/trpc";
 import type { getChangelogAddChanges } from "@/server/operations/changelog-editor";
@@ -672,7 +672,7 @@ function PublishDate({ published, saved, onChange }: { published: boolean; saved
           aria-labelledby={`${id}-label ${id}`}
           className="flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input bg-card px-2.5 text-left text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:border-ring dark:bg-background"
         >
-          {published ? `Published on ${formatDate(day)}` : formatDate(day)}
+          <span className="truncate">{published ? `Published on ${shortDate(day, "en")}` : shortDate(day, "en")}</span>
           <CalendarIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         </PopoverTrigger>
         <PopoverContent className="p-3">

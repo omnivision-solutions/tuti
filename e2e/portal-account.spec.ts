@@ -266,7 +266,7 @@ test("a portal's Account: email settings the emails follow, and the reader's pos
   };
   const emailSubscribers = await publish("Dark mode is here");
   await expect(emailSubscribers).toBeChecked();
-  await team.getByRole("button", { name: "Publish" }).click();
+  await team.getByRole("button", { name: "Publish", exact: true }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
   await latestEmailTo(bo.email, { subject: /^Acme: Dark mode is here$/ });
