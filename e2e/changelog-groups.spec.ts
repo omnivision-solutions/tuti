@@ -89,8 +89,10 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   await expect(shippedIn(ada)).toBeVisible();
   await ada.goto("/widget");
   await expect(ada.getByRole("link", { name: /^Latest update/ })).toContainText("Audit log export");
+  // Updates: hers as the latest card, everyone's under Earlier.
   await ada.goto("/widget?tab=whats-new");
-  await expect(ada.getByRole("heading", { level: 2 })).toHaveText(["Audit log export", "Dark mode"]);
+  await expect(ada.getByRole("article")).toHaveAccessibleName("Audit log export");
+  await expect(ada.getByRole("region", { name: "Earlier" }).getByRole("link")).toHaveText([/^Dark mode/]);
 
   // A customer on another plan: only everyone's.
   const bea = await newPerson(browser, portalUrl(slug));

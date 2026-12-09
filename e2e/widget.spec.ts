@@ -1760,7 +1760,7 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await laptopWidget.getByRole("link", { name: /^Latest update/ }).click();
   await expect(laptopWidget.getByRole("article", { name: "Calendar sync is here" })).toBeVisible();
   await expect.poll(answered).toBeGreaterThan(0);
-  await expect(laptopWidget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread")).toHaveCount(0);
+  await expect(laptopWidget.getByRole("article", { name: "Calendar sync is here" }).getByText("New", { exact: true })).toHaveCount(0);
   await checkpoint(laptop, "widget-seen-on-another-device");
   // Reacting in the panel, as them: 🎉 on the laptop is theirs on the phone too.
   await laptopWidget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
@@ -2588,8 +2588,8 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   // that time is stored, not shown.
   const recorded = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.seen"));
   await widget.getByRole("link", { name: /^Latest update/ }).click();
-  const unread = widget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread");
-  await expect(unread).toBeAttached();
+  const unread = widget.getByRole("article", { name: "Calendar sync is here" }).getByText("New", { exact: true });
+  await expect(unread).toBeVisible();
   await recorded;
   await expect(unread).toHaveCount(1);
   await checkpoint(ada, "widget-whats-new-portal-session");
