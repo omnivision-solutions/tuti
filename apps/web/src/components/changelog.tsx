@@ -612,7 +612,12 @@ function CoverDesigns({
           ) : (
             generateButton
           )}
-          {generate.image && (generate.paused ? <IconTooltip label={OUT_OF_CREDITS}>{tryAgain!}</IconTooltip> : tryAgain)}
+          {/* Always wrapped: running out of credits while it has the focus (its own retry spent the last) keeps the focus on it. */}
+          {generate.image && (
+            <IconTooltip label={OUT_OF_CREDITS} disabled={!generate.paused}>
+              {tryAgain!}
+            </IconTooltip>
+          )}
           {generate.paused && (
             <span id={`${name}-paused`} className="sr-only">
               {OUT_OF_CREDITS}

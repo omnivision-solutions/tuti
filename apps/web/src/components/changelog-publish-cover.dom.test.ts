@@ -24,14 +24,20 @@ afterEach(() => {
 const covers = { designs: ["title" as const, "pattern" as const], automatic: "title" as const, version: 1 };
 const generator = { credits: true, paused: false, logo: null, bodyImages: [] };
 
-async function publishDialog(props: Partial<Parameters<typeof ChangelogEntryActions>[0]> = {}) {
+type Props = Partial<Parameters<typeof ChangelogEntryActions>[0]>;
+/** The page drawn again with other props (as router.refresh does), the dialog staying open. */
+let rerender: (props: Props) => Promise<void> = async () => {};
+async function publishDialog(props: Props = {}) {
   const box = document.createElement("div");
   document.body.append(box);
-  await act(async () =>
-    createRoot(box).render(
-      h(ChangelogSaving, null, h(ChangelogEntryActions, { projectSlug: "acme", number: 7, title: "Dark mode", published: false, postCount: 0, emails: 0, canDraftWithAi: false, covers, generator, part: "publish", ...props })),
-    ),
-  );
+  const root = createRoot(box);
+  rerender = (more) =>
+    act(async () =>
+      root.render(
+        h(ChangelogSaving, null, h(ChangelogEntryActions, { projectSlug: "acme", number: 7, title: "Dark mode", published: false, postCount: 0, emails: 0, canDraftWithAi: false, covers, generator, part: "publish", ...props, ...more })),
+      ),
+    );
+  await rerender({});
   await act(async () => button("Publish")!.click());
   return document.querySelector<HTMLElement>('[role="alertdialog"]')!;
 }
@@ -116,4 +122,21 @@ test("Generate is there only where the server makes images; out of credits it's 
   expect(document.getElementById(off.getAttribute("aria-describedby")!)?.textContent).toBe("This project is out of credits");
   await act(async () => off.click());
   expect(generated).not.toHaveBeenCalled();
+});
+
+test("Try again keeps the keyboard's focus when its retry spends the last credits", async () => {
+  await publishDialog();
+  const made = held();
+  await act(async () => button("Generate")!.click());
+  await made.answer("ai1");
+  const again = held();
+  const tryAgain = button("Try again")!;
+  tryAgain.focus();
+  await act(async () => tryAgain.click());
+  await again.answer("ai2");
+  // Out of credits now (the page read again): off, saying why, and still the same button, with the focus.
+  await rerender({ generator: { ...generator, paused: true } });
+  expect(button("Try again")).toBe(tryAgain);
+  expect(document.activeElement).toBe(tryAgain);
+  expect(tryAgain.getAttribute("aria-disabled")).toBe("true");
 });
