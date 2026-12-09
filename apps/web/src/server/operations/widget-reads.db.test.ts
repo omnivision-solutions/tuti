@@ -134,6 +134,11 @@ test("an article in the panel says when changes to it last went live (unless the
   const revisedAt = new Date(Date.now() + 60_000);
   await prisma.article.updateMany({ where: { projectId: project.id }, data: { revisedAt } });
   expect(await article("getting-started")).toMatchObject({ article: { updatedAt: revisedAt.toISOString(), author: { initial: "O", image: null } } });
+  // One shown with a lock: its title only, never who wrote it or when.
+  const locked = await article("single-sign-on");
+  expect(locked).toMatchObject({ kind: "locked" });
+  expect(locked).not.toHaveProperty("article.author");
+  expect(locked).not.toHaveProperty("article.updatedAt");
   await prisma.project.update({ where: { id: project.id }, data: { articleUpdatedDate: false } });
   expect(await article("getting-started")).toMatchObject({ article: { updatedAt: null } });
   // Its writer gone from the team: no face.
