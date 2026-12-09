@@ -626,6 +626,15 @@ test("the widget's Feedback filters by board and order and searches, kept in its
   await expect(search).toBeFocused();
   await expect(titles).toHaveCount(4);
   await expect(rita).not.toHaveURL(/[?&]q=/);
+  // Open but empty, it's still open after a trip to an idea and Back.
+  await search.click();
+  await expect(rita).toHaveURL(/[?&]q=(&|$)/);
+  await titles.first().click();
+  await expect(rita).toHaveURL(/[?&]post=/);
+  await rita.getByRole("link", { name: "Back" }).click();
+  await expect(rita).not.toHaveURL(/[?&]post=/);
+  await expect(rita).toHaveURL(/[?&]q=(&|$)/);
+  await expect(field).toBeVisible();
   // An address with more words than a search takes: searched for as many as it does.
   await rita.goto(`/widget?tab=feedback&q=${"z".repeat(300)}`);
   await expect(ideas.getByText(`No ideas match "${"z".repeat(255)}"`)).toBeVisible();
