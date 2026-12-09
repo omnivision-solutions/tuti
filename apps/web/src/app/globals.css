@@ -194,3 +194,21 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
     translate: none !important;
   }
 }
+
+/*
+ * A list in a conversation's details that scrolls (SCROLL_LIST): its bottom fades while there's more below, following
+ * its own scroll; a list that fits, or one scrolled to its end, doesn't fade (nor without scroll timelines).
+ */
+@keyframes inbox-scroll-fade {
+  from,
+  95% {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent);
+  }
+  to {
+    mask-image: none;
+  }
+}
+.inbox-scroll-fade {
+  animation: inbox-scroll-fade linear both;
+  animation-timeline: scroll(self);
+}

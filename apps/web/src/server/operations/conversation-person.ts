@@ -21,8 +21,9 @@ import { defineOperation } from "./define";
 import { STATUSES as POST_STATUSES, toApiStatus as toPostStatus } from "./read";
 import { viewsOf } from "./users";
 
-/** Beside a conversation; their own page lists them all (up to 500). */
+/** Of each, for conversations.person; beside a conversation in the Inbox, 20 (in lists that scroll); their own page lists them all (up to 500). */
 const SHOWN = 5;
+const INBOX_SHOWN = 20;
 
 /**
  * One of the project's users with this address, as a hint for the team: someone writing signed out
@@ -64,9 +65,9 @@ export type Person = { userId: string | null; email: string | null; name?: strin
  * properties and groups, posts and votes, and their other conversations. `besides`: the conversation it's beside, left
  * out of theirs. `all`: on their own page, all of each (up to 500), without the conversations' latest messages.
  */
-async function personDetails(projectId: string, person: Person, { besides, all = false }: { besides?: number; all?: boolean } = {}) {
+async function personDetails(projectId: string, person: Person, { besides, all = false, shown = SHOWN }: { besides?: number; all?: boolean; shown?: number } = {}) {
   // ponytail: all of them up to 500 on their own page (the count says how many), pages of them if anyone has more.
-  const take = all ? 500 : SHOWN;
+  const take = all ? 500 : shown;
   const { userId, email } = person;
   const accounts = userId ? (person.accounts ?? [userId]) : [];
   // Theirs: with one of their accounts, or (known or not) started by email from their address, verified. Not spam, nor
@@ -121,7 +122,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
           where: { projectId, authorId: { in: accounts }, duplicateOfId: null },
           orderBy: { createdAt: "desc" },
           take,
-          select: { number: true, title: true, status: true },
+          select: { number: true, title: true, status: true, voteCount: true },
         }),
         prisma.post.count({ where: { projectId, authorId: { in: accounts }, duplicateOfId: null } }),
         // Votes on others' posts: everyone votes for their own.
@@ -129,7 +130,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
           where: { projectId, userId: { in: accounts }, post: { authorId: { notIn: accounts }, duplicateOfId: null } },
           orderBy: { createdAt: "desc" },
           take,
-          select: { post: { select: { number: true, title: true, status: true } } },
+          select: { post: { select: { number: true, title: true, status: true, voteCount: true } } },
         }),
         prisma.vote.count({ where: { projectId, userId: { in: accounts }, post: { authorId: { notIn: accounts }, duplicateOfId: null } } }),
       ])
@@ -269,9 +270,9 @@ export const getConversationPerson = defineOperation({
       properties: Object.entries(view?.properties ?? {}).map(([key, value]) => ({ key, label: headings.get(key)!, value, text: formatProperty(formats, key, value) })),
       companies: details.companies,
       groups: (view?.groups ?? []).map((key) => ({ key, name: details.groupNames.get(key) ?? key })),
-      posts: details.posts.map((p) => ({ ...p, status: toPostStatus(p.status) })),
+      posts: details.posts.map((p) => ({ number: p.number, title: p.title, status: toPostStatus(p.status) })),
       postCount: details.postCount,
-      votes: details.votes.map((p) => ({ ...p, status: toPostStatus(p.status) })),
+      votes: details.votes.map((p) => ({ number: p.number, title: p.title, status: toPostStatus(p.status) })),
       voteCount: details.voteCount,
       conversations: details.others.map((c) => ({
         number: c.number,
@@ -296,7 +297,7 @@ export async function personPanel(
   person: Person,
   { besides, all = false, inbox }: { besides?: number; all?: boolean; inbox?: { userId: string; view: InboxView; q: string } } = {},
 ) {
-  const details = await personDetails(projectId, person, { besides, all });
+  const details = await personDetails(projectId, person, { besides, all, ...(inbox && { shown: INBOX_SHOWN }) });
   const { user, view, formats, headings } = details;
   const inView = inbox ? await inInboxView(projectId, inbox.userId, inbox.view, details.others.map((c) => c.id), inbox.q) : new Set<number>();
   return {
@@ -328,7 +329,7 @@ export async function personPanel(
 
 export type PersonPanelData = Awaited<ReturnType<typeof personPanel>>;
 
-const panelPost = z.object({ number: z.number().int(), title: z.string(), status: z.enum(Object.values(PostStatus) as [PostStatus, ...PostStatus[]]) });
+const panelPost = z.object({ number: z.number().int(), title: z.string(), status: z.enum(Object.values(PostStatus) as [PostStatus, ...PostStatus[]]), voteCount: z.number().int() });
 
 /** personPanel's output, for inbox.conversation's `person`. */
 export const personPanelOutput = z.object({

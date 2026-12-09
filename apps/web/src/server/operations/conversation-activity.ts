@@ -29,6 +29,7 @@ const eventOutput = z
       .array(
         z.object({
           name: z.string().describe("The workflow's name then").meta({ examples: ["Priority for paying plans"] }),
+          matched: z.boolean().describe("Whether it matched (and did what `what` says)").meta({ examples: [true] }),
           what: z.string().describe("What it did, or why it didn't match").meta({ examples: ["marked this priority"] }),
         }),
       )

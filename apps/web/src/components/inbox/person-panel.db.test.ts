@@ -7,12 +7,20 @@ import { upsertProjectUser } from "@/server/project-users";
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
-import { PersonPanel } from "./person-panel";
+import { createElement, Fragment } from "react";
+
+import { PersonPanel, PersonSections } from "./person-panel";
 import { type Person, personPanel } from "@/server/operations/conversation-person";
 
-/** The panel as a page renders it, its data built by personPanel (as the Users page does; the Inbox reads it with inbox.conversation). */
-const Panel = async ({ projectId, person, besides, page, ...props }: { projectId: string; slug: string; person: Person; besides?: number; page?: boolean }) =>
-  PersonPanel({ ...props, besides, page, details: await personPanel(projectId, person, { besides, all: page }) });
+/**
+ * The panel as a page renders it, its data built by personPanel (as the Users page does; the Inbox reads it with
+ * inbox.conversation): beside a conversation, its customer card and their sections.
+ */
+const Panel = async ({ projectId, person, besides, page, ...props }: { projectId: string; slug: string; person: Person; besides?: number; page?: boolean }) => {
+  const details = await personPanel(projectId, person, { besides, all: page });
+  const panel = PersonPanel({ ...props, besides, page, details });
+  return page ? panel : createElement(Fragment, null, panel, PersonSections({ slug: props.slug, details }));
+};
 
 test("the hint finds the project's user whatever the capitals in their saved address, and only in that project", async () => {
   const project = await createProject(await signUp());
@@ -67,20 +75,17 @@ test("someone who marked the project's email as spam says so: replies aren't ema
   expect(await panel(other, ids[1]!, true)).not.toContain(notice);
 });
 
-test("Inbox shows every property under an open Customer details, with no Company section, while Users shows them all", async () => {
+test("Inbox shows every property in its customer card, with no Company section, while Users shows them all", async () => {
   const project = await createProject(await signUp());
   const panel = async (externalId: string, properties: Record<string, string | number>) => {
     const userId = await upsertProjectUser(project.id, externalId, { name: externalId, properties });
     const props = { projectId: project.id, slug: project.slug, person: { userId, email: null, emailVerified: true }, besides: 1 };
     const html = renderToStaticMarkup(await Panel(props));
-    const sections = [...html.matchAll(/<details([^>]*)>([\s\S]*?)<\/details>/g)];
+    const card = html.match(/<aside aria-label="About them"[\s\S]*?<\/aside>/)![0];
     const values = (body: string) => [...body.matchAll(/<dd[^>]*>([^<]*)<\/dd>/g)].map((m) => m[1]);
-    expect(sections.map(([, , body]) => body!.match(/<span class="min-w-0 flex-1">([^<]*)</)?.[1])).toEqual(["Customer details", "Other conversations"]);
-    const [customer] = sections;
-    expect(customer![1]).toContain("open");
     const page = renderToStaticMarkup(await Panel({ ...props, page: true }));
     expect(values(page).sort()).toEqual(Object.values(properties).map(String).sort());
-    return values(customer![2]!);
+    return values(card);
   };
   // Company, plan and seats are properties like any other, in the order they're stored.
   expect((await panel("lee-1", { role: "admin", seats: 40, Company: "Initech", plan: "Business", region: "EU" })).sort()).toEqual(["40", "Business", "EU", "Initech", "admin"]);
@@ -129,4 +134,26 @@ test("beside a conversation, the `company` property isn't listed again when the 
   const beaPanel = await panel(bea);
   expect(beaPanel).toContain("/users/companies/Hooli");
   expect(beaPanel).toMatch(/<dt[^>]*>Company<\/dt><dd[^>]*>Initech<\/dd>/);
+});
+
+test("beside a conversation in the Inbox, up to 20 of their posts, votes and other conversations; conversations.person's 5", async () => {
+  const owner = await signUp();
+  const project = await createProject(owner);
+  const userId = await upsertProjectUser(project.id, "pat-6", { name: "Pat" });
+  const author = (await signUp()).id;
+  for (let number = 1; number <= 24; number++) {
+    await prisma.conversation.create({ data: { projectId: project.id, number, subject: `Question ${number}`, origin: "WIDGET", userId } });
+    const mine = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: userId, number, title: `Mine ${number}` } });
+    const theirs = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: author, number: 100 + number, title: `Theirs ${number}` } });
+    await prisma.vote.createMany({ data: [mine, theirs].map((post) => ({ projectId: project.id, postId: post.id, userId })) });
+  }
+  const person = { userId, email: null, emailVerified: true };
+  const beside = await personPanel(project.id, person, { besides: 1, inbox: { userId: owner.id, view: "open", q: "" } });
+  expect([beside.conversations.length, beside.posts.length, beside.votes.length]).toEqual([20, 20, 20]);
+  expect([beside.conversationCount, beside.postCount, beside.voteCount]).toEqual([23, 24, 24]);
+  // Feedback lists all 20 of their posts and all 20 votes, not 20 between them.
+  const feedback = renderToStaticMarkup(PersonSections({ slug: project.slug, details: beside })).match(/<section aria-label="Feedback"[\s\S]*?<\/section>/)![0];
+  expect(feedback.match(/href="[^"]*\/p\/\d+"/g)).toHaveLength(40);
+  const api = await personPanel(project.id, person, { besides: 1 });
+  expect([api.conversations.length, api.posts.length, api.votes.length]).toEqual([5, 5, 5]);
 });
