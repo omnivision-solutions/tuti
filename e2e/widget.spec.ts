@@ -3277,9 +3277,8 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await ai.getByRole("button", { name: "Not helpful" }).click();
   await expect(ai.getByText("Thanks for letting us know.")).toBeVisible();
 
-  // Not helpful: they ask a person. The customer's site is slow to sign them in, and they type an
-  // address before it does. Once it does, the conversation is theirs: their address replaces it, read-only.
-  const typed = `e2e-typed-${slug}@example.com`;
+  // Not helpful: they ask a person. The customer's site is slow to sign them in: no email asked for meanwhile,
+  // and none once it has, as the conversation is theirs.
   let tokenAsked!: () => void;
   const asked = new Promise<void>((resolve) => (tokenAsked = resolve));
   let releaseToken!: () => void;
@@ -3292,20 +3291,24 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await ai.getByRole("button", { name: "Ask a person" }).click();
   const form = ai.getByRole("form", { name: "Ask a person" });
   await asked;
-  await form.getByLabel("Your email").fill(typed);
+  await expect(form.getByRole("button", { name: "Send to the team" })).toBeDisabled();
+  await expect(form.getByLabel("Your email")).toHaveCount(0);
   // The panel trades the token (a server action) once the page hands it over.
   const signedIn = visitor.waitForResponse((response) => callsTrpc(response.request(), "widgetSession.signIn"));
   releaseToken();
   await signedIn;
   await visitor.unroute("**/token/**");
-  await expect(form.getByLabel("Your email")).toHaveValue(samEmail(slug));
-  await expect(form.getByLabel("Your email")).toHaveAttribute("readonly");
+  await expect(form.getByRole("button", { name: "Send to the team" })).toBeEnabled();
+  await expect(form.getByLabel("Your email")).toHaveCount(0);
   await form.getByLabel("Anything to add? (optional)").fill("I'm on the free plan.");
   await checkpoint(visitor, "widget-docs-ask-a-person");
   await nextModelReply("They want to add a colleague on the free plan.", question);
   await form.getByRole("button", { name: "Send to the team" }).click();
   await expect(ai.getByText("We've passed this to the team. Their reply will show in Messages.")).toBeVisible();
   await checkpoint(visitor, "widget-docs-asked-a-person");
+  // It's Sam's conversation in the team's inbox.
+  await owner.goto(`/app/${slug}/inbox`);
+  await expect(owner.getByRole("main").getByRole("listitem").filter({ hasText: question })).toContainText("Sam from Acme");
   // The visitor is known by a cookie the browser keeps for this site's widget (partitioned), as Lax ones aren't kept in a frame.
   expect((await visitor.context().cookies(portalUrl(slug))).map((cookie) => cookie.name)).toContain("tuti_reader");
 
@@ -3336,10 +3339,6 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await assistant.getByRole("button", { name: "Send" }).click();
   await expect(ai.getByText("I don't know")).toBeVisible();
   await checkpoint(visitor, "widget-docs-ai-no-answer");
-  // Asking a person here starts with the email the customer's site signed them in with.
-  await ai.getByRole("button", { name: "Ask a person" }).last().click();
-  await expect(ai.getByRole("form", { name: "Ask a person" }).getByLabel("Your email")).toHaveValue(samEmail(slug));
-  await ai.getByRole("button", { name: "Cancel" }).click();
   await ai.getByRole("link", { name: "Post this as feedback" }).click();
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
   await expect(widget.getByLabel("Title")).toHaveValue(unrelated);
