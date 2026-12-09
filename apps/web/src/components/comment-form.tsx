@@ -1,6 +1,7 @@
 "use client";
 
 import { type Doc, isEmptyDoc, readableBy } from "@tuti/content";
+import { ArrowUpIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -56,6 +57,9 @@ const drafts = {
  * `post`: the post it comments on (comments.create through /api/trpc), the page refreshed once it's saved; `entry`, a
  * changelog entry's (changelogComments.create). `action`: where it's sent instead (the widget's); `postId` then only keys
  * the kept draft.
+ *
+ * `docked`: the widget's box under a post, one line until it's focused (then its formatting row and room to write), sent
+ * by an arrow inside it.
  */
 export function CommentForm({
   postId,
@@ -73,6 +77,7 @@ export function CommentForm({
   action: sendTo,
   waiting = false,
   guest,
+  docked = false,
 }: {
   postId: string;
   post?: { project: string; number: number };
@@ -91,6 +96,7 @@ export function CommentForm({
   signedIn?: boolean;
   uploads?: EditorUploads;
   guest?: "ask" | "known";
+  docked?: boolean;
 }) {
   const portal = signedIn !== undefined;
   const client = useTRPCClient();
@@ -215,7 +221,20 @@ export function CommentForm({
           </Tabs>
         </>
       )}
-      <Field data-invalid={state.error ? true : undefined} className={cn(internal && "rounded-lg bg-highlight/25")}>
+      <Field
+        data-invalid={state.error ? true : undefined}
+        className={cn(
+          internal && "rounded-lg bg-highlight/25",
+          // One line, its formatting row out of the way, until it's written in; room on the right for the arrow.
+          docked && "relative [&_[role=textbox]]:pr-11 [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
+        )}
+      >
+        {docked && (
+          // In the box's top corner: beside its one line, and at the end of its formatting row once it's written in.
+          <Button type="submit" size="icon-sm" aria-label={pending ? t("posting") : t("comment")} disabled={pending || waiting} focusableWhenDisabled className="absolute top-1 right-1 z-1 w-8!">
+            <ArrowUpIcon aria-hidden />
+          </Button>
+        )}
         <RichEditor
           key={submitted}
           // The portal box's draft, read once as it's made (in the browser, so the page renders the same on both sides).
@@ -272,7 +291,7 @@ export function CommentForm({
         )}
       </Field>
       {guest === "ask" && <GuestFields />}
-      <div className="flex flex-wrap items-center justify-end gap-3">
+      {!docked && <div className="flex flex-wrap items-center justify-end gap-3">
         {notes &&
           (internal ? (
             <p className="mr-auto text-sm text-muted-foreground">Only your team sees it.</p>
@@ -298,7 +317,7 @@ export function CommentForm({
         <Button type="submit" variant={portal ? "outline" : "default"} disabled={pending || waiting} focusableWhenDisabled>
           {pending ? t("posting") : replyTo ? t("reply") : internal ? "Add note" : emailVoters ? "Comment and email" : t("comment")}
         </Button>
-      </div>
+      </div>}
     </form>
   );
 }

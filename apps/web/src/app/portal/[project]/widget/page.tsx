@@ -208,9 +208,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         </div>
       </header>
       )}
-      {/* One item (an article or API operation, a changelog entry): the floating panel widens for it. Outside the keyed
+      {/* One item (an article or API operation, a changelog entry; a post stays at the list's width): the floating panel widens for it. Outside the keyed
           view below, so going from one item to another keeps it wide rather than narrowing it in between. */}
-      {reading && <WidgetWide />}
+      {reading && post === null && <WidgetWide />}
       {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, an update opened from
           Updates, an article, from another's link too) starts at its top: the same element would keep the scroll from the
           one before. A new message keeps Messages' (the conversation it starts opens in place, keeping the focus). Home's and
@@ -234,7 +234,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       <div
         data-widget-scroll
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned Back row or header (WIDGET_PINNED, WidgetBar).
-        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", reading && "scroll-pt-14")}>
+        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", (home || (tab === "whats-new" && !reading)) && "bg-background", reading && "scroll-pt-14", post !== null && "scroll-pb-20")}>
         {home && <Home home={home} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
           (typeof entry === "string" && /^[1-9]\d{0,8}$/.test(entry) ? (
@@ -792,7 +792,7 @@ async function WhatsNewEntry({ slug, number }: { slug: string; number: number })
 /**
  * A post opened from Feedback, in the panel (its tab bar gone): Back to the list it came from (its board and order), and the
  * post as its portal page has it (feedback.portalPost: none they may not see, as there): its status, title and vote box, who
- * posted it and when, its text, and its comments with the box above them (WidgetPost: as on Feedback's list, the portal's
+ * posted it and when, its text, and its comments (not its status changes), with the box docked under them (WidgetPost: as on Feedback's list, the portal's
  * reader, the person the customer's page signs in, or a guest; else the way to sign in).
  */
 async function WidgetPostView({
@@ -837,7 +837,8 @@ async function WidgetPostView({
       </>
     );
   }
-  const { post, comments, events, standing, voter, media, guests, guest } = read;
+  // Its comments only: the status changes ("Moved to Planned") are its portal page's.
+  const { post, comments, standing, voter, media, guests, guest } = read;
   const path = postPath(post);
   const ownWords = boards.find((one) => one.slug === post.board.slug)?.postButton ?? null;
   return (
@@ -882,21 +883,18 @@ async function WidgetPostView({
         )}
       </article>
       <section className="flex flex-col gap-3 border-t pt-5" aria-label={f("commentsLabel")}>
-        <h2 className="font-heading font-semibold">{f("comments", { count: comments.length })}</h2>
-        <WidgetPostComment />
-        <div className="pt-2">
-          <CommentList
-            portal
-            lang={lang}
-            language={language}
-            comments={comments}
-            events={events}
-            mediaUrls={media?.comments ?? null}
-            // Reply and Like for the portal's signed-in reader, as its page; the widget's person only comments.
-            ability={voter ? { can: "act", postId: post.id, project: slug, number: post.number, portal: true } : undefined}
-          />
-        </div>
+        <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{f("comments", { count: comments.length })}</h2>
+        <CommentList
+          portal
+          lang={lang}
+          language={language}
+          comments={comments}
+          mediaUrls={media?.comments ?? null}
+          // Reply and Like for the portal's signed-in reader, as its page; the widget's person only comments.
+          ability={voter ? { can: "act", postId: post.id, project: slug, number: post.number, portal: true } : undefined}
+        />
       </section>
+      <WidgetPostComment />
     </WidgetPost>
   );
 }

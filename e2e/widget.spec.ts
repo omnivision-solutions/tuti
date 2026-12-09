@@ -745,6 +745,8 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   const comments = rita.getByRole("region", { name: "Comments" });
   await expect(comments.getByRole("heading", { name: "1 comment" })).toBeVisible();
   await expect(comments).toContainText("We're on it.");
+  // Its comments only: its move to Planned is on its portal page.
+  await expect(comments).not.toContainText("Moved to");
   await checkpoint(rita, "widget-post");
   await rita.emulateMedia({ colorScheme: "dark" });
   await checkpoint(rita, "widget-post-dark");
@@ -752,9 +754,9 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   // Voting, as on the list (its author's vote was the first).
   await post.getByRole("button", { name: "Upvote (1 vote)" }).click();
   await expect(post.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
-  // Commenting.
-  await comments.getByRole("textbox", { name: "Comment" }).fill("Happens to me too.");
-  await comments.getByRole("button", { name: "Comment", exact: true }).click();
+  // Commenting, in the box docked under the post.
+  await rita.getByRole("textbox", { name: "Comment" }).fill("Happens to me too.");
+  await rita.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(rita.getByText("Comment posted")).toBeVisible();
   await expect(comments.getByRole("heading", { name: "2 comments" })).toBeVisible();
   await expect(comments.getByRole("listitem").filter({ hasText: "Happens to me too." })).toContainText("Rita Reader");
@@ -765,6 +767,13 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   // On a phone, scrolled to its comments' end: Back stays in view.
   await rita.setViewportSize({ width: 390, height: 480 });
   await backPinned(rita.getByRole("link", { name: "Back" }));
+  // Scrolled back to its top, the comment box is still at the bottom of the panel.
+  const postScroller = rita.locator("[data-widget-scroll]");
+  await postScroller.evaluate((element) => element.scrollTo(0, 0));
+  await expect(rita.getByRole("textbox", { name: "Comment" })).toBeInViewport();
+  await expect
+    .poll(() => postScroller.evaluate((element) => Math.round(element.getBoundingClientRect().bottom - element.querySelector('[role="textbox"][aria-label="Comment"]')!.closest("form")!.parentElement!.getBoundingClientRect().bottom)))
+    .toBe(0);
   await rita.setViewportSize({ width: 1280, height: 720 });
   // Back: the board and order it came from, with the tabs.
   await rita.getByRole("link", { name: "Back" }).click();
@@ -837,10 +846,14 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(visitor.getByRole("link", { name: "Sign in" })).toHaveAttribute("target", "_blank");
   await expect(visitor.locator("header", { hasText: "Request" }).getByRole("link", { name: "Back" })).toHaveAttribute("href", "/widget?tab=feedback");
   await expect(visitor.getByRole("button", { name: "Close" })).toHaveCount(1);
-  // Signed out on one they may see: the box is the way to sign in (a new tab), coming back to the post.
+  // Signed out on one they may see: they write, and sending asks them to sign in (a new tab), coming back to the post.
   await visitor.goto(`${portalUrl(slug)}/widget?tab=feedback&post=${darkMode.number}`);
-  const signIn = visitor.getByRole("region", { name: "Comments" }).getByRole("link", { name: "Sign in" });
+  const signIn = visitor.getByRole("link", { name: "Sign in" });
+  await expect(signIn).toHaveCount(0);
+  await visitor.getByRole("textbox", { name: "Comment" }).fill("Please!");
+  await visitor.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(visitor.getByText("Sign in to comment.")).toBeVisible();
+  await expect(visitor.getByRole("textbox", { name: "Comment" })).toHaveText("Please!");
   await expect(signIn).toHaveAttribute("target", "_blank");
   expect(new URL((await signIn.getAttribute("href"))!, portalUrl(slug)).searchParams.get("next")).toBe(`/feedback/feature-requests/dark-mode-${darkMode.number}`);
   await checkpoint(visitor, "widget-post-signed-out");
@@ -873,8 +886,8 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await samPost.getByRole("button", { name: "Upvote (1 vote)" }).click();
   await expect(samPost.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
   const samComments = widget.getByRole("region", { name: "Comments" });
-  await samComments.getByRole("textbox", { name: "Comment" }).fill("Sent from the app.");
-  await samComments.getByRole("button", { name: "Comment", exact: true }).click();
+  await widget.getByRole("textbox", { name: "Comment" }).fill("Sent from the app.");
+  await widget.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(samComments.getByRole("listitem").filter({ hasText: "Sent from the app." })).toContainText("Sam from Acme");
   // His vote stays his after the page reads the post again.
   await expect(samPost.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
@@ -4832,9 +4845,8 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await query(`UPDATE post SET "voteCount" = 7 WHERE title = 'Dark mode' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
   // Guests' comments held too (Settings → Feedback).
   await query(`UPDATE project SET "moderateComments" = true WHERE slug = $1`, [slug]);
-  const comments = panel.getByRole("region", { name: "Comments" });
-  await comments.getByRole("textbox", { name: "Comment" }).fill("Me too.");
-  await comments.getByRole("button", { name: "Comment", exact: true }).click();
+  await panel.getByRole("textbox", { name: "Comment" }).fill("Me too.");
+  await panel.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(panel.getByText("Sent for approval")).toBeVisible();
   await expect(post.getByRole("button", { name: "Remove vote (7 votes)" })).toBeVisible();
 
@@ -5029,17 +5041,20 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }).click();
     await expect(darkMode.getByRole("button", { name: /^Remove vote/ })).toBeVisible();
     expect((await recorded()).moves).toHaveLength(3);
-    // Into a post: the list fades out, the post rises in, to its end though the panel widens for it.
+    // Into a post: the list fades out, the post rises in, the panel at the list's width (it never asks to widen).
+    await page.evaluate(() => {
+      const said: unknown[] = [];
+      (window as unknown as { wide: unknown[] }).wide = said;
+      addEventListener("message", (event) => event.data?.type === "tuti:wide" && said.push(event.data.wide));
+    });
     await widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
     await expect(widget.getByRole("article", { name: "Dark mode" })).toBeVisible();
     expect(await lastMove(4)).toEqual({ animations: away, done: "finished" });
-    // Back once the panel has widened (after the move): a move while it changes size is cut short.
-    await expect.poll(() => widget.locator("body").evaluate(() => innerWidth)).toBeGreaterThan(400);
-    await expect.poll(() => page.evaluate(() => document.getAnimations().filter((animation) => animation instanceof CSSTransition && animation.transitionProperty === "width").length)).toBe(0);
-    // Back: the list fades in, dropping into place, as the panel narrows.
+    // Back: the list fades in, dropping into place.
     await widget.getByRole("link", { name: "Back" }).click();
     await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
     expect(await lastMove(5)).toEqual({ animations: returning, done: "finished" });
+    expect(await page.evaluate(() => (window as unknown as { wide: unknown[] }).wide)).toEqual([]);
     // A new post's form, in the panel's own state: as into a post, and back.
     await widget.getByRole("button", { name: "New post" }).click();
     await expect(widget.getByLabel("Title")).toBeFocused();

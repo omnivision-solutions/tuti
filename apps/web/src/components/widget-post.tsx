@@ -1,6 +1,5 @@
 "use client";
 
-import { MessageCircleIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { createContext, startTransition, use, useEffect, useRef, useState } from "react";
@@ -136,8 +135,9 @@ export function WidgetPostVote({ count, voted }: { count: number; voted: boolean
 }
 
 /**
- * The post's comment box, as on its portal page: for the portal's signed-in reader, the person the customer's page signs
- * in (comments.create with their token), or a guest; else the way to sign in on the portal (a new tab), as an update's.
+ * The post's comment box, docked under it: for the portal's signed-in reader, the person the customer's page signs in
+ * (comments.create with their token), or a guest; anyone else writes too, and sending asks them to sign in on the portal (a
+ * new tab), what they wrote kept for when they're back signed in (the portal reader's draft).
  */
 export function WidgetPostComment() {
   const t = useTranslations("widget");
@@ -146,6 +146,8 @@ export function WidgetPostComment() {
   const client = useTRPCClient();
   const router = useRouter();
   const link = usePortalHref();
+  // Signed out, they've tried to send: the way to sign in, under the box.
+  const [asked, setAsked] = useState(false);
   const SIGNING_IN = { error: t("signingInRetry"), waiting: true };
   // As the widget's person (their token), or a guest (their guest's token, made on their first comment).
   const send = async (_prev: FormState, formData: FormData): Promise<FormState & { held?: boolean }> => {
@@ -175,32 +177,42 @@ export function WidgetPostComment() {
       (error: unknown) => ({ error: errorMessage(error) }),
     );
   };
-  if (portalSignedIn) {
-    return <CommentForm postId={`${postId}:portal`} post={{ project: projectSlug, number }} signedIn uploads={uploads} />;
-  }
-  if (signedIn) {
+  const box = portalSignedIn ? (
+    <CommentForm docked postId={`${postId}:portal`} post={{ project: projectSlug, number }} signedIn uploads={uploads} />
+  ) : signedIn ? (
     // Theirs: one person's draft is never another's box.
-    return <CommentForm key={signedIn.id} postId={`${postId}:${signedIn.id}`} waiting={!token} action={send} signedIn />;
-  }
-  if (guest) {
-    return <CommentForm key="guest" postId={`${postId}:guest`} action={send} signedIn guest={guest} />;
-  }
-  return (
+    <CommentForm docked key={signedIn.id} postId={`${postId}:${signedIn.id}`} waiting={!token} action={send} signedIn />
+  ) : guest ? (
+    <CommentForm docked key="guest" postId={`${postId}:guest`} action={send} signedIn guest={guest} />
+  ) : (
     known &&
     !pending &&
     !signingOut && (
-      <div className="flex items-center gap-3 rounded-xl bg-muted p-4">
-        <MessageCircleIcon aria-hidden className="size-[1.125rem] shrink-0 text-muted-foreground" />
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("signInToComment")}</p>
-        <a
-          href={link(signInTo(path))}
-          target="_blank"
-          rel="noreferrer"
-          className={buttonVariants({ variant: "outline", className: "font-semibold portal:bg-card portal:hover:bg-card/70" })}
-        >
-          {t("signIn")}
-        </a>
-      </div>
+      <>
+        {/* Kept as the portal reader's draft: back in their box once they've signed in there. Never sent from here. */}
+        <CommentForm
+          docked
+          key="signed-out"
+          postId={`${postId}:portal`}
+          signedIn
+          action={async () => {
+            setAsked(true);
+            return { error: t("signInToComment") };
+          }}
+        />
+        {asked && (
+          <a
+            href={link(signInTo(path))}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ variant: "outline", size: "sm", className: "self-end font-semibold portal:bg-card portal:hover:bg-card/70" })}
+          >
+            {t("signIn")}
+          </a>
+        )}
+      </>
     )
   );
+  // Docked at the bottom of what scrolls, over the comments, as the header is at its top (WidgetBar).
+  return box && <div className="sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 flex flex-col gap-2 border-t bg-card p-3">{box}</div>;
 }
