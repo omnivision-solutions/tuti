@@ -334,8 +334,10 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await expect(dialog).toBeHidden();
   await expect(poweredBy).toBeChecked();
 
-  // Messages on: its tab keeps the header in the team's colour.
-  await turnOnMessages(owner, slug);
+  // Messages on (in another tab, the owner's staying on Branding): its tab keeps the header in the team's colour.
+  const widgetSettings = await owner.context().newPage();
+  await turnOnMessages(widgetSettings, slug);
+  await widgetSettings.close();
   // Someone signed in on the portal (so the board shows its post form), in light and dark mode.
   const ada = await signUp(browser, portalUrl(slug), "Ada");
   const storageState = await ada.context().storageState();
