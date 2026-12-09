@@ -2724,6 +2724,8 @@ test("an article in the widget's panel: when it last changed, and its text at th
   const revised = await (await browser.newContext()).newPage();
   await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${article.slug}`);
   await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
+  // At the type scale's floor (docs/design.md: text-xs, 13px), not below it.
+  await expect(revised.getByRole("article").locator("time")).toHaveCSS("font-size", "13px");
   await expect(revised.getByRole("article").locator("time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
   // With Messages, where the panel shows the team's faces: its writer's face beside it (an initial: they have no photo).
   await turnOnMessages(owner, slug);
