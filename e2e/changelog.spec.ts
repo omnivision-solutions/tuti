@@ -145,6 +145,9 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   await expect(team.getByRole("complementary", { name: "Entry settings" })).toContainText("Publishing completes linked posts and emails their voters.");
   // Saved, not published: its status says Draft, first in the sidebar (as a post's is), and there's nothing to view on the portal yet.
   await expect(sidebar.getByRole("region", { name: "Status" })).toHaveText("Status Draft");
+  // A draft's pill filled in the primary colour (by its class: fills fade); a published one's neutral.
+  const filled = /(^|\s)bg-primary(\s|$)/;
+  await expect(sidebar.getByRole("region", { name: "Status" }).getByText("Draft", { exact: true })).toHaveClass(filled);
   await expect(team.locator("a", { hasText: "View on portal" })).toHaveCount(0);
   // The entry is the Changelog's: the sidebar keeps Changelog marked on its page.
   await expect(team.locator('[data-slot="sidebar"][data-state]').getByRole("link", { name: "Changelog", exact: true })).toHaveAttribute("data-active");
@@ -214,6 +217,7 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   await expect(completes.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
   // Where it stands, in the sidebar; where readers see it, in More actions (as on a post's page).
   await expect(sidebar.getByRole("region", { name: "Status" })).toContainText(/^Status Published \d{1,2} \w+/);
+  await expect(sidebar.getByRole("region", { name: "Status" }).getByText(/^Published /)).not.toHaveClass(filled);
   await team.getByRole("button", { name: "More actions" }).filter({ visible: true }).click();
   await expect(team.getByRole("link", { name: "View on portal" })).toHaveAttribute("href", `${portalUrl(slug)}/changelog/dark-mode-is-here`);
   await team.keyboard.press("Escape");
