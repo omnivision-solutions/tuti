@@ -39,7 +39,8 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   await owner.locator(`a[href="/app/${slug}/settings/workflows"]`).click();
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
   await expect(owner).toHaveTitle(/Workflows · Settings · Acme/);
-  await expect(owner.locator('[data-slot="pane-header"]')).toContainText("What happens to a new message, from spam to your team.");
+  // No line under the title: the rail says what the page is.
+  await expect(owner.locator('[data-slot="pane-header"] h1 ~ p')).toHaveCount(0);
   const main = owner.getByRole("main");
   // The path, in the order a message takes it: the AI answers once the message triggers have run.
   await expect(main.getByRole("region", { name: "Workflows" }).getByRole("heading", { level: 2 })).toHaveText(["Spam filter", "New conversation", "User replies", "Tuti AI answers first", "Before handover", "Your team"]);
@@ -58,7 +59,7 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   const started = main.getByRole("list", { name: "When a conversation starts" });
   const replied = main.getByRole("list", { name: "When a user replies" });
   await expect(replied.getByRole("listitem")).toHaveCount(1);
-  await expect(replied.getByRole("listitem")).toContainText("Enterprise repliesIn Enterprise: mark priority");
+  await expect(replied.getByRole("listitem")).toHaveText("Enterprise replies");
   const names = () => started.getByRole("listitem").locator("[id$=-name]");
   await expect(names()).toHaveText(["First", "Second", "Third"]);
   await checkpoint(owner, "workflows");

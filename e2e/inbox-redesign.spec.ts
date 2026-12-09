@@ -107,21 +107,23 @@ test("inbox cards keep triage in details, context folded, and phone details in a
   await expect(details).toBeVisible();
   // A run across midnight can make the first message yesterday by the time it opens.
   await expect(owner.locator(".inbox-day")).toHaveText(/^(Today|Yesterday) · /);
-  // Who they are first and open (their company on its own line, plan a property like any other), and what happened to it (Activity);
-  // the posts open once there are some; the rest folded. Every heading the same height, a line between each.
-  const sectionNamed = (within: typeof details, name: string) => within.locator("details").filter({ has: owner.locator("summary", { hasText: name }) });
-  await expect(details.locator("summary > span")).toHaveText(["Customer details", "Other conversations", "Activity", "Linked posts", "Looks related", "Conversation attributes"]);
-  const folded = ["Other conversations", "Conversation attributes"];
-  for (const name of folded) {
-    await expect(sectionNamed(details, name)).not.toHaveAttribute("open");
-    await expect(sectionNamed(details, name).locator("summary small")).toHaveText(/^\d+$/);
-  }
-  for (const name of ["Customer details", "Activity", "Linked posts", "Looks related"]) await expect(sectionNamed(details, name)).toHaveAttribute("open");
-  await expect(sectionNamed(details, "Customer details").getByRole("group", { name: "Company" })).toHaveText("Northwind");
-  await expect(sectionNamed(details, "Customer details").getByRole("definition")).toContainText(["Business", "12"]);
-  const heights = await details.locator("summary").evaluateAll((summaries) => summaries.map((summary) => summary.getBoundingClientRect().height));
+  // Who they are in a card (their company on its own line, plan a property like any other); then the sections in one card:
+  // their feedback open once they have some, what happened to it (Activity) open, Attributes & links open once posts are
+  // linked or look related; Other conversations folded.
+  // Every heading the same height, a line between each.
+  const sectionNamed = (within: typeof details, name: string) => within.locator(".inbox-detail-sections > details").filter({ has: owner.locator("summary", { hasText: name }) });
+  await expect(details.locator("summary > span")).toHaveText(["Other conversations", "Feedback", "Activity", "Attributes & links"]);
+  await expect(sectionNamed(details, "Other conversations")).not.toHaveAttribute("open");
+  await expect(sectionNamed(details, "Other conversations").locator("summary small")).toHaveText("1");
+  for (const name of ["Feedback", "Activity", "Attributes & links"]) await expect(sectionNamed(details, name)).toHaveAttribute("open");
+  // Their posts, each one line under its votes, its status under it.
+  await expect(details.getByRole("region", { name: "Feedback" }).getByRole("listitem")).toHaveText([/^Votes: \d+Export reports to CSVOpen$/, /^Votes: \d+Shared team calendarsPlanned$/]);
+  const customer = details.getByRole("complementary", { name: "About them" });
+  await expect(customer.getByRole("group", { name: "Company" })).toHaveText("Northwind");
+  await expect(customer.getByRole("definition")).toContainText(["Business", "12"]);
+  const heights = await details.locator(".inbox-detail-sections > details > summary").evaluateAll((summaries) => summaries.map((summary) => summary.getBoundingClientRect().height));
   expect(new Set(heights).size).toBe(1);
-  await expect(details.locator("details").first()).toHaveCSS("border-top-width", "1px");
+  await expect(details.locator("details").first()).toHaveCSS("border-bottom-width", "1px");
   await expect(owner.locator('[data-inbox-conversation] [data-slot="pane-header"]').getByRole("button", { name: "Unassigned, assign conversation", exact: true })).toHaveCount(0);
   await details.getByRole("button", { name: "Unassigned, assign conversation", exact: true }).click();
   await owner.getByRole("menuitem", { name: "Assign to me" }).click();
@@ -141,9 +143,8 @@ test("inbox cards keep triage in details, context folded, and phone details in a
   await details.locator("summary", { hasText: "Other conversations" }).click();
   await expect(details.getByRole("link", { name: "Inviting a teammate" })).toBeVisible();
   const other = details.getByRole("region", { name: "Other conversations", exact: true }).getByRole("listitem");
-  await expect(other).toContainText(/\d+ \w+ · Closed · #4/);
+  await expect(other).toContainText(/Closed · \d+ \w+/);
   await expect(other.locator(".bg-status-closed")).toBeVisible();
-  await expect(other).toContainText("Thanks, that worked. We’re all set!");
   await checkpoint(owner, "section-expanded-dark", { fullPage: false });
   // At 1280px the views' pane leaves no room for the details beside the conversation: they're in a sheet.
   await owner.setViewportSize({ width: 1280, height: 900 });
@@ -200,8 +201,7 @@ test("inbox cards keep triage in details, context folded, and phone details in a
   await expect(sheet.getByRole("button", { name: "Assigned to Olive Owner" })).toBeVisible();
   // As this browser left them: Other conversations was opened above, so it opens here too, after a reload.
   await expect(sectionNamed(sheet, "Other conversations")).toHaveAttribute("open");
-  await expect(sectionNamed(sheet, "Conversation attributes")).not.toHaveAttribute("open");
-  await expect(sectionNamed(sheet, "Customer details")).toHaveAttribute("open");
+  await expect(sectionNamed(sheet, "Feedback")).toHaveAttribute("open");
   await checkpoint(owner, "phone-details-light", { fullPage: false });
   await owner.emulateMedia({ colorScheme: "dark" });
   await checkpoint(owner, "phone-details-dark", { fullPage: false });

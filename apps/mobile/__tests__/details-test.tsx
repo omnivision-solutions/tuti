@@ -572,8 +572,8 @@ const RUN = event("e3", "2026-11-25T10:02:00", {
   text: "ran",
   detail: "2 workflows checked",
   workflows: [
-    { name: "Priority for paying plans", what: "marked this priority" },
-    { name: "Enterprise to Olive", what: "didn't match (not in Enterprise)" },
+    { name: "Priority for paying plans", matched: true, what: "marked this priority" },
+    { name: "Enterprise to Olive", matched: false, what: "didn't match (not in Enterprise)" },
   ],
 });
 const CLOSED = event("e2", "2026-11-12T09:30:00");

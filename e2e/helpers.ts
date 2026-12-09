@@ -230,11 +230,10 @@ export async function afterIntersections(page: Page) {
   });
 }
 
-/** Opens Details in who a conversation is with (their other properties, posts, votes and conversations). */
+/** Opens every section of a conversation's details (their conversations and feedback, Activity, Attributes & links). */
 export async function openPersonDetails(page: Page) {
   await page
-    .getByRole("complementary", { name: "About them" })
-    .locator("details")
+    .locator(".inbox-detail-sections > details")
     .evaluateAll((sections) => sections.forEach((section) => { (section as HTMLDetailsElement).open = true; }));
 }
 
