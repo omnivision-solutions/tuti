@@ -4440,6 +4440,29 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await settled();
   await widget.getByRole("link", { name: "Messages" }).click();
   await expect(widget.getByRole("button", { name: "New message" })).toBeFocused();
+  // The same while they've gone on to the customer's page (its search field) before the list comes: the focus stays there.
+  let releaseBack!: () => void;
+  const backHeld = new Promise<void>((resolve) => (releaseBack = resolve));
+  const backToList = (url: URL) => url.pathname.endsWith("/widget") && url.searchParams.get("tab") === "messages" && !url.searchParams.has("new");
+  await visitor.route(backToList, async (route) => {
+    if (route.request().headers().rsc) {
+      await backHeld;
+    }
+    await route.fallback();
+  });
+  await widget.getByRole("button", { name: "New message" }).click();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toBeVisible();
+  await settled();
+  await widget.getByRole("link", { name: "Messages" }).click();
+  await visitor.evaluate(() => document.body.insertAdjacentHTML("afterbegin", '<input aria-label="Site search">'));
+  const siteSearch = visitor.getByRole("textbox", { name: "Site search" });
+  await siteSearch.focus();
+  releaseBack();
+  await expect(widget.getByText("No messages yet")).toBeVisible();
+  await expect(widget.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+  await expect(siteSearch).toBeFocused();
+  await visitor.unroute(backToList);
+  await settled();
   await widget.getByRole("button", { name: "New message" }).click();
   // The message first; Send asks where to reply, in the box's place, and that sends it. One it can't send (too long)
   // brings the box back with what they wrote and why.

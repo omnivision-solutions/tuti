@@ -838,7 +838,7 @@ the list picks none to approve at once.
   colours and a round Close on it, in the panel's light or dark; it fades up and never takes focus.
   Messages has the tab's header on the panel's surface (as the Help center's) and is a list, newest first: each
   conversation a row with the face and name of who last answered (a teammate, "AI", or the project's name while nobody
-  has) and when on one line, its latest line ("You:" before theirs; a new reply's in bold with the unread dot, read as
+  has) and when on one line, its latest line ("You:" before theirs; a new reply's in medium weight with the unread dot, read as
   "New reply"), then "Closed", "Replied" or "Waiting for a reply", hairlines between rows; and a floating "New message"
   pill (as Feedback's) over its bottom. With none yet, "No messages yet" in the middle and the pill, never a form;
   signed out, the small "Sign in to see your past conversations" line under it. While it loads,

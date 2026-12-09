@@ -615,7 +615,7 @@ function ConversationList({
       )}
       {conversations && conversations.length > 0 && (
         // As the mock: who answered (their face and name, else the project's), when, the latest line and where it stands; a new
-        // reply's line in bold (the mock's medium) with the unread dot. Each row scrolled into view clear of New message floating over the bottom.
+        // reply's line in medium weight (the mock's) with the unread dot. Each row scrolled into view clear of New message floating over the bottom.
         <ul className="-mt-2 flex flex-col" aria-label={t("conversations")}>
           {conversations.map((c) => {
             const name = c.by?.ai ? t("ai") : (c.by?.name ?? projectName);
