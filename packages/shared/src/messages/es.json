@@ -785,7 +785,10 @@
     "chatPostedCard": "Publicado",
     "chatSignInToVote": "<link>Inicia sesión</link> para añadir tu voto.",
     "chatSignInToPost": "<link>Inicia sesión</link> para publicarlo.",
-    "chatCardGone": "Esa publicación ya no está disponible."
+    "chatCardGone": "Esa publicación ya no está disponible.",
+    "newIdea": "Nueva idea",
+    "post": "Publicar",
+    "whatsOnYourMind": "¿Qué tienes en mente?"
   },
   "editor": {
     "formatting": "Formato",

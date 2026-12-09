@@ -4,7 +4,7 @@ import type { MediaUrls } from "@tuti/content";
 import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, Clock3Icon, FlameIcon, PlusIcon, TrendingUpIcon, UserIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, Clock3Icon, FlameIcon, PlusIcon, TrendingUpIcon, UserIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import type { GuestDetails } from "@/components/guest-details";
@@ -13,6 +13,7 @@ import { NewPostForm } from "@/components/new-post-form";
 import { usePortalHref } from "@/components/portal-base";
 import { StatusLabel } from "@/components/post-status-badge";
 import { Button } from "@/components/ui/button";
+import { WidgetBar } from "@/components/widget-bar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { pillClass } from "@/components/filter-pills";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -200,6 +201,8 @@ export type WidgetBoard = {
   button: string;
   /** Its form's: its own, else the defaults. */
   postButton: string;
+  /** Its form's header: its button's own words, else "New idea". */
+  heading: string;
   titlePlaceholder: string;
   detailsPlaceholder: string;
 };
@@ -226,16 +229,21 @@ const addressOf = (search: string) => {
   return JSON.stringify([params.get("board"), params.get("sort"), postingIn(params)]);
 };
 
+/** Whether a new post is being written on Feedback (`feedback`: there's a board to post on), as the panel's address says as it changes. */
+const usePostingNow = (feedback: boolean, given: boolean) =>
+  useSyncExternalStore(subscribeAddress, () => feedback && postingIn(new URLSearchParams(window.location.search)) !== null, () => given);
+
+/** The tab's header, but not over a new post (it has its own, WidgetBar). */
+export function WidgetTabHeader({ feedback, posting, children }: { feedback: boolean; posting: boolean; children: React.ReactNode }) {
+  return usePostingNow(feedback, posting) ? null : children;
+}
+
 /**
  * The panel's footer: the tabs, and "Powered by tuti" under them. No tabs while one item is open (`reading`), nor while a
  * new post is written on Feedback (its Back link the way out), which the panel's address says as it changes.
  */
 export function WidgetFooter({ reading, feedback, posting: given, poweredBy, tabs, children }: { reading: boolean; feedback: boolean; posting: boolean; poweredBy: boolean; tabs: React.ReactNode; children: React.ReactNode }) {
-  const posting = useSyncExternalStore(
-    subscribeAddress,
-    () => feedback && postingIn(new URLSearchParams(window.location.search)) !== null,
-    () => given,
-  );
+  const posting = usePostingNow(feedback, given);
   const alone = reading || posting;
   return (
     <footer className={cn("flex flex-col gap-1 border-t pb-2", alone && (poweredBy ? "pt-2" : "hidden"))}>
@@ -438,10 +446,10 @@ export function WidgetFeedback({
   const postingTo = postAsked === null ? undefined : (boards.find(({ slug }) => slug === postAsked) ?? board ?? boards[0]);
   const posting = postingTo?.slug ?? null;
   // Each time a form opens (or the list shows), one more: a post that comes back after its form was left closes only that
-  // form, never one opened since (even the same board's) with a draft in it.
+  // form, never one opened since (even the same board's) with a draft in it. Another board picked in the form is the same form.
   const [shown, setShown] = useState({ posting, opening: 0 });
   if (shown.posting !== posting) {
-    setShown({ posting, opening: shown.opening + 1 });
+    setShown({ posting, opening: shown.opening + (shown.posting && posting ? 0 : 1) });
   }
   const opening = shown.opening;
   const openingNow = useRef(opening);
@@ -453,22 +461,30 @@ export function WidgetFeedback({
   const bar = useRef<HTMLDivElement>(null);
   // Where the list was scrolled to as the form opened: back there after it (the form starts at the top).
   const listScroll = useRef(0);
+  const writing = posting !== null;
   useEffect(() => {
     // Opened by its button (not by the address): the title takes the focus the button had; closed, the button takes it back.
     // By the board's slug, not its object: a refresh (someone signed in meanwhile) leaves the focus where it is.
     const scroller = document.querySelector("[data-widget-scroll]");
-    if (posting && opened.current) {
+    if (writing && opened.current) {
       scroller?.scrollTo({ top: 0 });
       document.getElementById("post-title")?.focus();
-    } else if (!posting && opened.current) {
+    } else if (!writing && opened.current) {
       scroller?.scrollTo({ top: listScroll.current });
       bar.current?.querySelector("button")?.focus({ preventScroll: true });
     }
-  }, [posting]);
+  }, [writing]);
   const open = (slug: string) => {
     opened.current = true;
     listScroll.current = document.querySelector("[data-widget-scroll]")?.scrollTop ?? 0;
     moveScreen("forward", () => go({ new: slug }));
+  };
+  // Another board for the post being written: the same form (what's typed stays), the address saying which (not a new entry).
+  const postOn = (slug: string) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("new", slug);
+    window.history.replaceState(null, "", url);
+    window.dispatchEvent(new Event(ADDRESS_CHANGED));
   };
   // Back to the list (posted, or Back): the form's entry becomes the list's, without a title from the address, so a reload
   // or Back doesn't start a post (with that title) again. Replaced, not history.back(): in a frame that's the whole tab's
@@ -536,6 +552,8 @@ export function WidgetFeedback({
     document.querySelector("[data-widget-scroll]")?.scrollTo({ top: left.scroll });
   }, [theirs, address]);
   const nameOf = new Map(boards.map((one) => [one.slug, one]));
+  // The list as the address has it (a new post's Back, before the page's script runs).
+  const listHref = link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }) })}`);
   // A post in the panel (`post`), with the address's board and order to come back to.
   const postHref = (number: number) =>
     link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), post: String(number) })}`);
@@ -571,29 +589,18 @@ export function WidgetFeedback({
   const only = board ?? (boards.length === 1 ? boards[0] : undefined);
   return (
     <div className="flex min-h-full flex-1 flex-col gap-3">
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {/* Under a new post's header (WidgetBar is the first thing in what scrolls). */}
+      {error && !postingTo && <p className="text-sm text-destructive">{error}</p>}
       {postingTo ? (
-        // A new post, in the panel in place of the list (no tabs: WidgetFooter): its board's own words as its heading, boxes
-        // and button, and Back to the list it came from.
-        <section aria-labelledby="suggest-idea" className="flex flex-col gap-3">
-          {/* Does nothing until the page's script runs: shown as such, as the bar's button. */}
-          <button
-            type="button"
-            onClick={() => close(true)}
-            disabled={!hydrated}
-            className="inline-flex items-center gap-1.5 self-start text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 [&>svg]:size-4"
-          >
-            <ArrowLeftIcon aria-hidden />
-            <span lang={board?.lang} className="min-w-0">
-              {board ? board.name : boards.length > 1 ? feedback("allBoards") : t("feedback")}
-            </span>
-          </button>
-          <h2 id="suggest-idea" className="font-heading text-base font-semibold break-words">
-            {postingTo.button}
-          </h2>
+        // A new post, in the panel in place of the list (no tabs: WidgetFooter, nor the tab's header: WidgetTabHeader): the
+        // shared header (Back to the list it came from), its board's own words as its title, boxes and button, and the boards
+        // to post on (with more than one) beside the button.
+        <section aria-label={postingTo.heading} className="flex flex-1 flex-col gap-3">
+          <WidgetBar back={listHref} onBack={() => close(true)} title={postingTo.heading} />
+          {error && <p className="text-sm text-destructive">{error}</p>}
           {signedIn && <p className="text-sm text-muted-foreground">{t("postingAs", { name: signedIn.name })}</p>}
           <NewPostForm
-            key={postingTo.slug}
+            key={opening}
             projectSlug={projectSlug}
             boardSlug={postingTo.slug}
             mediaUrls={portalSignedIn ? mediaUrls : null}
@@ -618,6 +625,23 @@ export function WidgetFeedback({
             titlePlaceholder={postingTo.titlePlaceholder}
             detailsPlaceholder={postingTo.detailsPlaceholder}
             boxed
+            footStart={
+              boards.length > 1 && (
+                // Radios (arrow keys move between them), drawn as the panel's pills; they wrap where their names are long.
+                <div role="radiogroup" aria-label={feedback("board")} className="flex min-w-0 flex-wrap gap-1.5">
+                  {boards.map((one) => (
+                    <label
+                      key={one.slug}
+                      lang={one.lang}
+                      className={pillClass(one.slug === postingTo.slug, "h-7 min-w-0 cursor-pointer px-3 text-xs has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset")}
+                    >
+                      <input type="radio" name="board" value={one.slug} checked={one.slug === postingTo.slug} onChange={() => postOn(one.slug)} className="sr-only" />
+                      <span className="truncate">{one.name}</span>
+                    </label>
+                  ))}
+                </div>
+              )
+            }
           />
         </section>
       ) : (

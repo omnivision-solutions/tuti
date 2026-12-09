@@ -17,7 +17,12 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await launcher.click();
   await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await panel.getByRole("button", { name: "New post" }).click();
-  await expect(panel.getByRole("button", { name: "Sign in to post" })).toBeVisible();
+  // Post opens the portal's sign-in in a new tab.
+  {
+    const [signIn] = await Promise.all([owner.waitForEvent("popup"), panel.getByRole("button", { name: "Post", exact: true }).click()]);
+    await signIn.waitForURL(/\/sign-in\?/);
+    await signIn.close();
+  }
 
   // Not on Settings' pages with a preview, whose previews show the project's own widget: opened there, the app doesn't install it…
   const appLauncher = owner.locator('body > button[aria-controls="tuti-widget"]');
@@ -155,7 +160,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await panel.getByRole("button", { name: "New post" }).click();
   await panel.getByLabel("Title").fill("Export to CSV");
-  await panel.getByRole("button", { name: "Submit post" }).click();
+  await panel.getByRole("button", { name: "Post", exact: true }).click();
   await expect(panel.getByText("Feedback posted")).toBeVisible();
   await checkpoint(owner, "app-widget-signed-in");
   await expect(owner.locator('script[src$="/widget.js"]')).toHaveCount(1);
@@ -167,7 +172,12 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await owner.waitForURL(`${CLOUD_URL}/app/auth/sign-in`);
   await launcher.click();
   await panel.getByRole("button", { name: "New post" }).click();
-  await expect(panel.getByRole("button", { name: "Sign in to post" })).toBeVisible();
+  // Post opens the portal's sign-in in a new tab.
+  {
+    const [signIn] = await Promise.all([owner.waitForEvent("popup"), panel.getByRole("button", { name: "Post", exact: true }).click()]);
+    await signIn.waitForURL(/\/sign-in\?/);
+    await signIn.close();
+  }
 
   // Not on the signed-out pages, loaded afresh: no script (the launcher would only come after it loads).
   await owner.goto("/app/auth/sign-in");

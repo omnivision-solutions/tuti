@@ -77,6 +77,7 @@ export function NewPostForm({
   widgetGuest,
   widgetGuestToken,
   boxed = false,
+  footStart,
 }: Placeholders & {
   projectSlug: string;
   boardSlug: string;
@@ -90,7 +91,7 @@ export function NewPostForm({
   postButton?: string;
   /** Just the title until it's clicked or typed in (a board's box). */
   collapsible?: boolean;
-  /** No details or posting: "Sign in to post" instead, coming back with the title. */
+  /** No details or posting: "Sign in to post" instead, coming back with the title (the widget's, `boxed`: the whole form, Post signing in). */
   signedOut?: boolean;
   /** After each post. */
   onPosted?: () => void;
@@ -112,8 +113,13 @@ export function NewPostForm({
   widgetGuest?: () => Promise<string | null>;
   /** That token, once they have one: similar posts say whether the guest voted for them. */
   widgetGuestToken?: string | null;
-  /** The widget panel's: the title and details in boxes (8px corners), its button the form's width. */
+  /**
+   * The widget panel's: the title on one line over the details, which fill the panel, its button in a row pinned at the
+   * bottom. Signed out, it all shows, and Post signs in (a new tab, back to the board with the title).
+   */
   boxed?: boolean;
+  /** At the start of that row (the widget's boards). */
+  footStart?: React.ReactNode;
 }) {
   const at = usePortalHref();
   // In the page's language: signing in comes back to it.
@@ -302,6 +308,7 @@ export function NewPostForm({
     <form
       ref={formRef}
       data-expanded={collapsible && !oneLine ? true : undefined}
+      className={cn(boxed && "flex flex-1 flex-col")}
       // Signed out, sending it (Enter, or "Sign in to post") signs in rather than posting; before the page's
       // script runs, as a plain GET to sign-in, which brings the title back to this board.
       {...(signedOut
@@ -310,11 +317,18 @@ export function NewPostForm({
             method: "get",
             target: linkTarget,
             onSubmit: (event: React.FormEvent<HTMLFormElement>) => {
+              const title = String(new FormData(event.currentTarget).get("title") ?? "").trim();
+              if (linkTarget && boxed) {
+                // Its title only, as the GET would send without the details (sign-in brings back the title alone).
+                event.preventDefault();
+                window.open(at(`/sign-in?${new URLSearchParams({ next: returnTo, ...(title && { title }) })}`), linkTarget);
+                return;
+              }
               if (linkTarget) {
                 return;
               }
               event.preventDefault();
-              router.push(signInFor(String(new FormData(event.currentTarget).get("title") ?? "").trim()));
+              router.push(signInFor(title));
             },
           }
         : keepingFields(action))}
@@ -325,7 +339,7 @@ export function NewPostForm({
         <>
         </>
       )}
-      <FieldGroup className={cn(oneLine && "flex-row flex-wrap items-center gap-2")}>
+      <FieldGroup className={cn(oneLine && "flex-row flex-wrap items-center gap-2", boxed && "flex-1 gap-3")}>
         {/* No boxes: a title and the details, as they're published. */}
         <Field data-invalid={state.error ? true : undefined} className={cn(oneLine && "w-auto min-w-0 flex-1 basis-24")}>
           {/* One element throughout (swapping it as the box opens would lose the focus and what's typed): the design
@@ -343,12 +357,12 @@ export function NewPostForm({
             onChange={(e) => suggest(e.target.value)}
             aria-invalid={state.error ? true : undefined}
             className={
-              oneLine || boxed
+              oneLine
                 ? "text-base md:text-base"
                 : cn(
                     "h-auto rounded-none border-0 bg-transparent px-0 py-0 shadow-none focus-visible:ring-0 dark:bg-transparent",
                     BARE_TITLE,
-                    collapsible ? "text-lg md:text-lg" : "text-xl md:text-xl",
+                    boxed ? "text-base font-semibold md:text-base" : collapsible ? "text-lg md:text-lg" : "text-xl md:text-xl",
                   )
             }
           />
@@ -357,20 +371,28 @@ export function NewPostForm({
 
         {!oneLine && similarList}
 
-        {signedOut ? (
+        {signedOut && !boxed ? (
           // Submits the form (its sign-in GET, or the push above), so a title typed before the script ran goes too;
           // an empty title may sign in as well.
-          <Button type="submit" formNoValidate className={cn(boxed ? "w-full font-semibold" : !oneLine && "self-end")}>
+          <Button type="submit" formNoValidate className={cn(!oneLine && "self-end")}>
             {t("signInToPost")}
           </Button>
         ) : (
           <>
             {expanded && (
               <div
-                className={cn(
-                  boxed &&
-                    "rounded-lg border border-input bg-card px-2.5 py-2 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-background",
-                )}
+                // The widget's: the rest of the panel, a press anywhere in it writing.
+                className={cn(boxed && "flex-1 cursor-text")}
+                onPointerDown={
+                  boxed
+                    ? (event) => {
+                        if (event.target === event.currentTarget) {
+                          event.preventDefault();
+                          event.currentTarget.querySelector<HTMLElement>("[contenteditable]")?.focus();
+                        }
+                      }
+                    : undefined
+                }
               >
                 <RichEditor
                   key={submitted}
@@ -383,11 +405,21 @@ export function NewPostForm({
                 />
               </div>
             )}
-            {expanded && guest === "ask" && <GuestFields />}
-            {expanded && screenshots && <ScreenshotAttach shot={shot} onShot={setShot} onEditing={setEditingShot} busy={pending} />}
-            <Button type="submit" disabled={pending || editingShot} focusableWhenDisabled className={cn(boxed ? "w-full font-semibold" : !oneLine && "self-end")}>
-              {pending ? t("posting") : (postButton ?? t("submitPost"))}
-            </Button>
+            {expanded && guest === "ask" && !signedOut && <GuestFields />}
+            {expanded && screenshots && !signedOut && <ScreenshotAttach shot={shot} onShot={setShot} onEditing={setEditingShot} busy={pending} />}
+            {boxed ? (
+              // Pinned to the panel's bottom edge (past the scroll area's padding) once the text runs longer than the panel.
+              <div className="sticky -bottom-4 -mb-4 flex items-center gap-3 border-t bg-card pt-3 pb-4">
+                {footStart}
+                <Button type="submit" size="sm" formNoValidate={signedOut} disabled={pending || editingShot} focusableWhenDisabled className="ml-auto font-semibold">
+                  {pending ? t("posting") : (postButton ?? t("submitPost"))}
+                </Button>
+              </div>
+            ) : (
+              <Button type="submit" disabled={pending || editingShot} focusableWhenDisabled className={cn(!oneLine && "self-end")}>
+                {pending ? t("posting") : (postButton ?? t("submitPost"))}
+              </Button>
+            )}
           </>
         )}
         {oneLine && similarList}

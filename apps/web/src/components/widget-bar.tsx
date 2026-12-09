@@ -19,8 +19,10 @@ const ICON = "widget-press-icon text-muted-foreground hover:text-foreground";
  * of what scrolls, so a long item's way out stays in view (on a phone, where the panel is the whole screen, as anywhere):
  * it starts where the scroller's padding would and sticks at its very top, the padding taken into it; a hairline under it.
  */
-export function WidgetBar({ back, backLabel, backLang, title, titleLang, open }: {
+export function WidgetBar({ back, onBack, backLabel, backLang, title, titleLang, open }: {
   back: string;
+  /** Back in the panel itself (a new post, whose form is the address's `new`): `back` is then only where it goes before the page's script runs. */
+  onBack?: () => void;
   /** Back's name where it says where it goes (Home, for a post opened from there); else "Back". */
   backLabel?: string;
   /** Back's name's language where it's the team's words (a collection's name), not the panel's. */
@@ -38,7 +40,16 @@ export function WidgetBar({ back, backLabel, backLang, title, titleLang, open }:
     <header className="sticky -top-4 z-10 -mx-4 -mt-4 flex items-center gap-1 self-stretch border-b bg-card py-2.5 pr-4 pl-2">
       {/* No tooltip: one opening under the pointer as Back's move starts cuts the move short. */}
       {/* Its name in its own language where it's the team's words (an aria-label can't say which). */}
-      <Link href={back} aria-label={backLang ? undefined : label} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), ICON)}>
+      <Link
+        href={back}
+        onClick={
+          onBack &&
+          ((event) => {
+            event.preventDefault();
+            onBack();
+          })
+        }
+        aria-label={backLang ? undefined : label} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), ICON)}>
         <ChevronLeftIcon aria-hidden className="size-[1.125rem]" />
         {backLang && (
           <span lang={backLang} className="sr-only">
