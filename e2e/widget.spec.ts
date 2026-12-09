@@ -303,8 +303,16 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(tabs).toHaveCount(0);
   const entryCover = widget.getByRole("img", { name: "Dark mode is here" });
   await expect.poll(() => entryCover.evaluate((img) => img.getBoundingClientRect().height)).toBeLessThanOrEqual(192);
-  // At its top.
+  // At its top, under its own header: ‹ back to Updates, no title, its portal page in a new tab, Close; not the tab's
+  // (the project's name) and no Back row.
   await expect(widget.getByRole("link", { name: "Updates", exact: true })).toBeInViewport();
+  const entryHeader = widget.locator("header").filter({ has: widget.getByRole("link", { name: "Updates", exact: true }) });
+  await expect(entryHeader.getByRole("link")).toHaveCount(2);
+  await expect(entryHeader.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("target", "_blank");
+  await expect(entryHeader.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", /\/changelog\/dark-mode-is-here$/);
+  await expect(entryHeader.getByRole("button", { name: "Close" })).toBeVisible();
+  await expect(widget.getByRole("button", { name: "Close" })).toHaveCount(1);
+  await expect(widget.getByText("Acme", { exact: true })).toHaveCount(0);
   await expect(widget.getByText("Every screen follows your system's setting until you pick one.").first()).toBeVisible();
   // Its reactions: signed in only on the portal, not by this site, so they're shown but not hers to give.
   await expect(widget.getByRole("button", { name: /^React with 🎉/ })).toBeDisabled();
