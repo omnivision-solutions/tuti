@@ -7,7 +7,7 @@ import { notFound, redirect } from "next/navigation";
 import { ChangelogEntryView } from "@/components/changelog-entry";
 import { PoweredByTuti } from "@/components/portal-look";
 import { PORTAL_FONT_CLASSES } from "@/components/portal-fonts";
-import { SampleBadge } from "@/components/sample-badge";
+import { HeldBadge, SampleBadge } from "@/components/sample-badge";
 import { DocsAssistantProvider } from "@/components/docs-assistant";
 import { PortalBaseProvider } from "@/components/portal-base";
 import { ChangelogSeen } from "@/components/changelog-seen";
@@ -528,7 +528,7 @@ async function IdeaRows({ heading, ideas }: { heading: string; ideas: Idea[] }) 
     <section aria-label={heading} className={cn(CARD, "overflow-hidden px-0")}>
       <div className="flex items-center gap-3 px-4 pt-3 pb-1">
         <h2 className="min-w-0 flex-1 text-sm font-semibold">{heading}</h2>
-        <Link href={at("/widget?tab=feedback")} aria-label={`${t("seeAll")}: ${heading}`} className="widget-press flex shrink-0 items-center rounded-sm text-sm font-medium text-primary hover:underline">
+        <Link href={at("/widget?tab=feedback")} className="widget-press flex shrink-0 items-center rounded-sm text-sm font-medium text-primary hover:underline">
           {t("seeAll")}
           <ChevronRightIcon aria-hidden className="size-4" />
         </Link>
@@ -540,7 +540,13 @@ async function IdeaRows({ heading, ideas }: { heading: string; ideas: Idea[] }) 
             <Link href={at(`/widget?tab=feedback&post=${idea.number}&from=home`)} className={cn(CARD_ROW, "group")}>
               <span data-hairline className={cn("flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2.5 transition-colors group-hover:border-transparent group-focus-visible:border-transparent", index > 0 && "border-t")}>
                 <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-                  {idea.status !== "OPEN" && <StatusLabel status={idea.status} className="gap-1.25 text-xs leading-4 [&>svg]:size-3" />}
+                  {/* As the Feedback tab's: the status where it says something, and awaiting approval (their own, held). */}
+                  {(idea.status !== "OPEN" || idea.held) && (
+                    <span className="flex items-center gap-2">
+                      {idea.status !== "OPEN" && <StatusLabel status={idea.status} className="gap-1.25 text-xs leading-4 [&>svg]:size-3" />}
+                      {idea.held && <HeldBadge />}
+                    </span>
+                  )}
                   <span lang={team} className="max-w-full text-sm leading-[1.35] font-semibold wrap-anywhere">
                     {idea.title}
                   </span>

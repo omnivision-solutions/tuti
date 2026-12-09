@@ -801,7 +801,7 @@ the list picks none to approve at once.
   pills. Feedback: each idea a row (the whole row its link, 10px round, a muted hover; hairlines between rows that give
   way to a hovered one; the text 14px from the panel's edges), the widget's form of the row the approved mock gives the
   board, the widget and the inbox (the board's with one line of its text, the widget's none, the inbox's no text and no
-  meta line; the board and the inbox move to it in their own PRs): its status where it says something (icon and coloured name, 13px semibold; Mine shows every one), the title
+  meta line, as Home's Trending and In progress; the board and the inbox move to it in their own PRs): its status where it says something (icon and coloured name, 13px semibold; Mine shows every one), the title
   (14px semibold, wrapping), then a 13px muted line: the author's face (16px, `PortalAvatar`), their name in semibold,
   how long ago, narrow (`timeAgo`'s `narrow`: "3w ago") and " · N comments" (left out with none); no line of its text,
   and never its board. The vote box (`compact`, 42×48, 14px) on the right, centred. The header's Filter is a menu of the board (of several, with counts) and
@@ -816,7 +816,10 @@ the list picks none to approve at once.
   project's colour; the whole card one link to a new message's screen), search for help (three suggested articles as rows under it), "Share feedback" (one row: its tile, name and chevron),
   each card's rows reaching its edges so a hover fills it to its rounded corners, the latest
   update (its cover edge to edge under a "Latest update" badge in the text's colour, then its title, "2 new" when some are unread, and
-  "See all", opening Updates), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
+  "See all", opening Updates), where Feedback is on "Trending" and "In progress" (each a card headed by its name and
+  "See all", opening Feedback, of up to three of the posts Feedback shows them as the row's compact form: the status over
+  the title and the inbox's smaller vote box on the right, never drawn as voted, no text, meta line or board; each opening
+  in the panel with Back to Home; a section with none left out), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
   quick links.
   The Help center: one 36px search box, 10px round ("Search…" in 13px) with Ask AI inside its end, then the collections as one
   unlabelled list (12px under the box when nothing is between them; as UserJot's: a 32px tile (8px round) in the project's tint with the icon in its colour, a book where a collection
