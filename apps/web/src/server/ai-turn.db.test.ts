@@ -378,6 +378,29 @@ test("an automated email whose reason the AI can't write is still closed, its no
   expect((await conversation(4)).status).toBe("OPEN");
 });
 
+test("an automated email isn't closed over the person writing again, or a teammate taking over, while the AI writes its reason", async () => {
+  const { admin, mail, reply, turn, state, conversation } = await setup();
+  // They write a real question meanwhile: open, with its own turn due.
+  await mail("Your password was changed. Do not reply.");
+  model.decide({ person: 0.01, reply: 0.05 }, "password was changed");
+  model.decide({ automated: 0.9 }, "password was changed");
+  model.reply("a security notice from Example Platform", () => reply("Actually, I can't log in, please help"), "password was changed");
+  expect(await turn()).toBe("nothing");
+  expect(await conversation()).toMatchObject({ status: "OPEN", handledBy: "AI", pathDueAt: expect.any(Date) });
+  expect((await state()).thread).toEqual(["USER: Your password was changed. Do not reply.", "USER: Actually, I can't log in, please help"]);
+
+  // A teammate takes the next one over meanwhile: theirs, open, with no note and nothing closed by the AI.
+  await mail("Your export is ready. Do not reply.");
+  model.decide({ person: 0.01, reply: 0.05 }, "export is ready");
+  model.decide({ automated: 0.9 }, "export is ready");
+  model.reply("an export notice from Example Platform", () => call(updateConversation, admin, { number: 2, handledBy: "team" }), "export is ready");
+  expect(await turn(2)).toBe("nothing");
+  expect(await state(2)).toEqual({ handledBy: "TEAM", due: false, thread: ["USER: Your export is ready. Do not reply."] });
+  const { id, status } = await conversation(2);
+  expect(status).toBe("OPEN");
+  expect(await prisma.conversationEvent.count({ where: { conversationId: id, kind: "status", actor: "ai" } })).toBe(0);
+});
+
 test("a request for a person after a long message is still read: the newest text is kept where the messages are too long", async () => {
   const { mail, reply, turn, handovers } = await setup();
   await mail(`My export fails. ${"Here is the log line. ".repeat(150)}`);
