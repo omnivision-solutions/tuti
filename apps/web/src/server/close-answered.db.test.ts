@@ -10,7 +10,7 @@ import { getAiFirst, updateAiFirst } from "./operations/ai-first";
 import { getConversationActivity } from "./operations/conversation-activity";
 import { mailSubdomain } from "./inbound";
 import { notifyInboxNow, subscribeInbox } from "./live";
-import { addMessage, createConversation } from "./operations/conversations";
+import { addMessage } from "./operations/conversations";
 
 /**
  * The `close-answered` job: a conversation the AI has and answered last closes once its answer has had no reply for the
@@ -28,22 +28,31 @@ test("closes what the AI answered last after the project's days with no reply, a
   await prisma.project.update({ where: { id: projectId }, data: { supportInbox: true } });
   const admin = { actor: { kind: "user" as const, userId: owner.id }, projectId };
 
-  /** A conversation the AI has, its messages as given (the last `ago` before now, the others a minute apart before it). */
-  async function conversation(ago: number, authors: ("USER" | "AI" | "NOTE")[] = ["AI"], data: Parameters<typeof prisma.conversation.update>[0]["data"] = {}) {
-    const { number } = await call(createConversation, admin, { email: `e2e-${authors.join("-").toLowerCase()}-${ago}@example.com`, body: "How do I export?" });
-    const { id } = await prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId, number } }, select: { id: true } });
-    for (const author of authors) {
-      await addMessage(id, projectId, author === "NOTE" ? { author: "TEAM", authorId: owner.id, channel: "APP", body: "Checked", note: true } : { author, authorId: null, channel: "EMAIL", body: "Settings → Export" });
-    }
-    // Backdated, the newest `ago` ago, as the app keeps `lastMessageAt` (its newest that isn't a note).
-    const messages = await prisma.conversationMessage.findMany({ where: { conversationId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true } });
-    for (const [i, message] of messages.entries()) {
-      await prisma.conversationMessage.update({ where: { id: message.id }, data: { createdAt: new Date(Date.now() - ago - i * 60_000) } });
-    }
-    // The AI's answers emailed, as the sender leaves them.
-    await prisma.conversationMessage.updateMany({ where: { conversationId: id, author: "AI" }, data: { emailStatus: "SENT" } });
-    const spoken = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, note: false }, orderBy: { createdAt: "desc" } });
-    await prisma.conversation.update({ where: { id }, data: { handledBy: "AI", status: "OPEN", pathDueAt: null, lastMessageAt: spoken.createdAt, ...data } });
+  /**
+   * A conversation the AI has, as the inbox leaves it (written here, not through the inbox's path: this file is about the
+   * job): their question, then the messages given, the last `ago` before now and each a minute after the one before; the
+   * AI's emailed. `lastMessageAt` is its newest that isn't a note, as the app keeps it.
+   */
+  let numbers = 0;
+  async function conversation(ago: number, authors: ("USER" | "AI" | "NOTE")[] = ["AI"], data: Omit<Parameters<typeof prisma.conversation.create>[0]["data"], "projectId" | "number" | "subject" | "origin"> = {}) {
+    const number = ++numbers;
+    const written = ["USER" as const, ...authors].map((author, i, all) => ({ author, at: new Date(Date.now() - ago - (all.length - 1 - i) * 60_000) }));
+    const lastMessageAt = written.findLast((message) => message.author !== "NOTE")!.at;
+    const { id } = await prisma.conversation.create({
+      data: { projectId, number, subject: "Export", origin: "EMAIL", email: `e2e-${number}@example.com`, handledBy: "AI", lastMessageAt, ...data },
+    });
+    await prisma.conversationMessage.createMany({
+      data: written.map(({ author, at }) => ({
+        projectId,
+        conversationId: id,
+        author: author === "NOTE" ? ("TEAM" as const) : author,
+        note: author === "NOTE",
+        channel: "EMAIL" as const,
+        body: author === "USER" ? "How do I export?" : "Settings → Export",
+        ...(author === "AI" && { emailStatus: "SENT" as const }),
+        createdAt: at,
+      })),
+    });
     return { id, number };
   }
   const status = async ({ id }: { id: string }) => (await prisma.conversation.findUniqueOrThrow({ where: { id }, select: { status: true } })).status;
@@ -77,7 +86,7 @@ test("closes what the AI answered last after the project's days with no reply, a
   await mailSubdomain(projectId);
   await handlers.sendConversationReplies({}, quiet);
   vi.unstubAllEnvs();
-  expect(mailbox.emails.filter((email) => email.to.includes(`e2e-ai-${4 * DAY}@example.com`))).toHaveLength(1);
+  expect(mailbox.emails.filter((email) => email.to.includes(`e2e-${sentLate.number}@example.com`))).toHaveLength(1);
   // Snoozed: its snooze goes with it, as a teammate's close does.
   const snoozed = await conversation(4 * DAY, ["AI"], { snoozedUntil: new Date(Date.now() + DAY), snoozedAt: new Date() });
   const sample = await conversation(4 * DAY, ["AI"], { sample: true });
