@@ -180,6 +180,10 @@ between blocks, bold and headings in full ink at 600 (a heading 15px, a sub-head
 list items 4px apart, inline code as the article's chips, a callout a soft grey fill. Every comment is in it (the
 portal's, the widget's and the app's, a post's and a changelog entry's: `CommentList`), and the comment box writes in it
 (the widget's docked one too), except at 16px on a touch screen, where iOS zooms in on a smaller field.
+The app's small previews are in it too: a post's text on its page (at most 65ch wide) and in Feedback's pane beside the
+list, and the help center's newest version beside the article's editor. Article diffs (`ArticleDiff`: a version against the current one, unpublished changes)
+keep the base `rich-text` at the block's `text-sm`: their red, green and muted text says what changed, which the reading
+grey would cover.
 
 ## Layout
 
@@ -929,7 +933,7 @@ Use these instead of hand-rolling layout:
   - A list that's triaged (Feedback) opens a row in a pane beside it, the whole
     width: `?post=<number>` in the address (shareable, Back works), the list
     left as it was, the open row highlighted out to its list's edges
-    (`ItemRow selected`). The pane holds what triage needs (description, properties,
+    (`ItemRow selected`). The pane holds what triage needs (description, in the compact style, properties,
     voters, a reply) and "Open full page" for the rest; J and K step through
     the list in it, Esc closes it (`pageShortcut`: not while typing, nor with a
     dialog or menu open). On a phone the pane takes the list's place, its

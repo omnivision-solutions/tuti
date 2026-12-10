@@ -447,7 +447,7 @@ function NewestVersion({ newest, merged = false }: { newest: NewestVersionData; 
       {/* Scrolls: focusable, so it scrolls from the keyboard too. */}
       <div tabIndex={0} role="region" aria-label="Its text" className="max-h-96 overflow-y-auto rounded-lg border bg-background p-3">
         <p className="mb-2 font-semibold">{newest.title}</p>
-        <RichText doc={newest.content} mediaUrls={newest.mediaUrls} className="rich-text text-sm" />
+        <RichText doc={newest.content} mediaUrls={newest.mediaUrls} className="rich-text compact-text" />
       </div>
     </section>
   );
