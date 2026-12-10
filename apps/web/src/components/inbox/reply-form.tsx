@@ -10,6 +10,7 @@ import { cn } from "cn";
 import { AttachButton, type Upload, UploadList, useUploads } from "@/components/attachment-uploads";
 import { actOn, refreshAfterAction } from "@/components/inbox/list-keys";
 import { InsertArticleDialog, type InsertableArticle } from "@/components/inbox/insert-article";
+import { MessageText } from "@/components/inbox/message-text";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Field, FieldError } from "@/components/ui/field";
@@ -17,6 +18,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { insertAt, linkToInsert, type Opened } from "@/lib/insert-link";
+import { listKeyDown, listPaste } from "@/lib/list-typing";
 import { useShortcutLabel } from "@/lib/shortcut-keys";
 import { nativeLanguageName } from "@/lib/language-name";
 import { previewAfter, previewToShow, type ReplyPreview, wantsPreview, withoutAdvice } from "@/lib/reply-preview";
@@ -419,7 +421,9 @@ export function ReplyForm({
                 event.preventDefault();
                 form.current?.requestSubmit();
               }
+              listKeyDown(event);
             }}
+            onPaste={listPaste}
             rows={2}
             // While it's sending, what's there is what's sent: nothing to add that the send would then clear or repeat.
             readOnly={pending}
@@ -461,9 +465,9 @@ export function ReplyForm({
             ) : (
               // Held to a third of the screen, so the reply box stays in view above it (a phone with its keyboard open);
               // scrolled inside, from the keyboard too.
-              <p lang={shownPreview.language} tabIndex={0} className="mt-0.5 max-h-[30vh] overflow-y-auto text-sm break-words whitespace-pre-wrap">
-                {shownPreview.text}
-              </p>
+              <div lang={shownPreview.language} tabIndex={0} className="mt-0.5 max-h-[30vh] overflow-y-auto text-sm break-words whitespace-pre-wrap">
+                <MessageText text={shownPreview.text} ugc={false} />
+              </div>
             )}
           </div>
         )}

@@ -205,8 +205,24 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await owner.locator('input[type="file"]').setInputFiles({ name: "steps.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 the steps") });
   await uploading;
   await expect(owner.getByRole("list", { name: "Files to send" })).toContainText(/steps\.pdf\s*1 KB/);
-  // Its "1. " lines are a numbered list (as the AI's and a workflow's set reply are), the reply still plain text.
-  await owner.getByRole("textbox", { name: "Reply" }).fill("These are the steps:\n1. Open Reports\n2. Pick Export");
+  // A copied list pastes as list lines. Typing one, Enter on an item starts the next and on an empty one ends the list;
+  // its "1. " lines are a numbered list once sent (as the AI's and a workflow's set reply are), the reply still plain text.
+  const replyBox = owner.getByRole("textbox", { name: "Reply" });
+  await replyBox.evaluate((box) => {
+    const data = new DataTransfer();
+    data.setData("text/html", "<ul><li>Reports</li><li><b>Export</b></li></ul>");
+    data.setData("text/plain", "Reports\nExport");
+    box.focus();
+    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(replyBox).toHaveValue("- Reports\n- Export");
+  await replyBox.fill("These are the steps:\n1. Open Reports");
+  await replyBox.press("Enter");
+  await replyBox.pressSequentially("Pick Export");
+  await replyBox.press("Enter");
+  await expect(replyBox).toHaveValue("These are the steps:\n1. Open Reports\n2. Pick Export\n3. ");
+  await replyBox.press("Enter");
+  await expect(replyBox).toHaveValue("These are the steps:\n1. Open Reports\n2. Pick Export\n");
   await owner.getByRole("button", { name: "Send", exact: true }).click();
   await expect(messages).toHaveCount(3);
   await expect(messages.last().locator("ol > li")).toHaveText(["Open Reports", "Pick Export"]);
