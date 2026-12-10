@@ -272,6 +272,9 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(view.getByRole("deletion")).toHaveCount(0);
   await expect(view.getByText("Ask us if the theme doesn't change.")).toBeVisible();
   await expect(view.getByText("Pick Light in Settings.")).toHaveCount(0);
+  // In the help center's reading style: the published page's size and grey (compared there, once it's published).
+  const look = (text: Locator) => text.evaluate((element) => ["fontSize", "lineHeight", "color"].map((key) => getComputedStyle(element)[key as "color"]));
+  const previewLook = await look(view.getByText("Themes apply at once."));
   await checkpoint(owner, "autopilot-article-clean");
   await view.getByRole("tab", { name: "Changes" }).click();
   // In dark, and on a phone (the tabs and stepping on one row, Approve at the bottom of the screen).
@@ -464,6 +467,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   const portalArticle = await owner.context().newPage();
   await portalArticle.goto(`${portalUrl(slug)}/help/${articleSlug}`);
   await expect(portalArticle.getByText("Pick Light, Dark or System in Settings.")).toBeVisible();
+  expect(await look(portalArticle.getByText("Themes apply at once."))).toEqual(previewLook);
   await portalArticle.close();
 
   // The post is completed, linked to the pull request, with the way back to its activity in Autopilot.
