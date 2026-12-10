@@ -29,6 +29,34 @@ export function enterInList(value: string, start: number, end: number): Edit | n
 }
 
 /**
+ * ⌘/Ctrl+Shift+8 (bullets) or 7 (numbers), as in other support inboxes: the lines the caret or the selection is on
+ * become a list of that kind ("- ", or numbered from 1), or, already all one, plain lines again. Blank lines in a
+ * selection stay blank.
+ */
+export function toggleList(value: string, start: number, end: number, ordered: boolean): Edit {
+  const from = value.lastIndexOf("\n", start - 1) + 1;
+  // A selection ending at a line's start (three whole lines selected) leaves that line out.
+  const last = end > start && value[end - 1] === "\n" ? end - 1 : end;
+  const lineEnd = value.indexOf("\n", last);
+  const to = lineEnd === -1 ? value.length : lineEnd;
+  const lines = value.slice(from, to).split("\n");
+  const filled = lines.filter((line) => line.trim() !== "");
+  const off = filled.length > 0 && filled.every((line) => MARKER.exec(line)?.[ordered ? 3 : 2] !== undefined);
+  let number = 0;
+  const text = lines
+    .map((line) => {
+      const bare = line.replace(MARKER, "$1");
+      if (off || (line.trim() === "" && lines.length > 1)) {
+        return off ? bare : line;
+      }
+      const [, indent, words] = /^(\s*)(.*)$/.exec(bare)!;
+      return `${indent}${ordered ? `${++number}. ` : "- "}${words}`;
+    })
+    .join("\n");
+  return { from, to, text };
+}
+
+/**
  * Copied HTML with a list in it (a document, a web page) as a message's plain text: each item on its own line after "- "
  * or its number (indented under its parent item), paragraphs on lines of their own. Null without a list: the browser
  * pastes it as it would.
@@ -101,9 +129,17 @@ function apply(box: HTMLTextAreaElement, { from, to, text }: Edit) {
   }
 }
 
-/** A message box's Enter on a list line (enterInList). Shift+Enter stays a plain line break; ⌘/Ctrl+Enter is the box's own. */
+/**
+ * A message box's list keys: Enter on a list line (enterInList), ⌘/Ctrl+Shift+8 and 7 (toggleList). Shift+Enter stays a
+ * plain line break; ⌘/Ctrl+Enter is the box's own.
+ */
 export function listKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
   const box = event.currentTarget;
+  if ((event.code === "Digit8" || event.code === "Digit7") && event.shiftKey && (event.metaKey || event.ctrlKey) && !event.altKey && !box.readOnly) {
+    event.preventDefault();
+    apply(box, toggleList(box.value, box.selectionStart, box.selectionEnd, event.code === "Digit7"));
+    return;
+  }
   if (event.key !== "Enter" || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing || event.defaultPrevented || box.readOnly) {
     return;
   }
