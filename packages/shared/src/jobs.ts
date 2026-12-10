@@ -402,6 +402,12 @@ export const jobs = {
     input: z.object({}),
     cron: "* * * * *",
   },
+  /** Closes the conversations the AI answered last that got no reply in the project's days (Settings → Tuti AI → Answers). */
+  closeAnswered: {
+    name: "close-answered",
+    input: z.object({}),
+    cron: "53 * * * *",
+  },
   /** Lets go of raw received emails that couldn't be read in 30 days (read ones go as they're read). */
   pruneInboundEmails: {
     name: "prune-inbound-emails",

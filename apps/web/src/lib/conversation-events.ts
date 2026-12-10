@@ -59,8 +59,14 @@ export const EVENTS = {
   /**
    * `byMessage`: the change came with a message (a teammate's reply, the person writing), not by itself. `other`: the
    * message was someone else's on the email thread (a Cc'd colleague), not the conversation's person; who isn't kept.
+   * `afterDays`: Tuti closed it, the AI's answer having had no reply in that many days (the `close-answered` job).
    */
-  status: z.object({ status: z.enum(["open", "waiting", "closed"]), byMessage: z.boolean().optional(), other: z.boolean().optional() }),
+  status: z.object({
+    status: z.enum(["open", "waiting", "closed"]),
+    byMessage: z.boolean().optional(),
+    other: z.boolean().optional(),
+    afterDays: z.number().int().positive().optional(),
+  }),
   /** Snoozed till then, or its snooze ended (`until` null): by a teammate, the person writing, or its time passing (Tuti). */
   snooze: z.object({ until: z.string().nullable(), other: z.boolean().optional() }),
   /**
@@ -167,7 +173,10 @@ export function tellEvent(
       };
     }
     case "status": {
-      const { status, byMessage } = details as z.output<typeof EVENTS.status>;
+      const { status, byMessage, afterDays } = details as z.output<typeof EVENTS.status>;
+      if (afterDays) {
+        return { who: null, text: `Closed · no reply ${afterDays} ${afterDays === 1 ? "day" : "days"} after the AI's answer`, detail: null, lines: [] };
+      }
       return told(STATUS_TEXT[status], byMessage ? by : null);
     }
     case "snooze": {

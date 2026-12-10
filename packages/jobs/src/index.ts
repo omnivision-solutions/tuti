@@ -20,7 +20,7 @@ import { codeChange, retryCodeChanges } from "./code-changes";
 import { verifyArticle } from "./verify";
 import { screenshotRun } from "./screenshots";
 import { scanSignInServices } from "./sign-in-hosts";
-import { conversationMessage, pruneInboundEmails, resubmitConversationNotices, sendConversationReplies, wakeConversations } from "./conversations";
+import { closeAnswered, conversationMessage, pruneInboundEmails, resubmitConversationNotices, sendConversationReplies, wakeConversations } from "./conversations";
 export { automatedRepliesEmailed, replyRecipient, type ReplyRecipient } from "./conversations";
 export { checkPushReceipts, PUSH_TEXT_MAX, RECEIPT_AFTER_MS } from "./push";
 import { githubPullRequest, githubRelease } from "./github";
@@ -141,6 +141,7 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   tellEmailPauses,
   sendConversationReplies,
   wakeConversations,
+  closeAnswered,
   resubmitConversationNotices,
   articleChanged,
   apiReferenceChanged,

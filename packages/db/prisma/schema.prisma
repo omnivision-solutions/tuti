@@ -328,6 +328,9 @@ model Project {
   emailAiFirst                   Boolean      @default(false)
   /// The name the AI's emailed replies come from ("<name> at <project>"); null for the project's name alone (W14).
   aiName                         String?
+  /// A conversation the AI answered closes by itself after this many days with no reply (Settings → Tuti AI → Answers);
+  /// null: never.
+  aiCloseAfterDays               Int?         @default(3)
   /// A new announcement pops up as a small card by the launcher (once per browser), on top of its dot.
   widgetPopup                    Boolean      @default(false)
   /// Branding for the portal and its docs (see the branding.* operations): a logo,

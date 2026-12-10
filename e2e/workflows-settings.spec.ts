@@ -188,7 +188,7 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   await checkpoint(owner, "workflows-phone");
 });
 
-test("an owner opens Tuti AI's settings from its Workflows step, turns answering first off and on for the widget and email on Settings → Tuti AI → Answers, names its emails, saves it with the drafts' instructions at once, and sees what keeps it off", async ({ browser }, testInfo) => {
+test("an owner opens Tuti AI's settings from its Workflows step, turns answering first off and on for the widget and email on Settings → Tuti AI → Answers, names its emails, sets when answered conversations close, saves it with the drafts' instructions at once, and sees what keeps it off", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -217,22 +217,26 @@ test("an owner opens Tuti AI's settings from its Workflows step, turns answering
   const widget = main.getByRole("switch", { name: "Widget" });
   const email = main.getByRole("switch", { name: "Email" });
   const name = main.getByRole("textbox", { name: "Name on emails" });
+  const close = main.getByRole("combobox", { name: "Close answered conversations after" });
   const instructions = main.getByRole("textbox", { name: "Instructions for drafts" });
   await expect(widget).toBeChecked();
   await expect(email).not.toBeChecked();
   await expect(name).toHaveValue("");
   await expect(name).toHaveAttribute("placeholder", "Acme");
+  await expect(close).toContainText("3 days");
 
   // Widget off, email on, a name, and the drafts' instructions shortened: one Save saves both cards.
   await widget.click();
   await email.click();
   await name.fill("Ada");
+  await close.click();
+  await owner.getByRole("option", { name: "7 days" }).click();
   await instructions.fill("End by asking whether that helped.");
   await save.click();
   await expect(owner.getByText("Where it answers saved")).toBeVisible();
   await expect(owner.getByText("Instructions saved")).toBeVisible();
   await expect(save).toBeDisabled();
-  await expect.poll(async () => api("/ai-first", undefined, "GET")).toMatchObject({ widget: false, email: true, name: "Ada", offFor: ["no_articles"] });
+  await expect.poll(async () => api("/ai-first", undefined, "GET")).toMatchObject({ widget: false, email: true, name: "Ada", closeAfterDays: 7, offFor: ["no_articles"] });
 
   // An article published: on, for email alone. Both cards as saved.
   const article = await api("/articles", { title: "Exporting", body: "Settings → Export downloads everything as CSV." });
@@ -243,6 +247,7 @@ test("an owner opens Tuti AI's settings from its Workflows step, turns answering
   await expect(widget).not.toBeChecked();
   await expect(email).toBeChecked();
   await expect(name).toHaveValue("Ada");
+  await expect(close).toContainText("7 days");
   await expect(instructions).toHaveValue("End by asking whether that helped.");
   await checkpoint(owner, "ai-first");
   await owner.locator(`a[href="/app/${slug}/settings/workflows"]`).click();

@@ -550,3 +550,48 @@ export async function wakeConversations(_input: JobInput<"wakeConversations">, l
   }
   return { woken };
 }
+
+/**
+ * Closes the conversations the AI has and answered last (its answer, or a workflow's set reply: the latest message that
+ * isn't a note is the AI's) that got no reply in the project's `aiCloseAfterDays`, as a teammate closing does, telling
+ * nobody: not the customer, not the team. Not one the team has, nor spam, held by the spam filter, with an AI turn due,
+ * or sample content. The customer writing again opens it, still with the AI. Each closing in its Activity, by Tuti.
+ * Locked as it's picked, so an overlapping run skips it, and a message landing meanwhile (it moves `lastMessageAt`)
+ * keeps it open.
+ */
+export async function closeAnswered(_input: JobInput<"closeAnswered">, log: JobLogger): Promise<JobResult> {
+  const now = new Date();
+  const closed = await prisma.$transaction(async (tx) => {
+    // ponytail: 500 a run, the oldest first; the next hour takes the rest.
+    const rows = await tx.$queryRaw<{ id: string; projectId: string; number: number; userId: string | null; visitorHash: string | null; email: string | null; days: number }[]>`
+      WITH due AS (
+        SELECT c."id", p."aiCloseAfterDays" AS days
+        FROM "conversation" c JOIN "project" p ON p."id" = c."projectId"
+        WHERE c."handledBy" = 'AI' AND c."status" <> 'CLOSED' AND NOT c."spam" AND c."spamHeldAt" IS NULL AND c."pathDueAt" IS NULL AND NOT c."sample"
+          AND p."aiCloseAfterDays" IS NOT NULL
+          AND c."lastMessageAt" < ${now}::timestamp - make_interval(days => p."aiCloseAfterDays")
+          AND (SELECT m."author" FROM "conversation_message" m WHERE m."conversationId" = c."id" AND NOT m."note" ORDER BY m."createdAt" DESC, m."id" DESC LIMIT 1) = 'AI'
+        ORDER BY c."lastMessageAt"
+        LIMIT 500
+        FOR UPDATE OF c SKIP LOCKED
+      )
+      UPDATE "conversation" c SET "status" = 'CLOSED', "snoozedUntil" = NULL, "activeAt" = ${now}, "updatedAt" = ${now}
+      FROM due WHERE c."id" = due."id"
+      RETURNING c."id", c."projectId", c."number", c."userId", c."visitorHash", c."email", due.days`;
+    if (rows.length > 0) {
+      await tx.$executeRaw`INSERT INTO "conversation_event" ("id", "conversationId", "kind", "actor", "details", "createdAt")
+        SELECT gen_random_uuid()::text, w.id, 'status', 'tuti', jsonb_build_object('status', 'closed', 'afterDays', w.days),
+          GREATEST(${now}::timestamp, (SELECT MAX(e."createdAt") + interval '1 millisecond' FROM "conversation_event" e WHERE e."conversationId" = w.id))
+        FROM unnest(${rows.map((row) => row.id)}::text[], ${rows.map((row) => row.days)}::int[]) AS w(id, days)`;
+    }
+    for (const { id, projectId, number, userId, visitorHash, email } of rows) {
+      // As server/live.ts's notifyInbox: who it's with, never what it says.
+      await tx.$executeRaw`SELECT pg_notify(${INBOX_CHANNEL}, ${JSON.stringify({ projectId, conversationId: id, number, userId, visitorHash, email })})`;
+    }
+    return rows.length;
+  });
+  if (closed > 0) {
+    log.info(`Closed ${closed} conversation${closed === 1 ? "" : "s"} the AI answered with no reply`);
+  }
+  return { closed };
+}

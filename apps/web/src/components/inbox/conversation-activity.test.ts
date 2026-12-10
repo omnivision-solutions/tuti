@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 
+import { tellEvent } from "@/lib/conversation-events";
+
 import { span, steps, untilNow } from "./conversation-activity";
 
 const event = (over: Partial<Parameters<typeof steps>[0]>): Parameters<typeof steps>[0] => ({
@@ -44,4 +46,13 @@ test("the wait down to now counts from their oldest unanswered message, not the 
   // They wrote at 10:00; a teammate assigned it at 15:55.
   expect(untilNow(at, "2026-12-08T15:55:00.000Z", "2026-12-08T10:00:00.000Z")).toBe("Waiting for a reply · 6 h");
   expect(untilNow(at, "2026-12-08T15:55:00.000Z", null)).toBe("5 min");
+});
+
+test("Tuti closing what the AI answered is one line, with the days as set", () => {
+  const closed = (afterDays: number) => {
+    const told = tellEvent({ kind: "status", actor: "tuti", actorId: null, actorName: null, details: { status: "closed", afterDays } }, new Map())!;
+    return steps(event({ actor: "tuti", who: told.who, text: told.text, detail: told.detail })).map((step) => [step.text, step.detail]);
+  };
+  expect(closed(3)).toEqual([["Closed · no reply 3 days after the AI's answer", null]]);
+  expect(closed(1)).toEqual([["Closed · no reply 1 day after the AI's answer", null]]);
 });

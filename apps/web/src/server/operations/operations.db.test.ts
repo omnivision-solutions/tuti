@@ -50,7 +50,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "account.unassignLicense": (f) => ({ licenseId: f.planLicenseId }),
   "aiFirst.get": () => ({}),
   // Each changed from the fixture's, so a refused write would show.
-  "aiFirst.update": () => ({ widget: false, email: true, name: "Ada" }),
+  "aiFirst.update": () => ({ widget: false, email: true, name: "Ada", closeAfterDays: 7 }),
   // Like usage.get: admins only in the app (the AI level, on Tuti AI › General).
   "aiModels.get": () => ({}),
   "aiModels.setting": () => ({}),
