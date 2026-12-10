@@ -9,10 +9,13 @@ import { call } from "@/test/call";
 import { addMember, createProject, signUp } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
-import { createChangelogEntry, sendChangelogTest } from "./operations/changelog";
+import { createChangelogEntry, publishChangelogEntry, sendChangelogTest, updateChangelogEntry } from "./operations/changelog";
 import { addChangelogSubscribers } from "./operations/changelog-subscribers";
 
 /** The editor's Send test email (changelog.sendTest). */
+
+/** Where the email's "Read the update" button goes; null without one. */
+const readUpdate = (html: string) => /<a[^>]*href="([^"]+)"(?:(?!<\/a>)[\s\S])*Read the update/.exec(html)?.[1] ?? null;
 
 // The project's own sender asks SES for its tenant.
 const ses = await startSesFake();
@@ -38,6 +41,16 @@ test("a draft, as subscribers would get it, to the teammate who asks and no one 
   expect(email.subject).toBe(`[Test] ${project.name}: Dark mode`);
   expect(email.text).toContain("Every screen, at night.");
   expect(mailbox.emails.filter((sent) => sent.to.includes(kim) || sent.to.includes(owner.email))).toEqual([]);
+  // A draft has no page yet (its address comes at its first publish): the button opens the changelog.
+  expect(readUpdate(email.html)).toMatch(/\/changelog$/);
+
+  // Published: its own page. Email-only: none (readers have no page for it).
+  await call(publishChangelogEntry, as, { number, announce: false });
+  await call(sendChangelogTest, as, { number });
+  expect(readUpdate((await mailbox.latestTo(member.email)).html)).toMatch(/\/changelog\/dark-mode$/);
+  await call(updateChangelogEntry, as, { number, emailOnly: true });
+  await call(sendChangelogTest, as, { number });
+  expect((await mailbox.latestTo(member.email)).text).not.toContain("Read the update");
 });
 
 test("counted as one of the project's emails where plans are sold, given back when it fails; refused while paused, for a sample entry or without a mail server", async () => {
