@@ -6212,11 +6212,12 @@ const readsInFull = (request: Request) => request.url().includes("_rsc=") && !re
 
 /**
  * The screens' fades (globals.css) in each view transition the panel makes, recorded in its page from the start: how long
- * each runs. And as each ends, in `pills`: whether the tab bar's pill was sliding as it began, and `stray`, where the
- * pill, moved in it as its own layer, ended (its left edge) when that isn't where the pill then rests; else null.
+ * each runs. And as each ends, in `pills`: whether the tab bar's pill was sliding as it began, `stray`, where the
+ * pill, moved in it as its own layer, ended (its left edge) when that isn't where the pill then rests (else null), and
+ * `barBefore`, whether the bar's picture from before it showed (its display), over the live bar.
  */
 type Fades = { old: number[]; new: number[] }[];
-type Pills = { sliding: boolean; stray: number | null }[];
+type Pills = { sliding: boolean; stray: number | null; barBefore: string }[];
 function recordFades() {
   const fades: Fades = [];
   const pills: Pills = [];
@@ -6228,6 +6229,7 @@ function recordFades() {
       const fade = { old: [] as number[], new: [] as number[] };
       let pillEnd: number | undefined;
       const sliding = (document.querySelector(".widget-tab-pill")?.getAnimations().length ?? 0) > 0;
+      const barBefore = getComputedStyle(document.documentElement, "::view-transition-old(widget-tabs)").display;
       for (const animation of document.documentElement.getAnimations({ subtree: true })) {
         const effect = animation.effect as KeyframeEffect;
         if (effect.pseudoElement === "::view-transition-group(widget-tab-pill)") {
@@ -6243,7 +6245,7 @@ function recordFades() {
       fades.push(fade);
       transition.finished.then(() => {
         const rest = document.querySelector(".widget-tab-pill")?.getBoundingClientRect().left;
-        pills.push({ sliding, stray: pillEnd !== undefined && rest !== undefined && Math.abs(rest - pillEnd) > 1 ? pillEnd : null });
+        pills.push({ sliding, stray: pillEnd !== undefined && rest !== undefined && Math.abs(rest - pillEnd) > 1 ? pillEnd : null, barBefore });
       });
     });
     return transition;
@@ -6291,8 +6293,9 @@ test("the widget's tabs open without waiting on the server: each prefetched whil
   expect(reads.slice(readsBefore)).toEqual([]);
   // Home fades out in 90ms while Feedback fades in over 180ms (UserJot's), both at once.
   expect(await lastFade(1)).toEqual({ old: [90], new: [180] });
-  // The pill slid from Home to Feedback without stopping on the way, though Feedback came while it moved.
-  await expect.poll(() => visitor.evaluate(() => (window as unknown as { pills: Pills }).pills)).toEqual([{ sliding: true, stray: null }]);
+  // The pill slid from Home to Feedback without stopping on the way, though Feedback came while it moved, and only once:
+  // no picture of it from the click's moment over the live bar.
+  await expect.poll(() => visitor.evaluate(() => (window as unknown as { pills: Pills }).pills)).toEqual([{ sliding: true, stray: null, barBefore: "none" }]);
   await devtools.send("Animation.setPlaybackRate", { playbackRate: 1 });
 
   // Updates, not here yet: it lights as it's clicked, Feedback still shown (and still the address's tab) until it comes.
