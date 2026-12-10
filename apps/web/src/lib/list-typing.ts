@@ -69,6 +69,14 @@ export function pastedText(html: string): string | null {
   let out = "";
   // Right after an item's marker, a paragraph inside the item (as Google Docs copies them) stays on the marker's line.
   let itemStart = false;
+  let marker = "";
+  // An item with no words of its own (empty, or only a list inside) loses its marker rather than standing alone.
+  const dropMarker = () => {
+    if (itemStart) {
+      out = out.slice(0, -marker.length);
+      itemStart = false;
+    }
+  };
   const newLine = () => {
     if (out !== "" && !out.endsWith("\n") && !itemStart) {
       out += "\n";
@@ -93,6 +101,9 @@ export function pastedText(html: string): string | null {
       return;
     }
     const block = /^(?:P|DIV|H[1-6]|UL|OL|LI|BLOCKQUOTE|PRE|TABLE|TR|SECTION|ARTICLE)$/.test(node.tagName);
+    if (node.tagName === "UL" || node.tagName === "OL") {
+      dropMarker();
+    }
     if (block) {
       newLine();
     }
@@ -101,13 +112,26 @@ export function pastedText(html: string): string | null {
     }
     if (node.tagName === "LI") {
       const list = node.parentElement;
-      const number = list instanceof HTMLOListElement ? list.start + [...list.children].filter((item) => item.tagName === "LI").indexOf(node) : null;
-      out += `${"   ".repeat(Math.max(depth - 1, 0))}${number === null ? "- " : `${number}. `}`;
+      let number = list instanceof HTMLOListElement ? list.start - 1 : null;
+      // As HTML numbers them: from the list's start, an item's own `value` restarting the count.
+      for (const item of list instanceof HTMLOListElement ? list.children : []) {
+        if (item.tagName === "LI") {
+          number = item.hasAttribute("value") ? Number(item.getAttribute("value")) : number! + 1;
+        }
+        if (item === node) {
+          break;
+        }
+      }
+      marker = `${"   ".repeat(Math.max(depth - 1, 0))}${number === null ? "- " : `${number}. `}`;
+      out += marker;
       itemStart = true;
     }
     const inner = node.tagName === "UL" || node.tagName === "OL" ? depth + 1 : depth;
     for (const child of node.childNodes) {
       walk(child, inner, pre || node.tagName === "PRE");
+    }
+    if (node.tagName === "LI") {
+      dropMarker();
     }
     if (block) {
       newLine();
@@ -133,7 +157,7 @@ export function pasteOnOwnLines(value: string, start: number, end: number, text:
 function apply(box: HTMLTextAreaElement, { from, to, text }: Edit) {
   box.setSelectionRange(from, to);
   // ponytail: execCommand is deprecated but the only way an edit joins the box's undo; setRangeText where it's gone.
-  if (!document.execCommand(text === "" ? "delete" : "insertText", false, text)) {
+  if (!(typeof document.execCommand === "function" && document.execCommand(text === "" ? "delete" : "insertText", false, text))) {
     box.setRangeText(text, from, to, "end");
     box.dispatchEvent(new Event("input", { bubbles: true }));
   }
