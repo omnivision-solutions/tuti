@@ -5887,13 +5887,19 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
 
 /**
  * What moves in the panel, recorded in its page from the start: each view transition (its animations and
- * whether they ran to their end) and the animations its elements start (Home's sections rising).
+ * whether they ran to their end), the animations its elements start (Home's sections rising) and the tab pill's slides.
  */
-type Moves = { moves: { animations: string[]; parts: string[]; done: string | null }[]; started: string[]; replaced: string[] };
+type Moves = { moves: { animations: string[]; parts: string[]; done: string | null }[]; started: string[]; replaced: string[]; slides: number };
 function recordMoves() {
-  const recorded = { moves: [], started: [], replaced: [] } as Moves;
+  const recorded = { moves: [], started: [], replaced: [], slides: 0 } as Moves;
   (window as unknown as { recorded: Moves }).recorded = recorded;
   addEventListener("animationstart", (event) => recorded.started.push(event.animationName), true);
+  // The tab pill's slides (widget-tabs.tsx): a click's, whenever its tab's screen comes.
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: Element, ...args: Parameters<typeof animate>) {
+    recorded.slides += Number(this.classList.contains("widget-tab-pill"));
+    return animate.apply(this, args);
+  };
   // The addresses the router settles on (it replaces the entry as its commit lands, after any move it starts for it).
   const replace = History.prototype.replaceState;
   History.prototype.replaceState = function (this: History, ...args: Parameters<typeof replace>) {
@@ -5986,7 +5992,7 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await expect.poll(() => helpTab.evaluate((link) => Object.keys(link).some((key) => key.startsWith("__reactProps")))).toBe(true);
     await helpTab.click();
     expect(await lastMove(1)).toEqual({ animations: crossfade, done: "finished" });
-    expect((await recorded()).moves[0]!.parts.includes("::view-transition-group(widget-tab-pill)")).toBe(moving);
+    expect((await recorded()).slides).toBe(moving ? 1 : 0);
     // (Home's rise is over by now.)
     const rose = await rises();
     expect(rose > 0).toBe(moving);
@@ -5994,6 +6000,8 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("link", { name: /Getting started/ }).click();
     await expect(widget.getByRole("heading", { name: "Getting started", level: 1 })).toBeVisible();
     expect(await lastMove(2)).toEqual({ animations: away, done: "finished" });
+    // The pill, out of view transitions while it slid, leaves as its own layer again.
+    expect((await recorded()).moves[1]!.parts.includes("::view-transition-old(widget-tab-pill)")).toBe(moving);
     // Into one of its articles: the panel starts widening as it's clicked, the collection still shown while the article is on
     // its way, and the article, arriving once the panel is wide, rises in all the way (the panel changing size would skip the
     // move). Back out of it likewise: narrowing at once, the collection dropping in all the way.
