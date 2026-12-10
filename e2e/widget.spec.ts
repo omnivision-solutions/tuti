@@ -2875,7 +2875,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await api(`/articles/${paying.slug}/publish`, {});
   await visitor.reload();
   await launcher.click();
-  await widget.getByRole("link", { name: "Find an answer Search our help center Search for help" }).click();
+  await widget.getByRole("link", { name: "Search for help Ask a question…" }).click();
   await expect(tabs.getByRole("link", { name: "Help" })).toHaveAttribute("aria-current", "page");
   await expect(widget.getByRole("searchbox", { name: "Search the help center" })).toBeFocused();
 
@@ -5090,7 +5090,7 @@ test("the widget's Home: a help card that opens Help's search, with the most rea
   const tabs = widget.getByRole("navigation", { name: "Widget" });
   await expect(widget.getByText("Hi there 👋")).toBeVisible();
   // The help card's top only looks like a search box: one link, its words in its name. Under it, the most read first.
-  const helpCard = widget.getByRole("link", { name: "Find an answer Search our help center Search for help" });
+  const helpCard = widget.getByRole("link", { name: "Search for help Ask a question…" });
   await expect(widget.getByRole("searchbox")).toHaveCount(0);
   const suggested = widget.getByRole("list", { name: "Suggested articles" });
   await expect(suggested.getByRole("link")).toHaveText(["Exporting your data", "Billing", "Inviting your team"]);
@@ -5446,7 +5446,7 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await expect(latestCard).toContainText("Dark mode is here");
   await expect(latestCard).toContainText("See all");
   const top = async (locator: Locator) => (await locator.boundingBox())!.y;
-  const order = [card(/^Send us a message/), card(/^Find an answer/), card(/^Share feedback/), latestCard];
+  const order = [card(/^Send us a message/), card(/^Search for help/), card(/^Share feedback/), latestCard];
   for (const [i, locator] of order.slice(1).entries()) {
     expect(await top(order[i]!)).toBeLessThan(await top(locator));
   }
@@ -5476,7 +5476,7 @@ test("an off product's tab goes from the widget, with Home's way into it, the ot
   await expect(tabs().getByRole("link")).toHaveText(["Home", "Updates", "Messages"]);
   await expect(widget().getByRole("region", { name: "Latest update" })).toBeVisible();
   await expect(widget().getByRole("link", { name: /Send us a message/ })).toBeVisible();
-  await expect(widget().getByRole("link", { name: /^Find an answer/ })).toHaveCount(0);
+  await expect(widget().getByRole("link", { name: /^Search for help/ })).toHaveCount(0);
   await expect(widget().getByRole("link", { name: /Share feedback/ })).toHaveCount(0);
   await checkpoint(visitor!, "widget-feedback-help-center-off");
 

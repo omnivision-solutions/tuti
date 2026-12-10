@@ -752,7 +752,7 @@ the list picks none to approve at once.
 - **Widget panel** (`/widget` on the portal, framed on customers' sites; floating on the portal it stays below the portal's
   header, `--portal-header-height`, so the header's buttons stay in reach): a
   header of the project's logo and name and Close on the tab's own surface, the tab scrolling under it (every tab's
-  but Home's with a hairline under it, Feedback's with Filter and Search icons before Close), the tabs with icons at the bottom (the open one's icon on a neutral pill, never the accent; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
+  but Home's with a hairline under it, Feedback's with Filter and Search icons before Close), the tabs with icons at the bottom (the open one in the accent, its label medium, its icon on a light wash of it: 14% in light mode, 18% in dark; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
   under them. While one item is open (an article or API operation, an update, a post) or a collection, the tabs are hidden.
   A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
   name, ×), then its icon on a 40px tile in the project's tint (a book without one) and its name as an 18px heading over
@@ -816,8 +816,8 @@ the list picks none to approve at once.
   name's first letter, and the name; Close), the greeting ("Hi <first name>" for someone the page signs in) over the muted
   heading scrolling with the stacked white cards (`shadow-card`, `ring-card-edge`) under it: "Send us a message" (when they
   usually reply at 12px, the team's faces, and what looks like a message box, 8px corners, "Write a message…" at 12px, a plain muted arrow on the right; the whole card one
-  link to a new message's screen), "Find an answer" ("Search our help center" at 12px, a box like the message card's, "Search for
-  help" with a plain muted magnifier on the right, the two boxes the same height; it opens Help with its search focused,
+  link to a new message's screen), "Search for help" (no second line, 8px over a box like the message card's, "Ask a
+  question…" with a plain muted magnifier on the right, the two boxes the same height, 34px; it opens Help with its search focused,
   which shows a spinner in the box and skeleton rows while results load; the three most-read articles as rows under it at 12px, no hairlines, each led by a muted article icon, no chevron), "Share feedback" (one row: its tile, name and chevron),
   each card's rows reaching its edges so a hover fills it to its rounded corners, the latest
   update (a card headed as Trending's: "Latest update", "2 new" when some are unread, and "See all", opening Updates; then its
