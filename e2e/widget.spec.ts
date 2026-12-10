@@ -2540,11 +2540,17 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await api("/ai-first", { widget: false }, "PATCH");
   await widget.getByRole("button", { name: "Messages" }).click();
   await widget.getByRole("button", { name: "New message" }).click();
-  await widget.getByRole("textbox", { name: "Message" }).fill("Can I pay by invoice?");
+  // Its box helps with a list: Enter on an item starts the next, and the message shows it as a list.
+  const box = widget.getByRole("textbox", { name: "Message" });
+  await box.fill("Can I pay by:\n- invoice");
+  await box.press("Enter");
+  await box.pressSequentially("card?");
+  await expect(box).toHaveValue("Can I pay by:\n- invoice\n- card?");
   await widget.getByRole("button", { name: "Send" }).click();
   // Their address again, filled in: Send sends it.
   await widget.getByRole("button", { name: "Send" }).click();
-  await expect(thread).toContainText("Can I pay by invoice?");
+  await expect(thread).toContainText("Can I pay by:");
+  await expect(thread.locator("ul > li")).toHaveText(["invoice", "card?"]);
   await expect(widget.getByText(/^We'll reply here/)).toBeVisible();
   await expect(widget.getByText("Answering…")).toHaveCount(0);
 });

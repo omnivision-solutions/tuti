@@ -25,6 +25,7 @@ import { FAILED, ListStatus, LOADING } from "@/components/widget-list-status";
 import { backAtParts, replyTimeUnit, replyWhere, subjectFrom, timeAgo } from "@/lib/format";
 import { useLocale, useTranslations } from "next-intl";
 import { keepFocus } from "@/lib/keep-focus";
+import { listKeyDown, listPaste } from "@/lib/list-typing";
 import { askedBy, loadOrder } from "@/lib/load-order";
 import { WIDGET_ROW } from "@/lib/portal-look";
 import { widgetSourceHref } from "@/lib/widget-docs";
@@ -886,7 +887,9 @@ function Composer({
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }
+            listKeyDown(event);
           }}
+          onPaste={listPaste}
         />
       )}
       {/* Said aloud on the email step, where the focus stays; back in the box, it's the box's description as the focus lands. */}
