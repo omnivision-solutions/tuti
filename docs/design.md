@@ -179,7 +179,8 @@ The compact style is `rich-text compact-text break-words` (`globals.css`): 14px 
 between blocks, bold and headings in full ink at 600 (a heading 15px, a sub-heading the text's 14px, a little room above),
 list items 4px apart, inline code as the article's chips, a callout a soft grey fill. Every comment is in it (the
 portal's, the widget's and the app's, a post's and a changelog entry's: `CommentList`), and the comment box writes in it
-(the widget's docked one too), except at 16px on a touch screen, where iOS zooms in on a smaller field.
+(the widget's docked one too), except at 16px on a touch screen, where iOS zooms in on a smaller field. The widget's
+post is in it, and its new-post form writes the details in it (16px on a touch screen too).
 
 ## Layout
 
@@ -790,7 +791,7 @@ portal's, the widget's and the app's, a post's and a changelog entry's: `Comment
   out, Send swaps the box for one email field ("Where should we reply?", their browser's address filled in), which sends
   it, and a small sign-in line sits under it; Back to the list puts it on New message; once sent, the
   conversation in Messages). A new post: the shared header (`WidgetBar`: ‹ Back to the list it came from, the
-  board's own words for posting or "New idea", ×), then a one-line title over the details filling the panel, no boxes
+  board's own words for posting or "New idea", ×), then a one-line title over the details filling the panel (written in the compact style, Type scale), no boxes
   (the board's placeholders, else "What's on your mind?" for the details), the similar posts under the title, and one
   row under a hairline at the bottom: the boards as outlined pills, the picked one in the accent (with more than one; picking another keeps what's typed) and
   Post (the board's own words) on the right. Signed out, the title alone over that row, its button "Sign in to post" (a new tab,
@@ -802,8 +803,8 @@ portal's, the widget's and the app's, a post's and a changelog entry's: `Comment
    that header in their own items (an article, an API operation and an update have it). Then, in the panel's own type (smaller than its portal page's), its status as its
    colour's dot and its name in that colour (`StatusDotLabel`) over its title (16px) beside the list's vote box
    (`VoteButton`'s `compact`), who posted it and when (a 20px face), its text (images no taller than 320px), then its
-   comments (24px faces; the team's plain, its Team badge saying so), everything but the title, comments' text and the box at 13px
-   (`text-xs`; the mock's 11–12.5px raised to it; comments' text and the box in the compact style, Type scale), under their count (`WIDGET_LABEL`; not its status changes, which stay on its portal page), "No comments
+   comments (24px faces; the team's plain, its Team badge saying so), everything but the title, its text, comments' text and the box at 13px
+   (`text-xs`; the mock's 11–12.5px raised to it; its text, comments' text and the box in the compact style, Type scale), under their count (`WIDGET_LABEL`; not its status changes, which stay on its portal page), "No comments
    yet." with none, and the comment box docked at the bottom over them: one line with an arrow inside until it's in use
    (then its formatting row; a first-time guest's name and email under it). Signed out where guests can't comment,
    sending asks them to sign in (a new tab) under the box, what they wrote kept. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`

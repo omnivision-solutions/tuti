@@ -399,8 +399,9 @@ export function NewPostForm({
                   key={submitted}
                   bare
                   profile="post"
-                  // Written as the post's page shows it: the reading style (the widget's posts are in its own, RT8).
-                  textClassName={boxed ? undefined : "article-text gap-4 break-words text-reading"}
+                  // Written as the post's page shows it: the reading style, the widget's in the compact one (16px on a
+                  // touch screen, where iOS zooms in on focus under it, as the comment box).
+                  textClassName={boxed ? "compact-text break-words pointer-coarse:text-base" : "article-text gap-4 break-words text-reading"}
                   name="content"
                   label={t("details")}
                   placeholder={detailsPlaceholder ?? t("detailsPlaceholder")}

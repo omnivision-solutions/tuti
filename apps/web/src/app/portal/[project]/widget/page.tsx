@@ -1016,7 +1016,7 @@ async function WidgetPostView({
             lang={lang}
             doc={displayDoc(post)}
             mediaUrls={media?.post ?? null}
-            className="rich-text mt-3 text-xs leading-normal break-words [&_img]:max-h-80 [&_img]:w-auto [&_img]:max-w-full"
+            className="rich-text compact-text mt-3 break-words [&_img]:max-h-80 [&_img]:w-auto [&_img]:max-w-full"
           />
         )}
       </article>
