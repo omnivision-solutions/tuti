@@ -1,6 +1,6 @@
 // tuti.so's marketing site on Cloudflare: static files only (the build's out/), no Worker code, so every page view is a
 // free static-asset request and the site stays up when the app's server is down. Deployed by
-// .github/workflows/marketing.yml; routing on tuti.so is in docs/self-hosting.md, "Production routing".
+// Cloudflare (Workers Builds); its build settings and routing on tuti.so are in docs/self-hosting.md, "Production routing".
 {
   "name": "tuti-marketing",
   "compatibility_date": "2026-12-01",

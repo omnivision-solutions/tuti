@@ -38,7 +38,7 @@ export type Plans = {
 
 /**
  * The plans the app sells (its /api/plans): their prices and limits are the app's settings, so this site asks it when
- * it's built (the site is static files, deployed daily and on each merge: .github/workflows/marketing.yml) rather than
+ * it's built (the site is static files, built by Cloudflare daily and on each merge: docs/self-hosting.md) rather than
  * keeping a copy. APP_URL is the app's public address (development: its dev server): the app answers only on its own
  * host. Given up on after 10 seconds, so a missing app can't hold the build up.
  */

@@ -91,11 +91,17 @@ the route `tuti.so/*`; routes without a Worker, made once in Cloudflare (Workers
 (`apps/web`), whose domains are those paths with the prefix kept (not stripped). A new top-level path in the app needs
 a route there too. Portals (`*.tuti.so`) and customers' domains go to the app. The site's links into the app are plain
 paths on the same domain; its pricing comes from the app's `/api/plans` when it's built, so plans and limits stay the
-app's settings. `.github/workflows/marketing.yml` builds and deploys it on each merge that changes it, daily (so a
-price change shows within a day) and by hand; it needs the repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts
-and Workers Routes: Edit) and `CLOUDFLARE_ACCOUNT_ID`, and the variable `POSTHOG_KEY`. The build reads `APP_URL`
-(`https://tuti.so`), `WIDGET_PROJECT` (`support`: the site carries Tuti's own widget; unset, none) and a config file
-at `TUTI_CONFIG` with `analytics.posthogKey` (page views to PostHog, cookieless, as the app's; without it, none). In
+app's settings. Cloudflare builds and deploys it (Workers Builds, the Worker's Settings > Build) on each merge to `main`
+that changes it (build watch paths `apps/marketing/*`, `packages/shared/*`, `packages/ui/*` and the root's
+`package.json`, `pnpm-lock.yaml` and `pnpm-workspace.yaml`), with no builds for other branches; and
+`.github/workflows/marketing.yml` asks for one daily (so a price change shows within a day) and by hand, through the
+Worker's deploy hook (the repository secret `MARKETING_DEPLOY_HOOK`). Its root directory is `apps/marketing`, its build
+command `pnpm install --frozen-lockfile --filter @tuti/marketing... && printf '{"analytics":{"posthogKey":"%s"}}'
+"$ANALYTICS_KEY" > /tmp/tuti.json && TUTI_CONFIG=/tmp/tuti.json pnpm build` and its deploy command `pnpm exec wrangler
+deploy`. The build reads its build variables `NODE_VERSION` (`22`), `PLANS_REQUIRED` (`1`: without the app's plans the
+build fails, and the site keeps its last prices), `APP_URL` (`https://tuti.so`), `WIDGET_PROJECT` (`support`: the site
+carries Tuti's own widget; unset, none) and `ANALYTICS_KEY`, written into a config file at `TUTI_CONFIG` as
+`analytics.posthogKey` (page views to PostHog, cookieless, as the app's; without it, none). In
 development each runs on its own port, and the site's links go to the app's dev server.
 
 ## Self-hosting
