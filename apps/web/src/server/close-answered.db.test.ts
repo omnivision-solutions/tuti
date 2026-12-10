@@ -37,6 +37,8 @@ test("closes what the AI answered last after the project's days with no reply, a
     for (const [i, message] of messages.entries()) {
       await prisma.conversationMessage.update({ where: { id: message.id }, data: { createdAt: new Date(Date.now() - ago - i * 60_000) } });
     }
+    // The AI's answers emailed, as the sender leaves them.
+    await prisma.conversationMessage.updateMany({ where: { conversationId: id, author: "AI" }, data: { emailStatus: "SENT" } });
     const spoken = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, note: false }, orderBy: { createdAt: "desc" } });
     await prisma.conversation.update({ where: { id }, data: { handledBy: "AI", status: "OPEN", pathDueAt: null, lastMessageAt: spoken.createdAt, ...data } });
     return { id, number };
@@ -55,16 +57,18 @@ test("closes what the AI answered last after the project's days with no reply, a
   const spam = await conversation(4 * DAY, ["AI"], { spam: true });
   const held = await conversation(4 * DAY, ["AI"], { spamHeldAt: new Date() });
   const due = await conversation(4 * DAY, ["AI"], { pathDueAt: new Date() });
-  // Its answer's email failed: they never got it.
+  // Its answer's email failed, or hasn't gone yet (the project's email paused): they never got it.
   const failed = await conversation(4 * DAY);
   await prisma.conversationMessage.updateMany({ where: { conversationId: failed.id, author: "AI" }, data: { emailStatus: "FAILED" } });
+  const unsent = await conversation(4 * DAY);
+  await prisma.conversationMessage.updateMany({ where: { conversationId: unsent.id, author: "AI" }, data: { emailStatus: null } });
   const messages = await prisma.conversationMessage.count({ where: { projectId } });
 
   // Two runs at once close each one once.
   const [first, second] = await Promise.all([run(), run()]);
   expect(Number(first!.closed) + Number(second!.closed)).toBe(2);
   expect([await status(answered), await status(noted)]).toEqual(["CLOSED", "CLOSED"]);
-  for (const left of [recent, replied, teams, spam, held, due, failed]) {
+  for (const left of [recent, replied, teams, spam, held, due, failed, unsent]) {
     expect(await status(left)).not.toBe("CLOSED");
   }
   // Said once in its Activity; nothing written to the customer, and nothing for the team to hear of.
