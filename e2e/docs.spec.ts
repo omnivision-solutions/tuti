@@ -275,9 +275,9 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(onThisPage.getByRole("link")).toHaveText(["Who can invite", "Roles"]);
   // How long it takes to read, under the title.
   await expect(article).toContainText("1 min read");
-  // "Was this page helpful?" at the article's end (not beside it); above the title, the level above: the collection it's in.
-  await expect(visitor.locator("aside", { has: onThisPage }).getByRole("region", { name: "Was this page helpful?" })).toHaveCount(0);
-  await expect(article.getByRole("region", { name: "Was this page helpful?" })).toBeVisible();
+  // "Did this answer your question?" at the article's end (not beside it); above the title, the level above: the collection it's in.
+  await expect(visitor.locator("aside", { has: onThisPage }).getByRole("region", { name: "Did this answer your question?" })).toHaveCount(0);
+  await expect(article.getByRole("region", { name: "Did this answer your question?" })).toBeVisible();
   await expect(article.getByRole("link", { name: "Getting started" })).toHaveAttribute("href", "/help/getting-started");
   await checkpoint(visitor, "portal-docs-article");
   await onThisPage.getByRole("link", { name: "Roles" }).click();
@@ -323,8 +323,8 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await visitor.setViewportSize({ width: 390, height: 844 });
   await expect(onThisPage).toBeHidden();
   await expect(tree).toBeHidden();
-  // "Was this page helpful?" is under the article there.
-  await expect(article.getByRole("region", { name: "Was this page helpful?" })).toBeVisible();
+  // "Did this answer your question?" is under the article there.
+  await expect(article.getByRole("region", { name: "Did this answer your question?" })).toBeVisible();
   // The page's actions under the title, only as wide as their buttons.
   const copyPage = visitor.getByRole("button", { name: "Copy page" });
   const actionsWidth = await copyPage.locator("..").evaluate((group) => group.getBoundingClientRect().width);
@@ -432,7 +432,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
 
   // The visitor (signed out) says the article didn't help, and what was missing.
   await visitor.getByRole("navigation", { name: "Help center", exact: true }).getByRole("link", { name: "Inviting your team" }).click();
-  const helpful = visitor.getByRole("region", { name: "Was this page helpful?" });
+  const helpful = visitor.getByRole("region", { name: "Did this answer your question?" });
   await helpful.getByRole("button", { name: "No" }).click();
   await helpful.getByLabel("What were you looking for? (optional)").fill("How do I invite by email?");
   await checkpoint(visitor, "portal-docs-article-feedback");
@@ -1975,17 +1975,13 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await assistant.getByRole("button", { name: "Close the assistant" }).click();
   await expect(assistant).toBeHidden();
 
-  // An article's "Ask a question" bar is its one AI entry point: the widget's launcher, there on the portal's other pages,
-  // gives way to it. Ctrl+I focuses it; Enter asks the assistant and empties it.
+  // An article's "Ask a question" bar: the widget's launcher stays beside it, as on the portal's other pages (the bar stops
+  // short of it where they'd meet: the article's end test). Ctrl+I focuses it; Enter asks the assistant and empties it.
   const launcher = visitor.locator('body > button[aria-controls="tuti-widget"]');
-  await visitor.goto("/feedback/feature-requests");
-  await expect(launcher).toBeVisible();
   await visitor.goto(`/help/${article.slug}`);
   const bar = visitor.getByRole("textbox", { name: "Ask a question" });
   await expect(bar).toBeVisible();
-  // The loader's launcher is on the page (it added it), not shown.
-  await expect(launcher).toBeAttached();
-  await expect(launcher).toBeHidden();
+  await expect(launcher).toBeVisible();
   // What scrolls into view (a link tabbed to) stops above it.
   await expect(visitor.locator("html")).toHaveCSS("scroll-padding-bottom", "80px");
   await checkpoint(visitor, "portal-docs-ask-bar", { fullPage: false });
@@ -1993,8 +1989,6 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "portal-docs-ask-bar-dark", { fullPage: false });
   await visitor.setViewportSize({ width: 390, height: 844 });
-  // No room kept under the page for the launcher it hides.
-  await expect(visitor.locator("body")).toHaveCSS("padding-bottom", "0px");
   await checkpoint(visitor, "portal-docs-ask-bar-phone", { fullPage: false });
   await visitor.setViewportSize(desktop);
   await visitor.emulateMedia({ colorScheme: null });
@@ -2261,7 +2255,7 @@ test("the team's docs lists (Content, a collection's page, a tab's page): in rea
   const viewed = visitor.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
   await visitor.goto("/help/inviting-your-team");
   await viewed;
-  await visitor.getByRole("region", { name: "Was this page helpful?" }).getByRole("button", { name: "Yes" }).click();
+  await visitor.getByRole("region", { name: "Did this answer your question?" }).getByRole("button", { name: "Yes" }).click();
   await expect(visitor.getByText("Thanks for letting us know.")).toBeVisible();
 
   await team.goto(`/app/${slug}/help-center`);
@@ -2564,7 +2558,7 @@ test("a long article's History scrolls in its panel, its changes whole", async (
   await checkpoint(team, "team-docs-article-history-long-end", { fullPage: false });
 });
 
-test("an article ends with the previous and next in reading order, after “Was this page helpful?” (with Contact us once the team answers messages), related ones, then the previous and next in reading order", async ({ browser }, testInfo) => {
+test("an article ends with “Did this answer your question?”, the Ask a question bar (clear of the widget's launcher), then the previous and next in reading order", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -2574,8 +2568,6 @@ test("an article ends with the previous and next in reading order, after “Was 
   for (const name of ["Getting started", "Billing"]) {
     await api("/collections", { name });
   }
-  // Installing and paying invoices read alike (their sections' embeddings); the rest are unrelated.
-  await similar("Installing\n\nAdd the script to your site.", "Paying invoices\n\nPay invoices by card from Billing.", 0.9);
   for (const [title, body, collection] of [
     ["Welcome", "What Acme does.", "getting-started"],
     ["Installing", "Add the script to your site.", "getting-started"],
@@ -2585,45 +2577,36 @@ test("an article ends with the previous and next in reading order, after “Was 
     const article = await api("/articles", { title, body, collection });
     await api(`/articles/${article.slug}/publish`, {});
   }
+  // The team answers messages: still no Contact us here, the widget's launcher is on the page as on the portal's others.
+  await api("/support", { inbox: true }, "PATCH");
 
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.goto("/help/installing");
   const main = visitor.getByRole("main");
-  // First, after a rule, "Was this page helpful?"; no way to reach the team yet (it answers no messages).
-  const feedback = main.getByRole("region", { name: "Was this page helpful?" });
-  await expect(feedback.getByRole("button", { name: "Yes" })).toBeVisible();
+  // First, after a rule, "Did this answer your question?" with No and Yes; nothing to follow there, and no related articles.
+  const feedback = main.getByRole("region", { name: "Did this answer your question?" });
+  await expect(feedback.getByRole("button")).toHaveCount(2);
+  await expect(feedback.getByRole("button").first()).toHaveAccessibleName("No");
+  await expect(feedback.getByRole("button").last()).toHaveAccessibleName("Yes");
   await expect(feedback).toHaveCSS("border-top-width", "1px");
   await expect(feedback.getByRole("link")).toHaveCount(0);
-  // Related: the one alike in meaning, from another collection.
-  const related = main.getByRole("region", { name: "Related articles" });
-  await expect(related.getByRole("link")).toHaveText(["Paying invoices"]);
-  // Then previous and next in reading order (into Billing at Getting started's end): the title first, outlined cards.
+  await expect(main.getByRole("region", { name: "Related articles" })).toHaveCount(0);
+  const launcher = visitor.locator('body > button[aria-controls="tuti-widget"]');
+  await expect(launcher).toBeVisible();
+  // Then the bar, then previous and next in reading order (into Billing at Getting started's end): the title first, outlined cards.
+  const bar = main.locator("[data-ask-bar]");
   const steps = main.getByRole("navigation", { name: "Previous and next" });
   await expect(steps.getByRole("link")).toHaveText([/Welcome\s*Previous/, /Plans\s*Next/]);
   await expect(steps.getByRole("link", { name: /Next/ })).toHaveCSS("box-shadow", "none");
   await expect(steps.getByRole("link", { name: /Next/ })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  const top = async (locator: typeof feedback) => (await locator.boundingBox())?.y ?? 0;
-  expect(await top(feedback)).toBeLessThan(await top(related));
-  expect(await top(related)).toBeLessThan(await top(steps));
+  const order = main.locator('section[aria-label="Did this answer your question?"], [data-ask-bar], nav[aria-label="Previous and next"]');
+  expect(await order.evaluateAll((parts) => parts.map((part) => part.tagName))).toEqual(["SECTION", "FORM", "NAV"]);
   await expect(main.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "36px");
   // Copy page a grey fill, as the portal's secondaries are.
   const copyPage = main.getByRole("button", { name: "Copy page" });
   await expect(copyPage.locator("..")).toHaveCSS("background-color", await token(visitor, "--secondary"));
   await expect(visitor.locator("aside").filter({ has: visitor.getByRole("navigation", { name: "Help center", exact: true }) })).toHaveCSS("border-right-width", "0px");
 
-  // Once it answers messages (the widget's Messages, which gives it its support address), "Contact us" at the feedback
-  // row's right: an email to that address… (A server that receives no email has no address: the widget's Messages on a page of their own.)
-  await api("/support", { inbox: true }, "PATCH");
-  await visitor.reload();
-  const contactUs = feedback.getByRole("link", { name: "Contact us" });
-  await expect(contactUs).toHaveAttribute("href", `mailto:support@${slug}.${SUPPORT_EMAIL_DOMAIN}`);
-  // …and in the widget, where the team's own code puts it on the page.
-  await visitor.evaluate(() => {
-    (window as { Tuti?: unknown }).Tuti = { open: (options: unknown) => document.body.setAttribute("data-opened", JSON.stringify(options)) };
-  });
-  await contactUs.click();
-  await expect(visitor.locator("body")).toHaveAttribute("data-opened", '{"tab":"messages"}');
-  await expect(visitor).toHaveURL(/\/help\/installing$/);
   // Yes is the one picked, in the accent; answered from the keyboard, focus stays on it.
   await feedback.getByRole("button", { name: "Yes" }).focus();
   await visitor.keyboard.press("Enter");
@@ -2650,8 +2633,14 @@ test("an article ends with the previous and next in reading order, after “Was 
   await visitor.mouse.move(0, 0);
   await feedback.scrollIntoViewIfNeeded();
   await checkpoint(visitor, "portal-article-end-dark", { fullPage: false });
+  // On a phone (and up to where the text's column stops short of the window's corner), the bar ends clear of the launcher.
+  for (const width of [390, 1000]) {
+    await visitor.setViewportSize({ width, height: 844 });
+    await bar.scrollIntoViewIfNeeded();
+    const [field, button] = [await bar.boundingBox(), await launcher.boundingBox()];
+    expect(field!.x + field!.width).toBeLessThanOrEqual(button!.x);
+  }
   await visitor.setViewportSize({ width: 390, height: 844 });
-  await expect(contactUs).toBeVisible();
   await checkpoint(visitor, "portal-article-end-phone-dark");
   await visitor.emulateMedia({ colorScheme: "light" });
   await checkpoint(visitor, "portal-article-end-phone");

@@ -1,17 +1,14 @@
 import { type ArticleListing, prisma, type ReadAccess } from "@tuti/db";
 import { projectSender } from "@tuti/jobs";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { ArticleFeedback } from "@/components/article-feedback";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { createProject, signUp } from "@/test/helpers";
 
 import { articleEnd, docsContents } from "./docs-queries";
 import { supportContact } from "./operations/docs-escalate";
 
-/** The end of an article on the portal: previous and next in reading order, and related articles, of what this reader may open and is listed. */
+/** The end of an article on the portal: previous and next in reading order, of what this reader may open and is listed. */
 
 let project: Awaited<ReturnType<typeof createProject>>;
 
@@ -31,39 +28,21 @@ async function tab(slug: string, order: number) {
   return prisma.docsTab.create({ data: { projectId: project.id, slug, name: slug, order } });
 }
 
-/** Article `slug`'s one section embedded (again) as `vector`, then zeros, as the embedding job replaces them; null removes them. */
-async function embed(slug: string, vector: number[] | null) {
-  const { id } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug }, select: { id: true } });
-  await prisma.articleChunk.deleteMany({ where: { articleId: id } });
-  if (vector) {
-    const literal = `[${[...vector, ...Array<number>(1536 - vector.length).fill(0)].join(",")}]`;
-    await prisma.$executeRaw`
-      INSERT INTO article_chunk (id, "articleId", "projectId", position, heading, text, model, "contentHash", embedding)
-      VALUES (${`chunk-${project.id}-${slug}`}, ${id}, ${project.id}, 0, '', ${slug}, 'test', 'hash', ${literal}::vector)`;
-  }
-}
-
 let order = 0;
 async function article(
   title: string,
   collectionId: string | null,
-  data: { listing?: ArticleListing; access?: ReadAccess; noAccess?: "LOCK"; vector?: number[] } = {},
+  data: { listing?: ArticleListing; access?: ReadAccess; noAccess?: "LOCK" } = {},
 ) {
-  const { vector, ...rest } = data;
-  const slug = title.toLowerCase().replaceAll(" ", "-");
   await prisma.article.create({
-    data: { projectId: project.id, collectionId, slug, title, body: title, publishedAt: new Date(), order: order++, ...rest },
+    data: { projectId: project.id, collectionId, slug: title.toLowerCase().replaceAll(" ", "-"), title, body: title, publishedAt: new Date(), order: order++, ...data },
   });
-  if (vector) {
-    await embed(slug, vector);
-  }
-  return slug;
 }
 
 /** `tab`: the article's (its collection's top-level one's, as the page has it), null for none. */
-const end = async (slug: string, collection: string | null, tab: string | null = null) => {
-  const result = await articleEnd(project.slug, slug, collection, tab, await docsContents(project.slug, { reader: SIGNED_OUT }));
-  return { previous: result.previous?.slug ?? null, next: result.next?.slug ?? null, related: result.related.map((a) => a.slug) };
+const end = async (slug: string, tab: string | null = null) => {
+  const result = articleEnd(slug, tab, await docsContents(project.slug, { reader: SIGNED_OUT }));
+  return { previous: result.previous?.slug ?? null, next: result.next?.slug ?? null };
 };
 
 test("previous and next in reading order, into the next collection and then the articles in none; only listed ones this reader may open", async () => {
@@ -80,93 +59,28 @@ test("previous and next in reading order, into the next collection and then the 
   await article("Plans", billing.id);
   await article("Glossary", null);
 
-  expect(await end("welcome", "getting-started")).toMatchObject({ previous: null, next: "install" });
-  expect(await end("install", "getting-started")).toMatchObject({ previous: "welcome", next: "plans" });
-  expect(await end("plans", "billing")).toMatchObject({ previous: "install", next: "glossary" });
-  expect(await end("glossary", null)).toMatchObject({ previous: "plans", next: null });
+  expect(await end("welcome")).toMatchObject({ previous: null, next: "install" });
+  expect(await end("install")).toMatchObject({ previous: "welcome", next: "plans" });
+  expect(await end("plans")).toMatchObject({ previous: "install", next: "glossary" });
+  expect(await end("glossary")).toMatchObject({ previous: "plans", next: null });
   // An unlisted article is in no order.
-  expect(await end("unlisted", "getting-started")).toMatchObject({ previous: null, next: null });
+  expect(await end("unlisted")).toMatchObject({ previous: null, next: null });
 });
 
-test("related: the ones alike in meaning, closest first, then the rest of its collection; never itself, the previous or next one, or what this reader can't open", async () => {
-  const guides = await collection("guides", 0);
-  const other = await collection("other", 1);
-  await article("Sso", guides.id, { vector: [1, 0] });
-  await article("Roles", guides.id, { vector: [0, 1] });
-  await article("Audit log", guides.id);
-  await article("Exports", guides.id, { vector: [0, 1] });
-  await article("Saml setup", other.id, { vector: [0.9, 0.1] });
-  await article("Scim", other.id, { vector: [0.8, 0.2] });
-  // Embedded, but not alike.
-  await article("Webhooks", other.id, { vector: [0, 1] });
-  await article("Okta secret", other.id, { vector: [1, 0], access: "SIGNED_IN" });
-  await article("Okta unlisted", other.id, { vector: [1, 0], listing: "UNLISTED" });
-  await article("Okta locked", other.id, { vector: [1, 0], access: "SIGNED_IN", noAccess: "LOCK" });
-
-  // Roles is next: left out. The closest by meaning (in another collection), then the collection's in order.
-  expect((await end("sso", "guides")).related).toEqual(["saml-setup", "scim", "audit-log"]);
-  // Without sections embedded (Audit log): its collection's, in order, but the previous and next.
-  expect((await end("audit-log", "guides")).related).toEqual(["sso"]);
-});
-
-test("tabs are separate sets of docs: previous, next and related stay in the article's tab", async () => {
+test("tabs are separate sets of docs: previous and next stay in the article's tab", async () => {
   const guides = await tab("guides", 0);
   const api = await tab("api", 1);
   const start = await collection("getting-started", 0, guides.id);
   const endpoints = await collection("endpoints", 0, api.id);
   await article("Welcome", start.id);
-  await article("Auth v1", start.id, { vector: [1, 0] });
+  await article("Auth v1", start.id);
   // The articles in no collection come under the first tab, after its collections.
   await article("Glossary", null);
   await article("Listing", endpoints.id);
   await article("Paging", endpoints.id);
-  await article("Auth v2", endpoints.id, { vector: [1, 0] });
 
-  expect(await end("glossary", null)).toMatchObject({ previous: "auth-v1", next: null });
-  expect(await end("listing", "endpoints", "api")).toMatchObject({ previous: null, next: "paging" });
-  // Auth v1 is as alike as can be, but in the other tab: Related is its own collection's.
-  expect((await end("auth-v2", "endpoints", "api")).related).toEqual(["listing"]);
-});
-
-test("an unlisted article whose collection has nothing listed is still in its own tab: nothing from another", async () => {
-  const v1 = await tab("v1", 0);
-  const v2 = await tab("v2", 1);
-  const guides = await collection("guides", 0, v1.id);
-  const beta = await collection("beta", 0, v2.id);
-  await article("Auth", guides.id, { vector: [1, 0] });
-  await article("Setup", guides.id);
-  // Beta's only article, unlisted: Beta (and v2) aren't in the docs this reader sees.
-  await article("Beta notes", beta.id, { vector: [1, 0], listing: "UNLISTED" });
-
-  expect(await end("beta-notes", "beta", "v2")).toEqual({ previous: null, next: null, related: [] });
-});
-
-test("related follows an article's sections as they're embedded again, and leaves out one with none left", async () => {
-  const one = await collection("one", 0);
-  const two = await collection("two", 1);
-  await article("Intro", one.id);
-  await article("Sso", one.id, { vector: [1, 0] });
-  await article("Outro", one.id);
-  await article("Saml", two.id, { vector: [0.9, 0.1] });
-  await article("Webhooks", two.id, { vector: [0, 1] });
-
-  expect((await end("sso", "one")).related).toEqual(["saml"]);
-  await embed("saml", [0, 1]);
-  await embed("webhooks", [1, 0]);
-  expect((await end("sso", "one")).related).toEqual(["webhooks"]);
-  await embed("webhooks", null);
-  expect((await end("sso", "one")).related).toEqual([]);
-});
-
-test("an article's “Was this page helpful?” row has “Contact us” only where messages are answered: an email to the address, else the widget's Messages", () => {
-  const row = (support: Parameters<typeof ArticleFeedback>[0]["support"]) => renderToStaticMarkup(createElement(ArticleFeedback, { projectSlug: "acme", slug: "sso", support }));
-  const unreachable = row(null);
-  expect(unreachable).toContain("Was this page helpful?");
-  expect(unreachable).not.toContain("Contact us");
-  const byEmail = row({ messages: true, email: "support@acme.example" });
-  expect(byEmail).toContain("Contact us");
-  expect(byEmail).toContain('href="mailto:support@acme.example"');
-  expect(row({ messages: true, email: null })).toContain('href="/widget?tab=messages"');
+  expect(await end("glossary")).toMatchObject({ previous: "auth-v1", next: null });
+  expect(await end("listing", "api")).toMatchObject({ previous: null, next: "paging" });
 });
 
 test("“Contact us” is where the project answers messages: Messages in the widget, and its email address, the team's own once forwarding works", async () => {
