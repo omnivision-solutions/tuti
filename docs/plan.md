@@ -1667,6 +1667,8 @@ blind vote against both today's widget and UserJot's. One screen per item.
 - [x] WM22. Updates: every update as the latest's card (its cover, date, "New" while it's new, title, two lines and its reactions), newest first; no "Earlier" rows. Done (#1797)
 - [x] WM23. Home, smaller and calmer: its cards' second lines, boxes and popular articles at 12px; the popular articles without lines, each with an article icon; the latest update under a header as Trending's ("Latest update", "See all"), its image inset, then its date, "New" and title. Done (#1801)
 - [x] WM24. Home and the tab bar: the open tab in the project's accent (its icon on a light wash of it, its label medium) in place of the grey pill; Home's help card titled "Search for help", 8px over its box, which reads "Ask a question…"; both boxes 34px tall. Done (#1803)
+- [x] WM25. Switching tabs doesn't wait on the server: the tab bar's links are prefetched in full while it shows, a tab shown from a prefetch older than half a minute is read again as it arrives, and the clicked tab lights (its pill sliding to it) on the click, before its screen comes. Done
+- [x] WM26. The floating panel loads when the visitor reaches for the launcher (the pointer over it, a touch on it, its focus), never on its own, so the first open shows at once; until then it's a closed panel (hidden, inert, told it isn't shown). Done
 
 ## Rich text, one look (asked 2026-12-10)
 
@@ -1684,11 +1686,11 @@ One screen per PR.
 - [x] RT1. A changelog entry's page in the reading style; `docs/design.md` names the two styles and says a new rich-text surface takes one of them, never sizes of its own. Done (#1812)
 - [x] RT2. A post's page on the portal: its text in the reading style. Done (#1813)
 - [x] RT3. Numbered lists' numbers in the accent (the project's on the portal and the widget, Tuti's in the app), in every rich text. Done (#1811)
-- [ ] RT4. The reading style is the same in the app as on the portal (today the portal's rules apply only under the portal's header), and the help article editor writes in it: 16px in the reading grey
+- [x] RT4. The reading style is the same in the app as on the portal (today the portal's rules apply only under the portal's header), and the help article editor writes in it: 16px in the reading grey. Done (#1815)
 - [ ] RT5. The changelog editor writes in the reading style
-- [ ] RT6. The portal's new-post form writes in the reading style
-- [ ] RT7. The compact style, on a post's comments on the portal and in the comment box
-- [ ] RT8. The widget's post and its comments in the compact style
+- [x] RT6. The portal's new-post form writes in the reading style. Done (#1817)
+- [x] RT7. The compact style, on a post's comments on the portal and in the comment box. Done (#1818): the widget's comments and comment box too, which share the portal's
+- [ ] RT8. The widget's post in the compact style (its comments and comment box are, since RT7)
 - [x] RT9. The widget's article in the compact style, in place of its own (`.widget-article`). Done (#1825)
 - [ ] RT10. The app's small previews in the compact style: a post's text in the inbox and on its page, its comments, the help center's version preview
 

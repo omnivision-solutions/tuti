@@ -562,6 +562,7 @@ const event = (id: string, at: string, fields: Partial<Activity["events"][number
   text: "closed it",
   detail: null,
   workflows: [],
+  reason: null,
   createdAt: at,
   ...fields,
 });

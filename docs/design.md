@@ -291,7 +291,8 @@ operation's description in the widget's panel, and the comment box writes in it
   tint by who did it (green `status-completed` the spam filter, violet `status-planned` a workflow or the AI, blue
   `status-in-progress` the handover, orange `highlight` a teammate or API key, muted the person and Tuti), the step and
   its time (the viewer's) at the end. A run is each workflow that matched ("“No LTDs support” ran"; one that didn't
-  match isn't shown), the spam filter its verdict ("Spam check passed"), the rest their sentence, wrapping when long; its detail (why, how, or what the workflow did) on hover, or opened below it with a tap, a click or the keyboard. Between two steps a
+  match isn't shown), in an "About to go to a person" run after a step saying why ("The AI couldn't answer from the docs"), in
+  the look of whoever it came from (the person asking, Tuti's cap, else the AI), the spam filter its verdict ("Spam check passed"), the rest their sentence, wrapping when long; its detail (why, how, or what the workflow did) on hover, or opened below it with a tap, a click or the keyboard. Between two steps a
   dashed line as long as the time between them (on a log scale) with that time ("2 s", "40 s", "6 h"), and after the
   last a line down to Now (with its time): amber, "Waiting for a reply · 6 h", while they wait for the team (open, not with
   the AI, not spam or snoozed), counted from their oldest unanswered message, not the last step.
@@ -527,7 +528,7 @@ operation's description in the widget's panel, and the comment box writes in it
     Portal-only tokens in `globals.css` (`:root:has([data-portal-top])`, so the app keeps its own): stronger lines on the
     paper (`border` 0.87 L, `input` 0.81 L; rows' hairlines the lighter `divider`, 0.925 L), secondary text at 0.48 L, a neutral dark mode (background 0.165, cards
     0.205, lines 0.32/0.40, chroma ≈0.005; green stays the accent), 14px cards and 10px controls (`--radius` 0.625rem),
-    a soft card shadow (`shadow-card`) and `info` for callouts.
+    a soft card shadow (`shadow-card`).
     Statuses there are one hue each in both themes: Under review violet, Planned blue, In progress orange, Completed
     green, Open grey (`status-*` overridden), shown as `StatusLabel` (its icon and name in its colour: eye, calendar, a
     half-filled circle, a circled check) or `StatusPill` (the same on a light tint of it). People's initials are one
@@ -713,7 +714,7 @@ operation's description in the widget's panel, and the comment box writes in it
     orange, DELETE red as "DEL", subscription violet, others grey; `api-method.tsx`; at least 4.5:1 on the tint), filled solid on the current
     operation (white text, the paper's in dark mode). Then its collection's name alone (14px, medium, in the accent, a link), a 36px title (28px on phones; 550, tracked −0.5px) with Reading mode (a ghost book icon, named in its tooltip; from tablet
     width, on an article with sections) and Copy page beside it at the right (under it on phones), the team's own description
-    under it at 18px (none when they wrote none; never the text's start), "Updated <date> · N min read" (about 200 words a minute), and the text at 16px/28px in a soft grey (`reading`: the text's colour a step toward the paper; bold, inline code and headings in the text's colour; `article-text` on top of `rich-text`): 24px section headings at 550, steps numbered in grey circles, inline code,
+    under it at 18px (none when they wrote none; never the text's start), "Updated <date> · N min read" (about 200 words a minute), and the text at 16px/28px in a soft grey (`reading`: the text's colour a step toward the paper; bold, inline code and headings in the text's colour; `article-text` on top of `rich-text`, the reading style: the same in the app, in Code changes' preview and in the article's editor, which writes in it): 24px section headings at 550, steps numbered in grey circles, inline code,
     details blocks and callouts as grey fills (a callout: quotes, with an info-blue rule and icon), code blocks as cards with
     a grey strip above the code, no line under it, holding Copy (`CodeCopyButtons`, never over the code) and the block's label
     or code tabs; the code scrolls sideways under it, a long line faded at the edge while there's more, and on a touch
@@ -1002,7 +1003,8 @@ Use these instead of hand-rolling layout:
   or form. One topic per card.
 - **`RichEditor bare`**: long writing (docs articles, changelog entries, new
   posts) is written as it's published, without a box; the title above it is a
-  borderless `BARE_TITLE` input set like the published heading. Docs articles
+  borderless `BARE_TITLE` input set like the published heading. A docs article's text is in the reading style
+  (`article-text`: 16px, the reading grey, its callouts, code and steps), with no sizes of its own. Docs articles
   keep a pinned formatting row; changelog entries and posts have no toolbar.
   All keep the selection bar, Ctrl/⌘+K for a link, and the block menu that typing
   / at the start of a line opens (the empty line being written says so). Articles'
