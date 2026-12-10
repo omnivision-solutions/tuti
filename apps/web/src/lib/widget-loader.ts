@@ -374,21 +374,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // The entry this page view has shown: it may come back here (after the panel closes, say), never on another load,
   // even one that reuses this answer (cached a minute) and so still finds the announcement after the last visit.
   var popupShown = null;
-  // A portal article's "Ask a question" bar is on the page, and the launcher gives way to it (the page hides it): no
-  // popup, and the visit isn't recorded, so it shows on the reader's next page with the launcher (gaveWay: once it's gone
-  // without a reload, too). On the portal both wait for the page to be parsed, the bar near its end.
-  function askBarHere() {
-    return onPortal && !!document.querySelector("[data-ask-bar]");
-  }
-  var gaveWay = false;
-  // This page view's time, kept while the bar is here and recorded once it's gone without a reload (after the popup decides).
-  var visitPending = null;
   function popupWanted() {
-    if (onPortal && !placed) return false;
-    if (askBarHere()) {
-      gaveWay = true;
-      return false;
-    }
     if (!announcement || hideLauncher || sidebar || opened || !known || checking || onChangelog() || !isUnseen() || hidden.indexOf("whatsNew") >= 0 ||
       !lastVisit || !(latest > lastVisit) || (forGroups && latest !== everyones)) return false;
     var key = announcement.slug;
@@ -398,7 +384,6 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     storage(function (s) { s.setItem(popupKey, key); });
     return true;
   }
-  whenBody(function () { showPopup(); });
   // Closed or read: never again for this entry in this browser.
   function dismissPopup() {
     var key = announcement.slug;
@@ -911,10 +896,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       everyones = latest;
       // Only the server's time: without an answer this visit saw nothing, so the last one still counts.
       var now = data && typeof data.now === "string" ? data.now : null;
-      if (now) whenBody(function () {
-        if (askBarHere()) visitPending = now;
-        else recordVisit(now);
-      });
+      if (now) recordVisit(now);
       var entry = data && data.announcement;
       announcement = entry && typeof entry.slug === "string" && typeof entry.title === "string" ? entry : null;
       inbox = !!(data && data.inbox === true);
@@ -1202,13 +1184,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       new window.MutationObserver(function () {
         mountInline();
         coverPage();
-        // Another page of a single-page site (the portal's changelog, an article with its Ask a question bar, or a page
-        // without it after one), maybe.
-        if (popup ? onChangelog() || askBarHere() : gaveWay && !askBarHere()) showPopup();
-        if (visitPending && !askBarHere()) {
-          recordVisit(visitPending);
-          visitPending = null;
-        }
+        // Another page of a single-page site (the portal's changelog), maybe.
+        if (popup && onChangelog()) showPopup();
       }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-modal", "open", "hidden"] });
     }
   });

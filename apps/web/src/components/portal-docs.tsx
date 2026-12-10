@@ -682,6 +682,7 @@ async function DocsTree({ tree, current, extra, where }: { tree: DocsTree; curre
   return (
     // Its pages' names a step softer than the portal's muted grey in dark mode, so the current one and the sections stand out.
     <nav
+      data-docs-tree
       aria-label={(await pageTranslator("helpCenter")).t("docsNav")}
       className="flex flex-col gap-1 text-sm [--tree-link:var(--muted-foreground)] dark:[--tree-link:color-mix(in_oklch,var(--muted-foreground)_75%,var(--background))]"
     >

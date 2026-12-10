@@ -719,7 +719,8 @@ takes one of them, never sizes of its own.
     with a soft shadow (deeper in dark mode, so it lifts off the page), ⌘I / Ctrl I (from tablet width; the shortcut
     focuses it unless the reader's typing elsewhere or a dialog or menu is open) and a round accent button with an up
     arrow, faded until there's a question. Enter asks the assistant and empties it. Where the text's column reaches the
-    launcher's corner (below 69rem), the bar stops 68px short of it on the launcher's side; what scrolls into view stops
+    launcher's corner (below 69rem beside the tree, 80rem without one), the bar stops 68px short of it on the launcher's
+    side; a new announcement's popup shows above the launcher as on any page; what scrolls into view stops
     above the bar. Then Previous and Next as hairline-outlined cards (no fill or shadow): the title first (16px medium,
     one line, cut with an ellipsis) over "‹ Previous" or "Next ›" (14px muted), Next at the right. No related articles.
     The bar is not on the docs home
