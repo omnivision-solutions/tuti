@@ -1,0 +1,26 @@
+name: Marketing site
+
+# tuti.so's marketing site (apps/marketing) is built and deployed by Cloudflare (Workers Builds, on each merge that
+# changes it: docs/self-hosting.md, "Production routing"). Its pricing is the app's plans when it's built, so this asks
+# Cloudflare for a fresh build daily (a price change in BILLING_CONFIG shows within a day), and by hand (Run workflow)
+# for one sooner.
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rebuild:
+    name: Rebuild
+    # A fork has no deploy hook.
+    if: ${{ github.repository == 'omnivision-solutions/tuti' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start a build of main
+        env:
+          # The Worker's deploy hook (Settings > Build > Deploy hooks): it can only start a build of main.
+          HOOK: ${{ secrets.MARKETING_DEPLOY_HOOK }}
+        run: curl -fsS --retry 3 -X POST "$HOOK" > /dev/null

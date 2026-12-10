@@ -169,6 +169,12 @@ the list picks none to approve at once.
 
 `text-sm` is 15px and `text-xs` 13px here (`globals.css` raises Tailwind's 14px and 12px: Figtree reads small).
 
+Rich text (what people write in the editor: articles, changelog entries, posts, comments) has two styles, nothing in
+between. **Reading** is a help article's on the portal (Layout → Portals → Docs: `rich-text article-text gap-4
+break-words text-reading`, 16px on 28px lines in the reading grey), for articles, changelog entries and posts.
+**Compact** is the same treatment at 14px, for comments, the widget and the app's small previews. A new rich-text surface
+takes one of them, never sizes of its own.
+
 ## Layout
 
 - **Admin app** (`/app`): every signed-in page lives in the sidebar shell
@@ -595,7 +601,7 @@ the list picks none to approve at once.
     status menu on the right, then the sorts (one board: the sorts then the status menu, wrapping); the shipped line
     and Get updates under the list.
   - **A post**: the shared page header (back link to the board, the 36px title, 28px on phones), the byline, then the
-    status pill and "Expected <month>" with a calendar, the body at 17px. The rail is a plain column, no card:
+    status pill and "Expected <month>" with a calendar, the body in the reading style (Type scale). The rail is a plain column, no card:
     **Upvote** with the count after a rule (`shape="upvote"`; the page's one filled primary before voting; voted,
     "Upvoted" in the accent's soft tint with a thin inset ring in it), Subscribe a secondary grey fill with "Get an
     email as it moves forward and when it ships." under it (In progress: "when it ships") (Unsubscribe quiet, without the line), the voters' faces under a "Voters" label, then
@@ -642,7 +648,7 @@ the list picks none to approve at once.
     picked (your own the accent's tint and ring); a line between entries. A "Jump to month" index beside the list past
     eight entries, plain rows (the page's month in the neutral fill): the latest six months, older ones under "Earlier
     months" (open when the page's month is among them). An entry's page: the page header (← Changelog, the 36px
-    title, its tags and date under it), the reactions, its comments under a line, then "Get updates by email" as a plain
+    title, its tags and date under it), its text in the reading style (Type scale), the reactions, its comments under a line, then "Get updates by email" as a plain
     section under a line (no card), its Subscribe the page's one filled button. The comments: "N comments", the box (the
     face, the box, a grey Comment button), or signed out a fill with "Sign in to comment." and Sign in, then the thread
     oldest first, flat (no sort, Reply or Like: a few reactions to an announcement, not a discussion), the team's tinted

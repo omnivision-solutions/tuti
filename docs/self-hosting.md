@@ -83,18 +83,26 @@ See [docs/secrets.md](secrets.md) (maintainers use Infisical via `pnpm env:pull`
 
 ### Production routing (Tuti's cloud)
 
-tuti.so is two apps on one domain, split by path on the server's proxy (Traefik): `/app`, `/api`, `/_tuti`,
-`/support` (Tuti's own help center, the config file's `ownPortal.project`) and `/help` (its old path, which redirects there) go to the app (`apps/web`), whose domains are
-those paths with the prefix kept (not stripped), and everything else to the marketing site
-(`apps/marketing`), whose domain is all of `tuti.so` (the longer rule wins). Portals (`*.tuti.so`) and
-customers' domains go to the app. The site's links into the app are plain paths on the same domain; its
-pricing comes from the app's `/api/plans`, so plans and limits stay the app's settings. It needs one
-variable, `APP_URL`: the app's public address (`https://tuti.so`; the app answers only on its own host). Its image:
-`docker build -f apps/marketing/Dockerfile -t tuti-marketing .` (port 3000). In development each runs on
-its own port, and the site's links go to the app's dev server. Both send page views to PostHog, cookieless,
-when the config file has `analytics.posthogKey` (the same file as the app's, at `TUTI_CONFIG`, mounted into the site too);
-a self-hosted server leaves it out and sends nothing. The site carries Tuti's own widget when `WIDGET_PROJECT` names its project (`support` on tuti.so);
-unset, it loads none.
+tuti.so is two apps on one domain, split by path. The marketing site (`apps/marketing`) is static files on Cloudflare
+(`apps/marketing/wrangler.jsonc`, a Worker with no code), so it stays up when the app's server is down. Its Worker has
+the route `tuti.so/*`; routes without a Worker, made once in Cloudflare (Workers Routes on the `tuti.so` zone), send
+`tuti.so/app*`, `/api*`, `/_tuti*`, `/support*` (Tuti's own help center, the config file's `ownPortal.project`) and
+`/help*` (its old path, which redirects there) past it (the site's `/apple-icon.png` has its own route to the Worker, as it starts with `/app`) to the server's proxy (Traefik), where they reach the app
+(`apps/web`), whose domains are those paths with the prefix kept (not stripped). A new top-level path in the app needs
+a route there too. Portals (`*.tuti.so`) and customers' domains go to the app. The site's links into the app are plain
+paths on the same domain; its pricing comes from the app's `/api/plans` when it's built, so plans and limits stay the
+app's settings. Cloudflare builds and deploys it (Workers Builds, the Worker's Settings > Build) on each merge to `main`
+that changes it (build watch paths `apps/marketing/*`, `packages/shared/*`, `packages/ui/*` and the root's
+`package.json`, `pnpm-lock.yaml` and `pnpm-workspace.yaml`), with no builds for other branches; and
+`.github/workflows/marketing.yml` asks for one daily (so a price change shows within a day) and by hand, through the
+Worker's deploy hook (the repository secret `MARKETING_DEPLOY_HOOK`). Its root directory is `apps/marketing`, its build
+command `pnpm install --frozen-lockfile --filter @tuti/marketing... && printf '{"analytics":{"posthogKey":"%s"}}'
+"$ANALYTICS_KEY" > /tmp/tuti.json && TUTI_CONFIG=/tmp/tuti.json pnpm build` and its deploy command `pnpm exec wrangler
+deploy`. The build reads its build variables `NODE_VERSION` (`22`), `PLANS_REQUIRED` (`1`: without the app's plans the
+build fails, and the site keeps its last prices), `APP_URL` (`https://tuti.so`), `WIDGET_PROJECT` (`support`: the site
+carries Tuti's own widget; unset, none) and `ANALYTICS_KEY`, written into a config file at `TUTI_CONFIG` as
+`analytics.posthogKey` (page views to PostHog, cookieless, as the app's; without it, none). In
+development each runs on its own port, and the site's links go to the app's dev server.
 
 ## Self-hosting
 
@@ -133,7 +141,7 @@ in the image: it applies migrations, then serves the app) and `pnpm --filter @tu
 | `BROWSER_USE_API_KEY` | Optional, web and worker: Settings → Screenshots, where an agent in [Browser Use](https://browser-use.com)'s cloud browser signs in to a team's own app and takes screenshots of it (uploads must be set up too). Each run is charged in credits, what its browser session cost: the model and the browser's time, and the proxy's traffic for a project that turned on Use a residential proxy (off by default: runs use none). The agent's files are deleted from Browser Use once downloaded. Each project keeps one Browser Use browser profile, holding the agent's signed-in session of the team's app so runs start signed in; it's deleted when the sign-in settings change. Its model and cost cap are the config file's `screenshots` keys. Without it, the page says it's not set up on this server (and its API calls that screenshots aren't available) |
 | `FIRECRAWL_API_KEY` | Optional, worker (or web, with `JOBS_DRIVER=inline`): AI knowledge's websites are read through [Firecrawl](https://firecrawl.dev) (a real browser, so pages built with JavaScript read in full; each page's main content), up to 50 pages a site. Without it, or when Firecrawl fails (no answer, an error such as out of credits, a failed crawl), Tuti's own crawler reads them. With credits on, each page Firecrawl returns spends `credits.perWebsitePage`, and a project out of credits is read with Tuti's crawler |
 | `FIRECRAWL_URL` | Optional: a self-hosted Firecrawl's address, `https://api.firecrawl.dev` by default |
-| `TUTI_CONFIG` | Optional: the path of the config file, a JSON file of what you tune by feature (see below), on the web app and the worker alike (and the marketing site) |
+| `TUTI_CONFIG` | Optional: the path of the config file, a JSON file of what you tune by feature (see below), on the web app and the worker alike (the marketing site reads one only when it's built: "Production routing") |
 
 Every app's `.env.example` lists its variables; the web app refuses to start without the
 required ones. Put the app behind a proxy that passes `Host` and `X-Forwarded-*` headers.
@@ -167,8 +175,9 @@ Both are optional; Settings → Integrations says "Not set up on this server." u
 
 ### The config file
 
-What you tune, by feature, is in one JSON file: point `TUTI_CONFIG` at it, on the web app and the worker alike, and on the
-marketing site if you run it (mount the same file into each). Secrets, and the addresses of the services Tuti uses
+What you tune, by feature, is in one JSON file: point `TUTI_CONFIG` at it, on the web app and the worker alike (mount
+the same file into each). The marketing site reads only its `analytics` section, when it's built, from a file its deploy
+writes ("Production routing"), so editing the server's file doesn't change tuti.so. Secrets, and the addresses of the services Tuti uses
 (its database, mail server, storage, AI provider), stay in env vars; no value is read from both: the keys in the
 table below are file only. Every key is optional: what the file leaves out keeps its default, and without a file every value is its
 default. `packages/shared/tuti.config.example.json` is an example, and `tuti.config.schema.json` beside it its JSON
