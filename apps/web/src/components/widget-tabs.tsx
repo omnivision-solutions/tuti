@@ -34,14 +34,16 @@ export function WidgetTabs({ tab, renderedAt, inline, children }: { tab: string;
     events.forEach((event) => document.addEventListener(event, used, { once: true }));
     return () => events.forEach((event) => document.removeEventListener(event, used));
   }, [prefetch]);
+  // The view shown: two tabs read ahead together can be rendered in the same millisecond, but not one tab twice.
+  const view = `${tab}:${renderedAt}`;
   // Lit until the next view arrives (its render), whichever it is: one within the same tab (a search) replacing the click too.
-  const [state, setState] = useState({ at: renderedAt, lit: tab });
-  if (state.at !== renderedAt) {
-    setState({ at: renderedAt, lit: tab });
+  const [state, setState] = useState({ at: view, lit: tab });
+  if (state.at !== view) {
+    setState({ at: view, lit: tab });
   }
   // Where the pill was as the click came: it slides from there (a FLIP: the browser's view transitions come only with a screen).
   const from = useRef<number | null>(null);
-  const lit = state.at === renderedAt ? state.lit : tab;
+  const lit = state.at === view ? state.lit : tab;
   useLayoutEffect(() => {
     const pill = document.querySelector<HTMLElement>(".widget-tab-pill");
     const left = from.current;
@@ -61,10 +63,14 @@ export function WidgetTabs({ tab, renderedAt, inline, children }: { tab: string;
     // at most one refresh for each stale view, never one after another.
     lag = refreshing ? since : Math.min(lag, since);
     refreshing = false;
+    let shown = true;
     if (since - lag > FRESH_MS) {
       const refresh = () => {
-        refreshing = true;
-        router.refresh();
+        // Not once another view, or one without the bar (an item), has taken its place.
+        if (shown) {
+          refreshing = true;
+          router.refresh();
+        }
       };
       // After its move: a refresh's commit would cut it short.
       const moving = document.activeViewTransition;
@@ -74,11 +80,21 @@ export function WidgetTabs({ tab, renderedAt, inline, children }: { tab: string;
         refresh();
       }
     }
-  }, [renderedAt, router]);
+    return () => {
+      shown = false;
+    };
+  }, [view, renderedAt, router]);
+  // Gone (an item opened) before its refresh came back, which then never shows here: the next bar's view isn't that refresh's.
+  useEffect(
+    () => () => {
+      refreshing = false;
+    },
+    [],
+  );
   const press = (key: string) => {
     if (key !== lit) {
       from.current = document.querySelector(".widget-tab-pill")?.getBoundingClientRect().left ?? null;
-      setState({ at: renderedAt, lit: key });
+      setState({ at: view, lit: key });
     }
   };
   return <Lit value={{ lit, press, prefetch }}>{children}</Lit>;
