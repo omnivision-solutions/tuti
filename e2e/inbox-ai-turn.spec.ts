@@ -81,3 +81,45 @@ test("an email the AI answers first: answered from the docs and kept from the te
   await expect(meta.locator(".inbox-conversation-state")).toHaveText("Waiting on user");
   await expect(meta.getByText("With AI", { exact: true })).toHaveCount(0);
 });
+
+test("an automated email that needs no reply: the AI closes it with a note for the team saying why, in Closed and its Activity", async ({ browser }, testInfo) => {
+  // The AI's turn waits a few seconds for more messages.
+  test.setTimeout(90_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  // The AI answers only where the project has a published article.
+  const article = await api("/articles", { title: "Exporting", body: "Settings → Export downloads everything as CSV." });
+  await api(`/articles/${article.slug}/publish`, {});
+  await owner.goto(`/app/${slug}/settings/email`);
+  await owner.getByRole("button", { name: "Get a support address" }).click();
+  await expect(owner.getByRole("button", { name: "Copy support address" })).toBeVisible();
+  await api("/ai-first", { email: true }, "PATCH");
+
+  // Needs no reply, and automated: the AI says why in a few words.
+  const notice = `Congratulations! Your page ${slug} is eligible for verification. Visit the link below to start.\n\nThis is an automated email. Please do not reply.`;
+  const reason = "an automated notification from Example Platform about page verification, sent from a no-reply address";
+  await nextDecision({ person: 0.01, reply: 0.05 }, slug);
+  await nextDecision({ automated: 0.95 }, slug);
+  await nextModelReply(reason, slug);
+  await receive(`support@${slug}.${SUPPORT_EMAIL_DOMAIN}`, rawEmail("Example Platform <e2e-no-reply@example.com>", "Your page is eligible for verification", notice));
+
+  const messages = owner.getByRole("list", { name: "Messages" }).getByRole("listitem");
+  await expect(async () => {
+    await owner.goto(`/app/${slug}/inbox/1?view=closed`);
+    await expect(messages).toHaveCount(2, { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(messages.nth(1)).toContainText("Internal note · AI");
+  await expect(messages.nth(1)).toContainText(`No reply needed, so I closed it: ${reason}. It asks nothing of your team.`);
+  await expect(owner.locator(".inbox-conversation-meta .inbox-conversation-state")).toHaveText("Closed");
+  await expectMoreView(owner, "Closed 1");
+  // Its Activity says the AI closed it, and why in its detail.
+  const activity = owner.getByRole("complementary", { name: "Conversation details" }).getByRole("region", { name: "Activity" });
+  const closed = activity.locator("li[data-step]").last();
+  await expect(closed).toHaveText(/^Closed by the AI.*\d\d:\d\d/);
+  await closed.getByText("Closed by the AI").click();
+  await expect(closed.getByText("No reply needed · an automated email", { exact: true })).toBeVisible();
+  await checkpoint(owner, "closed-by-the-ai");
+});

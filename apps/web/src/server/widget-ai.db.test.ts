@@ -332,6 +332,7 @@ test("a message that needs no reply ends the turn with none, and the open thread
     });
     heard.length = 0;
     model.decide({ person: 0.05, reply: 0.1, feature: 0.05 }, "Thanks!");
+    model.decide({ automated: 0.05 }, "Thanks!");
     expect(await turn()).toBe("nothing");
     await notifyInboxNow({ ...change, conversationId: "marker" });
     await vi.waitFor(() => expect(heard).toContain("marker"));

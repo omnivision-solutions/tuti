@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { ClockIcon, HistoryIcon, MessageSquareIcon, ShieldCheckIcon, ShieldXIcon, SparklesIcon, UserIcon, UsersIcon, ZapIcon, type LucideIcon } from "lucide-react";
+import { CircleCheckIcon, ClockIcon, HistoryIcon, MessageSquareIcon, ShieldCheckIcon, ShieldXIcon, SparklesIcon, UserIcon, UsersIcon, ZapIcon, type LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -49,6 +49,9 @@ export function steps(event: Event): Step[] {
       return [event.text === "let it through" ? step("Spam check passed") : step(`Spam filter ${event.text}`, event.id, ShieldXIcon, "bg-destructive/15 text-destructive")];
     case "handed_over":
       return [step(event.text, event.id, UsersIcon, "bg-status-in-progress/15 text-status-in-progress")];
+    case "status":
+      // The AI closing it (an automated message): the AI's look, with a check.
+      return [event.actor === "ai" ? step(event.text, event.id, CircleCheckIcon) : step(event.who ? `${event.who} ${event.text}` : event.text)];
     default:
       return [step(event.who ? `${event.who} ${event.text}` : event.text)];
   }

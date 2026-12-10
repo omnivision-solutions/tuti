@@ -60,12 +60,14 @@ export const EVENTS = {
    * `byMessage`: the change came with a message (a teammate's reply, the person writing), not by itself. `other`: the
    * message was someone else's on the email thread (a Cc'd colleague), not the conversation's person; who isn't kept.
    * `afterDays`: Tuti closed it, the AI's answer having had no reply in that many days (the `close-answered` job).
+   * `automated`: the AI closed it, the user's latest message being automated and needing no reply (an email, or a widget message).
    */
   status: z.object({
     status: z.enum(["open", "waiting", "closed"]),
     byMessage: z.boolean().optional(),
     other: z.boolean().optional(),
     afterDays: z.number().int().positive().optional(),
+    automated: z.enum(["email", "message"]).optional(),
   }),
   /** Snoozed till then, or its snooze ended (`until` null): by a teammate, the person writing, or its time passing (Tuti). */
   snooze: z.object({ until: z.string().nullable(), other: z.boolean().optional() }),
@@ -175,7 +177,10 @@ export function tellEvent(
       };
     }
     case "status": {
-      const { status, byMessage, afterDays } = details as z.output<typeof EVENTS.status>;
+      const { status, byMessage, afterDays, automated } = details as z.output<typeof EVENTS.status>;
+      if (automated) {
+        return { who: null, text: "Closed by the AI", detail: `No reply needed · an automated ${automated}`, lines: [] };
+      }
       if (afterDays) {
         return { who: null, text: `Closed · no reply ${afterDays} ${afterDays === 1 ? "day" : "days"} after the AI's answer`, detail: null, lines: [] };
       }

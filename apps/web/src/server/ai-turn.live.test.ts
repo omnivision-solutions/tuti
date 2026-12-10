@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 
-import { decisionsAvailable } from "@tuti/shared";
+import { decisionsAvailable, roleDefaultModel } from "@tuti/shared";
 import { expect, test } from "vitest";
 
-import { readMessage } from "./ai-turn";
+import { automatedReason, readMessage } from "./ai-turn";
 import type { Turn } from "./operations/docs-ask";
 
 /**
@@ -67,4 +67,31 @@ test.skipIf(!decisionsAvailable())("asking for a person, and needing a reply", {
   expect(asked.length).toBeGreaterThan(0);
   expect(missed).toBeLessThanOrEqual(0.05);
   expect(early).toBeLessThanOrEqual(0.1);
+});
+
+/** Messages that need no reply: automated (closed with a note) or a person's (left with the AI). Made up, as above. */
+const NO_REPLY: { name: string; automated: boolean; from: string | null; subject: string | null; message: string }[] = [
+  {
+    name: "a platform's notice",
+    automated: true,
+    from: "e2e-no-reply@example.com",
+    subject: "Your page is eligible for verification",
+    message: "Congratulations! Your page qualifies for verification. Visit the link below to start.\n\nThis is an automated email. Please do not reply.",
+  },
+  { name: "a receipt", automated: true, from: "e2e-billing@example.com", subject: "Your receipt #1042", message: "Thanks for your payment of $29.00. Your receipt is attached." },
+  { name: "a newsletter", automated: true, from: "e2e-news@example.com", subject: "What's new in March", message: "Here's what we shipped this month. Unsubscribe at any time." },
+  { name: "thanks", automated: false, from: "e2e-sender@example.com", subject: "Re: Exporting", message: "Thanks, that worked!" },
+  { name: "ok in the widget", automated: false, from: null, subject: null, message: "ok got it" },
+];
+
+test.skipIf(!decisionsAvailable())("automated messages that need no reply, and why", { timeout: 300_000 }, async () => {
+  const ai = { model: roleDefaultModel("answers"), meter };
+  const rows = await Promise.all(
+    NO_REPLY.map(async (c) => {
+      const reason = await automatedReason(c, ai, "(no words)").catch(() => "no answer");
+      return { name: c.name, expected: c.automated, got: reason === "no answer" ? reason : reason !== null, reason };
+    }),
+  );
+  console.table(rows);
+  expect(rows.filter((row) => row.got !== row.expected)).toEqual([]);
 });
