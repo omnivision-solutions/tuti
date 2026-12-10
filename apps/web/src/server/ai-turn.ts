@@ -170,9 +170,10 @@ export async function handBackOffered(
  * Gives the AI its turn for the user's message `messageId`, where it can answer now: a new conversation's (`start`, made
  * the AI's) or one the AI has. Under the conversation's lock: never one in Spam or held by the spam filter, nor a message
  * handed over already (a rerun). Returns "due" where the AI has the turn; "files" where it would have, but the widget
- * message has files it can't read (it reads images); else null. Either of the last leaves the caller to hand over.
+ * message has files it can't read (it reads images); "failed" where giving it to the AI failed after the checks; else null.
+ * Any but "due" leaves the caller to hand over.
  */
-export async function toAi(projectId: string, conversationId: string, messageId: string, { start = false } = {}): Promise<"due" | "files" | null> {
+export async function toAi(projectId: string, conversationId: string, messageId: string, { start = false } = {}): Promise<"due" | "files" | "failed" | null> {
   if (!start) {
     const conversation = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { handledBy: true } });
     if (conversation?.handledBy !== "AI") {
@@ -182,6 +183,8 @@ export async function toAi(projectId: string, conversationId: string, messageId:
   if (!(await aiAvailable(projectId))) {
     return null;
   }
+  // Giving it to the AI failing, once the checks above said the AI answers it, is the AI's answer failing ("failed"); a
+  // check failing throws to the caller, which hands it over for its usual reason (the AI was never going to answer).
   const due = await prisma.$transaction(async (tx) => {
     const [conversation] = await tx.$queryRaw<
       {
@@ -217,6 +220,9 @@ export async function toAi(projectId: string, conversationId: string, messageId:
       await notifyInbox(tx, { projectId, conversationId, number: conversation.number, userId: conversation.userId, visitorHash: conversation.visitorHash, email: conversation.email });
     }
     return "due" as const;
+  }).catch((error: unknown) => {
+    log.error("Giving a message to the AI failed: it's handed over", { projectId, conversationId, error });
+    return "failed" as const;
   });
   if (due === "due") {
     try {

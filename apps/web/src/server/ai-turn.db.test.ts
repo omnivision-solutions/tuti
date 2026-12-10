@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { type Prisma, prisma } from "@tuti/db";
 import { grantCredits, handlers } from "@tuti/jobs";
 import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
 import { configFile, creditsOn, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
@@ -561,24 +561,54 @@ test("an email whose sender isn't proven (no DMARC record) goes to the team: the
   expect(teamEmails(owner.email)).toBe(1);
 });
 
-test("giving a message to the AI failing hands it over, a new conversation's and a reply's, and the team is told", async () => {
+test("giving a message to the AI failing hands it over as the AI's answer failing, a new conversation's and a reply's, and the team is told; a check before it failing, as the AI being off", async () => {
   const { owner, projectId, mail, reply, turn, state, handovers } = await setup();
+  // The checks failing (whether the AI is available): the AI was never going to answer, so it's off.
   vi.spyOn(prisma.article, "findFirst").mockRejectedValueOnce(new Error("database blip"));
   await mail();
   expect(await state()).toMatchObject({ handledBy: "TEAM", due: false });
-  expect(await handovers()).toEqual(["answer_failed"]);
+  expect(await handovers()).toEqual(["ai_off"]);
   expect(teamEmails(owner.email)).toBe(1);
 
+  // The handoff itself failing (toAi's lock on the conversation), once the checks said the AI answers it.
+  type Run = (tx: Prisma.TransactionClient) => Promise<unknown>;
+  const transaction = prisma.$transaction.bind(prisma) as unknown as (fn: unknown) => Promise<unknown>;
+  const failHandoff = () =>
+    vi.spyOn(prisma, "$transaction").mockImplementation(((fn: Run | unknown[]) =>
+      typeof fn !== "function"
+        ? transaction(fn)
+        : transaction((tx: Prisma.TransactionClient) =>
+            fn(
+              new Proxy(tx, {
+                get: (target, key) => {
+                  const value = Reflect.get(target, key) as unknown;
+                  if (key === "$queryRaw") {
+                    return (strings: TemplateStringsArray, ...values: unknown[]) =>
+                      strings.join("?").includes('"emailVerified" FROM "conversation"') ? Promise.reject(new Error("database blip")) : target.$queryRaw(strings, ...values);
+                  }
+                  return typeof value === "function" ? value.bind(target) : value;
+                },
+              }),
+            ),
+          )) as never);
+  const failing = failHandoff();
   await mail("Another question");
-  model.decide({ person: 0.05, reply: 0.9 }, "Another question");
-  model.reply("They ask another question.", undefined, "askedBefore");
-  await turn(2);
-  // Handed over for no answer; given back to the AI over the API, its next reply fails to reach the AI.
-  await prisma.conversation.update({ where: { projectId_number: { projectId, number: 2 } }, data: { handledBy: "AI" } });
-  vi.spyOn(prisma.article, "findFirst").mockRejectedValueOnce(new Error("database blip"));
-  await reply("Hello?", 2);
+  failing.mockRestore();
   expect(await state(2)).toMatchObject({ handledBy: "TEAM", due: false });
-  expect(await handovers()).toEqual(["answer_failed", "no_answer", "answer_failed"]);
+  expect(await handovers()).toEqual(["ai_off", "answer_failed"]);
+  expect(teamEmails(owner.email)).toBe(2);
+
+  await mail("A third question");
+  model.decide({ person: 0.05, reply: 0.9 }, "A third question");
+  model.reply("They ask a third question.", undefined, "askedBefore");
+  await turn(3);
+  // Handed over for no answer; given back to the AI over the API, its next reply fails to reach the AI.
+  await prisma.conversation.update({ where: { projectId_number: { projectId, number: 3 } }, data: { handledBy: "AI" } });
+  const again = failHandoff();
+  await reply("Hello?", 3);
+  again.mockRestore();
+  expect(await state(3)).toMatchObject({ handledBy: "TEAM", due: false });
+  expect(await handovers()).toEqual(["ai_off", "answer_failed", "no_answer", "answer_failed"]);
 });
 
 test("past the automated replies' cap the turn hands over without asking anything", async () => {
