@@ -113,9 +113,12 @@ async function pageIds(projectId: string, sort: Sort, where: Prisma.Sql, { skip,
   return rows.map((row) => row.id);
 }
 
-/** `posts` in the order of `ids`. */
-function inOrder<T extends { id: string }>(ids: string[], posts: T[]) {
-  const byId = new Map(posts.map((post) => [post.id, post]));
+/**
+ * `posts` in the order of `ids`. Prisma reads their boards and authors in queries of their own: one deleted between them
+ * (its posts with it) comes back as null, and its post is left out, gone too.
+ */
+function inOrder<T extends { id: string; board: unknown; author: unknown }>(ids: string[], posts: T[]) {
+  const byId = new Map(posts.filter((post) => post.board && post.author).map((post) => [post.id, post]));
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
