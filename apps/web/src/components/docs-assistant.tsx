@@ -90,7 +90,8 @@ export function DocsAssistantProvider({
   if (open && !opened) {
     setOpened(true);
   }
-  const { signedIn } = useWidgetSignIn(slug, !viewer && opened);
+  // As the exchange lands, not once the panel is read again: the conversation is kept in the tab, under who's reading.
+  const { signedInNow: signedIn } = useWidgetSignIn(slug, !viewer && opened);
   const reader = viewer ?? (signedIn ? `widget:${signedIn.id}` : "anonymous");
   const key = storageKey(slug, reader);
   const [turns, setTurns] = useState<Turn[]>(() => storedTurns(slug, reader));

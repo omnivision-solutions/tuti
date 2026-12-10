@@ -190,6 +190,7 @@ export function RichEditor({
   onCreate,
   onReadable,
   bare = false,
+  textClassName,
   toolbarId,
   toolbarEnd,
   findings,
@@ -230,6 +231,8 @@ export function RichEditor({
    */
   onReadable?: (readable: boolean) => void;
   bare?: boolean;
+  /** A bare editor's text in the style it's published in (docs/design.md, Type scale), in place of its 16px. */
+  textClassName?: string;
   /** A pinned formatting row owned by an article editor, outside its scrolling text. */
   toolbarId?: string;
   toolbarEnd?: ReactNode;
@@ -544,7 +547,7 @@ export function RichEditor({
           // An article is written as it reads (article-text: 18px), in the text's full colour while it's being written. The
           // comment box writes as comments read (compact-text), but at 16px on a touch screen, where iOS zooms in on focus
           // under it.
-          bare ? cn("min-h-32", profile === "article" ? "article-text text-foreground" : "text-base") : "compact-text min-h-20 px-2.5 py-2 pointer-coarse:text-base",
+          bare ? cn("min-h-32", textClassName ?? (profile === "article" ? "article-text text-foreground" : "text-base")) : "compact-text min-h-20 px-2.5 py-2 pointer-coarse:text-base",
         ),
       }),
       handleKeyDown: (_view, event) => {
