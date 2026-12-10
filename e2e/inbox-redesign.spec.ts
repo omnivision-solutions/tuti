@@ -156,6 +156,10 @@ test("inbox cards keep triage in details, context folded, and phone details in a
   await expect(other).toContainText(/Closed · \d+ \w+/);
   await expect(other.locator(".bg-status-closed")).toBeVisible();
   await checkpoint(owner, "section-expanded-dark", { fullPage: false });
+  // On a short window their posts are below the details' fold, and the page itself still doesn't scroll (each vote box's
+  // label for screen readers stays inside the pane).
+  await owner.setViewportSize({ width: 1440, height: 560 });
+  await expect.poll(() => owner.evaluate(() => document.documentElement.scrollHeight)).toBe(560);
   // At 1280px the views' pane leaves no room for the details beside the conversation: they're in a sheet.
   await owner.setViewportSize({ width: 1280, height: 900 });
   await expect(details).toBeHidden();
