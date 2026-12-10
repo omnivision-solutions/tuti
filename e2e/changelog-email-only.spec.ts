@@ -29,6 +29,19 @@ test("an email-only entry: the team marks it in the editor, it's emailed to subs
   }
   await expect(email).toHaveAccessibleDescription("1 subscriber");
   await checkpoint(team, "editor-goes-to");
+  // More actions › Send test email: the draft as Kim would get it, to Tess alone.
+  await team.getByRole("button", { name: "More actions" }).click();
+  await checkpoint(team, "editor-more-actions");
+  await team.getByRole("button", { name: "Send test email" }).click();
+  await expect(team.getByText(`Test email sent to ${team.email}`)).toBeVisible();
+  expect((await latestEmailTo(team.email, { subject: /^\[Test\] Acme: Pricing change$/ })).text).toContain("Plans cost less from May.");
+  expect(emailsTo(kim)).toEqual([]);
+  // An edit not saved yet: the test sends what's saved, so it asks for a save first.
+  await team.getByLabel("Title").fill("Pricing changes");
+  await team.getByRole("button", { name: "More actions" }).click();
+  await team.getByRole("button", { name: "Send test email" }).click();
+  await expect(team.getByText("Save your changes first: the test email sends the saved entry.")).toBeVisible();
+  await team.getByLabel("Title").fill("Pricing change");
   await list.uncheck();
   // The popup needs the list: off and disabled, saying so.
   await expect(popup).not.toBeChecked();

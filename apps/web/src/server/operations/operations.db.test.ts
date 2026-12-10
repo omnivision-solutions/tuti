@@ -166,6 +166,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // The editors' polls while screenshots are taken, and the covers to pick from.
   "changelog.screenshotsStatus": () => ({ number: 3 }),
   "changelog.seen": () => ({ at: "2026-10-20T09:00:00Z", author: { id: "matrix-reader" } }),
+  // The editor's Send test email, to the caller's own address (the SMTP fake).
+  "changelog.sendTest": () => ({ number: 1 }),
   "changelog.takeScreenshots": () => ({ number: 3, shots: [{ show: "The dashboard" }] }),
   // The team's Changelog list, searched.
   "changelog.team": () => ({ q: "matrix" }),
