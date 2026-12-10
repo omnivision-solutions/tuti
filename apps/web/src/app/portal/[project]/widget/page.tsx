@@ -37,6 +37,7 @@ import { WIDGET_LABEL, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsBack, docsHref, panelScreenKey } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
+import { seenByOpening } from "@/lib/whats-new";
 import { brandCss } from "@/lib/colors";
 import { MAX_POST_TITLE } from "@/server/operations/create";
 import { serverCaller, unlessForbidden } from "@/server/trpc/server";
@@ -475,7 +476,7 @@ async function Home({
       {latest && (
         <WidgetPart part="whatsNew">
           {/* "2 new" once the widget's script says what this visitor has seen, beside See all (Updates, which marks them
-              seen); the latest update under it, opening in the panel with Back to Home (and marking them seen too). */}
+              seen); the latest update under it, opening in the panel with Back to Home (and marking it seen, where that marks nothing else unshown). */}
           <WidgetUnread {...seen}>
             <section aria-label={t("latestUpdate")} className={cn(CARD, "overflow-hidden px-0")}>
               <CardHeader heading={t("latestUpdate")} href={at("/widget?tab=whats-new")}>
@@ -824,7 +825,8 @@ async function WhatsNew({ slug }: { slug: string }) {
 
 /**
  * One entry, from its card in Updates (or Home's), under the shared header: back to Updates, its portal page, Close. Opened
- * from Home (`home`): Back goes there, and opening it marks what's new seen, as Updates does (Home's way to it skips that list).
+ * from Home (`home`): Back goes there, and, Home's way to it skipping Updates' list, opening it marks it seen where that
+ * marks nothing else unshown (seenByOpening).
  */
 async function WhatsNewEntry({ slug, update, home }: { slug: string; update: string; home: boolean }) {
   // As on its portal page (changelog.portalEntry): the entry with its reactions, its comments (the team's marked, the
@@ -844,7 +846,8 @@ async function WhatsNewEntry({ slug, update, home }: { slug: string; update: str
   }
   const { entry, comments, commenter: portalSignedIn, media } = read;
   const commentMedia = media.comments;
-  const seen = home ? await (await serverCaller()).widget.whatsNew({ project: slug }) : null;
+  const news = home ? await (await serverCaller()).widget.whatsNew({ project: slug }) : null;
+  const seenAt = news && seenByOpening(news.seen.fresh, news.seen.seen, entry.slug);
   const page = (
     <div className="flex flex-col gap-4">
       <WidgetBar back={backHref} backLabel={backLabel} open={await portalHref(`/changelog/${entry.slug}`)} />
@@ -891,9 +894,9 @@ async function WhatsNewEntry({ slug, update, home }: { slug: string; update: str
       </section>
     </div>
   );
-  return seen ? (
-    <WidgetUnread {...seen.seen} at={seen.announcedAt}>
-      <ChangelogSeen projectSlug={slug} at={seen.announcedAt} signedIn={seen.signedIn} />
+  return news && seenAt ? (
+    <WidgetUnread {...news.seen} at={seenAt}>
+      <ChangelogSeen projectSlug={slug} at={seenAt} signedIn={news.signedIn} />
       {page}
     </WidgetUnread>
   ) : (

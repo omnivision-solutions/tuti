@@ -2600,6 +2600,7 @@ test("a feature request in the widget's Messages gets the AI's card: someone the
 });
 
 test("someone signed in on the portal opens What's new in its widget: what's new to them stays marked while their visit is recorded", async ({ browser }, testInfo) => {
+  test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -2692,13 +2693,28 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await expect.poll(homeAnswered).toBeGreaterThan(0);
   await expect(latest).not.toContainText("1 new");
   await expect(latest.getByText("New", { exact: true })).toHaveCount(0);
+  // A quiet update after an announcement is Home's latest; opening it leaves the announcement new (she hasn't seen it).
+  await api("/changelog", { title: "Offline mode", body: "Works on the train." });
+  await api("/changelog/3/publish", {});
+  await api("/changelog", { title: "Typo fixes", body: "Small things." });
+  await api("/changelog/4/publish", { announce: false });
+  await ada.reload();
+  await ada.getByRole("button", { name: /^Feedback/ }).click();
+  await expect(latest).toContainText("Typo fixes");
+  await expect(latest).toContainText("1 new");
+  await latest.getByRole("link", { name: /Typo fixes/ }).click();
+  await expect(widget.getByRole("heading", { level: 1, name: "Typo fixes" })).toBeVisible();
+  const backAnswered = await seenAnswers(ada, "home");
+  await widget.getByRole("link", { name: "Home", exact: true }).click();
+  await expect.poll(backAnswered).toBeGreaterThan(0);
+  await expect(latest).toContainText("1 new");
   // A link to an update that isn't there (taken down, or never was): it says so, with the way back to the list.
   await ada.goto(`${portalUrl(slug)}/widget?tab=whats-new&entry=999`);
   await expect(ada.getByText("This update isn't here")).toBeVisible();
   await expect(ada.getByText("It may have been taken down.")).toBeVisible();
   await checkpoint(ada, "widget-whats-new-entry-missing");
   await ada.getByRole("link", { name: "Updates", exact: true }).click();
-  await expect(ada.getByRole("article", { name: "Faster sync" })).toBeVisible();
+  await expect(ada.getByRole("article", { name: "Typo fixes" })).toBeVisible();
 });
 
 test("someone signed in on the portal opens its widget: Home greets them by their first name, unless the page signs someone in", async ({ browser }, testInfo) => {
