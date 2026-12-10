@@ -38,6 +38,8 @@ test("each step is one line: a run as the workflows that matched, the spam filte
     ["“No LTDs support” ran", ZapIcon],
   ]);
   expect(steps({ ...handover, reason: "answer_failed" })[0]!.text).toBe("The AI's answer failed");
+  // None matched: the handover's step says why.
+  expect(steps({ ...handover, workflows: [run.workflows[1]!] })).toEqual([]);
   expect(steps(event({ kind: "spam_filter", actor: "spam_filter", who: "Spam filter", text: "let it through" })).map((step) => step.text)).toEqual(["Spam check passed"]);
   expect(steps(event({ kind: "spam_filter", actor: "spam_filter", who: "Spam filter", text: "filed it as spam" })).map((step) => step.text)).toEqual(["Spam filter filed it as spam"]);
   expect(steps(event({ kind: "handed_over", actor: "tuti", who: null, text: "Handed to the team" })).map((step) => step.text)).toEqual(["Handed to the team"]);

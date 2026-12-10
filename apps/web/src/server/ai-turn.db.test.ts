@@ -18,6 +18,7 @@ import { mailbox } from "@/test/mailbox";
 import { reportRange } from "@/lib/report-range";
 
 import { AI_TURN_GIVE_UP_MS, runAiTurn } from "./ai-turn";
+import { ASKS_PER_PROJECT_PER_HOUR } from "./operations/docs-ask";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { createArticle, publishArticle } from "./operations/docs";
 import { replyToConversation, updateConversation } from "./operations/conversations";
@@ -260,6 +261,14 @@ test("each reason to hand over: no answer in the docs, an off-limits topic, a mo
   expect(await turn(3)).toBe("handed_over");
   expect((await handovers()).at(-1)).toBe("answer_failed");
   expect(await prisma.conversationMessage.count({ where: { conversation: { projectId, number: 3 }, note: true } })).toBe(0);
+
+  // Past the project's hourly questions: the AI is off for now, not failing.
+  await prisma.docsQuestion.createMany({ data: Array.from({ length: ASKS_PER_PROJECT_PER_HOUR }, () => ({ projectId, askerId: "someone", question: "Old", source: "PORTAL" as const })) });
+  await mail();
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.reply("They ask how to export.", undefined, "askedBefore");
+  expect(await turn(4)).toBe("handed_over");
+  expect((await handovers()).at(-1)).toBe("ai_off");
 });
 
 test("the decision model hands over when it's even a little sure they want a person, and answers whatever may need a reply", async () => {
@@ -497,6 +506,13 @@ test("out of credits: a new conversation goes to the team as the AI is off, and 
   await mail("Something else");
   expect(await state(2)).toMatchObject({ handledBy: "TEAM", due: false });
   expect(await handovers()).toEqual(["ai_off", "ai_off"]);
+
+  // Running out while the turn reads the message: the AI is off for the answer, not failing.
+  await grantCredits(projectId, "MANUAL", 100, { days: null });
+  await mail();
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION, () => prisma.creditGrant.deleteMany({ where: { projectId } }));
+  expect(await turn(3)).toBe("handed_over");
+  expect(await handovers()).toEqual(["ai_off", "ai_off", "ai_off"]);
 });
 
 test("an email the spam filter holds gets no turn till it's released; one it files never does", async () => {

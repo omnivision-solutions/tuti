@@ -10,6 +10,7 @@ import { type AiCard, chatCard, FEATURE, FEATURE_AT } from "./chat-votes";
 import { readerToSend } from "./docs-search";
 import { handOverAndTell } from "./inbox-path";
 import { notifyInbox } from "./live";
+import { OperationError } from "./operations/define";
 import { assistantSettings, offLimitsTopic } from "./operations/assistant";
 import { answerTurn, askLimit, type DocsAnswer, MAX_EARLIER_TURNS, type Turn } from "./operations/docs-ask";
 import { summarize, SUMMARY_TIMEOUT_MS } from "./operations/docs-escalate";
@@ -455,6 +456,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     return handTo(error instanceof UnreadableImage ? "unreadable_file" : "answer_failed");
   }
   const follows = await prisma.docsQuestion.findFirst({ where: { projectId, conversationId, source: "INBOX" }, orderBy: { createdAt: "desc" }, select: { id: true } });
+  let limited = false;
   const answer = await answerTurn(projectId, {
     // Its user, so Reporting names them; someone Tuti doesn't know by the conversation.
     askerId: conversation.userId ?? conversationId,
@@ -468,22 +470,23 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     conversationId,
     askPerson,
   }).catch((error: unknown) => {
-    // Past the hourly limits (429), the database: unavailable.
+    // Past the hourly limits (429): the AI is off for now. The database: its answer failed.
     log.warn("The AI's answer in a conversation failed", { projectId, conversationId, error });
+    limited = error instanceof OperationError && error.status === 429;
     return null;
   });
   if (answer?.person) {
     return handTo("user_asked");
   }
   if (!answer || answer.status !== "answered" || !answer.answer) {
-    // Out of credits ("unavailable") is the AI being off; anything else (it threw, it failed) is its answer failing.
+    // Out of credits ("unavailable") or past the hourly limits is the AI being off; anything else is its answer failing.
     return handTo(
-      answer?.status === "no_answer" || answer?.unsearched
-        ? "no_answer"
-        : answer?.status === "off_limits"
-          ? "off_limits"
-          : answer?.status === "unavailable"
-            ? "ai_off"
+      limited || answer?.status === "unavailable"
+        ? "ai_off"
+        : answer?.status === "no_answer" || answer?.unsearched
+          ? "no_answer"
+          : answer?.status === "off_limits"
+            ? "off_limits"
             : "answer_failed",
     );
   }

@@ -30,7 +30,7 @@ type Step = { id: string; at: string; text: string; detail?: string | null; icon
 
 /**
  * An event's steps, each one line: a run as each workflow that matched ("“No LTDs support” ran"; one that didn't match
- * isn't a step), after why it was about to go to a person where it says (the AI's step: "The AI couldn't answer from the
+ * isn't a step), after why it was about to go to a person where one did (the AI's step: "The AI couldn't answer from the
  * docs"), the spam filter as its verdict, the rest as their sentence.
  */
 export function steps(event: Event): Step[] {
@@ -38,11 +38,10 @@ export function steps(event: Event): Step[] {
   const step = (text: string, id = event.id, icon = look.icon, tint = look.tint, detail = event.detail) => ({ id, at: event.createdAt, text, detail, icon, tint });
   switch (event.kind) {
     case "workflows_ran": {
-      const why = event.reason && ((HANDOVER_REASONS as Record<string, string>)[event.reason] ?? event.reason);
-      return [
-        ...(why ? [step(why.charAt(0).toUpperCase() + why.slice(1), `${event.id}:why`, LOOKS.ai.icon, LOOKS.ai.tint, null)] : []),
-        ...event.workflows.flatMap((workflow, i) => (workflow.matched ? [step(`“${workflow.name}” ran`, `${event.id}:${i}`, look.icon, look.tint, workflow.what)] : [])),
-      ];
+      const ran = event.workflows.flatMap((workflow, i) => (workflow.matched ? [step(`“${workflow.name}” ran`, `${event.id}:${i}`, look.icon, look.tint, workflow.what)] : []));
+      // Where none matched, the handover's step after it says why (its detail).
+      const why = ran.length > 0 && event.reason && ((HANDOVER_REASONS as Record<string, string>)[event.reason] ?? event.reason);
+      return why ? [step(why.charAt(0).toUpperCase() + why.slice(1), `${event.id}:why`, LOOKS.ai.icon, LOOKS.ai.tint, null), ...ran] : ran;
     }
     case "spam_filter":
       return [event.text === "let it through" ? step("Spam check passed") : step(`Spam filter ${event.text}`, event.id, ShieldXIcon, "bg-destructive/15 text-destructive")];
