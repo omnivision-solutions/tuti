@@ -338,6 +338,26 @@ test("an automated email that needs no reply: the AI closes it with a note sayin
   expect((await activity()).at(-1)).toEqual({ actor: "user", details: { status: "open", byMessage: true } });
 });
 
+test("an automated email whose reason the AI can't write is still closed, its note saying it plainly; one a teammate closes meanwhile is theirs", async () => {
+  const { admin, mail, turn, state, conversation } = await setup();
+  await mail("Your weekly digest. Do not reply.");
+  model.decide({ person: 0.01, reply: 0.05 }, "digest");
+  model.decide({ automated: 0.9 }, "digest");
+  model.fail(500);
+  expect(await turn()).toBe("closed");
+  expect((await state()).thread.at(-1)).toBe("note AI: No reply needed, so I closed it: an automated email. It asks nothing of your team.");
+
+  // A teammate closes the next one while the AI writes its reason: no note, and their close the only one in Activity.
+  await mail("Your receipt for March. Do not reply.");
+  model.decide({ person: 0.01, reply: 0.05 }, "receipt");
+  model.decide({ automated: 0.9 }, "receipt");
+  model.reply("a receipt from Example Platform", () => call(updateConversation, admin, { number: 2, status: "closed" }), "receipt");
+  expect(await turn(2)).toBe("nothing");
+  expect(await state(2)).toEqual({ handledBy: "AI", due: false, thread: ["USER: Your receipt for March. Do not reply."] });
+  const events = await prisma.conversationEvent.findMany({ where: { conversationId: (await conversation(2)).id, kind: "status" }, select: { actor: true } });
+  expect(events).toEqual([{ actor: "teammate" }]);
+});
+
 test("a request for a person after a long message is still read: the newest text is kept where the messages are too long", async () => {
   const { mail, reply, turn, handovers } = await setup();
   await mail(`My export fails. ${"Here is the log line. ".repeat(150)}`);

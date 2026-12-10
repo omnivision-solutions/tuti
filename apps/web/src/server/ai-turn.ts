@@ -686,12 +686,27 @@ export async function teamRepliedSince(tx: Tx, conversationId: string, message: 
 async function closeNoReply(projectId: string, conversationId: string, latest: Message, reason: string): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
     const [conversation] = await tx.$queryRaw<
-      { spam: boolean; spamHeldAt: Date | null; handledBy: "AI" | "TEAM"; sample: boolean; number: number; userId: string | null; visitorHash: string | null; email: string | null }[]
+      {
+        spam: boolean;
+        spamHeldAt: Date | null;
+        handledBy: "AI" | "TEAM";
+        sample: boolean;
+        status: "OPEN" | "WAITING" | "CLOSED";
+        snoozedUntil: Date | null;
+        number: number;
+        userId: string | null;
+        visitorHash: string | null;
+        email: string | null;
+      }[]
     >`
-      SELECT "spam", "spamHeldAt", "handledBy", "sample", "number", "userId", "visitorHash", "email" FROM "conversation" WHERE "id" = ${conversationId} FOR NO KEY UPDATE`;
+      SELECT "spam", "spamHeldAt", "handledBy", "sample", "status", "snoozedUntil", "number", "userId", "visitorHash", "email" FROM "conversation"
+      WHERE "id" = ${conversationId} FOR NO KEY UPDATE`;
     const newest = await newestFromUser(tx, conversationId);
     if (
       !conversation ||
+      // A teammate closed or snoozed it meanwhile: theirs to have done.
+      conversation.status === "CLOSED" ||
+      (conversation.snoozedUntil && conversation.snoozedUntil > new Date()) ||
       conversation.spam ||
       conversation.spamHeldAt ||
       conversation.sample ||
@@ -708,7 +723,7 @@ async function closeNoReply(projectId: string, conversationId: string, latest: M
     await tx.conversationMessage.create({
       data: { projectId, conversationId, author: "AI", authorId: null, channel: latest.channel, body: `No reply needed, so I closed it: ${reason}. It asks nothing of your team.`, note: true, createdAt: at },
     });
-    // As a teammate closing does: a snooze no longer brings it back.
+    // As a teammate closing does: a snooze that's over no longer lingers.
     await tx.conversation.update({ where: { id: conversationId }, data: { status: "CLOSED", snoozedUntil: null, activeAt: at, pathDueAt: null } });
     await logEvents(tx, conversationId, [{ kind: "status", actor: "ai", details: { status: "closed", automated: latest.channel === "EMAIL" ? "email" : "message" } }]);
     await notifyInbox(tx, { projectId, conversationId, number: conversation.number, userId: conversation.userId, visitorHash: conversation.visitorHash, email: conversation.email });
