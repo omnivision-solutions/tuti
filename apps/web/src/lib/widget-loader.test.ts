@@ -2168,50 +2168,19 @@ test("no popup on the portal's changelog pages, where the announcement is alread
   expect(home.popup).toBeUndefined();
 });
 
-test("beside a portal article's Ask a question bar (which hides the launcher), no popup and no visit recorded: both come once a page without the bar does", async () => {
-  const location = { pathname: "/help/sso", origin: "https://acme.com" };
-  let bar = true;
+test("beside a portal article's Ask a question bar (the launcher stays there), the popup shows and the visit is recorded, as on any page", async () => {
   const page = loadWidget({
     attributes: { "data-on-portal": "" },
     latest: ANNOUNCED,
     before: (p) => {
       visitedAt("2026-10-17T00:00:00.000Z")(p);
-      p.window.location = location;
-      Object.assign(p.document, { querySelector: (selector: string) => (selector === "[data-ask-bar]" && bar ? {} : null) });
+      p.window.location = { pathname: "/help/sso", origin: "https://acme.com" };
+      Object.assign(p.document, { querySelector: (selector: string) => (selector === "[data-ask-bar]" ? {} : null) });
     },
   });
   await settled();
-  expect(page.popup).toBeUndefined();
-  expect(page.stored.get("tuti:popup:acme")).toBeUndefined();
-  expect(page.stored.get("tuti:visit:acme")).toBe("2026-10-17T00:00:00.000Z");
-  // The portal goes to another page without reloading the script: the popup comes then, and goes on an article again.
-  bar = false;
-  page.mutated();
   expect(page.popup).toBeDefined();
-  // And this page view is recorded then, as when the answer was made.
   expect(page.stored.get("tuti:visit:acme")).toBe(ANNOUNCED.now);
-  bar = true;
-  page.mutated();
-  expect(page.popup).toBeUndefined();
-
-  // The answer may come while the article is still loading, before its bar is in the page: nothing's decided till it's parsed.
-  bar = false;
-  const loading = loadWidget({
-    attributes: { "data-on-portal": "" },
-    latest: ANNOUNCED,
-    before: (p) => {
-      visitedAt("2026-10-17T00:00:00.000Z")(p);
-      p.window.location = location;
-      Object.assign(p.document, { readyState: "loading", querySelector: (selector: string) => (selector === "[data-ask-bar]" && bar ? {} : null) });
-    },
-  });
-  await settled();
-  bar = true;
-  Object.assign(loading.document, { readyState: "interactive" });
-  loading.documentListeners.DOMContentLoaded?.forEach((listener) => listener({}));
-  expect(loading.popup).toBeUndefined();
-  expect(loading.stored.get("tuti:popup:acme")).toBeUndefined();
-  expect(loading.stored.get("tuti:visit:acme")).toBe("2026-10-17T00:00:00.000Z");
 });
 
 test("no popup with the launcher hidden, inline or as a sidebar; on the left with a left launcher", async () => {
