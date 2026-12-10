@@ -37,15 +37,21 @@ async function publish(admin: Awaited<ReturnType<typeof setup>>["admin"], body =
   return article;
 }
 
-test("on for the widget and off for email to start, with no name; each field changes alone", async () => {
+test("on for the widget and off for email to start, with no name, answered conversations closing after 3 days; each field changes alone", async () => {
   const { admin } = await setup();
   await publish(admin);
-  expect(await call(getAiFirst, admin, {})).toEqual({ widget: true, email: false, name: null, offFor: [] });
-  expect(await call(updateAiFirst, admin, { email: true })).toEqual({ widget: true, email: true, name: null, offFor: [] });
-  expect(await call(updateAiFirst, admin, { widget: false, name: "  Ada " })).toEqual({ widget: false, email: true, name: "Ada", offFor: [] });
+  expect(await call(getAiFirst, admin, {})).toEqual({ widget: true, email: false, name: null, closeAfterDays: 3, offFor: [] });
+  expect(await call(updateAiFirst, admin, { email: true })).toEqual({ widget: true, email: true, name: null, closeAfterDays: 3, offFor: [] });
+  expect(await call(updateAiFirst, admin, { widget: false, name: "  Ada " })).toEqual({ widget: false, email: true, name: "Ada", closeAfterDays: 3, offFor: [] });
   // Empty clears it, as null does.
   expect(await call(updateAiFirst, admin, { name: "" })).toMatchObject({ name: null, widget: false, email: true });
   await expect(call(updateAiFirst, admin, { name: "x".repeat(51) })).rejects.toThrow("Keep the name under 50 characters");
+  // After 7 days, then never; only 1, 3 or 7.
+  expect(await call(updateAiFirst, admin, { closeAfterDays: 7 })).toEqual({ widget: false, email: true, name: null, closeAfterDays: 7, offFor: [] });
+  expect(await call(updateAiFirst, admin, { closeAfterDays: null })).toEqual({ widget: false, email: true, name: null, closeAfterDays: null, offFor: [] });
+  expect(await call(updateAiFirst, admin, { email: false })).toMatchObject({ closeAfterDays: null });
+  await expect(call(updateAiFirst, admin, { closeAfterDays: 2 as never })).rejects.toThrow();
+  expect(await call(getAiFirst, admin, {})).toMatchObject({ closeAfterDays: null });
 });
 
 test("no published articles: the AI is off for it, and a sample, hidden or unpublished article doesn't count", async () => {
@@ -78,5 +84,5 @@ test("a server without AI answers: off for that alone, the switches kept as set"
   vi.unstubAllEnvs();
   vi.stubEnv("OPENAI_API_KEY", "");
   const { admin } = await setup();
-  expect(await call(updateAiFirst, admin, { email: true })).toEqual({ widget: true, email: true, name: null, offFor: ["no_ai_answers"] });
+  expect(await call(updateAiFirst, admin, { email: true })).toEqual({ widget: true, email: true, name: null, closeAfterDays: 3, offFor: ["no_ai_answers"] });
 });
