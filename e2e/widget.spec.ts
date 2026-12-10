@@ -5093,6 +5093,17 @@ test("the widget's Home: a help card that opens Help's search, with the most rea
   await expect(widget.getByRole("searchbox")).toHaveCount(0);
   const suggested = widget.getByRole("list", { name: "Suggested articles" });
   await expect(suggested.getByRole("link")).toHaveText(["Exporting your data", "Billing", "Inviting your team"]);
+  // Home's sections rise into place as the panel opens, each a moment after the one above (globals.css'
+  // widget-panel-rise): measured once they're there. Mid-rise each is moved by its own fraction of a pixel, and its
+  // size can read a hair off another's.
+  await widget.locator("body").evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSAnimation && animation.animationName === "widget-panel-rise")
+        .map((animation) => animation.finished),
+    ),
+  );
   // The rows reach the card's sides and the last its bottom, so a hover fills it to its rounded corners.
   const [lastRow, searchCard] = await suggested.getByRole("link").last().evaluate((link) => [link.getBoundingClientRect().toJSON(), link.closest("ul")!.parentElement!.getBoundingClientRect().toJSON()]);
   expect([lastRow.left, lastRow.right, lastRow.bottom]).toEqual([searchCard.left, searchCard.right, searchCard.bottom]);
