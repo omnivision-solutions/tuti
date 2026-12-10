@@ -178,7 +178,8 @@ takes one of them, never sizes of its own.
 The compact style is `rich-text compact-text break-words` (`globals.css`): 14px on 22px lines in the reading grey, 10px
 between blocks, bold and headings in full ink at 600 (a heading 15px, a sub-heading the text's 14px, a little room above),
 list items 4px apart, inline code as the article's chips, a callout a soft grey fill. Every comment is in it (the
-portal's, the widget's and the app's, a post's and a changelog entry's: `CommentList`), and the comment box writes in it
+portal's, the widget's and the app's, a post's and a changelog entry's: `CommentList`), and so are an article and an API
+operation's description in the widget's panel, and the comment box writes in it
 (the widget's docked one too), except at 16px on a touch screen, where iOS zooms in on a smaller field.
 
 ## Layout
@@ -780,9 +781,8 @@ portal's, the widget's and the app's, a post's and a changelog entry's: `Comment
   or initial, never their name; only while they're on the team and only where the panel shows the team's faces, i.e.
   it has Messages, `panelMessages`: without, no face, and the date stands alone) and "Updated <when>" (relative, `updatedWhen`), the date
   only by the portal page's rule (changes went live after it was published) and while the team shows the Last updated
-  date; a hairline under that line. The article's text takes the panel's size, in the panel only (`widget-article`
-  in `globals.css`; the portal's articles keep `.rich-text`'s): 13px muted text with bold and headings in full ink,
-  semibold headings (h2 14px; h3 and h4 13px), list numbers in the accent (as in all rich text) and list items 10px apart. The floating panel widens for one item
+  date; a hairline under that line. The article's text, and an API operation's description, are in the compact style (Type
+  scale; on the portal they're in the reading style), its numbered steps keeping their circles. The floating panel widens for one item
   but a post (400px to 560px, and as tall as the window allows): wider with a slight overshoot (width 380ms
   `cubic-bezier(.34,1.4,.64,1)`), narrower in 280ms `cubic-bezier(.32,.72,0,1)`, its height in 320ms on that curve;
   no motion for visitors who ask for less. A new post is its own

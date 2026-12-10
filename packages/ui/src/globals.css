@@ -761,6 +761,11 @@
   .rich-text :where(.rich-step-title) {
     @apply my-0 min-h-7 font-semibold text-foreground;
   }
+  /* In the compact style's callout (the widget's articles), a step's number on the card's colour, as inline code: the
+     circle's grey is the callout's. After the steps' rules, which it overrides. */
+  .compact-text :where(blockquote) :where(.rich-steps > li)::before {
+    @apply bg-card;
+  }
 }
 /*
  * Pinned actions on phones (PageActions) hide while text is being typed: the keyboard is up, and the caret could sit
