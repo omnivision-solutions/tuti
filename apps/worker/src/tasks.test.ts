@@ -6,12 +6,13 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { stopSignal, taskFn, taskOptions } from "./tasks";
 
-const { importStep, translateArticle, translateChangelogEntry } = vi.hoisted(() => ({
+const { changelogEmailed, importStep, translateArticle, translateChangelogEntry } = vi.hoisted(() => ({
+  changelogEmailed: vi.fn(async (_input: unknown, _log: unknown, stop: () => boolean) => ({ stopped: stop() })),
   importStep: vi.fn(async (_input: unknown, _log: unknown, stop: () => boolean) => ({ stopped: stop() })),
   translateArticle: vi.fn(async (_input: unknown, _log: unknown, run: { lastTry: boolean }) => run),
   translateChangelogEntry: vi.fn(async (_input: unknown, _log: unknown, run: { lastTry: boolean }) => run),
 }));
-vi.mock("@tuti/jobs", () => ({ importStep, translateArticle, translateChangelogEntry, codeChange: vi.fn(), handlers: {} }));
+vi.mock("@tuti/jobs", () => ({ changelogEmailed, importStep, translateArticle, translateChangelogEntry, codeChange: vi.fn(), handlers: {} }));
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -117,6 +118,24 @@ test("a knowledge source's read may take half an hour, one at a time per source 
     scheduleTimeout: "1h",
     concurrency: [{ expression: "input.sourceId", maxRuns: 1 }, { expression: "'read-knowledge-source'", maxRuns: 3 }],
   });
+});
+
+test("a changelog entry's emails go one run at a time per entry and four entries at once, each run with ten minutes (it sends for four), told to stop like an import's", async () => {
+  expect(taskOptions("changelogEmailed")).toEqual({
+    name: "changelog-emailed",
+    retries: 5,
+    backoff: { factor: 5, maxSeconds: 3600 },
+    executionTimeout: "10m",
+    scheduleTimeout: "1h",
+    concurrency: [
+      { expression: "input.entryId", maxRuns: 1, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN },
+      { expression: "'changelog-emailed'", maxRuns: 4, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN },
+    ],
+  });
+  const signals = new EventEmitter();
+  const run = (cancelled: boolean) => taskFn("changelogEmailed", 5, stopSignal(signals as never))({ entryId: "entry-1" }, { retryCount: () => 0, cancelled });
+  expect(await run(false)).toEqual({ stopped: false });
+  expect(await run(true)).toEqual({ stopped: true });
 });
 
 test("an import's run is told to stop going from page to page once the worker is asked to stop, or Hatchet has given up on the run", async () => {

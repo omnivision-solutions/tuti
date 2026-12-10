@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { prisma } from "@tuti/db";
-import { changelogReach, type ChangelogReach, handlers, projectUnsubscribeToken, reached, resumeToken, subscriberCount, subscribersLeft } from "@tuti/jobs";
+import { CHANGELOG_RUN, changelogReach, type ChangelogReach, handlers, projectUnsubscribeToken, reached, resumeToken, subscriberCount, subscribersLeft } from "@tuti/jobs";
 import { startSesFake } from "@tuti/testkit/ses";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
@@ -49,6 +49,15 @@ vi.mock("@tuti/email", async (importOriginal) => {
 });
 afterEach(() => {
   sending.hook = null;
+});
+// These tests play one run out step by step (what happens as an email goes out, before the next): one email at a time.
+// Several at once, and a run's handover to the next: changelog-email-chain.db.test.ts.
+const senders = CHANGELOG_RUN.senders;
+beforeEach(() => {
+  CHANGELOG_RUN.senders = 1;
+});
+afterEach(() => {
+  CHANGELOG_RUN.senders = senders;
 });
 // A removal of the team's to fail once, when it names this address (a lost connection, say).
 const removing = vi.hoisted(() => ({ failFor: null as string | null }));

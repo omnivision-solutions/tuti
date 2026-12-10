@@ -1,5 +1,5 @@
 import { ConcurrencyLimitStrategy } from "@hatchet-dev/typescript-sdk";
-import { codeChange, handlers, importStep, translateArticle, translateChangelogEntry, translateMessage } from "@tuti/jobs";
+import { changelogEmailed, codeChange, handlers, importStep, translateArticle, translateChangelogEntry, translateMessage } from "@tuti/jobs";
 import { codeChangesSettings, type JobInput, type JobKey, jobs, log } from "@tuti/shared";
 
 /** A job's definition, as `jobs` (in @tuti/shared) declares them. */
@@ -75,6 +75,16 @@ const SIGN_IN_SCAN_QUEUE = "2m" as const;
 /** Reads of sign-in services at once on the whole server: each holds up to ~45 MB and 15 seconds of connections. */
 const SIGN_IN_SCANS = 4;
 
+/**
+ * How long a run of a changelog entry's emails may take (Hatchet's default is 60 seconds): it sends for 4 minutes
+ * (@tuti/jobs CHANGELOG_RUN), then queues the next; the rest is room for the sends under way then.
+ * Entries emailed at once on the whole server: each holds a worker slot while its list goes, and the worker's other
+ * jobs need theirs. The rest wait their turn (a run Hatchet gives up on is queued again by changelog-emails-resubmit).
+ */
+const CHANGELOG_EMAIL_TIMEOUT = "10m" as const;
+const CHANGELOG_EMAIL_RUNS = 4;
+const CHANGELOG_EMAIL_QUEUE = "1h" as const;
+
 /** A job's Hatchet task options, but its input and function. */
 export function taskOptions(key: JobKey) {
   const job: Job = jobs[key];
@@ -100,6 +110,11 @@ export function taskOptions(key: JobKey) {
           ],
         }
       : own && { concurrency: own }),
+    ...(key === "changelogEmailed" && {
+      executionTimeout: CHANGELOG_EMAIL_TIMEOUT,
+      scheduleTimeout: CHANGELOG_EMAIL_QUEUE,
+      concurrency: [...(own ? [own] : []), { expression: "'changelog-emailed'", maxRuns: CHANGELOG_EMAIL_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
+    }),
     ...(key === "importStep" && {
       executionTimeout: IMPORT_STEP_TIMEOUT,
       scheduleTimeout: IMPORT_QUEUE,
@@ -171,7 +186,7 @@ type Run = { retryCount: () => number; cancelled: boolean };
 /**
  * A job's function, as its Hatchet task runs it. A code change's run is told whether it's the last try: until then a
  * failure leaves it analysing (it's retried). An import's run stops going from page to page (it queues the next run)
- * once the worker is stopping, or Hatchet has given up on the run.
+ * once the worker is stopping, or Hatchet has given up on the run; a changelog entry's emails stop the same way.
  */
 export function taskFn(key: JobKey, retries: number, stopping: () => boolean) {
   return (input: unknown, ctx: Run) =>
@@ -185,6 +200,8 @@ export function taskFn(key: JobKey, retries: number, stopping: () => boolean) {
             ? translateChangelogEntry(input as JobInput<"translateChangelogEntry">, log, { lastTry: ctx.retryCount() >= retries })
         : key === "importStep"
         ? importStep(input as JobInput<"importStep">, log, () => stopping() || ctx.cancelled)
+        : key === "changelogEmailed"
+        ? changelogEmailed(input as JobInput<"changelogEmailed">, log, () => stopping() || ctx.cancelled)
         : handlers[key](input as never, log);
 }
 

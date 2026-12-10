@@ -271,6 +271,8 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `credits.low` | `100` | Under this balance owners and admins are emailed (and once it's out); 0: only once it's out |
 | `duplicates.posted.model` | `"typesafe/jev-1.14"` | After a post is created: the decision model saying which of the 8 most similar posts it duplicates (they become "Possible duplicates"); OpenRouter only (elsewhere, and with `off`, similarity alone) |
 | `duplicates.typing.model` | `"typesafe/jev-1.14"` | While a title is typed, on the portal and in the widget: the decision model saying which similar posts to suggest voting on instead; OpenRouter only (elsewhere, and with `off`, similarity alone) |
+| `email.changelogPerSecond` | `10` | Changelog emails to subscribers sent a second, across every project (under your mail provider's sending rate) |
+| `email.changelogPerDay` | `40000` | Changelog emails to subscribers sent in any 24 hours, across every project; the rest go as room comes (under your mail provider's daily quota, with room for the other emails); 0: no limit |
 | `screenshots.model` | `"bu-4.0-mini"` | The agent's model, a Browser Use model id |
 | `screenshots.retryModel` | `"bu-4.0"` | The model a run is tried once more with when the first fails as a whole (not when a screenshot or two weren't reached) |
 | `screenshots.maxCostUsd` | `1` | The most one run may cost, in dollars, its retry included: Browser Use stops it there (a number above 0, at most 100) |

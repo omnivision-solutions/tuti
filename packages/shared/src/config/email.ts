@@ -1,0 +1,18 @@
+import { z } from "zod";
+
+/**
+ * Changelog emails to subscribers, the one email sent to a whole list at once: how fast, and how many a day, across every
+ * project, so a large list stays within the mail provider's limits and leaves room for every other email (sign-in links,
+ * support replies). Counted in each worker process: with more than one worker, divide the rate between them.
+ */
+export const email = z
+  .strictObject({
+    changelogPerSecond: z.number().positive().describe("Changelog emails to subscribers sent a second, across every project (under your mail provider's sending rate)").default(10),
+    changelogPerDay: z
+      .number()
+      .int()
+      .min(0)
+      .describe("Changelog emails to subscribers sent in any 24 hours, across every project; the rest go as room comes (under your mail provider's daily quota, with room for the other emails); 0: no limit")
+      .default(40000),
+  })
+  .prefault({});

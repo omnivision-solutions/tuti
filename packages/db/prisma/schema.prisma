@@ -2452,6 +2452,8 @@ model ChangelogEmail {
 
   @@id([entryId, subscriberId])
   @@index([subscriberId])
+  /// The server's changelog emails of the last 24 hours are counted by it (email.changelogPerDay).
+  @@index([sentAt])
   @@map("changelog_email")
 }
 
