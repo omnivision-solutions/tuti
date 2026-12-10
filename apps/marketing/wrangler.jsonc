@@ -1,0 +1,18 @@
+// tuti.so's marketing site on Cloudflare: static files only (the build's out/), no Worker code, so every page view is a
+// free static-asset request and the site stays up when the app's server is down. Deployed by
+// .github/workflows/marketing.yml; routing on tuti.so is in docs/self-hosting.md, "Production routing".
+{
+  "name": "tuti-marketing",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./out",
+    // /pricing serves pricing.html; an unknown path gets the site's own 404 page.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  // Every tuti.so path but the app's: routes without a Worker for tuti.so/app*, /api*, /_tuti*, /support* and /help*
+  // (made once in Cloudflare, docs/self-hosting.md "Production routing") send those to the app's server.
+  "routes": [{ "pattern": "tuti.so/*", "zone_name": "tuti.so" }],
+  // tuti.so only: no second address with the same pages.
+  "workers_dev": false
+}

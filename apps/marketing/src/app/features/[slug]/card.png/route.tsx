@@ -1,15 +1,14 @@
-import { MergeVisual, type Row, shareImage, WindowVisual } from "../../../og/og";
-import { feature } from "../../features";
-import { CONTENT } from "./content";
+import { MergeVisual, type Row, shareImage, WindowVisual } from "../../../../og/og";
+import { FEATURES, feature } from "../../../features";
+import { CONTENT } from "../content";
 
-export const contentType = "image/png";
+// Drawn when the site is built (a static export), one per feature page.
+export const dynamic = "force-static";
+export const generateStaticParams = () => FEATURES.map(({ slug }) => ({ slug }));
 
-// One image per feature page (its slug from the page's generateStaticParams), with its own alt text.
-export function generateImageMetadata({ params }: { params: { slug: string } }) {
-  const f = feature(params.slug);
-  // An unknown slug has no image: its address answers 404, like its page.
-  return f ? [{ id: "card", alt: `${f.name.startsWith("Tuti") ? f.name : `Tuti ${f.name}`}: ${CONTENT[f.slug].headline}`, size: { width: 1200, height: 630 }, contentType }] : [];
-}
+// A feature page's share image (its og:image and twitter:image; their alt text is the page's). A route rather than an
+// opengraph-image.tsx: Next 16.4's static export can't list an opengraph-image's ids under a dynamic segment (it asks
+// generateImageMetadata without the slug).
 
 // Each feature's picture: a window onto it, in the home page's story (Lumen, pull request #230).
 const WINDOWS: Record<string, { url: string; query?: string; answer?: string; rows: Row[] }> = {
@@ -73,7 +72,7 @@ const WINDOWS: Record<string, { url: string; query?: string; answer?: string; ro
   },
 };
 
-export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
+export async function GET(_request: Request, { params }: RouteContext<"/features/[slug]/card.png">) {
   const { slug } = await params;
   const f = feature(slug)!;
   const window = WINDOWS[slug];

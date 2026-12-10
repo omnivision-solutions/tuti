@@ -83,18 +83,20 @@ See [docs/secrets.md](secrets.md) (maintainers use Infisical via `pnpm env:pull`
 
 ### Production routing (Tuti's cloud)
 
-tuti.so is two apps on one domain, split by path on the server's proxy (Traefik): `/app`, `/api`, `/_tuti`,
-`/support` (Tuti's own help center, the config file's `ownPortal.project`) and `/help` (its old path, which redirects there) go to the app (`apps/web`), whose domains are
-those paths with the prefix kept (not stripped), and everything else to the marketing site
-(`apps/marketing`), whose domain is all of `tuti.so` (the longer rule wins). Portals (`*.tuti.so`) and
-customers' domains go to the app. The site's links into the app are plain paths on the same domain; its
-pricing comes from the app's `/api/plans`, so plans and limits stay the app's settings. It needs one
-variable, `APP_URL`: the app's public address (`https://tuti.so`; the app answers only on its own host). Its image:
-`docker build -f apps/marketing/Dockerfile -t tuti-marketing .` (port 3000). In development each runs on
-its own port, and the site's links go to the app's dev server. Both send page views to PostHog, cookieless,
-when the config file has `analytics.posthogKey` (the same file as the app's, at `TUTI_CONFIG`, mounted into the site too);
-a self-hosted server leaves it out and sends nothing. The site carries Tuti's own widget when `WIDGET_PROJECT` names its project (`support` on tuti.so);
-unset, it loads none.
+tuti.so is two apps on one domain, split by path. The marketing site (`apps/marketing`) is static files on Cloudflare
+(`apps/marketing/wrangler.jsonc`, a Worker with no code), so it stays up when the app's server is down. Its Worker has
+the route `tuti.so/*`; routes without a Worker, made once in Cloudflare (Workers Routes on the `tuti.so` zone), send
+`tuti.so/app*`, `/api*`, `/_tuti*`, `/support*` (Tuti's own help center, the config file's `ownPortal.project`) and
+`/help*` (its old path, which redirects there) past it to the server's proxy (Traefik), where they reach the app
+(`apps/web`), whose domains are those paths with the prefix kept (not stripped). A new top-level path in the app needs
+a route there too. Portals (`*.tuti.so`) and customers' domains go to the app. The site's links into the app are plain
+paths on the same domain; its pricing comes from the app's `/api/plans` when it's built, so plans and limits stay the
+app's settings. `.github/workflows/marketing.yml` builds and deploys it on each merge that changes it, daily (so a
+price change shows within a day) and by hand; it needs the repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts
+and Workers Routes: Edit) and `CLOUDFLARE_ACCOUNT_ID`, and the variable `POSTHOG_KEY`. The build reads `APP_URL`
+(`https://tuti.so`), `WIDGET_PROJECT` (`support`: the site carries Tuti's own widget; unset, none) and a config file
+at `TUTI_CONFIG` with `analytics.posthogKey` (page views to PostHog, cookieless, as the app's; without it, none). In
+development each runs on its own port, and the site's links go to the app's dev server.
 
 ## Self-hosting
 

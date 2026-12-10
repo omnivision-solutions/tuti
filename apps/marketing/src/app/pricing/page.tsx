@@ -9,12 +9,10 @@ import { PricingTable } from "./pricing-table";
 
 export const metadata = pageMetadata("/pricing", "Pricing", "Plans per project, never per seat or per end user. Self-host Tuti for free.");
 
-// Plans and prices are the app's settings (links.ts), asked when the page is, not when it's built.
-export const dynamic = "force-dynamic";
-
 /** tuti.so's pricing (docs/plan.md, Plans). */
 export default async function PricingPage() {
-  // Without the app (down, or slow), the page still answers: start a trial, or ask.
+  // Built without the app (CI's build check, development without it), the page still builds: start a trial, or ask. The
+  // deploy checks the app answers first (.github/workflows/marketing.yml), so tuti.so always has its plans.
   const loaded = await appPlans().catch((error: unknown) => {
     log.warn("The pricing page is shown without its plans: the app's plans didn't come", { error });
     return null;
