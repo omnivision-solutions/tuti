@@ -360,9 +360,10 @@ test("a project with more files than one zip holds without ZIP64 (65,534) ends f
   const { owner, project } = await teamProject();
   // 13 files besides articles and changelog entries: one article more than fits.
   const articles = 65_534 - 13 + 1 - (await prisma.article.count({ where: { projectId: project.id } })) - (await prisma.changelogEntry.count({ where: { projectId: project.id } }));
+  // Their own public ids: 65,000 random ones (8 characters) would collide about once in a thousand runs.
   await prisma.$executeRaw`
-    INSERT INTO article (id, "projectId", slug, title, "updatedAt")
-    SELECT 'many-' || n, ${project.id}, 'article-' || n, 'Article', now()
+    INSERT INTO article (id, "projectId", "publicId", slug, title, "updatedAt")
+    SELECT 'many-' || n, ${project.id}, 'a_' || lpad(n::text, 8, '0'), 'article-' || n, 'Article', now()
     FROM generate_series(1, ${articles}::int) AS n`;
   const { id } = await exported(owner, project.id);
   expect((await call(getExport, as(owner, project.id), {})).export).toMatchObject({ id, state: "failed", error: "This project is too big to export as one file: over 65,534 files or 4 GB." });

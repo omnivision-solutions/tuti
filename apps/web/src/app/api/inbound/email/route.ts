@@ -1,5 +1,6 @@
 import { inboundSignatureValid } from "@/lib/inbound-signature";
 import { MAX_RECEIVED_BYTES, receiveEmail, supportDomain } from "@/server/inbound";
+import { readBody } from "@/server/read-body";
 
 /**
  * Where received mail comes in (docs/plan.md, Support inbox, "Receiving email"; docs/support-email.md):
@@ -14,11 +15,8 @@ export async function POST(request: Request) {
   if (!secret || !supportDomain()) {
     return Response.json({ error: "This server doesn't receive email" }, { status: 404 });
   }
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_RECEIVED_BYTES) {
-    return Response.json({ error: "Too large" }, { status: 413 });
-  }
-  const raw = Buffer.from(await request.arrayBuffer());
-  if (raw.length > MAX_RECEIVED_BYTES) {
+  const raw = await readBody(request, MAX_RECEIVED_BYTES);
+  if (!raw) {
     return Response.json({ error: "Too large" }, { status: 413 });
   }
   const recipient = request.headers.get("tuti-recipient") ?? "";

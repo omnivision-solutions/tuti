@@ -12,6 +12,7 @@ import { appUrl } from "@/lib/hosts";
 import { BASE_HEADER } from "@/lib/portal-base";
 
 import { clientHash } from "./email-link-limits";
+import { readBody, readUpTo } from "./read-body";
 
 /**
  * Try it through Tuti (docs/plan.md, API reference in Docs, A12): a reader's request to the team's API, sent from our
@@ -122,26 +123,6 @@ async function countTry(projectId: string, requestHeaders: Headers, viaSite: boo
   });
 }
 
-/** The start of a stream, up to `max` bytes, and whether there was more. */
-async function readUpTo(stream: ReadableStream<Uint8Array> | null, max: number): Promise<{ bytes: Buffer; cut: boolean }> {
-  if (!stream) {
-    return { bytes: Buffer.alloc(0), cut: false };
-  }
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  while (size <= max) {
-    const { done, value } = await reader.read();
-    if (done) {
-      return { bytes: Buffer.concat(chunks), cut: false };
-    }
-    chunks.push(value);
-    size += value.length;
-  }
-  await reader.cancel().catch(() => {});
-  return { bytes: Buffer.concat(chunks).subarray(0, max), cut: true };
-}
-
 /** What may be tried, as the router says it for this reader (apiReferences.tryTarget): null where it refuses. */
 export type TryTarget = { baseUrl: string | null; doc: Parameters<typeof tryRequest>[0]; operation: Parameters<typeof tryRequest>[1] };
 
@@ -160,13 +141,13 @@ export async function sendTry(request: Request, projectSlug: string, target: () 
   if (!page) {
     return refuse(404, "Not found");
   }
-  const raw = await readUpTo(request.body, MAX_INPUT_BYTES);
-  if (raw.cut) {
+  const raw = await readBody(request, MAX_INPUT_BYTES);
+  if (!raw) {
     return refuse(413, "The body is over 1 MB");
   }
   let parsed;
   try {
-    parsed = Input.safeParse(JSON.parse(raw.bytes.toString("utf8")));
+    parsed = Input.safeParse(JSON.parse(raw.toString("utf8")));
   } catch {
     parsed = null;
   }

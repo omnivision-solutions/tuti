@@ -201,11 +201,13 @@ test("a message with an image goes to the AI, which reads it scaled down, even w
   expect(await pdf.conversation()).toMatchObject({ handledBy: "TEAM", pathDueAt: null });
   // The AI would have answered it: it says it's passed it on, as when it hands over.
   expect(await lastAiLine(pdf.conversation)).toBe("I've passed this to our team.");
+  expect(await handoverReasons(pdf.conversation)).toEqual(["unreadable_file"]);
 
   const off = await setup({ aiFirst: false });
   expect(await widgetStartConversation(off.project.slug, off.auth, QUESTION)).toEqual({ number: 1 });
   expect(await off.conversation()).toMatchObject({ handledBy: "TEAM", pathDueAt: null });
   expect(await lastAiLine(off.conversation)).toBeUndefined();
+  expect(await handoverReasons(off.conversation)).toEqual(["ai_off"]);
   // Ask a person on one the team has does nothing.
   expect(await widgetAskPerson(off.project.slug, off.auth, 1)).toEqual({});
   expect(await prisma.conversationEvent.count({ where: { conversationId: (await off.conversation()).id, kind: "handed_over" } })).toBe(1);
@@ -240,6 +242,7 @@ test("the AI reads a question's latest 4 images, not one over the widget's cap o
   model.reply("They sent an error.", undefined, "And this?");
   expect(await turn()).toBe("handed_over");
   expect(await conversation()).toMatchObject({ handledBy: "TEAM" });
+  expect(await handoverReasons(conversation)).toEqual(["unreadable_file"]);
   // Never sent to the model: only the first question's images were.
   expect(model.requests.filter((request) => request.images)).toHaveLength(1);
 
@@ -250,6 +253,18 @@ test("the AI reads a question's latest 4 images, not one over the widget's cap o
   model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
   model.reply("They sent an image.", undefined, QUESTION);
   expect(await svg.turn()).toBe("handed_over");
+  expect(await handoverReasons(svg.conversation)).toEqual(["unreadable_file"]);
+
+  // The media storage failing, not the file: handed over as the AI being off.
+  const lost = await setup();
+  const fine = await upload(lost.project.slug, lost.auth, "error.png", "image/png", await sharp({ create: { width: 100, height: 50, channels: 3, background: "#000000" } }).png().toBuffer());
+  expect(await widgetStartConversation(lost.project.slug, lost.auth, QUESTION, undefined, [fine])).toEqual({ number: 1 });
+  const [stored] = await prisma.conversationAttachment.findMany({ where: { projectId: lost.project.id }, select: { key: true } });
+  s3.objects.delete(stored!.key);
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.reply("They sent an image.", undefined, QUESTION);
+  expect(await lost.turn()).toBe("handed_over");
+  expect(await handoverReasons(lost.conversation)).toEqual(["ai_off"]);
   expect(model.requests.filter((request) => request.images)).toHaveLength(1);
 });
 
@@ -284,7 +299,15 @@ test("a later message with a file that isn't an image, on a conversation the AI 
   expect(await widgetSendMessage(project.slug, auth, 1, "Here's the invoice", [file])).toEqual({});
   expect(await conversation()).toMatchObject({ handledBy: "TEAM" });
   expect(await lastAiLine(conversation)).toBe("I've passed this to our team.");
+  expect(await handoverReasons(conversation)).toEqual(["unreadable_file"]);
 });
+
+/** Why the conversation was handed to the team, each time, as its Activity keeps it. */
+async function handoverReasons(conversation: () => Promise<{ id: string }>) {
+  const { id } = await conversation();
+  const events = await prisma.conversationEvent.findMany({ where: { conversationId: id, kind: "handed_over" }, orderBy: { createdAt: "asc" }, select: { details: true } });
+  return events.map((event) => (event.details as { reason: string }).reason);
+}
 
 /** The body of the AI's latest message in the conversation, if it wrote any. */
 async function lastAiLine(conversation: () => Promise<{ id: string }>) {
