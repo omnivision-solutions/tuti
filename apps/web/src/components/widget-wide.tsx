@@ -4,7 +4,7 @@ import { use, useEffect } from "react";
 
 import { WIDGET_FRAME_NAME, WIDGET_PANEL_NAME, WIDGET_RESIZED_MESSAGE, WIDGET_WIDE_MESSAGE, widgetShowsOneItem } from "@/lib/widget-messages";
 
-type Panel = Pick<Window, "addEventListener" | "removeEventListener"> & { parent: Pick<Window, "postMessage"> };
+type Panel = Pick<Window, "addEventListener" | "removeEventListener"> & { parent: Pick<Window, "postMessage">; document?: Pick<Document, "activeViewTransition"> };
 
 /**
  * The latest word the page sent the loader (wide or not) and how many it has sent: one still waiting for a move
@@ -17,23 +17,28 @@ function tell(window: Panel, wide: boolean) {
 }
 
 /**
+ * Says it once the move on screen has finished animating (WidgetScreen): the panel changing size cuts it short. `now`: at
+ * once (the page unloading: a transition's end may never come). Only the latest word is sent: one still waiting for a
+ * move when a newer one is said (wide, then the page gone) never comes after it.
+ */
+function sayAfterMove(window: Panel, wide: boolean, now = false) {
+  const count = ++said.count;
+  const post = () => count === said.count && tell(window, wide);
+  const moving = !now && window.document?.activeViewTransition;
+  if (moving) {
+    moving.finished.then(post, post);
+  } else {
+    post();
+  }
+}
+
+/**
  * Tells the loader the panel's page shows one item, so it widens the floating panel, and that it's gone once it is: the
  * page going away, or the item (unmounted). A page the browser kept (back/forward) says so again as it's shown. Returns the cleanup.
  */
-export function announceWide(window: Panel & { document?: Pick<Document, "activeViewTransition"> }) {
-  // Once the move to the item or away from it has finished animating (WidgetScreen): the panel changing size cuts it short.
-  // The page unloading (pagehide) says so at once: a transition's end may never come. Only the latest word is sent: one
-  // still waiting for a move when a newer one is said (wide, then the page gone) never comes after it.
-  const say = (wide: boolean, now = false) => {
-    const count = ++said.count;
-    const post = () => count === said.count && tell(window, wide);
-    const moving = !now && window.document?.activeViewTransition;
-    if (moving) {
-      moving.finished.then(post, post);
-    } else {
-      post();
-    }
-  };
+export function announceWide(window: Panel) {
+  // Once the move to the item or away from it has finished; the page unloading (pagehide), at once.
+  const say = (wide: boolean, now = false) => sayAfterMove(window, wide, now);
   const gone = () => say(false, true);
   const back = (event: Event) => (event as PageTransitionEvent).persisted && say(true);
   say(true);
@@ -105,13 +110,21 @@ export function announceWideEarly(window: Panel & { location: Pick<Location, "hr
   };
 }
 
+const floating = () => WIDGET_FRAME_NAME.exec(window.name)?.[1] === WIDGET_PANEL_NAME;
+
 /**
- * On every screen of the panel's page. In the floating panel (a sidebar's too), it changes size as the link to a screen
- * is clicked (announceWideEarly), and the screen arriving meanwhile waits (suspended, the one before still shown) until it
- * has its size: the panel changing size skips a view transition that's running, so the screen's move would be lost.
+ * On every screen of the panel's page (`wide`: whether it shows one item, the page's own word). In the floating panel (a
+ * sidebar's too), it changes size as the link to a screen is clicked (announceWideEarly), and the screen arriving
+ * meanwhile waits (suspended, the one before still shown) until it has its size: the panel changing size skips a view
+ * transition that's running, so the screen's move would be lost.
  */
-export function WidgetResizing() {
-  useEffect(() => (WIDGET_FRAME_NAME.exec(window.name)?.[1] === WIDGET_PANEL_NAME ? announceWideEarly(window) : undefined), []);
+export function WidgetResizing({ wide }: { wide: boolean }) {
+  useEffect(() => (floating() ? announceWideEarly(window) : undefined), []);
+  // Each screen that comes puts right a guess it didn't bear out: another screen taking the click's place (a search sent
+  // meanwhile), or a tab that's off.
+  useEffect(() => {
+    if (floating() && said.wide !== wide) sayAfterMove(window, wide);
+  });
   if (resizing) use(resizing);
   return null;
 }

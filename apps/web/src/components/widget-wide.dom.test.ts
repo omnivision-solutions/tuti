@@ -15,7 +15,7 @@ test("in the floating panel, a click toward an item asks for it wide at once and
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box);
-  const screen = (name: string) => h("div", null, h(WidgetResizing), name);
+  const screen = (name: string, wide = false) => h("div", null, h(WidgetResizing, { wide }), name);
   await act(async () => root.render(screen("Getting started")));
   // The router takes the click (its own navigation): the page isn't left.
   const router = (event: Event) => event.preventDefault();
@@ -28,6 +28,7 @@ test("in the floating panel, a click toward an item asks for it wide at once and
     link.remove();
   };
   const article = "/widget?tab=docs&article=inviting";
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
   // Elsewhere: in a new tab, a modifier held, a download, another page, or a screen as narrow as this one.
   click(article, {}, { target: "_blank" });
@@ -42,7 +43,7 @@ test("in the floating panel, a click toward an item asks for it wide at once and
   // Into an article: wide, before anything has loaded; the article, arriving before the panel has its size, waits for it.
   click(article);
   expect(wide()).toEqual([true]);
-  await act(async () => startTransition(() => root.render(screen("Inviting your team"))));
+  await act(async () => startTransition(() => root.render(screen("Inviting your team", true))));
   expect(box.textContent).toBe("Getting started");
   await act(async () => window.dispatchEvent(new MessageEvent("message", { source: window.parent, data: { type: "tuti:resized" } })));
   expect(box.textContent).toBe("Inviting your team");
@@ -51,7 +52,6 @@ test("in the floating panel, a click toward an item asks for it wide at once and
   expect(wide()).toEqual([true]);
 
   // The browser's Back to the collection: narrow, held 500ms at most for a loader that never says (an older one).
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   history.pushState(null, "", "/widget?tab=docs&collection=start");
   window.dispatchEvent(new PopStateEvent("popstate"));
   expect(wide()).toEqual([true, false]);
@@ -59,6 +59,13 @@ test("in the floating panel, a click toward an item asks for it wide at once and
   expect(box.textContent).toBe("Inviting your team");
   await act(async () => vi.advanceTimersByTime(500));
   expect(box.textContent).toBe("Getting started");
+
+  // Into an article again, but a search sent meanwhile takes its place: the results, narrow, put the panel back.
+  click(article);
+  await act(async () => vi.advanceTimersByTime(500));
+  await act(async () => startTransition(() => root.render(screen("Search results"))));
+  expect(box.textContent).toBe("Search results");
+  expect(wide()).toEqual([true, false, true, false]);
   vi.useRealTimers();
 
   // An inline panel's page never asks.
@@ -67,7 +74,7 @@ test("in the floating panel, a click toward an item asks for it wide at once and
   const inline = createRoot(box);
   await act(async () => inline.render(screen("Getting started")));
   click(article);
-  expect(wide()).toEqual([true, false]);
+  expect(wide()).toEqual([true, false, true, false]);
   await act(async () => inline.unmount());
   // The window as it was, for the files after this one (they share it).
   box.remove();

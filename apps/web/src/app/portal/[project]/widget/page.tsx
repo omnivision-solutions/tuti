@@ -217,7 +217,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           list's width. Outside the keyed view below, so going from one item to another keeps it wide rather than narrowing
           it in between. */}
       {wide && <WidgetWide />}
-      <WidgetResizing />
+      <WidgetResizing wide={wide} />
       {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, an update opened from
           Updates, an article, from another's link too) starts at its top: the same element would keep the scroll from the
           one before. A new message keeps Messages' (the conversation it starts opens in place, keeping the focus). Home's
