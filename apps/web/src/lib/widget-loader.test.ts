@@ -980,6 +980,26 @@ test("the panel widens, animated, while its page shows one item, and narrows as 
     transition: "width 280ms cubic-bezier(0.32, 0.72, 0, 1), height 320ms cubic-bezier(0.32, 0.72, 0, 1)",
   });
   expect(page.panel.style.height).toMatch(/^min\(720px, /);
+  // Each time, the panel's page is told once its size has stopped changing (a change turned around included): what it
+  // opens waits for that. At once when nothing's changing.
+  const resized = () => (panel() as { postMessage: ReturnType<typeof vi.fn> }).postMessage.mock.calls.filter(([data]) => (data as { type?: string }).type === "tuti:resized");
+  expect(resized()).toEqual([[{ type: "tuti:resized" }, "https://acme.tuti.example"], [{ type: "tuti:resized" }, "https://acme.tuti.example"]]);
+  let end = () => {};
+  let turnAround = () => {};
+  const growing = { transitionProperty: "width", finished: new Promise<void>((_, reject) => (turnAround = () => reject(new Error("cancelled")))) };
+  const shrinking = { transitionProperty: "height", finished: new Promise<void>((resolve) => (end = resolve)) };
+  let running: object[] = [growing, { animationName: "opening" }];
+  page.panel.getAnimations = () => running;
+  page.message(panel(), { type: "tuti:wide", wide: true });
+  running = [shrinking];
+  page.message(panel(), { type: "tuti:wide", wide: false });
+  turnAround();
+  await settled();
+  expect(resized()).toHaveLength(2);
+  running = [];
+  end();
+  await settled();
+  expect(resized()).toHaveLength(4);
 
   const sidebar = loadWidget({ motion: "reduced", attributes: { "data-display": "sidebar" } });
   sidebar.Tuti.open();
