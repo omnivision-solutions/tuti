@@ -345,6 +345,19 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
   await owner.reload();
   await expect(hex).toHaveValue("#7c3aed");
   await expect(useAccent).toHaveCount(0);
+
+  // In a diff, a list's numbers keep their block's colour: a removed list's are the removal's red, not the accent.
+  await api(`/articles/${article.slug}`, { content: { type: "doc", content: [text("Create a board, then share your portal.")] } }, "PATCH");
+  // In a tab of its own, apart from Settings → Widget's page.
+  const team = await owner.context().newPage();
+  await team.goto(`/app/${slug}/help-center/${article.slug}`);
+  await team.getByRole("button", { name: "Manage unpublished changes" }).click();
+  await team.getByRole("menuitem", { name: "Review changes", exact: true }).click();
+  const removed = team.getByRole("dialog", { name: "Review changes" }).getByRole("deletion").filter({ has: team.locator("ol") }).first();
+  const number = removed.locator("ol > li").first();
+  await expect(number).toBeVisible();
+  expect(await number.evaluate((li) => getComputedStyle(li, "::marker").color)).toBe(await removed.evaluate((del) => getComputedStyle(del).color));
+  await checkpoint(team, "review-changes-removed-list", { fullPage: false });
 });
 
 test("a vote cast and a reaction of yours show more than a tint, with Tuti's green or a near-black accent", async ({ browser }, testInfo) => {

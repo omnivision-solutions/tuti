@@ -489,6 +489,11 @@
   .rich-text :where(ol > li)::marker {
     @apply font-semibold text-primary;
   }
+  /* In a diff (a removal, an addition, the unchanged text around them), markers keep their block's colour. */
+  :where(del, ins, [data-diff]) .rich-text :where(li)::marker {
+    color: inherit;
+    font-weight: inherit;
+  }
   .rich-text :where(a) {
     @apply text-primary underline underline-offset-4;
   }
