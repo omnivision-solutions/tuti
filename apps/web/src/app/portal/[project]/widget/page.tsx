@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/empty-state";
 import { WidgetResizing, WidgetWide } from "@/components/widget-wide";
 import { widgetShowsOneItem } from "@/lib/widget-messages";
 import { WidgetScreen } from "@/components/widget-screen";
+import { WidgetTabLink, WidgetTabLit, WidgetTabs } from "@/components/widget-tabs";
 import { WidgetClose } from "@/components/widget-close";
 import { WidgetBar } from "@/components/widget-bar";
 import { WidgetReactions } from "@/components/widget-reactions";
@@ -307,29 +308,32 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         poweredBy={!!brand.poweredBy}
         // None while one item is open (not even handed over).
         tabs={!reading && !composing && <nav aria-label={t("nav")} style={{ viewTransitionName: "widget-tabs" }} className="flex overflow-x-clip">
+          <WidgetTabs tab={tab} renderedAt={renderedAt()} inline={display === "inline"}>
           {tabs.map(({ tab: key, href, name, Icon }) => {
             const active = key === tab;
             const link = (
-              <Link
+              <WidgetTabLink
                 key={key}
+                tab={key}
                 href={withBase(base, withLanguage(prefix, href))}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   // Its focus ring inset: the bar clips what reaches past the panel's sides (the held tab's hit area).
                   "widget-press group flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 text-xs focus-visible:outline-offset-[-2px]",
-                  // The open tab only changes colour: a bolder label would be wider and could wrap where the others fit.
-                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
+                // The open tab (or the one just clicked) only changes colour: a bolder label would be wider and could wrap where the others fit.
+                litClassName="text-foreground"
+                unlitClassName="text-muted-foreground hover:text-foreground"
               >
                 {/* The open tab: a neutral pill behind its icon (the accent is the header's). */}
                 <span className={cn("relative grid h-7 w-11 place-items-center rounded-full transition-colors", !active && "group-hover:bg-muted")}>
                   {/* Its own box, so a move between tabs slides only the pill (globals.css), the icons staying in the bar. */}
-                  {active && <span className="widget-tab-pill absolute inset-0 rounded-full bg-accent" />}
+                  <WidgetTabLit tab={key}><span className="widget-tab-pill absolute inset-0 rounded-full bg-accent" /></WidgetTabLit>
                   <Icon aria-hidden className="relative size-5" />
                 </span>
                 {/* Five tabs leave a label about 70px: a long one ("Centro de ayuda") wraps at its space, a single long word is hyphenated, never cut. */}
                 <span className="max-w-full text-center leading-4 break-words hyphens-auto">{t(name)}</span>
-              </Link>
+              </WidgetTabLink>
             );
             // Home is always there; the others unless the team turned them off.
             return key === "home" ? link : (
@@ -338,6 +342,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
               </WidgetPart>
             );
           })}
+          </WidgetTabs>
         </nav>}
       >
         {brand.poweredBy && <PoweredByTuti source="widget" className="self-center" />}
@@ -350,6 +355,11 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       </TrpcProvider>
     </PortalBaseProvider>
   );
+}
+
+/** When the server rendered the panel's view: a tab shown from an older prefetch is read again (WidgetTabs). */
+function renderedAt() {
+  return Date.now();
 }
 
 /** The panel inside the docs' assistant, where the server has AI answers. */

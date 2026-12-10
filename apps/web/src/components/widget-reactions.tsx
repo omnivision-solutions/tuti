@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useState } from "react";
 
 import { ChangelogReactions } from "@/components/changelog-reactions";
@@ -31,6 +32,7 @@ export function WidgetReactions({
 }) {
   const { signedIn, pending, signingOut } = useWidgetSignIn(projectSlug, !portalSignedIn);
   const client = useTRPCClient();
+  const router = useRouter();
   // While the page switches people or signs them out, nobody: never the last person's token.
   const token = pending || signingOut ? null : (signedIn?.token ?? null);
   const [total, setTotal] = useState(counts);
@@ -78,6 +80,8 @@ export function WidgetReactions({
         // With the save's end, so the optimistic +1 isn't applied again on top of the server's counts.
         startTransition(() => {
           setTotal(counts);
+          // The panel's other copies of this update (Updates, prefetched; the update opened from Home) are read again.
+          router.refresh();
           // Only while they're still who's here: a save that ends after the page switched people changes nobody's list.
           setMine((m) =>
             m.for !== token ? m : { for: token, reacted: on ? [...m.reacted.filter((r) => r !== reaction), reaction] : m.reacted.filter((r) => r !== reaction) },
