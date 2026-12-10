@@ -172,6 +172,12 @@ test("a German conversation: the customer's message read in English, the reply p
   await expect(preview).toBeHidden();
   // The send's two asks only: the page that came back showed its failure without paying for another.
   expect((await modelRequests()).filter((request) => request.user.includes(late))).toHaveLength(2);
+
+  // A list in the reply is a list in its preview too, as the customer will get it.
+  const steps = `Steps (${slug}):`;
+  await nextModelReply(translated(`Schritte (${slug}):<br/>- Berichte öffnen<br/>- Export wählen`), steps);
+  await owner.getByRole("textbox", { name: "Reply" }).fill(`${steps}\n- Open Reports\n- Pick Export`);
+  await expect(preview.locator("ul > li")).toHaveText(["Berichte öffnen", "Export wählen"]);
 });
 
 test("a customer's message that couldn't be translated shows as written, with Try again", async ({ browser }, testInfo) => {
