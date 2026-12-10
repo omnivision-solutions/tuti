@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
@@ -21,6 +21,7 @@ import { upsertProjectUser } from "./project-users";
 const DAY = 86_400_000;
 const quiet = { info: () => {}, warn: () => {} };
 const run = () => handlers.closeAnswered({}, quiet);
+afterEach(() => vi.unstubAllEnvs());
 
 test("closes what the AI answered last after the project's days with no reply, and nothing else", async () => {
   const owner = await signUp("Olive Owner");
@@ -83,10 +84,10 @@ test("closes what the AI answered last after the project's days with no reply, a
   // Written 4 days ago, held back (the project's email paused), emailed now by the sender: counted from now.
   const sentLate = await conversation(4 * DAY, ["AI"], { emailVerified: true });
   await prisma.conversationMessage.updateMany({ where: { conversationId: sentLate.id, author: "AI" }, data: { emailStatus: null, requestId: "their-question" } });
+  // This server emails replies (support email set up, and the mailbox's mail server).
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
   await mailSubdomain(projectId);
   await handlers.sendConversationReplies({}, quiet);
-  vi.unstubAllEnvs();
   expect(mailbox.emails.filter((email) => email.to.includes(`e2e-${sentLate.number}@example.com`))).toHaveLength(1);
   // Snoozed: its snooze goes with it, as a teammate's close does.
   const snoozed = await conversation(4 * DAY, ["AI"], { snoozedUntil: new Date(Date.now() + DAY), snoozedAt: new Date() });
@@ -136,6 +137,11 @@ test("closes what the AI answered last after the project's days with no reply, a
   expect(await call(updateAiFirst, admin, { closeAfterDays: 1 })).toMatchObject({ closeAfterDays: 1 });
   expect(await run()).toEqual({ closed: 1 });
   expect((await activity(recent))[0]).toBe("Closed · no reply 1 day after the AI's answer");
+
+  // A server that can't email replies never will: the widget's unseen answer is as received as it can be.
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "");
+  expect(await run()).toEqual({ closed: 1 });
+  expect(await status(unseenWidget)).toBe("CLOSED");
 
   // Never: nothing closes.
   expect(await call(updateAiFirst, admin, { closeAfterDays: null })).toMatchObject({ closeAfterDays: null });

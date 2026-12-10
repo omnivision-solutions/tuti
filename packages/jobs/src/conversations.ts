@@ -237,9 +237,15 @@ const unsent = (now: Date) => ({
  * address. Each message is claimed before it's sent, so two runs send it once; a claim a run didn't
  * finish (it died) is taken again after 10 minutes, so a reply may rarely go twice but is never lost.
  */
-export async function sendConversationReplies(_: JobInput<"sendConversationReplies">, log: JobLogger, now = new Date()): Promise<JobResult> {
+/** The support inbox's email domain while this server can email replies (support email set up and a mail server), else null. */
+function repliesDomain(): string | null {
   const domain = process.env.SUPPORT_EMAIL_DOMAIN?.trim().toLowerCase();
-  if (!domain || !emailConfigured()) {
+  return domain && emailConfigured() ? domain : null;
+}
+
+export async function sendConversationReplies(_: JobInput<"sendConversationReplies">, log: JobLogger, now = new Date()): Promise<JobResult> {
+  const domain = repliesDomain();
+  if (!domain) {
     return { skipped: "support email isn't set up" };
   }
   // New projects past their daily cap wait for tomorrow, and aren't picked, so they can't crowd out the rest.
@@ -564,6 +570,7 @@ export async function wakeConversations(_input: JobInput<"wakeConversations">, l
  */
 export async function closeAnswered(_input: JobInput<"closeAnswered">, log: JobLogger): Promise<JobResult> {
   const now = new Date();
+  const emailing = repliesDomain() !== null;
   const closed = await prisma.$transaction(async (tx) => {
     // ponytail: 500 a run, the oldest first; the next hour takes the rest.
     const rows = await tx.$queryRaw<{ id: string; projectId: string; number: number; userId: string | null; visitorHash: string | null; email: string | null; days: number }[]>`
@@ -575,10 +582,10 @@ export async function closeAnswered(_input: JobInput<"closeAnswered">, log: JobL
           AND c."lastMessageAt" < ${now}::timestamp - make_interval(days => p."aiCloseAfterDays")
           -- Not an answer they haven't got: unseen and not emailed while it's an email's, or the sender would still email it
           -- (email paused, the send caps), or its email failed or bounced. The team sees those in With AI. One in the widget
-          -- the sender never emails (a visitor nobody knows) is as received as it can be.
+          -- the sender never emails (a visitor nobody knows, or a server that can't email) is as received as it can be.
           AND (SELECT m."author" = 'AI'
               AND (m."seenAt" IS NOT NULL OR CASE
-                WHEN m."emailStatus" IS NULL THEN m."channel" <> 'EMAIL' AND NOT (${AUTOMATED_SQL} AND m."importId" IS NULL)
+                WHEN m."emailStatus" IS NULL THEN m."channel" <> 'EMAIL' AND NOT (${emailing} AND ${AUTOMATED_SQL} AND m."importId" IS NULL)
                 ELSE m."emailStatus" IN ('SENT', 'DELIVERED') END)
               -- Counted from when they got it: written, emailed (held back by a pause or a cap) or seen, whichever is latest.
               AND GREATEST(m."createdAt", m."emailSentAt", m."seenAt") < ${now}::timestamp - make_interval(days => p."aiCloseAfterDays")
