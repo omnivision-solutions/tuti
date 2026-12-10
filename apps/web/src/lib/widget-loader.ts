@@ -1286,6 +1286,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       target.postMessage({ type: ${JSON.stringify(WIDGET_IDENTIFY_MESSAGE)}, token: token }, origin);
     };
     if (!getToken) return tell(null);
+    // Asking the app for one, however long it takes: the panel waits for it instead of giving up on a sign-in.
+    target.postMessage({ type: ${JSON.stringify(WIDGET_IDENTIFY_MESSAGE)}, asking: true }, origin);
     var asked = (to.__tutiAsked = (to.__tutiAsked || 0) + 1);
     // The page that asked: given another since (moved, even back to the same address), that one asks for its own.
     var visit = to.__tutiVisit;

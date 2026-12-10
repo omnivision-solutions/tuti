@@ -274,8 +274,8 @@ export function AnswerSources({
 }
 
 /**
- * "Ask a person": the visitor's email (prefilled when we know it: their account, or in the widget
- * the email the customer's page signs them in with) and an optional note, then the question starts a
+ * "Ask a person": an optional note, and the visitor's email unless they're signed in (their account, or in the widget
+ * the customer's page signing them in), then the question starts a
  * conversation in the team's inbox (docs.escalate), whose reply shows in Messages. Opens in place, taking the row's width.
  * Without `questionId` (in the widget, when asking the AI failed: nothing was recorded), the question and their note start
  * the conversation as a message of theirs, as Messages would.
@@ -310,8 +310,7 @@ export function AskAPerson({
   const [typed, setTyped] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
-  // In the widget on a customer's site, the page may sign its visitor in: start with their email, and
-  // it's their conversation (else a visitor's, the one they had or a new one).
+  // In the widget on a customer's site, the page may sign its visitor in: it's their conversation (else a visitor's, the one they had or a new one).
   const { signedIn, known } = useWidgetSignIn(projectSlug, widget && open);
   // Whose conversation it starts depends on who the page signs in: wait for its answer.
   const waiting = widget && !known;
@@ -375,22 +374,27 @@ export function AskAPerson({
         {/* Without a recorded question (asking failed), there's no answer of the AI's to pass on. */}
         {questionId ? t("passWithAnswer") : t("passQuestion")}
       </p>
-      <Field>
-        <FieldLabel htmlFor={`${id}-email`}>{t("yourEmail")}</FieldLabel>
-        <Input
-          id={`${id}-email`}
-          name="email"
-          type="email"
-          required
-          maxLength={320}
-          autoComplete="email"
-          // Someone signed in (by the page, else on the portal) gets their own conversation, so their address is shown, not asked for.
-          // Else the one they gave in Messages before, if any.
-          value={signedInEmail || (typed ?? visitor?.email ?? "")}
-          readOnly={!!signedInEmail}
-          onChange={(event) => setTyped(event.target.value)}
-        />
-      </Field>
+      {/* Someone signed in (by the page, else on the portal) gets their own conversation: nothing to ask, their address goes along.
+          Else their email, once it's known the page signs nobody in: the one they gave in Messages before, if any. */}
+      {signedInEmail ? (
+        <input type="hidden" name="email" value={signedInEmail} />
+      ) : (
+        !waiting && (
+          <Field>
+            <FieldLabel htmlFor={`${id}-email`}>{t("yourEmail")}</FieldLabel>
+            <Input
+              id={`${id}-email`}
+              name="email"
+              type="email"
+              required
+              maxLength={320}
+              autoComplete="email"
+              value={typed ?? visitor?.email ?? ""}
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </Field>
+        )
+      )}
       <Field>
         <FieldLabel htmlFor={`${id}-note`}>{t("anythingToAdd")}</FieldLabel>
         <Textarea id={`${id}-note`} name="note" maxLength={1000} rows={3} />

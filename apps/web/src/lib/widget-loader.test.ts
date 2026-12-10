@@ -22,6 +22,10 @@ test("sign-in tokens go to the panel only, on the portal's origin, when it asks"
   expect(script).toContain("var from = frameOf(event.source);\n    if (!from) return;");
 });
 
+/** The sign-in answers (`token`, a string or null) the loader handed a panel's window, not that it's asking for one. */
+const handedTo = (panel: { postMessage: ReturnType<typeof vi.fn> }) =>
+  panel.postMessage.mock.calls.map(([message]) => message as { type?: string }).filter((message) => message.type === "tuti:identify" && "token" in message);
+
 /** Just enough DOM to run the loader: elements with attributes, styles, children and bubbling clicks. */
 class FakeElement {
   style: Record<string, string> = {};
@@ -1373,9 +1377,10 @@ test("inline panels get sign-in tokens and say what's been seen; they can't clos
   page.body.children.splice(page.body.children.indexOf(mount), 1);
   mount.parent = null;
   page.mutated();
+  frameWindow.postMessage.mockClear();
   page.message(frameWindow, { type: "tuti:ready" });
   await settled();
-  expect(frameWindow.postMessage).toHaveBeenCalledTimes(1);
+  expect(frameWindow.postMessage).not.toHaveBeenCalled();
 });
 
 test("asked twice, a panel gets only the newest token: an older one the page's app answers later (someone signed in before) is dropped", async () => {
@@ -1390,12 +1395,17 @@ test("asked twice, a panel gets only the newest token: an older one the page's a
   page.message(frameWindow, { type: "tuti:ready" });
   await settled();
   expect(answers).toHaveLength(3);
+  // Each ask says it's asking the app, before any answer.
+  expect(frameWindow.postMessage.mock.calls).toEqual([
+    [{ type: "tuti:identify", asking: true }, "https://acme.tuti.example"],
+    [{ type: "tuti:identify", asking: true }, "https://acme.tuti.example"],
+  ]);
   answers[0]!("token-for-sam");
   answers[2]!("token-for-kim");
   await settled();
   answers[1]!("token-for-sam");
   await settled();
-  expect(frameWindow.postMessage.mock.calls).toEqual([[{ type: "tuti:identify", token: "token-for-kim" }, "https://acme.tuti.example"]]);
+  expect(handedTo(frameWindow)).toEqual([{ type: "tuti:identify", token: "token-for-kim" }]);
 });
 
 test("an inline mount the page removes and puts back (tab panels, keep-alive views) keeps its panel, which still gets tokens and says what's been seen", async () => {
@@ -2416,7 +2426,7 @@ test("the identify token's locale, where the site sets none: the panel moves to 
   // Both to German's address; the token waits for the page there, which asks again.
   expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget");
   expect(inline.src).toBe("https://acme.tuti.example/de/widget?display=inline");
-  expect(frameWindow.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:identify" }), expect.anything());
+  expect(handedTo(frameWindow)).toEqual([]);
   page.message(frameWindow, { type: "tuti:ready" });
   await settled();
   expect(frameWindow.postMessage).toHaveBeenCalledWith({ type: "tuti:identify", token: signedIn }, "https://acme.tuti.example");
@@ -2505,7 +2515,7 @@ test("the site's locale wins over the identify token's", async () => {
   expect(page.frame!.src).toBe("https://acme.tuti.example/pt-br/widget");
   expect(page.frame!.contentWindow).toMatchObject({ postMessage: expect.any(Function) });
   expect((page.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> }).postMessage).toHaveBeenCalledWith(
-    expect.objectContaining({ type: "tuti:identify" }),
+    expect.objectContaining({ type: "tuti:identify", token: expect.any(String) }),
     "https://acme.tuti.example",
   );
   expect(page.stored.has("tuti:locale:acme")).toBe(false);
@@ -2550,7 +2560,7 @@ test("a token answered after another panel's moved this one to the token's langu
   expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget");
   answers[0]!(german);
   await settled();
-  expect(floating.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:identify" }), expect.anything());
+  expect(handedTo(floating)).toEqual([]);
   page.message(floating, { type: "tuti:ready" });
   await settled();
   answers.at(-1)!(german);
@@ -2600,7 +2610,7 @@ test("identify failing for a panel that another panel's token has moved meanwhil
   answers[0]!.reject(new Error("offline"));
   await settled();
   error.mockRestore();
-  expect(floating.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:identify" }), expect.anything());
+  expect(handedTo(floating)).toEqual([]);
   page.message(floating, { type: "tuti:ready" });
   await settled();
   answers.at(-1)!.resolve(german);
@@ -2693,7 +2703,7 @@ test("a token asked for by a page the panel has since left isn't handed to the p
   expect(page.frame!.src).toBe("https://acme.tuti.example/widget");
   answers[0]!(tokenWith({ sub: "u1", locale: "de" }));
   await settled();
-  expect(floating.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:identify" }), expect.anything());
+  expect(handedTo(floating)).toEqual([]);
   // Nor did its language count: the panel's still in English, and this browser keeps nothing.
   expect(page.stored.has("tuti:locale:acme")).toBe(false);
 });
@@ -2732,7 +2742,7 @@ test("an inline panel moved by the floating panel's token isn't handed its own a
   expect(inline.src).toBe("https://acme.tuti.example/de/widget?display=inline");
   answers[1]!(german);
   await settled();
-  expect(inlineWindow.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:identify" }), expect.anything());
+  expect(handedTo(inlineWindow)).toEqual([]);
   page.message(inlineWindow, { type: "tuti:ready" });
   await settled();
   answers.at(-1)!(german);
@@ -2777,7 +2787,7 @@ test("a token answered for an inline panel the page has removed meanwhile counts
   answer(tokenWith({ sub: "u1", locale: "de" }));
   await settled();
   expect(page.stored.has("tuti:locale:acme")).toBe(false);
-  expect(inlineWindow.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:identify" }), expect.anything());
+  expect(handedTo(inlineWindow)).toEqual([]);
 });
 
 test("a token that isn't a whole compact JWT (no signature) carries no locale", async () => {
