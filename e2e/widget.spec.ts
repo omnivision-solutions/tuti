@@ -8,7 +8,7 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, callsTrpc, createApiKey, createProject, openPersonDetails, newPerson, png, postFeedback, replaceText, signInWithPassword, signUp, trpcRequest, turnOnMessages } from "./helpers";
+import { apiFor, callsTrpc, createApiKey, createProject, holdNavigations, openPersonDetails, newPerson, png, postFeedback, replaceText, signInWithPassword, signUp, trpcRequest, turnOnMessages } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { latestEmailTo, linkIn } from "./mail";
 import { heldModelReply, modelRequests, nextDecision, nextModelReply, releaseModelReply } from "./model";
@@ -158,28 +158,34 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
+  // A cover, uploaded in the team's editor.
+  const addCover = async (n: number, colour: string) => {
+    await owner.goto(`/app/${slug}/changelog/${n}`);
+    const scratch = await owner.context().newPage();
+    await scratch.setContent(`<div id="cover" style="width:1200px;height:600px;background:${colour}"></div>`);
+    const picture = await scratch.locator("#cover").screenshot();
+    await scratch.close();
+    const featured = owner.getByRole("group", { name: "Featured image" });
+    await featured.locator('input[type="file"]').setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: picture });
+    await expect(featured.getByRole("img")).toBeVisible();
+    await owner.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
+  };
   // An earlier announcement, ten quiet entries after it (the announcements still show in Updates: they're what the dot is
-  // about), then the latest.
+  // about; the last quiet one with a cover), then the latest.
   expect((await api("/changelog", { title: "Faster search", body: "Results as you type." })).ok).toBe(true);
   expect((await api("/changelog/1/publish", {})).ok).toBe(true);
   for (let n = 2; n <= 11; n++) {
     expect((await api("/changelog", { title: `Quiet fix ${n}`, body: "Small things." })).ok).toBe(true);
+    if (n === 11) {
+      await addCover(n, "#0ea5e9");
+    }
     expect((await api(`/changelog/${n}/publish`, { announce: false })).ok).toBe(true);
   }
   // Long enough to be cut to two lines on its card.
   const darkModeBody = `Switch themes from your profile menu. ${"Every screen follows your system's setting until you pick one. ".repeat(6)}`;
   expect((await api("/changelog", { title: "Dark mode is here", body: darkModeBody, tags: ["new"] })).ok).toBe(true);
-  // With a cover, uploaded in the team's editor.
-  await owner.goto(`/app/${slug}/changelog/12`);
-  const scratch = await owner.context().newPage();
-  await scratch.setContent('<div id="cover" style="width:1200px;height:600px;background:#1d4ed8"></div>');
-  const coverPicture = await scratch.locator("#cover").screenshot();
-  await scratch.close();
-  const featured = owner.getByRole("group", { name: "Featured image" });
-  await featured.locator('input[type="file"]').setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: coverPicture });
-  await expect(featured.getByRole("img")).toBeVisible();
-  await owner.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
+  await addCover(12, "#1d4ed8");
   expect((await api("/changelog/12/publish", {})).ok).toBe(true);
 
   const ada = await signUp(browser, portalUrl(slug), "Ada");
@@ -269,6 +275,8 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   const cover = darkMode.locator("img");
   await expect(cover).toBeVisible();
   await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  // The first cover loads at once, those under it as they scroll near.
+  await expect(cover).toHaveAttribute("loading", "eager");
   const excerpt = darkMode.getByText(/^Switch themes from your profile menu\./);
   await expect(excerpt).toBeVisible();
   const lines = await excerpt.evaluate((p) => ({ height: p.clientHeight, full: p.scrollHeight, line: parseFloat(getComputedStyle(p).lineHeight) }));
@@ -278,14 +286,22 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(darkMode.getByRole("button", { name: /^React with 🎉/ })).toBeDisabled();
   // As pills with the emoji in full colour, not greyed out.
   await expect(darkMode.getByRole("button", { name: /^React with 🎉/ }).locator("span").first()).toHaveCSS("filter", "none");
-  // The earlier ones under "Earlier", a row each of its title and date: the other announcement (older than the ten newest,
-  // listed all the same) unread, quiet ones not news.
-  const earlier = widget.getByRole("region", { name: "Earlier" });
-  await expect(earlier.getByRole("listitem")).toHaveCount(10);
-  await expect(earlier.getByRole("link", { name: /Faster search/ })).toContainText("Unread");
-  const quiet = earlier.getByRole("link", { name: /^Quiet fix 11/ });
-  await expect(quiet).toBeVisible();
-  await expect(quiet).not.toContainText("Unread");
+  // Every other one as the same card, newest first: an earlier one with its cover and reactions too; the other
+  // announcement (older than the ten newest, listed all the same) "New" too, without a cover as it has none; quiet ones
+  // not news.
+  const cards = widget.getByRole("article");
+  await expect(cards).toHaveCount(11);
+  await expect(cards.first()).toHaveAccessibleName("Dark mode is here");
+  const fasterSearch = cards.last();
+  await expect(fasterSearch).toHaveAccessibleName("Faster search");
+  await expect(fasterSearch.getByText("New", { exact: true })).toBeVisible();
+  await expect(fasterSearch.getByText("Results as you type.")).toBeVisible();
+  await expect(fasterSearch.locator("img")).toHaveCount(0);
+  const quiet = widget.getByRole("article", { name: "Quiet fix 11" });
+  await expect(quiet.locator("img")).toBeVisible();
+  await expect(quiet.locator("img")).toHaveAttribute("loading", "lazy");
+  await expect(quiet.getByRole("button", { name: /^React with 🎉/ })).toBeVisible();
+  await expect(quiet.getByText("New", { exact: true })).toHaveCount(0);
   // Its own tab, lit, under the tab's header (the project's name, on the panel's surface).
   await expect(widget.locator("header").getByText("Acme", { exact: true })).toBeVisible();
   await expect(tabs.getByRole("link", { name: "Updates" })).toHaveAttribute("aria-current", "page");
@@ -329,7 +345,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(tabs).toBeVisible();
   await expect.poll(answers).toBeGreaterThan(0);
   await expect(darkMode.getByText("New", { exact: true })).toHaveCount(0);
-  await expect(earlier.getByText("Unread")).toHaveCount(0);
+  await expect(fasterSearch.getByText("New", { exact: true })).toHaveCount(0);
   // Home and the list, dark and on a phone.
   await ada.emulateMedia({ colorScheme: "dark" });
   await checkpoint(ada, "widget-whats-new-dark");
@@ -3337,6 +3353,8 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   expect(set.ok).toBe(true);
 
   const visitor = await (await browser.newContext()).newPage();
+  // A clock the journey can move: the customer's site takes longer than the panel's 3-second fallback to sign them in.
+  await visitor.clock.install();
   await visitor.goto(sitePage("customer.localhost", slug));
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
@@ -3358,9 +3376,8 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await ai.getByRole("button", { name: "Not helpful" }).click();
   await expect(ai.getByText("Thanks for letting us know.")).toBeVisible();
 
-  // Not helpful: they ask a person. The customer's site is slow to sign them in, and they type an
-  // address before it does. Once it does, the conversation is theirs: their address replaces it, read-only.
-  const typed = `e2e-typed-${slug}@example.com`;
+  // Not helpful: they ask a person. The customer's site is slow to sign them in, past the panel's 3 seconds: as it's
+  // said it's asking, no email is asked for meanwhile, and none once it has, as the conversation is theirs.
   let tokenAsked!: () => void;
   const asked = new Promise<void>((resolve) => (tokenAsked = resolve));
   let releaseToken!: () => void;
@@ -3373,20 +3390,25 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await ai.getByRole("button", { name: "Ask a person" }).click();
   const form = ai.getByRole("form", { name: "Ask a person" });
   await asked;
-  await form.getByLabel("Your email").fill(typed);
+  await visitor.clock.fastForward(4_000);
+  await expect(form.getByRole("button", { name: "Send to the team" })).toBeDisabled();
+  await expect(form.getByLabel("Your email")).toHaveCount(0);
   // The panel trades the token (a server action) once the page hands it over.
   const signedIn = visitor.waitForResponse((response) => callsTrpc(response.request(), "widgetSession.signIn"));
   releaseToken();
   await signedIn;
   await visitor.unroute("**/token/**");
-  await expect(form.getByLabel("Your email")).toHaveValue(samEmail(slug));
-  await expect(form.getByLabel("Your email")).toHaveAttribute("readonly");
+  await expect(form.getByRole("button", { name: "Send to the team" })).toBeEnabled();
+  await expect(form.getByLabel("Your email")).toHaveCount(0);
   await form.getByLabel("Anything to add? (optional)").fill("I'm on the free plan.");
   await checkpoint(visitor, "widget-docs-ask-a-person");
   await nextModelReply("They want to add a colleague on the free plan.", question);
   await form.getByRole("button", { name: "Send to the team" }).click();
   await expect(ai.getByText("We've passed this to the team. Their reply will show in Messages.")).toBeVisible();
   await checkpoint(visitor, "widget-docs-asked-a-person");
+  // It's Sam's conversation in the team's inbox.
+  await owner.goto(`/app/${slug}/inbox`);
+  await expect(owner.getByRole("main").getByRole("listitem").filter({ hasText: question })).toContainText("Sam from Acme");
   // The visitor is known by a cookie the browser keeps for this site's widget (partitioned), as Lax ones aren't kept in a frame.
   expect((await visitor.context().cookies(portalUrl(slug))).map((cookie) => cookie.name)).toContain("tuti_reader");
 
@@ -3417,10 +3439,6 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await assistant.getByRole("button", { name: "Send" }).click();
   await expect(ai.getByText("I don't know")).toBeVisible();
   await checkpoint(visitor, "widget-docs-ai-no-answer");
-  // Asking a person here starts with the email the customer's site signed them in with.
-  await ai.getByRole("button", { name: "Ask a person" }).last().click();
-  await expect(ai.getByRole("form", { name: "Ask a person" }).getByLabel("Your email")).toHaveValue(samEmail(slug));
-  await ai.getByRole("button", { name: "Cancel" }).click();
   await ai.getByRole("link", { name: "Post this as feedback" }).click();
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
   await expect(widget.getByLabel("Title")).toHaveValue(unrelated);
@@ -4634,8 +4652,9 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await expect(messages).toHaveCount(3);
 
   // Back later in the same browser: their conversation is still there. But not before the page says
-  // who's here (this time its sign-in never answers, so after 3 seconds): someone it's about to sign in
-  // mustn't write as the visitor and lose sight of it.
+  // who's here (this time its sign-in never answers: having said it's asking, after 10 seconds, on a clock the journey moves):
+  // someone it's about to sign in mustn't write as the visitor and lose sight of it.
+  await visitor.clock.install();
   await visitor.context().addInitScript(() => {
     (window as unknown as { TutiSettings: unknown }).TutiSettings = { identify: () => new Promise(() => {}) };
     // Every text a status region says, in order: what screen readers hear.
@@ -4665,6 +4684,7 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await expect(widget.locator("[data-loading-skeleton]")).toBeVisible();
   await expect(widget.getByRole("status").filter({ hasText: "Loading conversations…" })).toBeAttached();
   await expect(widget.getByRole("textbox")).toHaveCount(0);
+  await visitor.clock.fastForward(11_000);
   releaseReads();
   await expect(widget.getByRole("list", { name: "Conversations" })).toContainText("You: Thanks!");
   // Loading was said once, through the page's answer and the list's loading.
@@ -5838,7 +5858,7 @@ function recordMoves() {
   } as typeof start;
 }
 
-test("moving between the widget's screens animates: Home's sections as it opens, another tab (its pill sliding), a row's chevron on hover, a tab, a row (held at its edge, it still opens), a small icon button and a vote box held, into a collection or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen", async ({ browser }) => {
+test("moving between the widget's screens animates: Home's sections as it opens, another tab (its pill sliding), a row's chevron on hover, a tab, a row (held at its edge, it still opens), a small icon button and a vote box held, into a collection, an article (the panel resizing from the click) or a post and Back, a new post, a conversation and a new message, the tab bar away and back; none of it with less motion, nor for what changes within a screen", async ({ browser }) => {
   test.setTimeout(90_000);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -5911,12 +5931,35 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("link", { name: /Getting started/ }).click();
     await expect(widget.getByRole("heading", { name: "Getting started", level: 1 })).toBeVisible();
     expect(await lastMove(2)).toEqual({ animations: away, done: "finished" });
+    // Into one of its articles: the panel starts widening as it's clicked, the collection still shown while the article is on
+    // its way, and the article, arriving once the panel is wide, rises in all the way (the panel changing size would skip the
+    // move). Back out of it likewise: narrowing at once, the collection dropping in all the way.
+    const panelWidth = async () => (await page.locator("#tuti-widget").boundingBox())!.width;
+    const inCollection = widget.getByRole("heading", { name: "Getting started", level: 1 });
+    const inArticle = widget.getByRole("heading", { name: "Inviting your team", level: 1 });
+    let release = await holdNavigations(page, /[?&]article=/);
+    await widget.getByRole("link", { name: /Inviting your team/ }).click();
+    await expect.poll(panelWidth).toBeGreaterThan(400);
+    await expect(inCollection).toBeVisible();
+    await release();
+    await expect(inArticle).toBeVisible();
+    expect(await lastMove(3)).toEqual({ animations: into, done: "finished" });
+    expect(await panelWidth()).toBe(560);
+    // (Its collection's address: the article's has the article after it.)
+    release = await holdNavigations(page, /[?&]collection=[\w-]+&_rsc=/);
+    await widget.getByRole("link", { name: "Getting started", exact: true }).click();
+    await expect.poll(panelWidth).toBeLessThan(560);
+    await expect(inArticle).toBeVisible();
+    await release();
+    await expect(inCollection).toBeVisible();
+    expect(await lastMove(4)).toEqual({ animations: back, done: "finished" });
+    expect(await panelWidth()).toBe(400);
     await widget.getByRole("link", { name: "Help", exact: true }).click();
     await expect(tabs).toBeVisible();
-    expect(await lastMove(3)).toEqual({ animations: returning, done: "finished" });
+    expect(await lastMove(5)).toEqual({ animations: returning, done: "finished" });
     // From Help, another tab is still a crossfade.
     await tabs.getByRole("link", { name: "Feedback" }).click();
-    expect(await lastMove(4)).toEqual({ animations: crossfade, done: "finished" });
+    expect(await lastMove(6)).toEqual({ animations: crossfade, done: "finished" });
     // Nor a guest's vote. Its box shrinks a little while held.
     const darkMode = widget.getByRole("region", { name: "Ideas" }).getByRole("listitem").filter({ hasText: "Dark mode" });
     const upvote = darkMode.getByRole("button", { name: /^Upvote/ });
@@ -5928,7 +5971,7 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await held(widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }), "0.97");
     await widget.getByRole("dialog", { name: "Vote as a guest" }).getByRole("button", { name: "Upvote" }).click();
     await expect(darkMode.getByRole("button", { name: /^Remove vote/ })).toBeVisible();
-    expect((await recorded()).moves).toHaveLength(4);
+    expect((await recorded()).moves).toHaveLength(6);
     // Into a post: the list fades out, the post rises in, the panel at the list's width (it never asks to widen).
     await page.evaluate(() => {
       const said: unknown[] = [];
@@ -5937,33 +5980,33 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     });
     await widget.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" }).click();
     await expect(widget.getByRole("article", { name: "Dark mode" })).toBeVisible();
-    expect(await lastMove(5)).toEqual({ animations: away, done: "finished" });
+    expect(await lastMove(7)).toEqual({ animations: away, done: "finished" });
     // The header's Back, a link drawn as a small icon button, gives as Close does.
     await held(widget.getByRole("link", { name: "Back" }), "0.92");
     // Back: the list fades in, dropping into place.
     await widget.getByRole("link", { name: "Back" }).click();
     await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
-    expect(await lastMove(6)).toEqual({ animations: returning, done: "finished" });
+    expect(await lastMove(8)).toEqual({ animations: returning, done: "finished" });
     expect(await page.evaluate(() => (window as unknown as { wide: unknown[] }).wide)).toEqual([]);
     // A new post's form, in the panel's own state: as into a post, and back.
     await widget.getByRole("button", { name: "Share an idea" }).click();
     await expect(widget.getByLabel("Title")).toBeFocused();
-    expect(await lastMove(7)).toEqual({ animations: away, done: "finished" });
+    expect(await lastMove(9)).toEqual({ animations: away, done: "finished" });
     await widget.getByRole("link", { name: "Back" }).click();
     await expect(widget.getByRole("region", { name: "Ideas" })).toBeVisible();
-    expect(await lastMove(8)).toEqual({ animations: returning, done: "finished" });
+    expect(await lastMove(10)).toEqual({ animations: returning, done: "finished" });
     // Back on Home, its sections are just there.
     await tabs.getByRole("link", { name: "Home" }).click();
     await expect(widget.getByText("How can we help?")).toBeVisible();
-    expect(await lastMove(9)).toEqual({ animations: crossfade, done: "finished" });
+    expect(await lastMove(11)).toEqual({ animations: crossfade, done: "finished" });
     expect(await rises()).toBe(rose);
     // Messages: New message into a first message, which opens its conversation. Back to the list and into the conversation
     // again (the tab bar staying), and into a new message's screen and back out, move as Back and Into do.
     await tabs.getByRole("link", { name: "Messages" }).click();
-    expect(await lastMove(10)).toEqual({ animations: crossfade, done: "finished" });
+    expect(await lastMove(12)).toEqual({ animations: crossfade, done: "finished" });
     const newMessage = widget.getByRole("button", { name: "New message" });
     await newMessage.click();
-    expect(await lastMove(11)).toEqual({ animations: away, done: "finished" });
+    expect(await lastMove(13)).toEqual({ animations: away, done: "finished" });
     await widget.getByRole("textbox", { name: "Message" }).fill("Is there a nonprofit discount?");
     await widget.getByRole("button", { name: "Send" }).click();
     await widget.getByRole("textbox", { name: "Where should we reply?" }).fill(`e2e-motion-${reducedMotion}-${slug}@example.com`);
@@ -5972,9 +6015,9 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await expect(reply).toBeVisible();
     // It opens in place: as the address catches up, only the tab bar comes back; what changes within the screen in a
     // transition of its own (the message sending) doesn't move it again.
-    expect(await lastMove(12)).toEqual({ animations: moving ? ["widget-tabs-show"] : [], done: "finished" });
-    expect((await recorded()).moves).toHaveLength(12);
-    let count = 12;
+    expect(await lastMove(14)).toEqual({ animations: moving ? ["widget-tabs-show"] : [], done: "finished" });
+    expect((await recorded()).moves).toHaveLength(14);
+    let count = 14;
     const backToList = widget.getByRole("button", { name: "Messages" });
     await backToList.click();
     await expect(newMessage).toBeVisible();

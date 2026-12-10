@@ -1110,7 +1110,8 @@ test("AI answers in German: an answer with its sources and rating, one it can't 
   await answer.getByRole("button", { name: "Eine Person fragen" }).click();
   const form = answer.getByRole("form", { name: "Eine Person fragen" });
   await expect(form).toContainText("Wir geben deine Frage und die Antwort der KI ans Team weiter. Die Antwort kommt in Nachrichten.");
-  await expect(form.getByLabel("Deine E-Mail-Adresse")).toHaveValue(reader.email);
+  // Signed in: no email asked for.
+  await expect(form.getByLabel("Deine E-Mail-Adresse")).toHaveCount(0);
   await form.getByLabel("Noch etwas hinzuzufügen? (optional)").fill("Für die App.");
   await nextModelReply("They ask about a dark mode.", unanswered);
   await form.getByRole("button", { name: "An das Team senden" }).click();

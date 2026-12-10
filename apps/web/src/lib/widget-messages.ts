@@ -1,14 +1,28 @@
 /** Messages between the widget loader (customer's page) and the widget panel (portal iframe). */
 
+import { changelogEntryParam } from "./post-urls";
+
 /** Panel → page: ask the loader to close the panel. */
 export const WIDGET_CLOSE_MESSAGE = "tuti:close";
 /** Panel → page: its page is up, with its own Close (on a phone the loader's stand-in for it goes); `{ type, closable: false }` as that page goes away (it may not have one). */
 export const WIDGET_CLOSABLE_MESSAGE = "tuti:closable";
 /** Panel → page: `{ type, wide }`, it shows one item (an article, an API operation, a changelog entry) and widens for it (`wide: false` as it goes). */
 export const WIDGET_WIDE_MESSAGE = "tuti:wide";
+/** Page → panel: after each WIDGET_WIDE_MESSAGE, once the panel has its size (its change animated to the end; at once when nothing changes). */
+export const WIDGET_RESIZED_MESSAGE = "tuti:resized";
+/**
+ * Whether the panel's page at these parameters (the tab, `article`, `entry`) shows one item it widens for: an article or API
+ * operation in Help, an update in Updates. A post stays at the list's width.
+ */
+export function widgetShowsOneItem(tab: unknown, article: unknown, entry: unknown) {
+  return (tab === "docs" && typeof article === "string" && article !== "") || (tab === "whats-new" && typeof entry === "string" && changelogEntryParam(entry) !== null);
+}
 /** Panel → page: ready for a sign-in token (Tuti.identify). */
 export const WIDGET_READY_MESSAGE = "tuti:ready";
-/** Page → panel: `{ type, token }`, a sign-in token from the customer's app, or null when the page signs nobody in. */
+/**
+ * Page → panel: `{ type, token }`, a sign-in token from the customer's app, or null when the page signs nobody in.
+ * `{ type, asking: true }` first while the page asks its app for one (a loader before it sends only the token).
+ */
 export const WIDGET_IDENTIFY_MESSAGE = "tuti:identify";
 /**
  * Panel → page: `{ type, at }`, the visitor has seen the announcements published up to `at`. With `ask: true`

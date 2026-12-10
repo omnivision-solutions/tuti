@@ -13,6 +13,7 @@ import {
   WIDGET_INLINE_NAME,
   WIDGET_PANEL_NAME,
   WIDGET_READY_MESSAGE,
+  WIDGET_RESIZED_MESSAGE,
   WIDGET_SEEN_BEFORE_MESSAGE,
   WIDGET_SEEN_MESSAGE,
   WIDGET_SHOWN_MESSAGE,
@@ -727,6 +728,16 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     if (sidebar) panel.style.width = panelWidth("100vw");
     else layoutPanel();
   }
+  // The panel's page is told once its size has stopped changing (a newer change's end too; at once without one): a screen
+  // it opens waits for that, as the change would skip its move (a view transition).
+  function tellResized() {
+    var changing = panel.getAnimations ? panel.getAnimations().filter(function (a) { return a.transitionProperty === "width" || a.transitionProperty === "height"; }) : [];
+    if (changing.length) {
+      Promise.all(changing.map(function (a) { return a.finished.catch(function () {}); })).then(tellResized);
+    } else if (frame && frame.contentWindow) {
+      frame.contentWindow.postMessage({ type: ${JSON.stringify(WIDGET_RESIZED_MESSAGE)} }, origin);
+    }
+  }
   if (sidebar) {
     css(panel, { right: "0", top: "0", bottom: "0", zIndex: "2147483001", width: panelWidth("100vw") });
     css(backdrop, { position: "fixed", top: "0", right: "0", bottom: "0", left: "0", zIndex: "2147483001", display: "none", background: "rgba(0, 0, 0, 0.4)" });
@@ -1286,6 +1297,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       target.postMessage({ type: ${JSON.stringify(WIDGET_IDENTIFY_MESSAGE)}, token: token }, origin);
     };
     if (!getToken) return tell(null);
+    // Asking the app for one, however long it takes: the panel waits for it instead of giving up on a sign-in.
+    target.postMessage({ type: ${JSON.stringify(WIDGET_IDENTIFY_MESSAGE)}, asking: true }, origin);
     var asked = (to.__tutiAsked = (to.__tutiAsked || 0) + 1);
     // The page that asked: given another since (moved, even back to the same address), that one asks for its own.
     var visit = to.__tutiVisit;
@@ -1380,7 +1393,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       if (themeSet) tellTheme(from);
     }
     else if (event.data && event.data.type === ${JSON.stringify(WIDGET_WIDE_MESSAGE)}) {
-      if (from === frame) widen(event.data.wide === true);
+      if (from === frame) {
+        widen(event.data.wide === true);
+        tellResized();
+      }
     }
     else if (event.data && event.data.type === ${JSON.stringify(WIDGET_UNSEEN_MESSAGES)} && typeof event.data.count === "number") {
       unseenMessages = event.data.count;

@@ -315,7 +315,7 @@ export const getWidgetWhatsNew = defineOperation({
         sample: z.boolean(),
         publishedAt: z.iso.datetime(),
         lang,
-        // Its reactions (the latest's card shows them), and the reader's own.
+        // Its reactions (its card shows them), and the reader's own.
         reactions: z.record(z.enum(REACTIONS), z.number().int()),
         reacted: z.array(z.enum(REACTIONS)),
       }),
