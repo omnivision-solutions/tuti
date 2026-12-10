@@ -2551,6 +2551,7 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await widget.getByRole("button", { name: "Send" }).click();
   await expect(thread).toContainText("Can I pay by:");
   await expect(thread.locator("ul > li")).toHaveText(["invoice", "card?"]);
+  await checkpoint(visitor, "widget-messages-list");
   await expect(widget.getByText(/^We'll reply here/)).toBeVisible();
   await expect(widget.getByText("Answering…")).toHaveCount(0);
 });
