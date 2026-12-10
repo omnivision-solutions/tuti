@@ -703,9 +703,9 @@ portal's, the widget's and the app's, a post's and a changelog entry's: `Comment
     are slim and quiet (muted type, nothing heavier than a hairline competing with the content); what a reader may want but
     didn't come for sits one click away (a menu, a disclosure) rather than in another column.
   - **An article**: the tab's tree on the left (`DocsLayout`, 16rem, a plain column the page's height): each
-    collection a section, always open: its name a 12px semibold uppercase heading, tracked out (no icon, no chevron), with
-    its pages flush under it (14px, 20px lines, muted; in dark mode a step softer still, so the current page and the
-    headings stand out), a collection inside it a row with a chevron that opens (`<details>`, the page's own open), and
+    collection a section (28px apart), always open: its name an 11px semibold uppercase heading, tracked 0.07em (no icon,
+    no chevron), with its pages flush under it (14px on 21px lines, 31px rows, as UserJot's; a soft grey, `tree-foreground`, as light as
+    4.5:1 on the page and the phone menu's sheet allows, so the current page and the headings stand out), a collection inside it a row with a chevron that opens (`<details>`, the page's own open), and
     the current page in the accent; the articles in no collection under a line. An API reference's part of it (`ReferenceTree`)
     reads the same (Overview, its groups' 13px semibold headings), each operation's method a pill before its name in a
     44px column (10px semibold monospace, small corners (`rounded-sm`, the radius scale's, about 6px on the portal)) so every name starts at one edge and wraps under itself: a soft tint of

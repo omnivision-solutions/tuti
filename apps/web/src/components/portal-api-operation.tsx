@@ -60,7 +60,7 @@ async function ReferenceTree({ page, references, current }: { page: Reference; r
   const team = await teamLanguage();
   const spec = page.words;
   const { reference, groups, operations } = page;
-  const rest = "py-1.5 leading-5 text-muted-foreground transition-colors hover:text-foreground";
+  const rest = "py-[5px] leading-[1.3125rem] text-tree-foreground transition-colors hover:text-foreground";
   const byGroup = Map.groupBy(operations, (operation) => operation.group);
   const inGroup = (key: string) => (
     <ul className="flex flex-col">
@@ -91,7 +91,7 @@ async function ReferenceTree({ page, references, current }: { page: Reference; r
         <span lang={lang} className="min-w-0 break-words">
           {name}
         </span>
-        <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open/collection:rotate-90" />
+        <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-tree-foreground transition-transform group-open/collection:rotate-90" />
       </summary>
       <div className="my-1 ml-2.5">{inside}</div>
     </details>
