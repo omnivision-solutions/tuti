@@ -673,8 +673,9 @@
   .rich-text :where(.ProseMirror-selectednode) {
     @apply ring-2 ring-ring;
   }
-  /* An empty editor's placeholder, and (bare editors) the hint on the empty line being written. */
-  .rich-text :where(p.is-editor-empty:first-child, .is-empty)::before {
+  /* An empty editor's placeholder, and (bare editors) the hint on the empty line being written. Not in a code block,
+     whose `::before` is its name (blocks aren't added from inside one). */
+  .rich-text :where(p.is-editor-empty:first-child, .is-empty:not(pre))::before {
     @apply pointer-events-none float-left h-0 text-muted-foreground content-[attr(data-placeholder)];
   }
   /* The reading style (docs/design.md, Type scale): a help article, on the portal and in the app alike, its editor too.
@@ -826,9 +827,9 @@
    touch screen a thin bar under the code that's always there, unlike its own scroll bar (hidden, so there aren't two). A
    mouse keeps the browser's scroll bar to drag. */
 /* The fade needs scroll-driven animations only; the bar also needs timeline-scope (the code's scroll seen from its block).
-   Not in the editor: the caret, scrolled to the edge as it types, would be in the fade. */
+   In the editor code wraps (ProseMirror's `pre-wrap`): it never scrolls, so neither shows there. */
 @supports (animation-timeline: scroll()) {
-  .article-text:not([contenteditable]) :where(pre > code) {
+  .article-text :where(pre > code) {
     --scroll-fade: 3rem;
     mask-image: linear-gradient(to right, transparent, #000 var(--scroll-fade-start), #000 calc(100% - var(--scroll-fade-end)), transparent);
     animation: rich-scroll-fade linear both;
@@ -836,17 +837,17 @@
   }
 }
 @supports (animation-timeline: scroll()) and (timeline-scope: none) {
-  .article-text:not([contenteditable]) :where(pre) {
+  .article-text :where(pre) {
     timeline-scope: --code-scroll;
   }
-  .article-text:not([contenteditable]) :where(pre > code) {
+  .article-text :where(pre > code) {
     scroll-timeline: --code-scroll inline;
   }
   @media (pointer: coarse) {
-    .article-text:not([contenteditable]) :where(pre > code) {
+    .article-text :where(pre > code) {
       scrollbar-width: none;
     }
-    .article-text:not([contenteditable]) :where(pre)::after {
+    .article-text :where(pre)::after {
       content: "";
       position: absolute;
       right: 1.5rem;

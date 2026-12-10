@@ -2688,7 +2688,7 @@ test("on the portal and in the editor an article's asides are fills: inline code
       steps,
       { type: "blockquote", content: [p(text("Then run "), code("acme sync"), text(".")), { type: "steps", content: [step("Check the log")] }] },
       { type: "details", content: [{ type: "detailsSummary", content: [text("More")] }, { type: "detailsContent", content: [p(text("Or run "), code("acme sync --all"), text("."))] }] },
-      { type: "codeBlock", attrs: { language: "bash", filename: "Terminal" }, content: [text("acme sync --all")] },
+      { type: "codeBlock", attrs: { language: "bash", filename: "Terminal" }, content: [text(`acme sync --all ${"--include-archived-calendars ".repeat(6)}`)] },
       {
         type: "codeTabs",
         content: [
@@ -2764,6 +2764,15 @@ test("on the portal and in the editor an article's asides are fills: inline code
     await expect(block).toHaveClass(/ProseMirror-selectednode/);
     expect(await block.evaluate((element) => getComputedStyle(element).boxShadow)).toContain(ring);
   }
+  // A long line wraps while it's written: it never scrolls sideways, so nothing of it (or the caret) is faded at the edge.
+  const terminalCode = terminal.locator("code");
+  expect(await terminalCode.evaluate((element) => [element.scrollWidth <= element.clientWidth, element.getClientRects()[0]!.height > 40])).toEqual([true, true]);
+  // Emptied with the caret in it, a code block keeps its name in its strip, not the empty line's hint.
+  await terminalCode.click({ clickCount: 3 });
+  await team.keyboard.press("Delete");
+  await expect(terminal).toHaveClass(/is-empty/);
+  expect(await terminal.evaluate((element) => getComputedStyle(element, "::before").content)).toBe('"Terminal"');
+  expect(await before(terminal)).toBe(appGrey);
 });
 
 test("on the portal a code block's Copy sits in a strip above the code, never over it, and a long line fades at the edge while there's more", async ({ browser }, testInfo) => {
