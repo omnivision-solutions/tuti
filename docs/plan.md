@@ -1684,7 +1684,7 @@ One screen per PR.
 - [ ] RT1. A changelog entry's page in the reading style; `docs/design.md` names the two styles and says a new rich-text surface takes one of them, never sizes of its own
 - [ ] RT2. A post's page on the portal: its text in the reading style
 - [ ] RT3. Numbered lists' numbers in the accent (the project's on the portal and the widget, Tuti's in the app), in every rich text
-- [ ] RT4. The reading style is the same in the app as on the portal (today the portal's rules apply only under the portal's header), and the help article editor writes in it: 16px in the reading grey
+- [x] RT4. The reading style is the same in the app as on the portal (today the portal's rules apply only under the portal's header), and the help article editor writes in it: 16px in the reading grey. Done (#1815)
 - [ ] RT5. The changelog editor writes in the reading style
 - [ ] RT6. The portal's new-post form writes in the reading style
 - [ ] RT7. The compact style, on a post's comments on the portal and in the comment box
