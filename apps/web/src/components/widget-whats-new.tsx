@@ -37,19 +37,6 @@ export function WidgetUnread({ fresh, seen, at, children }: { fresh: Fresh[]; se
   return <Unread value={unread}>{children}</Unread>;
 }
 
-/** An entry's unread dot, with "Unread" for screen readers. */
-export function UnreadDot({ slug }: { slug: string }) {
-  const t = useTranslations("widget");
-  if (!use(Unread).includes(slug)) {
-    return null;
-  }
-  return (
-    <span className="size-2.5 shrink-0 rounded-full bg-unread">
-      <span className="sr-only">{t("unread")}</span>
-    </span>
-  );
-}
-
 /** Home's What's new card: "2 new". */
 export function UnreadCount() {
   const count = use(Unread).length;
@@ -65,7 +52,7 @@ export function UnreadCount() {
   );
 }
 
-/** Updates' latest card: "New" while it's unread (in place of its dot). */
+/** An update's card in Updates: "New" while it's unread. */
 export function NewBadge({ slug }: { slug: string }) {
   const t = useTranslations("widget");
   if (!use(Unread).includes(slug)) {

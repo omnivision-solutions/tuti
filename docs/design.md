@@ -833,12 +833,11 @@ the list picks none to approve at once.
   background on hover and keyboard focus; the description only for screen readers), "Popular articles" and "More articles" as the
   portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message, no box.
   Updates (the changelog's tab, between Feedback and Help center) has the tab's header (as the Help center's) and the
-  panel's surface: the latest update as one card (its cover edge to edge, 120px tall; then its short date ("9 Dec 2026")
-  and "New" as a pill in the project's tint while it's unread, the title 15px bold, two muted 13px lines and its
-  reactions as small hairline pills on the card's colour, the emoji in full colour and a reaction of yours in the accent's tint; the whole card opens it in the panel, the reactions above that), then the earlier ones under
-  "Earlier" (the group label) as rows of the title (13px medium) and the date ("6 Oct", its year when it isn't this
-  one's; a sample one's Sample label before it), hairlines inset between them and a soft background on hover, an unread one with the orange dot Messages uses
-  (read as "Unread"); no tags. With none, "No updates yet".
+  panel's surface: every update, newest first, as one card each, Home's gap between them (its cover edge to edge, 120px
+  tall, where it has one; then its short date ("9 Dec 2026") and "New" as a pill in the project's tint while it's unread,
+  a sample one's Sample label, the title 15px bold, two muted 13px lines and its reactions as small hairline pills on the
+  card's colour, the emoji in full colour and a reaction of yours in the accent's tint; the whole card opens it in the
+  panel, the reactions above that); covers below the first load as they scroll near; no tags. With none, "No updates yet".
   It grows out of the launcher's corner as it opens (a sidebar slides in from
   its edge; the first time, once its page has loaded, half a second at most, so it
   never grows in empty) and shrinks back as it closes; with reduced motion it just appears.
