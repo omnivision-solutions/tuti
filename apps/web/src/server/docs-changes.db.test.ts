@@ -139,10 +139,13 @@ describe("saving a published article", () => {
     expect(await readers()).toEqual(published);
   });
 
-  test("the team's tab says the unpublished title, as the editor's heading does", async () => {
+  test("the team's tab says the unpublished title, as the editor's heading does; at anything but its slug, Help center", async () => {
     await edit();
     actAs(owner);
     expect((await teamArticleMetadata(params({ slug: SLUG }) as never)).title).toBe(NEW.title);
+    // articles.get also finds it by its id (or an old slug), where the page is a 404.
+    const { id } = await call(getArticle, as(owner), { slug: SLUG });
+    expect((await teamArticleMetadata(params({ slug: id }) as never)).title).toBe("Help center");
   });
 
   test("the team sees the changes in articles.get and articles.list; nobody else does", async () => {

@@ -23,7 +23,7 @@ test("a tab renamed while its Settings load answers where it went, not a 404", a
   expect(await caller.docs.tab({ project: project.slug, slug: "guides", settings: true })).toEqual({ moved: { to: "handbook" }, tab: null });
 });
 
-test("an article's page finds it at its exact slug only: an old slug, or one too long for any article, is a 404, its tab saying Help center", async () => {
+test("an article's page finds it at its exact slug only: an old slug, or one too long for any article, is a 404", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -36,10 +36,6 @@ test("an article's page finds it at its exact slug only: an old slug, or one too
   // As the address has it: with a space after it, or only a space, it's no article's (not trimmed into one, nor refused).
   expect(await caller.docs.article({ project: project.slug, slug: "payments " })).toEqual({ article: null });
   expect(await caller.docs.article({ project: project.slug, slug: " " })).toEqual({ article: null });
-  const { generateMetadata } = await import("@/app/app/(workspace)/[project]/help-center/[slug]/page");
-  const title = async (slug: string) => (await generateMetadata({ params: Promise.resolve({ project: project.slug, slug }) } as never)).title;
-  expect(await title("billing")).toBe("Help center");
-  expect(await title("payments")).toContain("Payments");
   // ?language= with no version behind it (empty, unknown, long): none, so the page shows the article's own editor.
   for (const language of ["", "xx", "a".repeat(50)]) {
     expect(await caller.docs.articleVersion({ project: project.slug, slug: "payments", language })).toEqual({ view: null });
