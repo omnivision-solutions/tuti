@@ -124,6 +124,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             <WidgetClose inline={display === "inline"} />
           </div>
           <WidgetLocked />
+          {/* Narrow: a click toward an item may have widened the panel before this came instead. */}
+          <WidgetResizing wide={false} />
         </main>,
         )}
         </TrpcProvider>
