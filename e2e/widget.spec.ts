@@ -3589,6 +3589,15 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await assistant.getByRole("textbox", { name: "Ask a follow-up" }).fill(euros);
   await assistant.getByRole("button", { name: "Send" }).click();
   await held;
+  // The panel read again for Sam (the sign-in's refresh) held until the reload below, as on a slow server: who's
+  // asking doesn't wait for it.
+  let releasePages!: () => void;
+  const pagesReleased = new Promise<void>((resolve) => (releasePages = resolve));
+  const pageRead = (url: URL) => url.pathname === "/widget" && url.searchParams.has("_rsc");
+  await visitor.route(pageRead, async (route) => {
+    await pagesReleased;
+    await route.fallback().catch(() => {});
+  });
   releaseSignIn();
   await reloaded.waitForFunction(() => (window as unknown as Counted).identified >= 1);
   releaseAsk();
@@ -3596,6 +3605,10 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await expect(ai.getByText("I don't know")).toHaveCount(1);
   await expect(ai.getByText("Thinking…")).toHaveCount(0);
   await expect(ai.getByText(invoice)).toHaveCount(0);
+  // Sam's, nothing left as nobody's for whoever's next in this tab.
+  await expect.poll(() => reloaded.evaluate((key) => window.sessionStorage.getItem(key), `tuti:docs-assistant:${slug}:anonymous`)).toBeNull();
+  await visitor.unroute(pageRead);
+  releasePages();
 
   // What an earlier reader asked in this tab before anyone was signed in isn't handed to whoever the
   // site signs in next: only what was asked on the page while it was signing them in.
@@ -6183,6 +6196,8 @@ test("the widget's tabs open without waiting on the server: each prefetched whil
   // A post someone adds meanwhile: Home, prefetched more than half a minute ago, shows it once read again.
   await api("/posts", { board: "feature-requests", title: "Offline mode" });
   await visitor.clock.fastForward(31_000);
+  const homeReads = () => reads.filter((tab) => tab === "home").length;
+  const homeReadBefore = homeReads();
   await tabs.getByRole("link", { name: "Home" }).click();
   await expect(visitor.getByText("How can we help?")).toBeVisible();
   const trending = visitor.getByRole("region", { name: "Trending" });
@@ -6192,6 +6207,8 @@ test("the widget's tabs open without waiting on the server: each prefetched whil
   await trending.getByRole("link", { name: "Dark mode" }).click();
   await expect(visitor.getByRole("article", { name: "Dark mode" })).toBeVisible();
   expect(await lastFade(moved + 1)).toEqual({ old: [150], new: [200] });
+  // Home was read again once by then, though the panel's clock is now ahead of the server's: not over and over.
+  expect(homeReads() - homeReadBefore).toBe(1);
   // Read for more than half a minute: its Back brings Home as it was read, then reads it again (another post since).
   await api("/posts", { board: "feature-requests", title: "Slack alerts" });
   await visitor.clock.fastForward(31_000);

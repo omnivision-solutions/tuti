@@ -11,6 +11,8 @@ const Lit = createContext<{ lit: string; press: (tab: string) => void; prefetch:
 
 /** The fewest milliseconds seen between a view's render on the server and its arrival here: the clocks' difference. */
 let lag = Infinity;
+/** A refresh this asked for is on its way: the view it brings was read just now, whatever the clocks say. */
+let refreshing = false;
 
 /**
  * The tab bar's links (WidgetTabLink), each prefetched in full while the bar shows, so another tab opens without the
@@ -55,14 +57,21 @@ export function WidgetTabs({ tab, renderedAt, inline, children }: { tab: string;
   // As the bar shows (back from an item too, whose Back may bring a tab's prefetch again) and as its view changes.
   useEffect(() => {
     const since = Date.now() - renderedAt;
-    lag = Math.min(lag, since);
+    // The view its own refresh brought sets the clocks' difference afresh (the panel's clock may have jumped since):
+    // at most one refresh for each stale view, never one after another.
+    lag = refreshing ? since : Math.min(lag, since);
+    refreshing = false;
     if (since - lag > FRESH_MS) {
+      const refresh = () => {
+        refreshing = true;
+        router.refresh();
+      };
       // After its move: a refresh's commit would cut it short.
       const moving = document.activeViewTransition;
       if (moving) {
-        moving.finished.finally(() => router.refresh());
+        moving.finished.finally(refresh);
       } else {
-        router.refresh();
+        refresh();
       }
     }
   }, [renderedAt, router]);
