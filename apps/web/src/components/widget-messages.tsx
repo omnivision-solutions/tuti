@@ -624,7 +624,7 @@ function ConversationList({
               // A hairline between rows (as Feedback's), fading under a hovered or focused row.
               <li
                 key={c.number}
-                className="relative not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-divider not-first:before:transition-opacity has-[button:hover,button:focus-visible]:before:opacity-0 [&:has(button:hover,button:focus-visible)+li]:before:opacity-0"
+                className="relative not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-divider not-first:before:transition-opacity not-first:has-[button:hover,button:focus-visible]:before:opacity-0 [&:has(button:hover,button:focus-visible)+li]:before:opacity-0"
               >
                 <button type="button" onClick={() => onOpen(c.number)} className={cn(WIDGET_ROW, "w-[calc(100%+1rem)] scroll-mb-16 py-2.5")}>
                   <PortalAvatar person={{ name, image: c.by?.image ?? null }} team className="size-[2.125rem] text-[0.8125rem]" />
