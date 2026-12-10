@@ -1370,6 +1370,8 @@ test("an editor open as Autopilot's edit lands: saving the same paragraph is ref
   await expect(newest).toContainText("Pick Light, Dark or System in Settings.");
   // Its text scrolls in a box the keyboard reaches.
   const box = newest.getByRole("region", { name: "Its text" });
+  // In the compact style (docs/design.md, Type scale).
+  await expect(box.getByText("Pick Light, Dark or System in Settings.")).toHaveCSS("font-size", "14px");
   await box.focus();
   await expect(box).toBeFocused();
   await checkpoint(owner, "autopilot-editor-refused");

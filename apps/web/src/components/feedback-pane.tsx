@@ -62,7 +62,7 @@ export async function FeedbackPane({ projectSlug, number, close }: { projectSlug
           {total !== null && ` · ${asking(total, askingProperty!, formats)}`}
         </span>
       </div>
-      {!isEmptyDoc(doc) && <RichText doc={doc} mediaUrls={post.media as MediaUrls | null} className="rich-text break-words" />}
+      {!isEmptyDoc(doc) && <RichText doc={doc} mediaUrls={post.media as MediaUrls | null} className="rich-text compact-text break-words" />}
       {post.merged ? (
         <p className="text-muted-foreground">Merged into another post: open its page to see where.</p>
       ) : (
