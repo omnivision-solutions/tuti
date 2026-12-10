@@ -1689,7 +1689,7 @@ One screen per PR.
 - [ ] RT6. The portal's new-post form writes in the reading style
 - [ ] RT7. The compact style, on a post's comments on the portal and in the comment box
 - [ ] RT8. The widget's post and its comments in the compact style
-- [x] RT9. The widget's article in the compact style, in place of its own (`.widget-article`). Done (#PR)
+- [x] RT9. The widget's article in the compact style, in place of its own (`.widget-article`). Done (#1825)
 - [ ] RT10. The app's small previews in the compact style: a post's text in the inbox and on its page, its comments, the help center's version preview
 
 ## Later
