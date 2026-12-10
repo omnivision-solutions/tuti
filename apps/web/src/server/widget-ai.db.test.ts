@@ -255,7 +255,7 @@ test("the AI reads a question's latest 4 images, not one over the widget's cap o
   expect(await svg.turn()).toBe("handed_over");
   expect(await handoverReasons(svg.conversation)).toEqual(["unreadable_file"]);
 
-  // The media storage failing, not the file: handed over as the AI being off.
+  // The media storage failing, not the file: handed over as the AI's answer failing.
   const lost = await setup();
   const fine = await upload(lost.project.slug, lost.auth, "error.png", "image/png", await sharp({ create: { width: 100, height: 50, channels: 3, background: "#000000" } }).png().toBuffer());
   expect(await widgetStartConversation(lost.project.slug, lost.auth, QUESTION, undefined, [fine])).toEqual({ number: 1 });
@@ -264,7 +264,7 @@ test("the AI reads a question's latest 4 images, not one over the widget's cap o
   model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
   model.reply("They sent an image.", undefined, QUESTION);
   expect(await lost.turn()).toBe("handed_over");
-  expect(await handoverReasons(lost.conversation)).toEqual(["ai_off"]);
+  expect(await handoverReasons(lost.conversation)).toEqual(["answer_failed"]);
   expect(model.requests.filter((request) => request.images)).toHaveLength(1);
 });
 

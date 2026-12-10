@@ -10,6 +10,7 @@ import { type AiCard, chatCard, FEATURE, FEATURE_AT } from "./chat-votes";
 import { readerToSend } from "./docs-search";
 import { handOverAndTell } from "./inbox-path";
 import { notifyInbox } from "./live";
+import { OperationError } from "./operations/define";
 import { assistantSettings, offLimitsTopic } from "./operations/assistant";
 import { answerTurn, askLimit, type DocsAnswer, MAX_EARLIER_TURNS, type Turn } from "./operations/docs-ask";
 import { summarize, SUMMARY_TIMEOUT_MS } from "./operations/docs-escalate";
@@ -169,9 +170,10 @@ export async function handBackOffered(
  * Gives the AI its turn for the user's message `messageId`, where it can answer now: a new conversation's (`start`, made
  * the AI's) or one the AI has. Under the conversation's lock: never one in Spam or held by the spam filter, nor a message
  * handed over already (a rerun). Returns "due" where the AI has the turn; "files" where it would have, but the widget
- * message has files it can't read (it reads images); else null. Either of the last leaves the caller to hand over.
+ * message has files it can't read (it reads images); "failed" where giving it to the AI failed after the checks; else null.
+ * Any but "due" leaves the caller to hand over.
  */
-export async function toAi(projectId: string, conversationId: string, messageId: string, { start = false } = {}): Promise<"due" | "files" | null> {
+export async function toAi(projectId: string, conversationId: string, messageId: string, { start = false } = {}): Promise<"due" | "files" | "failed" | null> {
   if (!start) {
     const conversation = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { handledBy: true } });
     if (conversation?.handledBy !== "AI") {
@@ -181,6 +183,8 @@ export async function toAi(projectId: string, conversationId: string, messageId:
   if (!(await aiAvailable(projectId))) {
     return null;
   }
+  // Giving it to the AI failing, once the checks above said the AI answers it, is the AI's answer failing ("failed"); a
+  // check failing throws to the caller, which hands it over for its usual reason (the AI was never going to answer).
   const due = await prisma.$transaction(async (tx) => {
     const [conversation] = await tx.$queryRaw<
       {
@@ -216,6 +220,9 @@ export async function toAi(projectId: string, conversationId: string, messageId:
       await notifyInbox(tx, { projectId, conversationId, number: conversation.number, userId: conversation.userId, visitorHash: conversation.visitorHash, email: conversation.email });
     }
     return "due" as const;
+  }).catch((error: unknown) => {
+    log.error("Giving a message to the AI failed: it's handed over", { projectId, conversationId, error });
+    return "failed" as const;
   });
   if (due === "due") {
     try {
@@ -390,7 +397,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     return handed === null ? "dropped" : handed.handedOver ? "handed_over" : "kept";
   };
   if (Date.now() - latest.createdAt.getTime() > AI_TURN_GIVE_UP_MS) {
-    return handTo("ai_off");
+    return handTo("answer_failed");
   }
   // Not the AI's line saying a card was done (chat-votes.ts): it answers their press, not a message.
   const automated = await prisma.conversationMessage.count({
@@ -446,15 +453,16 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     askPerson = read === null;
   }
   // Read and scaled down for the model: one it can't decode hands it over as a file it can't read; the media storage
-  // failing, as the AI being off (the file may be fine).
+  // failing, as the AI's answer failing (the file may be fine).
   let seen: string[];
   try {
     seen = await imagesForAi(images);
   } catch (error) {
     log.warn("Reading a message's images for the AI's turn failed: it's handed over", { projectId, conversationId, error });
-    return handTo(error instanceof UnreadableImage ? "unreadable_file" : "ai_off");
+    return handTo(error instanceof UnreadableImage ? "unreadable_file" : "answer_failed");
   }
   const follows = await prisma.docsQuestion.findFirst({ where: { projectId, conversationId, source: "INBOX" }, orderBy: { createdAt: "desc" }, select: { id: true } });
+  let limited = false;
   const answer = await answerTurn(projectId, {
     // Its user, so Reporting names them; someone Tuti doesn't know by the conversation.
     askerId: conversation.userId ?? conversationId,
@@ -468,15 +476,25 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     conversationId,
     askPerson,
   }).catch((error: unknown) => {
-    // Past the hourly limits (429), the database: unavailable.
+    // Past the hourly limits (429): the AI is off for now. The database: its answer failed.
     log.warn("The AI's answer in a conversation failed", { projectId, conversationId, error });
+    limited = error instanceof OperationError && error.status === 429;
     return null;
   });
   if (answer?.person) {
     return handTo("user_asked");
   }
   if (!answer || answer.status !== "answered" || !answer.answer) {
-    return handTo(answer?.status === "no_answer" || answer?.unsearched ? "no_answer" : answer?.status === "off_limits" ? "off_limits" : "ai_off");
+    // Out of credits ("unavailable") or past the hourly limits is the AI being off; anything else is its answer failing.
+    return handTo(
+      limited || answer?.status === "unavailable"
+        ? "ai_off"
+        : answer?.status === "no_answer" || answer?.unsearched
+          ? "no_answer"
+          : answer?.status === "off_limits"
+            ? "off_limits"
+            : "answer_failed",
+    );
   }
   const sources = answer.sources.map((source) => (source.url ? `${source.title} (${source.url})` : source.title));
   const body = sources.length > 0 ? `${answer.answer}\n\nSources: ${sources.join(", ")}` : answer.answer;
