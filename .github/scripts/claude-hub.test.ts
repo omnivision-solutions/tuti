@@ -51,8 +51,13 @@ test("pick gives the first hub that answers, and nothing when none does", async 
     const key = request.headers.authorization === "Bearer sk-cpa-ci-example";
     request.resume().on("end", () => response.writeHead(key ? 200 : 401).end());
   });
+  // A blip: every other request fails, starting with the first.
+  let requests = 0;
+  const flaky = createServer((request, response) => {
+    request.resume().on("end", () => response.writeHead(requests++ % 2 ? 200 : 503).end());
+  });
   const down = createServer();
-  for (const server of [answering, down]) await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  for (const server of [answering, flaky, down]) await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = (server: typeof answering) => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const downUrl = address(down);
   await new Promise<void>((resolve) => down.close(() => resolve())); // a port nothing listens on
@@ -67,8 +72,12 @@ test("pick gives the first hub that answers, and nothing when none does", async 
     expect(await pick(`${downUrl} ${address(answering)}`)).toBe("2");
     expect(await pick(address(answering))).toBe("1");
     expect(await pick(`${downUrl} ${address(answering)}`, "wrong")).toBe("");
+    // The first round moves on past a blip; the second comes back to it.
+    expect(await pick(address(flaky))).toBe("1");
+    expect(await pick(`${address(flaky)} ${downUrl}`)).toBe("1");
   } finally {
     answering.close();
+    flaky.close();
   }
 });
 
