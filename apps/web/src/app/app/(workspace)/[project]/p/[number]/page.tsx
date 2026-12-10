@@ -214,7 +214,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
           </aside>
         )}
           <div className="flex min-w-0 flex-col gap-6 @min-[48rem]/post:col-start-1 @min-[48rem]/post:row-start-2">
-          {!isEmptyDoc(doc) && <RichText doc={doc} mediaUrls={page.media.post as MediaUrls | null} className="rich-text max-w-[65ch] break-words" />}
+          {!isEmptyDoc(doc) && <RichText doc={doc} mediaUrls={page.media.post as MediaUrls | null} className="rich-text compact-text max-w-[65ch] break-words" />}
 
           {!post.duplicateOf && post.links.length > 0 && <PostLinks projectSlug={slug} number={post.number} links={post.links} />}
 

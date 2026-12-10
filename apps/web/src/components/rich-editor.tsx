@@ -544,9 +544,10 @@ export function RichEditor({
         ...aria.current,
         class: cn(
           "rich-text outline-none",
-          // An article is written as it reads: the reading style (article-text), its grey included. The comment box writes
-          // as comments read (compact-text), but at 16px on a touch screen, where iOS zooms in on focus under it.
-          bare ? cn("min-h-32", textClassName ?? (profile === "article" ? "article-text" : "text-base")) : "compact-text min-h-20 px-2.5 py-2 pointer-coarse:text-base",
+          // An article or changelog entry is written as it reads: the reading style (article-text), its grey included. The
+          // comment box writes as comments read (compact-text), but at 16px on a touch screen, where iOS zooms in on focus
+          // under it.
+          bare ? cn("min-h-32", textClassName ?? (profile === "article" || profile === "changelog" ? "article-text" : "text-base")) : "compact-text min-h-20 px-2.5 py-2 pointer-coarse:text-base",
         ),
       }),
       handleKeyDown: (_view, event) => {

@@ -1916,6 +1916,17 @@ test("Feedback's split view: a row opens the post beside the list, to triage and
   await team.getByRole("link", { name: "Calendar sync", exact: true }).click();
   await expect(pane.getByRole("heading", { name: "Calendar sync" })).toBeVisible();
   await expect(pane).toContainText("Please add calendar sync.");
+  // Its text in the compact style (docs/design.md, Type scale): 14px on 22px lines in the reading grey.
+  const text = pane.getByText("Please add calendar sync.");
+  await expect(text).toHaveCSS("font-size", "14px");
+  await expect(text).toHaveCSS("line-height", "22px");
+  await expect(text).toHaveCSS("color", await team.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.className = "text-reading";
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }));
   await expect(team.getByRole("link", { name: "Dark mode", exact: true })).toBeVisible();
   await expect(team.getByRole("link", { name: "Calendar sync", exact: true })).toHaveAttribute("aria-current", "true");
   await checkpoint(team, "team-feedback-split");
@@ -2202,6 +2213,8 @@ test("a post's page and the list at tablet and laptop widths: the header stays i
   await team.setViewportSize({ width: 768, height: 1024 });
   await team.goto(`/app/${slug}/p/1`);
   await onRail();
+  // Its text in the compact style (docs/design.md, Type scale), as in Feedback's pane.
+  await expect(team.getByText("Our team needs the full report.").first()).toHaveCSS("font-size", "14px");
   const reply = team.getByRole("textbox", { name: "Comment", exact: true });
   await reply.scrollIntoViewIfNeeded();
   expect(await team.evaluate(() => window.scrollY)).toBeGreaterThan(0);

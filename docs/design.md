@@ -182,6 +182,10 @@ portal's, the widget's and the app's, a post's and a changelog entry's: `Comment
 operation's description in the widget's panel, and the comment box writes in it
 (the widget's docked one too), except at 16px on a touch screen, where iOS zooms in on a smaller field. The widget's
 post is in it, and its new-post form writes the details in it (16px on a touch screen too).
+The app's small previews are in it too: a post's text on its page (at most 65ch wide) and in Feedback's pane beside the
+list, and the help center's newest version beside the article's editor. Article diffs (`ArticleDiff`: a version against the current one, unpublished changes)
+keep the base `rich-text` at the block's `text-sm`: their red, green and muted text says what changed, which the reading
+grey would cover.
 
 ## Layout
 
@@ -322,7 +326,7 @@ post is in it, and its new-post form writes the details in it (16px on a touch s
   as a dashed box, so titles line up; with none, no boxes), then its title and one quiet line: the date (when it went
   out, or the day the team dated it, a backdated entry's picked day; a draft's last edit), its tags as words (Breaking in its colour), what it holds or completes (pull requests,
   posts, comments), saying nothing for none; how many reactions it had sits at the row's end.
-  A changelog entry's editor sets its title (30px) and text in a centred column at a reading width (820px), with Ask AI
+  A changelog entry's editor sets its title (30px) and text (in the reading style, as its page shows it) in a centred column at a reading width (820px), with Ask AI
   at the column's right edge and the page's comments under it in the same column; it has a sidebar (288px)
   beside the text with a line on its left, as a post's has (under it on phones, after a line; no card), scrolling with
   the page (no scrollbar of its own; the line runs at least to the pane's foot), its groups under group labels, in few
@@ -931,7 +935,7 @@ Use these instead of hand-rolling layout:
   - A list that's triaged (Feedback) opens a row in a pane beside it, the whole
     width: `?post=<number>` in the address (shareable, Back works), the list
     left as it was, the open row highlighted out to its list's edges
-    (`ItemRow selected`). The pane holds what triage needs (description, properties,
+    (`ItemRow selected`). The pane holds what triage needs (description, in the compact style, properties,
     voters, a reply) and "Open full page" for the rest; J and K step through
     the list in it, Esc closes it (`pageShortcut`: not while typing, nor with a
     dialog or menu open). On a phone the pane takes the list's place, its
