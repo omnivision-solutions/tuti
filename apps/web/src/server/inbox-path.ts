@@ -69,13 +69,13 @@ export async function inboxPath(projectId: string, arrival: Started | Replied, {
     ? null
     : await toAi(projectId, conversation.id, message.id).catch((error: unknown) => {
         log.error("Giving a reply to the AI failed: it's handed over", { projectId, conversationId: conversation.id, error });
-        return null;
+        return "failed" as const;
       });
   const handed: Handed = straight
     ? await handOver(projectId, conversation.id, message.id, "straight_to_person", { onlyFromAi: true, skipWorkflows: true })
     : turn === "due"
       ? { handedOver: null, changed: {} }
-      : await handOver(projectId, conversation.id, message.id, turn === "files" ? "unreadable_file" : "ai_off", { onlyFromAi: true });
+      : await handOver(projectId, conversation.id, message.id, turn === "files" ? "unreadable_file" : turn === "failed" ? "answer_failed" : "ai_off", { onlyFromAi: true });
   const told = await announceUserMessage(projectId, conversation.number, message);
   await handedOverEvent(projectId, conversation.number, handed);
   return told;
@@ -87,7 +87,8 @@ const handoverReason = (conversation: { origin: string }): HandoverReason => (co
 /**
  * Who has a new conversation once "A conversation starts" has run: the team, straight (a workflow's Straight to a person);
  * the AI, whose turn it is, where it answers first for the conversation's channel and can answer now; else it's about to
- * go to a person ("Ask a person" because the user asked, the rest as the AI is off). Where the AI would have answered
+ * go to a person ("Ask a person" because the user asked, giving it to the AI failing as the AI's answer failed, the rest
+ * as the AI is off). Where the AI would have answered
  * but the widget message has files it can't read, it hands over as the AI for that reason, telling them it has (`fromAi`).
  */
 async function firstOwner(projectId: string, conversation: { id: string; origin: ConversationOrigin }, messageId: string, straight: boolean): Promise<Handed> {
@@ -97,14 +98,14 @@ async function firstOwner(projectId: string, conversation: { id: string; origin:
   const turn = await (async () => ((await aiAnswersFirst(projectId, conversation.origin)) ? toAi(projectId, conversation.id, messageId, { start: true }) : null))().catch(
     (error: unknown) => {
       log.error("Giving a new conversation to the AI failed: it's handed over", { projectId, conversationId: conversation.id, error });
-      return null;
+      return "failed" as const;
     },
   );
   return turn === "due"
     ? { handedOver: null, changed: { handledBy: "AI" } }
     : turn === "files"
       ? handOver(projectId, conversation.id, messageId, "unreadable_file", { fromAi: true })
-      : handOver(projectId, conversation.id, messageId, handoverReason(conversation));
+      : handOver(projectId, conversation.id, messageId, turn === "failed" ? "answer_failed" : handoverReason(conversation));
 }
 
 /**

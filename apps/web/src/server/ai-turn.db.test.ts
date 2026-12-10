@@ -252,13 +252,13 @@ test("each reason to hand over: no answer in the docs, an off-limits topic, a mo
   expect(await turn(2)).toBe("handed_over");
   expect((await handovers()).at(-1)).toBe("off_limits");
 
-  // The answer model failing: the AI is unavailable, and the summary fails too (the note is left out).
+  // The answer model failing: its answer failed, and the summary fails too (the note is left out).
   await mail();
   model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
   model.fail(500);
   model.fail(500);
   expect(await turn(3)).toBe("handed_over");
-  expect((await handovers()).at(-1)).toBe("ai_off");
+  expect((await handovers()).at(-1)).toBe("answer_failed");
   expect(await prisma.conversationMessage.count({ where: { conversation: { projectId, number: 3 }, note: true } })).toBe(0);
 });
 
@@ -550,7 +550,7 @@ test("giving a message to the AI failing hands it over, a new conversation's and
   vi.spyOn(prisma.article, "findFirst").mockRejectedValueOnce(new Error("database blip"));
   await mail();
   expect(await state()).toMatchObject({ handledBy: "TEAM", due: false });
-  expect(await handovers()).toEqual(["ai_off"]);
+  expect(await handovers()).toEqual(["answer_failed"]);
   expect(teamEmails(owner.email)).toBe(1);
 
   await mail("Another question");
@@ -562,7 +562,7 @@ test("giving a message to the AI failing hands it over, a new conversation's and
   vi.spyOn(prisma.article, "findFirst").mockRejectedValueOnce(new Error("database blip"));
   await reply("Hello?", 2);
   expect(await state(2)).toMatchObject({ handledBy: "TEAM", due: false });
-  expect(await handovers()).toEqual(["ai_off", "no_answer", "ai_off"]);
+  expect(await handovers()).toEqual(["answer_failed", "no_answer", "answer_failed"]);
 });
 
 test("past the automated replies' cap the turn hands over without asking anything", async () => {
@@ -591,7 +591,7 @@ test("a turn its request never ran is run by the inbox-due job, and handed over 
   expect(await state()).toMatchObject({ handledBy: "AI" });
   await later.at(-1)!();
   expect(await state()).toMatchObject({ handledBy: "TEAM", due: false });
-  expect(await handovers()).toEqual(["ai_off"]);
+  expect(await handovers()).toEqual(["answer_failed"]);
   expect(await runDueInbox()).toEqual({ checked: 0 });
 });
 

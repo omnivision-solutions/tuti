@@ -390,7 +390,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     return handed === null ? "dropped" : handed.handedOver ? "handed_over" : "kept";
   };
   if (Date.now() - latest.createdAt.getTime() > AI_TURN_GIVE_UP_MS) {
-    return handTo("ai_off");
+    return handTo("answer_failed");
   }
   // Not the AI's line saying a card was done (chat-votes.ts): it answers their press, not a message.
   const automated = await prisma.conversationMessage.count({
@@ -446,13 +446,13 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     askPerson = read === null;
   }
   // Read and scaled down for the model: one it can't decode hands it over as a file it can't read; the media storage
-  // failing, as the AI being off (the file may be fine).
+  // failing, as the AI's answer failing (the file may be fine).
   let seen: string[];
   try {
     seen = await imagesForAi(images);
   } catch (error) {
     log.warn("Reading a message's images for the AI's turn failed: it's handed over", { projectId, conversationId, error });
-    return handTo(error instanceof UnreadableImage ? "unreadable_file" : "ai_off");
+    return handTo(error instanceof UnreadableImage ? "unreadable_file" : "answer_failed");
   }
   const follows = await prisma.docsQuestion.findFirst({ where: { projectId, conversationId, source: "INBOX" }, orderBy: { createdAt: "desc" }, select: { id: true } });
   const answer = await answerTurn(projectId, {
@@ -476,7 +476,16 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
     return handTo("user_asked");
   }
   if (!answer || answer.status !== "answered" || !answer.answer) {
-    return handTo(answer?.status === "no_answer" || answer?.unsearched ? "no_answer" : answer?.status === "off_limits" ? "off_limits" : "ai_off");
+    // Out of credits ("unavailable") is the AI being off; anything else (it threw, it failed) is its answer failing.
+    return handTo(
+      answer?.status === "no_answer" || answer?.unsearched
+        ? "no_answer"
+        : answer?.status === "off_limits"
+          ? "off_limits"
+          : answer?.status === "unavailable"
+            ? "ai_off"
+            : "answer_failed",
+    );
   }
   const sources = answer.sources.map((source) => (source.url ? `${source.title} (${source.url})` : source.title));
   const body = sources.length > 0 ? `${answer.answer}\n\nSources: ${sources.join(", ")}` : answer.answer;
