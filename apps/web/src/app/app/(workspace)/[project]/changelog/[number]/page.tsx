@@ -5,7 +5,7 @@ import { cn } from "cn";
 import { ExternalLinkIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 
-import { ChangelogEntryActions, ChangelogForm, ChangelogSaving } from "@/components/changelog";
+import { ChangelogEntryActions, ChangelogForm, ChangelogSaving, ChangelogTestEmail } from "@/components/changelog";
 import { ChangelogLanguageList, ChangelogLanguagePill, ChangelogEntryVersionEditor, ChangelogVersionSave } from "@/components/changelog-languages";
 import { versionFormKey, versionTextKey } from "@/lib/changelog-versions";
 import { ChangelogComment } from "@/components/changelog-comment";
@@ -118,6 +118,8 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                       View on portal
                     </a>
                   )}
+                  {/* Sample entries are never emailed (changelog.publish): nothing to test. */}
+                  {!entry.sample && <ChangelogTestEmail projectSlug={slug} number={entry.number} />}
                   <ChangelogEntryActions
                     projectSlug={slug}
                     number={entry.number}

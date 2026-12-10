@@ -1,3 +1,4 @@
+import { emailConfigured } from "@tuti/email";
 import { type Doc, isVideo, toMarkdown, toPlainText, videoPageUrl } from "@tuti/content";
 import { type ChangelogReactionKind, type ChangelogTag, type PostStatus, type PostVisibility, type Prisma, prisma } from "@tuti/db";
 import {
@@ -30,6 +31,7 @@ import {
   uploadImage,
   queueChangelogTranslations,
   deleteChangelogEntries,
+  sendChangelogTestEmail,
 } from "@tuti/jobs";
 import { mediaLimit, mediaStorage } from "@tuti/shared/storage";
 import { aiEnabled, complete, creditsEnabled, creditsPerUsageDollar, listModels, log, MAX_ENTRY_LENGTH } from "@tuti/shared";
@@ -71,6 +73,7 @@ import { actorReader } from "../portal-access";
 import { groupLinks } from "./docs";
 import { requirePlan } from "./plan";
 import { SCREENSHOTS_PLACED } from "./screenshots";
+import { person } from "./team";
 
 /** Changelog entries (Phase 8): drafts the team writes, published on the portal's /changelog. */
 
@@ -1927,6 +1930,39 @@ export const publishChangelogEntry = defineOperation({
       }
     }
     return entryView(await teamEntry(projectId, number), portal);
+  },
+});
+
+/**
+ * Internal: the editor's "Send test email" (its ⋯ menu): the entry as saved emailed to whoever asks, at their own address,
+ * as subscribers get it. People only, so it never goes anywhere else.
+ */
+export const sendChangelogTest = defineOperation({
+  name: "changelog.sendTest",
+  title: "Email yourself a changelog entry",
+  summary: "Email the entry as saved, draft or published, to your own address, as subscribers get it, its subject marked as a test.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "team",
+  errors: [409, 502],
+  input: z.object({ number: entryNumber }),
+  output: z.object({ to: z.string() }),
+  run: async ({ actor, projectId }, { number }) => {
+    const userId = person(actor, "sends a test email");
+    const entry = await teamEntry(projectId, number);
+    // Without a mail server, sendEmail only logs it: nothing would arrive.
+    if (!emailConfigured()) {
+      throw new OperationError(409, "email_off", "This server doesn't send email (SMTP_HOST isn't set)");
+    }
+    const { email } = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
+    try {
+      await sendChangelogTestEmail(entry.id, email, log);
+    } catch (error) {
+      log.warn("A changelog test email failed", { projectId, error });
+      throw new OperationError(502, "email_failed", "The test email couldn't be sent. Try again.");
+    }
+    return { to: email };
   },
 });
 

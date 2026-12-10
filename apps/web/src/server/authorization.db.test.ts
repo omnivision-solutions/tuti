@@ -971,6 +971,13 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "changelog.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.screenshotsStatus({ project: slug, number: 1 }) },
   // Owners and admins, as screenshots.take: what's asked for goes into the agent's task beside the sign-in. Inline, by Browser Use's fake.
   "changelog.seen": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.changelog.seen({ project: slug, at: new Date().toISOString() }) },
+  // The editor's Send test email: to the local SMTP fake, at the caller's own address.
+  "changelog.sendTest": {
+    allowed: "MEMBER",
+    scope: "write",
+    peopleOnly: true,
+    call: (caller, slug) => withEnv({ SMTP_HOST: mailbox.host, SMTP_PORT: String(mailbox.port) }, () => caller.changelog.sendTest({ project: slug, number: 1 })),
+  },
   "changelog.takeScreenshots": {
     allowed: "ADMIN",
     scope: "write",

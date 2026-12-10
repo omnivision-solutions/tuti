@@ -5,7 +5,7 @@ import { type Doc, type MediaUrls } from "@tuti/content";
 import type { ChangelogTag, PostStatus } from "@tuti/db";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cn } from "cn";
-import { CalendarIcon, CheckIcon, ChevronDownIcon, ImageIcon, LoaderCircleIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react";
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ImageIcon, LoaderCircleIcon, MailIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react";
 import { TRPCClientError } from "@trpc/client";
 import Link from "next/link";
 
@@ -2372,6 +2372,35 @@ export function ChangelogStyleForm({
  * Draft with AI, publish (or take down) and delete an entry. An AI draft replaces
  * the text and publishing emails people, so they ask first, like deleting.
  */
+/**
+ * The top bar's "More actions" › Send test email: the entry as saved, emailed as subscribers get it to whoever clicks, at
+ * their own address (changelog.sendTest). In order with the page's saves, so it sends a save that's running once it's in.
+ */
+export function ChangelogTestEmail({ projectSlug, number }: { projectSlug: string; number: number }) {
+  const [pending, startTransition] = useTransition();
+  const save = useEditorSave();
+  return (
+    <Button
+      variant="ghost"
+      disabled={pending}
+      className="h-auto justify-start gap-1.5 rounded-md px-1.5 py-1 font-normal"
+      onClick={() =>
+        startTransition(async () => {
+          const result = await save((trpc) => trpc.changelog.sendTest.mutate({ project: projectSlug, number }));
+          if (result.error) {
+            toast.error(result.error);
+          } else {
+            toast.success(`Test email sent to ${result.value!.to}`);
+          }
+        })
+      }
+    >
+      {pending ? <LoaderCircleIcon className="animate-spin" /> : <MailIcon />}
+      Send test email
+    </Button>
+  );
+}
+
 export function ChangelogEntryActions({
   projectSlug,
   number,

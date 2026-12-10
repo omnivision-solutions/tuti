@@ -530,3 +530,44 @@ export async function resubmitChangelogEmails(_input: JobInput<"resubmitChangelo
   }
   return { found: due.length, queued };
 }
+
+/**
+ * The editor's "Send test email": the entry as saved, draft or published, emailed to one team member (`to`, their own
+ * address) as subscribers get it in the project's default language, its subject marked as a test. Not a subscriber's
+ * email: no claim, no cap or pause, and its Unsubscribe opens the subscription page without a token.
+ */
+export async function sendChangelogTestEmail(entryId: string, to: string, log: JobLogger): Promise<void> {
+  const entry = await prisma.changelogEntry.findUniqueOrThrow({
+    where: { id: entryId },
+    select: {
+      number: true,
+      slug: true,
+      title: true,
+      content: true,
+      body: true,
+      coverId: true,
+      cover: { select: { status: true } },
+      publishedAt: true,
+      publishDate: true,
+      emailOnly: true,
+      projectId: true,
+      project: { select: { slug: true, language: true } },
+    },
+  });
+  const origin = await portalAddress(entry.project.slug);
+  const [sender, brand] = await Promise.all([projectSender(entry.projectId), emailBrand(entry.projectId)]);
+  const doc = (entry.content as Doc | null) ?? fromPlainText(entry.body);
+  const email = changelogEmail({
+    ...brand,
+    entryTitle: entry.title,
+    doc,
+    ...entryImages(doc, entry.cover?.status === "READY" ? entry.coverId : null, log),
+    lang: entry.project.language,
+    // A draft has no page yet (its address comes at its first publish): the changelog's.
+    entryUrl: entry.emailOnly ? null : entry.publishedAt ? `${origin}${changelogPath(entry)}` : `${origin}/changelog`,
+    publishedAt: entry.publishedAt ?? entry.publishDate ?? new Date(),
+    unsubscribeUrl: `${origin}/changelog/subscription`,
+    language: entry.project.language,
+  });
+  await sendEmail({ to, ...email, subject: `[Test] ${email.subject}`, ...sender });
+}
