@@ -9,21 +9,12 @@ import { cn } from "cn";
 /** Around the page (and the tools card beside it): ArticleTools' own, for a version too, which has no tools card. */
 export const EDITOR_LAYOUT = "docs-editor-layout flex gap-2 min-w-0 h-full flex-1";
 
-/** The page's card: the top bar, the toolbar, the language row and the text, set as the help center sets it. */
+/** The page's card: the top bar, the toolbar, the language row and the text (in the help center's reading style, `article-text`). */
 export const EDITOR_PAGE = cn(
-  "docs-editor-page [&_.article-text_p]:relative [&_.article-text_blockquote]:relative [&_.article-text_blockquote]:rounded-[10px]",
-  "[&_.article-text_blockquote]:border-0 [&_.article-text_blockquote]:bg-soft [&_.article-text_blockquote]:py-3",
-  "[&_.article-text_blockquote]:pr-4 [&_.article-text_blockquote]:pl-10 [&_.article-text_blockquote]:text-soft-foreground",
-  "[&_.article-text_blockquote]:text-[14px] [&_.article-text_blockquote]:before:absolute [&_.article-text_blockquote]:before:left-3",
-  "[&_.article-text_blockquote]:before:top-3.5 [&_.article-text_blockquote]:before:text-primary",
-  "[&_.article-text_blockquote]:before:content-['i'] [&_.article-text_blockquote]:before:flex [&_.article-text_blockquote]:before:size-3.5 [&_.article-text_blockquote]:before:items-center [&_.article-text_blockquote]:before:justify-center [&_.article-text_blockquote]:before:rounded-full [&_.article-text_blockquote]:before:border [&_.article-text_blockquote]:before:border-current [&_.article-text_blockquote]:before:font-mono [&_.article-text_blockquote]:before:text-xs [&_.article-text_blockquote]:before:leading-none @container/editor flex flex-col flex-1 min-w-0 overflow-hidden [--docs-pad:0px]",
+  "docs-editor-page [&_.article-text_p]:relative @container/editor flex flex-col flex-1 min-w-0 overflow-hidden [--docs-pad:0px]",
   "@max-[61rem]/app:[&_.docs-article-form]:px-7 @max-[61rem]/app:[&_.docs-article-form]:max-w-[min(43rem,_calc(100%_-_56px))]",
   "max-sm:[&_.docs-article-form]:p-[20px_23px_48px] max-sm:[&_.docs-article-form]:max-w-[calc(100%_-_46px)]",
-  "[&_.article-text]:text-[15.5px] [&_.article-text]:leading-[1.7]",
-  "[&_.article-text]:gap-3.5 [&_.article-text_h2]:text-[21px] [&_.article-text_h2]:mt-3 [&_.article-text_h2]:leading-[1.3]",
-  "[&_.article-text_h3]:text-[19px] [&_.article-text_h3]:mt-3 [&_.article-text_li_+_li]:mt-1 max-sm:[&_.article-text]:text-[15px]",
-  "max-sm:[&_.article-text]:leading-[1.7] max-sm:[&_.article-text_h2]:text-[21px] max-sm:[&_.article-text_h2]:mt-3 min-w-0 min-h-0",
-  "rounded-2xl bg-card ring-1 ring-border",
+  "min-w-0 min-h-0 rounded-2xl bg-card ring-1 ring-border",
 );
 
 /** The top bar's state group (badge, date, Open): it gives way as the pane narrows, Save, Publish and More actions staying. */

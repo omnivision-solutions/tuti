@@ -251,6 +251,11 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByRole("columnheader", { name: "Can invite" })).toBeVisible();
   await expect(article.getByRole("cell", { name: "Admin" })).toBeVisible();
+  // The editor wrote it as it reads: its text and headings in the published page's size, grey and weight.
+  const look = (text: Locator) => text.evaluate((el) => ["fontSize", "lineHeight", "color", "fontWeight", "letterSpacing"].map((key) => getComputedStyle(el)[key as "color"]));
+  for (const text of [(at: Locator) => at.getByText("Owners and admins send invites from the Team page."), (at: Locator) => at.getByRole("heading", { name: "Who can invite" })]) {
+    expect(await look(text(editor))).toEqual(await look(text(article)));
+  }
   // Search engines get its own title and description: one, in the page as its address sends it. (Not the visitor's <head>
   // here: Next.js renders a page's metadata in a Suspense boundary of its own, and a link clicked before that boundary
   // hydrated leaves the last page's server-rendered tags in <head> beside the new page's.)
@@ -2667,7 +2672,7 @@ test("an article ends with “Did this answer your question?”, the Ask a quest
   await expect(steps.getByRole("link")).toHaveText([/Plans\s*Previous/]);
 });
 
-test("on the portal an article's asides are fills: inline code, callouts, details and step numbers, and a code block's label strip", async ({ browser }) => {
+test("on the portal and in the editor an article's asides are fills: inline code, callouts, details and step numbers, and a code block's label strip", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
@@ -2684,7 +2689,7 @@ test("on the portal an article's asides are fills: inline code, callouts, detail
       steps,
       { type: "blockquote", content: [p(text("Then run "), code("acme sync"), text(".")), { type: "steps", content: [step("Check the log")] }] },
       { type: "details", content: [{ type: "detailsSummary", content: [text("More")] }, { type: "detailsContent", content: [p(text("Or run "), code("acme sync --all"), text("."))] }] },
-      { type: "codeBlock", attrs: { language: "bash", filename: "Terminal" }, content: [text("acme sync --all")] },
+      { type: "codeBlock", attrs: { language: "bash", filename: "Terminal" }, content: [text(`acme sync --all ${"--include-archived-calendars ".repeat(6)}`)] },
       {
         type: "codeTabs",
         content: [
@@ -2738,6 +2743,37 @@ test("on the portal an article's asides are fills: inline code, callouts, detail
   await expect(shown).toBeVisible();
   await expect(shown).toHaveCSS("box-shadow", "none");
   expect(await background(shown)).toBe("rgba(0, 0, 0, 0)");
+
+  // The editor writes them the same way, in the app's own colours.
+  await team.goto(`/app/${slug}/help-center/${article.slug}`);
+  const editor = team.getByRole("textbox", { name: "Article" });
+  await expect(editor).toContainText("acme login");
+  const [appGrey, appCard] = [await token(team, "--secondary"), await token(team, "--card")];
+  expect(await background(editor.locator("p > code").filter({ hasText: "acme login" }))).toBe(appGrey);
+  const written = editor.locator("blockquote");
+  expect(await background(written)).toBe(appGrey);
+  expect(await background(written.locator("code"))).toBe(appCard);
+  expect(await background(editor.locator(".rich-details"))).toBe(appGrey);
+  // The code block a card, its label in the grey strip.
+  const terminal = editor.locator("pre[data-filename]").first();
+  await expect(terminal).not.toHaveCSS("box-shadow", "none");
+  expect(await before(terminal)).toBe(appGrey);
+  // Selected whole (Ctrl/⌘-click), a callout and a code block show the selection's ring over their own shadow.
+  const ring = `${await token(team, "--ring")} 0px 0px 0px 2px`;
+  for (const block of [written, terminal]) {
+    await block.click({ position: { x: 6, y: 6 }, modifiers: ["ControlOrMeta"] });
+    await expect(block).toHaveClass(/ProseMirror-selectednode/);
+    expect(await block.evaluate((element) => getComputedStyle(element).boxShadow)).toContain(ring);
+  }
+  // A long line wraps while it's written: it never scrolls sideways, so nothing of it (or the caret) is faded at the edge.
+  const terminalCode = terminal.locator("code");
+  expect(await terminalCode.evaluate((element) => [element.scrollWidth <= element.clientWidth, element.getClientRects()[0]!.height > 40])).toEqual([true, true]);
+  // Emptied with the caret in it, a code block keeps its name in its strip, not the empty line's hint.
+  await terminalCode.click({ clickCount: 3 });
+  await team.keyboard.press("Delete");
+  await expect(terminal).toHaveClass(/is-empty/);
+  expect(await terminal.evaluate((element) => getComputedStyle(element, "::before").content)).toBe('"Terminal"');
+  expect(await before(terminal)).toBe(appGrey);
 });
 
 test("on the portal a code block's Copy sits in a strip above the code, never over it, and a long line fades at the edge while there's more", async ({ browser }, testInfo) => {

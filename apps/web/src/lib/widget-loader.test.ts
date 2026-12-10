@@ -80,6 +80,7 @@ class FakeElement {
     // Nothing hidden, or not in the page, takes focus.
     if (this.ancestors().some((element) => element.style.visibility === "hidden") || !this.page.document.contains(this)) return;
     this.page.document.activeElement = this;
+    this.listeners.focus?.forEach((listener) => listener({}));
   }
   closest(selector: string) {
     const name = /^\[([\w-]+)\]$/.exec(selector)![1]!;
@@ -1125,6 +1126,61 @@ test("the panel waits half a second at most for a slow page, hidden, the page no
   }
 });
 
+/** The visitor reaching for the launcher: `type` is pointerenter (a mouse), pointerdown (a touch) or focus (the keyboard). */
+const reach = (page: FakePage, type: "pointerenter" | "pointerdown" | "focus") =>
+  type === "focus" ? page.button!.focus() : page.button!.listeners[type]?.forEach((listener) => listener({}));
+
+test("reaching for the launcher (pointer, touch or keyboard) loads the panel's page, still closed and told so, so the click shows it at once; nothing before", async () => {
+  for (const type of ["pointerenter", "pointerdown", "focus"] as const) {
+    const page = loadWidget({ motion: "full" });
+    await settled();
+    expect(page.frame).toBeUndefined();
+    reach(page, type);
+    const frame = page.frame!;
+    expect(frame.src).toBe("https://acme.tuti.example/widget");
+    reach(page, type);
+    expect(page.panel.children.filter((child) => (child as FakeElement).tagName === "iframe")).toHaveLength(1);
+    // Closed: not displayed, inert; its page hears it isn't shown (no replies seen), and its load takes no focus.
+    expect(page.panel.style.display).toBe("none");
+    expect(page.panel.hasAttribute("inert")).toBe(true);
+    const window = (frame as unknown as { contentWindow: { postMessage: ReturnType<typeof vi.fn> } }).contentWindow;
+    page.message(window, { type: "tuti:ready" });
+    loaded(page);
+    expect(window.postMessage).toHaveBeenCalledWith({ type: "tuti:shown", shown: false }, "https://acme.tuti.example");
+    expect(page.document.activeElement).not.toBe(frame);
+    expect(page.animations).toEqual([]);
+    // The click: the same frame, grown in at once (no hold), shown and focused.
+    page.button!.click();
+    expect(page.frame).toBe(frame);
+    expect(page.panel.style.visibility).not.toBe("hidden");
+    expect(page.animations).toHaveLength(1);
+    expect(window.postMessage).toHaveBeenLastCalledWith({ type: "tuti:shown", shown: true }, "https://acme.tuti.example");
+    expect(page.document.activeElement).toBe(frame);
+  }
+});
+
+test("a panel loaded by a reach but never opened goes where it's opened for, held till that page loads; and moves to the widget's language once it's known", async () => {
+  const page = loadWidget({ motion: "full" });
+  await settled();
+  reach(page, "pointerenter");
+  loaded(page);
+  page.Tuti.open({ tab: "docs" });
+  expect(page.frame!.src).toBe("https://acme.tuti.example/widget?tab=docs");
+  expect(page.panel.style.visibility).toBe("hidden");
+  loaded(page);
+  expect(page.panel.style.visibility).not.toBe("hidden");
+
+  // Its page loaded before the token said the person's language: unseen, it moves there, and that page asks for the token.
+  const german = tokenWith({ sub: "u1", locale: "de" });
+  const later = loadWidget({ settings: { identify: () => german }, latest: LANGUAGES, browserLanguages: ["en"] });
+  await settled();
+  reach(later, "focus");
+  loaded(later);
+  later.message(later.frame!.contentWindow, { type: "tuti:ready" });
+  await settled();
+  expect(later.frame!.src).toBe("https://acme.tuti.example/de/widget");
+});
+
 test("a sidebar slides in from its edge; with less motion asked for, the panel just appears and goes", async () => {
   const sidebar = loadWidget({ motion: "full", attributes: { "data-display": "sidebar" } });
   sidebar.Tuti.open();
@@ -2048,6 +2104,8 @@ test("Close keeps the popup away for that entry in this browser, without marking
   expect(page.popup).toBeUndefined();
   expect(page.stored.get("tuti:popup:acme")).toBe("dark-mode");
   expect(page.document.activeElement).toBe(page.button);
+  // Focus the loader put there: the visitor isn't reaching for the launcher, so the panel's page doesn't load.
+  expect(page.frame).toBeUndefined();
   expect(page.Tuti.unseen()).toBe(true);
   expect(page.stored.get("tuti:seen:acme")).toBeUndefined();
 
@@ -2083,6 +2141,7 @@ test("taken away under the keyboard (signed in, so it's checked elsewhere first)
   await settled();
   expect(page.popup).toBeUndefined();
   expect(page.document.activeElement).toBe(page.button);
+  expect(page.frame).toBeUndefined();
 });
 
 test("shown once is enough: a reload that reuses the app's answer (cached a minute) doesn't bring it back", async () => {

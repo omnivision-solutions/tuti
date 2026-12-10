@@ -3131,7 +3131,7 @@ test("an API reference's operation opens in the widget's panel from a customer's
   }
 });
 
-test("an article in the widget's panel: when it last changed, and its text at the panel's size (the accent's list numbers, its own steps, smaller sub-headings), not on the portal", async ({ browser }) => {
+test("an article in the widget's panel: when it last changed, and its text at the panel's size (its own steps, smaller sub-headings)", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -3167,8 +3167,8 @@ test("an article in the widget's panel: when it last changed, and its text at th
   await revised.reload();
   await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
   await expect(revised.getByRole("article").locator('[data-slot="avatar"]')).toHaveCount(0);
-  // An article's numbered list in the panel: its numbers in the accent, as on the mock; on the portal, as they were. Its
-  // numbered steps keep their own look, and a sub-heading is no larger than its section's heading.
+  // An article's numbered steps in the panel keep their own look, and a sub-heading is no larger than its section's
+  // heading. (Its list numbers are in the accent as everywhere: accent-colour.spec.ts.)
   const step = (lead: string, rest: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ ...text(lead), marks: [{ type: "bold" }] }, text(rest)] }] });
   const heading = (level: number, value: string) => ({ type: "heading", attrs: { level }, content: [text(value)] });
   const stepBlock = (title: string) => ({ type: "step", content: [{ type: "stepTitle", content: [text(title)] }] });
@@ -3185,26 +3185,11 @@ test("an article in the widget's panel: when it last changed, and its text at th
     },
   });
   await api(`/articles/${steps.slug}/publish`, {});
-  // The marker's colour, and the accent's as the page resolves it.
-  const colours = (page: Page) =>
-    page.getByRole("article").locator("ol:not(.rich-steps) > li").first().evaluate((li) => {
-      const accent = li.ownerDocument.createElement("span");
-      accent.style.color = "var(--primary)";
-      li.ownerDocument.body.append(accent);
-      const colour = { marker: getComputedStyle(li, "::marker").color, accent: getComputedStyle(accent).color };
-      accent.remove();
-      return colour;
-    });
   await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${steps.slug}`);
-  const inPanel = await colours(revised);
-  expect(inPanel.marker).toBe(inPanel.accent);
   await expect(revised.locator("ol.rich-steps")).toHaveCSS("padding-left", "0px");
   await expect(revised.locator("ol.rich-steps")).toHaveCSS("display", "block");
   const size = (name: string) => revised.getByRole("heading", { name }).evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
   expect(await size("On a phone")).toBeLessThanOrEqual(await size("Before you start"));
-  await revised.goto(`${portalUrl(slug)}/help/${steps.slug}`);
-  const onPortal = await colours(revised);
-  expect(onPortal.marker).not.toBe(onPortal.accent);
 });
 
 test("a collection in the widget's Help center: the shared header, its icon's tile and its name as the heading, its articles as rows; no search, no tab bar", async ({ browser }, testInfo) => {
@@ -6124,6 +6109,51 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await page.mouse.up();
     await context.close();
   }
+});
+
+test("reaching for the launcher loads the panel's page, the panel still closed, so the click grows it in at once, Home's sections rising then", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const context = await browser.newContext();
+  await context.addInitScript(recordMoves);
+  const page = await context.newPage();
+  await page.goto(sitePage("customer.localhost", slug));
+  const launcher = page.getByRole("button", { name: "Feedback" });
+  const panel = page.locator("#tuti-widget");
+  const frame = page.locator('iframe[title="Feedback"]');
+  await expect(launcher).toBeVisible();
+  // Nothing loads on its own.
+  await expect(frame).toHaveCount(0);
+
+  // The pointer over the launcher: its page loads, the panel closed (hidden, focus left where it was).
+  await launcher.hover();
+  await expect(frame).toHaveCount(1);
+  await (await (await frame.elementHandle())!.contentFrame())!.waitForLoadState("load");
+  const home = page.frameLocator('iframe[title="Feedback"]');
+  await expect(home.getByText("How can we help?")).toBeAttached();
+  await expect(panel).toBeHidden();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  const rises = () => home.locator("body").evaluate(() => (window as unknown as { recorded: Moves }).recorded.started.filter((name) => name === "widget-panel-rise").length);
+  // Home's sections wait to rise till it shows.
+  expect(await rises()).toBe(0);
+  await checkpoint(page, "widget-warmed-closed");
+
+  // The click: the panel grows in there and then, not held hidden for its page.
+  await page.evaluate(() =>
+    document.addEventListener("click", () => {
+      const element = document.getElementById("tuti-widget")!;
+      (window as unknown as { onClick: object }).onClick = { hidden: element.style.visibility === "hidden", growing: element.getAnimations().length > 0 };
+    }),
+  );
+  await launcher.click();
+  expect(await page.evaluate(() => (window as unknown as { onClick: object }).onClick)).toEqual({ hidden: false, growing: true });
+  await expect(home.getByText("How can we help?")).toBeVisible();
+  await expect.poll(rises).toBeGreaterThan(0);
+  await expect(frame).toHaveCount(1);
+  await checkpoint(page, "widget-warmed-open");
+  await context.close();
 });
 
 /** A tab read in full (a click's, a refresh's or a link's full prefetch), not a link's prefetch of its tree or shell. */

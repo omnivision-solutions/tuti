@@ -526,7 +526,7 @@ portal's, the widget's and the app's, a post's and a changelog entry's: `Comment
     Portal-only tokens in `globals.css` (`:root:has([data-portal-top])`, so the app keeps its own): stronger lines on the
     paper (`border` 0.87 L, `input` 0.81 L; rows' hairlines the lighter `divider`, 0.925 L), secondary text at 0.48 L, a neutral dark mode (background 0.165, cards
     0.205, lines 0.32/0.40, chroma ≈0.005; green stays the accent), 14px cards and 10px controls (`--radius` 0.625rem),
-    a soft card shadow (`shadow-card`) and `info` for callouts.
+    a soft card shadow (`shadow-card`).
     Statuses there are one hue each in both themes: Under review violet, Planned blue, In progress orange, Completed
     green, Open grey (`status-*` overridden), shown as `StatusLabel` (its icon and name in its colour: eye, calendar, a
     half-filled circle, a circled check) or `StatusPill` (the same on a light tint of it). People's initials are one
@@ -534,7 +534,7 @@ portal's, the widget's and the app's, a post's and a changelog entry's: `Comment
   - **Accent.** "Green" on the portal means the project's accent (Settings → Branding), Tuti's green only when it has
     none: `brandCss` (`lib/colors.ts`) sets `primary`, its text, the focus `ring` and the `soft` tint and its text (at
     Tuti's own tints' lightness in each mode, in the accent's hue) on the portal's pages and the widget's panel. Used
-    sparingly: the accent is only the letter mark, the page's one filled primary, links, a docs article's collection over its title (an API operation's group), an API operation's field names and its path's parameter chips, focus rings, toggles that are
+    sparingly: the accent is only the letter mark, the page's one filled primary, links, numbered lists' numbers in any rich text (semibold; bullets stay muted), a docs article's collection over its title (an API operation's group), an API operation's field names and its path's parameter chips, focus rings, toggles that are
     on, a vote cast (its soft tint and a thin inset ring in it, the chevron in the accent: never a fill alone, as a grey or
     black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint), the picked board on the widget's new-post form (its soft tint, text and a border in it; the others outlined),
     the widget's header and launcher (unless Settings → Widget gives it a colour of its own, or the accent wouldn't stand
@@ -712,7 +712,7 @@ portal's, the widget's and the app's, a post's and a changelog entry's: `Comment
     orange, DELETE red as "DEL", subscription violet, others grey; `api-method.tsx`; at least 4.5:1 on the tint), filled solid on the current
     operation (white text, the paper's in dark mode). Then its collection's name alone (14px, medium, in the accent, a link), a 36px title (28px on phones; 550, tracked −0.5px) with Reading mode (a ghost book icon, named in its tooltip; from tablet
     width, on an article with sections) and Copy page beside it at the right (under it on phones), the team's own description
-    under it at 18px (none when they wrote none; never the text's start), "Updated <date> · N min read" (about 200 words a minute), and the text at 16px/28px in a soft grey (`reading`: the text's colour a step toward the paper; bold, inline code and headings in the text's colour; `article-text` on top of `rich-text`): 24px section headings at 550, steps numbered in grey circles, inline code,
+    under it at 18px (none when they wrote none; never the text's start), "Updated <date> · N min read" (about 200 words a minute), and the text at 16px/28px in a soft grey (`reading`: the text's colour a step toward the paper; bold, inline code and headings in the text's colour; `article-text` on top of `rich-text`, the reading style: the same in the app, in Code changes' preview and in the article's editor, which writes in it): 24px section headings at 550, steps numbered in grey circles, inline code,
     details blocks and callouts as grey fills (a callout: quotes, with an info-blue rule and icon), code blocks as cards with
     a grey strip above the code, no line under it, holding Copy (`CodeCopyButtons`, never over the code) and the block's label
     or code tabs; the code scrolls sideways under it, a long line faded at the edge while there's more, and on a touch
@@ -782,7 +782,7 @@ portal's, the widget's and the app's, a post's and a changelog entry's: `Comment
   only by the portal page's rule (changes went live after it was published) and while the team shows the Last updated
   date; a hairline under that line. The article's text takes the panel's size, in the panel only (`widget-article`
   in `globals.css`; the portal's articles keep `.rich-text`'s): 13px muted text with bold and headings in full ink,
-  semibold headings (h2 14px; h3 and h4 13px), list numbers in the accent and list items 10px apart. The floating panel widens for one item
+  semibold headings (h2 14px; h3 and h4 13px), list numbers in the accent (as in all rich text) and list items 10px apart. The floating panel widens for one item
   but a post (400px to 560px, and as tall as the window allows): wider with a slight overshoot (width 380ms
   `cubic-bezier(.34,1.4,.64,1)`), narrower in 280ms `cubic-bezier(.32,.72,0,1)`, its height in 320ms on that curve;
   no motion for visitors who ask for less. A new post is its own
@@ -1002,7 +1002,8 @@ Use these instead of hand-rolling layout:
   or form. One topic per card.
 - **`RichEditor bare`**: long writing (docs articles, changelog entries, new
   posts) is written as it's published, without a box; the title above it is a
-  borderless `BARE_TITLE` input set like the published heading. Docs articles
+  borderless `BARE_TITLE` input set like the published heading. A docs article's text is in the reading style
+  (`article-text`: 16px, the reading grey, its callouts, code and steps), with no sizes of its own. Docs articles
   keep a pinned formatting row; changelog entries and posts have no toolbar.
   All keep the selection bar, Ctrl/⌘+K for a link, and the block menu that typing
   / at the start of a line opens (the empty line being written says so). Articles'
