@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, use, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { ChangelogSeen } from "@/components/changelog-seen";
 import { type Fresh, laterSeen, seenByOpening, unreadSlugs } from "@/lib/whats-new";
@@ -16,7 +16,8 @@ const Unread = createContext<string[]>([]);
  * refreshes the page with the new one, which would unmark everything at once). With `at` (What's new itself), it then tells
  * the script they've now seen everything up to `at`. With `opened` (one update, opened from Home), once the script has
  * answered, up to that update's own announcement where that marks nothing else unshown (seenByOpening), on the server too for
- * the portal's signed-in reader. Nothing is unread until the script answers (none answers a panel opened outside it).
+ * the portal's signed-in reader; on its own page, where no script will answer, by the server's record alone. Nothing is unread
+ * until the script answers (none answers a panel opened outside it).
  */
 export function WidgetUnread({
   fresh,
@@ -48,9 +49,11 @@ export function WidgetUnread({
     return () => window.removeEventListener("message", listen);
   }, [at]);
   const unread = useMemo(() => (before === undefined ? [] : unreadSlugs(fresh, laterSeen(seenBefore, before))), [fresh, seenBefore, before]);
-  const openedAt = opened && before !== undefined ? seenByOpening(fresh, laterSeen(seenBefore, before), opened.slug) : null;
+  // On its own page (not in a page's frame): no script, so nothing will answer.
+  const alone = useSyncExternalStore(noChanges, () => window.parent === window, () => false);
+  const openedAt = !opened ? null : before !== undefined ? seenByOpening(fresh, laterSeen(seenBefore, before), opened.slug) : alone ? seenByOpening(fresh, seenBefore, opened.slug) : null;
   useEffect(() => {
-    if (openedAt) {
+    if (openedAt && window.parent !== window) {
       window.parent.postMessage({ type: WIDGET_SEEN_MESSAGE, at: openedAt }, "*");
     }
   }, [openedAt]);
@@ -61,6 +64,8 @@ export function WidgetUnread({
     </Unread>
   );
 }
+
+const noChanges = () => () => {};
 
 /** An entry's unread dot, with "Unread" for screen readers. */
 export function UnreadDot({ slug }: { slug: string }) {

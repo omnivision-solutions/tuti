@@ -2739,6 +2739,12 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await widget.getByRole("link", { name: "Home", exact: true }).click();
   await expect.poll(backAnswered).toBeGreaterThan(0);
   await expect(latest).toContainText("1 new");
+  // On the panel's own page (no site's script to answer), that announcement opened from Home records
+  // her visit as the server knows it (nothing earlier unread).
+  const recordedAlone = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.seen"));
+  await ada.goto(`${portalUrl(slug)}/widget?tab=whats-new&entry=offline-mode&from=home`);
+  await expect(ada.getByRole("heading", { level: 1, name: "Offline mode" })).toBeVisible();
+  expect((await recordedAlone).ok()).toBe(true);
   // A link to an update that isn't there (taken down, or never was): it says so, with the way back to the list.
   await ada.goto(`${portalUrl(slug)}/widget?tab=whats-new&entry=999`);
   await expect(ada.getByText("This update isn't here")).toBeVisible();
