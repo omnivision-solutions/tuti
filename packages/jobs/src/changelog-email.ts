@@ -38,6 +38,9 @@ export const CHANGELOG_RUN = {
   batch: 500,
   /** Sends under way at once in a run, at most: what its rate needs when each takes a couple of seconds, and no more than the database's connections bear. */
   senders: 30,
+  /** The turns' clock (a running one, in milliseconds) and their wait (pace.ts). */
+  clock: () => performance.now(),
+  wait: (ms: number): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 
 /**
@@ -45,7 +48,11 @@ export const CHANGELOG_RUN = {
  * sending at once share the rate (in turn) rather than each taking it.
  * ponytail: per process, so two workers send at twice the rate; a shared limiter (the database) if a second worker is added.
  */
-const turn = pacer(() => config().email.changelogPerSecond);
+const turn = pacer(
+  () => config().email.changelogPerSecond,
+  () => CHANGELOG_RUN.clock(),
+  (ms) => CHANGELOG_RUN.wait(ms),
+);
 
 /**
  * How many more changelog emails may go now, across every project: changelogPerDay, less those sent in the last 24 hours.
@@ -445,6 +452,10 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   let stopped = false;
   // A send that threw (the database away, say), not the mail server's refusal: the run's other sends end, then it fails.
   const broken: unknown[] = [];
+  // Someone a send took on, then left for the next run (the run was ending when their turn came).
+  let cut = false;
+  // Those this run has taken on.
+  let taken = 0;
   // The email's own words (docs/plan.md L5): the subscriber's language the portal serves, else its default; its Unsubscribe
   // opens the subscription's page at that language's address.
   const defaultLanguage = entry.project.language;
@@ -454,7 +465,9 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     const wordsBase = words === defaultLanguage ? origin : `${origin}/${words.toLowerCase()}`;
     // Their turn at the server's rate first, so they're claimed (and their consent read) only as their email goes.
     await turn();
-    if (held || stopped || broken.length > 0) {
+    // Not once the run is ending: with several entries sending, turns come seconds apart, and a worker that's stopping has only so long.
+    if (held || stopped || broken.length > 0 || stop()) {
+      cut = true;
       return;
     }
     // Claimed before sending, so a retry or a second run doesn't email them twice.
@@ -527,7 +540,9 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     await Promise.all(
       Array.from({ length: Math.min(senders, people.length) }, async () => {
         // Each takes the next person till the batch is through, or nobody else is to be emailed now.
-        while (next < people.length && !held && !stopped && broken.length === 0 && !stop()) {
+        // The run's time is read as each is taken (a batch at a low rate outlasts it), but for the run's first: every run sends one.
+        while (next < people.length && !held && !stopped && broken.length === 0 && !stop() && !(taken > 0 && Date.now() >= until)) {
+          taken++;
           try {
             await emailTo(people[next++]!);
           } catch (error) {
@@ -547,9 +562,8 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     if (failed - before.failed > emailed - before.emailed) {
       break;
     }
-    // Asked to stop partway through the batch; or the batch is through, more may follow, and the run's time is up
-    // (read between batches only, so every run sends one).
-    if (next < people.length || (people.length === limit && (stop() || Date.now() >= until))) {
+    // Its time up, or asked to stop, partway through the batch; or the batch is through and more may follow.
+    if (next < people.length || cut || (people.length === limit && (stop() || Date.now() >= until))) {
       more = true;
       break;
     }

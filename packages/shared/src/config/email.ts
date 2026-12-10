@@ -7,12 +7,12 @@ import { z } from "zod";
  */
 export const email = z
   .strictObject({
-    changelogPerSecond: z.number().positive().describe("Changelog emails to subscribers sent a second, across every project (under your mail provider's sending rate)").default(10),
+    changelogPerSecond: z.number().positive().describe("Changelog emails to subscribers sent a second, across every project, by each worker process (with several workers, divide your mail provider's sending rate between them)").default(10),
     changelogPerDay: z
       .number()
       .int()
       .min(0)
-      .describe("Changelog emails to subscribers sent in any 24 hours, across every project; the rest go as room comes (under your mail provider's daily quota, with room for the other emails); 0: no limit")
+      .describe("Changelog emails to subscribers sent in any 24 hours, across every project; the rest go as room comes. Each list sending at once may pass it by up to 500, so keep it well under your mail provider's daily quota, with room for the other emails; 0: no limit")
       .default(40000),
   })
   .prefault({});

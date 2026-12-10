@@ -887,14 +887,14 @@
           "default": 10,
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "Changelog emails to subscribers sent a second, across every project (under your mail provider's sending rate)"
+          "description": "Changelog emails to subscribers sent a second, across every project, by each worker process (with several workers, divide your mail provider's sending rate between them)"
         },
         "changelogPerDay": {
           "default": 40000,
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "Changelog emails to subscribers sent in any 24 hours, across every project; the rest go as room comes (under your mail provider's daily quota, with room for the other emails); 0: no limit"
+          "description": "Changelog emails to subscribers sent in any 24 hours, across every project; the rest go as room comes. Each list sending at once may pass it by up to 500, so keep it well under your mail provider's daily quota, with room for the other emails; 0: no limit"
         }
       },
       "additionalProperties": false

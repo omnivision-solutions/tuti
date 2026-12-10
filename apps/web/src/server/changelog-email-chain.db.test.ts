@@ -18,9 +18,23 @@ import { addChangelogSubscribers } from "./operations/changelog-subscribers";
  * hands over, and the server's own limits. Who is emailed, and the project's limits: changelog-subscribers.db.test.ts.
  */
 
+// Something to happen as an email goes out, to hold one send while another goes on.
+const sending = vi.hoisted(() => ({ hook: null as ((to: string) => Promise<void>) | null }));
+vi.mock("@tuti/email", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@tuti/email")>();
+  return {
+    ...real,
+    sendEmail: async (...args: Parameters<typeof real.sendEmail>) => {
+      await sending.hook?.(args[0].to);
+      return real.sendEmail(...args);
+    },
+  };
+});
+
 const { CHANGELOG_RUN, changelogEmailed } = jobs;
 const defaults = { ...CHANGELOG_RUN };
 afterEach(() => {
+  sending.hook = null;
   Object.assign(CHANGELOG_RUN, defaults);
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -57,21 +71,24 @@ async function due(count: number) {
   };
 }
 
-test("a list longer than one run's time goes as a chain: each run sends a batch and queues the next, which goes on with the rest", async () => {
+const sum = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
+
+test("a list longer than one run's time goes as a chain: each run sends for its time and queues the next, which goes on with the rest", async () => {
+  // No time at all: a run still sends one, then hands over partway through its batch.
   Object.assign(CHANGELOG_RUN, { ms: 0, batch: 2 });
-  const { entryId, got, queued, dueAt, next } = await due(5);
+  const { entryId, got, queued, dueAt, next } = await due(3);
   // As the safety net starts it, its emails late.
   await prisma.changelogEntry.update({ where: { id: entryId }, data: { subscribersEmailDueAt: new Date(Date.now() - 15 * 60_000) } });
 
-  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 2, failed: 0, more: true });
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 1, failed: 0, more: true });
   // The next run is queued for the chain as this one left it: due from now, so the safety net leaves a chain under way be.
   expect(queued).toHaveBeenCalledExactlyOnceWith("changelogEmailed", { entryId, at: (await dueAt())!.toISOString() });
   expect(Date.now() - (await dueAt())!.getTime()).toBeLessThan(60_000);
   expect(await jobs.handlers.resubmitChangelogEmails({}, log)).toEqual({ found: 0, queued: 0 });
 
-  expect(await changelogEmailed(next(), log)).toEqual({ emailed: 2, failed: 0, more: true });
+  expect(await changelogEmailed(next(), log)).toEqual({ emailed: 1, failed: 0, more: true });
   expect(await changelogEmailed(next(), log)).toEqual({ emailed: 1 });
-  expect(got()).toEqual([1, 1, 1, 1, 1]);
+  expect(got()).toEqual([1, 1, 1]);
   expect(await dueAt()).toBeNull();
 });
 
@@ -90,60 +107,108 @@ test("within its time a run goes through the list batch after batch, past anyone
   expect(await dueAt()).toBeNull();
 });
 
-test("entries sending at once share the server's rate: their emails go one every 1/changelogPerSecond seconds between them", async () => {
+test("entries sending at once share the server's rate: their emails take turns 1/changelogPerSecond seconds apart between them", async () => {
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerSecond: 4 } }));
   const [one, two] = [await due(2), await due(2)];
-  const began = performance.now();
+  // The clock stands still, and the waits asked for are kept instead of waited: each is how far off that email's turn was.
+  const now = performance.now();
+  const waits: number[] = [];
+  Object.assign(CHANGELOG_RUN, { clock: () => now, wait: async (ms: number) => void waits.push(ms) });
   expect(await Promise.all([changelogEmailed({ entryId: one.entryId }, log), changelogEmailed({ entryId: two.entryId }, log)])).toEqual([{ emailed: 2 }, { emailed: 2 }]);
-  // Four emails at four a second: three waits of a quarter second, whichever entry each was for (each on its own, one wait: a quarter).
-  expect(performance.now() - began).toBeGreaterThanOrEqual(750);
+  // Four emails, a quarter of a second apart whichever entry each is for (each entry on its own: two, one wait apart).
+  // The first goes at once, or after what's left of the turn the test before took last.
+  waits.sort((a, b) => a - b);
+  const first = waits.length === 4 ? waits[0]! : 0;
+  expect(waits.slice(-3).map((ms) => Math.round(ms - first))).toEqual([250, 500, 750]);
+  expect(first).toBeLessThanOrEqual(250);
 });
 
 test("a run queued for a chain that another run has taken over since does nothing", async () => {
   Object.assign(CHANGELOG_RUN, { ms: 0, batch: 2 });
-  const { entryId, got, dueAt, next } = await due(5);
+  const { entryId, got, dueAt, next } = await due(3);
   await changelogEmailed({ entryId }, log);
   const first = next();
   // The safety net's run (its own, not the chain's) goes on, and queues its own next.
-  expect(await changelogEmailed({ entryId }, log)).toMatchObject({ emailed: 2, more: true });
+  expect(await changelogEmailed({ entryId }, log)).toMatchObject({ emailed: 1, more: true });
   expect(next().at).not.toBe(first.at);
   // The first run's next: the chain is the other's now.
   expect(await changelogEmailed(first, log)).toEqual({ skipped: true });
-  expect(got().reduce((a, b) => a + b)).toBe(4);
+  expect(sum(got())).toBe(2);
   expect(await changelogEmailed(next(), log)).toEqual({ emailed: 1 });
-  expect(got()).toEqual([1, 1, 1, 1, 1]);
+  expect(got()).toEqual([1, 1, 1]);
   expect(await dueAt()).toBeNull();
 });
 
-test("asked to stop (the worker's shutting down), a run hands over partway through its batch", async () => {
-  CHANGELOG_RUN.senders = 1;
+test("asked to stop (the worker's shutting down), a run hands over at once: those waiting their turn are left for the next run", async () => {
   const { entryId, got, queued, dueAt, next } = await due(3);
-  const sent = () => got().reduce((a, b) => a + b);
-  expect(await changelogEmailed({ entryId }, log, () => sent() >= 1)).toEqual({ emailed: 1, failed: 0, more: true });
+  // Three sends at once: the first goes, the others wait their turn, which comes once the first is out and the worker is stopping.
+  Object.assign(CHANGELOG_RUN, { wait: () => vi.waitFor(() => expect(sum(got())).toBe(1)) });
+  expect(await changelogEmailed({ entryId }, log, () => sum(got()) >= 1)).toEqual({ emailed: 1, failed: 0, more: true });
+  // Neither sent nor claimed.
+  expect(sum(got())).toBe(1);
+  expect(await prisma.changelogEmail.count({ where: { entryId } })).toBe(1);
   expect(queued).toHaveBeenCalledExactlyOnceWith("changelogEmailed", { entryId, at: (await dueAt())!.toISOString() });
+  Object.assign(CHANGELOG_RUN, defaults);
   expect(await changelogEmailed(next(), log)).toEqual({ emailed: 2 });
   expect(got()).toEqual([1, 1, 1]);
 });
 
-test("a few the mail server refuses are tried again by the next run; refused most of them, a run fails for its retry rather than going on", async () => {
-  Object.assign(CHANGELOG_RUN, { ms: 0, batch: 3 });
+test("a send that throws (the database away) ends the run only once the sends under way have ended, and nobody else is taken on", async () => {
+  const { entryId, emails, got, dueAt } = await due(3);
+  // Two sends at once, of three people.
+  Object.assign(CHANGELOG_RUN, { senders: 2, wait: async () => {} });
+  // The first one's claim fails, but not before the second's email is on its way; that email is then held.
+  let onItsWay = () => {};
+  const second = new Promise<void>((resolve) => (onItsWay = resolve));
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  sending.hook = async () => {
+    sending.hook = null;
+    onItsWay();
+    await held;
+  };
+  const transaction = vi.spyOn(prisma, "$transaction").mockImplementationOnce(async () => {
+    await second;
+    throw new Error("The database went away");
+  });
+  let ended = false;
+  const run = changelogEmailed({ entryId }, log).finally(() => (ended = true));
+  run.catch(() => {});
+  await second;
+  // The failed claim has thrown by now (it only waited for this), and the run goes on waiting for the email under way.
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(ended).toBe(false);
+  letGo();
+  await expect(run).rejects.toThrow("The database went away");
+  transaction.mockRestore();
+  // The one under way was sent and marked so; the third was never taken on.
+  expect(sum(got())).toBe(1);
+  expect(await prisma.changelogEmail.findMany({ where: { entryId }, select: { sentAt: true } })).toEqual([{ sentAt: expect.any(Date) }]);
+  Object.assign(CHANGELOG_RUN, defaults);
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 2 });
+  expect(got()).toEqual(emails.map(() => 1));
+  expect(await dueAt()).toBeNull();
+});
+
+test("a few the mail server refuses are tried again by the next run; refused most of a batch, a run fails for its retry rather than going on", async () => {
+  CHANGELOG_RUN.senders = 1;
   const some = await due(4);
   mailbox.refuseNext(some.emails[0]!);
-  expect(await changelogEmailed({ entryId: some.entryId }, log)).toEqual({ emailed: 2, failed: 1, more: true });
-  // From the top of those unsent: the one refused, and the one the first batch didn't reach.
+  // Stopped after the third: one refused, two sent.
+  expect(await changelogEmailed({ entryId: some.entryId }, log, () => sum(some.got()) >= 2)).toEqual({ emailed: 2, failed: 1, more: true });
+  // From the top of those unsent: the one refused, and the one the run didn't reach.
   expect(await changelogEmailed(some.next(), log)).toEqual({ emailed: 2 });
   expect(some.got()).toEqual([1, 1, 1, 1]);
 
-  Object.assign(CHANGELOG_RUN, { ms: 0, batch: 2 });
+  CHANGELOG_RUN.batch = 2;
   const most = await due(3);
   mailbox.refuseNext(most.emails[0]!);
   mailbox.refuseNext(most.emails[1]!);
   await expect(changelogEmailed({ entryId: most.entryId }, log)).rejects.toThrow("2 changelog email(s)");
-  // No next run: the third isn't tried while the server refuses, and the entry's still due for the retry.
+  // No next run, and the third isn't tried while the server refuses; the entry's still due for the retry.
   expect(most.queued).not.toHaveBeenCalled();
   expect(most.got()).toEqual([0, 0, 0]);
-  expect(await changelogEmailed({ entryId: most.entryId }, log)).toEqual({ emailed: 2, failed: 0, more: true });
-  expect(await changelogEmailed(most.next(), log)).toEqual({ emailed: 1 });
+  expect(await changelogEmailed({ entryId: most.entryId }, log)).toEqual({ emailed: 3 });
   expect(await most.dueAt()).toBeNull();
 });
 
@@ -157,7 +222,7 @@ test("past the server's changelog emails for 24 hours the rest wait, due however
   const old = () => prisma.changelogEntry.update({ where: { id: entryId }, data: { subscribersEmailDueAt: new Date(Date.now() - 47 * 60 * 60_000) } });
   await old();
   expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 3, left: 4, waiting });
-  expect(got().reduce((a, b) => a + b)).toBe(3);
+  expect(sum(got())).toBe(3);
   expect(queued).not.toHaveBeenCalled();
   // Due from now: the safety net keeps bringing it back, never past its look-back.
   expect(Date.now() - (await dueAt())!.getTime()).toBeLessThan(60_000);
