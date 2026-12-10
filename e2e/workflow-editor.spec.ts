@@ -283,14 +283,19 @@ test("an owner changes only the text of a saved workflow's set reply, and it's s
   await expect(reply).toHaveValue("Hello!");
   const save = owner.getByRole("button", { name: "Save changes" });
   await expect(save).toBeDisabled();
-  await reply.fill("Hello! We'll be with you soon.");
+  // Its box helps with a list as a message's does: Enter on an item starts the next.
+  const written = "Hello! Meanwhile:\n- Check the Help center\n- Add your order number";
+  await reply.fill("Hello! Meanwhile:\n- Check the Help center");
+  await reply.press("Enter");
+  await reply.pressSequentially("Add your order number");
+  await expect(reply).toHaveValue(written);
   await save.click();
   await expect(owner.getByText("Saved Say hello")).toBeVisible();
   await expect(save).toBeDisabled();
   const stored = (await api(`/workflows/${id}`, undefined, "GET")) as unknown as { actions: { kind: string; text?: string }[] };
-  expect(stored.actions).toEqual([{ kind: "reply_text", text: "Hello! We'll be with you soon." }, { kind: "dont_hand_over" }]);
+  expect(stored.actions).toEqual([{ kind: "reply_text", text: written }, { kind: "dont_hand_over" }]);
   await owner.reload();
-  await expect(reply).toHaveValue("Hello! We'll be with you soon.");
+  await expect(reply).toHaveValue(written);
 
   // Deleted meanwhile by a teammate (through the API): Delete here is refused, and the page catches up, back to the
   // list. The live stream is kept from opening, so only the refused save's own refresh can bring the page back.
