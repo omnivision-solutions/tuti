@@ -541,8 +541,9 @@ export function RichEditor({
         ...aria.current,
         class: cn(
           "rich-text outline-none",
-          // An article is written as it reads (article-text: 18px), in the text's full colour while it's being written.
-          bare ? cn("min-h-32", profile === "article" ? "article-text text-foreground" : "text-base") : "min-h-20 px-2.5 py-2 text-base md:text-sm",
+          // An article is written as it reads (article-text: 18px), in the text's full colour while it's being written. The
+          // comment box writes as comments read (compact-text), but at 16px on phones, where smaller text zooms the page.
+          bare ? cn("min-h-32", profile === "article" ? "article-text text-foreground" : "text-base") : "compact-text min-h-20 px-2.5 py-2 max-md:text-base max-md:leading-6",
         ),
       }),
       handleKeyDown: (_view, event) => {
