@@ -95,9 +95,11 @@ export function pastedText(html: string): string | null {
     if (!(node instanceof Element) || ["SCRIPT", "STYLE", "TEMPLATE"].includes(node.tagName)) {
       return;
     }
+    // An item's own line break is an empty item's (as editors write one): the item's end drops its marker.
     if (node.tagName === "BR") {
-      out += "\n";
-      itemStart = false;
+      if (!itemStart) {
+        out += "\n";
+      }
       return;
     }
     const block = /^(?:P|DIV|H[1-6]|UL|OL|LI|BLOCKQUOTE|PRE|TABLE|TR|SECTION|ARTICLE)$/.test(node.tagName);
