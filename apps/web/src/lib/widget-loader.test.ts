@@ -80,6 +80,7 @@ class FakeElement {
     // Nothing hidden, or not in the page, takes focus.
     if (this.ancestors().some((element) => element.style.visibility === "hidden") || !this.page.document.contains(this)) return;
     this.page.document.activeElement = this;
+    this.listeners.focus?.forEach((listener) => listener({}));
   }
   closest(selector: string) {
     const name = /^\[([\w-]+)\]$/.exec(selector)![1]!;
@@ -1126,7 +1127,8 @@ test("the panel waits half a second at most for a slow page, hidden, the page no
 });
 
 /** The visitor reaching for the launcher: `type` is pointerenter (a mouse), pointerdown (a touch) or focus (the keyboard). */
-const reach = (page: FakePage, type: "pointerenter" | "pointerdown" | "focus") => page.button!.listeners[type]?.forEach((listener) => listener({}));
+const reach = (page: FakePage, type: "pointerenter" | "pointerdown" | "focus") =>
+  type === "focus" ? page.button!.focus() : page.button!.listeners[type]?.forEach((listener) => listener({}));
 
 test("reaching for the launcher (pointer, touch or keyboard) loads the panel's page, still closed and told so, so the click shows it at once; nothing before", async () => {
   for (const type of ["pointerenter", "pointerdown", "focus"] as const) {
@@ -2094,6 +2096,8 @@ test("Close keeps the popup away for that entry in this browser, without marking
   expect(page.popup).toBeUndefined();
   expect(page.stored.get("tuti:popup:acme")).toBe("dark-mode");
   expect(page.document.activeElement).toBe(page.button);
+  // Focus the loader put there: the visitor isn't reaching for the launcher, so the panel's page doesn't load.
+  expect(page.frame).toBeUndefined();
   expect(page.Tuti.unseen()).toBe(true);
   expect(page.stored.get("tuti:seen:acme")).toBeUndefined();
 
@@ -2129,6 +2133,7 @@ test("taken away under the keyboard (signed in, so it's checked elsewhere first)
   await settled();
   expect(page.popup).toBeUndefined();
   expect(page.document.activeElement).toBe(page.button);
+  expect(page.frame).toBeUndefined();
 });
 
 test("shown once is enough: a reload that reuses the app's answer (cached a minute) doesn't bring it back", async () => {

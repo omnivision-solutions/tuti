@@ -286,6 +286,13 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     return element;
   }
   var icon = button.appendChild(newIcon("chat"));
+  // Focus the loader puts on the button itself (the popup gone from under it) isn't the visitor reaching for it (warm).
+  var placingFocus = false;
+  function focusButton() {
+    placingFocus = true;
+    button.focus();
+    placingFocus = false;
+  }
 
   // "New" dot, for an announcement this browser hasn't seen.
   var dot = document.createElement("span");
@@ -488,7 +495,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     x.appendChild(xIcon);
     x.addEventListener("click", function () {
       dismissPopup();
-      button.focus();
+      focusButton();
     });
     popup.appendChild(x);
     whenBody(function () { if (popup) document.body.appendChild(popup); });
@@ -506,7 +513,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     if (!wanted) {
       // Taken out under someone's keyboard (a check elsewhere, the portal's changelog): their place is the launcher,
       // unless the panel is opening, which takes the focus itself.
-      if (!opened && document.activeElement && popup.contains(document.activeElement)) button.focus();
+      if (!opened && document.activeElement && popup.contains(document.activeElement)) focusButton();
       if (popup.parentNode) popup.parentNode.removeChild(popup);
       popup = null;
       return;
@@ -1078,7 +1085,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   }
   button.addEventListener("pointerenter", warm);
   button.addEventListener("pointerdown", warm);
-  button.addEventListener("focus", warm);
+  button.addEventListener("focus", function () {
+    if (!placingFocus) warm();
+  });
   // Opened at least once: until then the visitor hasn't seen its page, which may still move (another language, or what
   // the panel's opened for), held hidden until the page it moved to has loaded.
   var used = false;
