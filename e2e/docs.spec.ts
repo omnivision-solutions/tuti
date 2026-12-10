@@ -2671,7 +2671,7 @@ test("an article ends with the previous and next in reading order, after “Was 
   await expect(steps.getByRole("link")).toHaveText([/Plans\s*Previous/]);
 });
 
-test("on the portal an article's asides are fills: inline code, callouts, details and step numbers, and a code block's label strip", async ({ browser }) => {
+test("on the portal and in the editor an article's asides are fills: inline code, callouts, details and step numbers, and a code block's label strip", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
@@ -2742,6 +2742,21 @@ test("on the portal an article's asides are fills: inline code, callouts, detail
   await expect(shown).toBeVisible();
   await expect(shown).toHaveCSS("box-shadow", "none");
   expect(await background(shown)).toBe("rgba(0, 0, 0, 0)");
+
+  // The editor writes them the same way, in the app's own colours.
+  await team.goto(`/app/${slug}/help-center/${article.slug}`);
+  const editor = team.getByRole("textbox", { name: "Article" });
+  await expect(editor).toContainText("acme login");
+  const [appGrey, appCard] = [await token(team, "--secondary"), await token(team, "--card")];
+  expect(await background(editor.locator("p > code").filter({ hasText: "acme login" }))).toBe(appGrey);
+  const written = editor.locator("blockquote");
+  expect(await background(written)).toBe(appGrey);
+  expect(await background(written.locator("code"))).toBe(appCard);
+  expect(await background(editor.locator(".rich-details"))).toBe(appGrey);
+  // The code block a card, its label in the grey strip.
+  const terminal = editor.locator("pre[data-filename]").first();
+  await expect(terminal).not.toHaveCSS("box-shadow", "none");
+  expect(await before(terminal)).toBe(appGrey);
 });
 
 test("on the portal a code block's Copy sits in a strip above the code, never over it, and a long line fades at the edge while there's more", async ({ browser }, testInfo) => {
