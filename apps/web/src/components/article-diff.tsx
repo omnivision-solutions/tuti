@@ -37,7 +37,7 @@ export function ArticleDiff({
     return <p className="text-sm text-muted-foreground">{same}</p>;
   }
   return (
-    <div className="flex flex-col gap-1 text-sm break-words">
+    <div data-diff className="flex flex-col gap-1 text-sm break-words">
       {fields.map((field) => (
         <p key={field.label} className="mb-2">
           {field.label}: <del className="bg-destructive/10 text-destructive">{field.before}</del>{" "}

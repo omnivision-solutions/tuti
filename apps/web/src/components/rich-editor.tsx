@@ -190,6 +190,7 @@ export function RichEditor({
   onCreate,
   onReadable,
   bare = false,
+  textClassName,
   toolbarId,
   toolbarEnd,
   findings,
@@ -230,6 +231,8 @@ export function RichEditor({
    */
   onReadable?: (readable: boolean) => void;
   bare?: boolean;
+  /** A bare editor's text in the style it's published in (docs/design.md, Type scale), in place of its 16px. */
+  textClassName?: string;
   /** A pinned formatting row owned by an article editor, outside its scrolling text. */
   toolbarId?: string;
   toolbarEnd?: ReactNode;
@@ -541,8 +544,8 @@ export function RichEditor({
         ...aria.current,
         class: cn(
           "rich-text outline-none",
-          // An article is written as it reads (article-text: 18px), in the text's full colour while it's being written.
-          bare ? cn("min-h-32", profile === "article" ? "article-text text-foreground" : "text-base") : "min-h-20 px-2.5 py-2 text-base md:text-sm",
+          // An article is written as it reads: the reading style (article-text), its grey included.
+          bare ? cn("min-h-32", textClassName ?? (profile === "article" ? "article-text" : "text-base")) : "min-h-20 px-2.5 py-2 text-base md:text-sm",
         ),
       }),
       handleKeyDown: (_view, event) => {

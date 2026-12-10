@@ -291,6 +291,13 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     return element;
   }
   var icon = button.appendChild(newIcon("chat"));
+  // Focus the loader puts on the button itself (the popup gone from under it) isn't the visitor reaching for it (warm).
+  var placingFocus = false;
+  function focusButton() {
+    placingFocus = true;
+    button.focus();
+    placingFocus = false;
+  }
 
   // "New" dot, for an announcement this browser hasn't seen.
   var dot = document.createElement("span");
@@ -379,21 +386,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // The entry this page view has shown: it may come back here (after the panel closes, say), never on another load,
   // even one that reuses this answer (cached a minute) and so still finds the announcement after the last visit.
   var popupShown = null;
-  // A portal article's "Ask a question" bar is on the page, and the launcher gives way to it (the page hides it): no
-  // popup, and the visit isn't recorded, so it shows on the reader's next page with the launcher (gaveWay: once it's gone
-  // without a reload, too). On the portal both wait for the page to be parsed, the bar near its end.
-  function askBarHere() {
-    return onPortal && !!document.querySelector("[data-ask-bar]");
-  }
-  var gaveWay = false;
-  // This page view's time, kept while the bar is here and recorded once it's gone without a reload (after the popup decides).
-  var visitPending = null;
   function popupWanted() {
-    if (onPortal && !placed) return false;
-    if (askBarHere()) {
-      gaveWay = true;
-      return false;
-    }
     if (!announcement || hideLauncher || sidebar || opened || !known || checking || onChangelog() || !isUnseen() || hidden.indexOf("whatsNew") >= 0 ||
       !lastVisit || !(latest > lastVisit) || (forGroups && latest !== everyones)) return false;
     var key = announcement.slug;
@@ -403,7 +396,6 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     storage(function (s) { s.setItem(popupKey, key); });
     return true;
   }
-  whenBody(function () { showPopup(); });
   // Closed or read: never again for this entry in this browser.
   function dismissPopup() {
     var key = announcement.slug;
@@ -493,7 +485,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     x.appendChild(xIcon);
     x.addEventListener("click", function () {
       dismissPopup();
-      button.focus();
+      focusButton();
     });
     popup.appendChild(x);
     whenBody(function () { if (popup) document.body.appendChild(popup); });
@@ -511,7 +503,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     if (!wanted) {
       // Taken out under someone's keyboard (a check elsewhere, the portal's changelog): their place is the launcher,
       // unless the panel is opening, which takes the focus itself.
-      if (!opened && document.activeElement && popup.contains(document.activeElement)) button.focus();
+      if (!opened && document.activeElement && popup.contains(document.activeElement)) focusButton();
       if (popup.parentNode) popup.parentNode.removeChild(popup);
       popup = null;
       return;
@@ -526,6 +518,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   css(panel, {
     position: "fixed", zIndex: "2147483000", display: "none", overflow: "hidden"
   });
+  // Closed, as it is until it opens (its page may be loading in it before: warm).
+  panel.setAttribute("inert", "");
   // The team's launcher colour, once read: it's the same in light and dark.
   var ownColor = false;
   // Brand colours from globals.css (the host page has none of our CSS), in the theme's mode.
@@ -921,10 +915,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       everyones = latest;
       // Only the server's time: without an answer this visit saw nothing, so the last one still counts.
       var now = data && typeof data.now === "string" ? data.now : null;
-      if (now) whenBody(function () {
-        if (askBarHere()) visitPending = now;
-        else recordVisit(now);
-      });
+      if (now) recordVisit(now);
       var entry = data && data.announcement;
       announcement = entry && typeof entry.slug === "string" && typeof entry.title === "string" ? entry : null;
       inbox = !!(data && data.inbox === true);
@@ -1034,20 +1025,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     // A turn comes only with \`ask: true\` (the portal's follow-up: the reader asks next), never with a question of its own.
     pendingAsk = ask === null ? null : { type: ${JSON.stringify(WIDGET_ASK_MESSAGE)}, ask: ask, turn: options.ask === true && options.turn && typeof options.turn === "object" ? options.turn : null };
     var path = "/widget" + (query || "");
-    // A page loading in it: until it says it can close itself, the loader's Close is there (on a phone).
     if (!frame) {
-      closable = false;
-      frame = newFrame(path);
-      loading = frame.src;
-      settled = false;
-      // Named before it's in the page, so its first page has the name too.
-      frame.name = ${JSON.stringify(WIDGET_PANEL_NAME)} + themed;
-      panel.appendChild(frame);
-      frame.addEventListener("load", function () {
-        frameLoaded = true;
-        settled = true;
-        release();
-      });
+      makeFrame(path);
     } else if (query !== null) {
       go(path);
     } else if (onPortal && frame.__tutiAt !== address(frame.__tutiPath)) {
@@ -1057,6 +1036,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     // Once it's where it's going: a page it moved to (another language) listens anew, so the ask waits for that one.
     if (pendingAsk && listening) sendAsk();
     showStandIn();
+    used = true;
     if (!opened) {
       returnFocus = from;
       opened = true;
@@ -1072,6 +1052,37 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     button.setAttribute("aria-expanded", "true");
     frame.focus();
   }
+
+  // The floating panel's frame, its page at \`path\`.
+  function makeFrame(path) {
+    // A page loading in it: until it says it can close itself, the loader's Close is there (on a phone).
+    closable = false;
+    frame = newFrame(path);
+    loading = frame.src;
+    settled = false;
+    // Named before it's in the page, so its first page has the name too.
+    frame.name = ${JSON.stringify(WIDGET_PANEL_NAME)} + themed;
+    panel.appendChild(frame);
+    frame.addEventListener("load", function () {
+      frameLoaded = true;
+      settled = true;
+      release();
+    });
+  }
+  // The panel's page starts loading as the visitor reaches for the launcher (the pointer over it, a touch on it, the keyboard's
+  // focus), so it's there by the click and the panel opens at once. Never on its own (on load, when idle): that would be a
+  // panel's page for every view of every page of the site. Until it opens it's a closed panel: not shown, nor told it is.
+  function warm() {
+    if (!frame) makeFrame("/widget");
+  }
+  button.addEventListener("pointerenter", warm);
+  button.addEventListener("pointerdown", warm);
+  button.addEventListener("focus", function () {
+    if (!placingFocus) warm();
+  });
+  // Opened at least once: until then the visitor hasn't seen its page, which may still move (another language, or what
+  // the panel's opened for), held hidden until the page it moved to has loaded.
+  var used = false;
 
   // The ask waiting for the floating panel's assistant, sent once it's listening.
   var listening = false;
@@ -1097,6 +1108,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     frame.__tutiVisit++;
     frame.__tutiBusy = false;
     settled = false;
+    if (!used) frameLoaded = false;
     frame.src = loading;
     showStandIn();
   }
@@ -1104,7 +1116,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // a question. One that has loaded, or is answering one, may be in use (an idea half typed, an answer coming), so it
   // stays, and its next page is in the language. Being handed a token doesn't matter: the moved page asks for its own.
   function movable(to) {
-    return to === frame ? !settled && !frame.__tutiBusy : !to.__tutiLoaded;
+    return to === frame ? !used || (!settled && !frame.__tutiBusy) : !to.__tutiLoaded;
   }
   // Panels in another language than the widget's now (given a page before it was known, or before the token said it), to
   // that page in it, where they may move.
@@ -1212,13 +1224,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       new window.MutationObserver(function () {
         mountInline();
         coverPage();
-        // Another page of a single-page site (the portal's changelog, an article with its Ask a question bar, or a page
-        // without it after one), maybe.
-        if (popup ? onChangelog() || askBarHere() : gaveWay && !askBarHere()) showPopup();
-        if (visitPending && !askBarHere()) {
-          recordVisit(visitPending);
-          visitPending = null;
-        }
+        // Another page of a single-page site (the portal's changelog), maybe.
+        if (popup && onChangelog()) showPopup();
       }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-modal", "open", "hidden"] });
     }
   });

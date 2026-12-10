@@ -43,10 +43,6 @@
 .widget-article :where(li > p):not(.rich-steps *) {
   margin-block: 0;
 }
-.widget-article :where(li)::marker {
-  color: var(--primary);
-  font-weight: 600;
-}
 
 /* While Feedback's selection bar shows (feedback-selection.tsx), top toasts appear below the pane's header (the bar
    and the statuses' pills under it), not over its actions. While one of its menus is open, opening where the toasts
@@ -124,8 +120,7 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
 }
 ::view-transition-old(.widget-leave),
 ::view-transition-old(.widget-forward),
-::view-transition-old(.widget-back),
-::view-transition-old(.widget-tab) {
+::view-transition-old(.widget-back) {
   animation: 150ms ease-out both widget-fade reverse;
 }
 ::view-transition-new(.widget-forward) {
@@ -134,8 +129,14 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
 ::view-transition-new(.widget-back) {
   animation: 200ms ease-out both widget-drop;
 }
+/* To another tab (UserJot's values): the one before fades out in 90ms while the new one fades in over 180ms, both at
+   once. The one before leaves as any view does (.widget-leave): the move it leaves by is the arriving view's (data-widget-move). */
+::view-transition-old(.widget-tab),
+:root[data-widget-move="widget-tab"]::view-transition-old(.widget-leave) {
+  animation: 90ms ease-out both widget-fade reverse;
+}
 ::view-transition-new(.widget-tab) {
-  animation: 150ms ease-out both widget-fade;
+  animation: 180ms ease-out both widget-fade;
 }
 @keyframes widget-fade {
   from {

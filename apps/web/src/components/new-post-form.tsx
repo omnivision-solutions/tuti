@@ -399,6 +399,8 @@ export function NewPostForm({
                   key={submitted}
                   bare
                   profile="post"
+                  // Written as the post's page shows it: the reading style (the widget's posts are in its own, RT8).
+                  textClassName={boxed ? undefined : "article-text gap-4 break-words text-reading"}
                   name="content"
                   label={t("details")}
                   placeholder={detailsPlaceholder ?? t("detailsPlaceholder")}
