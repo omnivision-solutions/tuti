@@ -632,7 +632,7 @@ async function DocsTree({ tree, current, extra, where }: { tree: DocsTree; curre
       title={title}
       aria-current={slug === current ? "page" : undefined}
       className={cn(
-        "flex items-center py-1.5 leading-5 text-(color:--tree-link) transition-colors hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-primary",
+        "flex items-center py-[5px] leading-[1.3125rem] text-(color:--tree-link) transition-colors hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-primary",
         className,
       )}
     >
@@ -680,21 +680,21 @@ async function DocsTree({ tree, current, extra, where }: { tree: DocsTree; curre
     </ul>
   );
   return (
-    // Its pages' names a step softer than the portal's muted grey in dark mode, so the current one and the sections stand out.
+    // 14px names in a soft grey (UserJot's, kept at 4.5:1 on the paper in light mode), so the current one and the sections stand out.
     <nav
       data-docs-tree
       aria-label={(await pageTranslator("helpCenter")).t("docsNav")}
-      className="flex flex-col gap-1 text-sm [--tree-link:var(--muted-foreground)] dark:[--tree-link:color-mix(in_oklch,var(--muted-foreground)_75%,var(--background))]"
+      className="flex flex-col gap-1 text-[0.875rem] [--tree-link:oklch(0.555_0.008_60)] dark:[--tree-link:oklch(0.585_0.004_160)]"
     >
       <DocsTreeCurrentInView />
       <DocsSidebarLinks className="mb-3 border-b pb-4" />
       {/* Each collection a section (a named group), always open: its name a heading (its page's link), its pages flush under it. */}
       {tree.collections.length > 0 && (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-7">
           {tree.collections.map((collection) => (
             // Named by its heading's name, read in that name's language; `where` keeps the sidebar's and the phone menu's ids apart.
             <div key={collection.slug} role="group" aria-labelledby={`docs-${where}-section-${collection.slug}`}>
-              {link(collection.slug, collection.name, locked(collection.name, collection.locked, collection.lang, `docs-${where}-section-${collection.slug}`), "gap-2 py-1 text-xs font-semibold tracking-wider text-foreground uppercase aria-[current=page]:font-semibold")}
+              {link(collection.slug, collection.name, locked(collection.name, collection.locked, collection.lang, `docs-${where}-section-${collection.slug}`), "gap-2 pt-0.5 pb-2 text-[0.6875rem] leading-4 font-semibold tracking-[0.07em] text-foreground uppercase aria-[current=page]:font-semibold")}
               {contents(collection)}
             </div>
           ))}
