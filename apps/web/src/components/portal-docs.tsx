@@ -632,7 +632,7 @@ async function DocsTree({ tree, current, extra, where }: { tree: DocsTree; curre
       title={title}
       aria-current={slug === current ? "page" : undefined}
       className={cn(
-        "flex items-center py-[5px] leading-[1.3125rem] text-(color:--tree-link) transition-colors hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-primary",
+        "flex items-center py-[5px] leading-[1.3125rem] text-tree-foreground transition-colors hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-primary",
         className,
       )}
     >
@@ -670,7 +670,7 @@ async function DocsTree({ tree, current, extra, where }: { tree: DocsTree; curre
         <li key={child.slug}>
           <details open={child.open}>
             <summary className="flex cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden">
-              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-(color:--tree-link) transition-transform [[open]>summary>&]:rotate-90" />
+              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-tree-foreground transition-transform [[open]>summary>&]:rotate-90" />
               {link(child.slug, child.name, named(child), "min-w-0 flex-1 gap-2 pl-1.5")}
             </summary>
             <div className="ml-3 pl-2">{contents(child)}</div>
@@ -680,11 +680,11 @@ async function DocsTree({ tree, current, extra, where }: { tree: DocsTree; curre
     </ul>
   );
   return (
-    // 14px names in a soft grey (UserJot's, kept at 4.5:1 on the paper in light mode), so the current one and the sections stand out.
+    // 14px names in a soft grey (`tree-foreground`), so the current one and the sections stand out.
     <nav
       data-docs-tree
       aria-label={(await pageTranslator("helpCenter")).t("docsNav")}
-      className="flex flex-col gap-1 text-[0.875rem] [--tree-link:oklch(0.555_0.008_60)] dark:[--tree-link:oklch(0.585_0.004_160)]"
+      className="flex flex-col gap-1 text-[0.875rem]"
     >
       <DocsTreeCurrentInView />
       <DocsSidebarLinks className="mb-3 border-b pb-4" />

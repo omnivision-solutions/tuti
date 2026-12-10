@@ -235,3 +235,10 @@ test.each(themes)("on the portal a status's label reads at 4.5:1 (%s): its colou
     }
   }
 });
+
+test.each(themes)("the Help center tree's page names read at 4.5:1 (%s): on the page and in the phone menu's sheet", (theme) => {
+  const text = srgb(portalToken(theme, "tree-foreground"));
+  for (const under of ["background", "popover"]) {
+    expect(contrast(text, srgb(portalToken(theme, under))), under).toBeGreaterThanOrEqual(4.5);
+  }
+});
