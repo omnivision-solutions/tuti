@@ -41,7 +41,9 @@ export function steps(event: Event): Step[] {
       const ran = event.workflows.flatMap((workflow, i) => (workflow.matched ? [step(`“${workflow.name}” ran`, `${event.id}:${i}`, look.icon, look.tint, workflow.what)] : []));
       // Where none matched, the handover's step after it says why (its detail).
       const why = ran.length > 0 && event.reason && ((HANDOVER_REASONS as Record<string, string>)[event.reason] ?? event.reason);
-      return why ? [step(why.charAt(0).toUpperCase() + why.slice(1), `${event.id}:why`, LOOKS.ai.icon, LOOKS.ai.tint, null), ...ran] : ran;
+      // In the look of whoever it came from: the person asking, Tuti's cap, else the AI.
+      const by = LOOKS[event.reason === "user_asked" ? "user" : event.reason === "too_many_replies" ? "tuti" : "ai"];
+      return why ? [step(why.charAt(0).toUpperCase() + why.slice(1), `${event.id}:why`, by.icon, by.tint, null), ...ran] : ran;
     }
     case "spam_filter":
       return [event.text === "let it through" ? step("Spam check passed") : step(`Spam filter ${event.text}`, event.id, ShieldXIcon, "bg-destructive/15 text-destructive")];

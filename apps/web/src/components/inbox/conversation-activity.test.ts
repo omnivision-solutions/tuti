@@ -1,4 +1,4 @@
-import { SparklesIcon, ZapIcon } from "lucide-react";
+import { ClockIcon, MessageSquareIcon, SparklesIcon, ZapIcon } from "lucide-react";
 import { expect, test } from "vitest";
 
 import { span, steps, untilNow } from "./conversation-activity";
@@ -38,6 +38,9 @@ test("each step is one line: a run as the workflows that matched, the spam filte
     ["“No LTDs support” ran", ZapIcon],
   ]);
   expect(steps({ ...handover, reason: "answer_failed" })[0]!.text).toBe("The AI's answer failed");
+  // In the look of whoever it came from: the person asking, Tuti's cap.
+  expect(steps({ ...handover, reason: "user_asked" })[0]!.icon).toBe(MessageSquareIcon);
+  expect(steps({ ...handover, reason: "too_many_replies" })[0]!.icon).toBe(ClockIcon);
   // None matched: the handover's step says why.
   expect(steps({ ...handover, workflows: [run.workflows[1]!] })).toEqual([]);
   expect(steps(event({ kind: "spam_filter", actor: "spam_filter", who: "Spam filter", text: "let it through" })).map((step) => step.text)).toEqual(["Spam check passed"]);
