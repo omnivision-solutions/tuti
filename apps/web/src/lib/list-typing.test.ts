@@ -43,6 +43,7 @@ test("⌘/Ctrl+Shift+8 or 7 makes the lines a list, numbered from 1, or plain ag
   expect(toggle("Steps:\n[Sign out\n\n1. Clear the cache]\nThanks", false)).toBe("Steps:\n- Sign out\n\n- Clear the cache\nThanks");
   expect(toggle("[a\n- b\n]c", true)).toBe("1. a\n2. b\nc");
   expect(toggle("|", false)).toBe("- ");
+  expect(toggle("|\nhello", false)).toBe("- \nhello");
   expect(toggle("- a\n  - b|", false)).toBe("- a\n  b");
   expect(toggle("[- a\n- b]", false)).toBe("a\nb");
   expect(toggle("[1. a\n2. b]", true)).toBe("a\nb");

@@ -3,6 +3,9 @@ import type { ClipboardEvent, KeyboardEvent } from "react";
 /** A change to a text box's value: `text` in place of what's from `from` to `to`. */
 type Edit = { from: number; to: number; text: string };
 
+/** Where the line `at` is on starts (lastIndexOf takes -1 as 0, which would find a newline at the very start). */
+const lineStartAt = (value: string, at: number) => (at === 0 ? 0 : value.lastIndexOf("\n", at - 1) + 1);
+
 /** A list line's start: its indent, then "- ", "* " or "• ", or "1. " / "1) " (lib/message-lists.ts reads them back). */
 const MARKER = /^(\s*)(?:([-*•])|(\d{1,3})([.)]))(\s+)/;
 
@@ -15,7 +18,7 @@ export function enterInList(value: string, start: number, end: number): Edit | n
   if (start !== end) {
     return null;
   }
-  const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+  const lineStart = lineStartAt(value, start);
   const marker = MARKER.exec(value.slice(lineStart, start));
   if (!marker) {
     return null;
@@ -34,7 +37,7 @@ export function enterInList(value: string, start: number, end: number): Edit | n
  * selection stay blank.
  */
 export function toggleList(value: string, start: number, end: number, ordered: boolean): Edit {
-  const from = value.lastIndexOf("\n", start - 1) + 1;
+  const from = lineStartAt(value, start);
   // A selection ending at a line's start (three whole lines selected) leaves that line out.
   const last = end > start && value[end - 1] === "\n" ? end - 1 : end;
   const lineEnd = value.indexOf("\n", last);
@@ -175,10 +178,13 @@ export function listKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
   const box = event.currentTarget;
   if ((event.code === "Digit8" || event.code === "Digit7") && event.shiftKey && (event.metaKey || event.ctrlKey) && !event.altKey && !box.readOnly) {
     event.preventDefault();
+    const caret = box.selectionStart === box.selectionEnd;
     const edit = toggleList(box.value, box.selectionStart, box.selectionEnd, event.code === "Digit7");
     apply(box, edit);
-    // The lines stay selected, so the same keys again (or the other kind) act on all of them.
-    box.setSelectionRange(edit.from, edit.from + edit.text.length);
+    // Selected lines stay selected, so the same keys again (or the other kind) act on all of them; a caret stays a caret,
+    // at the line's end, to type the item.
+    const end = edit.from + edit.text.length;
+    box.setSelectionRange(caret ? end : edit.from, end);
     return;
   }
   // keyCode 229: Safari's Enter that confirms an input method's word comes after compositionend, isComposing false.

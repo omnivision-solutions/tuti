@@ -44,20 +44,22 @@ test("Enter continues a list only as a plain Enter in a box that can be typed in
       }
     }
     box.remove();
-    return { value: box.value, prevented };
+    return { value: box.value, prevented, selection: [box.selectionStart, box.selectionEnd] };
   };
   const toggle = { key: "&", code: "Digit7", shiftKey: true, ctrlKey: true };
   expect(press({}).prevented).toBe(true);
-  expect(press(toggle)).toEqual({ value: "1. a", prevented: true });
+  // With a caret, the caret stays at the line's end, to type on.
+  expect(press(toggle)).toEqual({ value: "1. a", prevented: true, selection: [4, 4] });
+  expect(press(toggle, false, "")).toEqual({ value: "1. ", prevented: true, selection: [3, 3] });
   // The toggled lines stay selected: the keys again make them plain again.
   expect(press(toggle, false, "a\nb\nc", [0, 5]).value).toBe("1. a\n2. b\n3. c");
   expect(press(toggle, false, "a\nb\nc", [0, 5], true).value).toBe("a\nb\nc");
-  expect(press({ paste: true })).toEqual({ value: "- a\n- b\n- c", prevented: true });
+  expect(press({ paste: true })).toMatchObject({ value: "- a\n- b\n- c", prevented: true });
   // Shift+Enter, ⌘/Ctrl/Alt+Enter (the box's own, or nothing while a file uploads), an input method's Enter (Safari's comes as keyCode 229), Ctrl+Alt+Shift+7, and anything in a read-only
   // box (a reply being sent): the browser's own.
   const own = [[{ shiftKey: true }], [{ ctrlKey: true }], [{ metaKey: true }], [{ altKey: true }], [{ keyCode: 229 }], [{ isComposing: true }], [{ ...toggle, altKey: true }], [{}, true], [toggle, true], [{ paste: true }, true]] as const;
   for (const [keys, readOnly] of own) {
-    expect(press(keys, readOnly)).toEqual({ value: "- a", prevented: false });
+    expect(press(keys, readOnly)).toMatchObject({ value: "- a", prevented: false });
   }
 });
 
