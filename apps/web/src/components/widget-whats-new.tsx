@@ -2,7 +2,8 @@
 
 import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
 
-import { type Fresh, laterSeen, unreadSlugs } from "@/lib/whats-new";
+import { ChangelogSeen } from "@/components/changelog-seen";
+import { type Fresh, laterSeen, seenByOpening, unreadSlugs } from "@/lib/whats-new";
 import { WIDGET_SEEN_BEFORE_MESSAGE, WIDGET_SEEN_MESSAGE } from "@/lib/widget-messages";
 import { useTranslations } from "next-intl";
 
@@ -13,10 +14,23 @@ const Unread = createContext<string[]>([]);
  * script says when that was (this browser's, or for someone the page signs in, any device's); `seen` is the
  * portal's signed-in reader's, and the later of the two counts (as it was when this opened: recording the visit
  * refreshes the page with the new one, which would unmark everything at once). With `at` (What's new itself), it then tells
- * the script they've now seen everything up to `at`. Nothing is unread until the script answers (none
- * answers a panel opened outside it).
+ * the script they've now seen everything up to `at`. With `opened` (one update, opened from Home), once the script has
+ * answered, up to that update's own announcement where that marks nothing else unshown (seenByOpening), on the server too for
+ * the portal's signed-in reader. Nothing is unread until the script answers (none answers a panel opened outside it).
  */
-export function WidgetUnread({ fresh, seen, at, children }: { fresh: Fresh[]; seen: string | null; at?: string | null; children: ReactNode }) {
+export function WidgetUnread({
+  fresh,
+  seen,
+  at,
+  opened,
+  children,
+}: {
+  fresh: Fresh[];
+  seen: string | null;
+  at?: string | null;
+  opened?: { slug: string; projectSlug: string; signedIn: boolean };
+  children: ReactNode;
+}) {
   const [before, setBefore] = useState<string | null | undefined>(undefined);
   const [seenBefore] = useState(seen);
   useEffect(() => {
@@ -34,7 +48,18 @@ export function WidgetUnread({ fresh, seen, at, children }: { fresh: Fresh[]; se
     return () => window.removeEventListener("message", listen);
   }, [at]);
   const unread = useMemo(() => (before === undefined ? [] : unreadSlugs(fresh, laterSeen(seenBefore, before))), [fresh, seenBefore, before]);
-  return <Unread value={unread}>{children}</Unread>;
+  const openedAt = opened && before !== undefined ? seenByOpening(fresh, laterSeen(seenBefore, before), opened.slug) : null;
+  useEffect(() => {
+    if (openedAt) {
+      window.parent.postMessage({ type: WIDGET_SEEN_MESSAGE, at: openedAt }, "*");
+    }
+  }, [openedAt]);
+  return (
+    <Unread value={unread}>
+      {opened && <ChangelogSeen projectSlug={opened.projectSlug} at={openedAt} signedIn={opened.signedIn} />}
+      {children}
+    </Unread>
+  );
 }
 
 /** An entry's unread dot, with "Unread" for screen readers. */

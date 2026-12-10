@@ -1727,6 +1727,7 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
 });
 
 test("someone a customer's site signs in sees what's new on one device, and it isn't new on their others", async ({ browser }, testInfo) => {
+  test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -1840,6 +1841,28 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await tablet.context().close();
   await phone.context().close();
   await laptop.context().close();
+
+  // A newer announcement, opened from Home on another device: the earlier one seen (in Updates, on the laptop) as only the
+  // widget's script knows, opening this one marks it seen, and Home's "1 new" goes.
+  await api("/changelog", { title: "Offline mode", body: "Works on the train." });
+  await api("/changelog/2/publish", {});
+  const desktop = await (await browser.newContext()).newPage();
+  await desktop.goto(site);
+  await desktop.getByRole("button", { name: /^Feedback/ }).click();
+  const desktopWidget = desktop.frameLocator('iframe[title="Feedback"]');
+  const desktopLatest = desktopWidget.getByRole("region", { name: "Latest update" });
+  await expect(desktopLatest).toContainText("Offline mode");
+  await expect(desktopLatest).toContainText("1 new");
+  // Marked once the script has answered the update's own panel (what they'd seen decides it).
+  const entryAnswered = await seenAnswers(desktop, "whats-new");
+  await desktopLatest.getByRole("link", { name: /Offline mode/ }).click();
+  await expect(desktopWidget.getByRole("heading", { level: 1, name: "Offline mode" })).toBeVisible();
+  await expect.poll(entryAnswered).toBeGreaterThan(0);
+  const desktopAnswered = await seenAnswers(desktop, "home");
+  await desktopWidget.getByRole("link", { name: "Home", exact: true }).click();
+  await expect.poll(desktopAnswered).toBeGreaterThan(0);
+  await expect(desktopLatest).not.toContainText("1 new");
+  await desktop.context().close();
 });
 
 test("someone a customer's site signs in comments on an update in the widget, edits and deletes their own; signed out, it says how to sign in", async ({ browser }, testInfo) => {

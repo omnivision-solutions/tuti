@@ -37,7 +37,6 @@ import { WIDGET_LABEL, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsBack, docsHref, panelScreenKey } from "@/lib/widget-docs";
 import { docsSearchQuery } from "@/lib/portal-docs-reads";
-import { seenByOpening } from "@/lib/whats-new";
 import { brandCss } from "@/lib/colors";
 import { MAX_POST_TITLE } from "@/server/operations/create";
 import { serverCaller, unlessForbidden } from "@/server/trpc/server";
@@ -826,7 +825,7 @@ async function WhatsNew({ slug }: { slug: string }) {
 /**
  * One entry, from its card in Updates (or Home's), under the shared header: back to Updates, its portal page, Close. Opened
  * from Home (`home`): Back goes there, and, Home's way to it skipping Updates' list, opening it marks it seen where that
- * marks nothing else unshown (seenByOpening).
+ * marks nothing else unshown (WidgetUnread's `opened`, once the widget's script has said what they've seen).
  */
 async function WhatsNewEntry({ slug, update, home }: { slug: string; update: string; home: boolean }) {
   // As on its portal page (changelog.portalEntry): the entry with its reactions, its comments (the team's marked, the
@@ -847,7 +846,6 @@ async function WhatsNewEntry({ slug, update, home }: { slug: string; update: str
   const { entry, comments, commenter: portalSignedIn, media } = read;
   const commentMedia = media.comments;
   const news = home ? await (await serverCaller()).widget.whatsNew({ project: slug }) : null;
-  const seenAt = news && seenByOpening(news.seen.fresh, news.seen.seen, entry.slug);
   const page = (
     <div className="flex flex-col gap-4">
       <WidgetBar back={backHref} backLabel={backLabel} open={await portalHref(`/changelog/${entry.slug}`)} />
@@ -894,9 +892,8 @@ async function WhatsNewEntry({ slug, update, home }: { slug: string; update: str
       </section>
     </div>
   );
-  return news && seenAt ? (
-    <WidgetUnread {...news.seen} at={seenAt}>
-      <ChangelogSeen projectSlug={slug} at={seenAt} signedIn={news.signedIn} />
+  return news ? (
+    <WidgetUnread {...news.seen} opened={{ slug: entry.slug, projectSlug: slug, signedIn: news.signedIn }}>
       {page}
     </WidgetUnread>
   ) : (
