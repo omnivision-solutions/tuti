@@ -1213,6 +1213,8 @@ test("data-theme or TutiSettings.theme picks light or dark for the button and ev
   const dark = loadWidget({ attributes: { "data-theme": "dark" }, before: (page) => inlineMount(page, "docs") });
   await settled();
   expect(dark.panel.style.background).toBe(DARK_PANEL);
+  // Its edge, a faint ring in the mode's ink, shows on a page of the panel's own colour.
+  expect(dark.panel.style.boxShadow).toMatch(/^0 0 0 1px rgba\(255, 255, 255, 0\.1\), /);
   expect(dark.button!.style.color).toBe("oklch(0.221 0.048 151.7)");
   expect(dark.inlineFrames.map((frame) => frame.name)).toEqual(["tuti-inline:dark"]);
   dark.Tuti.open();
@@ -1222,6 +1224,7 @@ test("data-theme or TutiSettings.theme picks light or dark for the button and ev
   const light = loadWidget({ settings: { theme: "light" } });
   light.Tuti.open();
   expect(light.frame!.name).toBe("tuti-panel:light");
+  expect(light.panel.style.boxShadow).toMatch(/^0 0 0 1px rgba\(0, 0, 0, 0\.08\), /);
   expect(loadWidget({ attributes: { "data-theme": "light" }, settings: { theme: "dark" } }).panel.style.background).toBe(LIGHT_PANEL);
 
   // Auto, the default, adds no theme to the frames' names; an unknown theme is reported, and it's auto.
