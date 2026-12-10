@@ -28,7 +28,12 @@ test("a portal post: the team's reply stands out, its status history and voters;
   // Ada posts, Bo votes for it.
   const ada = await signUp(browser, portalUrl(slug), "Ada");
   await ada.goto("/feedback/feature-requests");
-  await postFeedback(ada, "Dark mode");
+  await ada.getByRole("button", { name: "New post" }).click();
+  const share = ada.getByRole("dialog", { name: "Share an idea" });
+  await share.getByLabel("Title").fill("Dark mode");
+  await share.getByRole("textbox", { name: "Details" }).fill("Easier on the eyes at night.");
+  await share.getByRole("button", { name: "Submit post" }).click();
+  await expect(ada.getByRole("link", { name: "Dark mode" })).toBeVisible({ timeout: 15_000 });
   await postFeedback(ada, "Offline mode");
   const bo = await signUp(browser, portalUrl(slug), "Bo");
   await bo.goto("/feedback/feature-requests/dark-mode-1");
@@ -69,6 +74,12 @@ test("a portal post: the team's reply stands out, its status history and voters;
       await expect(reply.locator(":scope > div").first()).toHaveCSS("background-color", await token(visitor, "--soft"));
       // Its status history, after the reply: the change and when, not who made it.
       await expect(activity.getByRole("listitem").last()).toHaveText(/^Moved to Planned · /);
+      // Its text in the reading style, a help article's (docs/design.md, Type scale): 16px on 28px lines in the reading
+      // grey, not the full ink.
+      const text = visitor.getByRole("article").getByText("Easier on the eyes at night.");
+      await expect(text).toHaveCSS("font-size", "16px");
+      await expect(text).toHaveCSS("line-height", "28px");
+      await expect(text).not.toHaveCSS("color", await token(visitor, "--foreground"));
       // When the team expects it, beside its status.
       await expect(visitor.getByRole("article").getByText(expected, { exact: true })).toBeVisible();
       // Who wants it: their faces (Bo's, the latest, first) and how many.

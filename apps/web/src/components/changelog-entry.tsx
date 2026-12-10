@@ -162,7 +162,8 @@ export function ChangelogEntryView({
             <Excerpt doc={entry.doc} />
           </div>
         ) : (
-          <RichText lang={textLang} doc={entry.doc} mediaUrls={mediaUrls} className={cn("rich-text break-words", onPage && "text-base leading-7 text-foreground/85")} />
+          // Its own page: the reading style, as a help article's (docs/design.md, Rich text); the widget's panel keeps the base.
+          <RichText lang={textLang} doc={entry.doc} mediaUrls={mediaUrls} className={cn("rich-text break-words", onPage && "article-text gap-4 text-reading")} />
         )}
         {onPage && entry.posts.length > 0 ? (
           // The ideas it shipped, with how many asked: a pill each. One idea: the entry's title says which (its title is read
