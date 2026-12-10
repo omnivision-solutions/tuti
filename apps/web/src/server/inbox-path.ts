@@ -120,6 +120,16 @@ export async function handOverAndTell(projectId: string, conversation: { id: str
   return handed;
 }
 
+/**
+ * Handed to the team while closed ("Ask a person" on one the `close-answered` job closed): open again and waiting on the
+ * team, so it's in their views. Whether it was.
+ */
+async function reopenForTeam(tx: Prisma.TransactionClient, conversationId: string, now: Date) {
+  const reopened = await tx.$executeRaw`UPDATE "conversation" SET "status" = 'OPEN', "waitingSince" = COALESCE("waitingSince", ${now}), "activeAt" = ${now}, "updatedAt" = ${now}
+    WHERE "id" = ${conversationId} AND "status" = 'CLOSED'`;
+  return reopened > 0;
+}
+
 /** `conversation.handed_over`, once the conversation's own news (`conversation.created`, the message) has gone. */
 async function handedOverEvent(projectId: string, number: number, handed: Handed) {
   if (handed.handedOver) {
@@ -428,13 +438,15 @@ export async function handOver(
       if (conversation.handledBy === "AI" && handledBy === "TEAM") {
         await escalateAsked(tx, projectId, conversationId);
       }
+      const reopened = handledBy === "TEAM" && (await reopenForTeam(tx, conversationId, now));
       await logEvents(tx, conversationId, [
+        ...(reopened ? [{ kind: "status" as const, actor: "user" as const, details: { status: "open" as const } }] : []),
         ...(checked.length > 0 ? [{ kind: "workflows_ran" as const, actor: "workflow" as const, details: { trigger: "about_to_hand_over", reason: why, workflows: checked } }] : []),
         ...(held.keep ? [] : [{ kind: "handed_over" as const, actor: "workflow" as const, details: { reason: why } }]),
       ]);
       // Open pages hear of what they show changing: a workflow's run, a reply or the AI's line, a new owner. A conversation
       // that was the team's and stays so with nothing said (every new one with no workflows) changed nothing a list shows.
-      if (checked.length > 0 || held.reply !== undefined || said || handledBy !== conversation.handledBy) {
+      if (checked.length > 0 || held.reply !== undefined || said || handledBy !== conversation.handledBy || reopened) {
         await notifyInbox(tx, { projectId, conversationId, number: conversation.number, userId: conversation.userId, visitorHash: conversation.visitorHash, email: conversation.email });
       }
       return { handedOver: held.keep ? null : why, changed: { priority: held.priority, handledBy } };
@@ -470,7 +482,11 @@ export async function handOver(
         if (conversation.handledBy === "AI") {
           await escalateAsked(tx, projectId, conversationId);
         }
-        await logEvents(tx, conversationId, [{ kind: "handed_over", actor: "workflow", details: { reason } }]);
+        const reopened = await reopenForTeam(tx, conversationId, new Date());
+        await logEvents(tx, conversationId, [
+          ...(reopened ? [{ kind: "status" as const, actor: "user" as const, details: { status: "open" as const } }] : []),
+          { kind: "handed_over", actor: "workflow", details: { reason } },
+        ]);
         return { handedOver: reason, changed: { handledBy: "TEAM" } };
       })
       .catch((fallbackError: unknown): Handed | null => {

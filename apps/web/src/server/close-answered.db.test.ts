@@ -55,13 +55,16 @@ test("closes what the AI answered last after the project's days with no reply, a
   const spam = await conversation(4 * DAY, ["AI"], { spam: true });
   const held = await conversation(4 * DAY, ["AI"], { spamHeldAt: new Date() });
   const due = await conversation(4 * DAY, ["AI"], { pathDueAt: new Date() });
+  // Its answer's email failed: they never got it.
+  const failed = await conversation(4 * DAY);
+  await prisma.conversationMessage.updateMany({ where: { conversationId: failed.id, author: "AI" }, data: { emailStatus: "FAILED" } });
   const messages = await prisma.conversationMessage.count({ where: { projectId } });
 
   // Two runs at once close each one once.
   const [first, second] = await Promise.all([run(), run()]);
   expect(Number(first!.closed) + Number(second!.closed)).toBe(2);
   expect([await status(answered), await status(noted)]).toEqual(["CLOSED", "CLOSED"]);
-  for (const left of [recent, replied, teams, spam, held, due]) {
+  for (const left of [recent, replied, teams, spam, held, due, failed]) {
     expect(await status(left)).not.toBe("CLOSED");
   }
   // Said once in its Activity; nothing written to the customer, and nothing for the team to hear of.

@@ -555,7 +555,8 @@ export async function wakeConversations(_input: JobInput<"wakeConversations">, l
  * Closes the conversations the AI has and answered last (its answer, or a workflow's set reply: the latest message that
  * isn't a note is the AI's) that got no reply in the project's `aiCloseAfterDays`, as a teammate closing does, telling
  * nobody: not the customer, not the team. Not one the team has, nor spam, held by the spam filter, with an AI turn due,
- * or sample content. The customer writing again opens it, still with the AI. Each closing in its Activity, by Tuti.
+ * whose answer's email failed, or sample content. The customer writing again opens it, still with the AI; "Ask a person"
+ * after opens it for the team (handOver). Each closing in its Activity, by Tuti.
  * Locked as it's picked, so an overlapping run skips it, and a message landing meanwhile (it moves `lastMessageAt`)
  * keeps it open.
  */
@@ -570,7 +571,9 @@ export async function closeAnswered(_input: JobInput<"closeAnswered">, log: JobL
         WHERE c."handledBy" = 'AI' AND c."status" <> 'CLOSED' AND NOT c."spam" AND c."spamHeldAt" IS NULL AND c."pathDueAt" IS NULL AND NOT c."sample"
           AND p."aiCloseAfterDays" IS NOT NULL
           AND c."lastMessageAt" < ${now}::timestamp - make_interval(days => p."aiCloseAfterDays")
-          AND (SELECT m."author" FROM "conversation_message" m WHERE m."conversationId" = c."id" AND NOT m."note" ORDER BY m."createdAt" DESC, m."id" DESC LIMIT 1) = 'AI'
+          -- Not an answer whose email failed: they never got it, and the team sees that in With AI.
+          AND (SELECT m."author" = 'AI' AND m."emailStatus" IS DISTINCT FROM 'FAILED' FROM "conversation_message" m
+            WHERE m."conversationId" = c."id" AND NOT m."note" ORDER BY m."createdAt" DESC, m."id" DESC LIMIT 1)
         ORDER BY c."lastMessageAt"
         LIMIT 500
         FOR UPDATE OF c SKIP LOCKED
