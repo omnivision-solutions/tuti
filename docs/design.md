@@ -595,7 +595,7 @@ the list picks none to approve at once.
     status menu on the right, then the sorts (one board: the sorts then the status menu, wrapping); the shipped line
     and Get updates under the list.
   - **A post**: the shared page header (back link to the board, the 36px title, 28px on phones), the byline, then the
-    status pill and "Expected <month>" with a calendar, the body at 17px. The rail is a plain column, no card:
+    status pill and "Expected <month>" with a calendar, the body in the reading style (Type scale). The rail is a plain column, no card:
     **Upvote** with the count after a rule (`shape="upvote"`; the page's one filled primary before voting; voted,
     "Upvoted" in the accent's soft tint with a thin inset ring in it), Subscribe a secondary grey fill with "Get an
     email as it moves forward and when it ships." under it (In progress: "when it ships") (Unsubscribe quiet, without the line), the voters' faces under a "Voters" label, then
