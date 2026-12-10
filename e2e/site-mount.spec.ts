@@ -327,7 +327,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   // Home's help card opens the Help center there, its search ready; Enter searches at its own address there. Once the
   // page's script runs (its Search button goes), the box searches in the page; nothing found, it offers all articles;
   // cleared, it's back to them.
-  await visitor.getByRole("link", { name: /^Find an answer/ }).click();
+  await visitor.getByRole("link", { name: /^Search for help/ }).click();
   await expect(visitor).toHaveURL(at("?tab=docs&focus=search"));
   const docsSearch = visitor.getByRole("searchbox", { name: "Search the help center" });
   await expect(visitor.getByRole("search").filter({ has: docsSearch })).toHaveAttribute("action", "/support/widget");

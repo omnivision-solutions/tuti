@@ -222,7 +222,7 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
     }
   }
   // The widget's panel takes the portal's look (docs/design.md → Portals → Widget), in light and dark: the project's fonts,
-  // Home's cards white on the page's colour (the portal's cards), the open tab a neutral pill (not the accent), vote boxes
+  // Home's cards white on the page's colour (the portal's cards), the open tab in the accent (its icon and label, on a wash of it), vote boxes
   // grey fills, and a vote cast the accent's tint with a ring.
   await reader.setViewportSize({ width: 400, height: 600 });
   for (const scheme of ["light", "dark"] as const) {
@@ -241,8 +241,9 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
     await expect(ideaCard).not.toHaveCSS("box-shadow", "none");
     const home = reader.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" });
     // The pill is its own box behind the icon (it slides between tabs).
-    await expect(home.locator(".widget-tab-pill")).toHaveCSS("background-color", await token(reader, "--accent"));
-    await expect(home.locator("svg")).toHaveCSS("color", await token(reader, "--foreground"));
+    await expect(home.locator(".widget-tab-pill")).toBeVisible();
+    await expect(home).toHaveCSS("color", await token(reader, "--primary"));
+    await expect(home).toHaveCSS("font-weight", "500");
     await checkpoint(reader, `widget home ${scheme}`);
 
     await reader.goto("/widget?tab=feedback");

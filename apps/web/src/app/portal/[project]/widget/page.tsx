@@ -317,14 +317,14 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
                 className={cn(
                   // Its focus ring inset: the bar clips what reaches past the panel's sides (the held tab's hit area).
                   "widget-press group flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 text-xs focus-visible:outline-offset-[-2px]",
-                  // The open tab only changes colour: a bolder label would be wider and could wrap where the others fit.
-                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                  // The open tab in the accent (brandCss's `--primary`: a shade that reads on the panel), its label medium.
+                  active ? "font-medium text-primary" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {/* The open tab: a neutral pill behind its icon (the accent is the header's). */}
+                {/* The open tab: a light wash of the accent behind its icon. */}
                 <span className={cn("relative grid h-7 w-11 place-items-center rounded-full transition-colors", !active && "group-hover:bg-muted")}>
                   {/* Its own box, so a move between tabs slides only the pill (globals.css), the icons staying in the bar. */}
-                  {active && <span className="widget-tab-pill absolute inset-0 rounded-full bg-accent" />}
+                  {active && <span className="widget-tab-pill absolute inset-0 rounded-full bg-primary/14 dark:bg-primary/18" />}
                   <Icon aria-hidden className="relative size-5" />
                 </span>
                 {/* Five tabs leave a label about 70px: a long one ("Centro de ayuda") wraps at its space, a single long word is hyphenated, never cut. */}
@@ -363,9 +363,9 @@ const CARD = "rounded-xl bg-card px-4 shadow-card ring-1 ring-card-edge";
 const SMALL = "text-[0.75rem]/4";
 /**
  * Home's boxes that only look like one (writing to the team, searching): the words (SMALL), and a plain muted icon on the
- * right. As tall as a real box (42px), a tap target.
+ * right. 34px tall, a step under a real box: the card around it is the tap target.
  */
-const FAKE_BOX = cn("flex items-center gap-2 rounded-lg border border-input bg-card px-3 py-3 text-muted-foreground dark:bg-background", SMALL);
+const FAKE_BOX = cn("flex items-center gap-2 rounded-lg border border-input bg-card px-3 py-2 text-muted-foreground dark:bg-background", SMALL);
 /**
  * A row of a card (`overflow-hidden`) reaching its edges, so its hover fills the card to its rounded corners; its focus ring
  * inside it, where the card doesn't clip it.
@@ -431,12 +431,12 @@ async function Home({
             {/* Its top one link, as the message card: its box only looks like one, and opens Help with its search focused. */}
             <Link
               href={at("/widget?tab=docs&focus=search")}
-              className={cn(CARD_ROW, "flex-col items-stretch gap-3 pt-4", suggested.length > 0 ? "pb-2" : "pb-4")}
+              className={cn(CARD_ROW, "flex-col items-stretch gap-2 pt-4", suggested.length > 0 ? "pb-2" : "pb-4")}
             >
-              <span className="font-semibold">{t("findAnswer")}</span>
+              <span className="font-semibold">{t("searchForHelp")}</span>
               {/* Its words in the link's name too; the magnifier is only drawn, on the right as the message card's arrow. */}
               <span className={FAKE_BOX}>
-                <span className="min-w-0 flex-1 truncate">{t("searchForHelp")}</span>
+                <span className="min-w-0 flex-1 truncate">{t("askQuestion")}</span>
                 <SearchIcon aria-hidden className="size-4 shrink-0" />
               </span>
             </Link>
