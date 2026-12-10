@@ -1096,9 +1096,9 @@ function Conversation({
                   <p className="text-xs text-muted-foreground">
                     {m.ai ? t("ai") : m.fromTeam ? (m.name ?? t("theTeam")) : t("you")} · {timeAgo(new Date(m.createdAt), new Date(), language)}
                   </p>
-                  <p lang={m.language ?? undefined} className="text-sm break-words whitespace-pre-wrap">
+                  <div lang={m.language ?? undefined} className="text-sm break-words whitespace-pre-wrap">
                     <MessageText text={m.body} ugc={!m.fromTeam} />
-                  </p>
+                  </div>
                   {m.original !== null && (
                     // A translated reply: what the team wrote, a click away (docs/plan.md L22).
                     <details
@@ -1110,9 +1110,9 @@ function Conversation({
                         <span className="group-open:hidden">{t("showOriginal")}</span>
                         <span className="hidden group-open:inline">{t("hideOriginal")}</span>
                       </summary>
-                      <p lang={opened.teamLanguage} className="mt-1 scroll-mb-40 text-sm break-words whitespace-pre-wrap text-foreground">
+                      <div lang={opened.teamLanguage} className="mt-1 scroll-mb-40 text-sm break-words whitespace-pre-wrap text-foreground">
                         <MessageText text={m.original} ugc={false} />
-                      </p>
+                      </div>
                     </details>
                   )}
                   <MessageAttachments

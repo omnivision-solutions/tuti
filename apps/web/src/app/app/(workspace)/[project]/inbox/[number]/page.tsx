@@ -235,9 +235,9 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
                               </p>
                             )}
                             {message.note ? (
-                              <p className="text-sm break-words whitespace-pre-wrap">
+                              <div className="text-sm leading-normal break-words whitespace-pre-wrap">
                                 <MessageText text={message.body} ugc={false} />
-                              </p>
+                              </div>
                             ) : (
                               <MessageTranslation
                                 id={message.id}
@@ -261,9 +261,9 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
                             {message.original && (
                               <details className="text-xs text-muted-foreground">
                                 <summary className="cursor-pointer">Show the whole email</summary>
-                                <p className="mt-1 break-words whitespace-pre-wrap">
+                                <div className="mt-1 text-sm break-words whitespace-pre-wrap">
                                   <MessageText text={message.original} ugc={message.author === "USER"} />
-                                </p>
+                                </div>
                               </details>
                             )}
                           </div>
