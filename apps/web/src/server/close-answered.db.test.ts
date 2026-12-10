@@ -1,12 +1,15 @@
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
+import { mailbox } from "@/test/mailbox";
 
 import { getAiFirst, updateAiFirst } from "./operations/ai-first";
 import { getConversationActivity } from "./operations/conversation-activity";
+import { mailSubdomain } from "./inbound";
+import { notifyInboxNow, subscribeInbox } from "./live";
 import { addMessage, createConversation } from "./operations/conversations";
 
 /**
@@ -62,16 +65,51 @@ test("closes what the AI answered last after the project's days with no reply, a
   await prisma.conversationMessage.updateMany({ where: { conversationId: failed.id, author: "AI" }, data: { emailStatus: "FAILED" } });
   const unsent = await conversation(4 * DAY);
   await prisma.conversationMessage.updateMany({ where: { conversationId: unsent.id, author: "AI" }, data: { emailStatus: null } });
-  // Seen in the widget before it was emailed: they got it.
+  // Seen in the widget before it was emailed: they got it. Seen only an hour ago: counted from then.
   const seen = await conversation(4 * DAY);
-  await prisma.conversationMessage.updateMany({ where: { conversationId: seen.id, author: "AI" }, data: { emailStatus: null, seenAt: new Date() } });
+  await prisma.conversationMessage.updateMany({ where: { conversationId: seen.id, author: "AI" }, data: { emailStatus: null, seenAt: new Date(Date.now() - 4 * DAY) } });
+  const seenLate = await conversation(4 * DAY);
+  await prisma.conversationMessage.updateMany({ where: { conversationId: seenLate.id, author: "AI" }, data: { emailStatus: null, seenAt: new Date(Date.now() - 3_600_000) } });
+  // Written 4 days ago, held back (the project's email paused), emailed now by the sender: counted from now.
+  const sentLate = await conversation(4 * DAY, ["AI"], { emailVerified: true });
+  await prisma.conversationMessage.updateMany({ where: { conversationId: sentLate.id, author: "AI" }, data: { emailStatus: null, requestId: "their-question" } });
+  vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
+  await mailSubdomain(projectId);
+  await handlers.sendConversationReplies({}, quiet);
+  vi.unstubAllEnvs();
+  expect(mailbox.emails.filter((email) => email.to.includes(`e2e-ai-${4 * DAY}@example.com`))).toHaveLength(1);
+  // Snoozed: its snooze goes with it, as a teammate's close does.
+  const snoozed = await conversation(4 * DAY, ["AI"], { snoozedUntil: new Date(Date.now() + DAY), snoozedAt: new Date() });
+  const sample = await conversation(4 * DAY, ["AI"], { sample: true });
   const messages = await prisma.conversationMessage.count({ where: { projectId } });
 
-  // Two runs at once close each one once.
-  const [first, second] = await Promise.all([run(), run()]);
-  expect(Number(first!.closed) + Number(second!.closed)).toBe(3);
-  expect([await status(answered), await status(noted), await status(seen)]).toEqual(["CLOSED", "CLOSED", "CLOSED"]);
-  for (const left of [recent, replied, teams, spam, held, due, failed, unsent]) {
+  // Open pages hear of each one closing, as of a teammate's close. (NOTIFYs arrive in order: a marker after the run is
+  // heard after it.)
+  const heard: string[] = [];
+  const stop = subscribeInbox((change) => change.projectId === projectId && !!heard.push(change.conversationId), () => {});
+  try {
+    await vi.waitFor(async () => {
+      await notifyInboxNow({ projectId, conversationId: "connected", userId: null, visitorHash: null });
+      expect(heard).toContain("connected");
+    });
+    // A run while another holds one of them (an overlapping run, or a message landing): it closes the rest, and skips that one.
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "conversation" WHERE "id" = ${answered.id} FOR UPDATE`;
+      expect(await run()).toEqual({ closed: 3 });
+    });
+    expect(await status(answered)).toBe("OPEN");
+    await notifyInboxNow({ projectId, conversationId: "marker", userId: null, visitorHash: null });
+    await vi.waitFor(() => expect(heard).toContain("marker"));
+    expect(heard.filter((id) => id !== "connected" && id !== "marker").sort()).toEqual([noted.id, seen.id, snoozed.id].sort());
+  } finally {
+    stop();
+  }
+  // Let go, the next run closes it, once.
+  expect(await run()).toEqual({ closed: 1 });
+  expect(await run()).toEqual({ closed: 0 });
+  expect([await status(answered), await status(noted), await status(seen), await status(snoozed)]).toEqual(["CLOSED", "CLOSED", "CLOSED", "CLOSED"]);
+  expect((await prisma.conversation.findUniqueOrThrow({ where: { id: snoozed.id } })).snoozedUntil).toBeNull();
+  for (const left of [recent, replied, teams, spam, held, due, failed, unsent, seenLate, sentLate, sample]) {
     expect(await status(left)).not.toBe("CLOSED");
   }
   // Said once in its Activity; nothing written to the customer, and nothing for the team to hear of.

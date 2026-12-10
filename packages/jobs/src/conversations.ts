@@ -385,7 +385,7 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
       visitorHash: conversation.visitorHash,
       email: conversation.email,
     })})`;
-  const settle = (data: { emailStatus?: "SENT" | "FAILED"; emailError?: string | null; emailAttempts?: { increment: number } }) =>
+  const settle = (data: { emailStatus?: "SENT" | "FAILED"; emailError?: string | null; emailAttempts?: { increment: number }; emailSentAt?: Date }) =>
     prisma.conversationMessage.updateMany({ where: { id: { in: ids }, emailClaimedAt: claimedAt }, data: { ...data, emailClaimedAt: null } });
 
   const recipient = await replyRecipient(conversationId);
@@ -449,7 +449,7 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
     return false;
   }
   await prisma.$transaction([
-    settle({ emailStatus: "SENT", emailError: null }),
+    settle({ emailStatus: "SENT", emailError: null, emailSentAt: new Date() }),
     // One Message-ID per email: the last message carries it, for replies that name it.
     prisma.conversationMessage.update({
       where: { id: ids.at(-1)! },
@@ -553,7 +553,7 @@ export async function wakeConversations(_input: JobInput<"wakeConversations">, l
 
 /**
  * Closes the conversations the AI has and answered last (its answer, or a workflow's set reply: the latest message that
- * isn't a note is the AI's) that got no reply in the project's `aiCloseAfterDays`, as a teammate closing does, telling
+ * isn't a note is the AI's) that got no reply in the project's `aiCloseAfterDays` since they got it, as a teammate closing does, telling
  * nobody: not the customer, not the team. Not one the team has, nor spam, held by the spam filter, with an AI turn due,
  * whose emailed answer hasn't gone, or sample content. The customer writing again opens it, still with the AI; "Ask a person"
  * after opens it for the team (handOver). Each closing in its Activity, by Tuti.
@@ -575,6 +575,8 @@ export async function closeAnswered(_input: JobInput<"closeAnswered">, log: JobL
           -- team sees that in With AI. One in the widget may be unemailed (they saw it there).
           AND (SELECT m."author" = 'AI'
               AND (m."seenAt" IS NOT NULL OR CASE WHEN m."emailStatus" IS NULL THEN m."channel" <> 'EMAIL' ELSE m."emailStatus" IN ('SENT', 'DELIVERED') END)
+              -- Counted from when they got it: written, emailed (held back by a pause or a cap) or seen, whichever is latest.
+              AND GREATEST(m."createdAt", m."emailSentAt", m."seenAt") < ${now}::timestamp - make_interval(days => p."aiCloseAfterDays")
             FROM "conversation_message" m
             WHERE m."conversationId" = c."id" AND NOT m."note" ORDER BY m."createdAt" DESC, m."id" DESC LIMIT 1)
         ORDER BY c."lastMessageAt"

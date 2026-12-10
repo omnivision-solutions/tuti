@@ -217,20 +217,20 @@ test("an owner opens Tuti AI's settings from its Workflows step, turns answering
   const widget = main.getByRole("switch", { name: "Widget" });
   const email = main.getByRole("switch", { name: "Email" });
   const name = main.getByRole("textbox", { name: "Name on emails" });
-  const close = main.getByRole("combobox", { name: "Close answered conversations after" });
+  const close = main.getByRole("radiogroup", { name: "Close answered conversations after" });
   const instructions = main.getByRole("textbox", { name: "Instructions for drafts" });
   await expect(widget).toBeChecked();
   await expect(email).not.toBeChecked();
   await expect(name).toHaveValue("");
   await expect(name).toHaveAttribute("placeholder", "Acme");
-  await expect(close).toContainText("3 days");
+  await expect(close.locator("label")).toHaveText(["1 day", "3 days", "7 days", "Never"]);
+  await expect(close.getByRole("radio", { name: "3 days" })).toBeChecked();
 
   // Widget off, email on, a name, and the drafts' instructions shortened: one Save saves both cards.
   await widget.click();
   await email.click();
   await name.fill("Ada");
-  await close.click();
-  await owner.getByRole("option", { name: "7 days" }).click();
+  await close.locator("label").filter({ hasText: "7 days" }).click();
   await instructions.fill("End by asking whether that helped.");
   await save.click();
   await expect(owner.getByText("Where it answers saved")).toBeVisible();
@@ -247,7 +247,7 @@ test("an owner opens Tuti AI's settings from its Workflows step, turns answering
   await expect(widget).not.toBeChecked();
   await expect(email).toBeChecked();
   await expect(name).toHaveValue("Ada");
-  await expect(close).toContainText("7 days");
+  await expect(close.getByRole("radio", { name: "7 days" })).toBeChecked();
   await expect(instructions).toHaveValue("End by asking whether that helped.");
   await checkpoint(owner, "ai-first");
   await owner.locator(`a[href="/app/${slug}/settings/workflows"]`).click();

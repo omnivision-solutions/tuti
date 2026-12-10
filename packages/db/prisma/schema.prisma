@@ -1905,6 +1905,8 @@ model ConversationMessage {
   emailAttempts      Int            @default(0)
   emailClaimedAt     DateTime?
   emailError         String?
+  /// When it was emailed (SENT): a conversation the AI answered closes counting from then (`close-answered`).
+  emailSentAt        DateTime?
   /// The Message-ID it was emailed with (ours, random): replies that name it in In-Reply-To or References belong here.
   sentMessageId      String?        @unique
   /// The Message-ID it was delivered with, when the SMTP server replaced ours (Amazon SES does): replies name this one.

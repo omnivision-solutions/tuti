@@ -1,25 +1,24 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { useCustomizeForm, useFieldChanged } from "@/components/customize-shell";
+import { useCustomizeForm } from "@/components/customize-shell";
 import { SettingRow, SettingsCard } from "@/components/settings-card";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import type { AiFirstSettings as Settings } from "@/server/operations/ai-first";
 
 /** After how many days with no reply a conversation the AI answered closes, as the form sends it. */
-const CLOSE_ITEMS = [
+const CLOSE_OPTIONS = [
   { value: "1", label: "1 day" },
   { value: "3", label: "3 days" },
   { value: "7", label: "7 days" },
   { value: "never", label: "Never" },
-];
+] as const;
 
 /** What keeps the AI from answering, in words. */
 export const OFF_FOR: Record<Settings["offFor"][number], string> = {
@@ -76,32 +75,13 @@ export function AiFirstSettings({ projectSlug, projectName, settings, maxName }:
         <SettingRow label="Name on emails" htmlFor="ai-first-name" inline>
           <Input id="ai-first-name" name="name" defaultValue={settings.name ?? ""} maxLength={maxName} placeholder={projectName} autoComplete="off" className="w-28 @min-[20rem]/settings:w-40" />
         </SettingRow>
-        <CloseSelect days={settings.closeAfterDays} />
+        {/* Under its label on phones: four options don't fit beside it. */}
+        <SettingRow label={<span id="ai-close-label">Close answered conversations after</span>}>
+          <Segmented name="closeAfterDays" options={CLOSE_OPTIONS} defaultValue={settings.closeAfterDays === null ? "never" : `${settings.closeAfterDays}`} aria-labelledby="ai-close-label" />
+        </SettingRow>
       </SettingsCard>
       {state.error && <FieldError>{state.error}</FieldError>}
     </form>
   );
 }
 
-/** "Close answered conversations after": its own field in the form, saying when it changed for "Save changes". */
-function CloseSelect({ days }: { days: Settings["closeAfterDays"] }) {
-  const [value, setValue] = useState(days === null ? "never" : String(days));
-  const field = useRef<HTMLInputElement>(null);
-  useFieldChanged(field, value);
-  return (
-    <SettingRow label={<span id="ai-close-label">Close answered conversations after</span>} inline>
-      <Select name="closeAfterDays" items={CLOSE_ITEMS} value={value} onValueChange={(next) => setValue(String(next))} inputRef={field}>
-        <SelectTrigger className="w-28 @min-[20rem]/settings:w-40" aria-labelledby="ai-close-label">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {CLOSE_ITEMS.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </SettingRow>
-  );
-}
