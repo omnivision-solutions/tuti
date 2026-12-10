@@ -204,11 +204,12 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
         await expect(launcher).toBeVisible();
         await expect.soft(launcher).toHaveCSS("background-color", "rgb(124, 58, 237)");
       }
-      // A numbered list's numbers are the accent (docs/design.md → Accent colour).
+      // A numbered list's numbers are the accent, its bullets muted (docs/design.md → Accent colour).
       if (path.includes(article.slug)) {
-        const number = page.locator(".rich-text ol:not(.rich-steps) > li").first();
-        await expect(number).toBeVisible();
-        expect.soft(await number.evaluate((li) => getComputedStyle(li, "::marker").color), `${scheme} ${path} list number`).toBe(await token(page, "--primary"));
+        const marker = (selector: string) => page.locator(selector).first().evaluate((li) => getComputedStyle(li, "::marker").color);
+        await expect(page.locator(".rich-text ol:not(.rich-steps) > li").first()).toBeVisible();
+        expect.soft(await marker(".rich-text ol:not(.rich-steps) > li"), `${scheme} ${path} list number`).toBe(await token(page, "--primary"));
+        expect.soft(await marker(".rich-text ul > li"), `${scheme} ${path} bullet`).toBe(await token(page, "--muted-foreground"));
       }
       expect.soft(await greens(page), `${scheme} ${path}`).toEqual([]);
       await checkpoint(page, `${scheme} ${path}`);
