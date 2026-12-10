@@ -2213,6 +2213,8 @@ test("a post's page and the list at tablet and laptop widths: the header stays i
   await team.setViewportSize({ width: 768, height: 1024 });
   await team.goto(`/app/${slug}/p/1`);
   await onRail();
+  // Its text in the compact style (docs/design.md, Type scale), as in Feedback's pane.
+  await expect(team.getByText("Our team needs the full report.").first()).toHaveCSS("font-size", "14px");
   const reply = team.getByRole("textbox", { name: "Comment", exact: true });
   await reply.scrollIntoViewIfNeeded();
   expect(await team.evaluate(() => window.scrollY)).toBeGreaterThan(0);
