@@ -34,6 +34,13 @@ const eventOutput = z
         }),
       )
       .describe("For a trigger's run: each workflow it checked, in order; empty otherwise"),
+    reason: z
+      .string()
+      .nullable()
+      .describe(
+        "For an `about_to_hand_over` run: why the conversation was about to go to a person: user_asked, no_answer, off_limits, ai_off, answer_failed, unreadable_file or too_many_replies; more may come. Null otherwise",
+      )
+      .meta({ examples: ["no_answer"] }),
     createdAt: z.string().describe("When it happened (ISO 8601)").meta({ examples: ["2026-11-26T10:02:00.000Z"] }),
   })
   .meta({ id: "ConversationEvent", description: "Something that happened to a conversation, as its Activity says it" });
@@ -82,7 +89,7 @@ export async function conversationActivity(conversationId: string, { filter = "a
     events: page.flatMap((row) => {
       const told = tellEvent(row, names, name ?? email ?? "Unknown");
       return told
-        ? [{ id: row.id, kind: row.kind, actor: row.actor as (typeof ACTORS)[number], who: told.who, text: told.text, detail: told.detail, workflows: told.lines, createdAt: row.createdAt.toISOString() }]
+        ? [{ id: row.id, kind: row.kind, actor: row.actor as (typeof ACTORS)[number], who: told.who, text: told.text, detail: told.detail, workflows: told.lines, reason: told.reason ?? null, createdAt: row.createdAt.toISOString() }]
         : [];
     }),
     next: rows.length > limit ? page.at(-1)!.id : null,
