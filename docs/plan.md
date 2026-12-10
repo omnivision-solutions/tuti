@@ -1666,6 +1666,7 @@ blind vote against both today's widget and UserJot's. One screen per item.
 - [x] WM21. Home's help search is a box that only looks like one, as the message card: a "Find an answer" card ("Search our help center", "Search for help" with a magnifier on the right) that opens Help with its search focused, the three most-read articles under it; the message box's send button becomes a plain arrow on the right to match; Help's search shows a spinner and skeleton rows while results load. Done (#1794)
 - [x] WM22. Updates: every update as the latest's card (its cover, date, "New" while it's new, title, two lines and its reactions), newest first; no "Earlier" rows. Done (#1797)
 - [x] WM23. Home, smaller and calmer: its cards' second lines, boxes and popular articles at 12px; the popular articles without lines, each with an article icon; the latest update under a header as Trending's ("Latest update", "See all"), its image inset, then its date, "New" and title. Done (#1801)
+- [x] WM24. Home and the tab bar: the open tab in the project's accent (its icon on a light wash of it, its label medium) in place of the grey pill; Home's help card titled "Search for help", 8px over its box, which reads "Ask a question…"; both boxes 34px tall. Done (#1803)
 
 ## Later
 

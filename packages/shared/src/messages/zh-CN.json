@@ -672,7 +672,7 @@
     "search": "搜索",
     "filter": "筛选",
     "suggestedArticles": "推荐文章",
-    "findAnswer": "查找答案",
+    "askQuestion": "提个问题…",
     "sendMessage": "给我们发消息",
     "usuallyReplies": "通常{unit, select, minutes {几分钟内} underHour {一小时内} hours {{count, plural, other {# 小时内}}} other {{count, plural, other {# 天内}}}}回复",
     "backAt": "{when, select, today {{time}回来} tomorrow {明天 {time}回来} other {{day} {time}回来}}",
