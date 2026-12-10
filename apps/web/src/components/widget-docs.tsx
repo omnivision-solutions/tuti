@@ -184,7 +184,7 @@ async function WidgetOperation({
           <LockedMessage signedIn={reference.signedIn} />
         </article>
       ) : (
-        <ApiOperationBody site={site} page={reference} operation={operation!} actions={false} />
+        <ApiOperationBody site={site} page={reference} operation={operation!} panel />
       )}
     </div>
   );
@@ -496,8 +496,8 @@ async function WidgetArticle({
           headingIds
           // Its links to the portal's other articles open them here in the panel; to its other docs pages, on the portal.
           link={articleLinkRenderer(view.article.doc, view.links, ({ slug, hash, article: isArticle }) => (isArticle ? `${link(docsHref({ article: slug }))}${hash}` : null))}
-          // At the panel's size (globals.css, .widget-article): the portal's articles keep theirs.
-          className="rich-text widget-article break-words"
+          // In the compact style (docs/design.md, Type scale): the portal's articles are in the reading style.
+          className="rich-text compact-text break-words"
         />
       ) : (
         <LockedMessage signedIn={view.article.signedIn} />
