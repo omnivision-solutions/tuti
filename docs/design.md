@@ -815,10 +815,10 @@ the list picks none to approve at once.
   the exception: all on the page's colour (`background`), only its header fixed (the portal's logo, else a square of the
   name's first letter, and the name; Close), the greeting ("Hi <first name>" for someone the page signs in) over the muted
   heading scrolling with the stacked white cards (`shadow-card`, `ring-card-edge`) under it: "Send us a message" (when they
-  usually reply at 13px, the team's faces, and what looks like a message box, 8px corners, "Write a message…" at 13px, a plain muted arrow on the right; the whole card one
-  link to a new message's screen), "Find an answer" ("Search our help center" at 13px, a box like the message card's, "Search for
+  usually reply at 12px, the team's faces, and what looks like a message box, 8px corners, "Write a message…" at 12px, a plain muted arrow on the right; the whole card one
+  link to a new message's screen), "Find an answer" ("Search our help center" at 12px, a box like the message card's, "Search for
   help" with a plain muted magnifier on the right, the two boxes the same height; it opens Help with its search focused,
-  which shows a spinner in the box and skeleton rows while results load; the three most-read articles as rows under it at 13px, no hairlines, each led by a muted article icon, no chevron), "Share feedback" (one row: its tile, name and chevron),
+  which shows a spinner in the box and skeleton rows while results load; the three most-read articles as rows under it at 12px, no hairlines, each led by a muted article icon, no chevron), "Share feedback" (one row: its tile, name and chevron),
   each card's rows reaching its edges so a hover fills it to its rounded corners, the latest
   update (a card headed as Trending's: "Latest update", "2 new" when some are unread, and "See all", opening Updates; then its
   cover inset 16px with rounded corners, its date with "New" while it's unread, and its title, opening it in the panel), where Feedback is on "Trending" and "In progress" (each a card headed by its name and

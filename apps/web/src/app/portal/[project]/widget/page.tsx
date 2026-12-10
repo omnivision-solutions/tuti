@@ -353,11 +353,13 @@ function WithAssistant({ assistant, children }: { assistant: Omit<React.Componen
 
 /** Home's cards: white on the panel's page colour, as the portal's cards. */
 const CARD = "rounded-xl bg-card px-4 shadow-card ring-1 ring-card-edge";
+/** Home's cards' second lines, boxes and popular articles: 12px, a step under the panel's smallest (`text-xs`), so the titles lead. */
+const SMALL = "text-[0.75rem]/4";
 /**
- * Home's boxes that only look like one (writing to the team, searching): the words at 13px, and a plain muted icon on the
+ * Home's boxes that only look like one (writing to the team, searching): the words (SMALL), and a plain muted icon on the
  * right. As tall as a real box (42px), a tap target.
  */
-const FAKE_BOX = "flex items-center gap-2 rounded-lg border border-input bg-card px-3 py-3 text-xs text-muted-foreground dark:bg-background";
+const FAKE_BOX = cn("flex items-center gap-2 rounded-lg border border-input bg-card px-3 py-3 text-muted-foreground dark:bg-background", SMALL);
 /**
  * A row of a card (`overflow-hidden`) reaching its edges, so its hover fills the card to its rounded corners; its focus ring
  * inside it, where the card doesn't clip it.
@@ -405,7 +407,7 @@ async function Home({
             <span className="flex items-center gap-3">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-semibold">{t("sendMessage")}</span>
-                <TeamReplyLine replyMs={replyMs} backAt={backAt} className="text-xs" />
+                <TeamReplyLine replyMs={replyMs} backAt={backAt} className={SMALL} />
               </span>
               <TeamFaces faces={faces} />
             </span>
@@ -427,7 +429,7 @@ async function Home({
             >
               <span className="flex flex-col">
                 <span className="font-semibold">{t("findAnswer")}</span>
-                <span className="text-xs text-muted-foreground">{t("searchHelpCenter")}</span>
+                <span className={cn(SMALL, "text-muted-foreground")}>{t("searchHelpCenter")}</span>
               </span>
               {/* Its words in the link's name too; the magnifier is only drawn, on the right as the message card's arrow. */}
               <span className={FAKE_BOX}>
@@ -446,7 +448,7 @@ async function Home({
                       className={cn(CARD_ROW, "gap-2.5 py-1.75", index === suggested.length - 1 && "pb-4")}
                     >
                       <FileTextIcon aria-hidden className="size-[0.9375rem] shrink-0 text-muted-foreground" />
-                      <span lang={article.lang ?? team} className="min-w-0 flex-1 text-xs break-words">
+                      <span lang={article.lang ?? team} className={cn(SMALL, "min-w-0 flex-1 break-words")}>
                         {article.title}
                       </span>
                     </Link>
