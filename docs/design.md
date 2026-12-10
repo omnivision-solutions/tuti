@@ -175,6 +175,12 @@ break-words text-reading`, 16px on 28px lines in the reading grey), for articles
 **Compact** is the same treatment at 14px, for comments, the widget and the app's small previews. A new rich-text surface
 takes one of them, never sizes of its own.
 
+The compact style is `rich-text compact-text break-words` (`globals.css`): 14px on 22px lines in the reading grey, 10px
+between blocks, bold and headings in full ink at 600 (a heading 15px, a sub-heading the text's 14px, a little room above),
+list items 4px apart, inline code as the article's chips, a callout a soft grey fill. Every comment is in it (the
+portal's, the widget's and the app's, a post's and a changelog entry's: `CommentList`), and the comment box writes in it
+(the widget's docked one too), except at 16px on a touch screen, where iOS zooms in on a smaller field.
+
 ## Layout
 
 - **Admin app** (`/app`): every signed-in page lives in the sidebar shell
@@ -619,7 +625,7 @@ takes one of them, never sizes of its own.
     first; kept in the address as `?sort=newest`, shown once there are two). Under each comment **Reply** and a heart
     with its count ("Like" at none; liked, filled green); signed out, both are links to sign in, as voting is. Replies
     are one level deep: indented to the comment's words, oldest first under it whichever way the thread is sorted;
-    Reply on a reply answers the same comment. Reply opens one box under the thread's last reply ("Reply to <name>…",
+    Reply on a reply answers the same comment. Comments' text is in the compact style (Type scale). Reply opens one box under the thread's last reply ("Reply to <name>…",
     Cancel and Reply). A comment whose parent is gone (its author's account deleted, Tuti AI's comment undone) stays,
     as a comment of its own. Internal notes have neither: only the team sees them.
   - **The roadmap**: the shared page header (`PortalPageHeader`): "Roadmap", its line with "Sign in to vote." after
@@ -796,8 +802,8 @@ takes one of them, never sizes of its own.
    that header in their own items (an article, an API operation and an update have it). Then, in the panel's own type (smaller than its portal page's), its status as its
    colour's dot and its name in that colour (`StatusDotLabel`) over its title (16px) beside the list's vote box
    (`VoteButton`'s `compact`), who posted it and when (a 20px face), its text (images no taller than 320px), then its
-   comments (24px faces; the team's plain, its Team badge saying so), everything but the title at 13px
-   (`text-xs`; the mock's 11–12.5px raised to it), under their count (`WIDGET_LABEL`; not its status changes, which stay on its portal page), "No comments
+   comments (24px faces; the team's plain, its Team badge saying so), everything but the title, comments' text and the box at 13px
+   (`text-xs`; the mock's 11–12.5px raised to it; comments' text and the box in the compact style, Type scale), under their count (`WIDGET_LABEL`; not its status changes, which stay on its portal page), "No comments
    yet." with none, and the comment box docked at the bottom over them: one line with an arrow inside until it's in use
    (then its formatting row; a first-time guest's name and email under it). Signed out where guests can't comment,
    sending asks them to sign in (a new tab) under the box, what they wrote kept. The panel takes the portal's look (its tokens, by `data-portal-look` on its `<main>`, so the `portal:`

@@ -72,6 +72,11 @@ test("a portal post: the team's reply stands out, its status history and voters;
       const reply = activity.getByRole("listitem").filter({ hasText: "Thanks! We're on it." });
       await expect(reply.getByText("Team", { exact: true })).toBeVisible();
       await expect(reply.locator(":scope > div").first()).toHaveCSS("background-color", await token(visitor, "--soft"));
+      // Its text in the compact style (docs/design.md, Type scale): 14px on 22px lines in the reading grey, not the full ink.
+      const said = reply.getByText("Thanks! We're on it.");
+      await expect(said).toHaveCSS("font-size", "14px");
+      await expect(said).toHaveCSS("line-height", "22px");
+      await expect(said).not.toHaveCSS("color", await token(visitor, "--foreground"));
       // Its status history, after the reply: the change and when, not who made it.
       await expect(activity.getByRole("listitem").last()).toHaveText(/^Moved to Planned · /);
       // Its text in the reading style, a help article's (docs/design.md, Type scale): 16px on 28px lines in the reading
@@ -143,6 +148,9 @@ test("a portal post: the team's reply stands out, its status history and voters;
   const box = visitor.getByRole("textbox", { name: "Comment" });
   await expect(box).toHaveText("");
   await expect(visitor.getByRole("heading", { name: "Join the conversation" })).toHaveCount(0);
+  // The box writes as comments read: the compact style.
+  await expect(box).toHaveCSS("font-size", "14px");
+  await expect(box).not.toHaveCSS("color", await token(visitor, "--foreground"));
 
   // What's written is kept in this tab, through a reload, only in that post's box.
   await box.fill("Me too, please!");
