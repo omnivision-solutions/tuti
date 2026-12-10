@@ -12,8 +12,9 @@ export const metadata = pageMetadata("/pricing", "Pricing", "Plans per project, 
 /** tuti.so's pricing (docs/plan.md, Plans). */
 export default async function PricingPage() {
   // Built without the app (CI's build check, development without it), the page still builds: start a trial, or ask. The
-  // deploy checks the app answers first (.github/workflows/marketing.yml), so tuti.so always has its plans.
+  // deploy's build sets PLANS_REQUIRED (.github/workflows/marketing.yml), so tuti.so never gets it without its plans.
   const loaded = await appPlans().catch((error: unknown) => {
+    if (process.env.PLANS_REQUIRED) throw error;
     log.warn("The pricing page is shown without its plans: the app's plans didn't come", { error });
     return null;
   });

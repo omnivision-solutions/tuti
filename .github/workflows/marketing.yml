@@ -27,8 +27,8 @@ concurrency:
 jobs:
   deploy:
     name: Deploy
-    # A fork has no Cloudflare token.
-    if: ${{ github.repository == 'omnivision-solutions/tuti' }}
+    # Only main's site (Run workflow offers any branch); a fork has no Cloudflare token.
+    if: ${{ github.repository == 'omnivision-solutions/tuti' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -41,14 +41,13 @@ jobs:
         with:
           node-version: 22
       - run: pnpm install --frozen-lockfile
-      # The pricing comes from the app while building: with the app down, nothing is deployed and the site keeps its last
-      # prices. ponytail: checked just before the build, not by it; make the build fail without plans if one ever slips through.
-      - name: Check the app's plans answer
-        run: curl -fsS --max-time 10 https://tuti.so/api/plans > /dev/null
       - name: Build
         env:
           APP_URL: https://tuti.so
           WIDGET_PROJECT: support
+          # The pricing comes from the app while building: without its plans the build fails, nothing is deployed and the
+          # site keeps its last prices.
+          PLANS_REQUIRED: "1"
           # The config file's analytics section (packages/shared/src/config/analytics.ts); a public key.
           ANALYTICS_KEY: ${{ vars.POSTHOG_KEY }}
         run: |
