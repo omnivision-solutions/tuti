@@ -585,7 +585,7 @@ takes one of them, never sizes of its own.
     history changes. Links restore the destination's search; opening a link elsewhere leaves this page's search alone),
     **Get updates** as a round bell (a popover with where the reader stands, the changelog by email, "Read the
     changelog" and RSS), and the page's one filled button: the board's own Button text (Settings → Boards & tags; "New post"
-    without it). It opens the board's form in a dialog, `NewIdea`, open as the page loads with `?title=` or `?new`;
+    without it). It opens the board's form in a dialog, `NewIdea` (its details written in the reading style, as the post's page shows them; Type scale), open as the page loads with `?title=` or `?new`;
     signed out its title and "Sign in to post", which comes back with the title; without JavaScript the old box is in the
     page; after a search that found nothing it reads "Not here? Post it", and the empty list has "Post it as a new idea".
     Then the rows on the paper between hairlines, as the widget's and the inbox panel's (one feedback row): the status

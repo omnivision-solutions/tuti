@@ -1686,7 +1686,7 @@ One screen per PR.
 - [ ] RT3. Numbered lists' numbers in the accent (the project's on the portal and the widget, Tuti's in the app), in every rich text
 - [ ] RT4. The reading style is the same in the app as on the portal (today the portal's rules apply only under the portal's header), and the help article editor writes in it: 16px in the reading grey
 - [ ] RT5. The changelog editor writes in the reading style
-- [ ] RT6. The portal's new-post form writes in the reading style
+- [x] RT6. The portal's new-post form writes in the reading style. Done (#PR)
 - [ ] RT7. The compact style, on a post's comments on the portal and in the comment box
 - [ ] RT8. The widget's post and its comments in the compact style
 - [ ] RT9. The widget's article in the compact style, in place of its own (`.widget-article`)
