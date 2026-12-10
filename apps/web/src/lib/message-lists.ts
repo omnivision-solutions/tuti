@@ -10,7 +10,7 @@ const ITEM = /^\s*(?:([-*•])|(\d{1,3})[.)])\s+(\S.*)$/;
  * (shown as written: a blank line before the list stays) and a list takes its last line's.
  */
 export function messageParts(text: string): MessagePart[] {
-  const lines = text.split("\n");
+  const lines = text.split(/\r?\n/);
   const parts: MessagePart[] = [];
   let from = 0;
   for (let at = 0; at < lines.length; ) {

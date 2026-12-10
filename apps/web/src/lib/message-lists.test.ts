@@ -19,6 +19,10 @@ test("a bullet list and a numbered one next to each other are two lists", () => 
   ]);
 });
 
+test("an email's Windows line breaks split lines too", () => {
+  expect(messageParts("Steps:\r\n1. a\r\n2. b")).toEqual([{ text: "Steps:\n" }, { ordered: true, start: 1, items: ["a", "b"] }]);
+});
+
 test("a lone item, a dash with no space and an empty item stay text", () => {
   for (const text of ["Thanks\n- Sam", "-- \nSam\n--x", "-\n- ", "Plain text"]) {
     expect(messageParts(text)).toEqual([{ text }]);
