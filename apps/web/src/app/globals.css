@@ -43,10 +43,6 @@
 .widget-article :where(li > p):not(.rich-steps *) {
   margin-block: 0;
 }
-.widget-article :where(li)::marker {
-  color: var(--primary);
-  font-weight: 600;
-}
 
 /* While Feedback's selection bar shows (feedback-selection.tsx), top toasts appear below the pane's header (the bar
    and the statuses' pills under it), not over its actions. While one of its menus is open, opening where the toasts
