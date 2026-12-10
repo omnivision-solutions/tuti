@@ -6132,6 +6132,8 @@ test("the widget's tabs open without waiting on the server: each prefetched whil
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
   await api("/posts", { board: "feature-requests", title: "Dark mode" });
+  await api("/changelog", { title: "Calendar sync is here", body: "Your events, both ways." });
+  await api("/changelog/1/publish", {});
   const context = await browser.newContext({ baseURL: portalUrl(slug), viewport: { width: 400, height: 720 } });
   await context.addInitScript(recordFades);
   const visitor = await context.newPage();
@@ -6196,6 +6198,14 @@ test("the widget's tabs open without waiting on the server: each prefetched whil
   // (Its Back is named for where it goes.)
   await visitor.getByRole("link", { name: "Home" }).click();
   await expect(trending.getByRole("listitem").filter({ hasText: "Slack alerts" })).toBeVisible();
+  // Someone reacts to the update meanwhile: Updates, shown from its prefetch more than half a minute later, gets their 👍.
+  await query(
+    `INSERT INTO changelog_reaction ("entryId", "userId", kind) SELECT e.id, (SELECT id FROM "user" ORDER BY "createdAt" DESC LIMIT 1), 'THUMBS_UP' FROM changelog_entry e JOIN project p ON p.id = e."projectId" WHERE p.slug = $1`,
+    [slug],
+  );
+  await visitor.clock.fastForward(31_000);
+  await tabs.getByRole("link", { name: "Updates" }).click();
+  await expect(visitor.getByRole("article", { name: "Calendar sync is here" }).getByRole("button", { name: "React with 👍 (1)" })).toBeVisible();
   await context.close();
 });
 

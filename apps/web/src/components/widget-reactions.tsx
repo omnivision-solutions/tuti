@@ -39,6 +39,13 @@ export function WidgetReactions({
   // Whose reactions these are: anyone else's (signed out, or the page switched people) are the ones the page
   // rendered (none on a customer's site) until theirs are read, never the last person's.
   const [mine, setMine] = useState<{ for: string | null; reacted: Reaction[] }>({ for: null, reacted });
+  // The page read again (a refresh, a tab shown from an older prefetch read again): its counts, and the portal reader's own.
+  const [given, setGiven] = useState({ counts, reacted });
+  if (given.counts !== counts || given.reacted !== reacted) {
+    setGiven({ counts, reacted });
+    setTotal(counts);
+    setMine((m) => (m.for === null ? { for: null, reacted } : m));
+  }
   const shown = mine.for === token ? mine.reacted : token ? [] : reacted;
 
   useEffect(() => {

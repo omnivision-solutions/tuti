@@ -15,7 +15,7 @@ let lag = Infinity;
 /**
  * The tab bar's links (WidgetTabLink), each prefetched in full while the bar shows, so another tab opens without the
  * server. The clicked one lights at once (its pill sliding to it), before its screen arrives; the open tab (`tab`, the
- * address's) lights again once it changes, by a click, Back or Forward or a link in the screen. A tab shown from a prefetch
+ * address's) lights again as the next view arrives, by a click, Back or Forward or a link in the screen. A tab shown from a prefetch
  * older than FRESH_MS (`renderedAt`, when the server rendered it) is read again, so it's as fresh as when every click
  * asked the server. A panel in the page (`inline`, on every page view of it) prefetches them only once the visitor
  * comes to it: a pointer onto it, a press or focus in it.
@@ -32,13 +32,14 @@ export function WidgetTabs({ tab, renderedAt, inline, children }: { tab: string;
     events.forEach((event) => document.addEventListener(event, used, { once: true }));
     return () => events.forEach((event) => document.removeEventListener(event, used));
   }, [prefetch]);
-  const [state, setState] = useState({ tab, lit: tab });
-  if (state.tab !== tab) {
-    setState({ tab, lit: tab });
+  // Lit until the next view arrives (its render), whichever it is: one within the same tab (a search) replacing the click too.
+  const [state, setState] = useState({ at: renderedAt, lit: tab });
+  if (state.at !== renderedAt) {
+    setState({ at: renderedAt, lit: tab });
   }
   // Where the pill was as the click came: it slides from there (a FLIP: the browser's view transitions come only with a screen).
   const from = useRef<number | null>(null);
-  const lit = state.tab === tab ? state.lit : tab;
+  const lit = state.at === renderedAt ? state.lit : tab;
   useLayoutEffect(() => {
     const pill = document.querySelector<HTMLElement>(".widget-tab-pill");
     const left = from.current;
@@ -68,7 +69,7 @@ export function WidgetTabs({ tab, renderedAt, inline, children }: { tab: string;
   const press = (key: string) => {
     if (key !== lit) {
       from.current = document.querySelector(".widget-tab-pill")?.getBoundingClientRect().left ?? null;
-      setState({ tab, lit: key });
+      setState({ at: renderedAt, lit: key });
     }
   };
   return <Lit value={{ lit, press, prefetch }}>{children}</Lit>;
