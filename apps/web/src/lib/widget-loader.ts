@@ -128,6 +128,11 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     : ${own ? `slug === ${JSON.stringify(own.slug)} ? ${JSON.stringify(own.url)} : ` : ""}${JSON.stringify(portalTemplate)}.replace("{project}", slug).replace(/\\/$/, "");
   var origin = new URL(portal).origin;
   var api = new URL(script.src).origin;
+  // The panel's and the popup's edge: a faint line in the mode's ink, and one lift in both modes.
+  var LIFT = "0 18px 40px -16px rgba(40, 38, 36, 0.16), 0 4px 16px -8px rgba(40, 38, 36, 0.08)";
+  function edge(dark) {
+    return dark ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.08)";
+  }
   var seenKey = "tuti:seen:" + slug;
   // Light or dark: the site's pick, which its panels take too (in their frames' names), or auto: the project's
   // colour scheme (Customize → Branding, from /api/widget/latest), and with none the visitor's.
@@ -396,7 +401,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     var dark = isDark();
     css(popup, {
       background: dark ? "oklch(0.248 0.014 160.1)" : "#fff", color: dark ? "oklch(0.966 0.006 153.8)" : "oklch(0.216 0.006 56)",
-      border: "1px solid " + (dark ? "oklch(0.375 0.02 163.3)" : "oklch(0.885 0.015 84.6)")
+      border: "1px solid " + edge(dark)
     });
     popupExcerpt.style.color = dark ? "oklch(0.82 0.015 160.9)" : "oklch(0.45 0.014 58.1)";
     // The launcher's own colours, which read on each other.
@@ -411,7 +416,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     popup.lang = spoken();
     css(popup, {
       position: "fixed", bottom: "88px", zIndex: "2147483000", width: "min(300px, calc(100vw - 40px))", boxSizing: "border-box",
-      borderRadius: "14px", overflowX: "hidden", overflowY: "auto", boxShadow: "0 8px 32px rgba(0, 0, 0, 0.2)", textAlign: "left",
+      borderRadius: "14px", overflowX: "hidden", overflowY: "auto", boxShadow: LIFT, textAlign: "left",
       font: "14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", maxHeight: "calc(100vh - 108px)"
     });
     // Never taller than the screen above the launcher (a phone on its side): it scrolls, its Close in reach at the top.
@@ -504,7 +509,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var panel = document.createElement("div");
   panel.id = "tuti-widget";
   css(panel, {
-    position: "fixed", zIndex: "2147483000", display: "none", overflow: "hidden", boxShadow: "0 8px 32px rgba(0, 0, 0, 0.25)"
+    position: "fixed", zIndex: "2147483000", display: "none", overflow: "hidden"
   });
   // The team's launcher colour, once read: it's the same in light and dark.
   var ownColor = false;
@@ -512,7 +517,12 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   function paint() {
     var dark = isDark();
     if (!ownColor) css(button, { background: dark ? "oklch(0.759 0.168 154.6)" : "oklch(0.529 0.125 155)", color: dark ? "oklch(0.221 0.048 151.7)" : "#fff" });
-    css(panel, { background: dark ? "oklch(0.185 0.01 158.9)" : "oklch(0.994 0.007 88.6)" });
+    // A 1px ring outside the panel (a box-shadow, so the frame keeps its size) over a soft lift, so its edge shows on
+    // a page of the same colour.
+    css(panel, {
+      background: dark ? "oklch(0.185 0.01 158.9)" : "oklch(0.994 0.007 88.6)",
+      boxShadow: "0 0 0 1px " + edge(dark) + ", " + LIFT
+    });
     if (popup) paintPopup();
   }
   paint();

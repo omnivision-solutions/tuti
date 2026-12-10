@@ -1,5 +1,6 @@
 import { prisma } from "@tuti/db";
 import { billingFile } from "@tuti/testkit";
+import pg from "pg";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
@@ -10,6 +11,7 @@ import type { GroupCondition } from "@tuti/shared/group-conditions";
 import { parsePostFilters, TEAM_SORTS } from "@/lib/post-filters";
 import { numberPropertyNames } from "@/server/operations/groups";
 import { actAs, callerNow, createProject, signUp } from "@/test/helpers";
+import { widgetIdeas } from "@/test/widget-panel";
 
 import { boardPosts, boardStatusCounts, boardsWithCounts, howShipped, MAX_LISTED, postNeighbours, postsLike, postsLikeConversation, postVoters, teamPostCounts, teamPosts, voterTotals } from "./post-lists";
 import { SIGNED_OUT_VIEWER, TEAM_VIEWER } from "./post-visibility";
@@ -178,6 +180,54 @@ test("Feedback's Awaiting approval lists and counts the held posts; the other ta
     ["bugs", 0, 1],
   ]);
   await expect(caller.boards.delete({ project: project.slug, board: bugs.id })).rejects.toMatchObject({ code: "CONFLICT" });
+});
+
+test("a board or author deleted while a list reads its ideas (their ids, the posts, then their boards and authors) is gone from the list, not an error", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  const ideas = project.boards[0]!;
+  let number = 0;
+  const post = (title: string, boardId = ideas.id, authorId = owner.id) => prisma.post.create({ data: { projectId: project.id, boardId, authorId, number: ++number, title } });
+  await post("Dark mode");
+  actAs(owner);
+  const caller = await callerNow();
+  const lists = {
+    team: async () => (await caller.feedback.list({ project: project.slug })).posts.map((p) => [p.title, p.board]),
+    widget: async () => (await widgetIdeas(project.slug, null)).map((p) => [p.title, p.board.slug]),
+  };
+  // Each deleted (its ideas with it) just as Prisma reads the posts' boards, or their authors: a query of its own.
+  const gone = {
+    board: async () => {
+      const bugs = await prisma.board.create({ data: { projectId: project.id, slug: `bugs-${number}`, name: "Bugs" } });
+      await post("Crash", bugs.id);
+      return { table: "board", remove: () => prisma.board.delete({ where: { id: bugs.id } }) };
+    },
+    author: async () => {
+      const leaving = await signUp("Leaving");
+      await post("Their idea", ideas.id, leaving.id);
+      return { table: "user", remove: () => prisma.user.delete({ where: { id: leaving.id } }) };
+    },
+  };
+  for (const [list, read] of Object.entries(lists)) {
+    for (const [what, make] of Object.entries(gone)) {
+      const { table, remove } = await make();
+      const query = pg.Client.prototype.query;
+      let removed = false;
+      const spy = vi.spyOn(pg.Client.prototype, "query").mockImplementation(function (this: pg.Client, ...args: Parameters<typeof query>) {
+        const sql = typeof args[0] === "string" ? args[0] : (args[0] as { text?: string }).text;
+        if (removed || !sql?.includes(`FROM "public"."${table}" WHERE "public"."${table}"."id" IN (`)) {
+          return query.apply(this, args);
+        }
+        removed = true;
+        return remove().then(() => query.apply(this, args));
+      } as typeof query);
+      try {
+        expect([list, what, await read(), removed]).toEqual([list, what, [["Dark mode", list === "team" ? ideas.name : ideas.slug]], true]);
+      } finally {
+        spy.mockRestore();
+      }
+    }
+  }
 });
 
 test("a portal board's sidebar counts each board's ideas not done yet, and Mine lists only what they posted or voted for", async () => {
