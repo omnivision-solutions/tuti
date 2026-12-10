@@ -356,6 +356,26 @@ test("an automated email whose reason the AI can't write is still closed, its no
   expect(await state(2)).toEqual({ handledBy: "AI", due: false, thread: ["USER: Your receipt for March. Do not reply."] });
   const events = await prisma.conversationEvent.findMany({ where: { conversationId: (await conversation(2)).id, kind: "status" }, select: { actor: true } });
   expect(events).toEqual([{ actor: "teammate" }]);
+
+  // One a teammate snoozes meanwhile stays open and snoozed, with no note.
+  await mail("Your invoice is ready. Do not reply.");
+  model.decide({ person: 0.01, reply: 0.05 }, "invoice");
+  model.decide({ automated: 0.9 }, "invoice");
+  const until = new Date(Date.now() + 86_400_000);
+  model.reply("an invoice from Example Platform", () => call(updateConversation, admin, { number: 3, snoozedUntil: until.toISOString() }), "invoice");
+  expect(await turn(3)).toBe("nothing");
+  expect((await state(3)).thread).toEqual(["USER: Your invoice is ready. Do not reply."]);
+  expect(await conversation(3)).toMatchObject({ status: "OPEN", snoozedUntil: until });
+
+  // Sample content is left alone, as the close-answered job leaves it.
+  await mail("Your trial ends soon. Do not reply.");
+  await prisma.conversation.update({ where: { id: (await conversation(4)).id }, data: { sample: true } });
+  model.decide({ person: 0.01, reply: 0.05 }, "trial ends");
+  model.decide({ automated: 0.9 }, "trial ends");
+  model.reply("a trial reminder from Example Platform", undefined, "trial ends");
+  expect(await turn(4)).toBe("nothing");
+  expect((await state(4)).thread).toEqual(["USER: Your trial ends soon. Do not reply."]);
+  expect((await conversation(4)).status).toBe("OPEN");
 });
 
 test("a request for a person after a long message is still read: the newest text is kept where the messages are too long", async () => {

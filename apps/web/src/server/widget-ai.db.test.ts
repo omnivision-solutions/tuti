@@ -347,6 +347,22 @@ test("a message that needs no reply ends the turn with none, and the open thread
   expect(await conversation()).toMatchObject({ handledBy: "TEAM", pathDueAt: null });
 });
 
+test("an automated chat message that needs no reply is closed as a message, not an email, its sender's address and subject not asked about", async () => {
+  const { project, auth, conversation, turn } = await setup();
+  await widgetStartConversation(project.slug, auth, "Build #812 passed. This is an automated message.");
+  model.decide({ person: 0.01, reply: 0.05, feature: 0.01 }, "Build #812");
+  model.decide({ automated: 0.9 }, "Build #812");
+  model.fail(500);
+  expect(await turn()).toBe("closed");
+  expect(model.decisions.at(-1)!.state).toMatchObject({ from: null, subject: null });
+  const { id, status } = await conversation();
+  expect(status).toBe("CLOSED");
+  const note = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: id, note: true }, select: { author: true, body: true } });
+  expect(note).toEqual({ author: "AI", body: "No reply needed, so I closed it: an automated message. It asks nothing of your team." });
+  const events = await prisma.conversationEvent.findMany({ where: { conversationId: id, kind: "status" }, select: { actor: true, details: true } });
+  expect(events).toEqual([{ actor: "ai", details: { status: "closed", automated: "message" } }]);
+});
+
 test("Ask a person on one closed with no reply after the AI's answer opens it for the team", async () => {
   const { project, team, auth, conversation, turn } = await setup();
   expect(await widgetStartConversation(project.slug, auth, QUESTION)).toEqual({ number: 1 });
