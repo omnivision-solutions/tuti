@@ -51,10 +51,13 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
 ::view-transition-new(widget-tabs) {
   animation: none;
 }
-::view-transition-old(widget-tabs):not(:only-child) {
+/* Staying, only the live bar shows (its pill sliding in it): its old picture hidden. (Browsers take :only-child on
+   these, not :not(:only-child).) */
+::view-transition-old(widget-tabs) {
   display: none;
 }
 ::view-transition-old(widget-tabs):only-child {
+  display: block;
   animation: 280ms cubic-bezier(0.32, 0.72, 0, 1) both widget-tabs-hide;
 }
 ::view-transition-new(widget-tabs):only-child {
