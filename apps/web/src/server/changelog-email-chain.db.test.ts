@@ -75,6 +75,30 @@ test("a list longer than one run's time goes as a chain: each run sends a batch 
   expect(await dueAt()).toBeNull();
 });
 
+test("within its time a run goes through the list batch after batch, past anyone it can't take, and they keep the entry due", async () => {
+  CHANGELOG_RUN.batch = 2;
+  const { entryId, emails, got, queued, dueAt } = await due(5);
+  // Another run has the first of them (its claim fresh).
+  const { id: subscriberId } = await prisma.changelogSubscriber.findFirstOrThrow({ where: { email: emails[0]! }, select: { id: true } });
+  await prisma.changelogEmail.create({ data: { entryId, subscriberId } });
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 4, left: 1 });
+  expect(got()).toEqual([0, 1, 1, 1, 1]);
+  expect(queued).not.toHaveBeenCalled();
+  // That run let them go: the safety net's sends theirs.
+  await prisma.changelogEmail.deleteMany({ where: { entryId, subscriberId } });
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 1 });
+  expect(await dueAt()).toBeNull();
+});
+
+test("entries sending at once share the server's rate: their emails go one every 1/changelogPerSecond seconds between them", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerSecond: 4 } }));
+  const [one, two] = [await due(2), await due(2)];
+  const began = performance.now();
+  expect(await Promise.all([changelogEmailed({ entryId: one.entryId }, log), changelogEmailed({ entryId: two.entryId }, log)])).toEqual([{ emailed: 2 }, { emailed: 2 }]);
+  // Four emails at four a second: three waits of a quarter second, whichever entry each was for (each on its own, one wait: a quarter).
+  expect(performance.now() - began).toBeGreaterThanOrEqual(750);
+});
+
 test("a run queued for a chain that another run has taken over since does nothing", async () => {
   Object.assign(CHANGELOG_RUN, { ms: 0, batch: 2 });
   const { entryId, got, dueAt, next } = await due(5);
@@ -123,20 +147,32 @@ test("a few the mail server refuses are tried again by the next run; refused mos
   expect(await most.dueAt()).toBeNull();
 });
 
-test("past the server's changelog emails for 24 hours the rest wait, still due, and go once there's room", async () => {
+test("past the server's changelog emails for 24 hours the rest wait, due however many days the list takes, and go as there's room", async () => {
   const day = { sentAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) } };
   // Room for three more, whatever this file's other tests sent.
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerDay: (await prisma.changelogEmail.count({ where: day })) + 3 } }));
-  const { entryId, got, queued, dueAt } = await due(5);
-  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 3, waiting: "the server's daily changelog emails" });
+  const { entryId, got, queued, dueAt } = await due(7);
+  const waiting = "the server's daily changelog emails";
+  // Due nearly two days already (the safety net's look-back), as a list that takes days is.
+  const old = () => prisma.changelogEntry.update({ where: { id: entryId }, data: { subscribersEmailDueAt: new Date(Date.now() - 47 * 60 * 60_000) } });
+  await old();
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 3, left: 4, waiting });
   expect(got().reduce((a, b) => a + b)).toBe(3);
   expect(queued).not.toHaveBeenCalled();
-  expect(await dueAt()).not.toBeNull();
-  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 0, waiting: "the server's daily changelog emails" });
+  // Due from now: the safety net keeps bringing it back, never past its look-back.
+  expect(Date.now() - (await dueAt())!.getTime()).toBeLessThan(60_000);
+  await old();
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 0, left: 4, waiting });
+  expect(Date.now() - (await dueAt())!.getTime()).toBeLessThan(60_000);
 
-  // A day on, those are out of the count: the safety net's run sends the rest.
-  await prisma.changelogEmail.updateMany({ where: { entryId }, data: { sentAt: new Date(Date.now() - 25 * 60 * 60_000) } });
+  // A day on, two of those are out of the count: two more go, and the last two still wait.
+  const sent = await prisma.changelogEmail.findMany({ where: { entryId }, select: { subscriberId: true } });
+  const dayOn = (subscriberIds: string[]) => prisma.changelogEmail.updateMany({ where: { entryId, subscriberId: { in: subscriberIds } }, data: { sentAt: new Date(Date.now() - 25 * 60 * 60_000) } });
+  await dayOn(sent.slice(0, 2).map((email) => email.subscriberId));
+  expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 2, left: 2, waiting });
+  // Room for exactly the two left: sent, and the entry's done (not left due with the day full again).
+  await dayOn((await prisma.changelogEmail.findMany({ where: { entryId, ...day }, select: { subscriberId: true }, take: 2 })).map((email) => email.subscriberId));
   expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 2 });
-  expect(got()).toEqual([1, 1, 1, 1, 1]);
+  expect(got()).toEqual([1, 1, 1, 1, 1, 1, 1]);
   expect(await dueAt()).toBeNull();
 });

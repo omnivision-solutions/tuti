@@ -443,6 +443,8 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
   let failed = 0;
   let held = false;
   let stopped = false;
+  // A send that threw (the database away, say), not the mail server's refusal: the run's other sends end, then it fails.
+  const broken: unknown[] = [];
   // The email's own words (docs/plan.md L5): the subscriber's language the portal serves, else its default; its Unsubscribe
   // opens the subscription's page at that language's address.
   const defaultLanguage = entry.project.language;
@@ -452,7 +454,7 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     const wordsBase = words === defaultLanguage ? origin : `${origin}/${words.toLowerCase()}`;
     // Their turn at the server's rate first, so they're claimed (and their consent read) only as their email goes.
     await turn();
-    if (held || stopped) {
+    if (held || stopped || broken.length > 0) {
       return;
     }
     // Claimed before sending, so a retry or a second run doesn't email them twice.
@@ -525,11 +527,19 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     await Promise.all(
       Array.from({ length: Math.min(senders, people.length) }, async () => {
         // Each takes the next person till the batch is through, or nobody else is to be emailed now.
-        while (next < people.length && !held && !stopped && !stop()) {
-          await emailTo(people[next++]!);
+        while (next < people.length && !held && !stopped && broken.length === 0 && !stop()) {
+          try {
+            await emailTo(people[next++]!);
+          } catch (error) {
+            broken.push(error);
+          }
         }
       }),
     );
+    // Only once every send under way has ended: none goes on after the run has failed.
+    if (broken.length > 0) {
+      throw broken[0];
+    }
     if (held || stopped) {
       break;
     }
@@ -581,14 +591,16 @@ export async function changelogEmailed({ entryId, at }: JobInput<"changelogEmail
     await prisma.changelogEntry.updateMany({ where: { id: entryId, subscribersEmailDueAt: { not: null } }, data: { subscribersEmailDueAt: await dueAgain(projectId) } });
     return { emailed, waiting: "the project's daily cap, its monthly limit, or a pause" };
   }
-  if (dayFull) {
-    // Still due: the safety net brings it back every ten minutes, and it goes on as the day's count makes room.
-    log.info(`changelog entry ${entryId}: emailed ${emailed} subscriber(s); the server's changelog emails for 24 hours (email.changelogPerDay) are sent, the rest wait`);
-    return { emailed, waiting: "the server's daily changelog emails" };
-  }
   // Done once everyone it's for (as they are now) has it. Not from the claims: one another run held (and so this run
   // skipped) may be let go since, past the cap; then its subscriber has none, and would be left out for good.
   const left = await audienceSize(projectId, emailedAt, entryId, await entryGroups(entryId));
+  if (left > 0 && dayFull) {
+    // Due from now: the safety net brings it back in ten minutes, and again, however many days the list takes (its
+    // look-back is two), and it goes on as the day's count makes room.
+    await prisma.changelogEntry.updateMany({ where: dueAsRead, data: { subscribersEmailDueAt: new Date() } });
+    log.info(`changelog entry ${entryId}: emailed ${emailed} subscriber(s); the server's changelog emails for 24 hours (email.changelogPerDay) are sent, ${left} wait`);
+    return { emailed, left, waiting: "the server's daily changelog emails" };
+  }
   if (left > 0) {
     log.info(`changelog entry ${entryId}: emailed ${emailed} subscriber(s), ${left} left (another run has them, or let them go)`);
     return { emailed, left };
