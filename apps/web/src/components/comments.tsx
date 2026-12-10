@@ -83,7 +83,7 @@ export function CommentList({
   /** The portal page's language, for its words and times (the app's and the widget's are English). */
   language?: Language;
   /**
-   * The widget's post (with `portal`): smaller, as its panel's type (all at 13px, `text-xs`; 24px faces),
+   * The widget's post (with `portal`): smaller, as its panel's type (names and times at 13px, `text-xs`; 24px faces),
    * the team's comment plain, its Team badge saying so.
    */
   widget?: boolean;
@@ -105,7 +105,7 @@ export function CommentList({
   );
 
   const text = (comment: CommentView) => (
-    <RichText lang={lang} doc={displayDoc(comment)} mediaUrls={mediaUrls} className={cn("rich-text break-words", widget ? "text-xs leading-snug" : portal ? "text-[0.96875rem] leading-relaxed" : "text-sm")} />
+    <RichText lang={lang} doc={displayDoc(comment)} mediaUrls={mediaUrls} className="rich-text compact-text break-words" />
   );
   const row = (comment: CommentView) => (
     <div

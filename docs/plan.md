@@ -1689,8 +1689,8 @@ One screen per PR.
 - [x] RT4. The reading style is the same in the app as on the portal (today the portal's rules apply only under the portal's header), and the help article editor writes in it: 16px in the reading grey. Done (#1815)
 - [ ] RT5. The changelog editor writes in the reading style
 - [x] RT6. The portal's new-post form writes in the reading style. Done (#1817)
-- [ ] RT7. The compact style, on a post's comments on the portal and in the comment box
-- [ ] RT8. The widget's post and its comments in the compact style
+- [x] RT7. The compact style, on a post's comments on the portal and in the comment box. Done (#1818): the widget's comments and comment box too, which share the portal's
+- [ ] RT8. The widget's post in the compact style (its comments and comment box are, since RT7)
 - [ ] RT9. The widget's article in the compact style, in place of its own (`.widget-article`)
 - [ ] RT10. The app's small previews in the compact style: a post's text in the inbox and on its page, its comments, the help center's version preview
 

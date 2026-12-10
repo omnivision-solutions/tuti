@@ -236,10 +236,10 @@ export function CommentForm({
           internal && "rounded-lg bg-highlight/25",
           // One line, its formatting row out of the way, until it's written in; room on the right for the arrow.
           // At most a few lines, scrolling past them, so the arrow stays in reach; the text and the formatting row (an
-          // image's longer one too) wrap before the arrow. 13px as the mock where a pointer types; a
-          // touch screen keeps 16px, under which iOS zooms in on focus.
+          // image's longer one too) wrap before the arrow. Its text the editor's (compact, as the comments above it), its
+          // one 22px line in a 38px box.
           docked &&
-            "[&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-2 [&_[role=textbox]]:pr-10 [&_[role=textbox]]:leading-5 [&_[role=toolbar]]:pr-10 pointer-fine:[&_[role=textbox]]:text-xs [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
+            "[&_[role=textbox]]:max-h-40 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:py-[0.4375rem] [&_[role=textbox]]:pr-10 [&_[role=toolbar]]:pr-10 [&:not(:focus-within)_[role=textbox]]:min-h-0 [&:not(:focus-within)_[role=toolbar]]:hidden",
         )}
       >
         <RichEditor
