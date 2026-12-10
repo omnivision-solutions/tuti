@@ -2007,6 +2007,11 @@ test("an announcement published since this browser's last visit pops up by the l
   expect(popup.style).toMatchObject({ position: "fixed", bottom: "88px", right: "20px", left: "auto" });
   expect(page.body.children.indexOf(popup)).toBeGreaterThan(page.body.children.indexOf(page.button));
   expect(page.document.activeElement).toBe(focused);
+  // Its edge, the panel's: a faint ring in the mode's ink (the fake page is light), and in dark.
+  expect(popup.style.border).toBe("1px solid rgba(0, 0, 0, 0.08)");
+  const dark = loadWidget({ latest: ANNOUNCED, attributes: { "data-theme": "dark" }, before: visitedAt("2026-10-17T00:00:00.000Z") });
+  await settled();
+  expect(dark.popup!.style.border).toBe("1px solid rgba(255, 255, 255, 0.1)");
   // This page view is the last visit now: as when the answer was made (the server's clock; a browser may reuse an answer).
   expect(page.stored.get("tuti:visit:acme")).toBe("2026-10-18T12:00:00.000Z");
 });
