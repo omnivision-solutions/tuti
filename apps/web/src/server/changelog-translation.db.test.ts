@@ -108,6 +108,23 @@ test("its announcement waits for its translations kept up to date, then goes onc
   expect((await prisma.changelogEntry.findUniqueOrThrow({ where: { id: entry.id } })).subscribersEmailDueAt).toBeNull();
 });
 
+test("a chain of its emails under way isn't held by a translation on its way: only its first run waits", async () => {
+  await languages({ languages: [{ code: "de" }] });
+  const { entry, email } = await draft();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  model.reply(reply("de"), () => held);
+  await call(publishChangelogEntry, as(), { number: entry.number, emailSubscribers: true });
+  expect(entryEmails(email)).toHaveLength(0);
+  const { subscribersEmailDueAt: due } = await prisma.changelogEntry.findUniqueOrThrow({ where: { id: entry.id } });
+  // A run started now waits for it; the next run of a chain (queued with the due time its last run left) goes on.
+  expect(await handlers.changelogEmailed({ entryId: entry.id }, log)).toEqual({ waiting: "its translations" });
+  expect(await handlers.changelogEmailed({ entryId: entry.id, at: due!.toISOString() }, log)).toEqual({ emailed: 1 });
+  expect(entryEmails(email)).toHaveLength(1);
+  release();
+  await languageTranslationsDone();
+});
+
 test("past its wait, the announcement goes untranslated; a translation that failed never holds it", async () => {
   await languages({ languages: [{ code: "de" }] });
   const { entry, email } = await draft();

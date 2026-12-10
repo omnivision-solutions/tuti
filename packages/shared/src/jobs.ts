@@ -316,12 +316,18 @@ export const jobs = {
     cron: "* * * * *",
   },
   /** A changelog entry was published with Email subscribers: email it to its confirmed subscribers (each once). */
+  /**
+   * Emails a changelog entry to its subscribers: a chain of runs, each sending for a few minutes, then queuing the next
+   * (`at`: the entry's due time as that run left it, so a run queued for a chain another has taken over does nothing).
+   */
   changelogEmailed: {
     name: "changelog-emailed",
-    input: z.object({ entryId: z.string() }),
+    input: z.object({ entryId: z.string(), at: z.string().optional() }),
     retries: 5,
     // As post-shipped: rides out a mail provider's outage.
     backoff: { factor: 5, maxSeconds: 60 * 60 },
+    // One run per entry at a time: the next of its chain, or the safety net's, waits for the one sending.
+    concurrencyKey: "input.entryId",
   },
   /** Queues changelog-emailed again for entries whose emails are late (never queued, or the run died). */
   resubmitChangelogEmails: {

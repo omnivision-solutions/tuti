@@ -7,6 +7,7 @@ import { ai, AI_REPLACED } from "./ai";
 import { autopilot, AUTOPILOT_REPLACED } from "./autopilot";
 import { credits, CREDITS_REPLACED } from "./credits";
 import { duplicates } from "./duplicates";
+import { email } from "./email";
 import { screenshots } from "./screenshots";
 import { spam } from "./spam";
 import { media, MEDIA_REPLACED } from "./media";
@@ -38,6 +39,7 @@ export const configSchema = z.object({
   analytics,
   credits,
   duplicates,
+  email,
   screenshots,
   spam,
 });
