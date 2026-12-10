@@ -223,7 +223,9 @@ export function VoteCount({ count, shape }: { count: number; shape?: VoteShape }
 export function VoteTally({ count, voted, shape, className }: { count: number; voted: boolean; shape: VoteShape; className?: string }) {
   const t = useTranslations("feedback");
   return (
-    <span className={cn("inline-flex items-center justify-center", SHAPES[shape], portalLook(shape, voted), className)}>
+    // Relative: its label for screen readers (placed absolutely) stays in it. Otherwise it's placed against the page, below
+    // a scrolled list's end, and the page itself scrolls that far.
+    <span className={cn("relative inline-flex items-center justify-center", SHAPES[shape], portalLook(shape, voted), className)}>
       <span aria-hidden className="contents">
         <Contents count={count} voted={voted} />
       </span>

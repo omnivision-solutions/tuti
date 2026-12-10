@@ -96,7 +96,7 @@ export function MessageTranslation({
   // Queued again (this one or another's Try again): "Translating…" until the result is in.
   const { retried, markRetried } = useContext(RetriedTranslations);
   // Where the keyboard's focus goes once Try again's line is gone.
-  const textRef = useRef<HTMLParagraphElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
   const bodyShown = teamText === null || other;
   // Its language as Try again found it: one known since (the job settled it in the team's language, or with nothing to
   // translate) ends "Translating…" without waiting for the clock.
@@ -111,9 +111,9 @@ export function MessageTranslation({
   return (
     <div>
       {/* `body` is in `language` (the customer's) where it's what's shown. */}
-      <p ref={textRef} tabIndex={-1} lang={bodyShown ? (language ?? undefined) : undefined} className="text-sm leading-normal break-words whitespace-pre-wrap outline-none">
+      <div ref={textRef} tabIndex={-1} lang={bodyShown ? (language ?? undefined) : undefined} className="text-sm leading-normal break-words whitespace-pre-wrap outline-none">
         <MessageText text={teamText !== null && !other ? teamText : body} ugc={!fromTeam} />
-      </p>
+      </div>
       {line === "translated" && (
         // Always with its line: the original is a click away, its language named where it's known.
         <p className={LINE}>

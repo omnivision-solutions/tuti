@@ -178,7 +178,8 @@ takes one of them, never sizes of its own.
 The compact style is `rich-text compact-text break-words` (`globals.css`): 14px on 22px lines in the reading grey, 10px
 between blocks, bold and headings in full ink at 600 (a heading 15px, a sub-heading the text's 14px, a little room above),
 list items 4px apart, inline code as the article's chips, a callout a soft grey fill. Every comment is in it (the
-portal's, the widget's and the app's, a post's and a changelog entry's: `CommentList`), and the comment box writes in it
+portal's, the widget's and the app's, a post's and a changelog entry's: `CommentList`), and so are an article and an API
+operation's description in the widget's panel, and the comment box writes in it
 (the widget's docked one too), except at 16px on a touch screen, where iOS zooms in on a smaller field. The widget's
 post is in it, and its new-post form writes the details in it (16px on a touch screen too).
 
@@ -249,7 +250,7 @@ post is in it, and its new-post form writes the details in it (16px on a touch s
   A conversation opens at its newest message, its reply box at
   the bottom of the screen as the messages scroll under it, however many there are.
   Its list, conversation and details are white panes on the shell's canvas, 8px apart.
-  Rows put who, the subject and the latest message on separate lines. Messages are plain text plus attachments,
+  Rows put who, the subject and the latest message on separate lines. Messages are plain text plus attachments (their "- " and "1. " lines shown as lists, markers in the text's colour),
   in chat bubbles as in a messaging app: as wide as their text, up to 72% of the conversation and at most 30rem, so a line stays readable on a wide screen (82% on phones), the team's
   in primary with primary's text colour and the customer's in `inbox-customer`; messages from one sender within five minutes,
   their name, channel icon and email status the same, are a run with one avatar and that line once, under the last. Internal notes
@@ -704,9 +705,9 @@ post is in it, and its new-post form writes the details in it (16px on a touch s
     are slim and quiet (muted type, nothing heavier than a hairline competing with the content); what a reader may want but
     didn't come for sits one click away (a menu, a disclosure) rather than in another column.
   - **An article**: the tab's tree on the left (`DocsLayout`, 16rem, a plain column the page's height): each
-    collection a section, always open: its name a 12px semibold uppercase heading, tracked out (no icon, no chevron), with
-    its pages flush under it (14px, 20px lines, muted; in dark mode a step softer still, so the current page and the
-    headings stand out), a collection inside it a row with a chevron that opens (`<details>`, the page's own open), and
+    collection a section (28px apart), always open: its name an 11px semibold uppercase heading, tracked 0.07em (no icon,
+    no chevron), with its pages flush under it (14px on 21px lines, 31px rows, as UserJot's; a soft grey, `tree-foreground`, as light as
+    4.5:1 on the page and the phone menu's sheet allows, so the current page and the headings stand out), a collection inside it a row with a chevron that opens (`<details>`, the page's own open), and
     the current page in the accent; the articles in no collection under a line. An API reference's part of it (`ReferenceTree`)
     reads the same (Overview, its groups' 13px semibold headings), each operation's method a pill before its name in a
     44px column (10px semibold monospace, small corners (`rounded-sm`, the radius scale's, about 6px on the portal)) so every name starts at one edge and wraps under itself: a soft tint of
@@ -782,9 +783,8 @@ post is in it, and its new-post form writes the details in it (16px on a touch s
   or initial, never their name; only while they're on the team and only where the panel shows the team's faces, i.e.
   it has Messages, `panelMessages`: without, no face, and the date stands alone) and "Updated <when>" (relative, `updatedWhen`), the date
   only by the portal page's rule (changes went live after it was published) and while the team shows the Last updated
-  date; a hairline under that line. The article's text takes the panel's size, in the panel only (`widget-article`
-  in `globals.css`; the portal's articles keep `.rich-text`'s): 13px muted text with bold and headings in full ink,
-  semibold headings (h2 14px; h3 and h4 13px), list numbers in the accent (as in all rich text) and list items 10px apart. The floating panel widens for one item
+  date; a hairline under that line. The article's text, and an API operation's description, are in the compact style (Type
+  scale; on the portal they're in the reading style), its numbered steps keeping their circles. The floating panel widens for one item
   but a post (400px to 560px, and as tall as the window allows): wider with a slight overshoot (width 380ms
   `cubic-bezier(.34,1.4,.64,1)`), narrower in 280ms `cubic-bezier(.32,.72,0,1)`, its height in 320ms on that curve;
   no motion for visitors who ask for less. A new post is its own
