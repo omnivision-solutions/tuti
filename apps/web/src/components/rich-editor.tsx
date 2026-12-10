@@ -544,8 +544,8 @@ export function RichEditor({
         ...aria.current,
         class: cn(
           "rich-text outline-none",
-          // An article is written as it reads: the reading style (article-text), its grey included.
-          bare ? cn("min-h-32", textClassName ?? (profile === "article" ? "article-text" : "text-base")) : "min-h-20 px-2.5 py-2 text-base md:text-sm",
+          // An article or changelog entry is written as it reads: the reading style (article-text), its grey included.
+          bare ? cn("min-h-32", textClassName ?? (profile === "article" || profile === "changelog" ? "article-text" : "text-base")) : "min-h-20 px-2.5 py-2 text-base md:text-sm",
         ),
       }),
       handleKeyDown: (_view, event) => {
