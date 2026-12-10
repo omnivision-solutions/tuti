@@ -34,7 +34,7 @@ test("closes what the AI answered last after the project's days with no reply, a
    * AI's emailed. `lastMessageAt` is its newest that isn't a note, as the app keeps it.
    */
   let numbers = 0;
-  async function conversation(ago: number, authors: ("USER" | "AI" | "NOTE")[] = ["AI"], data: Omit<Parameters<typeof prisma.conversation.create>[0]["data"], "projectId" | "number" | "subject" | "origin"> = {}) {
+  async function conversation(ago: number, authors: ("USER" | "AI" | "NOTE")[] = ["AI"], data: Partial<{ handledBy: "TEAM"; spam: boolean; spamHeldAt: Date; pathDueAt: Date; sample: boolean; emailVerified: boolean; snoozedUntil: Date; snoozedAt: Date }> = {}) {
     const number = ++numbers;
     const written = ["USER" as const, ...authors].map((author, i, all) => ({ author, at: new Date(Date.now() - ago - (all.length - 1 - i) * 60_000) }));
     const lastMessageAt = written.findLast((message) => message.author !== "NOTE")!.at;
