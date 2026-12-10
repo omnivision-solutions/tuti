@@ -5887,13 +5887,19 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
 
 /**
  * What moves in the panel, recorded in its page from the start: each view transition (its animations and
- * whether they ran to their end) and the animations its elements start (Home's sections rising).
+ * whether they ran to their end), the animations its elements start (Home's sections rising) and the tab pill's slides.
  */
-type Moves = { moves: { animations: string[]; parts: string[]; done: string | null }[]; started: string[]; replaced: string[] };
+type Moves = { moves: { animations: string[]; parts: string[]; done: string | null }[]; started: string[]; replaced: string[]; slides: number };
 function recordMoves() {
-  const recorded = { moves: [], started: [], replaced: [] } as Moves;
+  const recorded = { moves: [], started: [], replaced: [], slides: 0 } as Moves;
   (window as unknown as { recorded: Moves }).recorded = recorded;
   addEventListener("animationstart", (event) => recorded.started.push(event.animationName), true);
+  // The tab pill's slides (widget-tabs.tsx): a click's, whenever its tab's screen comes.
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (this: Element, ...args: Parameters<typeof animate>) {
+    recorded.slides += Number(this.classList.contains("widget-tab-pill"));
+    return animate.apply(this, args);
+  };
   // The addresses the router settles on (it replaces the entry as its commit lands, after any move it starts for it).
   const replace = History.prototype.replaceState;
   History.prototype.replaceState = function (this: History, ...args: Parameters<typeof replace>) {
@@ -5986,7 +5992,7 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await expect.poll(() => helpTab.evaluate((link) => Object.keys(link).some((key) => key.startsWith("__reactProps")))).toBe(true);
     await helpTab.click();
     expect(await lastMove(1)).toEqual({ animations: crossfade, done: "finished" });
-    expect((await recorded()).moves[0]!.parts.includes("::view-transition-group(widget-tab-pill)")).toBe(moving);
+    expect((await recorded()).slides).toBe(moving ? 1 : 0);
     // (Home's rise is over by now.)
     const rose = await rises();
     expect(rose > 0).toBe(moving);
@@ -5994,6 +6000,8 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await widget.getByRole("link", { name: /Getting started/ }).click();
     await expect(widget.getByRole("heading", { name: "Getting started", level: 1 })).toBeVisible();
     expect(await lastMove(2)).toEqual({ animations: away, done: "finished" });
+    // The pill, out of view transitions while it slid, leaves as its own layer again.
+    expect((await recorded()).moves[1]!.parts.includes("::view-transition-old(widget-tab-pill)")).toBe(moving);
     // Into one of its articles: the panel starts widening as it's clicked, the collection still shown while the article is on
     // its way, and the article, arriving once the panel is wide, rises in all the way (the panel changing size would skip the
     // move). Back out of it likewise: narrowing at once, the collection dropping in all the way.
@@ -6202,18 +6210,29 @@ test("reaching for the launcher loads the panel's page, the panel still closed, 
 /** A tab read in full (a click's, a refresh's or a link's full prefetch), not a link's prefetch of its tree or shell. */
 const readsInFull = (request: Request) => request.url().includes("_rsc=") && !request.headers()["next-router-prefetch"] && !request.headers()["next-router-segment-prefetch"];
 
-/** The screens' fades (globals.css) in each view transition the panel makes, recorded in its page from the start: how long each runs. */
+/**
+ * The screens' fades (globals.css) in each view transition the panel makes, recorded in its page from the start: how long
+ * each runs. And as each ends, in `pills`: whether the tab bar's pill was sliding as it began, and `stray`, where the
+ * pill, moved in it as its own layer, ended (its left edge) when that isn't where the pill then rests; else null.
+ */
 type Fades = { old: number[]; new: number[] }[];
+type Pills = { sliding: boolean; stray: number | null }[];
 function recordFades() {
   const fades: Fades = [];
-  (window as unknown as { fades: Fades }).fades = fades;
+  const pills: Pills = [];
+  Object.assign(window, { fades, pills });
   const start = Document.prototype.startViewTransition;
   Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<typeof start>) {
     const transition = start.apply(this, args);
     transition.ready.then(() => {
       const fade = { old: [] as number[], new: [] as number[] };
+      let pillEnd: number | undefined;
+      const sliding = (document.querySelector(".widget-tab-pill")?.getAnimations().length ?? 0) > 0;
       for (const animation of document.documentElement.getAnimations({ subtree: true })) {
         const effect = animation.effect as KeyframeEffect;
+        if (effect.pseudoElement === "::view-transition-group(widget-tab-pill)") {
+          pillEnd = new DOMMatrix(String(effect.getKeyframes().at(-1)?.transform)).e;
+        }
         const name = (animation as CSSAnimation).animationName;
         // A screen's (not the tab bar's, nor the browser's crossfade of the rest, nor Home's sections rising).
         const part = effect.pseudoElement?.match(/^::view-transition-(old|new)\((?!widget-tab)/)?.[1] as "old" | "new" | undefined;
@@ -6222,6 +6241,10 @@ function recordFades() {
         }
       }
       fades.push(fade);
+      transition.finished.then(() => {
+        const rest = document.querySelector(".widget-tab-pill")?.getBoundingClientRect().left;
+        pills.push({ sliding, stray: pillEnd !== undefined && rest !== undefined && Math.abs(rest - pillEnd) > 1 ? pillEnd : null });
+      });
     });
     return transition;
   } as typeof start;
@@ -6259,12 +6282,18 @@ test("the widget's tabs open without waiting on the server: each prefetched whil
   // Feedback, read while the bar shows: its click asks the server nothing.
   await feedbackRead;
   const readsBefore = reads.length;
+  // Its animations at a tenth of their speed, so Feedback comes while the pill is still sliding, however slow the machine.
+  const devtools = await context.newCDPSession(visitor);
+  await devtools.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
   await tabs.getByRole("link", { name: "Feedback" }).click();
   await expect(visitor.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" })).toBeVisible();
   await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
   expect(reads.slice(readsBefore)).toEqual([]);
   // Home fades out in 90ms while Feedback fades in over 180ms (UserJot's), both at once.
   expect(await lastFade(1)).toEqual({ old: [90], new: [180] });
+  // The pill slid from Home to Feedback without stopping on the way, though Feedback came while it moved.
+  await expect.poll(() => visitor.evaluate(() => (window as unknown as { pills: Pills }).pills)).toEqual([{ sliding: true, stray: null }]);
+  await devtools.send("Animation.setPlaybackRate", { playbackRate: 1 });
 
   // Updates, not here yet: it lights as it's clicked, Feedback still shown (and still the address's tab) until it comes.
   await tabs.getByRole("link", { name: "Updates" }).click();
