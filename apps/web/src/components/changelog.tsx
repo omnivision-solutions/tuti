@@ -2383,7 +2383,7 @@ export function ChangelogStyleForm({
  */
 /**
  * The top bar's "More actions" › Send test email: the entry as saved, emailed as subscribers get it to whoever clicks, at
- * their own address (changelog.sendTest). In order with the page's saves, so it sends a save that's running once it's in.
+ * their own address (changelog.sendTest). With changes not saved yet (or saving), it asks for a save first.
  */
 export function ChangelogTestEmail({ projectSlug, number }: { projectSlug: string; number: number }) {
   const [pending, startTransition] = useTransition();

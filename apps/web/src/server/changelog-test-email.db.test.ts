@@ -40,15 +40,19 @@ test("a draft, as subscribers would get it, to the teammate who asks and no one 
   expect(mailbox.emails.filter((sent) => sent.to.includes(kim) || sent.to.includes(owner.email))).toEqual([]);
 });
 
-test("refused where it can't arrive: the send failing, the project's email paused, or no mail server", async () => {
+test("counted as one of the project's emails where plans are sold, given back when it fails; refused while paused or without a mail server", async () => {
   const { project, member, as, number } = await draft();
-
-  mailbox.refuseNext(member.email, { code: 554 });
-  await expect(call(sendChangelogTest, as, { number })).rejects.toMatchObject({ status: 502, code: "email_failed" });
-
-  // A project paused for its bounces or complaints sends no test either (where plans are sold, as its other emails).
   vi.stubEnv("BILLING_CONFIG", billingFile());
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
+  const counted = async () => (await prisma.projectEmailMonth.findMany({ where: { projectId: project.id } })).reduce((sum, month) => sum + month.emails, 0);
+
+  await call(sendChangelogTest, as, { number });
+  expect(await counted()).toBe(1);
+  mailbox.refuseNext(member.email, { code: 554 });
+  await expect(call(sendChangelogTest, as, { number })).rejects.toMatchObject({ status: 502, code: "email_failed" });
+  expect(await counted()).toBe(1);
+
+  // A project paused for its bounces or complaints sends no test either, as its other emails.
   await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: new Date() } });
   await expect(call(sendChangelogTest, as, { number })).rejects.toMatchObject({ status: 429, code: "email_held" });
   vi.unstubAllEnvs();
@@ -56,5 +60,5 @@ test("refused where it can't arrive: the send failing, the project's email pause
   vi.stubEnv("SMTP_HOST", "");
   await expect(call(sendChangelogTest, as, { number })).rejects.toMatchObject({ status: 409, code: "email_off" });
   vi.unstubAllEnvs();
-  expect(mailbox.emails.filter((sent) => sent.to.includes(member.email))).toEqual([]);
+  expect(mailbox.emails.filter((sent) => sent.to.includes(member.email))).toHaveLength(1);
 });
