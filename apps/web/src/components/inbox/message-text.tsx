@@ -24,9 +24,11 @@ export function MessageText({ text, ugc }: { text: string; ugc: boolean }) {
     }
     const List = part.ordered ? "ol" : "ul";
     return (
-      <List key={i} start={part.ordered && part.start !== 1 ? part.start : undefined} className={part.ordered ? "list-decimal pl-5" : "list-disc pl-5"}>
+      <List key={i} className={part.ordered ? "list-decimal pl-5" : "list-disc pl-5"}>
         {part.items.map((item, j) => (
-          <li key={j}>{linked(item)}</li>
+          <li key={j} value={item.number}>
+            {linked(item.text)}
+          </li>
         ))}
       </List>
     );
