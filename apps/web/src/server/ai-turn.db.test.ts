@@ -292,17 +292,113 @@ test("the decision model hands over when it's even a little sure they want a per
 });
 
 test("thanks after an answer needs no reply: the AI keeps it, with no handover and no gap logged; their next question gets its turn", async () => {
-  const { projectId, mail, reply, turn, state, handovers } = await setup();
+  const { projectId, mail, reply, turn, state, handovers, conversation } = await setup();
   await mail();
   model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   await turn();
   await reply("Thanks, that worked!");
   model.decide({ person: 0.02, reply: 0.05 }, "that worked");
+  // A person's thanks, not an automated message: left open, with no note.
+  model.decide({ automated: 0.05 }, "that worked");
   expect(await turn()).toBe("nothing");
-  expect(await state()).toMatchObject({ handledBy: "AI", due: false });
+  expect(await state()).toEqual({ handledBy: "AI", due: false, thread: [`USER: ${QUESTION}`, "AI: Go to Settings → Export.", "USER: Thanks, that worked!"] });
+  expect((await conversation()).status).toBe("OPEN");
   expect(await handovers()).toEqual([]);
   expect(await prisma.docsQuestion.count({ where: { projectId } })).toBe(1);
+});
+
+test("an automated email that needs no reply: the AI closes it with a note saying why, in its Activity; writing again opens it with the AI", async () => {
+  const { mail, reply, turn, state, conversation } = await setup();
+  await mail("Your page is eligible for verification. This is an automated email, please do not reply.");
+  model.decide({ person: 0.01, reply: 0.05 }, "eligible");
+  model.decide({ automated: 0.95 }, "eligible");
+  model.reply("An automated notification from Example Platform about page verification, sent from a no-reply address.", undefined, "eligible");
+  expect(await turn()).toBe("closed");
+  // Asked with who sent it, and the subject.
+  expect(model.decisions.at(-1)!.state).toMatchObject({ from: SENDER, subject: "Exporting" });
+  expect(await state()).toEqual({
+    handledBy: "AI",
+    due: false,
+    thread: [
+      "USER: Your page is eligible for verification. This is an automated email, please do not reply.",
+      "note AI: No reply needed, so I closed it: an automated notification from Example Platform about page verification, sent from a no-reply address. It asks nothing of your team.",
+    ],
+  });
+  const { id, status } = await conversation();
+  expect(status).toBe("CLOSED");
+  const activity = () => prisma.conversationEvent.findMany({ where: { conversationId: id, kind: "status" }, orderBy: { createdAt: "asc" }, select: { actor: true, details: true } });
+  expect(await activity()).toEqual([{ actor: "ai", details: { status: "closed", automated: "email" } }]);
+
+  // They write again: open, the AI's turn due, as with any closed conversation.
+  later.length = 0;
+  await reply(QUESTION);
+  expect(await conversation()).toMatchObject({ status: "OPEN", handledBy: "AI", pathDueAt: expect.any(Date) });
+  expect(later).toHaveLength(1);
+  expect((await activity()).at(-1)).toEqual({ actor: "user", details: { status: "open", byMessage: true } });
+});
+
+test("an automated email whose reason the AI can't write is still closed, its note saying it plainly; one a teammate closes meanwhile is theirs", async () => {
+  const { admin, mail, turn, state, conversation } = await setup();
+  await mail("Your weekly digest. Do not reply.");
+  model.decide({ person: 0.01, reply: 0.05 }, "digest");
+  model.decide({ automated: 0.9 }, "digest");
+  model.fail(500);
+  expect(await turn()).toBe("closed");
+  expect((await state()).thread.at(-1)).toBe("note AI: No reply needed, so I closed it: an automated email. It asks nothing of your team.");
+
+  // A teammate closes the next one while the AI writes its reason: no note, and their close the only one in Activity.
+  await mail("Your receipt for March. Do not reply.");
+  model.decide({ person: 0.01, reply: 0.05 }, "receipt");
+  model.decide({ automated: 0.9 }, "receipt");
+  model.reply("a receipt from Example Platform", () => call(updateConversation, admin, { number: 2, status: "closed" }), "receipt");
+  expect(await turn(2)).toBe("nothing");
+  expect(await state(2)).toEqual({ handledBy: "AI", due: false, thread: ["USER: Your receipt for March. Do not reply."] });
+  const events = await prisma.conversationEvent.findMany({ where: { conversationId: (await conversation(2)).id, kind: "status" }, select: { actor: true } });
+  expect(events).toEqual([{ actor: "teammate" }]);
+
+  // One a teammate snoozes meanwhile stays open and snoozed, with no note.
+  await mail("Your invoice is ready. Do not reply.");
+  model.decide({ person: 0.01, reply: 0.05 }, "invoice");
+  model.decide({ automated: 0.9 }, "invoice");
+  const until = new Date(Date.now() + 86_400_000);
+  model.reply("an invoice from Example Platform", () => call(updateConversation, admin, { number: 3, snoozedUntil: until.toISOString() }), "invoice");
+  expect(await turn(3)).toBe("nothing");
+  expect((await state(3)).thread).toEqual(["USER: Your invoice is ready. Do not reply."]);
+  expect(await conversation(3)).toMatchObject({ status: "OPEN", snoozedUntil: until });
+
+  // Sample content is left alone, as the close-answered job leaves it.
+  await mail("Your trial ends soon. Do not reply.");
+  await prisma.conversation.update({ where: { id: (await conversation(4)).id }, data: { sample: true } });
+  model.decide({ person: 0.01, reply: 0.05 }, "trial ends");
+  model.decide({ automated: 0.9 }, "trial ends");
+  model.reply("a trial reminder from Example Platform", undefined, "trial ends");
+  expect(await turn(4)).toBe("nothing");
+  expect((await state(4)).thread).toEqual(["USER: Your trial ends soon. Do not reply."]);
+  expect((await conversation(4)).status).toBe("OPEN");
+});
+
+test("an automated email isn't closed over the person writing again, or a teammate taking over, while the AI writes its reason", async () => {
+  const { admin, mail, reply, turn, state, conversation } = await setup();
+  // They write a real question meanwhile: open, with its own turn due.
+  await mail("Your password was changed. Do not reply.");
+  model.decide({ person: 0.01, reply: 0.05 }, "password was changed");
+  model.decide({ automated: 0.9 }, "password was changed");
+  model.reply("a security notice from Example Platform", () => reply("Actually, I can't log in, please help"), "password was changed");
+  expect(await turn()).toBe("nothing");
+  expect(await conversation()).toMatchObject({ status: "OPEN", handledBy: "AI", pathDueAt: expect.any(Date) });
+  expect((await state()).thread).toEqual(["USER: Your password was changed. Do not reply.", "USER: Actually, I can't log in, please help"]);
+
+  // A teammate takes the next one over meanwhile: theirs, open, with no note and nothing closed by the AI.
+  await mail("Your export is ready. Do not reply.");
+  model.decide({ person: 0.01, reply: 0.05 }, "export is ready");
+  model.decide({ automated: 0.9 }, "export is ready");
+  model.reply("an export notice from Example Platform", () => call(updateConversation, admin, { number: 2, handledBy: "team" }), "export is ready");
+  expect(await turn(2)).toBe("nothing");
+  expect(await state(2)).toEqual({ handledBy: "TEAM", due: false, thread: ["USER: Your export is ready. Do not reply."] });
+  const { id, status } = await conversation(2);
+  expect(status).toBe("OPEN");
+  expect(await prisma.conversationEvent.count({ where: { conversationId: id, kind: "status", actor: "ai" } })).toBe(0);
 });
 
 test("a request for a person after a long message is still read: the newest text is kept where the messages are too long", async () => {

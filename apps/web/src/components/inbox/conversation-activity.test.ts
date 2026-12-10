@@ -1,4 +1,4 @@
-import { ClockIcon, MessageSquareIcon, SparklesIcon, ZapIcon } from "lucide-react";
+import { CircleCheckIcon, ClockIcon, MessageSquareIcon, SparklesIcon, ZapIcon } from "lucide-react";
 import { expect, test } from "vitest";
 
 import { tellEvent } from "@/lib/conversation-events";
@@ -69,4 +69,14 @@ test("Tuti closing what the AI answered is one line, with the days as set", () =
   };
   expect(closed(3)).toEqual([["Closed · no reply 3 days after the AI's answer", null]]);
   expect(closed(1)).toEqual([["Closed · no reply 1 day after the AI's answer", null]]);
+});
+
+test("the AI closing an automated message is its step, with a check, and says why in its detail", () => {
+  const closed = (automated: "email" | "message") => {
+    const told = tellEvent({ kind: "status", actor: "ai", actorId: null, actorName: null, details: { status: "closed", automated } }, new Map())!;
+    return steps(event({ actor: "ai", who: told.who, text: told.text, detail: told.detail })).map((step) => [step.text, step.detail, step.icon, step.tint]);
+  };
+  const ai = "bg-status-planned/15 text-status-planned";
+  expect(closed("email")).toEqual([["Closed by the AI", "No reply needed · an automated email", CircleCheckIcon, ai]]);
+  expect(closed("message")).toEqual([["Closed by the AI", "No reply needed · an automated message", CircleCheckIcon, ai]]);
 });
