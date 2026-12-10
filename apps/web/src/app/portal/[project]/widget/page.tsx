@@ -1,5 +1,5 @@
 import { TrpcProvider } from "@/components/trpc";
-import { ArrowUpIcon, BellIcon, BookOpenIcon, ChevronRightIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
+import { ArrowUpIcon, BellIcon, BookOpenIcon, ChevronRightIcon, FileTextIcon, HouseIcon, LightbulbIcon, MessageCircleIcon, SearchIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -353,8 +353,11 @@ function WithAssistant({ assistant, children }: { assistant: Omit<React.Componen
 
 /** Home's cards: white on the panel's page colour, as the portal's cards. */
 const CARD = "rounded-xl bg-card px-4 shadow-card ring-1 ring-card-edge";
-/** Home's boxes that only look like one (writing to the team, searching): the words, and a plain muted icon on the right. */
-const FAKE_BOX = "flex items-center gap-2 rounded-lg border border-input bg-card px-3 py-2.5 text-muted-foreground dark:bg-background";
+/**
+ * Home's boxes that only look like one (writing to the team, searching): the words at 13px, and a plain muted icon on the
+ * right. As tall as a real box (42px), a tap target.
+ */
+const FAKE_BOX = "flex items-center gap-2 rounded-lg border border-input bg-card px-3 py-3 text-xs text-muted-foreground dark:bg-background";
 /**
  * A row of a card (`overflow-hidden`) reaching its edges, so its hover fills the card to its rounded corners; its focus ring
  * inside it, where the card doesn't clip it.
@@ -387,7 +390,7 @@ async function Home({
   team: Team;
 }) {
   const at = await portalLinks();
-  const [{ t }, { t: status }, team] = await Promise.all([pageTranslator("widget"), pageTranslator("feedback"), teamLanguage()]);
+  const [{ t, language }, { t: status }, team] = await Promise.all([pageTranslator("widget"), pageTranslator("feedback"), teamLanguage()]);
   return (
     <WidgetHomeRise className="flex flex-col gap-3">
       {/* The greeting scrolls with the cards: only the logo row stays put. */}
@@ -402,7 +405,7 @@ async function Home({
             <span className="flex items-center gap-3">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-semibold">{t("sendMessage")}</span>
-                <TeamReplyLine replyMs={replyMs} backAt={backAt} />
+                <TeamReplyLine replyMs={replyMs} backAt={backAt} className="text-xs" />
               </span>
               <TeamFaces faces={faces} />
             </span>
@@ -420,11 +423,11 @@ async function Home({
             {/* Its top one link, as the message card: its box only looks like one, and opens Help with its search focused. */}
             <Link
               href={at("/widget?tab=docs&focus=search")}
-              className={cn(CARD_ROW, "flex-col items-stretch gap-3 pt-4", suggested.length > 0 ? "pb-3" : "pb-4")}
+              className={cn(CARD_ROW, "flex-col items-stretch gap-3 pt-4", suggested.length > 0 ? "pb-2" : "pb-4")}
             >
               <span className="flex flex-col">
                 <span className="font-semibold">{t("findAnswer")}</span>
-                <span className="text-sm text-muted-foreground">{t("searchHelpCenter")}</span>
+                <span className="text-xs text-muted-foreground">{t("searchHelpCenter")}</span>
               </span>
               {/* Its words in the link's name too; the magnifier is only drawn, on the right as the message card's arrow. */}
               <span className={FAKE_BOX}>
@@ -433,16 +436,18 @@ async function Home({
               </span>
             </Link>
             {suggested.length > 0 && (
-              // The most read: rows to the card's edges, so a hover fills it to its rounded corners; hairlines inset over the text.
+              // The most read: rows to the card's edges (the last to its bottom), so a hover fills it to its rounded corners;
+              // spacing alone between them, each led by an article's icon.
               <ul aria-label={t("suggestedArticles")} className="flex flex-col">
-                {suggested.map((article) => (
+                {suggested.map((article, index) => (
                   <li key={article.slug}>
-                    <Link href={at(docsHref({ article: article.slug, opener: { from: "home" } }))} className={CARD_ROW}>
-                      <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-t py-2.5">
-                        <span lang={article.lang ?? team} className="min-w-0 flex-1 text-sm break-words">
-                          {article.title}
-                        </span>
-                        <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                    <Link
+                      href={at(docsHref({ article: article.slug, opener: { from: "home" } }))}
+                      className={cn(CARD_ROW, "gap-2.5 py-1.75", index === suggested.length - 1 && "pb-4")}
+                    >
+                      <FileTextIcon aria-hidden className="size-[0.9375rem] shrink-0 text-muted-foreground" />
+                      <span lang={article.lang ?? team} className="min-w-0 flex-1 text-xs break-words">
+                        {article.title}
                       </span>
                     </Link>
                   </li>
@@ -467,33 +472,29 @@ async function Home({
       )}
       {latest && (
         <WidgetPart part="whatsNew">
-          {/* "2 new" once the widget's script says what this visitor has seen; the latest update either way. It opens
-              Updates (the list marks them seen). */}
+          {/* "2 new" once the widget's script says what this visitor has seen, beside See all (Updates, which marks them
+              seen); the latest update under it, opening in the panel. */}
           <WidgetUnread {...seen}>
-            <Link href={at("/widget?tab=whats-new")} className={cn(CARD, "widget-hover group flex flex-col px-0 hover:bg-muted")}>
-              {latest.cover ? (
-                <div className="relative">
-                  {/* Its title says what it is. */}
-                  <div aria-hidden>
-                    {/* Its top corners the card's: the card doesn't clip (it would clip its hit area while held, globals.css). */}
-                    <RichText doc={latest.cover} mediaUrls={media} className="[&_img]:aspect-[2/1] [&_img]:w-full [&_img]:rounded-none [&_img]:rounded-t-xl [&_img]:border-0 [&_img]:object-cover" />
+            <section aria-label={t("latestUpdate")} className={cn(CARD, "overflow-hidden px-0")}>
+              <CardHeader heading={t("latestUpdate")} href={at("/widget?tab=whats-new")}>
+                <UnreadCount />
+              </CardHeader>
+              <Link href={at(`/widget?tab=whats-new&entry=${latest.slug}`)} className={cn(CARD_ROW, "flex-col items-stretch gap-0 pt-1 pb-3.5")}>
+                {latest.cover && (
+                  // Its title says what it is.
+                  <div aria-hidden className="mb-2.5">
+                    <RichText doc={latest.cover} mediaUrls={media} className="[&_img]:aspect-[2/1] [&_img]:w-full [&_img]:rounded-lg [&_img]:border-0 [&_img]:object-cover" />
                   </div>
-                  <span className="absolute top-3 left-3 rounded-md bg-foreground/80 px-2 py-1 text-xs font-medium text-background">{t("latestUpdate")}</span>
-                </div>
-              ) : (
-                <span className="px-4 pt-3 text-xs font-medium text-muted-foreground">{t("latestUpdate")}</span>
-              )}
-              <span className={cn("flex items-center gap-3 px-4 pb-3", latest.cover ? "pt-3" : "pt-1")}>
-                <span lang={latest.lang ?? team} className="min-w-0 flex-1 font-semibold break-words">
+                )}
+                <span className="mb-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <time dateTime={new Date(latest.publishedAt).toISOString()}>{shortDate(new Date(latest.publishedAt), language)}</time>
+                  <NewBadge slug={latest.slug} />
+                </span>
+                <span lang={latest.lang ?? team} className="text-sm font-semibold break-words">
                   {latest.title}
                 </span>
-                <UnreadCount />
-                <span className="flex shrink-0 items-center text-sm font-medium text-primary group-hover:underline">
-                  {t("seeAll")}
-                  <ChevronRightIcon aria-hidden className="size-4" />
-                </span>
-              </span>
-            </Link>
+              </Link>
+            </section>
           </WidgetUnread>
         </WidgetPart>
       )}
@@ -511,6 +512,21 @@ async function Home({
   );
 }
 
+/** A Home card's header (Trending's, the latest update's): its heading, what's beside it (`children`), and "See all" (`href`). */
+async function CardHeader({ heading, href, children }: { heading: string; href: string; children?: React.ReactNode }) {
+  const { t } = await pageTranslator("widget");
+  return (
+    <div className="flex items-center gap-3 px-4 pt-3 pb-1">
+      <h2 className="min-w-0 flex-1 text-sm font-semibold">{heading}</h2>
+      {children}
+      <Link href={href} className="widget-press flex shrink-0 items-center rounded-sm text-sm font-medium text-primary hover:underline">
+        {t("seeAll")}
+        <ChevronRightIcon aria-hidden className="size-4" />
+      </Link>
+    </div>
+  );
+}
+
 type Idea = Awaited<ReturnType<Awaited<ReturnType<typeof serverCaller>>["widgetIdeas"]["list"]>>["ideas"][number];
 
 /**
@@ -523,16 +539,10 @@ async function IdeaRows({ heading, ideas }: { heading: string; ideas: Idea[] }) 
     return null;
   }
   const at = await portalLinks();
-  const [{ t }, team] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
+  const team = await teamLanguage();
   return (
     <section aria-label={heading} className={cn(CARD, "overflow-hidden px-0")}>
-      <div className="flex items-center gap-3 px-4 pt-3 pb-1">
-        <h2 className="min-w-0 flex-1 text-sm font-semibold">{heading}</h2>
-        <Link href={at("/widget?tab=feedback")} className="widget-press flex shrink-0 items-center rounded-sm text-sm font-medium text-primary hover:underline">
-          {t("seeAll")}
-          <ChevronRightIcon aria-hidden className="size-4" />
-        </Link>
-      </div>
+      <CardHeader heading={heading} href={at("/widget?tab=feedback")} />
       <ul className="flex flex-col pb-1">
         {ideas.map((idea, index) => (
           // A held or focused row's hairlines fade, its own and the next's, as the Feedback tab's.

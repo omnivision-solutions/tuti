@@ -255,8 +255,8 @@ export const getWidgetHome = defineOperation({
   access: "reader",
   input: z.object({ docs: z.boolean() }),
   output: z.object({
-    // Its cover too (as What's new's card has it), with `media`'s links to it.
-    latest: z.object({ title: z.string(), publishedAt: z.iso.datetime(), lang, cover }).nullable(),
+    // Its cover too (as What's new's card has it), with `media`'s links to it; its slug opens it (and says whether it's new).
+    latest: z.object({ slug: z.string(), title: z.string(), publishedAt: z.iso.datetime(), lang, cover }).nullable(),
     media,
     // `lang`: its title's language where it's translated into the page's.
     suggested: z.array(z.object({ slug: z.string(), title: z.string(), lang: z.string().optional() })),
@@ -277,7 +277,7 @@ export const getWidgetHome = defineOperation({
       off.includes("CHANGELOG")
         ? null
         : publishedEntries(slug, reader, { take: 1, language }).then(([entry]) =>
-            entry ? { title: entry.title, publishedAt: entry.publishedAt, lang: entry.lang ?? null, cover: entry.cover } : null,
+            entry ? { slug: entry.slug, title: entry.title, publishedAt: entry.publishedAt, lang: entry.lang ?? null, cover: entry.cover } : null,
           ),
       docs && !off.includes("HELP_CENTER") ? suggestedArticles(slug).then((articles) => articles.map(({ slug, title, lang }) => ({ slug, title, ...(lang && { lang }) }))) : [],
       // The portal's signed-in reader's, on its own site (see widget.whatsNew).

@@ -315,10 +315,10 @@ test("the widget's panel under a path of the team's site keeps the path in its t
     `/support/widget?tab=docs&article=${exporting.slug}&from=home`,
   );
 
-  // Updates, an update and back.
-  await visitor.getByRole("link", { name: /^Latest update/ }).click();
-  await expect(visitor).toHaveURL(at("?tab=whats-new"));
-  await visitor.getByRole("link", { name: "CSV export is here", exact: true }).click();
+  // Home's latest update: See all opens Updates there, the update opens there; back to Updates, and Home.
+  const latest = visitor.getByRole("region", { name: "Latest update" });
+  await expect(latest.getByRole("link", { name: /^See all/ })).toHaveAttribute("href", "/support/widget?tab=whats-new");
+  await latest.getByRole("link", { name: /CSV export is here/ }).click();
   await expect(visitor).toHaveURL(at("?tab=whats-new&entry=csv-export-is-here"));
   await expect(visitor.getByRole("link", { name: "CSV export", exact: true })).toHaveAttribute("href", "/support/feedback/feature-requests/csv-export-2");
   await visitor.getByRole("link", { name: "Updates" }).click();
