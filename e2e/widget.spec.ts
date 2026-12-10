@@ -1750,10 +1750,16 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   const latest = widget.getByRole("region", { name: "Latest update" });
   await expect(latest).toContainText("1 new");
   await expect(latest.getByText("New", { exact: true })).toBeVisible();
-  await latest.getByRole("link", { name: /^See all/ }).click();
-  await expect(widget.getByRole("article", { name: "Calendar sync is here" }).getByText("New", { exact: true })).toBeVisible();
+  // Opened from Home, the update itself (not Updates' list) marks it seen, and Back goes to Home, where it isn't new.
+  await latest.getByRole("link", { name: /Calendar sync is here/ }).click();
+  await expect(widget.getByRole("heading", { level: 1, name: "Calendar sync is here" })).toBeVisible();
   await expect(launcher).toHaveAttribute("aria-label", "Feedback");
   await checkpoint(phone, "widget-whats-new-seen");
+  const homeAnswered = await seenAnswers(phone, "home");
+  await widget.getByRole("link", { name: "Home", exact: true }).click();
+  await expect.poll(homeAnswered).toBeGreaterThan(0);
+  await expect(latest).not.toContainText("1 new");
+  await expect(latest.getByText("New", { exact: true })).toHaveCount(0);
 
   // On their laptop (another browser, nothing in its storage) it isn't new. It's recorded as
   // the panel shows it, so that may take a moment.
@@ -1788,8 +1794,8 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await laptop.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => string): void } }).Tuti.identify(() => "late-token"));
   await expect(tada).toHaveAttribute("aria-pressed", "false");
   await expect(tada).toBeDisabled();
-  await widget.getByRole("link", { name: "Calendar sync is here", exact: true }).click();
-  // The update open (its own 🎉, not the list card's).
+  // On the phone, from Home's card: the update open (its own 🎉, not a list card's).
+  await latest.getByRole("link", { name: /Calendar sync is here/ }).click();
   await expect(widget.getByRole("heading", { level: 1, name: "Calendar sync is here" })).toBeVisible();
   await expect(widget.getByRole("button", { name: "React with 🎉 (1)" })).toHaveAttribute("aria-pressed", "true");
   // The page signs them out: the count stays, but it isn't theirs any more, nor anyone's to give.

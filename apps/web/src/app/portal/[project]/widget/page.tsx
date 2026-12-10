@@ -240,7 +240,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         {home && <Home home={home} trending={trending} inProgress={inProgress} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
           (update ? (
-            <WhatsNewEntry slug={slug} update={update} />
+            <WhatsNewEntry slug={slug} update={update} home={from === "home"} />
           ) : (
             <WhatsNew slug={slug} />
           ))}
@@ -475,13 +475,13 @@ async function Home({
       {latest && (
         <WidgetPart part="whatsNew">
           {/* "2 new" once the widget's script says what this visitor has seen, beside See all (Updates, which marks them
-              seen); the latest update under it, opening in the panel. */}
+              seen); the latest update under it, opening in the panel with Back to Home (and marking them seen too). */}
           <WidgetUnread {...seen}>
             <section aria-label={t("latestUpdate")} className={cn(CARD, "overflow-hidden px-0")}>
               <CardHeader heading={t("latestUpdate")} href={at("/widget?tab=whats-new")}>
                 <UnreadCount />
               </CardHeader>
-              <Link href={at(`/widget?tab=whats-new&entry=${latest.slug}`)} className={cn(CARD_ROW, "flex-col items-stretch gap-0 pt-1 pb-3.5")}>
+              <Link href={at(`/widget?tab=whats-new&entry=${latest.slug}&from=home`)} className={cn(CARD_ROW, "flex-col items-stretch gap-0 pt-1 pb-3.5")}>
                 {latest.cover && (
                   // Its title says what it is.
                   <div aria-hidden className="mb-2.5">
@@ -822,27 +822,32 @@ async function WhatsNew({ slug }: { slug: string }) {
   );
 }
 
-/** One entry, from its card in Updates (or Home's), under the shared header: back to Updates, its portal page, Close. */
-async function WhatsNewEntry({ slug, update }: { slug: string; update: string }) {
+/**
+ * One entry, from its card in Updates (or Home's), under the shared header: back to Updates, its portal page, Close. Opened
+ * from Home (`home`): Back goes there, and opening it marks what's new seen, as Updates does (Home's way to it skips that list).
+ */
+async function WhatsNewEntry({ slug, update, home }: { slug: string; update: string; home: boolean }) {
   // As on its portal page (changelog.portalEntry): the entry with its reactions, its comments (the team's marked, the
   // reader's own theirs to edit, no one's id), and whether the portal's signed-in reader may comment and react here, on
   // its own site; elsewhere whoever the customer's page signs in (WidgetReactions). None it may not see.
   const read = await unlessForbidden((caller) => caller.changelog.portalEntry({ project: slug, slug: update }));
   const [{ t, language }, teamLang] = await Promise.all([pageTranslator("widget"), teamLanguage()]);
-  const backHref = await portalHref("/widget?tab=whats-new");
+  const backHref = await portalHref(home ? "/widget" : "/widget?tab=whats-new");
+  const backLabel = home ? t("home") : t("updates");
   if (!read) {
     return (
       <>
-        <WidgetBar back={backHref} backLabel={t("updates")} />
+        <WidgetBar back={backHref} backLabel={backLabel} />
         <EmptyState title={t("updateGone")} description={t("updateGoneLine")} />
       </>
     );
   }
   const { entry, comments, commenter: portalSignedIn, media } = read;
   const commentMedia = media.comments;
-  return (
+  const seen = home ? await (await serverCaller()).widget.whatsNew({ project: slug }) : null;
+  const page = (
     <div className="flex flex-col gap-4">
-      <WidgetBar back={backHref} backLabel={t("updates")} open={await portalHref(`/changelog/${entry.slug}`)} />
+      <WidgetBar back={backHref} backLabel={backLabel} open={await portalHref(`/changelog/${entry.slug}`)} />
       <ChangelogEntryView
         entry={entry}
         heading="h1"
@@ -885,6 +890,14 @@ async function WhatsNewEntry({ slug, update }: { slug: string; update: string })
         </WidgetComments>
       </section>
     </div>
+  );
+  return seen ? (
+    <WidgetUnread {...seen.seen} at={seen.announcedAt}>
+      <ChangelogSeen projectSlug={slug} at={seen.announcedAt} signedIn={seen.signedIn} />
+      {page}
+    </WidgetUnread>
+  ) : (
+    page
   );
 }
 
