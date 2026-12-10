@@ -261,7 +261,7 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
                             {message.original && (
                               <details className="text-xs text-muted-foreground">
                                 <summary className="cursor-pointer">Show the whole email</summary>
-                                <div className="mt-1 break-words whitespace-pre-wrap">
+                                <div className="mt-1 text-sm break-words whitespace-pre-wrap">
                                   <MessageText text={message.original} ugc={message.author === "USER"} />
                                 </div>
                               </details>
