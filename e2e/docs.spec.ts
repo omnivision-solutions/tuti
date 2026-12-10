@@ -2757,6 +2757,13 @@ test("on the portal and in the editor an article's asides are fills: inline code
   const terminal = editor.locator("pre[data-filename]").first();
   await expect(terminal).not.toHaveCSS("box-shadow", "none");
   expect(await before(terminal)).toBe(appGrey);
+  // Selected whole (Ctrl/⌘-click), a callout and a code block show the selection's ring over their own shadow.
+  const ring = `${await token(team, "--ring")} 0px 0px 0px 2px`;
+  for (const block of [written, terminal]) {
+    await block.click({ position: { x: 6, y: 6 }, modifiers: ["ControlOrMeta"] });
+    await expect(block).toHaveClass(/ProseMirror-selectednode/);
+    expect(await block.evaluate((element) => getComputedStyle(element).boxShadow)).toContain(ring);
+  }
 });
 
 test("on the portal a code block's Copy sits in a strip above the code, never over it, and a long line fades at the edge while there's more", async ({ browser }, testInfo) => {

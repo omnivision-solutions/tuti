@@ -957,6 +957,13 @@
 .article-text :where(blockquote) :where(.rich-steps > li)::before {
   background: var(--color-card);
 }
+/* In the editor, a callout or code block selected whole: the selection's ring (`.rich-text`'s) over its own shadow. */
+.article-text :where(blockquote.ProseMirror-selectednode) {
+  box-shadow: inset 3px 0 0 var(--color-info), 0 0 0 2px var(--color-ring);
+}
+.article-text :where(pre.ProseMirror-selectednode) {
+  box-shadow: var(--portal-shadow, 0 1px 2px 0 rgb(0 0 0 / 0.05)), 0 0 0 2px var(--color-ring);
+}
 
 /* Pointer capture keeps resizing outside the gap; descendants keep the same cursor and cannot select text. */
 :root[data-pane-resizing],
