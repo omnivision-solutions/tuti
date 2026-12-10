@@ -2673,13 +2673,32 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await widget.getByRole("alertdialog", { name: "Delete this comment?" }).getByRole("button", { name: "Delete comment" }).click();
   await expect(comments.getByRole("heading", { name: "1 comment" })).toBeVisible();
   await expect(edited).toHaveCount(0);
+  // A newer update opened from Home's card records her visit on the server too: with this browser's own record gone
+  // (the site's storage), it still isn't new on Home.
+  await api("/changelog", { title: "Faster sync", body: "Sooner, both ways." });
+  await api("/changelog/2/publish", {});
+  await ada.reload();
+  await ada.getByRole("button", { name: /^Feedback/ }).click();
+  const latest = widget.getByRole("region", { name: "Latest update" });
+  await expect(latest).toContainText("1 new");
+  const recordedFromHome = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.seen"));
+  await latest.getByRole("link", { name: /Faster sync/ }).click();
+  expect((await recordedFromHome).ok()).toBe(true);
+  await ada.evaluate(() => localStorage.clear());
+  const homeAnswered = await seenAnswers(ada, "home");
+  await ada.reload();
+  await ada.getByRole("button", { name: /^Feedback/ }).click();
+  await expect(latest).toContainText("Faster sync");
+  await expect.poll(homeAnswered).toBeGreaterThan(0);
+  await expect(latest).not.toContainText("1 new");
+  await expect(latest.getByText("New", { exact: true })).toHaveCount(0);
   // A link to an update that isn't there (taken down, or never was): it says so, with the way back to the list.
   await ada.goto(`${portalUrl(slug)}/widget?tab=whats-new&entry=999`);
   await expect(ada.getByText("This update isn't here")).toBeVisible();
   await expect(ada.getByText("It may have been taken down.")).toBeVisible();
   await checkpoint(ada, "widget-whats-new-entry-missing");
   await ada.getByRole("link", { name: "Updates", exact: true }).click();
-  await expect(ada.getByRole("article", { name: "Calendar sync is here" })).toBeVisible();
+  await expect(ada.getByRole("article", { name: "Faster sync" })).toBeVisible();
 });
 
 test("someone signed in on the portal opens its widget: Home greets them by their first name, unless the page signs someone in", async ({ browser }, testInfo) => {

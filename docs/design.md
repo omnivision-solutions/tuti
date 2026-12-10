@@ -757,7 +757,7 @@ the list picks none to approve at once.
   A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
   name, ×), then its icon on a 40px tile in the project's tint (a book without one) and its name as an 18px heading over
   a hairline, its articles as rows (13px, a chevron; the Help center's row) and the collections in it; no search box. An update
-  has the shared header (`WidgetBar`) with no title: ‹ to Updates, ↗ (its portal page in a new tab) and ×; its cover is
+  has the shared header (`WidgetBar`) with no title: ‹ to Updates (to Home when opened from Home's card, which marks what's new seen as Updates does), ↗ (its portal page in a new tab) and ×; its cover is
   capped at 192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")
   has the shared header (`WidgetBar`, below) with no title: ‹, ↗ (its help center page in a new tab) and ×. Back goes
   where it was opened from, named for a screen reader after it: the collection (its name in the team's language), the
