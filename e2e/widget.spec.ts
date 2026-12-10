@@ -3120,7 +3120,7 @@ test("an API reference's operation opens in the widget's panel from a customer's
   }
 });
 
-test("an article in the widget's panel: when it last changed, and its text at the panel's size (the accent's list numbers, its own steps, smaller sub-headings), not on the portal", async ({ browser }) => {
+test("an article in the widget's panel: when it last changed, and its text at the panel's size (its own steps, smaller sub-headings)", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -3156,8 +3156,8 @@ test("an article in the widget's panel: when it last changed, and its text at th
   await revised.reload();
   await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
   await expect(revised.getByRole("article").locator('[data-slot="avatar"]')).toHaveCount(0);
-  // An article's numbered list in the panel: its numbers in the accent, as on the mock; on the portal, as they were. Its
-  // numbered steps keep their own look, and a sub-heading is no larger than its section's heading.
+  // An article's numbered steps in the panel keep their own look, and a sub-heading is no larger than its section's
+  // heading. (Its list numbers are in the accent as everywhere: accent-colour.spec.ts.)
   const step = (lead: string, rest: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ ...text(lead), marks: [{ type: "bold" }] }, text(rest)] }] });
   const heading = (level: number, value: string) => ({ type: "heading", attrs: { level }, content: [text(value)] });
   const stepBlock = (title: string) => ({ type: "step", content: [{ type: "stepTitle", content: [text(title)] }] });
@@ -3174,26 +3174,11 @@ test("an article in the widget's panel: when it last changed, and its text at th
     },
   });
   await api(`/articles/${steps.slug}/publish`, {});
-  // The marker's colour, and the accent's as the page resolves it.
-  const colours = (page: Page) =>
-    page.getByRole("article").locator("ol:not(.rich-steps) > li").first().evaluate((li) => {
-      const accent = li.ownerDocument.createElement("span");
-      accent.style.color = "var(--primary)";
-      li.ownerDocument.body.append(accent);
-      const colour = { marker: getComputedStyle(li, "::marker").color, accent: getComputedStyle(accent).color };
-      accent.remove();
-      return colour;
-    });
   await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${steps.slug}`);
-  const inPanel = await colours(revised);
-  expect(inPanel.marker).toBe(inPanel.accent);
   await expect(revised.locator("ol.rich-steps")).toHaveCSS("padding-left", "0px");
   await expect(revised.locator("ol.rich-steps")).toHaveCSS("display", "block");
   const size = (name: string) => revised.getByRole("heading", { name }).evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
   expect(await size("On a phone")).toBeLessThanOrEqual(await size("Before you start"));
-  await revised.goto(`${portalUrl(slug)}/help/${steps.slug}`);
-  const onPortal = await colours(revised);
-  expect(onPortal.marker).not.toBe(onPortal.accent);
 });
 
 test("a collection in the widget's Help center: the shared header, its icon's tile and its name as the heading, its articles as rows; no search, no tab bar", async ({ browser }, testInfo) => {
