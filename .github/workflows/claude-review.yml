@@ -140,15 +140,11 @@ jobs:
           CLIPROXY_API_KEY: ${{ secrets.CLIPROXY_API_KEY }}
         run: |
           # Only root may talk to Tailscale, so Claude's user can't look around the network.
-          # A one-token request, not a ping: the hub answers even when every account is at its limit.
           if sudo chmod 600 /var/run/tailscale/tailscaled.sock \
-            && curl -sf -m 60 --retry 2 --retry-all-errors -o /dev/null "$CLIPROXY_URL/v1/messages" \
-              -H "Authorization: Bearer $CLIPROXY_API_KEY" -H "anthropic-version: 2023-06-01" \
-              -H "content-type: application/json" \
-              -d "{\"model\": \"$CLAUDE_MODEL\", \"max_tokens\": 1, \"messages\": [{\"role\": \"user\", \"content\": \"ok\"}]}"; then
-            echo "use=true" >> "$GITHUB_OUTPUT"
+            && hub=$(bash .github/scripts/claude-hub.sh pick) && [ -n "$hub" ]; then
+            echo "use=$hub" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::The Claude hub didn't answer or has no quota; reviewing with the single account."
+            echo "::warning::No Claude hub answered or has quota; reviewing with the single account."
           fi
       - name: Review with Claude Code
         env:
@@ -173,9 +169,10 @@ jobs:
               < <(cat .github/prompts/claude-review.md "$RUNNER_TEMP/pull-request.md") > "$RUNNER_TEMP/result.json"
           }
           # The hub can answer and still fail the review (every account at its limit): then the single account.
-          if [ "$USE_HUB" != true ] || ! (unset CLAUDE_CODE_OAUTH_TOKEN
-            export ANTHROPIC_BASE_URL="$CLIPROXY_URL" ANTHROPIC_AUTH_TOKEN="$CLIPROXY_API_KEY"; review); then
-            [ "$USE_HUB" != true ] || { tail -c 1000 "$RUNNER_TEMP/result.json"; echo
+          if [ -z "$USE_HUB" ] || ! (unset CLAUDE_CODE_OAUTH_TOKEN
+            ANTHROPIC_BASE_URL=$(bash .github/scripts/claude-hub.sh url "$USE_HUB")
+            export ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN="$CLIPROXY_API_KEY"; review); then
+            [ -z "$USE_HUB" ] || { tail -c 1000 "$RUNNER_TEMP/result.json"; echo
               echo "::warning::The review failed through the Claude hub; trying the single account."; }
             review || { tail -c 4000 "$RUNNER_TEMP/result.json"; exit 1; }
           fi
