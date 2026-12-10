@@ -6204,20 +6204,22 @@ const readsInFull = (request: Request) => request.url().includes("_rsc=") && !re
 
 /**
  * The screens' fades (globals.css) in each view transition the panel makes, recorded in its page from the start: how long
- * each runs. And as each ends, `strayPills`: where the tab bar's pill, moved in it as its own layer, ended (its left
- * edge) when that isn't where the pill then rests; else null.
+ * each runs. And as each ends, in `pills`: whether the tab bar's pill was sliding as it began, and `stray`, where the
+ * pill, moved in it as its own layer, ended (its left edge) when that isn't where the pill then rests; else null.
  */
 type Fades = { old: number[]; new: number[] }[];
+type Pills = { sliding: boolean; stray: number | null }[];
 function recordFades() {
   const fades: Fades = [];
-  const strayPills: (number | null)[] = [];
-  Object.assign(window, { fades, strayPills });
+  const pills: Pills = [];
+  Object.assign(window, { fades, pills });
   const start = Document.prototype.startViewTransition;
   Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<typeof start>) {
     const transition = start.apply(this, args);
     transition.ready.then(() => {
       const fade = { old: [] as number[], new: [] as number[] };
       let pillEnd: number | undefined;
+      const sliding = (document.querySelector(".widget-tab-pill")?.getAnimations().length ?? 0) > 0;
       for (const animation of document.documentElement.getAnimations({ subtree: true })) {
         const effect = animation.effect as KeyframeEffect;
         if (effect.pseudoElement === "::view-transition-group(widget-tab-pill)") {
@@ -6233,7 +6235,7 @@ function recordFades() {
       fades.push(fade);
       transition.finished.then(() => {
         const rest = document.querySelector(".widget-tab-pill")?.getBoundingClientRect().left;
-        strayPills.push(pillEnd !== undefined && rest !== undefined && Math.abs(rest - pillEnd) > 1 ? pillEnd : null);
+        pills.push({ sliding, stray: pillEnd !== undefined && rest !== undefined && Math.abs(rest - pillEnd) > 1 ? pillEnd : null });
       });
     });
     return transition;
@@ -6272,14 +6274,18 @@ test("the widget's tabs open without waiting on the server: each prefetched whil
   // Feedback, read while the bar shows: its click asks the server nothing.
   await feedbackRead;
   const readsBefore = reads.length;
+  // Its animations at a tenth of their speed, so Feedback comes while the pill is still sliding, however slow the machine.
+  const devtools = await context.newCDPSession(visitor);
+  await devtools.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
   await tabs.getByRole("link", { name: "Feedback" }).click();
   await expect(visitor.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" })).toBeVisible();
   await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
   expect(reads.slice(readsBefore)).toEqual([]);
   // Home fades out in 90ms while Feedback fades in over 180ms (UserJot's), both at once.
   expect(await lastFade(1)).toEqual({ old: [90], new: [180] });
-  // The pill slid from Home to Feedback without stopping on the way: Feedback, read ahead, came while it moved.
-  await expect.poll(() => visitor.evaluate(() => (window as unknown as { strayPills: (number | null)[] }).strayPills)).toEqual([null]);
+  // The pill slid from Home to Feedback without stopping on the way, though Feedback came while it moved.
+  await expect.poll(() => visitor.evaluate(() => (window as unknown as { pills: Pills }).pills)).toEqual([{ sliding: true, stray: null }]);
+  await devtools.send("Animation.setPlaybackRate", { playbackRate: 1 });
 
   // Updates, not here yet: it lights as it's clicked, Feedback still shown (and still the address's tab) until it comes.
   await tabs.getByRole("link", { name: "Updates" }).click();

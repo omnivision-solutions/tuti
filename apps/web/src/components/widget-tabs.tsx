@@ -54,10 +54,13 @@ export function WidgetTabs({ tab, renderedAt, inline, children }: { tab: string;
     const by = left - pill.getBoundingClientRect().left;
     if (by !== 0) {
       // Out of the view transition the screen's arrival starts meanwhile: as its own layer there, it would stop where it
-      // was as that began and jump to the tab as it ended. Left in the tab bar's, it slides on.
+      // was as that began and jump to the tab as it ended. Left in the tab bar's, it slides on. Named again once that's
+      // over: named between its two captures, it would fade in as if the bar had just come.
       pill.style.viewTransitionName = "none";
       pill.animate([{ translate: `${by}px 0` }, { translate: "0 0" }], { duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }).onfinish = () => {
-        pill.style.viewTransitionName = "";
+        (document.activeViewTransition?.finished ?? Promise.resolve()).finally(() => {
+          pill.style.viewTransitionName = "";
+        });
       };
     }
   }, [lit]);
