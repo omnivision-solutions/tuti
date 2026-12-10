@@ -14,7 +14,7 @@ const render = (over: Partial<Props>) => renderToStaticMarkup(createElement(Mess
 
 test("one wrapper around the text in every state, so the text (and focus on it) stays as the line changes", () => {
   for (const over of [{}, { teamText: "I can't sign in." }, { error: "Out of credits" }, { canRetry: false, error: "Out of credits" }]) {
-    expect(render(over)).toMatch(/^<div><p tabindex="-1"/);
+    expect(render(over)).toMatch(/^<div><div tabindex="-1"/);
   }
 });
 

@@ -3095,11 +3095,24 @@ test("an API reference's operation opens in the widget's panel from a customer's
   const panelWidth = async () => (await visitor.locator("#tuti-widget").boundingBox())?.width;
 
   // An API reference's operation opens in the panel too ("<reference>/<operation>", as AI answers cite it), widened, with its page a tab away.
-  const paths = { "/posts": { get: { summary: "List posts", description: "Every post on the board, newest first.", responses: { 200: { description: "OK" } } } } };
+  const paths = { "/posts": { get: { summary: "List posts", description: "Every post on the board, newest first.\n\nFilter by status to see only the open ones.", responses: { 200: { description: "OK" } } } } };
   await api("/api-references", { name: "Acme API", spec: JSON.stringify({ openapi: "3.1.0", info: { title: "Acme API", version: "1" }, paths }) });
   await visitor.evaluate(() => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article: "acme-api/list-posts" }));
   await expect(widget.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
   await expect(widget.getByText("Every post on the board, newest first.")).toBeVisible();
+  // Its description under the lead in the compact style, as an article's in the panel (docs/design.md, Type scale): 14px on
+  // 22px lines in the reading grey.
+  const described = widget.getByText("Filter by status to see only the open ones.");
+  await expect(described).toHaveCSS("font-size", "14px");
+  await expect(described).toHaveCSS("line-height", "22px");
+  const greys = await described.evaluate((element) => {
+    const probe = element.ownerDocument.body.appendChild(element.ownerDocument.createElement("i"));
+    probe.className = "text-reading";
+    const reading = getComputedStyle(probe).color;
+    probe.remove();
+    return { text: getComputedStyle(element).color, reading };
+  });
+  expect(greys.text).toBe(greys.reading);
   await expect(widget.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", "/help/acme-api/list-posts");
   // Without the page's actions (Copy page, Open in ChatGPT), as an article in the panel: the team sets those for the portal.
   await expect(widget.getByRole("button", { name: "Copy page" })).toHaveCount(0);
@@ -3131,7 +3144,7 @@ test("an API reference's operation opens in the widget's panel from a customer's
   }
 });
 
-test("an article in the widget's panel: when it last changed, and its text at the panel's size (its own steps, smaller sub-headings)", async ({ browser }) => {
+test("an article in the widget's panel: when it last changed, and its text in the compact style (its own steps, smaller sub-headings)", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -3167,7 +3180,8 @@ test("an article in the widget's panel: when it last changed, and its text at th
   await revised.reload();
   await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
   await expect(revised.getByRole("article").locator('[data-slot="avatar"]')).toHaveCount(0);
-  // An article's numbered steps in the panel keep their own look, and a sub-heading is no larger than its section's
+  // An article's text in the panel is in the compact style (docs/design.md, Type scale): 14px on 22px lines in the reading
+  // grey, its bold in full ink. Its numbered steps keep their own look, and a sub-heading is no larger than its section's
   // heading. (Its list numbers are in the accent as everywhere: accent-colour.spec.ts.)
   const step = (lead: string, rest: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ ...text(lead), marks: [{ type: "bold" }] }, text(rest)] }] });
   const heading = (level: number, value: string) => ({ type: "heading", attrs: { level }, content: [text(value)] });
@@ -3181,13 +3195,32 @@ test("an article in the widget's panel: when it last changed, and its text at th
         heading(2, "Before you start"),
         heading(3, "On a phone"),
         { type: "steps", content: [stepBlock("Open Settings"), stepBlock("Pick Import")] },
+        { type: "blockquote", content: [{ type: "paragraph", content: [text("Then:")] }, { type: "steps", content: [stepBlock("Check the log")] }] },
       ],
     },
   });
   await api(`/articles/${steps.slug}/publish`, {});
   await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${steps.slug}`);
-  await expect(revised.locator("ol.rich-steps")).toHaveCSS("padding-left", "0px");
-  await expect(revised.locator("ol.rich-steps")).toHaveCSS("display", "block");
+  // A colour as the page resolves it, from a utility class (the reading grey is inlined into text-reading).
+  const colour = (className: string) =>
+    revised.evaluate((name) => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.className = name;
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    }, className);
+  const said = revised.getByRole("article").locator("ol:not(.rich-steps) > li > p").first();
+  await expect(said).toHaveCSS("font-size", "14px");
+  await expect(said).toHaveCSS("line-height", "22px");
+  await expect(said).toHaveCSS("color", await colour("text-reading"));
+  await expect(said.locator("strong")).toHaveCSS("color", await colour("text-foreground"));
+  await expect(revised.locator("ol.rich-steps").first()).toHaveCSS("padding-left", "0px");
+  await expect(revised.locator("ol.rich-steps > li").first()).toHaveCSS("padding-left", "44px");
+  // In a callout (a grey fill, as the circle's), a step's number on the card's colour, so it still shows.
+  const callout = revised.getByRole("article").locator("blockquote");
+  const circle = await callout.locator(".rich-steps > li").evaluate((li) => getComputedStyle(li, "::before").backgroundColor);
+  expect(circle).not.toBe(await callout.evaluate((quote) => getComputedStyle(quote).backgroundColor));
   const size = (name: string) => revised.getByRole("heading", { name }).evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
   expect(await size("On a phone")).toBeLessThanOrEqual(await size("Before you start"));
 });

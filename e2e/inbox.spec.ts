@@ -205,9 +205,11 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await owner.locator('input[type="file"]').setInputFiles({ name: "steps.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 the steps") });
   await uploading;
   await expect(owner.getByRole("list", { name: "Files to send" })).toContainText(/steps\.pdf\s*1 KB/);
-  await owner.getByRole("textbox", { name: "Reply" }).fill("These are the steps.");
+  // Its "1. " lines are a numbered list (as the AI's and a workflow's set reply are), the reply still plain text.
+  await owner.getByRole("textbox", { name: "Reply" }).fill("These are the steps:\n1. Open Reports\n2. Pick Export");
   await owner.getByRole("button", { name: "Send", exact: true }).click();
   await expect(messages).toHaveCount(3);
+  await expect(messages.last().locator("ol > li")).toHaveText(["Open Reports", "Pick Export"]);
   await expect(messages.last().getByRole("link", { name: "steps.pdf" })).toBeVisible();
   await expect(owner.getByRole("list", { name: "Files to send" })).toHaveCount(0);
 
@@ -284,11 +286,11 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await expect(owner.getByRole("region", { name: "Linked posts" })).toHaveCount(0);
   await checkpoint(owner, "conversation");
 
-  // Its row shows the latest message, not a note: the team's "These are the steps.", not the AI's summary after it, said
+  // Its row shows the latest message, not a note: the team's "These are the steps:", not the AI's summary after it, said
   // as theirs ("You: "), not the person's.
   await owner.goto(`/app/${slug}/inbox?view=mine`);
   const samRow = rows.filter({ hasText: "Can't export to CSV" });
-  await expect(samRow).toContainText("Can't export to CSV · You: These are the steps.");
+  await expect(samRow).toContainText("Can't export to CSV · You: These are the steps:");
   await checkpoint(owner, "inbox-row-your-reply");
   await expect(samRow).not.toContainText("Summary");
   await owner.goto(`/app/${slug}/inbox/1`);
