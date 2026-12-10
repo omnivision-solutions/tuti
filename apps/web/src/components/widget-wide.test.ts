@@ -1,5 +1,7 @@
 import { expect, test, vi } from "vitest";
 
+import { widgetShowsOneItem } from "@/lib/widget-messages";
+
 import { announceWide } from "./widget-wide";
 
 test("an item in the panel asks for it wide, narrow as the page or the item goes, and wide again when Back brings the page back", () => {
@@ -47,4 +49,16 @@ test("mid-move, the item's coming and going wait for the move to end, the page u
   await page.document.activeViewTransition.finished;
   expect(page.parent.postMessage).toHaveBeenCalledTimes(2);
   expect(page.parent.postMessage).toHaveBeenLastCalledWith({ type: "tuti:wide", wide: false }, "*");
+});
+
+test("one item is an article or API operation in Help, or an update in Updates; a post, a list or a search isn't", () => {
+  expect(widgetShowsOneItem("docs", "inviting-your-team", null)).toBe(true);
+  expect(widgetShowsOneItem("docs", "billing-api/create-invoice", null)).toBe(true);
+  expect(widgetShowsOneItem("whats-new", undefined, "dark-mode-is-here")).toBe(true);
+  expect(widgetShowsOneItem("whats-new", undefined, "12")).toBe(true);
+  expect(widgetShowsOneItem("docs", "", null)).toBe(false);
+  expect(widgetShowsOneItem("docs", null, null)).toBe(false);
+  expect(widgetShowsOneItem("whats-new", undefined, "Not a slug!")).toBe(false);
+  expect(widgetShowsOneItem("feedback", "inviting-your-team", "12")).toBe(false);
+  expect(widgetShowsOneItem(undefined, "inviting-your-team", null)).toBe(false);
 });

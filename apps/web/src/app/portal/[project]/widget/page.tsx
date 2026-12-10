@@ -12,7 +12,8 @@ import { DocsAssistantProvider } from "@/components/docs-assistant";
 import { PortalBaseProvider } from "@/components/portal-base";
 import { ChangelogSeen } from "@/components/changelog-seen";
 import { EmptyState } from "@/components/empty-state";
-import { WidgetWide } from "@/components/widget-wide";
+import { WidgetResizing, WidgetWide } from "@/components/widget-wide";
+import { widgetShowsOneItem } from "@/lib/widget-messages";
 import { WidgetScreen } from "@/components/widget-screen";
 import { WidgetClose } from "@/components/widget-close";
 import { WidgetBar } from "@/components/widget-bar";
@@ -123,6 +124,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             <WidgetClose inline={display === "inline"} />
           </div>
           <WidgetLocked />
+          {/* Narrow: a click toward an item may have widened the panel before this came instead. */}
+          <WidgetResizing wide={false} />
         </main>,
         )}
         </TrpcProvider>
@@ -163,7 +166,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   const post = tab === "feedback" && frame.boards.length > 0 && typeof postParam === "string" && /^[1-9]\d{0,8}$/.test(postParam) ? Number(postParam) : null;
   // An update opened from Updates (its slug), or by its number (Tuti.open's `entry`, or an older link).
   const update = tab === "whats-new" && typeof entry === "string" && changelogEntryParam(entry) ? entry : null;
-  const reading = (tab === "docs" && typeof article === "string" && article !== "") || update !== null || post !== null;
+  // An article (or API operation) or an update: the floating panel widens for it (a link to one starts it as it's clicked: WidgetResizing).
+  const wide = widgetShowsOneItem(tab, article, entry);
+  const reading = wide || post !== null;
   // A new message, its own screen (`new` on Messages, no tabs): Back to Home or Messages, where it was opened from.
   const composing = tab === "messages" && typeof newParam === "string";
   const composeBack = composing ? (docsBack(from, undefined) ?? docsBack("messages", undefined)!) : null;
@@ -213,7 +218,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       {/* One item (an article or API operation, a changelog entry): the floating panel widens for it; a post stays at the
           list's width. Outside the keyed view below, so going from one item to another keeps it wide rather than narrowing
           it in between. */}
-      {reading && post === null && <WidgetWide />}
+      {wide && <WidgetWide />}
+      <WidgetResizing wide={wide} />
       {/* What scrolls (a conversation scrolls itself to its newest message here). Each view (a tab, an update opened from
           Updates, an article, from another's link too) starts at its top: the same element would keep the scroll from the
           one before. A new message keeps Messages' (the conversation it starts opens in place, keeping the focus). Home's
