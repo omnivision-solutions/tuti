@@ -52,7 +52,14 @@ type SignInResult = { signedIn: SignedIn } | { error: string } | { signedOut: tr
 /** A sign-in exchange that failed (the network, the server): said in the panel's language where it's shown. */
 const SIGN_IN_FAILED = "sign-in-failed";
 /** Every useWidgetSignIn on the page, told each token's result: one listener trades each token once, as each works only once. */
-const subscribers = new Set<{ projectSlug: string; client: ReturnType<typeof useTRPCClient>; refresh: () => void; tell: (result: SignInResult) => void }>();
+const subscribers = new Set<{
+  projectSlug: string;
+  client: ReturnType<typeof useTRPCClient>;
+  refresh: () => void;
+  tell: (result: SignInResult) => void;
+  /** Told at once, not with the pages: see `signedInNow`. */
+  landedNow: (result: SignInResult) => void;
+}>();
 
 // One sign-in exchange at a time, the page's latest identity only: a slower one for someone before
 // can't set its cookie or tell the panel after nobody, or someone else, is signed in.
@@ -74,11 +81,15 @@ function onIdentify(event: MessageEvent) {
   };
   // Traded (or cleared): the panel's reader cookie changed, so its pages are read again for whoever's here now (a private
   // portal shows itself only to its readers), with the news of who that is.
-  const landed = (result: SignInResult) =>
+  const landed = (result: SignInResult) => {
+    for (const subscriber of subscribers) {
+      subscriber.landedNow(result);
+    }
     startTransition(() => {
       refresh();
       tell(result);
     });
+  };
   // The page is asking its app for a token: one's coming, or it says nobody's signed in.
   if (data.asking === true) {
     tell({ asking: true });
@@ -135,6 +146,8 @@ export function useWidgetSignIn(projectSlug: string, enabled = true) {
   const [pending, setPending] = useState(false);
   // The page signed nobody in, and that's being done: whoever was signed in may not be any more.
   const [signingOut, setSigningOut] = useState(false);
+  // Who the panel's cookie is for since the last exchange landed, without waiting for its pages to be read again.
+  const [signedInNow, setSignedInNow] = useState<SignedIn | null>(null);
 
   useEffect(() => {
     if (!enabled) {
@@ -145,6 +158,7 @@ export function useWidgetSignIn(projectSlug: string, enabled = true) {
       projectSlug,
       client,
       refresh: () => router.refresh(),
+      landedNow: (result: SignInResult) => setSignedInNow("signedIn" in result ? result.signedIn : null),
       tell: (result: SignInResult) => {
         // The page is asking its app: a slow app gets 10 seconds, not 3; one that never answers is still given up on.
         if ("asking" in result) {
@@ -199,6 +213,9 @@ export function useWidgetSignIn(projectSlug: string, enabled = true) {
 
   return {
     signedIn,
+    // What's kept in the browser for each reader (the assistant's conversation) goes by this: it has nothing of theirs
+    // to read again, and a page left before the pages come back would leave it under whoever was.
+    signedInNow,
     // A failed exchange, in the panel's language; the server's own answers as it gives them.
     error: error === SIGN_IN_FAILED ? t("couldntSignIn") : error,
     known: !enabled || known,

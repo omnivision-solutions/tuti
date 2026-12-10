@@ -528,7 +528,7 @@ takes one of them, never sizes of its own.
   - **Accent.** "Green" on the portal means the project's accent (Settings → Branding), Tuti's green only when it has
     none: `brandCss` (`lib/colors.ts`) sets `primary`, its text, the focus `ring` and the `soft` tint and its text (at
     Tuti's own tints' lightness in each mode, in the accent's hue) on the portal's pages and the widget's panel. Used
-    sparingly: the accent is only the letter mark, the page's one filled primary, links, a docs article's collection over its title (an API operation's group), an API operation's field names and its path's parameter chips, focus rings, toggles that are
+    sparingly: the accent is only the letter mark, the page's one filled primary, links, numbered lists' numbers in any rich text (semibold; bullets stay muted), a docs article's collection over its title (an API operation's group), an API operation's field names and its path's parameter chips, focus rings, toggles that are
     on, a vote cast (its soft tint and a thin inset ring in it, the chevron in the accent: never a fill alone, as a grey or
     black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint), the picked board on the widget's new-post form (its soft tint, text and a border in it; the others outlined),
     the widget's header and launcher (unless Settings → Widget gives it a colour of its own, or the accent wouldn't stand
@@ -585,7 +585,7 @@ takes one of them, never sizes of its own.
     history changes. Links restore the destination's search; opening a link elsewhere leaves this page's search alone),
     **Get updates** as a round bell (a popover with where the reader stands, the changelog by email, "Read the
     changelog" and RSS), and the page's one filled button: the board's own Button text (Settings → Boards & tags; "New post"
-    without it). It opens the board's form in a dialog, `NewIdea`, open as the page loads with `?title=` or `?new`;
+    without it). It opens the board's form in a dialog, `NewIdea` (its details written in the reading style, as the post's page shows them; Type scale), open as the page loads with `?title=` or `?new`;
     signed out its title and "Sign in to post", which comes back with the title; without JavaScript the old box is in the
     page; after a search that found nothing it reads "Not here? Post it", and the empty list has "Post it as a new idea".
     Then the rows on the paper between hairlines, as the widget's and the inbox panel's (one feedback row): the status
@@ -696,8 +696,9 @@ takes one of them, never sizes of its own.
     are slim and quiet (muted type, nothing heavier than a hairline competing with the content); what a reader may want but
     didn't come for sits one click away (a menu, a disclosure) rather than in another column.
   - **An article**: the tab's tree on the left (`DocsLayout`, 16rem, a plain column the page's height): each
-    collection a section, always open: its name a 13px semibold heading (no icon, no chevron) with its pages flush under it
-    (14px, 20px lines), a collection inside it a row with a chevron that opens (`<details>`, the page's own open), and
+    collection a section, always open: its name a 12px semibold uppercase heading, tracked out (no icon, no chevron), with
+    its pages flush under it (14px, 20px lines, muted; in dark mode a step softer still, so the current page and the
+    headings stand out), a collection inside it a row with a chevron that opens (`<details>`, the page's own open), and
     the current page in the accent; the articles in no collection under a line. An API reference's part of it (`ReferenceTree`)
     reads the same (Overview, its groups' 13px semibold headings), each operation's method a pill before its name in a
     44px column (10px semibold monospace, small corners (`rounded-sm`, the radius scale's, about 6px on the portal)) so every name starts at one edge and wraps under itself: a soft tint of
@@ -709,19 +710,20 @@ takes one of them, never sizes of its own.
     details blocks and callouts as grey fills (a callout: quotes, with an info-blue rule and icon), code blocks as cards with
     a grey strip above the code, no line under it, holding Copy (`CodeCopyButtons`, never over the code) and the block's label
     or code tabs; the code scrolls sideways under it, a long line faded at the edge while there's more, and on a touch
-    screen a thin bar under it). At its end, as Mintlify's, blocks 36px apart: after a hairline rule,
-    "Was this page helpful?" with Yes and No as small outlined pills (thumbs, 13px; the one picked in the accent) and, at
-    the row's right where the team answers messages, a quiet "Contact us" (13px, muted, a message icon); then "Related
-    articles" (14px muted) over a plain list of titles after a file icon (15px, no rules or chevrons, each only as wide as
-    its text, the accent on hover); then Previous and Next as hairline-outlined cards (no fill or shadow): the title first
-    (16px medium, one line, cut with an ellipsis) over "‹ Previous" or "Next ›" (14px muted), Next at the right. Where the
-    reader has the assistant, an "Ask a question" bar after them, as Mintlify's (`AskQuestionBar`): held 18px above the
-    window's bottom (and its safe area) in the text's column, at the article's end its own place, so it never covers the
-    cards or the footer; a rounded-full field on the card colour with a soft shadow, ⌘I / Ctrl I (from tablet width;
-    the shortcut focuses it unless the reader's typing elsewhere or a dialog or menu is open) and a round accent button with an up arrow, faded until
-    there's a question. Enter asks the assistant and empties it. It's the page's one AI entry point: the widget's
-    launcher hides while it shows (a new announcement's popup waits for the reader's next page with it), Contact us still
-    opening Messages, and what scrolls into view stops above the bar. Not on the docs home
+    screen a thin bar under it). At its end, after a hairline rule: "Did this answer your question?" (15px, muted) with
+    two faces at the row's right, No (a frown) then Yes (a smile), 20px in a hairline-outlined pill (the one picked in
+    the accent; two answers, not three: a middle one tells the team nothing to fix). No Contact us there: the widget's
+    launcher stays on the page, as on the portal's other pages. Then, where the reader has the assistant, an "Ask a
+    question" bar, as Mintlify's (`AskQuestionBar`): held 18px above the window's bottom (and its safe area) in the text's
+    column, at the article's end its own place, so it never covers what follows; a rounded-full field on the card colour
+    with a soft shadow (deeper in dark mode, so it lifts off the page), ⌘I / Ctrl I (from tablet width; the shortcut
+    focuses it unless the reader's typing elsewhere or a dialog or menu is open) and a round accent button with an up
+    arrow, faded until there's a question. Enter asks the assistant and empties it. Where the text's column reaches the
+    launcher's corner (below 69rem beside the tree, 80rem without one), the bar stops 68px short of it on the launcher's
+    side; a new announcement's popup shows above the launcher as on any page; what scrolls into view stops
+    above the bar. Then Previous and Next as hairline-outlined cards (no fill or shadow): the title first (16px medium,
+    one line, cut with an ellipsis) over "‹ Previous" or "Next ›" (14px muted), Next at the right. No related articles.
+    The bar is not on the docs home
     (its search has Ask AI) or API pages. With two or more
     sections, "On this page" on the right from 1280px (13rem, after a list icon, no rule; the section being read in the accent, a dot sliding beside it). With a tree, the docs
     span the window, as Mintlify's: the tree at the window's left padding (24px, from tablet width; it doesn't line up
@@ -774,7 +776,7 @@ takes one of them, never sizes of its own.
   only by the portal page's rule (changes went live after it was published) and while the team shows the Last updated
   date; a hairline under that line. The article's text takes the panel's size, in the panel only (`widget-article`
   in `globals.css`; the portal's articles keep `.rich-text`'s): 13px muted text with bold and headings in full ink,
-  semibold headings (h2 14px; h3 and h4 13px), list numbers in the accent and list items 10px apart. The floating panel widens for one item
+  semibold headings (h2 14px; h3 and h4 13px), list numbers in the accent (as in all rich text) and list items 10px apart. The floating panel widens for one item
   but a post (400px to 560px, and as tall as the window allows): wider with a slight overshoot (width 380ms
   `cubic-bezier(.34,1.4,.64,1)`), narrower in 280ms `cubic-bezier(.32,.72,0,1)`, its height in 320ms on that curve;
   no motion for visitors who ask for less. A new post is its own

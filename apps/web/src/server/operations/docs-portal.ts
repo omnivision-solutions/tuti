@@ -210,8 +210,7 @@ const view = z.discriminatedUnion("kind", [
       addresses: z.array(z.string()),
       articles: z.record(z.string(), z.object({ slug: z.string(), preview: z.object({ title: z.string(), description: z.string(), collection: z.string().nullable() }) }).nullable()),
     }),
-    end: z.object({ previous: articleLink.nullable(), next: articleLink.nullable(), related: z.array(articleLink) }),
-    support,
+    end: z.object({ previous: articleLink.nullable(), next: articleLink.nullable() }),
     addresses,
   }),
   z.object({
@@ -298,17 +297,11 @@ function wordsIn(words: SpecWords, shown: unknown): SpecWords {
 }
 export type PortalReference = ReturnType<typeof portalReference>;
 
-/** Everything an article's page shows besides the docs: its Markdown, media, links, its end and how to reach the team. */
+/** Everything an article's page shows besides the docs: its Markdown, media, links and its end. */
 async function articleView(project: string, slug: string, article: Published, docs: DocsContents, addresses: Record<string, string>) {
   const shown = portalArticle(article);
-  const [markdown, media, links, end, support] = await Promise.all([
-    articleMarkdown(article),
-    mediaUrls(article.doc),
-    articleLinkTargets(project, article.doc),
-    articleEnd(project, slug, article.collection?.slug ?? null, article.tab, docs),
-    supportContact(project),
-  ]);
-  return { kind: "article" as const, slug, article: shown, markdown, media, links, end, support, addresses };
+  const [markdown, media, links] = await Promise.all([articleMarkdown(article), mediaUrls(article.doc), articleLinkTargets(project, article.doc)]);
+  return { kind: "article" as const, slug, article: shown, markdown, media, links, end: articleEnd(slug, article.tab, docs), addresses };
 }
 
 /** What a tab's path shows (the docs' home's too): its overview with what it lists, or the page in its place. */

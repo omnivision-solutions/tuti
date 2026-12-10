@@ -483,6 +483,18 @@
   .rich-text :where(li > p) {
     @apply my-0.5;
   }
+  /* Bullets muted; numbered lists' numbers in the accent (the project's on a portal and the widget, Tuti's in the app). */
+  .rich-text :where(li)::marker {
+    @apply text-muted-foreground;
+  }
+  .rich-text :where(ol > li)::marker {
+    @apply font-semibold text-primary;
+  }
+  /* In a diff (a removal, an addition, the unchanged text around them), markers keep their block's colour. */
+  :where(del, ins, [data-diff]) .rich-text :where(li)::marker {
+    color: inherit;
+    font-weight: inherit;
+  }
   .rich-text :where(a) {
     @apply text-primary underline underline-offset-4;
   }
@@ -693,7 +705,7 @@
     @apply font-semibold text-foreground;
   }
   .article-text :where(li) {
-    @apply pl-1 marker:text-muted-foreground;
+    @apply pl-1;
   }
   .article-text :where(li + li) {
     @apply mt-2;
