@@ -321,7 +321,7 @@ operation's description in the widget's panel, and the comment box writes in it
   as a dashed box, so titles line up; with none, no boxes), then its title and one quiet line: the date (when it went
   out, or the day the team dated it, a backdated entry's picked day; a draft's last edit), its tags as words (Breaking in its colour), what it holds or completes (pull requests,
   posts, comments), saying nothing for none; how many reactions it had sits at the row's end.
-  A changelog entry's editor sets its title (30px) and text in a centred column at a reading width (820px), with Ask AI
+  A changelog entry's editor sets its title (30px) and text (in the reading style, as its page shows it) in a centred column at a reading width (820px), with Ask AI
   at the column's right edge and the page's comments under it in the same column; it has a sidebar (288px)
   beside the text with a line on its left, as a post's has (under it on phones, after a line; no card), scrolling with
   the page (no scrollbar of its own; the line runs at least to the pane's foot), its groups under group labels, in few

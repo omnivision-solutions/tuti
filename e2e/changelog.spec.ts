@@ -333,6 +333,17 @@ test("people see a published entry on the portal: they react, follow its feed an
   // Its text in the reading style, a help article's (docs/design.md, Type scale): 24px section headings at 550.
   await expect(section).toHaveCSS("font-size", "24px");
   await expect(section).toHaveCSS("font-weight", "550");
+  // The editor writes it as it reads: its text, heading and list in the page's size, grey and weight.
+  await team.goto(`/app/${slug}/changelog/1`);
+  const editor = team.getByRole("textbox", { name: "What changed" });
+  const look = (text: Locator) => text.evaluate((el) => ["fontSize", "lineHeight", "color", "fontWeight", "letterSpacing"].map((key) => getComputedStyle(el)[key as "color"]));
+  for (const text of [
+    (at: Locator) => at.getByText("Switch to the dark theme from your profile menu."),
+    (at: Locator) => at.getByRole("heading", { name: "A darker look" }),
+    (at: Locator) => at.getByRole("listitem").filter({ hasText: "Easier on the eyes at night" }),
+  ]) {
+    expect(await look(text(editor))).toEqual(await look(text(entry)));
+  }
   // Its page: the way back, the 36px title, its tags and date under it.
   await expect(entry.getByRole("link", { name: "Changelog" })).toHaveAttribute("href", "/changelog");
   const pageTitle = entry.getByRole("heading", { level: 1, name: "Dark mode is here" });
