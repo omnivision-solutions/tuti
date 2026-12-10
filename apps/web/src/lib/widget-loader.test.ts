@@ -1213,6 +1213,8 @@ test("data-theme or TutiSettings.theme picks light or dark for the button and ev
   const dark = loadWidget({ attributes: { "data-theme": "dark" }, before: (page) => inlineMount(page, "docs") });
   await settled();
   expect(dark.panel.style.background).toBe(DARK_PANEL);
+  // Its edge, a faint ring in the mode's ink, shows on a page of the panel's own colour.
+  expect(dark.panel.style.boxShadow).toMatch(/^0 0 0 1px rgba\(255, 255, 255, 0\.1\), /);
   expect(dark.button!.style.color).toBe("oklch(0.221 0.048 151.7)");
   expect(dark.inlineFrames.map((frame) => frame.name)).toEqual(["tuti-inline:dark"]);
   dark.Tuti.open();
@@ -1222,6 +1224,7 @@ test("data-theme or TutiSettings.theme picks light or dark for the button and ev
   const light = loadWidget({ settings: { theme: "light" } });
   light.Tuti.open();
   expect(light.frame!.name).toBe("tuti-panel:light");
+  expect(light.panel.style.boxShadow).toMatch(/^0 0 0 1px rgba\(0, 0, 0, 0\.08\), /);
   expect(loadWidget({ attributes: { "data-theme": "light" }, settings: { theme: "dark" } }).panel.style.background).toBe(LIGHT_PANEL);
 
   // Auto, the default, adds no theme to the frames' names; an unknown theme is reported, and it's auto.
@@ -2004,6 +2007,11 @@ test("an announcement published since this browser's last visit pops up by the l
   expect(popup.style).toMatchObject({ position: "fixed", bottom: "88px", right: "20px", left: "auto" });
   expect(page.body.children.indexOf(popup)).toBeGreaterThan(page.body.children.indexOf(page.button));
   expect(page.document.activeElement).toBe(focused);
+  // Its edge, the panel's: a faint ring in the mode's ink (the fake page is light), and in dark.
+  expect(popup.style.border).toBe("1px solid rgba(0, 0, 0, 0.08)");
+  const dark = loadWidget({ latest: ANNOUNCED, attributes: { "data-theme": "dark" }, before: visitedAt("2026-10-17T00:00:00.000Z") });
+  await settled();
+  expect(dark.popup!.style.border).toBe("1px solid rgba(255, 255, 255, 0.1)");
   // This page view is the last visit now: as when the answer was made (the server's clock; a browser may reuse an answer).
   expect(page.stored.get("tuti:visit:acme")).toBe("2026-10-18T12:00:00.000Z");
 });
@@ -2160,50 +2168,19 @@ test("no popup on the portal's changelog pages, where the announcement is alread
   expect(home.popup).toBeUndefined();
 });
 
-test("beside a portal article's Ask a question bar (which hides the launcher), no popup and no visit recorded: both come once a page without the bar does", async () => {
-  const location = { pathname: "/help/sso", origin: "https://acme.com" };
-  let bar = true;
+test("beside a portal article's Ask a question bar (the launcher stays there), the popup shows and the visit is recorded, as on any page", async () => {
   const page = loadWidget({
     attributes: { "data-on-portal": "" },
     latest: ANNOUNCED,
     before: (p) => {
       visitedAt("2026-10-17T00:00:00.000Z")(p);
-      p.window.location = location;
-      Object.assign(p.document, { querySelector: (selector: string) => (selector === "[data-ask-bar]" && bar ? {} : null) });
+      p.window.location = { pathname: "/help/sso", origin: "https://acme.com" };
+      Object.assign(p.document, { querySelector: (selector: string) => (selector === "[data-ask-bar]" ? {} : null) });
     },
   });
   await settled();
-  expect(page.popup).toBeUndefined();
-  expect(page.stored.get("tuti:popup:acme")).toBeUndefined();
-  expect(page.stored.get("tuti:visit:acme")).toBe("2026-10-17T00:00:00.000Z");
-  // The portal goes to another page without reloading the script: the popup comes then, and goes on an article again.
-  bar = false;
-  page.mutated();
   expect(page.popup).toBeDefined();
-  // And this page view is recorded then, as when the answer was made.
   expect(page.stored.get("tuti:visit:acme")).toBe(ANNOUNCED.now);
-  bar = true;
-  page.mutated();
-  expect(page.popup).toBeUndefined();
-
-  // The answer may come while the article is still loading, before its bar is in the page: nothing's decided till it's parsed.
-  bar = false;
-  const loading = loadWidget({
-    attributes: { "data-on-portal": "" },
-    latest: ANNOUNCED,
-    before: (p) => {
-      visitedAt("2026-10-17T00:00:00.000Z")(p);
-      p.window.location = location;
-      Object.assign(p.document, { readyState: "loading", querySelector: (selector: string) => (selector === "[data-ask-bar]" && bar ? {} : null) });
-    },
-  });
-  await settled();
-  bar = true;
-  Object.assign(loading.document, { readyState: "interactive" });
-  loading.documentListeners.DOMContentLoaded?.forEach((listener) => listener({}));
-  expect(loading.popup).toBeUndefined();
-  expect(loading.stored.get("tuti:popup:acme")).toBeUndefined();
-  expect(loading.stored.get("tuti:visit:acme")).toBe("2026-10-17T00:00:00.000Z");
 });
 
 test("no popup with the launcher hidden, inline or as a sidebar; on the left with a left launcher", async () => {

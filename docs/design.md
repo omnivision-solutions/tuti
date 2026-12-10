@@ -169,6 +169,12 @@ the list picks none to approve at once.
 
 `text-sm` is 15px and `text-xs` 13px here (`globals.css` raises Tailwind's 14px and 12px: Figtree reads small).
 
+Rich text (what people write in the editor: articles, changelog entries, posts, comments) has two styles, nothing in
+between. **Reading** is a help article's on the portal (Layout → Portals → Docs: `rich-text article-text gap-4
+break-words text-reading`, 16px on 28px lines in the reading grey), for articles, changelog entries and posts.
+**Compact** is the same treatment at 14px, for comments, the widget and the app's small previews. A new rich-text surface
+takes one of them, never sizes of its own.
+
 ## Layout
 
 - **Admin app** (`/app`): every signed-in page lives in the sidebar shell
@@ -579,7 +585,7 @@ the list picks none to approve at once.
     history changes. Links restore the destination's search; opening a link elsewhere leaves this page's search alone),
     **Get updates** as a round bell (a popover with where the reader stands, the changelog by email, "Read the
     changelog" and RSS), and the page's one filled button: the board's own Button text (Settings → Boards & tags; "New post"
-    without it). It opens the board's form in a dialog, `NewIdea`, open as the page loads with `?title=` or `?new`;
+    without it). It opens the board's form in a dialog, `NewIdea` (its details written in the reading style, as the post's page shows them; Type scale), open as the page loads with `?title=` or `?new`;
     signed out its title and "Sign in to post", which comes back with the title; without JavaScript the old box is in the
     page; after a search that found nothing it reads "Not here? Post it", and the empty list has "Post it as a new idea".
     Then the rows on the paper between hairlines, as the widget's and the inbox panel's (one feedback row): the status
@@ -595,7 +601,7 @@ the list picks none to approve at once.
     status menu on the right, then the sorts (one board: the sorts then the status menu, wrapping); the shipped line
     and Get updates under the list.
   - **A post**: the shared page header (back link to the board, the 36px title, 28px on phones), the byline, then the
-    status pill and "Expected <month>" with a calendar, the body at 17px. The rail is a plain column, no card:
+    status pill and "Expected <month>" with a calendar, the body in the reading style (Type scale). The rail is a plain column, no card:
     **Upvote** with the count after a rule (`shape="upvote"`; the page's one filled primary before voting; voted,
     "Upvoted" in the accent's soft tint with a thin inset ring in it), Subscribe a secondary grey fill with "Get an
     email as it moves forward and when it ships." under it (In progress: "when it ships") (Unsubscribe quiet, without the line), the voters' faces under a "Voters" label, then
@@ -642,7 +648,7 @@ the list picks none to approve at once.
     picked (your own the accent's tint and ring); a line between entries. A "Jump to month" index beside the list past
     eight entries, plain rows (the page's month in the neutral fill): the latest six months, older ones under "Earlier
     months" (open when the page's month is among them). An entry's page: the page header (← Changelog, the 36px
-    title, its tags and date under it), the reactions, its comments under a line, then "Get updates by email" as a plain
+    title, its tags and date under it), its text in the reading style (Type scale), the reactions, its comments under a line, then "Get updates by email" as a plain
     section under a line (no card), its Subscribe the page's one filled button. The comments: "N comments", the box (the
     face, the box, a grey Comment button), or signed out a fill with "Sign in to comment." and Sign in, then the thread
     oldest first, flat (no sort, Reply or Like: a few reactions to an announcement, not a discussion), the team's tinted
@@ -690,8 +696,9 @@ the list picks none to approve at once.
     are slim and quiet (muted type, nothing heavier than a hairline competing with the content); what a reader may want but
     didn't come for sits one click away (a menu, a disclosure) rather than in another column.
   - **An article**: the tab's tree on the left (`DocsLayout`, 16rem, a plain column the page's height): each
-    collection a section, always open: its name a 13px semibold heading (no icon, no chevron) with its pages flush under it
-    (14px, 20px lines), a collection inside it a row with a chevron that opens (`<details>`, the page's own open), and
+    collection a section, always open: its name a 12px semibold uppercase heading, tracked out (no icon, no chevron), with
+    its pages flush under it (14px, 20px lines, muted; in dark mode a step softer still, so the current page and the
+    headings stand out), a collection inside it a row with a chevron that opens (`<details>`, the page's own open), and
     the current page in the accent; the articles in no collection under a line. An API reference's part of it (`ReferenceTree`)
     reads the same (Overview, its groups' 13px semibold headings), each operation's method a pill before its name in a
     44px column (10px semibold monospace, small corners (`rounded-sm`, the radius scale's, about 6px on the portal)) so every name starts at one edge and wraps under itself: a soft tint of
@@ -703,19 +710,20 @@ the list picks none to approve at once.
     details blocks and callouts as grey fills (a callout: quotes, with an info-blue rule and icon), code blocks as cards with
     a grey strip above the code, no line under it, holding Copy (`CodeCopyButtons`, never over the code) and the block's label
     or code tabs; the code scrolls sideways under it, a long line faded at the edge while there's more, and on a touch
-    screen a thin bar under it). At its end, as Mintlify's, blocks 36px apart: after a hairline rule,
-    "Was this page helpful?" with Yes and No as small outlined pills (thumbs, 13px; the one picked in the accent) and, at
-    the row's right where the team answers messages, a quiet "Contact us" (13px, muted, a message icon); then "Related
-    articles" (14px muted) over a plain list of titles after a file icon (15px, no rules or chevrons, each only as wide as
-    its text, the accent on hover); then Previous and Next as hairline-outlined cards (no fill or shadow): the title first
-    (16px medium, one line, cut with an ellipsis) over "‹ Previous" or "Next ›" (14px muted), Next at the right. Where the
-    reader has the assistant, an "Ask a question" bar after them, as Mintlify's (`AskQuestionBar`): held 18px above the
-    window's bottom (and its safe area) in the text's column, at the article's end its own place, so it never covers the
-    cards or the footer; a rounded-full field on the card colour with a soft shadow, ⌘I / Ctrl I (from tablet width;
-    the shortcut focuses it unless the reader's typing elsewhere or a dialog or menu is open) and a round accent button with an up arrow, faded until
-    there's a question. Enter asks the assistant and empties it. It's the page's one AI entry point: the widget's
-    launcher hides while it shows (a new announcement's popup waits for the reader's next page with it), Contact us still
-    opening Messages, and what scrolls into view stops above the bar. Not on the docs home
+    screen a thin bar under it). At its end, after a hairline rule: "Did this answer your question?" (15px, muted) with
+    two faces at the row's right, No (a frown) then Yes (a smile), 20px in a hairline-outlined pill (the one picked in
+    the accent; two answers, not three: a middle one tells the team nothing to fix). No Contact us there: the widget's
+    launcher stays on the page, as on the portal's other pages. Then, where the reader has the assistant, an "Ask a
+    question" bar, as Mintlify's (`AskQuestionBar`): held 18px above the window's bottom (and its safe area) in the text's
+    column, at the article's end its own place, so it never covers what follows; a rounded-full field on the card colour
+    with a soft shadow (deeper in dark mode, so it lifts off the page), ⌘I / Ctrl I (from tablet width; the shortcut
+    focuses it unless the reader's typing elsewhere or a dialog or menu is open) and a round accent button with an up
+    arrow, faded until there's a question. Enter asks the assistant and empties it. Where the text's column reaches the
+    launcher's corner (below 69rem beside the tree, 80rem without one), the bar stops 68px short of it on the launcher's
+    side; a new announcement's popup shows above the launcher as on any page; what scrolls into view stops
+    above the bar. Then Previous and Next as hairline-outlined cards (no fill or shadow): the title first (16px medium,
+    one line, cut with an ellipsis) over "‹ Previous" or "Next ›" (14px muted), Next at the right. No related articles.
+    The bar is not on the docs home
     (its search has Ask AI) or API pages. With two or more
     sections, "On this page" on the right from 1280px (13rem, after a list icon, no rule; the section being read in the accent, a dot sliding beside it). With a tree, the docs
     span the window, as Mintlify's: the tree at the window's left padding (24px, from tablet width; it doesn't line up

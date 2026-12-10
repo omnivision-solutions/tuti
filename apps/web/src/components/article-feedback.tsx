@@ -1,12 +1,11 @@
 "use client";
 
 import { cn } from "cn";
-import { MessageCircleIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { FrownIcon, SmileIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { ContactUsLink, type SupportContact } from "@/components/docs-assistant";
 import { refusalOr, useTRPCClient } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -24,10 +23,11 @@ export function ArticleViewCount({ projectSlug, slug }: { projectSlug: string; s
 }
 
 /**
- * "Was this page helpful?" at the end of a help article, after a rule: Yes and No as pills (the one picked in the accent),
- * and "Contact us" at the row's right where the project answers messages (`support`); after a "No", what was missing.
+ * "Did this answer your question?" at the end of a help article, after a rule: No and Yes as faces in a pill at the row's
+ * right (the one picked in the accent); after a "No", what was missing. Two answers, not three: a middle one tells the
+ * team nothing to fix.
  */
-export function ArticleFeedback({ projectSlug, slug, support, className }: { projectSlug: string; slug: string; support: SupportContact | null; className?: string }) {
+export function ArticleFeedback({ projectSlug, slug, className }: { projectSlug: string; slug: string; className?: string }) {
   const [step, setStep] = useState<"ask" | "comment" | "thanks">("ask");
   const [picked, setPicked] = useState<boolean | null>(null);
   const [comment, setComment] = useState("");
@@ -35,7 +35,6 @@ export function ArticleFeedback({ projectSlug, slug, support, className }: { pro
   const [pending, startTransition] = useTransition();
   const commentId = useId();
   const t = useTranslations("docs");
-  const answers = useTranslations("answers");
 
   const send = (helpful: boolean, text?: string) =>
     startTransition(async () => {
@@ -50,41 +49,31 @@ export function ArticleFeedback({ projectSlug, slug, support, className }: { pro
       setStep(helpful || text !== undefined ? "thanks" : "comment");
     });
 
-  const pill = (helpful: boolean) => (
+  const face = (helpful: boolean) => (
     <button
       type="button"
+      aria-label={helpful ? t("yes") : t("no")}
+      title={helpful ? t("yes") : t("no")}
       aria-pressed={picked === helpful}
       // Not `disabled`: that would drop a keyboard reader's focus to the page as the answer goes.
       aria-disabled={pending || picked !== null}
       onClick={() => {
         if (!pending && picked === null) send(helpful);
       }}
-      className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-3 text-[0.8125rem] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground aria-disabled:pointer-events-none",
-        "aria-pressed:border-primary aria-pressed:text-primary [&_svg]:size-3.5",
-      )}
+      className="grid size-8 place-items-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-secondary hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-disabled:pointer-events-none aria-pressed:text-primary [&_svg]:size-5"
     >
-      {helpful ? <ThumbsUpIcon aria-hidden /> : <ThumbsDownIcon aria-hidden />}
-      {helpful ? t("yes") : t("no")}
+      {helpful ? <SmileIcon aria-hidden /> : <FrownIcon aria-hidden />}
     </button>
   );
 
   return (
-    <section aria-label={t("wasThisHelpful")} className={cn("flex flex-col gap-3 border-t border-divider pt-6", className)}>
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="font-sans text-[0.9375rem] font-medium">{t("wasThisHelpful")}</h2>
-          <div className="flex gap-2">
-            {pill(true)}
-            {pill(false)}
-          </div>
+    <section aria-label={t("didThisAnswer")} className={cn("flex flex-col gap-3 border-t border-divider pt-6", className)}>
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-sans text-[0.9375rem] font-normal text-muted-foreground">{t("didThisAnswer")}</h2>
+        <div className="flex shrink-0 gap-1 rounded-full border border-border p-1">
+          {face(false)}
+          {face(true)}
         </div>
-        {support && (
-          <ContactUsLink support={support} className="inline-flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground transition-colors hover:text-foreground">
-            <MessageCircleIcon aria-hidden className="size-3.5" />
-            {answers("contactUs")}
-          </ContactUsLink>
-        )}
       </div>
       {step === "comment" && (
         <form

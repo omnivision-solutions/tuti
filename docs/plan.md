@@ -1667,6 +1667,31 @@ blind vote against both today's widget and UserJot's. One screen per item.
 - [x] WM22. Updates: every update as the latest's card (its cover, date, "New" while it's new, title, two lines and its reactions), newest first; no "Earlier" rows. Done (#1797)
 - [x] WM23. Home, smaller and calmer: its cards' second lines, boxes and popular articles at 12px; the popular articles without lines, each with an article icon; the latest update under a header as Trending's ("Latest update", "See all"), its image inset, then its date, "New" and title. Done (#1801)
 - [x] WM24. Home and the tab bar: the open tab in the project's accent (its icon on a light wash of it, its label medium) in place of the grey pill; Home's help card titled "Search for help", 8px over its box, which reads "Ask a question…"; both boxes 34px tall. Done (#1803)
+- [x] WM25. Switching tabs doesn't wait on the server: the tab bar's links are prefetched in full while it shows, a tab shown from a prefetch older than half a minute is read again as it arrives, and the clicked tab lights (its pill sliding to it) on the click, before its screen comes. Done
+
+## Rich text, one look (asked 2026-12-10)
+
+Articles, changelog entries and posts share one editor and one renderer, but each page sets its own type: a changelog
+entry's headings are 18px bold and tight, a post's text 17px in full ink, comments 12px to 16px depending on where they
+are, and no editor matches the page it publishes to (the article editor writes at 18px where readers see 16px). Decided
+(2026-12-10), from before-and-after mocks of every surface (`~/tuti-tasks/rich-text-consistency`, not in the repo): two
+styles, nothing in between. **Reading** is the help article's as it is on the portal today (16px on 28px lines in the
+reading grey, bold and headings in full ink, 24px headings at 550, roomy lists, callouts and code as cards), for
+articles, changelog entries and posts. **Compact** is the same treatment at 14px on 22px lines, for comments, the
+widget's posts and articles, and the app's small previews; more wrapping in the widget is fine. Editors are WYSIWYG:
+each writes in exactly its page's style, the reading grey included. Numbered lists' numbers are in the accent in both.
+One screen per PR.
+
+- [x] RT1. A changelog entry's page in the reading style; `docs/design.md` names the two styles and says a new rich-text surface takes one of them, never sizes of its own. Done (#1812)
+- [x] RT2. A post's page on the portal: its text in the reading style. Done (#1813)
+- [ ] RT3. Numbered lists' numbers in the accent (the project's on the portal and the widget, Tuti's in the app), in every rich text
+- [ ] RT4. The reading style is the same in the app as on the portal (today the portal's rules apply only under the portal's header), and the help article editor writes in it: 16px in the reading grey
+- [ ] RT5. The changelog editor writes in the reading style
+- [x] RT6. The portal's new-post form writes in the reading style. Done (#1817)
+- [ ] RT7. The compact style, on a post's comments on the portal and in the comment box
+- [ ] RT8. The widget's post and its comments in the compact style
+- [ ] RT9. The widget's article in the compact style, in place of its own (`.widget-article`)
+- [ ] RT10. The app's small previews in the compact style: a post's text in the inbox and on its page, its comments, the help center's version preview
 
 ## Rich text, one look (asked 2026-12-10)
 

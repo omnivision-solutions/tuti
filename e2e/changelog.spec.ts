@@ -328,7 +328,11 @@ test("people see a published entry on the portal: they react, follow its feed an
   // Readers react on the entry's own page, one of each, on and off; the team's list shows the counts.
   await entry.getByRole("link", { name: "Dark mode is here" }).click();
   await ada.waitForURL(/\/changelog\/dark-mode-is-here$/);
-  await expect(entry.getByRole("heading", { name: "A darker look", level: 2 })).toBeVisible();
+  const section = entry.getByRole("heading", { name: "A darker look", level: 2 });
+  await expect(section).toBeVisible();
+  // Its text in the reading style, a help article's (docs/design.md, Type scale): 24px section headings at 550.
+  await expect(section).toHaveCSS("font-size", "24px");
+  await expect(section).toHaveCSS("font-weight", "550");
   // Its page: the way back, the 36px title, its tags and date under it.
   await expect(entry.getByRole("link", { name: "Changelog" })).toHaveAttribute("href", "/changelog");
   const pageTitle = entry.getByRole("heading", { level: 1, name: "Dark mode is here" });

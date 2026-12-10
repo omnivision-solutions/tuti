@@ -1118,9 +1118,7 @@ test("AI answers in German: an answer with its sources and rating, one it can't 
   await expect(answer.getByText("Wir haben das ans Team weitergegeben. Die Antwort erscheint in Nachrichten.")).toBeVisible();
   await expect(answer.getByRole("link", { name: "Nachrichten öffnen" })).toBeVisible();
 
-  // Under an article: Contact us beside Was this page helpful?; on the docs' home, Can't find it?
-  await reader.goto(`/de/help/${article.slug}`);
-  await expect(reader.getByRole("region", { name: "War diese Seite hilfreich?" }).getByRole("link", { name: "Kontakt" })).toBeVisible();
+  // On the docs' home, Can't find it?
   await reader.goto("/de/help");
   await expect(reader.getByRole("region", { name: "Nicht gefunden?" })).toContainText("Schreib dem Team, wir helfen dir.");
 
@@ -1515,7 +1513,7 @@ test("the widget's Help center and Messages in German at /de/widget: browsing, a
   await expect(visitor.getByRole("button", { name: "Dateien anhängen" })).toBeVisible();
 });
 
-test("an article's own words in German at /de/help: its actions, reading time, sections, code's Copy, Was this helpful and the way on, around the team's English", async ({ browser }, testInfo) => {
+test("an article's own words in German at /de/help: its actions, reading time, sections, code's Copy, Did this answer your question and the way on, around the team's English", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
@@ -1540,8 +1538,6 @@ test("an article's own words in German at /de/help: its actions, reading time, s
   await query(`UPDATE article SET "publishedAt" = '2026-01-05', "revisedAt" = '2026-03-10' WHERE slug = $1 AND "projectId" = (SELECT id FROM project WHERE slug = $2)`, [first.slug, slug]);
   const second = await api("/articles", { title: "Billing", body: "Pay by card.", collection: "basics" });
   await api(`/articles/${second.slug}/publish`, {});
-  const third = await api("/articles", { title: "Teams", body: "Invite your team.", collection: "basics" });
-  await api(`/articles/${third.slug}/publish`, {});
 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.setViewportSize({ width: 1440, height: 900 });
@@ -1572,15 +1568,14 @@ test("an article's own words in German at /de/help: its actions, reading time, s
   await expect(reader.locator("[data-sonner-toast]", { hasText: "Als Markdown kopiert" })).toBeVisible();
   await reader.getByRole("button", { name: "Lesemodus" }).hover();
   await expect(reader.getByText("Lesemodus: Spalten neben dem Artikel ausblenden und nur den Artikel lesen")).toBeVisible();
-  // The way on, and the answer to Was this helpful.
+  // The way on, and the answer to Did this answer your question.
   await expect(main.getByRole("navigation", { name: "Zurück und weiter" }).getByRole("link", { name: /Weiter/ })).toContainText("Billing");
-  await expect(main.getByRole("region", { name: "Ähnliche Artikel" }).getByRole("link", { name: "Teams" })).toBeVisible();
-  await expect(main.getByRole("heading", { name: "War diese Seite hilfreich?" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Hat das deine Frage beantwortet?" })).toBeVisible();
   await checkpoint(reader, "article-own-words-in-german");
   await main.getByRole("button", { name: "Nein" }).click();
   await main.getByLabel("Wonach hast du gesucht? (optional)").fill("Mehr zu Rechnungen.");
   // Its own Send (the Ask a question bar has one too).
-  await main.getByRole("region", { name: "War diese Seite hilfreich?" }).getByRole("button", { name: "Senden" }).click();
+  await main.getByRole("region", { name: "Hat das deine Frage beantwortet?" }).getByRole("button", { name: "Senden" }).click();
   await expect(main.getByText("Danke für dein Feedback.")).toBeVisible();
   // The next one's way back.
   await main.getByRole("navigation", { name: "Zurück und weiter" }).getByRole("link", { name: /Weiter/ }).click();

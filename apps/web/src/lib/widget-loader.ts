@@ -128,6 +128,11 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     : ${own ? `slug === ${JSON.stringify(own.slug)} ? ${JSON.stringify(own.url)} : ` : ""}${JSON.stringify(portalTemplate)}.replace("{project}", slug).replace(/\\/$/, "");
   var origin = new URL(portal).origin;
   var api = new URL(script.src).origin;
+  // The panel's and the popup's edge: a faint line in the mode's ink, and one lift in both modes.
+  var LIFT = "0 18px 40px -16px rgba(40, 38, 36, 0.16), 0 4px 16px -8px rgba(40, 38, 36, 0.08)";
+  function edge(dark) {
+    return dark ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.08)";
+  }
   var seenKey = "tuti:seen:" + slug;
   // Light or dark: the site's pick, which its panels take too (in their frames' names), or auto: the project's
   // colour scheme (Customize → Branding, from /api/widget/latest), and with none the visitor's.
@@ -374,21 +379,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // The entry this page view has shown: it may come back here (after the panel closes, say), never on another load,
   // even one that reuses this answer (cached a minute) and so still finds the announcement after the last visit.
   var popupShown = null;
-  // A portal article's "Ask a question" bar is on the page, and the launcher gives way to it (the page hides it): no
-  // popup, and the visit isn't recorded, so it shows on the reader's next page with the launcher (gaveWay: once it's gone
-  // without a reload, too). On the portal both wait for the page to be parsed, the bar near its end.
-  function askBarHere() {
-    return onPortal && !!document.querySelector("[data-ask-bar]");
-  }
-  var gaveWay = false;
-  // This page view's time, kept while the bar is here and recorded once it's gone without a reload (after the popup decides).
-  var visitPending = null;
   function popupWanted() {
-    if (onPortal && !placed) return false;
-    if (askBarHere()) {
-      gaveWay = true;
-      return false;
-    }
     if (!announcement || hideLauncher || sidebar || opened || !known || checking || onChangelog() || !isUnseen() || hidden.indexOf("whatsNew") >= 0 ||
       !lastVisit || !(latest > lastVisit) || (forGroups && latest !== everyones)) return false;
     var key = announcement.slug;
@@ -398,7 +389,6 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     storage(function (s) { s.setItem(popupKey, key); });
     return true;
   }
-  whenBody(function () { showPopup(); });
   // Closed or read: never again for this entry in this browser.
   function dismissPopup() {
     var key = announcement.slug;
@@ -411,7 +401,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     var dark = isDark();
     css(popup, {
       background: dark ? "oklch(0.248 0.014 160.1)" : "#fff", color: dark ? "oklch(0.966 0.006 153.8)" : "oklch(0.216 0.006 56)",
-      border: "1px solid " + (dark ? "oklch(0.375 0.02 163.3)" : "oklch(0.885 0.015 84.6)")
+      border: "1px solid " + edge(dark)
     });
     popupExcerpt.style.color = dark ? "oklch(0.82 0.015 160.9)" : "oklch(0.45 0.014 58.1)";
     // The launcher's own colours, which read on each other.
@@ -426,7 +416,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     popup.lang = spoken();
     css(popup, {
       position: "fixed", bottom: "88px", zIndex: "2147483000", width: "min(300px, calc(100vw - 40px))", boxSizing: "border-box",
-      borderRadius: "14px", overflowX: "hidden", overflowY: "auto", boxShadow: "0 8px 32px rgba(0, 0, 0, 0.2)", textAlign: "left",
+      borderRadius: "14px", overflowX: "hidden", overflowY: "auto", boxShadow: LIFT, textAlign: "left",
       font: "14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", maxHeight: "calc(100vh - 108px)"
     });
     // Never taller than the screen above the launcher (a phone on its side): it scrolls, its Close in reach at the top.
@@ -519,7 +509,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var panel = document.createElement("div");
   panel.id = "tuti-widget";
   css(panel, {
-    position: "fixed", zIndex: "2147483000", display: "none", overflow: "hidden", boxShadow: "0 8px 32px rgba(0, 0, 0, 0.25)"
+    position: "fixed", zIndex: "2147483000", display: "none", overflow: "hidden"
   });
   // The team's launcher colour, once read: it's the same in light and dark.
   var ownColor = false;
@@ -527,7 +517,12 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   function paint() {
     var dark = isDark();
     if (!ownColor) css(button, { background: dark ? "oklch(0.759 0.168 154.6)" : "oklch(0.529 0.125 155)", color: dark ? "oklch(0.221 0.048 151.7)" : "#fff" });
-    css(panel, { background: dark ? "oklch(0.185 0.01 158.9)" : "oklch(0.994 0.007 88.6)" });
+    // A 1px ring outside the panel (a box-shadow, so the frame keeps its size) over a soft lift, so its edge shows on
+    // a page of the same colour.
+    css(panel, {
+      background: dark ? "oklch(0.185 0.01 158.9)" : "oklch(0.994 0.007 88.6)",
+      boxShadow: "0 0 0 1px " + edge(dark) + ", " + LIFT
+    });
     if (popup) paintPopup();
   }
   paint();
@@ -911,10 +906,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       everyones = latest;
       // Only the server's time: without an answer this visit saw nothing, so the last one still counts.
       var now = data && typeof data.now === "string" ? data.now : null;
-      if (now) whenBody(function () {
-        if (askBarHere()) visitPending = now;
-        else recordVisit(now);
-      });
+      if (now) recordVisit(now);
       var entry = data && data.announcement;
       announcement = entry && typeof entry.slug === "string" && typeof entry.title === "string" ? entry : null;
       inbox = !!(data && data.inbox === true);
@@ -1202,13 +1194,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       new window.MutationObserver(function () {
         mountInline();
         coverPage();
-        // Another page of a single-page site (the portal's changelog, an article with its Ask a question bar, or a page
-        // without it after one), maybe.
-        if (popup ? onChangelog() || askBarHere() : gaveWay && !askBarHere()) showPopup();
-        if (visitPending && !askBarHere()) {
-          recordVisit(visitPending);
-          visitPending = null;
-        }
+        // Another page of a single-page site (the portal's changelog), maybe.
+        if (popup && onChangelog()) showPopup();
       }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-modal", "open", "hidden"] });
     }
   });

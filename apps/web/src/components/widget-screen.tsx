@@ -37,8 +37,12 @@ export function WidgetScreen({ screen, tab, depth, tabBar, children }: { screen:
   // As it arrives, not as the same view renders again (a refresh): that would undo the depth a move in the panel's own
   // state recorded (moveScreen).
   useLayoutEffect(() => {
+    // For the view before's way out (globals.css): in the commit, before the move's animations start.
+    document.documentElement.dataset.widgetMove = move;
     shown = { screen, tab, depth, tabBar };
     arrivals.forEach((listener) => listener());
+    // Not its move: that turns to none as it's rendered again for having arrived, in this same commit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, tab, depth, tabBar]);
   return (
     <ViewTransition enter={move} exit="widget-leave" update={move} default="none">

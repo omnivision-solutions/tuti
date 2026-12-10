@@ -168,7 +168,8 @@ export default async function PortalPostPage(props: PageProps<"/portal/[project]
             lang={lang}
             doc={displayDoc(post)}
             mediaUrls={media?.post ?? null}
-            className="rich-text mt-2.5 text-base leading-[1.65] break-words sm:text-[1.0625rem]"
+            // The reading style, as a help article's (docs/design.md, Type scale).
+            className="rich-text article-text mt-2.5 gap-4 break-words text-reading"
           />
         )}
       </article>
