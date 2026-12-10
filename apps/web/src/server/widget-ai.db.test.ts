@@ -1,4 +1,5 @@
 import { prisma } from "@tuti/db";
+import { handlers } from "@tuti/jobs";
 import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
 import { type ModelFake, type S3Fake, startModelFake, startS3Fake } from "@tuti/testkit";
 import sharp from "sharp";
@@ -16,7 +17,7 @@ import { runAiTurn } from "./ai-turn";
 import { AI_IMAGE_PIXELS, AI_IMAGE_SIDE, MAX_FILE_BYTES } from "./attachments";
 import { rateDocsAnswer } from "@/test/ask-ai";
 import { createArticle, publishArticle } from "./operations/docs";
-import { replyToConversation } from "./operations/conversations";
+import { listConversations, replyToConversation } from "./operations/conversations";
 import { createWorkflow } from "./operations/workflows";
 import { notifyInboxNow, subscribeInbox } from "./live";
 import { upsertProjectUser } from "./project-users";
@@ -343,6 +344,30 @@ test("a message that needs no reply ends the turn with none, and the open thread
   model.reply("They said thanks.", undefined, "Thanks!");
   expect(await widgetAskPerson(project.slug, auth, 1)).toEqual({});
   expect(await conversation()).toMatchObject({ handledBy: "TEAM", pathDueAt: null });
+});
+
+test("Ask a person on one closed with no reply after the AI's answer opens it for the team", async () => {
+  const { project, team, auth, conversation, turn } = await setup();
+  expect(await widgetStartConversation(project.slug, auth, QUESTION)).toEqual({ number: 1 });
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
+  expect(await turn()).toBe("answered");
+  // Seen in the widget, then days with no reply: the close-answered job closes it.
+  const days = new Date(Date.now() - 4 * 86_400_000);
+  await prisma.conversationMessage.updateMany({ where: { conversationId: (await conversation()).id, author: "USER" }, data: { createdAt: new Date(days.getTime() - 60_000) } });
+  await prisma.conversationMessage.updateMany({ where: { conversationId: (await conversation()).id, author: "AI" }, data: { createdAt: days, seenAt: days } });
+  await prisma.conversation.update({ where: { id: (await conversation()).id }, data: { lastMessageAt: days } });
+  expect(await handlers.closeAnswered({}, { info: () => {}, warn: () => {} })).toEqual({ closed: 1 });
+
+  model.reply("They want to export.", undefined, QUESTION);
+  expect(await widgetAskPerson(project.slug, auth, 1)).toEqual({});
+  expect(await conversation()).toMatchObject({ handledBy: "TEAM", status: "OPEN", waitingSince: expect.any(Date) });
+  expect((await call(listConversations, team, { view: "open" })).conversations.map((c) => c.number)).toEqual([1]);
+  const events = await prisma.conversationEvent.findMany({ where: { conversationId: (await conversation()).id }, orderBy: { createdAt: "desc" }, take: 2, select: { kind: true, actor: true, details: true } });
+  expect(events).toEqual([
+    { kind: "handed_over", actor: "workflow", details: { reason: "user_asked" } },
+    { kind: "status", actor: "user", details: { status: "open" } },
+  ]);
 });
 
 test("kept with the AI by a workflow, Ask a person is gone, and pressing it again asks no model for a summary", async () => {

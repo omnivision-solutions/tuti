@@ -1,0 +1,1 @@
+ALTER TABLE "project" ADD COLUMN "aiCloseAfterDays" INTEGER DEFAULT 3;

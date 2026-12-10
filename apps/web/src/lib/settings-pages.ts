@@ -198,6 +198,7 @@ const ANSWERS_WHERE: SearchSetting[] = [
   { name: "Where it answers", id: "where" },
   { name: "AI answers first", id: "where" },
   { name: "Name on emails", id: "where" },
+  { name: "Close answered conversations after", id: "where" },
 ];
 
 /** Tuti AI › General's cards that need AI on the server (docs/plan.md, ST23). */

@@ -366,6 +366,19 @@ test("a handover that fails gives the conversation to the team, so its user's me
   expect(await told()).toEqual(["conversation.created"]);
 });
 
+test("a handover that fails on a closed conversation (Ask a person after it closed with no reply) still opens it for the team", async () => {
+  const { projectId, conversation, workflow, start } = await setup();
+  await workflow("Keep", [{ kind: "dont_hand_over" }]);
+  expect(await start("free-1")).toBe(1);
+  const { id } = await conversation(1);
+  const message = await addMessage(id, projectId, { author: "USER", authorId: null, channel: "API", body: "Anyone?" });
+  await prisma.conversation.update({ where: { id }, data: { status: "CLOSED", waitingSince: null } });
+  failTransaction(new Error("connection reset"));
+  expect(await handOver(projectId, id, message.id, "user_asked", { onlyFromAi: true, skipWorkflows: true })).toEqual({ handedOver: "user_asked", changed: { handledBy: "TEAM" } });
+  expect(await conversation(1)).toMatchObject({ handledBy: "TEAM", status: "OPEN", waitingSince: expect.any(Date) });
+  expect(await prisma.conversationEvent.count({ where: { conversationId: id, kind: "status", actor: "user", details: { equals: { status: "open" } } } })).toBe(1);
+});
+
 test("a handover that fails on a new conversation still hands it to the team, with its Activity row", async () => {
   const { projectId, conversation, start, activity } = await setup();
   expect(await start("free-1")).toBe(1);

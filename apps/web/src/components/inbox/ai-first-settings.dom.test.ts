@@ -25,7 +25,7 @@ test("a save that's refused says why in a toast and under the card, and the swit
   mutate.mockRejectedValue(Object.assign(new TRPCClientError(reason), { shape: { message: reason } }));
   const box = document.body.appendChild(document.createElement("div"));
   await act(async () =>
-    createRoot(box).render(h(AiFirstSettings, { projectSlug: "acme", projectName: "Acme", settings: { widget: true, email: false, name: null, offFor: [] }, maxName: 50 })),
+    createRoot(box).render(h(AiFirstSettings, { projectSlug: "acme", projectName: "Acme", settings: { widget: true, email: false, name: null, closeAfterDays: 3, offFor: [] }, maxName: 50 })),
   );
   const widget = box.querySelector<HTMLInputElement>("#ai-first-widget")!;
   await act(async () => widget.click());

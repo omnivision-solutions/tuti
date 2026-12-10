@@ -207,6 +207,8 @@ export const automatedRepliesEmailed = (conversation: { userId: string | null; e
  * says so. Never the AI's card on a feature request (`aiCard`): only the widget can confirm it. Sent with `Auto-Submitted: auto-replied`.
  */
 const automated = { author: "AI" as const, requestId: { not: null }, aiCard: { equals: Prisma.DbNull }, conversation: { OR: [{ userId: { not: null } }, { emailVerified: true }] } };
+/** `automated` in SQL, over a message `m` and its conversation `c` (the sender's queue, and close-answered's "not got yet"). */
+const AUTOMATED_SQL = Prisma.sql`(m."author" = 'AI' AND m."requestId" IS NOT NULL AND m."aiCard" IS NULL AND (c."userId" IS NOT NULL OR c."emailVerified"))`;
 
 /**
  * The team's messages still to email, and automated replies (above): unseen a minute on, not notes, not imported, not
@@ -235,9 +237,15 @@ const unsent = (now: Date) => ({
  * address. Each message is claimed before it's sent, so two runs send it once; a claim a run didn't
  * finish (it died) is taken again after 10 minutes, so a reply may rarely go twice but is never lost.
  */
-export async function sendConversationReplies(_: JobInput<"sendConversationReplies">, log: JobLogger, now = new Date()): Promise<JobResult> {
+/** The support inbox's email domain while this server can email replies (support email set up and a mail server), else null. */
+function repliesDomain(): string | null {
   const domain = process.env.SUPPORT_EMAIL_DOMAIN?.trim().toLowerCase();
-  if (!domain || !emailConfigured()) {
+  return domain && emailConfigured() ? domain : null;
+}
+
+export async function sendConversationReplies(_: JobInput<"sendConversationReplies">, log: JobLogger, now = new Date()): Promise<JobResult> {
+  const domain = repliesDomain();
+  if (!domain) {
     return { skipped: "support email isn't set up" };
   }
   // New projects past their daily cap wait for tomorrow, and aren't picked, so they can't crowd out the rest.
@@ -259,7 +267,7 @@ export async function sendConversationReplies(_: JobInput<"sendConversationRepli
       FROM "conversation_message" m
       JOIN "conversation" c ON c."id" = m."conversationId"
       JOIN "project" p ON p."id" = m."projectId"
-      WHERE (m."author" = 'TEAM' OR (m."author" = 'AI' AND m."requestId" IS NOT NULL AND m."aiCard" IS NULL AND (c."userId" IS NOT NULL OR c."emailVerified")))
+      WHERE (m."author" = 'TEAM' OR ${AUTOMATED_SQL})
         AND NOT m."note"
         AND m."seenAt" IS NULL
         AND m."importId" IS NULL
@@ -385,7 +393,7 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
       visitorHash: conversation.visitorHash,
       email: conversation.email,
     })})`;
-  const settle = (data: { emailStatus?: "SENT" | "FAILED"; emailError?: string | null; emailAttempts?: { increment: number } }) =>
+  const settle = (data: { emailStatus?: "SENT" | "FAILED"; emailError?: string | null; emailAttempts?: { increment: number }; emailSentAt?: Date }) =>
     prisma.conversationMessage.updateMany({ where: { id: { in: ids }, emailClaimedAt: claimedAt }, data: { ...data, emailClaimedAt: null } });
 
   const recipient = await replyRecipient(conversationId);
@@ -449,7 +457,7 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
     return false;
   }
   await prisma.$transaction([
-    settle({ emailStatus: "SENT", emailError: null }),
+    settle({ emailStatus: "SENT", emailError: null, emailSentAt: new Date() }),
     // One Message-ID per email: the last message carries it, for replies that name it.
     prisma.conversationMessage.update({
       where: { id: ids.at(-1)! },
@@ -549,4 +557,61 @@ export async function wakeConversations(_input: JobInput<"wakeConversations">, l
     log.info(`Woke ${woken} snoozed conversation${woken === 1 ? "" : "s"}`);
   }
   return { woken };
+}
+
+/**
+ * Closes the conversations the AI has and answered last (its answer, or a workflow's set reply: the latest message that
+ * isn't a note is the AI's) that got no reply in the project's `aiCloseAfterDays` since they got it, as a teammate closing does, telling
+ * nobody: not the customer, not the team. Not one the team has, nor spam, held by the spam filter, with an AI turn due,
+ * whose emailed answer hasn't gone, or sample content. The customer writing again opens it, still with the AI; "Ask a person"
+ * after opens it for the team (handOver). Each closing in its Activity, by Tuti.
+ * Locked as it's picked, so an overlapping run skips it, and a message landing meanwhile (it moves `lastMessageAt`)
+ * keeps it open.
+ */
+export async function closeAnswered(_input: JobInput<"closeAnswered">, log: JobLogger): Promise<JobResult> {
+  const now = new Date();
+  const emailing = repliesDomain() !== null;
+  const closed = await prisma.$transaction(async (tx) => {
+    // ponytail: 500 a run, the oldest first; the next hour takes the rest.
+    const rows = await tx.$queryRaw<{ id: string; projectId: string; number: number; userId: string | null; visitorHash: string | null; email: string | null; days: number }[]>`
+      WITH due AS (
+        SELECT c."id", p."aiCloseAfterDays" AS days
+        FROM "conversation" c JOIN "project" p ON p."id" = c."projectId"
+        WHERE c."handledBy" = 'AI' AND c."status" <> 'CLOSED' AND NOT c."spam" AND c."spamHeldAt" IS NULL AND c."pathDueAt" IS NULL AND NOT c."sample"
+          AND p."aiCloseAfterDays" IS NOT NULL
+          AND c."lastMessageAt" < ${now}::timestamp - make_interval(days => p."aiCloseAfterDays")
+          -- Not an answer they haven't got: unseen and not emailed while it's an email's, or the sender would still email it
+          -- (email paused, the send caps), or its email failed or bounced. The team sees those in With AI. One in the widget
+          -- the sender never emails (a visitor nobody knows, or a server that can't email) is as received as it can be.
+          AND (SELECT m."author" = 'AI'
+              AND (m."seenAt" IS NOT NULL OR CASE
+                WHEN m."emailStatus" IS NULL THEN m."channel" <> 'EMAIL' AND NOT (${emailing} AND ${AUTOMATED_SQL} AND m."importId" IS NULL)
+                ELSE m."emailStatus" IN ('SENT', 'DELIVERED') END)
+              -- Counted from when they got it: written, emailed (held back by a pause or a cap) or seen, whichever is latest.
+              AND GREATEST(m."createdAt", m."emailSentAt", m."seenAt") < ${now}::timestamp - make_interval(days => p."aiCloseAfterDays")
+            FROM "conversation_message" m
+            WHERE m."conversationId" = c."id" AND NOT m."note" ORDER BY m."createdAt" DESC, m."id" DESC LIMIT 1)
+        ORDER BY c."lastMessageAt"
+        LIMIT 500
+        FOR UPDATE OF c SKIP LOCKED
+      )
+      UPDATE "conversation" c SET "status" = 'CLOSED', "snoozedUntil" = NULL, "activeAt" = ${now}, "updatedAt" = ${now}
+      FROM due WHERE c."id" = due."id"
+      RETURNING c."id", c."projectId", c."number", c."userId", c."visitorHash", c."email", due.days`;
+    if (rows.length > 0) {
+      await tx.$executeRaw`INSERT INTO "conversation_event" ("id", "conversationId", "kind", "actor", "details", "createdAt")
+        SELECT gen_random_uuid()::text, w.id, 'status', 'tuti', jsonb_build_object('status', 'closed', 'afterDays', w.days),
+          GREATEST(${now}::timestamp, (SELECT MAX(e."createdAt") + interval '1 millisecond' FROM "conversation_event" e WHERE e."conversationId" = w.id))
+        FROM unnest(${rows.map((row) => row.id)}::text[], ${rows.map((row) => row.days)}::int[]) AS w(id, days)`;
+    }
+    for (const { id, projectId, number, userId, visitorHash, email } of rows) {
+      // As server/live.ts's notifyInbox: who it's with, never what it says.
+      await tx.$executeRaw`SELECT pg_notify(${INBOX_CHANNEL}, ${JSON.stringify({ projectId, conversationId: id, number, userId, visitorHash, email })})`;
+    }
+    return rows.length;
+  });
+  if (closed > 0) {
+    log.info(`Closed ${closed} conversation${closed === 1 ? "" : "s"} the AI answered with no reply`);
+  }
+  return { closed };
 }
