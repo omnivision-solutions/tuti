@@ -1005,6 +1005,20 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   // Voting, as on the list (its author's vote was the first).
   await post.getByRole("button", { name: "Upvote (1 vote)" }).click();
   await expect(post.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  // Its comments and the box in the compact style (docs/design.md, Type scale): 14px on 22px lines, in the panel's narrow
+  // frame too when written with a mouse (the box's size follows the pointer, not the width). On a touch screen the box is
+  // 16px, under which iOS zooms in on focus.
+  const wide = rita.viewportSize();
+  await rita.setViewportSize({ width: 390, height: 844 });
+  await expect(teams.getByText("We're on it.")).toHaveCSS("font-size", "14px");
+  const commentBox = rita.getByRole("textbox", { name: "Comment" });
+  await expect(commentBox).toHaveCSS("font-size", "14px");
+  await expect(commentBox).toHaveCSS("line-height", "22px");
+  if (wide) await rita.setViewportSize(wide);
+  const touch = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: await rita.context().storageState() })).newPage();
+  await touch.goto(rita.url());
+  await expect(touch.getByRole("textbox", { name: "Comment" })).toHaveCSS("font-size", "16px");
+  await touch.context().close();
   // Commenting, in the box docked under the post: one line, its formatting row once it's written in.
   await expect(rita.getByRole("toolbar", { name: "Formatting" })).toBeHidden();
   await rita.getByRole("textbox", { name: "Comment" }).fill("Happens to me too.");
