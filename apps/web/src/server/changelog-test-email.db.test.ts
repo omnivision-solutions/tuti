@@ -40,7 +40,7 @@ test("a draft, as subscribers would get it, to the teammate who asks and no one 
   expect(mailbox.emails.filter((sent) => sent.to.includes(kim) || sent.to.includes(owner.email))).toEqual([]);
 });
 
-test("counted as one of the project's emails where plans are sold, given back when it fails; refused while paused or without a mail server", async () => {
+test("counted as one of the project's emails where plans are sold, given back when it fails; refused while paused, for a sample entry or without a mail server", async () => {
   const { project, member, as, number } = await draft();
   vi.stubEnv("BILLING_CONFIG", billingFile());
   vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email");
@@ -56,6 +56,10 @@ test("counted as one of the project's emails where plans are sold, given back wh
   await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: new Date() } });
   await expect(call(sendChangelogTest, as, { number })).rejects.toMatchObject({ status: 429, code: "email_held" });
   vi.unstubAllEnvs();
+
+  await prisma.changelogEntry.update({ where: { projectId_number: { projectId: project.id, number } }, data: { sample: true } });
+  await expect(call(sendChangelogTest, as, { number })).rejects.toMatchObject({ status: 409, code: "sample_entry" });
+  await prisma.changelogEntry.update({ where: { projectId_number: { projectId: project.id, number } }, data: { sample: false } });
 
   vi.stubEnv("SMTP_HOST", "");
   await expect(call(sendChangelogTest, as, { number })).rejects.toMatchObject({ status: 409, code: "email_off" });

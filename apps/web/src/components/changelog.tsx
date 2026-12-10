@@ -2395,6 +2395,7 @@ export function ChangelogTestEmail({ projectSlug, number }: { projectSlug: strin
     <Button
       variant="ghost"
       disabled={pending}
+      focusableWhenDisabled
       className="h-auto justify-start gap-1.5 rounded-md px-1.5 py-1 font-normal"
       onClick={() =>
         unsaved

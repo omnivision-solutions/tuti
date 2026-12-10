@@ -1951,6 +1951,10 @@ export const sendChangelogTest = defineOperation({
   run: async ({ actor, projectId }, { number }) => {
     const userId = person(actor, "sends a test email");
     const entry = await teamEntry(projectId, number);
+    // Sample content (Home's) is never emailed (changelog.publish): no test of it either.
+    if (entry.sample) {
+      throw new OperationError(409, "sample_entry", "Sample entries are never emailed");
+    }
     // Without a mail server, sendEmail only logs it: nothing would arrive.
     if (!emailConfigured()) {
       throw new OperationError(409, "email_off", "This server doesn't send email (SMTP_HOST isn't set)");
