@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { type Prisma, prisma } from "@tuti/db";
 import { grantCredits, handlers } from "@tuti/jobs";
 import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
 import { configFile, creditsOn, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
@@ -18,6 +18,7 @@ import { mailbox } from "@/test/mailbox";
 import { reportRange } from "@/lib/report-range";
 
 import { AI_TURN_GIVE_UP_MS, runAiTurn } from "./ai-turn";
+import { ASKS_PER_PROJECT_PER_HOUR } from "./operations/docs-ask";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { createArticle, publishArticle } from "./operations/docs";
 import { replyToConversation, updateConversation } from "./operations/conversations";
@@ -252,14 +253,22 @@ test("each reason to hand over: no answer in the docs, an off-limits topic, a mo
   expect(await turn(2)).toBe("handed_over");
   expect((await handovers()).at(-1)).toBe("off_limits");
 
-  // The answer model failing: the AI is unavailable, and the summary fails too (the note is left out).
+  // The answer model failing: its answer failed, and the summary fails too (the note is left out).
   await mail();
   model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
   model.fail(500);
   model.fail(500);
   expect(await turn(3)).toBe("handed_over");
-  expect((await handovers()).at(-1)).toBe("ai_off");
+  expect((await handovers()).at(-1)).toBe("answer_failed");
   expect(await prisma.conversationMessage.count({ where: { conversation: { projectId, number: 3 }, note: true } })).toBe(0);
+
+  // Past the project's hourly questions: the AI is off for now, not failing.
+  await prisma.docsQuestion.createMany({ data: Array.from({ length: ASKS_PER_PROJECT_PER_HOUR }, () => ({ projectId, askerId: "someone", question: "Old", source: "PORTAL" as const })) });
+  await mail();
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.reply("They ask how to export.", undefined, "askedBefore");
+  expect(await turn(4)).toBe("handed_over");
+  expect((await handovers()).at(-1)).toBe("ai_off");
 });
 
 test("the decision model hands over when it's even a little sure they want a person, and answers whatever may need a reply", async () => {
@@ -497,6 +506,13 @@ test("out of credits: a new conversation goes to the team as the AI is off, and 
   await mail("Something else");
   expect(await state(2)).toMatchObject({ handledBy: "TEAM", due: false });
   expect(await handovers()).toEqual(["ai_off", "ai_off"]);
+
+  // Running out while the turn reads the message: the AI is off for the answer, not failing.
+  await grantCredits(projectId, "MANUAL", 100, { days: null });
+  await mail();
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION, () => prisma.creditGrant.deleteMany({ where: { projectId } }));
+  expect(await turn(3)).toBe("handed_over");
+  expect(await handovers()).toEqual(["ai_off", "ai_off", "ai_off"]);
 });
 
 test("an email the spam filter holds gets no turn till it's released; one it files never does", async () => {
@@ -545,24 +561,54 @@ test("an email whose sender isn't proven (no DMARC record) goes to the team: the
   expect(teamEmails(owner.email)).toBe(1);
 });
 
-test("giving a message to the AI failing hands it over, a new conversation's and a reply's, and the team is told", async () => {
+test("giving a message to the AI failing hands it over as the AI's answer failing, a new conversation's and a reply's, and the team is told; a check before it failing, as the AI being off", async () => {
   const { owner, projectId, mail, reply, turn, state, handovers } = await setup();
+  // The checks failing (whether the AI is available): the AI was never going to answer, so it's off.
   vi.spyOn(prisma.article, "findFirst").mockRejectedValueOnce(new Error("database blip"));
   await mail();
   expect(await state()).toMatchObject({ handledBy: "TEAM", due: false });
   expect(await handovers()).toEqual(["ai_off"]);
   expect(teamEmails(owner.email)).toBe(1);
 
+  // The handoff itself failing (toAi's lock on the conversation), once the checks said the AI answers it.
+  type Run = (tx: Prisma.TransactionClient) => Promise<unknown>;
+  const transaction = prisma.$transaction.bind(prisma) as unknown as (fn: unknown) => Promise<unknown>;
+  const failHandoff = () =>
+    vi.spyOn(prisma, "$transaction").mockImplementation(((fn: Run | unknown[]) =>
+      typeof fn !== "function"
+        ? transaction(fn)
+        : transaction((tx: Prisma.TransactionClient) =>
+            fn(
+              new Proxy(tx, {
+                get: (target, key) => {
+                  const value = Reflect.get(target, key) as unknown;
+                  if (key === "$queryRaw") {
+                    return (strings: TemplateStringsArray, ...values: unknown[]) =>
+                      strings.join("?").includes('"emailVerified" FROM "conversation"') ? Promise.reject(new Error("database blip")) : target.$queryRaw(strings, ...values);
+                  }
+                  return typeof value === "function" ? value.bind(target) : value;
+                },
+              }),
+            ),
+          )) as never);
+  const failing = failHandoff();
   await mail("Another question");
-  model.decide({ person: 0.05, reply: 0.9 }, "Another question");
-  model.reply("They ask another question.", undefined, "askedBefore");
-  await turn(2);
-  // Handed over for no answer; given back to the AI over the API, its next reply fails to reach the AI.
-  await prisma.conversation.update({ where: { projectId_number: { projectId, number: 2 } }, data: { handledBy: "AI" } });
-  vi.spyOn(prisma.article, "findFirst").mockRejectedValueOnce(new Error("database blip"));
-  await reply("Hello?", 2);
+  failing.mockRestore();
   expect(await state(2)).toMatchObject({ handledBy: "TEAM", due: false });
-  expect(await handovers()).toEqual(["ai_off", "no_answer", "ai_off"]);
+  expect(await handovers()).toEqual(["ai_off", "answer_failed"]);
+  expect(teamEmails(owner.email)).toBe(2);
+
+  await mail("A third question");
+  model.decide({ person: 0.05, reply: 0.9 }, "A third question");
+  model.reply("They ask a third question.", undefined, "askedBefore");
+  await turn(3);
+  // Handed over for no answer; given back to the AI over the API, its next reply fails to reach the AI.
+  await prisma.conversation.update({ where: { projectId_number: { projectId, number: 3 } }, data: { handledBy: "AI" } });
+  const again = failHandoff();
+  await reply("Hello?", 3);
+  again.mockRestore();
+  expect(await state(3)).toMatchObject({ handledBy: "TEAM", due: false });
+  expect(await handovers()).toEqual(["ai_off", "answer_failed", "no_answer", "answer_failed"]);
 });
 
 test("past the automated replies' cap the turn hands over without asking anything", async () => {
@@ -591,7 +637,7 @@ test("a turn its request never ran is run by the inbox-due job, and handed over 
   expect(await state()).toMatchObject({ handledBy: "AI" });
   await later.at(-1)!();
   expect(await state()).toMatchObject({ handledBy: "TEAM", due: false });
-  expect(await handovers()).toEqual(["ai_off"]);
+  expect(await handovers()).toEqual(["answer_failed"]);
   expect(await runDueInbox()).toEqual({ checked: 0 });
 });
 

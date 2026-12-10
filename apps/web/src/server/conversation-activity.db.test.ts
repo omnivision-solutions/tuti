@@ -53,13 +53,13 @@ async function setup() {
   const key = await prisma.apiKey.create({ data: { projectId, name: "Zapier", scope: "WRITE", keyHash: `hash-${projectId}`, prefix: "tuti_ab", createdById: owner.id } });
   const viaKey = { actor: { kind: "apiKey" as const, keyId: key.id, projectId, scope: "write" as const, createdById: owner.id }, projectId };
   /**
-   * The Activity as the API tells it, newest first: "<who> <text>[ · <detail>]", and each workflow a run checked. Without
+   * The Activity as the API tells it, newest first: "<who> <text>[ · <detail>][ [<reason>]]", and each workflow a run checked. Without
    * the handover every new conversation gets while nothing answers for the AI ("Handed to the team · the AI is off"):
    * handover.db.test.ts has those.
    */
   const activity = async (number: number, filter: "all" | "workflows" | "people" = "all") =>
     (await call(getConversationActivity, admin, { number, filter, limit: 100 })).events.filter((event) => event.kind !== "handed_over").map((event) =>
-      [[event.who, event.text].filter(Boolean).join(" ") + (event.detail ? ` · ${event.detail}` : ""), ...event.workflows.map((w) => `  ${w.name} · ${w.what}`)].join("\n"),
+      [[event.who, event.text].filter(Boolean).join(" ") + (event.detail ? ` · ${event.detail}` : "") + (event.reason ? ` [${event.reason}]` : ""), ...event.workflows.map((w) => `  ${w.name} · ${w.what}`)].join("\n"),
     );
   return { owner, project, projectId, admin, key, viaKey, activity };
 }
@@ -258,7 +258,7 @@ test("a reply that leaves it open (the person wrote after what the teammate saw)
   expect(await prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId, number } } })).toMatchObject({ status: "OPEN", handledBy: "TEAM" });
   expect(await activity(number)).toEqual([
     "Olive Owner took it over from the AI · by replying",
-    "A conversation is about to go to a person ran · 1 workflow checked · the AI is off\n  Keep · kept it with the AI",
+    "A conversation is about to go to a person ran · 1 workflow checked · the AI is off [ai_off]\n  Keep · kept it with the AI",
     "Olive Owner handed it back to the AI",
   ]);
 });

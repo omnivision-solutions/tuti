@@ -236,6 +236,16 @@
               },
               "description": "For a trigger's run: each workflow it checked, in order; empty otherwise"
             },
+            "reason": {
+              "description": "For an `about_to_hand_over` run: why the conversation was about to go to a person: user_asked, no_answer, off_limits, ai_off, answer_failed, unreadable_file or too_many_replies; more may come. Null otherwise",
+              "examples": [
+                "no_answer"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "createdAt": {
               "type": "string",
               "description": "When it happened (ISO 8601)",
@@ -252,6 +262,7 @@
             "text",
             "detail",
             "workflows",
+            "reason",
             "createdAt"
           ],
           "additionalProperties": false,

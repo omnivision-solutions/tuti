@@ -30,18 +30,9 @@ export default async function NewArticlePage(
       defaultCollection={collections.find((c) => c.slug === collection)?.slug}
     >
       <section className={cn(
-        "docs-editor-page [&_.article-text_p]:relative [&_.article-text_blockquote]:relative [&_.article-text_blockquote]:rounded-[10px]",
-        "[&_.article-text_blockquote]:border-0 [&_.article-text_blockquote]:bg-secondary [&_.article-text_blockquote]:py-3",
-        "[&_.article-text_blockquote]:pr-4 [&_.article-text_blockquote]:pl-10 [&_.article-text_blockquote]:text-foreground",
-        "[&_.article-text_blockquote]:text-[14px] [&_.article-text_blockquote]:before:absolute [&_.article-text_blockquote]:before:left-3",
-        "[&_.article-text_blockquote]:before:top-3.5 [&_.article-text_blockquote]:before:text-primary",
-        "[&_.article-text_blockquote]:before:content-['ⓘ'] docs-new-article flex flex-col flex-1 min-w-0 overflow-hidden [--docs-pad:0px]",
+        "docs-editor-page [&_.article-text_p]:relative docs-new-article flex flex-col flex-1 min-w-0 overflow-hidden [--docs-pad:0px]",
         "@max-[61rem]/app:[&_.docs-article-form]:px-7 @max-[61rem]/app:[&_.docs-article-form]:max-w-[min(43rem,_calc(100%_-_56px))]",
         "max-sm:[&_.docs-article-form]:p-[20px_23px_48px] max-sm:[&_.docs-article-form]:max-w-[calc(100%_-_46px)]",
-        "[&_.article-text]:text-[16px] [&_.article-text]:leading-[1.75]",
-        "[&_.article-text]:gap-3.5 [&_.article-text_h2]:text-[23px] [&_.article-text_h2]:mt-4 [&_.article-text_h2]:leading-[1.3]",
-        "[&_.article-text_h3]:text-[19px] [&_.article-text_h3]:mt-3 [&_.article-text_li_+_li]:mt-1 max-sm:[&_.article-text]:text-[15px]",
-        "max-sm:[&_.article-text]:leading-[1.7] max-sm:[&_.article-text_h2]:text-[21px] max-sm:[&_.article-text_h2]:mt-5",
         "[&_.docs-article-form]:pt-10.5",
         "[&_.docs-article-form_>_[data-slot='field-group']]:gap-3.5 [&_#new-article-place]:absolute [&_#new-article-place]:w-0.25",
         "[&_#new-article-place]:h-0.25 [&_#new-article-place]:overflow-hidden [&_#new-article-place]:[clip-path:inset(50%)]",
