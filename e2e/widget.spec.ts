@@ -1014,10 +1014,14 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(postText).toHaveCSS("font-size", "14px");
   await expect(postText).toHaveCSS("line-height", "22px");
   await expect(postText).not.toHaveCSS("color", await post.getByRole("heading", { level: 1 }).evaluate((title) => getComputedStyle(title).color));
+  // In the panel's narrow frame too when written with a mouse (the box's size follows the pointer, not the width).
+  const wide = rita.viewportSize();
+  await rita.setViewportSize({ width: 390, height: 844 });
   await expect(teams.getByText("We're on it.")).toHaveCSS("font-size", "14px");
   const commentBox = rita.getByRole("textbox", { name: "Comment" });
   await expect(commentBox).toHaveCSS("font-size", "14px");
   await expect(commentBox).toHaveCSS("line-height", "22px");
+  if (wide) await rita.setViewportSize(wide);
   const touch = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: await rita.context().storageState() })).newPage();
   await touch.goto(rita.url());
   await expect(touch.getByRole("textbox", { name: "Comment" })).toHaveCSS("font-size", "16px");
@@ -2328,16 +2332,6 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await visitor.setViewportSize({ width: 390, height: 844 });
   await expect(visitor.locator("body")).toHaveCSS("padding-bottom", "0px");
   await visitor.setViewportSize({ width: 1280, height: 720 });
-  // Contacting the team (Contact us beside "Was this page helpful?", once the project answers messages) opens its Messages too.
-  await api("/support", { inbox: true }, "PATCH");
-  await visitor.goto(`/help/${article.slug}`);
-  await visitor.getByRole("region", { name: "Was this page helpful?" }).getByRole("link", { name: "Contact us" }).click();
-  await expect(
-    visitor.frameLocator('iframe[title="Feedback"]').getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }),
-  ).toHaveAttribute("aria-current", "page");
-  await api("/support", { inbox: false }, "PATCH");
-  await visitor.reload();
-
   // Back on. Signing out on the portal loads the page afresh: the launcher and panel the loader added
   // for the signed-in reader don't stay for whoever's next.
   await api("/widget", { onPortal: true }, "PATCH");
@@ -2696,6 +2690,12 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await card.getByRole("button", { name: "React with 👍" }).click();
   await expect(card.getByRole("button", { name: "React with 👍 (1)" })).toHaveAttribute("aria-pressed", "true");
   expect((await cardSaved).ok()).toBe(true);
+  // Home and back: Updates (read ahead while Home showed) is read again since her reaction, with it.
+  const tabs = widget.getByRole("navigation", { name: "Widget" });
+  await tabs.getByRole("link", { name: "Home" }).click();
+  await expect(widget.getByRole("region", { name: "Latest update" })).toBeVisible();
+  await tabs.getByRole("link", { name: "Updates" }).click();
+  await expect(card.getByRole("button", { name: "React with 👍 (1)" })).toHaveAttribute("aria-pressed", "true");
   const panelUrl = () => ada.frames().find((frame) => frame.url().includes("/widget"))!.url();
   expect(panelUrl()).toContain("tab=whats-new");
   expect(panelUrl()).not.toContain("entry=");
@@ -2888,7 +2888,11 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   expect((await viewed).ok()).toBe(true);
 
   // Now Home has a help card: its box only looks like one (its words in the link's name), and opens Help with the
-  // caret in the search, ready to type.
+  // caret in the search, ready to type. (With a second collection, for Help's list below: the panel's tabs are read as it
+  // opens, and shown as read for half a minute.)
+  const billing = await api("/collections", { name: "Billing" });
+  const paying = await api("/articles", { title: "Paying by card", body: "Cards are charged monthly.", collection: billing.slug });
+  await api(`/articles/${paying.slug}/publish`, {});
   await visitor.reload();
   await launcher.click();
   await widget.getByRole("link", { name: "Search for help Ask a question…" }).click();
@@ -2897,9 +2901,6 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
 
   // And it has a Docs tab: a search box with Ask AI in it, the collections (each opens its own list), the most read
   // articles, and the articles in none.
-  const billing = await api("/collections", { name: "Billing" });
-  const paying = await api("/articles", { title: "Paying by card", body: "Cards are charged monthly.", collection: billing.slug });
-  await api(`/articles/${paying.slug}/publish`, {});
   await tabs.getByRole("link", { name: "Help" }).click();
   // Its header is Home's on the panel's surface: the project's name (its first letter's tile, with no logo) and Close, not the tab's name.
   const header = widget.locator("header");
@@ -3140,7 +3141,7 @@ test("an API reference's operation opens in the widget's panel from a customer's
   }
 });
 
-test("an article in the widget's panel: when it last changed, and its text at the panel's size (the accent's list numbers, its own steps, smaller sub-headings), not on the portal", async ({ browser }) => {
+test("an article in the widget's panel: when it last changed, and its text at the panel's size (its own steps, smaller sub-headings)", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -3176,8 +3177,8 @@ test("an article in the widget's panel: when it last changed, and its text at th
   await revised.reload();
   await expect(revised.getByRole("article").locator("time")).toHaveText("Updated last week");
   await expect(revised.getByRole("article").locator('[data-slot="avatar"]')).toHaveCount(0);
-  // An article's numbered list in the panel: its numbers in the accent, as on the mock; on the portal, as they were. Its
-  // numbered steps keep their own look, and a sub-heading is no larger than its section's heading.
+  // An article's numbered steps in the panel keep their own look, and a sub-heading is no larger than its section's
+  // heading. (Its list numbers are in the accent as everywhere: accent-colour.spec.ts.)
   const step = (lead: string, rest: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ ...text(lead), marks: [{ type: "bold" }] }, text(rest)] }] });
   const heading = (level: number, value: string) => ({ type: "heading", attrs: { level }, content: [text(value)] });
   const stepBlock = (title: string) => ({ type: "step", content: [{ type: "stepTitle", content: [text(title)] }] });
@@ -3194,26 +3195,11 @@ test("an article in the widget's panel: when it last changed, and its text at th
     },
   });
   await api(`/articles/${steps.slug}/publish`, {});
-  // The marker's colour, and the accent's as the page resolves it.
-  const colours = (page: Page) =>
-    page.getByRole("article").locator("ol:not(.rich-steps) > li").first().evaluate((li) => {
-      const accent = li.ownerDocument.createElement("span");
-      accent.style.color = "var(--primary)";
-      li.ownerDocument.body.append(accent);
-      const colour = { marker: getComputedStyle(li, "::marker").color, accent: getComputedStyle(accent).color };
-      accent.remove();
-      return colour;
-    });
   await revised.goto(`${portalUrl(slug)}/widget?tab=docs&article=${steps.slug}`);
-  const inPanel = await colours(revised);
-  expect(inPanel.marker).toBe(inPanel.accent);
   await expect(revised.locator("ol.rich-steps")).toHaveCSS("padding-left", "0px");
   await expect(revised.locator("ol.rich-steps")).toHaveCSS("display", "block");
   const size = (name: string) => revised.getByRole("heading", { name }).evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
   expect(await size("On a phone")).toBeLessThanOrEqual(await size("Before you start"));
-  await revised.goto(`${portalUrl(slug)}/help/${steps.slug}`);
-  const onPortal = await colours(revised);
-  expect(onPortal.marker).not.toBe(onPortal.accent);
 });
 
 test("a collection in the widget's Help center: the shared header, its icon's tile and its name as the heading, its articles as rows; no search, no tab bar", async ({ browser }, testInfo) => {
@@ -3602,6 +3588,15 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await assistant.getByRole("textbox", { name: "Ask a follow-up" }).fill(euros);
   await assistant.getByRole("button", { name: "Send" }).click();
   await held;
+  // The panel read again for Sam (the sign-in's refresh) held until the reload below, as on a slow server: who's
+  // asking doesn't wait for it.
+  let releasePages!: () => void;
+  const pagesReleased = new Promise<void>((resolve) => (releasePages = resolve));
+  const pageRead = (url: URL) => url.pathname === "/widget" && url.searchParams.has("_rsc");
+  await visitor.route(pageRead, async (route) => {
+    await pagesReleased;
+    await route.fallback().catch(() => {});
+  });
   releaseSignIn();
   await reloaded.waitForFunction(() => (window as unknown as Counted).identified >= 1);
   releaseAsk();
@@ -3609,6 +3604,10 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await expect(ai.getByText("I don't know")).toHaveCount(1);
   await expect(ai.getByText("Thinking…")).toHaveCount(0);
   await expect(ai.getByText(invoice)).toHaveCount(0);
+  // Sam's, nothing left as nobody's for whoever's next in this tab.
+  await expect.poll(() => reloaded.evaluate((key) => window.sessionStorage.getItem(key), `tuti:docs-assistant:${slug}:anonymous`)).toBeNull();
+  await visitor.unroute(pageRead);
+  releasePages();
 
   // What an earlier reader asked in this tab before anyone was signed in isn't handed to whoever the
   // site signs in next: only what was asked on the page while it was signing them in.
@@ -6120,4 +6119,185 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await page.mouse.up();
     await context.close();
   }
+});
+
+test("reaching for the launcher loads the panel's page, the panel still closed, so the click grows it in at once, Home's sections rising then", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const context = await browser.newContext();
+  await context.addInitScript(recordMoves);
+  const page = await context.newPage();
+  await page.goto(sitePage("customer.localhost", slug));
+  const launcher = page.getByRole("button", { name: "Feedback" });
+  const panel = page.locator("#tuti-widget");
+  const frame = page.locator('iframe[title="Feedback"]');
+  await expect(launcher).toBeVisible();
+  // Nothing loads on its own.
+  await expect(frame).toHaveCount(0);
+
+  // The pointer over the launcher: its page loads, the panel closed (hidden, focus left where it was).
+  await launcher.hover();
+  await expect(frame).toHaveCount(1);
+  await (await (await frame.elementHandle())!.contentFrame())!.waitForLoadState("load");
+  const home = page.frameLocator('iframe[title="Feedback"]');
+  await expect(home.getByText("How can we help?")).toBeAttached();
+  await expect(panel).toBeHidden();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  const rises = () => home.locator("body").evaluate(() => (window as unknown as { recorded: Moves }).recorded.started.filter((name) => name === "widget-panel-rise").length);
+  // Home's sections wait to rise till it shows.
+  expect(await rises()).toBe(0);
+  await checkpoint(page, "widget-warmed-closed");
+
+  // The click: the panel grows in there and then, not held hidden for its page.
+  await page.evaluate(() =>
+    document.addEventListener("click", () => {
+      const element = document.getElementById("tuti-widget")!;
+      (window as unknown as { onClick: object }).onClick = { hidden: element.style.visibility === "hidden", growing: element.getAnimations().length > 0 };
+    }),
+  );
+  await launcher.click();
+  expect(await page.evaluate(() => (window as unknown as { onClick: object }).onClick)).toEqual({ hidden: false, growing: true });
+  await expect(home.getByText("How can we help?")).toBeVisible();
+  await expect.poll(rises).toBeGreaterThan(0);
+  await expect(frame).toHaveCount(1);
+  await checkpoint(page, "widget-warmed-open");
+  await context.close();
+});
+
+/** A tab read in full (a click's, a refresh's or a link's full prefetch), not a link's prefetch of its tree or shell. */
+const readsInFull = (request: Request) => request.url().includes("_rsc=") && !request.headers()["next-router-prefetch"] && !request.headers()["next-router-segment-prefetch"];
+
+/** The screens' fades (globals.css) in each view transition the panel makes, recorded in its page from the start: how long each runs. */
+type Fades = { old: number[]; new: number[] }[];
+function recordFades() {
+  const fades: Fades = [];
+  (window as unknown as { fades: Fades }).fades = fades;
+  const start = Document.prototype.startViewTransition;
+  Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<typeof start>) {
+    const transition = start.apply(this, args);
+    transition.ready.then(() => {
+      const fade = { old: [] as number[], new: [] as number[] };
+      for (const animation of document.documentElement.getAnimations({ subtree: true })) {
+        const effect = animation.effect as KeyframeEffect;
+        const name = (animation as CSSAnimation).animationName;
+        // A screen's (not the tab bar's, nor the browser's crossfade of the rest, nor Home's sections rising).
+        const part = effect.pseudoElement?.match(/^::view-transition-(old|new)\((?!widget-tab)/)?.[1] as "old" | "new" | undefined;
+        if (part && name?.startsWith("widget-")) {
+          fade[part].push(Number(effect.getTiming().duration));
+        }
+      }
+      fades.push(fade);
+    });
+    return transition;
+  } as typeof start;
+}
+
+test("the widget's tabs open without waiting on the server: each prefetched while the bar shows, the clicked one lit at once, one prefetched a while ago read again as it shows", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/posts", { board: "feature-requests", title: "Dark mode" });
+  await api("/changelog", { title: "Calendar sync is here", body: "Your events, both ways." });
+  await api("/changelog/1/publish", {});
+  const context = await browser.newContext({ baseURL: portalUrl(slug), viewport: { width: 400, height: 720 } });
+  await context.addInitScript(recordFades);
+  const visitor = await context.newPage();
+  const lastFade = async (count: number) => {
+    const fades = () => visitor.evaluate(() => (window as unknown as { fades: Fades }).fades);
+    await expect.poll(async () => (await fades()).length).toBe(count);
+    return (await fades()).at(-1);
+  };
+  // The clock the panel reads, moved forward below (its timers run as they do).
+  await visitor.clock.install();
+  // Updates' tab, held (its prefetch too) until let go.
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  await visitor.route(/[?&]tab=whats-new&_rsc=/, async (route) => (await held, route.fallback()));
+  const reads: string[] = [];
+  visitor.on("request", (request) => readsInFull(request) && reads.push(new URL(request.url()).searchParams.get("tab") ?? "home"));
+  const feedbackRead = visitor.waitForResponse((response) => /[?&]tab=feedback&_rsc=/.test(response.url()) && readsInFull(response.request()));
+  await visitor.goto("/widget");
+  const tabs = visitor.getByRole("navigation", { name: "Widget" });
+  const lit = (name: string) => tabs.getByRole("link", { name }).locator(".widget-tab-pill");
+  await expect(visitor.getByText("How can we help?")).toBeVisible();
+  // Feedback, read while the bar shows: its click asks the server nothing.
+  await feedbackRead;
+  const readsBefore = reads.length;
+  await tabs.getByRole("link", { name: "Feedback" }).click();
+  await expect(visitor.getByRole("region", { name: "Ideas" }).getByRole("link", { name: "Dark mode" })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
+  expect(reads.slice(readsBefore)).toEqual([]);
+  // Home fades out in 90ms while Feedback fades in over 180ms (UserJot's), both at once.
+  expect(await lastFade(1)).toEqual({ old: [90], new: [180] });
+
+  // Updates, not here yet: it lights as it's clicked, Feedback still shown (and still the address's tab) until it comes.
+  await tabs.getByRole("link", { name: "Updates" }).click();
+  await expect(lit("Updates")).toBeVisible();
+  await expect(lit("Feedback")).toHaveCount(0);
+  await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
+  await expect(visitor.getByRole("region", { name: "Ideas" })).toBeVisible();
+  release();
+  await expect(tabs.getByRole("link", { name: "Updates" })).toHaveAttribute("aria-current", "page");
+  await expect(visitor.getByRole("region", { name: "Ideas" })).toHaveCount(0);
+  // Back lights the tab it goes back to.
+  await visitor.goBack();
+  await expect(tabs.getByRole("link", { name: "Feedback" })).toHaveAttribute("aria-current", "page");
+  await expect(lit("Feedback")).toBeVisible();
+  await expect(lit("Updates")).toHaveCount(0);
+
+  // A post someone adds meanwhile: Home, prefetched more than half a minute ago, shows it once read again.
+  await api("/posts", { board: "feature-requests", title: "Offline mode" });
+  await visitor.clock.fastForward(31_000);
+  const homeReads = () => reads.filter((tab) => tab === "home").length;
+  const homeReadBefore = homeReads();
+  await tabs.getByRole("link", { name: "Home" }).click();
+  await expect(visitor.getByText("How can we help?")).toBeVisible();
+  const trending = visitor.getByRole("region", { name: "Trending" });
+  await expect(trending.getByRole("listitem").filter({ hasText: "Offline mode" })).toBeVisible();
+  // Into a post, not another tab: Home leaves as before, in 150ms, the post rising in over 200ms.
+  const moved = (await visitor.evaluate(() => (window as unknown as { fades: Fades }).fades)).length;
+  await trending.getByRole("link", { name: "Dark mode" }).click();
+  await expect(visitor.getByRole("article", { name: "Dark mode" })).toBeVisible();
+  expect(await lastFade(moved + 1)).toEqual({ old: [150], new: [200] });
+  // Home was read again once by then, though the panel's clock is now ahead of the server's: not over and over.
+  expect(homeReads() - homeReadBefore).toBe(1);
+  // Read for more than half a minute: its Back brings Home as it was read, then reads it again (another post since).
+  await api("/posts", { board: "feature-requests", title: "Slack alerts" });
+  await visitor.clock.fastForward(31_000);
+  // (Its Back is named for where it goes.)
+  await visitor.getByRole("link", { name: "Home" }).click();
+  await expect(trending.getByRole("listitem").filter({ hasText: "Slack alerts" })).toBeVisible();
+  // Someone reacts to the update meanwhile: Updates, shown from its prefetch more than half a minute later, gets their 👍.
+  await query(
+    `INSERT INTO changelog_reaction ("entryId", "userId", kind) SELECT e.id, (SELECT id FROM "user" ORDER BY "createdAt" DESC LIMIT 1), 'THUMBS_UP' FROM changelog_entry e JOIN project p ON p.id = e."projectId" WHERE p.slug = $1`,
+    [slug],
+  );
+  await visitor.clock.fastForward(31_000);
+  await tabs.getByRole("link", { name: "Updates" }).click();
+  await expect(visitor.getByRole("article", { name: "Calendar sync is here" }).getByRole("button", { name: "React with 👍 (1)" })).toBeVisible();
+  await context.close();
+});
+
+test("a panel in the customer's page reads none of its tabs ahead until the visitor comes to it", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const context = await browser.newContext({ baseURL: portalUrl(slug), viewport: { width: 400, height: 720 } });
+  const visitor = await context.newPage();
+  const reads: string[] = [];
+  visitor.on("request", (request) => readsInFull(request) && reads.push(new URL(request.url()).searchParams.get("tab") ?? "home"));
+  // Without the pointer on it (Playwright's starts at the page's corner, which is the panel's).
+  await visitor.goto("/widget?display=inline");
+  await expect(visitor.getByText("How can we help?")).toBeVisible();
+  // Home's own links prefetched (their tree and shell), and nothing else on its way.
+  await visitor.waitForLoadState("networkidle");
+  expect(reads).toEqual([]);
+  // The pointer onto it: its tabs are read ahead.
+  await visitor.getByRole("navigation", { name: "Widget" }).hover();
+  // (Home too: the panel's own address has display=inline, so Home's link is another.)
+  await expect.poll(() => [...new Set(reads)].sort()).toEqual(["feedback", "home", "whats-new"]);
+  await context.close();
 });

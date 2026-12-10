@@ -29,16 +29,19 @@ export const TRIGGER_HINTS: Record<WorkflowTrigger, string> = {
 
 /**
  * Why a conversation is about to go to a person, as its Activity says it. "The AI is off" is every conversation the AI
- * doesn't answer: off for the channel, or unavailable (no AI on the server, no published articles, out of credits, the
- * model failing); "a file the AI can't read" is a widget message's file other than an image, or an image it couldn't
- * decode; "too many automated replies" is the cap (AUTOMATED_REPLIES_PER_HOUR), where nothing can keep it from
- * the team. "Straight to a person" is a workflow's action, which hands it over without the AI or the list.
+ * doesn't answer: off for the channel, or unavailable (no AI on the server, no published articles, out of credits, past
+ * the hourly question limits, a private portal not letting its user in); "the AI's answer failed" is one it tried to
+ * answer and didn't (the model or the media storage failing, or 10 minutes gone by); "a file the AI can't read" is a
+ * widget message's file other than an image, or an image it couldn't decode; "too many automated replies" is the cap
+ * (AUTOMATED_REPLIES_PER_HOUR), where nothing can keep it from the team. "Straight to a person" is a workflow's action,
+ * which hands it over without the AI or the list.
  */
 export const HANDOVER_REASONS = {
   user_asked: "the user asked for a person",
-  no_answer: "the AI couldn't answer",
+  no_answer: "the AI couldn't answer from the docs",
   off_limits: "an off-limits topic",
   ai_off: "the AI is off",
+  answer_failed: "the AI's answer failed",
   unreadable_file: "a file the AI can't read",
   too_many_replies: "too many automated replies",
   straight_to_person: "a workflow sent it straight to a person",

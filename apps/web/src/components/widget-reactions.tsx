@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useState } from "react";
 
 import { ChangelogReactions } from "@/components/changelog-reactions";
@@ -31,12 +32,20 @@ export function WidgetReactions({
 }) {
   const { signedIn, pending, signingOut } = useWidgetSignIn(projectSlug, !portalSignedIn);
   const client = useTRPCClient();
+  const router = useRouter();
   // While the page switches people or signs them out, nobody: never the last person's token.
   const token = pending || signingOut ? null : (signedIn?.token ?? null);
   const [total, setTotal] = useState(counts);
   // Whose reactions these are: anyone else's (signed out, or the page switched people) are the ones the page
   // rendered (none on a customer's site) until theirs are read, never the last person's.
   const [mine, setMine] = useState<{ for: string | null; reacted: Reaction[] }>({ for: null, reacted });
+  // The page read again (a refresh, a tab shown from an older prefetch read again): its counts, and the portal reader's own.
+  const [given, setGiven] = useState({ counts, reacted });
+  if (given.counts !== counts || given.reacted !== reacted) {
+    setGiven({ counts, reacted });
+    setTotal(counts);
+    setMine((m) => (m.for === null ? { for: null, reacted } : m));
+  }
   const shown = mine.for === token ? mine.reacted : token ? [] : reacted;
 
   useEffect(() => {
@@ -78,6 +87,8 @@ export function WidgetReactions({
         // With the save's end, so the optimistic +1 isn't applied again on top of the server's counts.
         startTransition(() => {
           setTotal(counts);
+          // The panel's other copies of this update (Updates, prefetched; the update opened from Home) are read again.
+          router.refresh();
           // Only while they're still who's here: a save that ends after the page switched people changes nobody's list.
           setMine((m) =>
             m.for !== token ? m : { for: token, reacted: on ? [...m.reacted.filter((r) => r !== reaction), reaction] : m.reacted.filter((r) => r !== reaction) },

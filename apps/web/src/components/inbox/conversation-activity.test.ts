@@ -1,3 +1,4 @@
+import { ClockIcon, MessageSquareIcon, SparklesIcon, ZapIcon } from "lucide-react";
 import { expect, test } from "vitest";
 
 import { span, steps, untilNow } from "./conversation-activity";
@@ -10,6 +11,7 @@ const event = (over: Partial<Parameters<typeof steps>[0]>): Parameters<typeof st
   text: "closed it",
   detail: null,
   workflows: [],
+  reason: null,
   createdAt: "2026-12-08T10:00:00.000Z",
   ...over,
 });
@@ -29,6 +31,18 @@ test("each step is one line: a run as the workflows that matched, the spam filte
   expect(steps(run).map((step) => [step.text, step.detail])).toEqual([["“No LTDs support” ran", "handed it to the team"]]);
   // None matched: nothing to show.
   expect(steps({ ...run, workflows: [run.workflows[1]!] })).toEqual([]);
+  // "About to go to a person": why, as the AI's step, above the workflows'.
+  const handover = { ...run, who: "A conversation is about to go to a person", reason: "no_answer" };
+  expect(steps(handover).map((step) => [step.text, step.icon])).toEqual([
+    ["The AI couldn't answer from the docs", SparklesIcon],
+    ["“No LTDs support” ran", ZapIcon],
+  ]);
+  expect(steps({ ...handover, reason: "answer_failed" })[0]!.text).toBe("The AI's answer failed");
+  // In the look of whoever it came from: the person asking, Tuti's cap.
+  expect(steps({ ...handover, reason: "user_asked" })[0]!.icon).toBe(MessageSquareIcon);
+  expect(steps({ ...handover, reason: "too_many_replies" })[0]!.icon).toBe(ClockIcon);
+  // None matched: the handover's step says why.
+  expect(steps({ ...handover, workflows: [run.workflows[1]!] })).toEqual([]);
   expect(steps(event({ kind: "spam_filter", actor: "spam_filter", who: "Spam filter", text: "let it through" })).map((step) => step.text)).toEqual(["Spam check passed"]);
   expect(steps(event({ kind: "spam_filter", actor: "spam_filter", who: "Spam filter", text: "filed it as spam" })).map((step) => step.text)).toEqual(["Spam filter filed it as spam"]);
   expect(steps(event({ kind: "handed_over", actor: "tuti", who: null, text: "Handed to the team" })).map((step) => step.text)).toEqual(["Handed to the team"]);
