@@ -1691,7 +1691,7 @@ One screen per PR.
 - [x] RT7. The compact style, on a post's comments on the portal and in the comment box. Done (#1818): the widget's comments and comment box too, which share the portal's
 - [ ] RT8. The widget's post in the compact style (its comments and comment box are, since RT7)
 - [ ] RT9. The widget's article in the compact style, in place of its own (`.widget-article`)
-- [x] RT10. The app's small previews in the compact style: a post's text in the inbox and on its page, its comments, the help center's version preview. Done (#PRNUM): article diffs keep the base, their colours saying what changed
+- [x] RT10. The app's small previews in the compact style: a post's text in the inbox and on its page, its comments, the help center's version preview. Done (#1823): article diffs keep the base, their colours saying what changed
 
 ## Later
 
