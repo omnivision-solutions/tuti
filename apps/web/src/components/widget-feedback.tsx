@@ -45,7 +45,7 @@ import { useTeamLanguage } from "@/components/portal-look";
 
 type SignedIn = { id: string; token: string; name: string; named: boolean; email: string | null };
 
-type SignInResult = { signedIn: SignedIn } | { error: string } | { signedOut: true } | { pending: true } | { signingOut: true };
+type SignInResult = { signedIn: SignedIn } | { error: string } | { signedOut: true } | { pending: true } | { signingOut: true } | { asking: true };
 
 
 
@@ -60,7 +60,7 @@ const exchange = latestOnly();
 
 function onIdentify(event: MessageEvent) {
   // Only from the page that embeds us; the token proves who it's for, whatever site that is.
-  const data = event.data as { type?: unknown; token?: unknown } | null;
+  const data = event.data as { type?: unknown; token?: unknown; asking?: unknown } | null;
   const first = subscribers.values().next().value;
   if (event.source !== window.parent || data?.type !== WIDGET_IDENTIFY_MESSAGE || !first) {
     return;
@@ -79,6 +79,11 @@ function onIdentify(event: MessageEvent) {
       refresh();
       tell(result);
     });
+  // The page is asking its app for a token: one's coming, or it says nobody's signed in.
+  if (data.asking === true) {
+    tell({ asking: true });
+    return;
+  }
   // The page signs nobody in: whoever was is on their way out (Home stops showing them at once).
   if (data.token === null) {
     tell({ signingOut: true });
@@ -115,8 +120,8 @@ export function useWidgetSignIn(projectSlug: string, enabled = true) {
   const t = useTranslations("widget");
   const client = useTRPCClient();
   const router = useRouter();
-  // Whether it's known who's here: the page answered (someone, or nobody), or didn't within 3 seconds
-  // (a panel opened on its own, or a page with an older script, which only ever sends tokens).
+  // Whether it's known who's here: the page answered (someone, or nobody), or didn't within 3 seconds (a panel
+  // opened on its own, or a page with an older script, which sends only tokens), or 10 once it said it's asking its app.
   const [known, setKnown] = useState(false);
   // The page said it signs nobody in, since it was last asked (enabled again, it's asked again): not
   // just that it didn't answer in time, nor that its token didn't check out.
@@ -141,6 +146,12 @@ export function useWidgetSignIn(projectSlug: string, enabled = true) {
       client,
       refresh: () => router.refresh(),
       tell: (result: SignInResult) => {
+        // The page is asking its app: a slow app gets 10 seconds, not 3; one that never answers is still given up on.
+        if ("asking" in result) {
+          clearTimeout(giveUp);
+          giveUp = setTimeout(() => setKnown(true), 10_000);
+          return;
+        }
         setNobody(signedNobodyIn(result));
         // Someone's signing in: until it's traded (even after the 3 seconds), they may not be who's shown.
         if ("pending" in result) {
@@ -176,7 +187,7 @@ export function useWidgetSignIn(projectSlug: string, enabled = true) {
     // Ready for a token (the page may have one; nothing secret in this message).
     window.parent.postMessage({ type: WIDGET_READY_MESSAGE }, "*");
     // Only if no token comes at all: once one has, it waits for its result.
-    const giveUp = setTimeout(() => setKnown(true), 3000);
+    let giveUp = setTimeout(() => setKnown(true), 3000);
     return () => {
       clearTimeout(giveUp);
       subscribers.delete(subscriber);

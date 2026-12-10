@@ -8,7 +8,10 @@ export const WIDGET_CLOSABLE_MESSAGE = "tuti:closable";
 export const WIDGET_WIDE_MESSAGE = "tuti:wide";
 /** Panel → page: ready for a sign-in token (Tuti.identify). */
 export const WIDGET_READY_MESSAGE = "tuti:ready";
-/** Page → panel: `{ type, token }`, a sign-in token from the customer's app, or null when the page signs nobody in. */
+/**
+ * Page → panel: `{ type, token }`, a sign-in token from the customer's app, or null when the page signs nobody in.
+ * `{ type, asking: true }` first while the page asks its app for one (a loader before it sends only the token).
+ */
 export const WIDGET_IDENTIFY_MESSAGE = "tuti:identify";
 /**
  * Panel → page: `{ type, at }`, the visitor has seen the announcements published up to `at`. With `ask: true`
