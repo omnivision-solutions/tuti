@@ -53,7 +53,12 @@ export function WidgetTabs({ tab, renderedAt, inline, children }: { tab: string;
     }
     const by = left - pill.getBoundingClientRect().left;
     if (by !== 0) {
-      pill.animate([{ translate: `${by}px 0` }, { translate: "0 0" }], { duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)" });
+      // Out of the view transition the screen's arrival starts meanwhile: as its own layer there, it would stop where it
+      // was as that began and jump to the tab as it ended. Left in the tab bar's, it slides on.
+      pill.style.viewTransitionName = "none";
+      pill.animate([{ translate: `${by}px 0` }, { translate: "0 0" }], { duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }).onfinish = () => {
+        pill.style.viewTransitionName = "";
+      };
     }
   }, [lit]);
   // As the bar shows (back from an item too, whose Back may bring a tab's prefetch again) and as its view changes.

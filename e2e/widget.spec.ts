@@ -6202,18 +6202,27 @@ test("reaching for the launcher loads the panel's page, the panel still closed, 
 /** A tab read in full (a click's, a refresh's or a link's full prefetch), not a link's prefetch of its tree or shell. */
 const readsInFull = (request: Request) => request.url().includes("_rsc=") && !request.headers()["next-router-prefetch"] && !request.headers()["next-router-segment-prefetch"];
 
-/** The screens' fades (globals.css) in each view transition the panel makes, recorded in its page from the start: how long each runs. */
+/**
+ * The screens' fades (globals.css) in each view transition the panel makes, recorded in its page from the start: how long
+ * each runs. And as each ends, `strayPills`: where the tab bar's pill, moved in it as its own layer, ended (its left
+ * edge) when that isn't where the pill then rests; else null.
+ */
 type Fades = { old: number[]; new: number[] }[];
 function recordFades() {
   const fades: Fades = [];
-  (window as unknown as { fades: Fades }).fades = fades;
+  const strayPills: (number | null)[] = [];
+  Object.assign(window, { fades, strayPills });
   const start = Document.prototype.startViewTransition;
   Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<typeof start>) {
     const transition = start.apply(this, args);
     transition.ready.then(() => {
       const fade = { old: [] as number[], new: [] as number[] };
+      let pillEnd: number | undefined;
       for (const animation of document.documentElement.getAnimations({ subtree: true })) {
         const effect = animation.effect as KeyframeEffect;
+        if (effect.pseudoElement === "::view-transition-group(widget-tab-pill)") {
+          pillEnd = new DOMMatrix(String(effect.getKeyframes().at(-1)?.transform)).e;
+        }
         const name = (animation as CSSAnimation).animationName;
         // A screen's (not the tab bar's, nor the browser's crossfade of the rest, nor Home's sections rising).
         const part = effect.pseudoElement?.match(/^::view-transition-(old|new)\((?!widget-tab)/)?.[1] as "old" | "new" | undefined;
@@ -6222,6 +6231,10 @@ function recordFades() {
         }
       }
       fades.push(fade);
+      transition.finished.then(() => {
+        const rest = document.querySelector(".widget-tab-pill")?.getBoundingClientRect().left;
+        strayPills.push(pillEnd !== undefined && rest !== undefined && Math.abs(rest - pillEnd) > 1 ? pillEnd : null);
+      });
     });
     return transition;
   } as typeof start;
@@ -6265,6 +6278,8 @@ test("the widget's tabs open without waiting on the server: each prefetched whil
   expect(reads.slice(readsBefore)).toEqual([]);
   // Home fades out in 90ms while Feedback fades in over 180ms (UserJot's), both at once.
   expect(await lastFade(1)).toEqual({ old: [90], new: [180] });
+  // The pill slid from Home to Feedback without stopping on the way: Feedback, read ahead, came while it moved.
+  await expect.poll(() => visitor.evaluate(() => (window as unknown as { strayPills: (number | null)[] }).strayPills)).toEqual([null]);
 
   // Updates, not here yet: it lights as it's clicked, Feedback still shown (and still the address's tab) until it comes.
   await tabs.getByRole("link", { name: "Updates" }).click();
