@@ -58,8 +58,8 @@ export function toggleList(value: string, start: number, end: number, ordered: b
 
 /**
  * Copied HTML with a list in it (a document, a web page) as a message's plain text: each item on its own line after "- "
- * or its number (indented under its parent item), paragraphs on lines of their own. Null without a list: the browser
- * pastes it as it would.
+ * or its number (indented under its parent item), paragraphs on lines of their own, code blocks' lines kept, a table's
+ * cells apart. Null without a list: the browser pastes it as it would.
  */
 export function pastedText(html: string): string | null {
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -74,10 +74,10 @@ export function pastedText(html: string): string | null {
       out += "\n";
     }
   };
-  const walk = (node: Node, depth: number) => {
+  const walk = (node: Node, depth: number, pre: boolean) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      const text = (node.textContent ?? "").replace(/\s+/g, " ");
-      const kept = out === "" || out.endsWith("\n") || itemStart ? text.trimStart() : text;
+      const text = pre ? (node.textContent ?? "") : (node.textContent ?? "").replace(/\s+/g, " ");
+      const kept = !pre && (out === "" || out.endsWith("\n") || itemStart) ? text.trimStart() : text;
       if (kept !== "") {
         out += kept;
         itemStart = false;
@@ -96,6 +96,9 @@ export function pastedText(html: string): string | null {
     if (block) {
       newLine();
     }
+    if ((node.tagName === "TD" || node.tagName === "TH") && out !== "" && !out.endsWith("\n") && !itemStart) {
+      out += " ";
+    }
     if (node.tagName === "LI") {
       const list = node.parentElement;
       const number = list instanceof HTMLOListElement ? list.start + [...list.children].filter((item) => item.tagName === "LI").indexOf(node) : null;
@@ -104,19 +107,26 @@ export function pastedText(html: string): string | null {
     }
     const inner = node.tagName === "UL" || node.tagName === "OL" ? depth + 1 : depth;
     for (const child of node.childNodes) {
-      walk(child, inner);
+      walk(child, inner, pre || node.tagName === "PRE");
     }
     if (block) {
       newLine();
     }
   };
-  walk(doc.body, 0);
+  walk(doc.body, 0, false);
   return out
     .split("\n")
     .map((line) => line.trimEnd())
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/** `text` pasted over `start`–`end` on lines of its own: a list after words on the same line wouldn't be a list. */
+export function pasteOnOwnLines(value: string, start: number, end: number, text: string): Edit {
+  const before = start === 0 || value[start - 1] === "\n" ? "" : "\n";
+  const after = end === value.length || value[end] === "\n" ? "" : "\n";
+  return { from: start, to: end, text: `${before}${text}${after}` };
 }
 
 /** `edit` made as typing would: the box's undo takes it back, and React hears it as a change. */
@@ -140,7 +150,8 @@ export function listKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     apply(box, toggleList(box.value, box.selectionStart, box.selectionEnd, event.code === "Digit7"));
     return;
   }
-  if (event.key !== "Enter" || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing || event.defaultPrevented || box.readOnly) {
+  // keyCode 229: Safari's Enter that confirms an input method's word comes after compositionend, isComposing false.
+  if (event.key !== "Enter" || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing || event.keyCode === 229 || event.defaultPrevented || box.readOnly) {
     return;
   }
   const edit = enterInList(box.value, box.selectionStart, box.selectionEnd);
@@ -157,6 +168,6 @@ export function listPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
   const text = html && !box.readOnly ? pastedText(html) : null;
   if (text) {
     event.preventDefault();
-    apply(box, { from: box.selectionStart, to: box.selectionEnd, text });
+    apply(box, pasteOnOwnLines(box.value, box.selectionStart, box.selectionEnd, text));
   }
 }

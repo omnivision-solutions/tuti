@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { enterInList, toggleList } from "./list-typing";
+import { enterInList, pasteOnOwnLines, toggleList } from "./list-typing";
 
 /** `text` with the caret at "|", after Enter: the box's value, or null where Enter stays a line break. */
 const enter = (text: string) => {
@@ -46,4 +46,10 @@ test("⌘/Ctrl+Shift+8 or 7 makes the lines a list, numbered from 1, or plain ag
   expect(toggle("- a\n  - b|", false)).toBe("- a\n  b");
   expect(toggle("[- a\n- b]", false)).toBe("a\nb");
   expect(toggle("[1. a\n2. b]", true)).toBe("a\nb");
+});
+
+test("a pasted list goes on lines of its own, apart from the words around the caret", () => {
+  expect(pasteOnOwnLines("Try this: ", 10, 10, "- a\n- b")).toEqual({ from: 10, to: 10, text: "\n- a\n- b" });
+  expect(pasteOnOwnLines("Try this:\nThanks", 10, 10, "- a")).toEqual({ from: 10, to: 10, text: "- a\n" });
+  expect(pasteOnOwnLines("", 0, 0, "- a")).toEqual({ from: 0, to: 0, text: "- a" });
 });
