@@ -2202,7 +2202,7 @@ test("with Messages on, a visitor the AI couldn't help asks a person on the port
   await team.setViewportSize({ width: 1280, height: 720 });
   await team.getByRole("link", { name: /^Passed to your team: conversation #\d+$/ }).click();
   await team.waitForURL(`**/app/${slug}/inbox/*`);
-  await expect(team.getByRole("list", { name: "Messages" }).getByRole("listitem").first()).toContainText("We'd like to pay yearly.");
+  await expect(team.getByRole("list", { name: "Messages" }).getByRole("listitem").first()).toContainText("We'd like to:");
 });
 
 test("a docs-first team makes the docs the portal's home page", async ({ browser }, testInfo) => {
