@@ -10,7 +10,7 @@ import { apiFor, createProject, signUp } from "./helpers";
 
 /**
  * Every colour an element of the page shows (text, fill, its drawn edges, outline, SVG paint, gradient and shadow
- * colours; ::before and ::after too) that is green: Tuti's own accent, on a portal whose team picked another. Allowed:
+ * colours; ::before, ::after and a list item's ::marker too) that is green: Tuti's own accent, on a portal whose team picked another. Allowed:
  * "Powered by tuti" (Tuti's own mark) and a status's colour (Completed is green whatever the accent: it says what
  * happened, docs/design.md → Accent colour).
  */
@@ -54,7 +54,11 @@ function greens(page: Page) {
       if (box.width === 0 && box.height === 0) {
         continue;
       }
-      for (const pseudo of [null, "::before", "::after"]) {
+      const own = getComputedStyle(element);
+      for (const pseudo of [null, "::before", "::after", "::marker"]) {
+        if (pseudo === "::marker" && (own.display !== "list-item" || own.listStyleType === "none")) {
+          continue;
+        }
         const style = getComputedStyle(element, pseudo);
         if (style.display === "none" || style.visibility === "hidden" || (pseudo && style.content === "none")) {
           continue;
@@ -115,7 +119,23 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
     number: number;
   };
   await api(`/changelog/${entry.number}/publish`, { announce: true });
-  const article = await api("/articles", { title: "Getting started", body: "Create a board, then share your portal.\n\n## Invite your team\n\nOpen Settings, then Team." });
+  // Its steps a numbered list, one with bullets under it.
+  const text = (words: string) => ({ type: "paragraph", content: [{ type: "text", text: words }] });
+  const item = (...content: object[]) => ({ type: "listItem", content });
+  const article = await api("/articles", {
+    title: "Getting started",
+    content: {
+      type: "doc",
+      content: [
+        text("Create a board, then share your portal."),
+        { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Invite your team" }] },
+        {
+          type: "orderedList",
+          content: [item(text("Open Settings."), { type: "bulletList", content: [item(text("Team")), item(text("Groups"))] }), item(text("Choose Invite."))],
+        },
+      ],
+    },
+  });
   await api(`/articles/${article.slug}/publish`, {});
   // An API reference's operation: a POST with a response that worked (its dot is the Completed status's green, the one green a portal keeps).
   await api("/api-references", {
@@ -154,9 +174,19 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
     [reader, "/widget"],
     [reader, "/widget?tab=feedback"],
     [reader, "/widget?tab=docs"],
+    [reader, `/widget?tab=docs&article=${article.slug}`],
     [reader, "/widget?tab=messages"],
     [reader, "/widget?tab=whats-new"],
   ];
+  // A colour token as the browser computes an element's colour (custom properties keep the CSS's own spelling).
+  const token = (page: Page, name: string) =>
+    page.evaluate((n) => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = `var(${n})`;
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    }, name);
   for (const scheme of ["light", "dark"] as const) {
     for (const [page, path] of pages) {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -174,6 +204,13 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
         await expect(launcher).toBeVisible();
         await expect.soft(launcher).toHaveCSS("background-color", "rgb(124, 58, 237)");
       }
+      // A numbered list's numbers are the accent, its bullets muted (docs/design.md → Accent colour).
+      if (path.includes(article.slug)) {
+        const marker = (selector: string) => page.locator(selector).first().evaluate((li) => getComputedStyle(li, "::marker").color);
+        await expect(page.locator(".rich-text ol:not(.rich-steps) > li").first()).toBeVisible();
+        expect.soft(await marker(".rich-text ol:not(.rich-steps) > li"), `${scheme} ${path} list number`).toBe(await token(page, "--primary"));
+        expect.soft(await marker(".rich-text ul > li"), `${scheme} ${path} bullet`).toBe(await token(page, "--muted-foreground"));
+      }
       expect.soft(await greens(page), `${scheme} ${path}`).toEqual([]);
       await checkpoint(page, `${scheme} ${path}`);
     }
@@ -182,15 +219,6 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
   // the text's colour), whatever the accent; secondary buttons and vote boxes grey fills without an edge, a vote cast the accent's
   // tint; rows split by the light divider; cards without an outline in light, a faint ring in dark; the scrollbar's room
   // always kept, so the header never shifts.
-  // A colour token as the browser computes an element's colour (custom properties keep the CSS's own spelling).
-  const token = (page: Page, name: string) =>
-    page.evaluate((n) => {
-      const probe = document.body.appendChild(document.createElement("i"));
-      probe.style.color = `var(${n})`;
-      const colour = getComputedStyle(probe).color;
-      probe.remove();
-      return colour;
-    }, name);
   const ringOf = (shadow: string) => /[a-z]+\([^)]*\) 0px 0px 0px 1px/.exec(shadow)?.[0] ?? "";
   for (const scheme of ["light", "dark"] as const) {
     await reader.emulateMedia({ colorScheme: scheme });
@@ -317,6 +345,19 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
   await owner.reload();
   await expect(hex).toHaveValue("#7c3aed");
   await expect(useAccent).toHaveCount(0);
+
+  // In a diff, a list's numbers keep their block's colour: a removed list's are the removal's red, not the accent.
+  await api(`/articles/${article.slug}`, { content: { type: "doc", content: [text("Create a board, then share your portal.")] } }, "PATCH");
+  // In a tab of its own, apart from Settings → Widget's page.
+  const team = await owner.context().newPage();
+  await team.goto(`/app/${slug}/help-center/${article.slug}`);
+  await team.getByRole("button", { name: "Manage unpublished changes" }).click();
+  await team.getByRole("menuitem", { name: "Review changes", exact: true }).click();
+  const removed = team.getByRole("dialog", { name: "Review changes" }).getByRole("deletion").filter({ has: team.locator("ol") }).first();
+  const number = removed.locator("ol > li").first();
+  await expect(number).toBeVisible();
+  expect(await number.evaluate((li) => getComputedStyle(li, "::marker").color)).toBe(await removed.evaluate((del) => getComputedStyle(del).color));
+  await checkpoint(team, "review-changes-removed-list", { fullPage: false });
 });
 
 test("a vote cast and a reaction of yours show more than a tint, with Tuti's green or a near-black accent", async ({ browser }, testInfo) => {

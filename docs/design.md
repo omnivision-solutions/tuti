@@ -528,7 +528,7 @@ takes one of them, never sizes of its own.
   - **Accent.** "Green" on the portal means the project's accent (Settings → Branding), Tuti's green only when it has
     none: `brandCss` (`lib/colors.ts`) sets `primary`, its text, the focus `ring` and the `soft` tint and its text (at
     Tuti's own tints' lightness in each mode, in the accent's hue) on the portal's pages and the widget's panel. Used
-    sparingly: the accent is only the letter mark, the page's one filled primary, links, a docs article's collection over its title (an API operation's group), an API operation's field names and its path's parameter chips, focus rings, toggles that are
+    sparingly: the accent is only the letter mark, the page's one filled primary, links, numbered lists' numbers in any rich text (semibold; bullets stay muted), a docs article's collection over its title (an API operation's group), an API operation's field names and its path's parameter chips, focus rings, toggles that are
     on, a vote cast (its soft tint and a thin inset ring in it, the chevron in the accent: never a fill alone, as a grey or
     black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint), the picked board on the widget's new-post form (its soft tint, text and a border in it; the others outlined),
     the widget's header and launcher (unless Settings → Widget gives it a colour of its own, or the accent wouldn't stand
@@ -776,7 +776,7 @@ takes one of them, never sizes of its own.
   only by the portal page's rule (changes went live after it was published) and while the team shows the Last updated
   date; a hairline under that line. The article's text takes the panel's size, in the panel only (`widget-article`
   in `globals.css`; the portal's articles keep `.rich-text`'s): 13px muted text with bold and headings in full ink,
-  semibold headings (h2 14px; h3 and h4 13px), list numbers in the accent and list items 10px apart. The floating panel widens for one item
+  semibold headings (h2 14px; h3 and h4 13px), list numbers in the accent (as in all rich text) and list items 10px apart. The floating panel widens for one item
   but a post (400px to 560px, and as tall as the window allows): wider with a slight overshoot (width 380ms
   `cubic-bezier(.34,1.4,.64,1)`), narrower in 280ms `cubic-bezier(.32,.72,0,1)`, its height in 320ms on that curve;
   no motion for visitors who ask for less. A new post is its own
