@@ -771,7 +771,7 @@ export async function DocsLayout({
       {/* From the header to the bottom of the page; the tree scrolls on its own, under the header. On wide screens its
           column grows as "On this page"'s does (the tree staying at its left), so the page between them is in the window's middle. */}
       {column(
-        <aside className={cn("-my-10 hidden w-64 shrink-0 md:block", shown && !wide && "xl:min-w-64 xl:flex-1", reading && READING_HIDES)}>
+        <aside data-reading-hides={reading || undefined} className={cn("-my-10 hidden w-64 shrink-0 md:block", shown && !wide && "xl:min-w-64 xl:flex-1", reading && READING_HIDES)}>
           <div className="sticky top-[var(--portal-header-height,0px)] max-h-[calc(100dvh-var(--portal-header-height,0px))] w-64 overflow-y-auto py-8 pr-4 [scrollbar-width:thin]">
             {nav("side")}
           </div>
