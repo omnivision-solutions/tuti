@@ -5,7 +5,7 @@ import { enterInList, pasteOnOwnLines, toggleList } from "./list-typing";
 /** `text` with the caret at "|", after Enter: the box's value, or null where Enter stays a line break. */
 const enter = (text: string) => {
   const at = text.indexOf("|");
-  const value = text.replace("|", "");
+  const value = text.replaceAll("|", "");
   const edit = enterInList(value, at, at);
   return edit && value.slice(0, edit.from) + edit.text + value.slice(edit.to);
 };

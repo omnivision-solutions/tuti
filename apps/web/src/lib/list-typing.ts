@@ -70,6 +70,8 @@ export function pastedText(html: string): string | null {
   // Right after an item's marker, a paragraph inside the item (as Google Docs copies them) stays on the marker's line.
   let itemStart = false;
   let marker = "";
+  // Each numbered list's latest number.
+  const counts = new Map<Element, number>();
   // An item with no words of its own (empty, or only a list inside) loses its marker rather than standing alone.
   const dropMarker = () => {
     if (itemStart) {
@@ -114,15 +116,15 @@ export function pastedText(html: string): string | null {
     }
     if (node.tagName === "LI") {
       const list = node.parentElement;
-      let number = list instanceof HTMLOListElement ? list.start - 1 : null;
-      // As HTML numbers them: from the list's start, an item's own `value` restarting the count.
-      for (const item of list instanceof HTMLOListElement ? list.children : []) {
-        if (item.tagName === "LI") {
-          number = item.hasAttribute("value") ? Number(item.getAttribute("value")) : number! + 1;
-        }
-        if (item === node) {
-          break;
-        }
+      let number: number | null = null;
+      // As HTML numbers them: from the list's start (a reversed one's from its item count, down), an item's own `value`
+      // restarting the count.
+      if (list instanceof HTMLOListElement) {
+        const own = Number.parseInt(node.getAttribute("value") ?? "", 10);
+        const first = list.hasAttribute("start") ? list.start : list.reversed ? [...list.children].filter((item) => item.tagName === "LI").length : 1;
+        const last = counts.get(list);
+        number = Number.isFinite(own) ? own : last === undefined ? first : last + (list.reversed ? -1 : 1);
+        counts.set(list, number);
       }
       marker = `${"   ".repeat(Math.max(depth - 1, 0))}${number === null ? "- " : `${number}. `}`;
       out += marker;
@@ -173,7 +175,10 @@ export function listKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
   const box = event.currentTarget;
   if ((event.code === "Digit8" || event.code === "Digit7") && event.shiftKey && (event.metaKey || event.ctrlKey) && !event.altKey && !box.readOnly) {
     event.preventDefault();
-    apply(box, toggleList(box.value, box.selectionStart, box.selectionEnd, event.code === "Digit7"));
+    const edit = toggleList(box.value, box.selectionStart, box.selectionEnd, event.code === "Digit7");
+    apply(box, edit);
+    // The lines stay selected, so the same keys again (or the other kind) act on all of them.
+    box.setSelectionRange(edit.from, edit.from + edit.text.length);
     return;
   }
   // keyCode 229: Safari's Enter that confirms an input method's word comes after compositionend, isComposing false.
