@@ -542,8 +542,9 @@ export function RichEditor({
         class: cn(
           "rich-text outline-none",
           // An article is written as it reads (article-text: 18px), in the text's full colour while it's being written. The
-          // comment box writes as comments read (compact-text), but at 16px on phones, where smaller text zooms the page.
-          bare ? cn("min-h-32", profile === "article" ? "article-text text-foreground" : "text-base") : "compact-text min-h-20 px-2.5 py-2 max-md:text-base max-md:leading-6",
+          // comment box writes as comments read (compact-text), but at 16px on a touch screen, where iOS zooms in on focus
+          // under it.
+          bare ? cn("min-h-32", profile === "article" ? "article-text text-foreground" : "text-base") : "compact-text min-h-20 px-2.5 py-2 pointer-coarse:text-base",
         ),
       }),
       handleKeyDown: (_view, event) => {
