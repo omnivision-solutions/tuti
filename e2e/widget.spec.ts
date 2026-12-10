@@ -158,28 +158,34 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
+  // A cover, uploaded in the team's editor.
+  const addCover = async (n: number, colour: string) => {
+    await owner.goto(`/app/${slug}/changelog/${n}`);
+    const scratch = await owner.context().newPage();
+    await scratch.setContent(`<div id="cover" style="width:1200px;height:600px;background:${colour}"></div>`);
+    const picture = await scratch.locator("#cover").screenshot();
+    await scratch.close();
+    const featured = owner.getByRole("group", { name: "Featured image" });
+    await featured.locator('input[type="file"]').setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: picture });
+    await expect(featured.getByRole("img")).toBeVisible();
+    await owner.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
+  };
   // An earlier announcement, ten quiet entries after it (the announcements still show in Updates: they're what the dot is
-  // about), then the latest.
+  // about; the last quiet one with a cover), then the latest.
   expect((await api("/changelog", { title: "Faster search", body: "Results as you type." })).ok).toBe(true);
   expect((await api("/changelog/1/publish", {})).ok).toBe(true);
   for (let n = 2; n <= 11; n++) {
     expect((await api("/changelog", { title: `Quiet fix ${n}`, body: "Small things." })).ok).toBe(true);
+    if (n === 11) {
+      await addCover(n, "#0ea5e9");
+    }
     expect((await api(`/changelog/${n}/publish`, { announce: false })).ok).toBe(true);
   }
   // Long enough to be cut to two lines on its card.
   const darkModeBody = `Switch themes from your profile menu. ${"Every screen follows your system's setting until you pick one. ".repeat(6)}`;
   expect((await api("/changelog", { title: "Dark mode is here", body: darkModeBody, tags: ["new"] })).ok).toBe(true);
-  // With a cover, uploaded in the team's editor.
-  await owner.goto(`/app/${slug}/changelog/12`);
-  const scratch = await owner.context().newPage();
-  await scratch.setContent('<div id="cover" style="width:1200px;height:600px;background:#1d4ed8"></div>');
-  const coverPicture = await scratch.locator("#cover").screenshot();
-  await scratch.close();
-  const featured = owner.getByRole("group", { name: "Featured image" });
-  await featured.locator('input[type="file"]').setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: coverPicture });
-  await expect(featured.getByRole("img")).toBeVisible();
-  await owner.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
+  await addCover(12, "#1d4ed8");
   expect((await api("/changelog/12/publish", {})).ok).toBe(true);
 
   const ada = await signUp(browser, portalUrl(slug), "Ada");
@@ -268,6 +274,8 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   const cover = darkMode.locator("img");
   await expect(cover).toBeVisible();
   await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  // The first cover loads at once, those under it as they scroll near.
+  await expect(cover).toHaveAttribute("loading", "eager");
   const excerpt = darkMode.getByText(/^Switch themes from your profile menu\./);
   await expect(excerpt).toBeVisible();
   const lines = await excerpt.evaluate((p) => ({ height: p.clientHeight, full: p.scrollHeight, line: parseFloat(getComputedStyle(p).lineHeight) }));
@@ -277,8 +285,9 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(darkMode.getByRole("button", { name: /^React with 🎉/ })).toBeDisabled();
   // As pills with the emoji in full colour, not greyed out.
   await expect(darkMode.getByRole("button", { name: /^React with 🎉/ }).locator("span").first()).toHaveCSS("filter", "none");
-  // Every other one as the same card, newest first: the other announcement (older than the ten newest, listed all the
-  // same) "New" too, without a cover as it has none; quiet ones not news.
+  // Every other one as the same card, newest first: an earlier one with its cover and reactions too; the other
+  // announcement (older than the ten newest, listed all the same) "New" too, without a cover as it has none; quiet ones
+  // not news.
   const cards = widget.getByRole("article");
   await expect(cards).toHaveCount(11);
   await expect(cards.first()).toHaveAccessibleName("Dark mode is here");
@@ -288,7 +297,9 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(fasterSearch.getByText("Results as you type.")).toBeVisible();
   await expect(fasterSearch.locator("img")).toHaveCount(0);
   const quiet = widget.getByRole("article", { name: "Quiet fix 11" });
-  await expect(quiet).toBeVisible();
+  await expect(quiet.locator("img")).toBeVisible();
+  await expect(quiet.locator("img")).toHaveAttribute("loading", "lazy");
+  await expect(quiet.getByRole("button", { name: /^React with 🎉/ })).toBeVisible();
   await expect(quiet.getByText("New", { exact: true })).toHaveCount(0);
   // Its own tab, lit, under the tab's header (the project's name, on the panel's surface).
   await expect(widget.locator("header").getByText("Acme", { exact: true })).toBeVisible();
