@@ -6090,3 +6090,45 @@ test("moving between the widget's screens animates: Home's sections as it opens,
     await context.close();
   }
 });
+
+test("reaching for the launcher loads the panel's page, the panel still closed, so the click grows it in at once, Home's sections rising then", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const context = await browser.newContext();
+  await context.addInitScript(recordMoves);
+  const page = await context.newPage();
+  await page.goto(sitePage("customer.localhost", slug));
+  const launcher = page.getByRole("button", { name: "Feedback" });
+  const panel = page.locator("#tuti-widget");
+  const frame = page.locator('iframe[title="Feedback"]');
+  await expect(launcher).toBeVisible();
+  // Nothing loads on its own.
+  await expect(frame).toHaveCount(0);
+
+  // The pointer over the launcher: its page loads, the panel closed (hidden, focus left where it was).
+  await launcher.hover();
+  await expect(frame).toHaveCount(1);
+  await (await (await frame.elementHandle())!.contentFrame())!.waitForLoadState("load");
+  const home = page.frameLocator('iframe[title="Feedback"]');
+  await expect(home.getByText("How can we help?")).toBeAttached();
+  await expect(panel).toBeHidden();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  const rises = () => home.locator("body").evaluate(() => (window as unknown as { recorded: Moves }).recorded.started.filter((name) => name === "widget-panel-rise").length);
+  // Home's sections wait to rise till it shows.
+  expect(await rises()).toBe(0);
+
+  // The click: the panel grows in there and then, not held hidden for its page.
+  await page.evaluate(() =>
+    document.addEventListener("click", () => {
+      const element = document.getElementById("tuti-widget")!;
+      (window as unknown as { onClick: object }).onClick = { hidden: element.style.visibility === "hidden", growing: element.getAnimations().length > 0 };
+    }),
+  );
+  await launcher.click();
+  expect(await page.evaluate(() => (window as unknown as { onClick: object }).onClick)).toEqual({ hidden: false, growing: true });
+  await expect(home.getByText("How can we help?")).toBeVisible();
+  await expect.poll(rises).toBeGreaterThan(0);
+  await expect(frame).toHaveCount(1);
+  await context.close();
+});

@@ -1667,6 +1667,7 @@ blind vote against both today's widget and UserJot's. One screen per item.
 - [x] WM22. Updates: every update as the latest's card (its cover, date, "New" while it's new, title, two lines and its reactions), newest first; no "Earlier" rows. Done (#1797)
 - [x] WM23. Home, smaller and calmer: its cards' second lines, boxes and popular articles at 12px; the popular articles without lines, each with an article icon; the latest update under a header as Trending's ("Latest update", "See all"), its image inset, then its date, "New" and title. Done (#1801)
 - [x] WM24. Home and the tab bar: the open tab in the project's accent (its icon on a light wash of it, its label medium) in place of the grey pill; Home's help card titled "Search for help", 8px over its box, which reads "Ask a question…"; both boxes 34px tall. Done (#1803)
+- [x] WM26. The floating panel loads when the visitor reaches for the launcher (the pointer over it, a touch on it, its focus), never on its own, so the first open shows at once; until then it's a closed panel (hidden, inert, told it isn't shown). Done
 
 ## Later
 

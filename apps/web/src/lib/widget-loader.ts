@@ -521,6 +521,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   css(panel, {
     position: "fixed", zIndex: "2147483000", display: "none", overflow: "hidden", boxShadow: "0 8px 32px rgba(0, 0, 0, 0.25)"
   });
+  // Closed, as it is until it opens (its page may be loading in it before: warm).
+  panel.setAttribute("inert", "");
   // The team's launcher colour, once read: it's the same in light and dark.
   var ownColor = false;
   // Brand colours from globals.css (the host page has none of our CSS), in the theme's mode.
@@ -1024,20 +1026,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     // A turn comes only with \`ask: true\` (the portal's follow-up: the reader asks next), never with a question of its own.
     pendingAsk = ask === null ? null : { type: ${JSON.stringify(WIDGET_ASK_MESSAGE)}, ask: ask, turn: options.ask === true && options.turn && typeof options.turn === "object" ? options.turn : null };
     var path = "/widget" + (query || "");
-    // A page loading in it: until it says it can close itself, the loader's Close is there (on a phone).
     if (!frame) {
-      closable = false;
-      frame = newFrame(path);
-      loading = frame.src;
-      settled = false;
-      // Named before it's in the page, so its first page has the name too.
-      frame.name = ${JSON.stringify(WIDGET_PANEL_NAME)} + themed;
-      panel.appendChild(frame);
-      frame.addEventListener("load", function () {
-        frameLoaded = true;
-        settled = true;
-        release();
-      });
+      makeFrame(path);
     } else if (query !== null) {
       go(path);
     } else if (onPortal && frame.__tutiAt !== address(frame.__tutiPath)) {
@@ -1047,6 +1037,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     // Once it's where it's going: a page it moved to (another language) listens anew, so the ask waits for that one.
     if (pendingAsk && listening) sendAsk();
     showStandIn();
+    used = true;
     if (!opened) {
       returnFocus = from;
       opened = true;
@@ -1062,6 +1053,35 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     button.setAttribute("aria-expanded", "true");
     frame.focus();
   }
+
+  // The floating panel's frame, its page at \`path\`.
+  function makeFrame(path) {
+    // A page loading in it: until it says it can close itself, the loader's Close is there (on a phone).
+    closable = false;
+    frame = newFrame(path);
+    loading = frame.src;
+    settled = false;
+    // Named before it's in the page, so its first page has the name too.
+    frame.name = ${JSON.stringify(WIDGET_PANEL_NAME)} + themed;
+    panel.appendChild(frame);
+    frame.addEventListener("load", function () {
+      frameLoaded = true;
+      settled = true;
+      release();
+    });
+  }
+  // The panel's page starts loading as the visitor reaches for the launcher (the pointer over it, a touch on it, the keyboard's
+  // focus), so it's there by the click and the panel opens at once. Never on its own (on load, when idle): that would be a
+  // panel's page for every view of every page of the site. Until it opens it's a closed panel: not shown, nor told it is.
+  function warm() {
+    if (!frame) makeFrame("/widget");
+  }
+  button.addEventListener("pointerenter", warm);
+  button.addEventListener("pointerdown", warm);
+  button.addEventListener("focus", warm);
+  // Opened at least once: until then the visitor hasn't seen its page, which may still move (another language, or what
+  // the panel's opened for), held hidden until the page it moved to has loaded.
+  var used = false;
 
   // The ask waiting for the floating panel's assistant, sent once it's listening.
   var listening = false;
@@ -1087,6 +1107,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     frame.__tutiVisit++;
     frame.__tutiBusy = false;
     settled = false;
+    if (!used) frameLoaded = false;
     frame.src = loading;
     showStandIn();
   }
@@ -1094,7 +1115,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // a question. One that has loaded, or is answering one, may be in use (an idea half typed, an answer coming), so it
   // stays, and its next page is in the language. Being handed a token doesn't matter: the moved page asks for its own.
   function movable(to) {
-    return to === frame ? !settled && !frame.__tutiBusy : !to.__tutiLoaded;
+    return to === frame ? !used || (!settled && !frame.__tutiBusy) : !to.__tutiLoaded;
   }
   // Panels in another language than the widget's now (given a page before it was known, or before the token said it), to
   // that page in it, where they may move.
