@@ -11,6 +11,7 @@ import { getConversationActivity } from "./operations/conversation-activity";
 import { mailSubdomain } from "./inbound";
 import { notifyInboxNow, subscribeInbox } from "./live";
 import { addMessage } from "./operations/conversations";
+import { upsertProjectUser } from "./project-users";
 
 /**
  * The `close-answered` job: a conversation the AI has and answered last closes once its answer has had no reply for the
@@ -34,7 +35,7 @@ test("closes what the AI answered last after the project's days with no reply, a
    * AI's emailed. `lastMessageAt` is its newest that isn't a note, as the app keeps it.
    */
   let numbers = 0;
-  async function conversation(ago: number, authors: ("USER" | "AI" | "NOTE")[] = ["AI"], data: Partial<{ handledBy: "TEAM"; spam: boolean; spamHeldAt: Date; pathDueAt: Date; sample: boolean; emailVerified: boolean; snoozedUntil: Date; snoozedAt: Date }> = {}) {
+  async function conversation(ago: number, authors: ("USER" | "AI" | "NOTE")[] = ["AI"], data: Partial<{ handledBy: "TEAM"; userId: string; spam: boolean; spamHeldAt: Date; pathDueAt: Date; sample: boolean; emailVerified: boolean; snoozedUntil: Date; snoozedAt: Date }> = {}) {
     const number = ++numbers;
     const written = ["USER" as const, ...authors].map((author, i, all) => ({ author, at: new Date(Date.now() - ago - (all.length - 1 - i) * 60_000) }));
     const lastMessageAt = written.findLast((message) => message.author !== "NOTE")!.at;
@@ -90,6 +91,12 @@ test("closes what the AI answered last after the project's days with no reply, a
   // Snoozed: its snooze goes with it, as a teammate's close does.
   const snoozed = await conversation(4 * DAY, ["AI"], { snoozedUntil: new Date(Date.now() + DAY), snoozedAt: new Date() });
   const sample = await conversation(4 * DAY, ["AI"], { sample: true });
+  // In the widget, to someone the team knows: unseen, so the sender would still email it (here, after the sender's run;
+  // in a project with its email paused, or past the send caps).
+  const userId = await upsertProjectUser(projectId, "user-1", { name: "Sam", email: "e2e-sam@example.com" });
+  const unseenWidget = await conversation(4 * DAY, ["AI"], { userId });
+  await prisma.conversationMessage.updateMany({ where: { conversationId: unseenWidget.id }, data: { channel: "WIDGET" } });
+  await prisma.conversationMessage.updateMany({ where: { conversationId: unseenWidget.id, author: "AI" }, data: { emailStatus: null, requestId: "their-question" } });
   const messages = await prisma.conversationMessage.count({ where: { projectId } });
 
   // Open pages hear of each one closing, as of a teammate's close. (NOTIFYs arrive in order: a marker after the run is
@@ -118,7 +125,7 @@ test("closes what the AI answered last after the project's days with no reply, a
   expect(await run()).toEqual({ closed: 0 });
   expect([await status(answered), await status(noted), await status(seen), await status(snoozed)]).toEqual(["CLOSED", "CLOSED", "CLOSED", "CLOSED"]);
   expect((await prisma.conversation.findUniqueOrThrow({ where: { id: snoozed.id } })).snoozedUntil).toBeNull();
-  for (const left of [recent, replied, teams, spam, held, due, failed, unsent, seenLate, sentLate, sample]) {
+  for (const left of [recent, replied, teams, spam, held, due, failed, unsent, seenLate, sentLate, sample, unseenWidget]) {
     expect(await status(left)).not.toBe("CLOSED");
   }
   // Said once in its Activity; nothing written to the customer, and nothing for the team to hear of.

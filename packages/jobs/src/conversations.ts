@@ -207,6 +207,8 @@ export const automatedRepliesEmailed = (conversation: { userId: string | null; e
  * says so. Never the AI's card on a feature request (`aiCard`): only the widget can confirm it. Sent with `Auto-Submitted: auto-replied`.
  */
 const automated = { author: "AI" as const, requestId: { not: null }, aiCard: { equals: Prisma.DbNull }, conversation: { OR: [{ userId: { not: null } }, { emailVerified: true }] } };
+/** `automated` in SQL, over a message `m` and its conversation `c` (the sender's queue, and close-answered's "not got yet"). */
+const AUTOMATED_SQL = Prisma.sql`(m."author" = 'AI' AND m."requestId" IS NOT NULL AND m."aiCard" IS NULL AND (c."userId" IS NOT NULL OR c."emailVerified"))`;
 
 /**
  * The team's messages still to email, and automated replies (above): unseen a minute on, not notes, not imported, not
@@ -259,7 +261,7 @@ export async function sendConversationReplies(_: JobInput<"sendConversationRepli
       FROM "conversation_message" m
       JOIN "conversation" c ON c."id" = m."conversationId"
       JOIN "project" p ON p."id" = m."projectId"
-      WHERE (m."author" = 'TEAM' OR (m."author" = 'AI' AND m."requestId" IS NOT NULL AND m."aiCard" IS NULL AND (c."userId" IS NOT NULL OR c."emailVerified")))
+      WHERE (m."author" = 'TEAM' OR ${AUTOMATED_SQL})
         AND NOT m."note"
         AND m."seenAt" IS NULL
         AND m."importId" IS NULL
@@ -571,10 +573,13 @@ export async function closeAnswered(_input: JobInput<"closeAnswered">, log: JobL
         WHERE c."handledBy" = 'AI' AND c."status" <> 'CLOSED' AND NOT c."spam" AND c."spamHeldAt" IS NULL AND c."pathDueAt" IS NULL AND NOT c."sample"
           AND p."aiCloseAfterDays" IS NOT NULL
           AND c."lastMessageAt" < ${now}::timestamp - make_interval(days => p."aiCloseAfterDays")
-          -- Not an emailed answer that hasn't gone (email paused, failed, bounced) nor been seen: they never got it, and the
-          -- team sees that in With AI. One in the widget may be unemailed (they saw it there).
+          -- Not an answer they haven't got: unseen and not emailed while it's an email's, or the sender would still email it
+          -- (email paused, the send caps), or its email failed or bounced. The team sees those in With AI. One in the widget
+          -- the sender never emails (a visitor nobody knows) is as received as it can be.
           AND (SELECT m."author" = 'AI'
-              AND (m."seenAt" IS NOT NULL OR CASE WHEN m."emailStatus" IS NULL THEN m."channel" <> 'EMAIL' ELSE m."emailStatus" IN ('SENT', 'DELIVERED') END)
+              AND (m."seenAt" IS NOT NULL OR CASE
+                WHEN m."emailStatus" IS NULL THEN m."channel" <> 'EMAIL' AND NOT (${AUTOMATED_SQL} AND m."importId" IS NULL)
+                ELSE m."emailStatus" IN ('SENT', 'DELIVERED') END)
               -- Counted from when they got it: written, emailed (held back by a pause or a cap) or seen, whichever is latest.
               AND GREATEST(m."createdAt", m."emailSentAt", m."seenAt") < ${now}::timestamp - make_interval(days => p."aiCloseAfterDays")
             FROM "conversation_message" m

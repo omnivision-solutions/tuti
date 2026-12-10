@@ -50,7 +50,7 @@ test("an off product's group goes from the menu, its cards on other pages from t
   expect(Object.fromEntries(menu(true, ["INBOX"]).map(([title, ...pages]) => [title, pages]))["Tuti AI"]).toEqual(["General", "Answers", "Code changes", "Screenshots"]);
   // Answers stays, its search without Where it answers (the widget's and email's).
   const answers = (off: Product[]) => settingsGroups("acme", true, off).find((group) => group.title === "Tuti AI")!.pages.find((page) => page.title === "Answers")!.settings.map((setting) => setting.name);
-  expect(answers([])).toContain("Where it answers");
+  expect(answers([])).toEqual(expect.arrayContaining(["Where it answers", "Close answered conversations after"]));
   expect(answers(["INBOX"])).not.toContain("Where it answers");
   expect(answers(["INBOX"])).toContain("Knowledge");
   // Languages stays, its search without the Inbox card's settings.
