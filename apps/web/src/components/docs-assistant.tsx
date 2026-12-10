@@ -623,8 +623,8 @@ export function AskQuestionBar() {
       {/* While the bar is on the page: what scrolls into view (a link tabbed to, a match found) stops above it. Where the
           article's column runs within the launcher's reach (its 56px, 20px from the window's edge), the bar ends clear of it
           on the launcher's side: at the right below 69rem beside the tree, at the left only on phones (the tree is there
-          from tablet width), and on either side below 80rem without a tree. */}
-      <style>{`html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); } @media (width < 69rem) { html:has(${LAUNCHER}:not(${ON_LEFT})) [data-ask-bar] { margin-right: 4.25rem; } } @media (width < 48rem) { html:has(${LAUNCHER}${ON_LEFT}) [data-ask-bar] { margin-left: 4.25rem; } } @media (width < 80rem) { html:not(:has(aside [data-docs-tree])):has(${LAUNCHER}:not(${ON_LEFT})) [data-ask-bar] { margin-right: 4.25rem; } html:not(:has(aside [data-docs-tree])):has(${LAUNCHER}${ON_LEFT}) [data-ask-bar] { margin-left: 4.25rem; } }`}</style>
+          from tablet width), and on either side below 80rem without a tree (or in reading mode, which hides it). */}
+      <style>{`html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); } @media (width < 69rem) { html:has(${LAUNCHER}:not(${ON_LEFT})) [data-ask-bar] { margin-right: 4.25rem; } } @media (width < 48rem) { html:has(${LAUNCHER}${ON_LEFT}) [data-ask-bar] { margin-left: 4.25rem; } } @media (width < 80rem) { html:is([data-docs-reading], :not(:has(aside [data-docs-tree]))):has(${LAUNCHER}:not(${ON_LEFT})) [data-ask-bar] { margin-right: 4.25rem; } html:is([data-docs-reading], :not(:has(aside [data-docs-tree]))):has(${LAUNCHER}${ON_LEFT}) [data-ask-bar] { margin-left: 4.25rem; } }`}</style>
       <input
         ref={field}
         value={question}

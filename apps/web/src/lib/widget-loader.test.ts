@@ -2168,6 +2168,21 @@ test("no popup on the portal's changelog pages, where the announcement is alread
   expect(home.popup).toBeUndefined();
 });
 
+test("beside a portal article's Ask a question bar (the launcher stays there), the popup shows and the visit is recorded, as on any page", async () => {
+  const page = loadWidget({
+    attributes: { "data-on-portal": "" },
+    latest: ANNOUNCED,
+    before: (p) => {
+      visitedAt("2026-10-17T00:00:00.000Z")(p);
+      p.window.location = { pathname: "/help/sso", origin: "https://acme.com" };
+      Object.assign(p.document, { querySelector: (selector: string) => (selector === "[data-ask-bar]" ? {} : null) });
+    },
+  });
+  await settled();
+  expect(page.popup).toBeDefined();
+  expect(page.stored.get("tuti:visit:acme")).toBe(ANNOUNCED.now);
+});
+
 test("no popup with the launcher hidden, inline or as a sidebar; on the left with a left launcher", async () => {
   for (const attributes of [{ "data-hide-launcher": "" }, { "data-display": "inline" }, { "data-display": "sidebar" }] as Record<string, string>[]) {
     const page = loadWidget({ attributes, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") });

@@ -2645,6 +2645,18 @@ test("an article ends with “Did this answer your question?”, the Ask a quest
   await visitor.emulateMedia({ colorScheme: "light" });
   await checkpoint(visitor, "portal-article-end-phone");
 
+  // A launcher at the bottom left (a new reader: the loader's settings are cached a minute): on a phone the bar starts clear of it.
+  await api("/widget", { position: "bottom-left" }, "PATCH");
+  const left = await newPerson(browser, portalUrl(slug));
+  await left.setViewportSize({ width: 390, height: 844 });
+  await left.goto("/help/installing");
+  const leftLauncher = left.locator('body > button[aria-controls="tuti-widget"]');
+  await expect(leftLauncher).toBeVisible();
+  const [leftButton, leftBar] = [(await leftLauncher.boundingBox())!, (await left.locator("[data-ask-bar]").boundingBox())!];
+  expect(leftButton.x).toBeLessThan(100);
+  expect(leftBar.x).toBeGreaterThanOrEqual(leftButton.x + leftButton.width);
+  await left.context().close();
+
   // Next goes on; the first article has no previous, the last no next.
   await steps.getByRole("link", { name: /Next/ }).click();
   await visitor.waitForURL("**/help/plans");
