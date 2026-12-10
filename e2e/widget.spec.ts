@@ -2676,6 +2676,12 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await card.getByRole("button", { name: "React with 👍" }).click();
   await expect(card.getByRole("button", { name: "React with 👍 (1)" })).toHaveAttribute("aria-pressed", "true");
   expect((await cardSaved).ok()).toBe(true);
+  // Home and back: Updates (read ahead while Home showed) is read again since her reaction, with it.
+  const tabs = widget.getByRole("navigation", { name: "Widget" });
+  await tabs.getByRole("link", { name: "Home" }).click();
+  await expect(widget.getByRole("region", { name: "Latest update" })).toBeVisible();
+  await tabs.getByRole("link", { name: "Updates" }).click();
+  await expect(card.getByRole("button", { name: "React with 👍 (1)" })).toHaveAttribute("aria-pressed", "true");
   const panelUrl = () => ada.frames().find((frame) => frame.url().includes("/widget"))!.url();
   expect(panelUrl()).toContain("tab=whats-new");
   expect(panelUrl()).not.toContain("entry=");
@@ -6184,6 +6190,12 @@ test("the widget's tabs open without waiting on the server: each prefetched whil
   await trending.getByRole("link", { name: "Dark mode" }).click();
   await expect(visitor.getByRole("article", { name: "Dark mode" })).toBeVisible();
   expect(await lastFade(moved + 1)).toEqual({ old: [150], new: [200] });
+  // Read for more than half a minute: its Back brings Home as it was read, then reads it again (another post since).
+  await api("/posts", { board: "feature-requests", title: "Slack alerts" });
+  await visitor.clock.fastForward(31_000);
+  // (Its Back is named for where it goes.)
+  await visitor.getByRole("link", { name: "Home" }).click();
+  await expect(trending.getByRole("listitem").filter({ hasText: "Slack alerts" })).toBeVisible();
   await context.close();
 });
 

@@ -11,8 +11,6 @@ const Lit = createContext<{ lit: string; press: (tab: string) => void; prefetch:
 
 /** The fewest milliseconds seen between a view's render on the server and its arrival here: the clocks' difference. */
 let lag = Infinity;
-/** The render last checked for its age (the bar mounting again, as a new post's form closes, isn't an arrival). */
-let checked: number | null = null;
 
 /**
  * The tab bar's links (WidgetTabLink), each prefetched in full while the bar shows, so another tab opens without the
@@ -53,11 +51,8 @@ export function WidgetTabs({ tab, renderedAt, inline, children }: { tab: string;
       pill.animate([{ translate: `${by}px 0` }, { translate: "0 0" }], { duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)" });
     }
   }, [lit]);
+  // As the bar shows (back from an item too, whose Back may bring a tab's prefetch again) and as its view changes.
   useEffect(() => {
-    if (checked === renderedAt) {
-      return;
-    }
-    checked = renderedAt;
     const since = Date.now() - renderedAt;
     lag = Math.min(lag, since);
     if (since - lag > FRESH_MS) {
