@@ -352,10 +352,10 @@ test("Ask a person on one closed with no reply after the AI's answer opens it fo
   model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   expect(await turn()).toBe("answered");
-  // Days with no reply: the close-answered job closes it.
+  // Seen in the widget, then days with no reply: the close-answered job closes it.
   const days = new Date(Date.now() - 4 * 86_400_000);
   await prisma.conversationMessage.updateMany({ where: { conversationId: (await conversation()).id, author: "USER" }, data: { createdAt: new Date(days.getTime() - 60_000) } });
-  await prisma.conversationMessage.updateMany({ where: { conversationId: (await conversation()).id, author: "AI" }, data: { createdAt: days } });
+  await prisma.conversationMessage.updateMany({ where: { conversationId: (await conversation()).id, author: "AI" }, data: { createdAt: days, seenAt: days } });
   await prisma.conversation.update({ where: { id: (await conversation()).id }, data: { lastMessageAt: days } });
   expect(await handlers.closeAnswered({}, { info: () => {}, warn: () => {} })).toEqual({ closed: 1 });
 
