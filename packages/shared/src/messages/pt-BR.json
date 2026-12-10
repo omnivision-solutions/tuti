@@ -673,7 +673,6 @@
     "filter": "Filtrar",
     "suggestedArticles": "Artigos sugeridos",
     "findAnswer": "Encontre uma resposta",
-    "searchHelpCenter": "Pesquise na nossa central de ajuda",
     "sendMessage": "Envie uma mensagem",
     "usuallyReplies": "Costuma responder {unit, select, minutes {em poucos minutos} underHour {em menos de uma hora} hours {{count, plural, one {em uma hora} other {em # horas}}} other {{count, plural, one {em um dia} other {em # dias}}}}",
     "backAt": "{when, select, today {De volta às {time}} tomorrow {De volta amanhã às {time}} weekday {De volta {day} às {time}} other {De volta em {day} às {time}}}",

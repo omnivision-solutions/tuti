@@ -433,10 +433,7 @@ async function Home({
               href={at("/widget?tab=docs&focus=search")}
               className={cn(CARD_ROW, "flex-col items-stretch gap-3 pt-4", suggested.length > 0 ? "pb-2" : "pb-4")}
             >
-              <span className="flex flex-col">
-                <span className="font-semibold">{t("findAnswer")}</span>
-                <span className={cn(SMALL, "text-muted-foreground")}>{t("searchHelpCenter")}</span>
-              </span>
+              <span className="font-semibold">{t("findAnswer")}</span>
               {/* Its words in the link's name too; the magnifier is only drawn, on the right as the message card's arrow. */}
               <span className={FAKE_BOX}>
                 <span className="min-w-0 flex-1 truncate">{t("searchForHelp")}</span>

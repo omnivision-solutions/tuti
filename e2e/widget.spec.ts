@@ -2871,7 +2871,7 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   // caret in the search, ready to type.
   await visitor.reload();
   await launcher.click();
-  await widget.getByRole("link", { name: "Find an answer Search our help center Search for help" }).click();
+  await widget.getByRole("link", { name: "Find an answer Search for help" }).click();
   await expect(tabs.getByRole("link", { name: "Help" })).toHaveAttribute("aria-current", "page");
   await expect(widget.getByRole("searchbox", { name: "Search the help center" })).toBeFocused();
 
@@ -5089,7 +5089,7 @@ test("the widget's Home: a help card that opens Help's search, with the most rea
   const tabs = widget.getByRole("navigation", { name: "Widget" });
   await expect(widget.getByText("Hi there 👋")).toBeVisible();
   // The help card's top only looks like a search box: one link, its words in its name. Under it, the most read first.
-  const helpCard = widget.getByRole("link", { name: "Find an answer Search our help center Search for help" });
+  const helpCard = widget.getByRole("link", { name: "Find an answer Search for help" });
   await expect(widget.getByRole("searchbox")).toHaveCount(0);
   const suggested = widget.getByRole("list", { name: "Suggested articles" });
   await expect(suggested.getByRole("link")).toHaveText(["Exporting your data", "Billing", "Inviting your team"]);
