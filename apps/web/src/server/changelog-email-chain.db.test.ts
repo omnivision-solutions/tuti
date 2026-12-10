@@ -4,7 +4,7 @@ import { prisma } from "@tuti/db";
 import * as jobs from "@tuti/jobs";
 import { configFile } from "@tuti/testkit";
 import { startSesFake } from "@tuti/testkit/ses";
-import { afterAll, afterEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
@@ -18,24 +18,34 @@ import { addChangelogSubscribers } from "./operations/changelog-subscribers";
  * hands over, and the server's own limits. Who is emailed, and the project's limits: changelog-subscribers.db.test.ts.
  */
 
-// Something to happen as an email goes out, to hold one send while another goes on.
-const sending = vi.hoisted(() => ({ hook: null as ((to: string) => Promise<void>) | null }));
+// Something to happen as an email goes out (`hook`, to hold one send while another goes on), and once it's out (`sent`).
+const sending = vi.hoisted(() => ({ hook: null as ((to: string) => Promise<void>) | null, sent: null as (() => void) | null }));
 vi.mock("@tuti/email", async (importOriginal) => {
   const real = await importOriginal<typeof import("@tuti/email")>();
   return {
     ...real,
     sendEmail: async (...args: Parameters<typeof real.sendEmail>) => {
       await sending.hook?.(args[0].to);
-      return real.sendEmail(...args);
+      const answer = await real.sendEmail(...args);
+      sending.sent?.();
+      return answer;
     },
   };
 });
 
 const { CHANGELOG_RUN, changelogEmailed } = jobs;
 const defaults = { ...CHANGELOG_RUN };
+// No test here takes real time for its emails' turns: their clock stands still within a test and jumps an hour ahead
+// between tests (so a test's first turn comes at once, whatever the test before took), and their waits return at once.
+let clock = 0;
+const paced = { clock: () => clock, wait: async () => {} };
+beforeEach(() => {
+  clock += 60 * 60_000;
+  Object.assign(CHANGELOG_RUN, defaults, paced);
+});
 afterEach(() => {
   sending.hook = null;
-  Object.assign(CHANGELOG_RUN, defaults);
+  sending.sent = null;
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -110,17 +120,12 @@ test("within its time a run goes through the list batch after batch, past anyone
 test("entries sending at once share the server's rate: their emails take turns 1/changelogPerSecond seconds apart between them", async () => {
   vi.stubEnv("TUTI_CONFIG", configFile({ email: { changelogPerSecond: 4 } }));
   const [one, two] = [await due(2), await due(2)];
-  // The clock stands still, and the waits asked for are kept instead of waited: each is how far off that email's turn was.
-  const now = performance.now();
+  // The waits asked for are kept: each is how far off that email's turn was.
   const waits: number[] = [];
-  Object.assign(CHANGELOG_RUN, { clock: () => now, wait: async (ms: number) => void waits.push(ms) });
+  CHANGELOG_RUN.wait = async (ms: number) => void waits.push(ms);
   expect(await Promise.all([changelogEmailed({ entryId: one.entryId }, log), changelogEmailed({ entryId: two.entryId }, log)])).toEqual([{ emailed: 2 }, { emailed: 2 }]);
   // Four emails, a quarter of a second apart whichever entry each is for (each entry on its own: two, one wait apart).
-  // The first goes at once, or after what's left of the turn the test before took last.
-  waits.sort((a, b) => a - b);
-  const first = waits.length === 4 ? waits[0]! : 0;
-  expect(waits.slice(-3).map((ms) => Math.round(ms - first))).toEqual([250, 500, 750]);
-  expect(first).toBeLessThanOrEqual(250);
+  expect(waits.sort((a, b) => a - b)).toEqual([250, 500, 750]);
 });
 
 test("a run queued for a chain that another run has taken over since does nothing", async () => {
@@ -141,14 +146,21 @@ test("a run queued for a chain that another run has taken over since does nothin
 
 test("asked to stop (the worker's shutting down), a run hands over at once: those waiting their turn are left for the next run", async () => {
   const { entryId, got, queued, dueAt, next } = await due(3);
-  // Three sends at once: the first goes, the others wait their turn, which comes once the first is out and the worker is stopping.
-  Object.assign(CHANGELOG_RUN, { wait: () => vi.waitFor(() => expect(sum(got())).toBe(1)) });
-  expect(await changelogEmailed({ entryId }, log, () => sum(got()) >= 1)).toEqual({ emailed: 1, failed: 0, more: true });
+  // Three sends at once: the first goes, and the others' turns come once it's out, the worker stopping by then.
+  let stopping = false;
+  let out = () => {};
+  const firstOut = new Promise<void>((resolve) => (out = resolve));
+  sending.sent = () => {
+    stopping = true;
+    out();
+  };
+  CHANGELOG_RUN.wait = () => firstOut;
+  expect(await changelogEmailed({ entryId }, log, () => stopping)).toEqual({ emailed: 1, failed: 0, more: true });
   // Neither sent nor claimed.
   expect(sum(got())).toBe(1);
   expect(await prisma.changelogEmail.count({ where: { entryId } })).toBe(1);
   expect(queued).toHaveBeenCalledExactlyOnceWith("changelogEmailed", { entryId, at: (await dueAt())!.toISOString() });
-  Object.assign(CHANGELOG_RUN, defaults);
+  Object.assign(CHANGELOG_RUN, paced);
   expect(await changelogEmailed(next(), log)).toEqual({ emailed: 2 });
   expect(got()).toEqual([1, 1, 1]);
 });
@@ -156,7 +168,7 @@ test("asked to stop (the worker's shutting down), a run hands over at once: thos
 test("a send that throws (the database away) ends the run only once the sends under way have ended, and nobody else is taken on", async () => {
   const { entryId, emails, got, dueAt } = await due(3);
   // Two sends at once, of three people.
-  Object.assign(CHANGELOG_RUN, { senders: 2, wait: async () => {} });
+  CHANGELOG_RUN.senders = 2;
   // The first one's claim fails, but not before the second's email is on its way; that email is then held.
   let onItsWay = () => {};
   const second = new Promise<void>((resolve) => (onItsWay = resolve));
@@ -184,7 +196,6 @@ test("a send that throws (the database away) ends the run only once the sends un
   // The one under way was sent and marked so; the third was never taken on.
   expect(sum(got())).toBe(1);
   expect(await prisma.changelogEmail.findMany({ where: { entryId }, select: { sentAt: true } })).toEqual([{ sentAt: expect.any(Date) }]);
-  Object.assign(CHANGELOG_RUN, defaults);
   expect(await changelogEmailed({ entryId }, log)).toEqual({ emailed: 2 });
   expect(got()).toEqual(emails.map(() => 1));
   expect(await dueAt()).toBeNull();
