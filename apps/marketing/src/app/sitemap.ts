@@ -3,7 +3,8 @@ import type { MetadataRoute } from "next";
 import { FEATURES } from "./features";
 import { SITE_URL } from "./metadata";
 
-export const dynamic = "force-dynamic";
+// Written when the site is built (a static export).
+export const dynamic = "force-static";
 
 /** This site's pages (Tuti's help center, at /support, is the app's). */
 export default function sitemap(): MetadataRoute.Sitemap {

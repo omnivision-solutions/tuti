@@ -2,6 +2,8 @@ import { shareImage, WindowVisual } from "../../og/og";
 
 export { size } from "../../og/og";
 export const contentType = "image/png";
+// Drawn when the site is built (a static export).
+export const dynamic = "force-static";
 export const alt = "Tuti pricing: simple pricing, per project.";
 
 export default function Image() {

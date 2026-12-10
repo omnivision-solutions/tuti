@@ -19,8 +19,12 @@ export const generateStaticParams = () => FEATURES.map(({ slug }) => ({ slug }))
 export async function generateMetadata({ params }: PageProps<"/features/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   const f = feature(slug);
+  if (!f) return {};
   // "Inbox: widget messages and email, one place"
-  return f ? pageMetadata(`/features/${slug}`, `${f.name}: ${f.line[0].toLowerCase()}${f.line.slice(1)}`, CONTENT[slug].sub) : {};
+  const metadata = pageMetadata(`/features/${slug}`, `${f.name}: ${f.line[0].toLowerCase()}${f.line.slice(1)}`, CONTENT[slug].sub);
+  // Its share image (card.png/route.tsx), with its own alt text.
+  const image = { url: `/features/${slug}/card.png`, width: 1200, height: 630, type: "image/png", alt: `${f.name.startsWith("Tuti") ? f.name : `Tuti ${f.name}`}: ${CONTENT[slug].headline}` };
+  return { ...metadata, openGraph: { ...metadata.openGraph, images: [image] }, twitter: { ...metadata.twitter, images: [image] } };
 }
 
 const icon = { "aria-hidden": true, size: 16 } as const;
