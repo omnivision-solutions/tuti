@@ -251,6 +251,11 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByRole("columnheader", { name: "Can invite" })).toBeVisible();
   await expect(article.getByRole("cell", { name: "Admin" })).toBeVisible();
+  // The editor wrote it as it reads: its text and headings in the published page's size, grey and weight.
+  const look = (text: Locator) => text.evaluate((el) => ["fontSize", "lineHeight", "color", "fontWeight", "letterSpacing"].map((key) => getComputedStyle(el)[key as "color"]));
+  for (const text of [(at: Locator) => at.getByText("Owners and admins send invites from the Team page."), (at: Locator) => at.getByRole("heading", { name: "Who can invite" })]) {
+    expect(await look(text(editor))).toEqual(await look(text(article)));
+  }
   // Search engines get its own title and description: one, in the page as its address sends it. (Not the visitor's <head>
   // here: Next.js renders a page's metadata in a Suspense boundary of its own, and a link clicked before that boundary
   // hydrated leaves the last page's server-rendered tags in <head> beside the new page's.)

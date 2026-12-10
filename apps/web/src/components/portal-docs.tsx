@@ -548,7 +548,7 @@ export async function DocsArticle({
               // Its links to the portal's other docs pages stay here, under this address, in this tab.
               link={articleLinkRenderer(readable.article.doc, readable.links, ({ slug, hash }) => `${at(`/help/${slug}`)}${hash}`)}
               // On the portal in the soft reading grey; bold, code and headings in the text's colour.
-              className="rich-text article-text gap-4 break-words text-reading"
+              className="rich-text article-text break-words"
             />
             <CodeCopyButtons />
             <ArticleViewCount projectSlug={project} slug={slug} />
