@@ -170,8 +170,8 @@ jobs:
           }
           # The hub can answer and still fail the review (every account at its limit): then the single account.
           if [ -z "$USE_HUB" ] || ! (unset CLAUDE_CODE_OAUTH_TOKEN
-            export ANTHROPIC_BASE_URL="$(bash .github/scripts/claude-hub.sh url "$USE_HUB")" ANTHROPIC_AUTH_TOKEN="$CLIPROXY_API_KEY"
-            review); then
+            ANTHROPIC_BASE_URL=$(bash .github/scripts/claude-hub.sh url "$USE_HUB")
+            export ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN="$CLIPROXY_API_KEY"; review); then
             [ -z "$USE_HUB" ] || { tail -c 1000 "$RUNNER_TEMP/result.json"; echo
               echo "::warning::The review failed through the Claude hub; trying the single account."; }
             review || { tail -c 4000 "$RUNNER_TEMP/result.json"; exit 1; }

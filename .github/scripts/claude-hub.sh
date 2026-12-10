@@ -28,23 +28,27 @@ names() {
 }
 
 # A one-token request, not a ping: a hub answers even when every account is at its limit.
+# Two rounds through the list, for a blip, rather than curl's retries of one hub.
 pick() {
-  local url n=0
-  for url in ${CLIPROXY_URL:-}; do
-    n=$((n + 1))
-    if curl -sf -m 60 --retry 1 --retry-all-errors -o /dev/null "$url/v1/messages" \
-      -H "Authorization: Bearer $CLIPROXY_API_KEY" -H "anthropic-version: 2023-06-01" \
-      -H "content-type: application/json" \
-      -d "{\"model\": \"$CLAUDE_MODEL\", \"max_tokens\": 1, \"messages\": [{\"role\": \"user\", \"content\": \"ok\"}]}"; then
-      echo "$n"
-      return
-    fi
+  local round url n
+  for round in 1 2; do
+    n=0
+    for url in ${CLIPROXY_URL:-}; do
+      n=$((n + 1))
+      if curl -sf -m 60 -o /dev/null "$url/v1/messages" \
+        -H "Authorization: Bearer $CLIPROXY_API_KEY" -H "anthropic-version: 2023-06-01" \
+        -H "content-type: application/json" \
+        -d "{\"model\": \"$CLAUDE_MODEL\", \"max_tokens\": 1, \"messages\": [{\"role\": \"user\", \"content\": \"ok\"}]}"; then
+        echo "$n"
+        return
+      fi
+    done
   done
 }
 
 url() {
-  local hubs
-  read -ra hubs <<< "${CLIPROXY_URL:-}"
+  # shellcheck disable=SC2206 # split like pick and names: on any whitespace, newlines too
+  local hubs=(${CLIPROXY_URL:-})
   [[ $1 =~ ^[1-9][0-9]*$ ]] && [ "$1" -le "${#hubs[@]}" ] && echo "${hubs[$1 - 1]}"
 }
 

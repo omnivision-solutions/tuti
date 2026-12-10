@@ -72,8 +72,8 @@ test("pick gives the first hub that answers, and nothing when none does", async 
   }
 });
 
-test("url gives hub N's address, and fails past the last", () => {
-  const hubs = { CLIPROXY_URL: "https://hub-1.example-net.ts.net https://hub-2.example-net.ts.net" };
+test("url gives hub N's address, one per line or space-separated, and fails past the last", () => {
+  const hubs = { CLIPROXY_URL: "https://hub-1.example-net.ts.net\nhttps://hub-2.example-net.ts.net" };
   expect(run(["url", "2"], hubs).stdout.trim()).toBe("https://hub-2.example-net.ts.net");
   for (const n of ["3", "0", "x"]) expect(run(["url", n], hubs).status, n).not.toBe(0);
 });
