@@ -571,9 +571,10 @@ export async function closeAnswered(_input: JobInput<"closeAnswered">, log: JobL
         WHERE c."handledBy" = 'AI' AND c."status" <> 'CLOSED' AND NOT c."spam" AND c."spamHeldAt" IS NULL AND c."pathDueAt" IS NULL AND NOT c."sample"
           AND p."aiCloseAfterDays" IS NOT NULL
           AND c."lastMessageAt" < ${now}::timestamp - make_interval(days => p."aiCloseAfterDays")
-          -- Not an emailed answer that hasn't gone (email paused, failed, bounced): they never got it, and the team sees
-          -- that in With AI. One in the widget may be unemailed (they saw it there).
-          AND (SELECT m."author" = 'AI' AND CASE WHEN m."emailStatus" IS NULL THEN m."channel" <> 'EMAIL' ELSE m."emailStatus" IN ('SENT', 'DELIVERED') END
+          -- Not an emailed answer that hasn't gone (email paused, failed, bounced) nor been seen: they never got it, and the
+          -- team sees that in With AI. One in the widget may be unemailed (they saw it there).
+          AND (SELECT m."author" = 'AI'
+              AND (m."seenAt" IS NOT NULL OR CASE WHEN m."emailStatus" IS NULL THEN m."channel" <> 'EMAIL' ELSE m."emailStatus" IN ('SENT', 'DELIVERED') END)
             FROM "conversation_message" m
             WHERE m."conversationId" = c."id" AND NOT m."note" ORDER BY m."createdAt" DESC, m."id" DESC LIMIT 1)
         ORDER BY c."lastMessageAt"
