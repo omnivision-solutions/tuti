@@ -1258,7 +1258,11 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   await expect(visitor.getByText("Hallo 👋")).toBeVisible();
   await expect(visitor.getByText("Wie können wir helfen?")).toBeVisible();
   await expect(visitor.getByRole("link", { name: /^Feedback geben/ })).toBeVisible();
-  await expect(visitor.getByRole("link", { name: /^Neuestes Update/ })).toContainText("Alle ansehen");
+  // The latest update's card: its header in German, See all and the update itself at the language's address.
+  const latest = visitor.getByRole("region", { name: "Neuestes Update" });
+  await expect(latest.getByRole("heading", { name: "Neuestes Update" })).toBeVisible();
+  await expect(latest.getByRole("link", { name: /^Alle ansehen/ })).toHaveAttribute("href", "/de/widget?tab=whats-new");
+  await expect(latest.getByRole("link", { name: /CSV export is here/ })).toHaveAttribute("href", /^\/de\/widget\?tab=whats-new&entry=[^&]+&from=home$/);
   await expect(visitor.getByRole("button", { name: "Schließen" })).toBeAttached();
   await expect(visitor.getByRole("link", { name: /Bereitgestellt von/ })).toBeVisible();
   // The team's words keep their language: the update's title.

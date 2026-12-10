@@ -315,15 +315,13 @@ test("the widget's panel under a path of the team's site keeps the path in its t
     `/support/widget?tab=docs&article=${exporting.slug}&from=home`,
   );
 
-  // Updates, an update and back.
-  await visitor.getByRole("link", { name: /^Latest update/ }).click();
-  await expect(visitor).toHaveURL(at("?tab=whats-new"));
-  await visitor.getByRole("link", { name: "CSV export is here", exact: true }).click();
-  await expect(visitor).toHaveURL(at("?tab=whats-new&entry=csv-export-is-here"));
+  // Home's latest update: See all opens Updates there; the update opens there, Back to Home.
+  const latest = visitor.getByRole("region", { name: "Latest update" });
+  await expect(latest.getByRole("link", { name: /^See all/ })).toHaveAttribute("href", "/support/widget?tab=whats-new");
+  await latest.getByRole("link", { name: /CSV export is here/ }).click();
+  await expect(visitor).toHaveURL(at("?tab=whats-new&entry=csv-export-is-here&from=home"));
   await expect(visitor.getByRole("link", { name: "CSV export", exact: true })).toHaveAttribute("href", "/support/feedback/feature-requests/csv-export-2");
-  await visitor.getByRole("link", { name: "Updates" }).click();
-  await expect(visitor).toHaveURL(at("?tab=whats-new"));
-  await visitor.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
+  await visitor.getByRole("link", { name: "Home", exact: true }).click();
   await expect(visitor).toHaveURL(at(""));
 
   // Home's help card opens the Help center there, its search ready; Enter searches at its own address there. Once the

@@ -702,7 +702,8 @@ function NewMessagePill({ ref, disabled }: { ref?: Ref<HTMLButtonElement>; disab
  * reader's language and zone. The zone is the browser's, so an away line comes as the page hydrates (a blank line till
  * then); once `backAt` has passed, the next read shows the usual line again.
  */
-export function TeamReplyLine({ replyMs, backAt }: { replyMs: number | null; backAt: string | null }) {
+export function TeamReplyLine({ replyMs, backAt, className }: { replyMs: number | null; backAt: string | null; className?: string }) {
+  const line = cn("text-sm text-muted-foreground", className);
   const t = useTranslations("widget");
   const language = useLocale();
   const now = useSyncExternalStore(
@@ -712,13 +713,13 @@ export function TeamReplyLine({ replyMs, backAt }: { replyMs: number | null; bac
   ) ? new Date() : null;
   const back = backAt === null ? null : new Date(backAt);
   if (back && !now) {
-    return <span className="text-sm text-muted-foreground">{"\u00a0"}</span>;
+    return <span className={line}>{"\u00a0"}</span>;
   }
   const away = back && now && back > now ? back : null;
   return away && now ? (
-    <span className="text-sm text-muted-foreground">{t("backAt", backAtParts(away, now, language))}</span>
+    <span className={line}>{t("backAt", backAtParts(away, now, language))}</span>
   ) : (
-    replyMs !== null && <span className="text-sm text-muted-foreground">{t("usuallyReplies", replyTimeUnit(replyMs))}</span>
+    replyMs !== null && <span className={line}>{t("usuallyReplies", replyTimeUnit(replyMs))}</span>
   );
 }
 
