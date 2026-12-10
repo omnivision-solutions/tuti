@@ -23,7 +23,7 @@ test("a tab renamed while its Settings load answers where it went, not a 404", a
   expect(await caller.docs.tab({ project: project.slug, slug: "guides", settings: true })).toEqual({ moved: { to: "handbook" }, tab: null });
 });
 
-test("an article's page finds it at its exact slug only: an old slug, or one too long for any article, is a 404", async () => {
+test("an article's page finds it at its exact slug only: an old slug, its id, or one too long for any article, is a 404", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -32,6 +32,9 @@ test("an article's page finds it at its exact slug only: an old slug, or one too
   await caller.articles.create({ project: project.slug, title: "Billing", body: "Pay by card." });
   await caller.articles.update({ project: project.slug, slug: "billing", title: "Payments" });
   expect(await caller.docs.article({ project: project.slug, slug: "billing" })).toEqual({ article: null });
+  // articles.get finds it by its id too; the page doesn't.
+  const { id } = await caller.articles.get({ project: project.slug, slug: "payments" });
+  expect(await caller.docs.article({ project: project.slug, slug: id })).toEqual({ article: null });
   expect(await caller.docs.article({ project: project.slug, slug: "a".repeat(201) })).toEqual({ article: null });
   // As the address has it: with a space after it, or only a space, it's no article's (not trimmed into one, nor refused).
   expect(await caller.docs.article({ project: project.slug, slug: "payments " })).toEqual({ article: null });
