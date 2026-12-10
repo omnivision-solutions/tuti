@@ -183,6 +183,9 @@ export const ChangelogSavingContext = createContext<{
   /** Who sees it is Some groups with none ticked: neither Save nor Publish goes until one is, or it's Everyone. */
   noGroupPicked: boolean;
   setNoGroupPicked: (none: boolean) => void;
+  /** The form's text, tags or posts changed and aren't saved: Send test email waits (it sends what's saved). */
+  textChanged: boolean;
+  setTextChanged: (changed: boolean) => void;
 } | null>(null);
 type Announce = { email: boolean; markNew: boolean };
 
@@ -200,9 +203,10 @@ export function ChangelogSaving({ children, emailByDefault = true }: { children:
   const [groupsChanged, setGroupsChanged] = useState(false);
   const [dateChanged, setDateChanged] = useState(false);
   const [noGroupPicked, setNoGroupPicked] = useState(false);
+  const [textChanged, setTextChanged] = useState(false);
   return (
     <ChangelogSavingContext
-      value={{ pending, setPending, publishing, setPublishing, uploading, setUploading, announce, setAnnounce, drafting, setDrafting, locked, setLocked, coverChanged, setCoverChanged, groupsChanged, setGroupsChanged, dateChanged, setDateChanged, noGroupPicked, setNoGroupPicked }}
+      value={{ pending, setPending, publishing, setPublishing, uploading, setUploading, announce, setAnnounce, drafting, setDrafting, locked, setLocked, coverChanged, setCoverChanged, groupsChanged, setGroupsChanged, dateChanged, setDateChanged, noGroupPicked, setNoGroupPicked, textChanged, setTextChanged }}
     >
       {/* The page's one queue: the form's save, the top bar's actions and the sidebar's land in the order they're asked for. */}
       <InOrderProvider>{children}</InOrderProvider>
@@ -930,6 +934,11 @@ export function ChangelogForm({
   // The featured image uploading (how many): Save waits, "Uploading…" showing on it.
   const [uploading, setUploading] = useState(0);
   const saving = useContext(ChangelogSavingContext);
+  // Told to Send test email, which sends what's saved.
+  useEffect(() => {
+    saving?.setTextChanged(dirty);
+    return () => saving?.setTextChanged(false);
+  }, [saving, dirty]);
   const save = useEditorSave();
   const router = useRouter();
   const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
@@ -2379,20 +2388,25 @@ export function ChangelogStyleForm({
 export function ChangelogTestEmail({ projectSlug, number }: { projectSlug: string; number: number }) {
   const [pending, startTransition] = useTransition();
   const save = useEditorSave();
+  const saving = useContext(ChangelogSavingContext);
+  // What the email shows: its text, featured image and date.
+  const unsaved = saving && (saving.textChanged || saving.coverChanged || saving.dateChanged);
   return (
     <Button
       variant="ghost"
       disabled={pending}
       className="h-auto justify-start gap-1.5 rounded-md px-1.5 py-1 font-normal"
       onClick={() =>
-        startTransition(async () => {
-          const result = await save((trpc) => trpc.changelog.sendTest.mutate({ project: projectSlug, number }));
-          if (result.error) {
-            toast.error(result.error);
-          } else {
-            toast.success(`Test email sent to ${result.value!.to}`);
-          }
-        })
+        unsaved
+          ? toast.error("Save your changes first: the test email sends the saved entry.")
+          : startTransition(async () => {
+              const result = await save((trpc) => trpc.changelog.sendTest.mutate({ project: projectSlug, number }));
+              if (result.error) {
+                toast.error(result.error);
+              } else {
+                toast.success(`Test email sent to ${result.value!.to}`);
+              }
+            })
       }
     >
       {pending ? <LoaderCircleIcon className="animate-spin" /> : <MailIcon />}

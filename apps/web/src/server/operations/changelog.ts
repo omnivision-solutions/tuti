@@ -1940,12 +1940,12 @@ export const publishChangelogEntry = defineOperation({
 export const sendChangelogTest = defineOperation({
   name: "changelog.sendTest",
   title: "Email yourself a changelog entry",
-  summary: "Email the entry as saved, draft or published, to your own address, as subscribers get it, its subject marked as a test.",
+  summary: "Email the entry as saved, draft or published, to your own address, as subscribers get it, its subject marked as a test. Counted as one of the project's emails, refused while its email is paused.",
   method: "POST",
   internal: true,
   scope: "write",
   access: "team",
-  errors: [409, 502],
+  errors: [409, 429, 502],
   input: z.object({ number: entryNumber }),
   output: z.object({ to: z.string() }),
   run: async ({ actor, projectId }, { number }) => {
@@ -1956,11 +1956,15 @@ export const sendChangelogTest = defineOperation({
       throw new OperationError(409, "email_off", "This server doesn't send email (SMTP_HOST isn't set)");
     }
     const { email } = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
+    let sent: boolean;
     try {
-      await sendChangelogTestEmail(entry.id, email, log);
+      sent = await sendChangelogTestEmail(entry.id, email, log);
     } catch (error) {
       log.warn("A changelog test email failed", { projectId, error });
       throw new OperationError(502, "email_failed", "The test email couldn't be sent. Try again.");
+    }
+    if (!sent) {
+      throw new OperationError(429, "email_held", "Your project's email is paused, or its email limit is reached");
     }
     return { to: email };
   },

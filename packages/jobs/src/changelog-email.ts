@@ -533,10 +533,11 @@ export async function resubmitChangelogEmails(_input: JobInput<"resubmitChangelo
 
 /**
  * The editor's "Send test email": the entry as saved, draft or published, emailed to one team member (`to`, their own
- * address) as subscribers get it in the project's default language, its subject marked as a test. Not a subscriber's
- * email: no claim, no cap or pause, and its Unsubscribe opens the subscription page without a token.
+ * address) as subscribers get it in the project's default language, its subject marked as a test. Counted as one of the
+ * project's emails (claimProjectEmail): false, nothing sent, while its email is paused or its limits are reached. Its
+ * Unsubscribe opens the subscription page without a token.
  */
-export async function sendChangelogTestEmail(entryId: string, to: string, log: JobLogger): Promise<void> {
+export async function sendChangelogTestEmail(entryId: string, to: string, log: JobLogger): Promise<boolean> {
   const entry = await prisma.changelogEntry.findUniqueOrThrow({
     where: { id: entryId },
     select: {
@@ -569,5 +570,15 @@ export async function sendChangelogTestEmail(entryId: string, to: string, log: J
     unsubscribeUrl: `${origin}/changelog/subscription`,
     language: entry.project.language,
   });
-  await sendEmail({ to, ...email, subject: `[Test] ${email.subject}`, ...sender });
+  const claimed = await claimProjectEmail(entry.projectId);
+  if (!claimed) {
+    return false;
+  }
+  try {
+    await sendEmail({ to, ...email, subject: `[Test] ${email.subject}`, ...sender });
+  } catch (error) {
+    await releaseProjectEmail(entry.projectId, claimed);
+    throw error;
+  }
+  return true;
 }
