@@ -6,6 +6,12 @@ packages:
 overrides:
   # mailauth pins joi 18.3.0 (GHSA-4528-x5fx-h6hg, fixed in 18.3.1).
   joi@18.3.0: 18.3.1
+  # mailauth pins fast-xml-parser 5.11.2 (GHSA-7cfw-w2rf-f3jc, fixed in 5.12.1).
+  fast-xml-parser@5.11.2: 5.12.1
+  # @prisma/config pins effect 3.20.0 (GHSA-7589-6fvf-x4pw, fixed in 3.22.1).
+  effect@3.20.0: 3.22.6
+  # satori pins fflate 0.7.3 (GHSA-px8p-9vwx-vf98, fixed in 0.7.5).
+  fflate@0.7.3: 0.7.5
 
 allowBuilds:
   sharp: true

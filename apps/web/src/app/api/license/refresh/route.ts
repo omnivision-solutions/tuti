@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { refreshLicense } from "@/server/license-server";
+import { readBody } from "@/server/read-body";
 
 /**
  * Tuti's licence server: installations renew each licensed project's key here, daily (see
@@ -18,13 +19,24 @@ const body = z.object({
   claim: id.optional(),
 });
 
+/** A refresh is a few ids: a few hundred bytes. */
+const MAX_BYTES = 64 * 1024;
+
 const MESSAGES = {
   not_licensed: "This project has no licence on this installation",
   in_use: "This licence is in use on another installation",
 };
 
 export async function POST(request: Request) {
-  const parsed = body.safeParse(await request.json().catch(() => null));
+  const raw = await readBody(request, MAX_BYTES);
+  if (!raw) {
+    return Response.json({ error: "too_large", message: "The request is too large" }, { status: 413, headers });
+  }
+  let json: unknown = null;
+  try {
+    json = JSON.parse(raw.toString("utf8"));
+  } catch {}
+  const parsed = body.safeParse(json);
   if (!parsed.success) {
     return Response.json({ error: "invalid_input", message: "Send installation, project, token and requestId" }, { status: 400, headers });
   }
