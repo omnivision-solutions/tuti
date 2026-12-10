@@ -142,6 +142,13 @@ test("tree-less short articles and search results keep their capped widths", asy
   const logo = (await reader.locator("header").getByRole("link", { name: "Acme", exact: true }).boundingBox())!;
   expect(Math.abs((await reader.getByRole("article").boundingBox())!.x - logo.x)).toBeLessThanOrEqual(1);
   await checkpoint(reader, "docs-tree-less-short-article-1440", { fullPage: false });
+  // Below 80rem, without a tree, the column reaches the widget's launcher: its Ask a question bar ends clear of it.
+  await reader.setViewportSize({ width: 1200, height: 900 });
+  const launcher = reader.locator('body > button[aria-controls="tuti-widget"]');
+  await expect(launcher).toBeVisible();
+  const bar = (await reader.locator("[data-ask-bar]").boundingBox())!;
+  expect(bar.x + bar.width).toBeLessThanOrEqual((await launcher.boundingBox())!.x);
+  await reader.setViewportSize({ width: 1440, height: 900 });
 
   await reader.goto("/help?q=calendar");
   await expect(reader.getByRole("heading", { name: "Results for “calendar”", level: 1 })).toBeVisible();
@@ -243,6 +250,21 @@ test("a reader gets an article with room to read, turns on reading mode to read 
   await page.getByRole("link", { name: "Import a file" }).click();
   await reader.waitForURL(/#import-a-file$/);
   await expect(page.getByRole("heading", { name: "Import a file" })).toBeInViewport();
+
+  // Reading mode on a tablet, the widget's launcher at the bottom left (a new reader: its settings are cached a minute):
+  // the centred column reaches the launcher, so the Ask a question bar starts clear of it.
+  await api("/widget", { position: "bottom-left" }, "PATCH");
+  const left = await newPerson(browser, portalUrl(slug));
+  await left.setViewportSize({ width: 768, height: 900 });
+  await left.goto(`/help/${article}`);
+  await left.getByRole("button", { name: "Reading mode" }).click();
+  await expect(left.getByRole("navigation", { name: "Help center", exact: true })).toBeHidden();
+  const launcher = left.locator('body > button[aria-controls="tuti-widget"]');
+  await expect(launcher).toBeVisible();
+  const [button, bar] = [(await launcher.boundingBox())!, (await left.locator("[data-ask-bar]").boundingBox())!];
+  expect(button.x).toBeLessThan(100);
+  expect(bar.x).toBeGreaterThanOrEqual(button.x + button.width);
+  await left.context().close();
 });
 
 test("an article with sections keeps its measure with no tree beside it: the team's links alone, and in reading mode", async ({ browser }) => {

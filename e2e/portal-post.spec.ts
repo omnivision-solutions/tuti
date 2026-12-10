@@ -31,7 +31,13 @@ test("a portal post: the team's reply stands out, its status history and voters;
   await ada.getByRole("button", { name: "New post" }).click();
   const share = ada.getByRole("dialog", { name: "Share an idea" });
   await share.getByLabel("Title").fill("Dark mode");
-  await share.getByRole("textbox", { name: "Details" }).fill("Easier on the eyes at night.");
+  const details = share.getByRole("textbox", { name: "Details" });
+  await details.fill("Easier on the eyes at night.");
+  // Written as the post's page shows it (below): the reading style, 16px on 28px lines in the reading grey, not the full ink.
+  const written = details.getByText("Easier on the eyes at night.");
+  await expect(written).toHaveCSS("font-size", "16px");
+  await expect(written).toHaveCSS("line-height", "28px");
+  await expect(written).not.toHaveCSS("color", await token(ada, "--foreground"));
   await share.getByRole("button", { name: "Submit post" }).click();
   await expect(ada.getByRole("link", { name: "Dark mode" })).toBeVisible({ timeout: 15_000 });
   await postFeedback(ada, "Offline mode");
