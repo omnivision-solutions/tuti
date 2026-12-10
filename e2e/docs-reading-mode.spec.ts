@@ -142,6 +142,13 @@ test("tree-less short articles and search results keep their capped widths", asy
   const logo = (await reader.locator("header").getByRole("link", { name: "Acme", exact: true }).boundingBox())!;
   expect(Math.abs((await reader.getByRole("article").boundingBox())!.x - logo.x)).toBeLessThanOrEqual(1);
   await checkpoint(reader, "docs-tree-less-short-article-1440", { fullPage: false });
+  // Below 80rem, without a tree, the column reaches the widget's launcher: its Ask a question bar ends clear of it.
+  await reader.setViewportSize({ width: 1200, height: 900 });
+  const launcher = reader.locator('body > button[aria-controls="tuti-widget"]');
+  await expect(launcher).toBeVisible();
+  const bar = (await reader.locator("[data-ask-bar]").boundingBox())!;
+  expect(bar.x + bar.width).toBeLessThanOrEqual((await launcher.boundingBox())!.x);
+  await reader.setViewportSize({ width: 1440, height: 900 });
 
   await reader.goto("/help?q=calendar");
   await expect(reader.getByRole("heading", { name: "Results for “calendar”", level: 1 })).toBeVisible();

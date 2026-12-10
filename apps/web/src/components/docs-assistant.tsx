@@ -582,8 +582,9 @@ export function CantFindIt({ support }: { support: SupportContact }) {
  * it) and emptying. ⌘I / Ctrl+I focuses it, unless the reader is typing elsewhere or a dialog or menu is open. The widget's
  * launcher stays, as on the portal's other pages: where the bar would reach under it, the bar stops short of it.
  */
-/** The widget's launcher, at the window's bottom right (the loader moves a left one with `left: 20px`). */
-const RIGHT_LAUNCHER = 'body > button[aria-controls="tuti-widget"]:not([style*="left: 20px"])';
+/** The widget's launcher, and the loader's mark of one at the window's bottom left (else it's at the right). */
+const LAUNCHER = 'body > button[aria-controls="tuti-widget"]';
+const ON_LEFT = '[style*="left: 20px"]';
 
 export function AskQuestionBar() {
   const assistant = useDocsAssistant();
@@ -620,10 +621,10 @@ export function AskQuestionBar() {
       className="sticky bottom-[calc(1.125rem+env(safe-area-inset-bottom))] z-30 mt-2 flex items-center gap-2 rounded-full border bg-card py-1.5 pr-1.5 pl-5 shadow-[0_10px_32px_-6px_oklch(0_0_0/0.2),0_2px_6px_oklch(0_0_0/0.08)] focus-within:ring-3 focus-within:ring-ring/50 dark:shadow-[0_10px_32px_-4px_oklch(0_0_0/0.75),0_2px_8px_oklch(0_0_0/0.5)]"
     >
       {/* While the bar is on the page: what scrolls into view (a link tabbed to, a match found) stops above it. Where the
-          article's column runs within the launcher's reach (its 56px, 20px from the window's edge: below 69rem beside the
-          tree, below 80rem without it), the bar ends clear of it, on the launcher's side (a left one meets it only on
-          phones, where the tree isn't beside the article). */}
-      <style>{`html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); } @media (width < 69rem) { html:has(${RIGHT_LAUNCHER}) [data-ask-bar] { margin-right: 4.25rem; } } @media (width < 80rem) { html:has(${RIGHT_LAUNCHER}):not(:has(aside [data-docs-tree])) [data-ask-bar] { margin-right: 4.25rem; } } @media (width < 48rem) { html:has(body > button[aria-controls="tuti-widget"][style*="left: 20px"]) [data-ask-bar] { margin-left: 4.25rem; } }`}</style>
+          article's column runs within the launcher's reach (its 56px, 20px from the window's edge), the bar ends clear of it
+          on the launcher's side: at the right below 69rem beside the tree, at the left only on phones (the tree is there
+          from tablet width), and on either side below 80rem without a tree. */}
+      <style>{`html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); } @media (width < 69rem) { html:has(${LAUNCHER}:not(${ON_LEFT})) [data-ask-bar] { margin-right: 4.25rem; } } @media (width < 48rem) { html:has(${LAUNCHER}${ON_LEFT}) [data-ask-bar] { margin-left: 4.25rem; } } @media (width < 80rem) { html:not(:has(aside [data-docs-tree])):has(${LAUNCHER}:not(${ON_LEFT})) [data-ask-bar] { margin-right: 4.25rem; } html:not(:has(aside [data-docs-tree])):has(${LAUNCHER}${ON_LEFT}) [data-ask-bar] { margin-left: 4.25rem; } }`}</style>
       <input
         ref={field}
         value={question}
