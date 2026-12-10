@@ -6091,7 +6091,8 @@ test("moving between the widget's screens animates: Home's sections as it opens,
   }
 });
 
-test("reaching for the launcher loads the panel's page, the panel still closed, so the click grows it in at once, Home's sections rising then", async ({ browser }) => {
+test("reaching for the launcher loads the panel's page, the panel still closed, so the click grows it in at once, Home's sections rising then", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -6117,6 +6118,7 @@ test("reaching for the launcher loads the panel's page, the panel still closed, 
   const rises = () => home.locator("body").evaluate(() => (window as unknown as { recorded: Moves }).recorded.started.filter((name) => name === "widget-panel-rise").length);
   // Home's sections wait to rise till it shows.
   expect(await rises()).toBe(0);
+  await checkpoint(page, "widget-warmed-closed");
 
   // The click: the panel grows in there and then, not held hidden for its page.
   await page.evaluate(() =>
@@ -6130,5 +6132,6 @@ test("reaching for the launcher loads the panel's page, the panel still closed, 
   await expect(home.getByText("How can we help?")).toBeVisible();
   await expect.poll(rises).toBeGreaterThan(0);
   await expect(frame).toHaveCount(1);
+  await checkpoint(page, "widget-warmed-open");
   await context.close();
 });
