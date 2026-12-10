@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useWidgetSignIn } from "@/components/widget-feedback";
 import { useVisitor, visitorStore } from "@/components/widget-messages";
 import { answerBlocks, webPage } from "@/lib/answer-text";
+import { listKeyDown, listPaste } from "@/lib/list-typing";
 import { useAskAi } from "@/components/ask-ai-calls";
 import { useMessages } from "@/components/widget-messages-calls";
 import type { DocsAnswer as Answer } from "@/server/operations/docs-ask";
@@ -397,7 +398,7 @@ export function AskAPerson({
       )}
       <Field>
         <FieldLabel htmlFor={`${id}-note`}>{t("anythingToAdd")}</FieldLabel>
-        <Textarea id={`${id}-note`} name="note" maxLength={1000} rows={3} />
+        <Textarea id={`${id}-note`} name="note" maxLength={1000} rows={3} onKeyDown={listKeyDown} onPaste={listPaste} />
       </Field>
       {error && <FieldError>{error}</FieldError>}
       <div className="flex justify-end gap-2">

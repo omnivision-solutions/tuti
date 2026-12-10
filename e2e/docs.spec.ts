@@ -2164,7 +2164,12 @@ test("with Messages on, a visitor the AI couldn't help asks a person on the port
   await expect(form).toContainText("They'll reply in Messages.");
   // Signed in: the conversation is theirs, so no email is asked for.
   await expect(form.getByLabel("Your email")).toHaveCount(0);
-  await form.getByLabel("Anything to add? (optional)").fill("We'd like to pay yearly.");
+  // Its box helps with a list as a message's does: Enter on an item starts the next.
+  const note = form.getByLabel("Anything to add? (optional)");
+  await note.fill("We'd like to:\n- pay yearly");
+  await note.press("Enter");
+  await note.pressSequentially("pay by invoice");
+  await expect(note).toHaveValue("We'd like to:\n- pay yearly\n- pay by invoice");
   await checkpoint(visitor, "portal-docs-ask-a-person");
   await nextModelReply("They want to pay for Acme in crypto, yearly.", question);
   await form.getByRole("button", { name: "Send to the team" }).click();
@@ -2178,7 +2183,8 @@ test("with Messages on, a visitor the AI couldn't help asks a person on the port
   await team.goto(`/app/${slug}/inbox`);
   await team.getByRole("main").getByRole("listitem").filter({ hasText: question }).getByRole("link").click();
   const thread = team.getByRole("list", { name: "Messages" }).getByRole("listitem");
-  await expect(thread.first()).toContainText("We'd like to pay yearly.");
+  await expect(thread.first()).toContainText("We'd like to:");
+  await expect(thread.first().locator("ul > li")).toHaveText(["pay yearly", "pay by invoice"]);
   await expect(thread.last()).toContainText("Summary: They want to pay for Acme in crypto, yearly.");
 
   // Reporting's unanswered questions say it went to a person.
