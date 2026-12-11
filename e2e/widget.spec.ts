@@ -2540,11 +2540,30 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await api("/ai-first", { widget: false }, "PATCH");
   await widget.getByRole("button", { name: "Messages" }).click();
   await widget.getByRole("button", { name: "New message" }).click();
-  await widget.getByRole("textbox", { name: "Message" }).fill("Can I pay by invoice?");
+  // Its box helps with a list: a copied list pastes as list lines, ⌘/Ctrl+Shift+7 numbers them, Enter on an item starts
+  // the next, and the message shows it as a list.
+  const box = widget.getByRole("textbox", { name: "Message" });
+  await box.evaluate((textarea) => {
+    const data = new DataTransfer();
+    data.setData("text/html", "<ul><li>invoice</li><li>card</li></ul>");
+    data.setData("text/plain", "invoice\ncard");
+    textarea.focus();
+    textarea.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(box).toHaveValue("- invoice\n- card");
+  await box.press("ControlOrMeta+a");
+  await box.press("ControlOrMeta+Shift+Digit7");
+  await expect(box).toHaveValue("1. invoice\n2. card");
+  await box.fill("Can I pay by:\n- invoice");
+  await box.press("Enter");
+  await box.pressSequentially("card?");
+  await expect(box).toHaveValue("Can I pay by:\n- invoice\n- card?");
   await widget.getByRole("button", { name: "Send" }).click();
   // Their address again, filled in: Send sends it.
   await widget.getByRole("button", { name: "Send" }).click();
-  await expect(thread).toContainText("Can I pay by invoice?");
+  await expect(thread).toContainText("Can I pay by:");
+  await expect(thread.locator("ul > li")).toHaveText(["invoice", "card?"]);
+  await checkpoint(visitor, "widget-messages-list");
   await expect(widget.getByText(/^We'll reply here/)).toBeVisible();
   await expect(widget.getByText("Answering…")).toHaveCount(0);
 });
