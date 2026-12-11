@@ -972,6 +972,10 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await rita.goto("/widget?tab=feedback&board=bugs&sort=new");
   const ideas = rita.getByRole("region", { name: "Ideas" });
   const tabBar = rita.getByRole("navigation", { name: "Widget" });
+  // The tab header's Close, as it is before a screen opens over it.
+  const close = rita.getByRole("button", { name: "Close" });
+  const closeNow = async () => ({ box: await close.boundingBox(), colour: await close.evaluate((button) => getComputedStyle(button).color) });
+  const closeOnTab = await closeNow();
   await ideas.getByRole("link", { name: "Crash on save" }).click();
   // In the panel, in its address, no tabs: its status, title, vote box, text and the team's comment.
   const post = rita.getByRole("article", { name: "Crash on save" });
@@ -988,6 +992,9 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(postHeader.getByRole("link", { name: "Open in new tab" })).toBeVisible();
   await expect(postHeader.getByRole("button", { name: "Close" })).toBeVisible();
   await expect(rita.getByRole("button", { name: "Close" })).toHaveCount(1);
+  // At the tab header's size and colours: Close where it was and as it looked, the title the project's name's 16px.
+  await expect.poll(closeNow).toEqual(closeOnTab);
+  await expect(postHeader.getByText("Report a bug")).toHaveCSS("font-size", "16px");
   await expect(rita.getByRole("link", { name: "Feedback" })).toHaveCount(0);
   await expect(rita.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("target", "_blank");
   await expect(rita.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", new RegExp(`/feedback/bugs/crash-on-save-${crash.number}$`));
