@@ -676,7 +676,6 @@
     "usuallyReplies": "通常{unit, select, minutes {几分钟内} underHour {一小时内} hours {{count, plural, other {# 小时内}}} other {{count, plural, other {# 天内}}}}回复",
     "backAt": "{when, select, today {{time}回来} tomorrow {明天 {time}回来} other {{day} {time}回来}}",
     "yourIdeas": "你的想法",
-    "ideaNow": "{title} 现在是“{status}”",
     "shareFeedback": "分享反馈",
     "quickLinks": "快捷链接",
     "noBoards": "还没有看板",

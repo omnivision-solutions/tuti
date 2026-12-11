@@ -7,7 +7,7 @@ import { notFound, redirect } from "next/navigation";
 import { ChangelogEntryView } from "@/components/changelog-entry";
 import { PoweredByTuti } from "@/components/portal-look";
 import { PORTAL_FONT_CLASSES } from "@/components/portal-fonts";
-import { HeldBadge, SampleBadge } from "@/components/sample-badge";
+import { SampleBadge } from "@/components/sample-badge";
 import { DocsAssistantProvider } from "@/components/docs-assistant";
 import { PortalBaseProvider } from "@/components/portal-base";
 import { ChangelogSeen } from "@/components/changelog-seen";
@@ -26,6 +26,7 @@ import { displayDoc } from "@/lib/display-doc";
 import { mediaStorage } from "@tuti/shared/storage";
 import { WidgetThemeScript } from "@/components/widget-theme-script";
 import { WidgetFeedback, WidgetFeedbackTools, WidgetFooter, WidgetTabHeader } from "@/components/widget-feedback";
+import { WidgetCardHeader, WidgetIdeaCard, WidgetIdeaRow, WIDGET_CARD, WIDGET_CARD_ROW } from "@/components/widget-idea-card";
 import { WidgetGreeting, WidgetHomeRise, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
 import { WidgetDocs } from "@/components/widget-docs";
 import { WidgetLocked } from "@/components/widget-locked";
@@ -55,8 +56,7 @@ import { shortDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 import { isEmptyDoc } from "@tuti/content";
 import { PortalAvatar } from "@/components/portal-avatar";
-import { StatusDotLabel, StatusLabel } from "@/components/post-status-badge";
-import { VoteTally } from "@/components/vote-button";
+import { StatusDotLabel } from "@/components/post-status-badge";
 import { WidgetPost, WidgetPostComment, WidgetPostVote } from "@/components/widget-post";
 import { changelogEntryParam, postNumberFromParam, postPath } from "@/lib/post-urls";
 import { timeAgo } from "@/lib/format";
@@ -367,8 +367,6 @@ function WithAssistant({ assistant, children }: { assistant: Omit<React.Componen
   return assistant ? <DocsAssistantProvider {...assistant}>{children}</DocsAssistantProvider> : children;
 }
 
-/** Home's cards: white on the panel's page colour, as the portal's cards. */
-const CARD = "rounded-xl bg-card px-4 shadow-card ring-1 ring-card-edge";
 /** Home's cards' second lines, boxes and popular articles: 12px, a step under the panel's smallest (`text-xs`), so the titles lead. */
 const SMALL = "text-[0.75rem]/4";
 /**
@@ -376,12 +374,6 @@ const SMALL = "text-[0.75rem]/4";
  * right. 34px tall, a step under a real box: the card around it is the tap target.
  */
 const FAKE_BOX = cn("flex items-center gap-2 rounded-lg border border-input bg-card px-3 py-2 text-muted-foreground dark:bg-background", SMALL);
-/**
- * A row of a card (`overflow-hidden`) reaching its edges, so its hover fills the card to its rounded corners; its focus ring
- * inside it, where the card doesn't clip it.
- */
-const CARD_ROW =
-  "widget-hover flex items-center gap-3 px-4 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset";
 
 /**
  * The panel's home, as cards: writing to the team (a few of their faces, when they usually reply, and a message box that
@@ -419,7 +411,7 @@ async function Home({
       {messages && (
         <WidgetPart part="messages">
           {/* One link, the whole card: its box only looks like one, and opens a new message's own screen. */}
-          <Link href={at("/widget?tab=messages&new=1&from=home")} className={cn(CARD, "widget-hover group flex flex-col gap-3 py-4 hover:bg-muted")}>
+          <Link href={at("/widget?tab=messages&new=1&from=home")} className={cn(WIDGET_CARD, "widget-hover group flex flex-col gap-3 py-4 hover:bg-muted")}>
             <span className="flex items-center gap-3">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-semibold">{t("sendMessage")}</span>
@@ -437,11 +429,11 @@ async function Home({
       )}
       {docs && (
         <WidgetPart part="docs">
-          <div className={cn(CARD, "overflow-hidden px-0")}>
+          <div className={cn(WIDGET_CARD, "overflow-hidden px-0")}>
             {/* Its top one link, as the message card: its box only looks like one, and opens Help with its search focused. */}
             <Link
               href={at("/widget?tab=docs&focus=search")}
-              className={cn(CARD_ROW, "flex-col items-stretch gap-2 pt-4", suggested.length > 0 ? "pb-2" : "pb-4")}
+              className={cn(WIDGET_CARD_ROW, "flex-col items-stretch gap-2 pt-4", suggested.length > 0 ? "pb-2" : "pb-4")}
             >
               <span className="font-semibold">{t("searchForHelp")}</span>
               {/* Its words in the link's name too; the magnifier is only drawn, on the right as the message card's arrow. */}
@@ -458,7 +450,7 @@ async function Home({
                   <li key={article.slug}>
                     <Link
                       href={at(docsHref({ article: article.slug, opener: { from: "home" } }))}
-                      className={cn(CARD_ROW, "gap-2.5 py-1.75", index === suggested.length - 1 && "pb-4")}
+                      className={cn(WIDGET_CARD_ROW, "gap-2.5 py-1.75", index === suggested.length - 1 && "pb-4")}
                     >
                       <FileTextIcon aria-hidden className="size-[0.9375rem] shrink-0 text-muted-foreground" />
                       <span lang={article.lang ?? team} className={cn(SMALL, "min-w-0 flex-1 break-words")}>
@@ -474,8 +466,8 @@ async function Home({
       )}
       {feedback && (
         <WidgetPart part="feedback">
-          <div className={cn(CARD, "overflow-hidden px-0")}>
-            <Link href={at("/widget?tab=feedback")} className={cn(CARD_ROW, "py-2.5")}>
+          <div className={cn(WIDGET_CARD, "overflow-hidden px-0")}>
+            <Link href={at("/widget?tab=feedback")} className={cn(WIDGET_CARD_ROW, "py-2.5")}>
               <span className={cn(WIDGET_TILE, "size-8")}>
                 <LightbulbIcon aria-hidden />
               </span>
@@ -490,11 +482,11 @@ async function Home({
           {/* "2 new" once the widget's script says what this visitor has seen, beside See all (Updates, which marks them
               seen); the latest update under it, opening in the panel with Back to Home (and marking it seen, where that marks nothing else unshown). */}
           <WidgetUnread {...seen}>
-            <section aria-label={t("latestUpdate")} className={cn(CARD, "overflow-hidden px-0")}>
-              <CardHeader heading={t("latestUpdate")} href={at("/widget?tab=whats-new")}>
+            <section aria-label={t("latestUpdate")} className={cn(WIDGET_CARD, "overflow-hidden px-0")}>
+              <WidgetCardHeader heading={t("latestUpdate")} seeAll={{ href: at("/widget?tab=whats-new"), label: t("seeAll") }}>
                 <UnreadCount />
-              </CardHeader>
-              <Link href={at(`/widget?tab=whats-new&entry=${latest.slug}&from=home`)} className={cn(CARD_ROW, "flex-col items-stretch gap-0 pt-1 pb-3.5")}>
+              </WidgetCardHeader>
+              <Link href={at(`/widget?tab=whats-new&entry=${latest.slug}&from=home`)} className={cn(WIDGET_CARD_ROW, "flex-col items-stretch gap-0 pt-1 pb-3.5")}>
                 {latest.cover && (
                   // Its title says what it is.
                   <div aria-hidden className="mb-2.5">
@@ -520,25 +512,10 @@ async function Home({
         </WidgetPart>
       )}
       <WidgetPart part="feedback">
-        <WidgetIdeaNews className={cn(CARD, "py-3")} />
+        <WidgetIdeaNews />
       </WidgetPart>
-      <WidgetQuickLinks className={CARD} />
+      <WidgetQuickLinks className={WIDGET_CARD} />
     </WidgetHomeRise>
-  );
-}
-
-/** A Home card's header (Trending's, the latest update's): its heading, what's beside it (`children`), and "See all" (`href`). */
-async function CardHeader({ heading, href, children }: { heading: string; href: string; children?: React.ReactNode }) {
-  const { t } = await pageTranslator("widget");
-  return (
-    <div className="flex items-center gap-3 px-4 pt-3 pb-1">
-      <h2 className="min-w-0 flex-1 text-sm font-semibold">{heading}</h2>
-      {children}
-      <Link href={href} className="widget-press flex shrink-0 items-center rounded-sm text-sm font-medium text-primary hover:underline">
-        {t("seeAll")}
-        <ChevronRightIcon aria-hidden className="size-4" />
-      </Link>
-    </div>
   );
 }
 
@@ -553,38 +530,13 @@ async function IdeaRows({ heading, ideas }: { heading: string; ideas: Idea[] }) 
   if (ideas.length === 0) {
     return null;
   }
-  const at = await portalLinks();
-  const team = await teamLanguage();
+  const [at, team, { t }] = await Promise.all([portalLinks(), teamLanguage(), pageTranslator("widget")]);
   return (
-    <section aria-label={heading} className={cn(CARD, "overflow-hidden px-0")}>
-      <CardHeader heading={heading} href={at("/widget?tab=feedback")} />
-      <ul className="flex flex-col pb-1">
-        {ideas.map((idea, index) => (
-          // A held or focused row's hairlines fade, its own and the next's, as the Feedback tab's.
-          <li key={idea.id} className="[&:has(a:hover,a:focus-visible)+li_[data-hairline]]:border-transparent">
-            <Link href={at(`/widget?tab=feedback&post=${idea.number}&from=home`)} className={cn(CARD_ROW, "group")}>
-              <span data-hairline className={cn("flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2.5 transition-colors group-hover:border-transparent group-focus-visible:border-transparent", index > 0 && "border-t")}>
-                <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-                  {/* The status where it says something and awaiting approval (their own, held), as the Feedback tab's; Sample, as the portal's board. */}
-                  {(idea.status !== "OPEN" || idea.held || idea.sample) && (
-                    <span className="flex items-center gap-2">
-                      {idea.status !== "OPEN" && <StatusLabel status={idea.status} className="gap-1.25 text-xs leading-4 [&>svg]:size-3" />}
-                      {idea.held && <HeldBadge />}
-                      {idea.sample && <SampleBadge />}
-                    </span>
-                  )}
-                  <span lang={team} className="max-w-full text-sm leading-[1.35] font-semibold wrap-anywhere">
-                    {idea.title}
-                  </span>
-                </span>
-                {/* Never as voted: the page's read knows only the portal's session, not whom the customer's page signs in. */}
-                <VoteTally count={idea.voteCount} voted={false} shape="compact" className="h-[2.625rem] w-[2.375rem] text-[0.8125rem] [&_svg]:size-3.5" />
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <WidgetIdeaCard heading={heading} seeAll={{ href: at("/widget?tab=feedback"), label: t("seeAll") }}>
+      {ideas.map((idea, index) => (
+        <WidgetIdeaRow key={idea.id} idea={idea} href={at(`/widget?tab=feedback&post=${idea.number}&from=home`)} lang={team} first={index === 0} />
+      ))}
+    </WidgetIdeaCard>
   );
 }
 

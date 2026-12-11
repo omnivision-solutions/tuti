@@ -844,7 +844,7 @@ grey would cover.
   cover inset 16px with rounded corners, its date with "New" while it's unread, and its title, opening it in the panel), where Feedback is on "Trending" and "In progress" (each a card headed by its name and
   "See all", opening Feedback, of up to three of the posts Feedback shows them as the row's compact form: the status over
   the title and the inbox's smaller vote box on the right, never drawn as voted, no text, meta line or board; each opening
-  in the panel with Back to Home; a section with none left out), and on every Home "Your ideas" (status news, each a row with its status's dot) for someone signed in and the
+  in the panel with Back to Home; a section with none left out), and on every Home "Your ideas" for someone signed in (the same card and rows, the status and when it got there over the title; "See all" opening Feedback's Mine) and the
   quick links.
   The Help center: one 36px search box, 10px round ("Search…" in 13px) with Ask AI inside its end, then the collections as one
   unlabelled list (12px under the box when nothing is between them; as UserJot's: a 32px tile (8px round) in the project's tint with the icon in its colour, a book where a collection

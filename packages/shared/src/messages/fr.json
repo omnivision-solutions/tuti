@@ -676,7 +676,6 @@
     "usuallyReplies": "Répond généralement {unit, select, minutes {en quelques minutes} underHour {en moins d’une heure} hours {{count, plural, one {en une heure} other {en # heures}}} other {{count, plural, one {en un jour} other {en # jours}}}}",
     "backAt": "{when, select, today {De retour à {time}} tomorrow {De retour demain à {time}} weekday {De retour {day} à {time}} other {De retour le {day} à {time}}}",
     "yourIdeas": "Vos idées",
-    "ideaNow": "{title} est maintenant : {status}",
     "shareFeedback": "Donner votre avis",
     "quickLinks": "Liens rapides",
     "noBoards": "Pas encore de tableaux",

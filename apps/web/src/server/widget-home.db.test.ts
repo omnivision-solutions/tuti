@@ -143,8 +143,8 @@ test("the news of someone's ideas: posts they posted or voted on that moved to a
   await moved(merged.id, "OPEN", "PLANNED");
 
   expect(await news()).toEqual([
-    { title: "SSO", number: sso.number, status: "COMPLETED", href: `/feedback/feature-requests/sso-${sso.number}`, at: expect.any(String) },
-    { title: "Dark mode", number: darkMode.number, status: "PLANNED", href: `/feedback/feature-requests/dark-mode-${darkMode.number}`, at: expect.any(String) },
+    { title: "SSO", number: sso.number, status: "COMPLETED", voteCount: 0, href: `/feedback/feature-requests/sso-${sso.number}`, at: expect.any(String) },
+    { title: "Dark mode", number: darkMode.number, status: "PLANNED", voteCount: 0, href: `/feedback/feature-requests/dark-mode-${darkMode.number}`, at: expect.any(String) },
   ]);
 
   // A token for another project, or none that checks out: nothing.
@@ -195,8 +195,10 @@ test("two moves in the same millisecond: the one to where the post is now is its
   const at = ago(DAY);
   await prisma.postEvent.create({ data: { postId: quick.id, from: "PLANNED", to: "IN_PROGRESS", createdAt: at } });
   await prisma.postEvent.create({ data: { postId: quick.id, from: "OPEN", to: "PLANNED", createdAt: at } });
+  // Its votes too, for Home's vote box.
+  await prisma.post.update({ where: { id: quick.id }, data: { voteCount: 3 } });
   expect(await widgetIdeaNews(project.slug, widgetToken(project.id, sam.id))).toEqual([
-    { title: "Quick", number: quick.number, status: "IN_PROGRESS", href: `/feedback/feature-requests/quick-${quick.number}`, at: at.toISOString() },
+    { title: "Quick", number: quick.number, status: "IN_PROGRESS", voteCount: 3, href: `/feedback/feature-requests/quick-${quick.number}`, at: at.toISOString() },
   ]);
 });
 

@@ -1,15 +1,12 @@
 "use client";
 
-import { ChevronRightIcon } from "lucide-react";
-import Link from "next/link";
 import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
 
 import { usePortalHref } from "@/components/portal-base";
-import { StatusDot } from "@/components/post-status-badge";
 import { useWidgetSignIn } from "@/components/widget-feedback";
+import { WidgetIdeaCard, WidgetIdeaRow } from "@/components/widget-idea-card";
 import { useWidgetLook } from "@/components/widget-look";
 import { timeAgo } from "@/lib/format";
-import { WIDGET_LABEL, WIDGET_ROW } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { useTRPCClient, widgetCall } from "@/components/trpc";
 import type { IdeaNews } from "@/server/widget-home";
@@ -95,40 +92,36 @@ export function WidgetGreeting() {
 
 const GREETING = "font-heading text-2xl font-bold tracking-[-0.02em] break-words";
 
-/** The news of their ideas ("Dark mode is now Planned"), each opening its post in the panel, Back returning to Home: a card on Home (`className`). */
-export function WidgetIdeaNews({ className }: { className?: string }) {
+/**
+ * The news of their ideas (posts of theirs that moved to a roadmap status lately), as Home's other ideas cards: the status and
+ * when it got there over the title, the votes on the right; each opening its post in the panel, Back returning to Home, and
+ * "See all" opening Feedback's Mine.
+ */
+export function WidgetIdeaNews() {
   const { news } = use(Visitor);
   const at = usePortalHref();
   const t = useTranslations("widget");
-  const status = useTranslations("feedback");
   const language = useLocale();
   const team = useTeamLanguage();
   if (news.length === 0) {
     return null;
   }
   return (
-    <section aria-labelledby="idea-news" className={cn("flex flex-col gap-1", className)}>
-      <h2 id="idea-news" className={WIDGET_LABEL}>
-        {t("yourIdeas")}
-      </h2>
-      <ul className="flex flex-col divide-y">
-        {news.map((item) => (
-          <li key={item.href}>
-            <Link href={at(`/widget?tab=feedback&post=${item.number}&from=home`)} className={WIDGET_ROW}>
-              <StatusDot status={item.status} />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="font-medium break-words">
-                  {/* The idea's title: its people's words, in the default language (L3). */}
-                  {t.rich("ideaNow", { title: (<span lang={team}>{item.title}</span>) as never, status: status(`status.${item.status}`) })}
-                </span>
-                <span className="text-sm text-muted-foreground">{timeAgo(new Date(item.at), new Date(), language)}</span>
-              </span>
-              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <WidgetIdeaCard heading={t("yourIdeas")} seeAll={{ href: at("/widget?tab=feedback&sort=mine"), label: t("seeAll") }}>
+      {news.map((item, index) => (
+        <WidgetIdeaRow
+          key={item.href}
+          idea={item}
+          href={at(`/widget?tab=feedback&post=${item.number}&from=home`)}
+          lang={team}
+          first={index === 0}
+          when={
+            <time dateTime={item.at} suppressHydrationWarning>{timeAgo(new Date(item.at), new Date(), language, "narrow")}
+            </time>
+          }
+        />
+      ))}
+    </WidgetIdeaCard>
   );
 }
 

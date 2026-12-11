@@ -5386,8 +5386,12 @@ test("the widget's Home: a help card that opens Help's search, with the most rea
   // Back on Home, Sam is greeted and told; the news opens the idea in the panel, Back returning to Home.
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(samWidget.getByText("Hi Sam 👋")).toBeVisible();
-  const news = samWidget.getByRole("region", { name: "Your ideas" }).getByRole("link", { name: /Dark mode is now Planned/ });
-  await expect(news).toBeVisible();
+  const yours = samWidget.getByRole("region", { name: "Your ideas" });
+  const news = yours.getByRole("link", { name: /Dark mode/ });
+  // As Home's other ideas cards: where it stands (and since when) over the title, its votes on the right; See all opens their own.
+  await expect(news).toHaveText(/^Planned.*Dark mode.*1 vote$/);
+  await expect(news.locator("time")).toBeVisible();
+  await expect(yours.getByRole("link", { name: "See all" })).toHaveAttribute("href", "/widget?tab=feedback&sort=mine");
   await expect(news).toHaveAttribute("href", "/widget?tab=feedback&post=1&from=home");
   await expect(news).not.toHaveAttribute("target");
   await news.scrollIntoViewIfNeeded();

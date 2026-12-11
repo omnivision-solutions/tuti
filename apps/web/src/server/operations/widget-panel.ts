@@ -288,7 +288,7 @@ export const getWidgetIdeaNews = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({}),
-  output: z.object({ news: z.array(z.object({ title: z.string(), number: z.number(), status: z.string(), href: z.string(), at: z.string() })) }),
+  output: z.object({ news: z.array(z.object({ title: z.string(), number: z.number(), status: z.string(), voteCount: z.number(), href: z.string(), at: z.string() })) }),
   run: async ({ actor, projectId }) => {
     const userId = actor.kind === "user" && (await canActIn(actor.userId, projectId)) ? actor.userId : null;
     return { news: userId ? await ideaNews(projectId, userId, undefined, true) : [] };
