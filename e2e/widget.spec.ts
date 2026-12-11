@@ -320,11 +320,12 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(tabs).toHaveCount(0);
   const entryCover = widget.getByRole("img", { name: "Dark mode is here" });
   await expect.poll(() => entryCover.evaluate((img) => img.getBoundingClientRect().height)).toBeLessThanOrEqual(192);
-  // At its top, under its own header: ‹ back to Updates, no title, its portal page in a new tab, Close; not the tab's
+  // At its top, under its own header: ‹ back to Updates, its title (Updates), its portal page in a new tab, Close; not the tab's
   // (the project's name) and no Back row.
   await expect(widget.getByRole("link", { name: "Updates", exact: true })).toBeInViewport();
   const entryHeader = widget.locator("header").filter({ has: widget.getByRole("link", { name: "Updates", exact: true }) });
   await expect(entryHeader.getByRole("link")).toHaveCount(2);
+  await expect(entryHeader.locator("p")).toHaveText("Updates");
   await expect(entryHeader.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("target", "_blank");
   await expect(entryHeader.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", /\/changelog\/dark-mode-is-here$/);
   await expect(entryHeader.getByRole("button", { name: "Close" })).toBeVisible();
@@ -971,6 +972,10 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await rita.goto("/widget?tab=feedback&board=bugs&sort=new");
   const ideas = rita.getByRole("region", { name: "Ideas" });
   const tabBar = rita.getByRole("navigation", { name: "Widget" });
+  // The tab header's Close, as it is before a screen opens over it.
+  const close = rita.getByRole("button", { name: "Close" });
+  const closeNow = async () => ({ box: await close.boundingBox(), colour: await close.evaluate((button) => getComputedStyle(button).color) });
+  const closeOnTab = await closeNow();
   await ideas.getByRole("link", { name: "Crash on save" }).click();
   // In the panel, in its address, no tabs: its status, title, vote box, text and the team's comment.
   const post = rita.getByRole("article", { name: "Crash on save" });
@@ -987,6 +992,9 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(postHeader.getByRole("link", { name: "Open in new tab" })).toBeVisible();
   await expect(postHeader.getByRole("button", { name: "Close" })).toBeVisible();
   await expect(rita.getByRole("button", { name: "Close" })).toHaveCount(1);
+  // At the tab header's size and colours: Close where it was and as it looked, the title the project's name's 16px.
+  await expect.poll(closeNow).toEqual(closeOnTab);
+  await expect(postHeader.getByText("Report a bug")).toHaveCSS("font-size", "16px");
   await expect(rita.getByRole("link", { name: "Feedback" })).toHaveCount(0);
   await expect(rita.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("target", "_blank");
   await expect(rita.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", new RegExp(`/feedback/bugs/crash-on-save-${crash.number}$`));
@@ -3053,9 +3061,9 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByText("Owners and admins send invites from the Team page.")).toBeVisible();
   await expect(tabs).toHaveCount(0);
-  // Its own header (Back named after the results, its page, Close; no title, and no tab header with a Close of its own) and no collection name: the title first.
+  // Its own header (Back named after the results, its tab's name as the title, its page, Close; no tab header with a Close of its own) and no collection name: the title first.
   await expect(article.getByText("Getting started")).toHaveCount(0);
-  await expect(article.locator("header p")).toBeEmpty();
+  await expect(article.locator("header p")).toHaveText("Help");
   await expect(widget.getByRole("button", { name: "Close" })).toHaveCount(1);
   // No "Updated" while nothing changed since it was published, and no writer's face in a panel without Messages (which
   // shows no team faces either): nothing under its title.
@@ -3128,6 +3136,7 @@ test("an API reference's operation opens in the widget's panel from a customer's
   await api("/api-references", { name: "Acme API", spec: JSON.stringify({ openapi: "3.1.0", info: { title: "Acme API", version: "1" }, paths }) });
   await visitor.evaluate(() => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article: "acme-api/list-posts" }));
   await expect(widget.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
+  await expect(widget.locator("header p")).toHaveText("Help");
   await expect(widget.getByText("Every post on the board, newest first.")).toBeVisible();
   // Its description under the lead in the compact style, as an article's in the panel (docs/design.md, Type scale): 14px on
   // 22px lines in the reading grey.
@@ -3167,6 +3176,7 @@ test("an API reference's operation opens in the widget's panel from a customer's
   for (const missing of ["/list-posts", "acme-api/delete-everything"]) {
     await visitor.evaluate((article) => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article }), missing);
     await expect(widget.getByText("Article not found")).toBeVisible();
+    await expect(widget.locator("header p")).toHaveText("Help");
     await expect.poll(panelWidth).toBe(560);
     await widget.getByRole("link", { name: "All articles" }).click();
     await expect(widget.getByText("Article not found")).toBeHidden();
@@ -5244,6 +5254,7 @@ test("the widget's Home: a help card that opens Help's search, with the most rea
   await expect(widget.getByRole("link", { name: /Write a message…/ })).toHaveAttribute("href", /tab=messages&new=1&from=home/);
   await message.click();
   const newMessage = widget.getByRole("region", { name: "What can we help you with?" });
+  await expect(widget.locator("header p")).toHaveText("New message");
   await expect(newMessage).toContainText("Usually replies in under an hour");
   await expect(newMessage.locator('[data-slot="avatar"]')).toHaveCount(1);
   await expect(tabs).toHaveCount(0);

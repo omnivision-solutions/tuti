@@ -10,12 +10,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { WidgetClose } from "@/components/widget-close";
 import { cn } from "@/lib/utils";
 
-/** The header's icon buttons: muted until hovered, as the panel's other quiet controls. */
-const ICON = "widget-press-icon text-muted-foreground hover:text-foreground";
+/** The header's icon buttons: the tab header's own (its Close), so Close doesn't change as a screen opens; a link drawn as one presses as one. */
+const ICON = "widget-press-icon";
 
 /**
- * The header of a screen under a tab (a post; the others to follow): Back, a short title saying what the screen is (or none), its
- * own portal page in a new tab (`open`, where it has one) and Close, in one row on the panel's surface. Pinned at the top
+ * The header of a screen under a tab: Back, a short title saying what the screen is or where it belongs (every screen has
+ * one), its own portal page in a new tab (`open`, where it has one) and Close, in one row on the panel's surface, the
+ * tab header's height, title size and icons. Pinned at the top
  * of what scrolls, so a long item's way out stays in view (on a phone, where the panel is the whole screen, as anywhere):
  * it starts where the scroller's padding would and sticks at its very top, the padding taken into it; a hairline under it.
  */
@@ -27,7 +28,7 @@ export function WidgetBar({ back, onBack, backLabel, backLang, title, titleLang,
   backLabel?: string;
   /** Back's name's language where it's the team's words (a collection's name), not the panel's. */
   backLang?: string;
-  title?: string;
+  title: string;
   /** The title's language where it's the team's words, not the panel's. */
   titleLang?: string;
   /**
@@ -43,7 +44,7 @@ export function WidgetBar({ back, onBack, backLabel, backLang, title, titleLang,
   const label = backLabel ?? t("back");
   const Title = headingId ? "h1" : "p";
   return (
-    <header className="sticky -top-4 z-10 -mx-4 -mt-4 flex items-center gap-1 self-stretch border-b bg-card py-2.5 pr-4 pl-2">
+    <header className="sticky -top-4 z-10 -mx-4 -mt-4 flex items-center gap-1 self-stretch border-b bg-card py-2 pr-4 pl-2">
       {/* No tooltip: one opening under the pointer as Back's move starts cuts the move short. */}
       {/* Its name in its own language where it's the team's words (an aria-label can't say which). */}
       <Link
@@ -63,7 +64,7 @@ export function WidgetBar({ back, onBack, backLabel, backLang, title, titleLang,
           </span>
         )}
       </Link>
-      <Title id={headingId} lang={titleLang} className="min-w-0 flex-1 truncate font-heading text-[0.9375rem] font-semibold">
+      <Title id={headingId} lang={titleLang} className="min-w-0 flex-1 truncate font-heading text-base font-semibold">
         {title}
       </Title>
       {open && (
