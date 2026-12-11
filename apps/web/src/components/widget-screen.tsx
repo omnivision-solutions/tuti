@@ -4,12 +4,31 @@ import { type ReactNode, useLayoutEffect, useSyncExternalStore, ViewTransition }
 import { flushSync } from "react-dom";
 
 /**
- * The panel's view last on screen: which (`screen`), its tab, how deep it is (a list 0, a collection, a search or a new
- * message 1, an item 2) and whether it has the tab bar (an item and a new message don't).
+ * The panel's view last on screen: which (`screen`), its tab, how deep it is (a list 0, a collection, a search, a new
+ * message or a conversation 1, an item 2) and whether it has the tab bar as its address says (an item and a new message
+ * don't; a conversation's says it does, as Messages may show its list there instead: for someone else, or after Back).
  */
 let shown: { screen: string; tab: string; depth: number; tabBar: boolean } | null = null;
 const arrivals = new Set<() => void>();
 const onArrival = (listener: () => void) => (arrivals.add(listener), () => void arrivals.delete(listener));
+
+/**
+ * A conversation open in Messages, which opens it in its own state (the address needn't say): whether one is (`open`), as
+ * Messages says once it knows who's here (`told`); till then, and where Messages isn't shown, as the address says.
+ */
+const conversation = { told: false, open: false };
+const conversationListeners = new Set<() => void>();
+const onConversation = (listener: () => void) => (conversationListeners.add(listener), () => void conversationListeners.delete(listener));
+export function tellConversation(changes: Partial<typeof conversation>) {
+  Object.assign(conversation, changes);
+  conversationListeners.forEach((listener) => listener());
+}
+
+/**
+ * Whether a conversation is open: its own header (WidgetBar) in place of the tab's, and no tab bar. `given`: whether the
+ * address opens one, which is all the server knows (and the page's script, until Messages says).
+ */
+export const useConversationOpen = (given: boolean) => useSyncExternalStore(onConversation, () => (conversation.told ? conversation.open : given), () => given);
 
 /**
  * One view in the panel, keyed by the page, animating as it comes (globals.css): another tab's from the tab bar (from a
@@ -20,12 +39,13 @@ const onArrival = (listener: () => void) => (arrivals.add(listener), () => void 
  */
 export function WidgetScreen({ screen, tab, depth, tabBar, children }: { screen: string; tab: string; depth: number; tabBar: boolean; children: ReactNode }) {
   const move =
-    !shown || shown.screen === screen
+    !shown ||
+    shown.screen === screen ||
+    // The same place with its conversation already open (a new message sent: Messages opened it in place, and the
+    // address only catches up).
+    (conversation.open && tab === shown.tab && depth === shown.depth)
       ? "none"
-      : // The same place regaining the tab bar (a new message sent, its conversation open in place): only the bar moves.
-        tab === shown.tab && depth === shown.depth && tabBar && !shown.tabBar
-        ? "widget-stay"
-        : depth === shown.depth || (tab !== shown.tab && depth === 0 && shown.tabBar)
+      : depth === shown.depth || (tab !== shown.tab && depth === 0 && shown.tabBar)
         ? "widget-tab"
         : depth > shown.depth
           ? "widget-forward"

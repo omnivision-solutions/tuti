@@ -774,7 +774,7 @@ grey would cover.
   header, `--portal-header-height`, so the header's buttons stay in reach): a
   header of the project's logo and name and Close on the tab's own surface, the tab scrolling under it (every tab's
   but Home's with a hairline under it, Feedback's with Filter and Search icons before Close), the tabs with icons at the bottom (the open one in the accent, its label medium, its icon on a light wash of it: 14% in light mode, 18% in dark; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
-  under them. While one item is open (an article or API operation, an update, a post) or a collection, the tabs are hidden.
+  under them. While one item is open (an article or API operation, an update, a post), a collection or a conversation in Messages, the tabs are hidden.
   A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
   name, the screen's heading (a long one wraps, never cut), ×), then its description alone (13px, muted; no icon, and its name not said again) over
   a hairline, its articles as rows (13px, a chevron; the Help center's row) and the collections in it; no search box. An update
@@ -797,7 +797,9 @@ grey would cover.
   with the team's small faces beside when they usually reply, the box docked at its bottom with the focus in it; signed
   out, Send swaps the box for one email field ("Where should we reply?", their browser's address filled in), which sends
   it, and a small sign-in line sits under it; Back to the list puts it on New message; once sent, the
-  conversation in Messages). A new post: the shared header (`WidgetBar`: ‹ Back to the list it came from, the
+  conversation in Messages). A conversation in Messages has the shared header in place of the tab's too (`WidgetBar`: ‹ to
+  the list, "Messages", ×; from the list, a sent new message or its address), its subject under it and the reply box
+  docked at the bottom. A new post: the shared header (`WidgetBar`: ‹ Back to the list it came from, the
   board's own words for posting or "New idea", ×), then a one-line title over the details filling the panel (written in the compact style, Type scale), no boxes
   (the board's placeholders, else "What's on your mind?" for the details), the similar posts under the title, and one
   row under a hairline at the bottom: the boards as outlined pills, the picked one in the accent (with more than one; picking another keeps what's typed) and
