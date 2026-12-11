@@ -264,7 +264,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             messages={frame.messages}
           />
         )}
-        {composeBack && <WidgetBar back={withBase(base, withLanguage(prefix, composeBack.href))} backLabel={t(composeBack.label)} />}
+        {composeBack && <WidgetBar back={withBase(base, withLanguage(prefix, composeBack.href))} backLabel={t(composeBack.label)} title={t("newMessage")} />}
         {tab === "messages" && (
           <Messages
             projectName={frame.name}
@@ -811,7 +811,7 @@ async function WhatsNewEntry({ slug, update, home }: { slug: string; update: str
   if (!read) {
     return (
       <>
-        <WidgetBar back={backHref} backLabel={backLabel} />
+        <WidgetBar back={backHref} backLabel={backLabel} title={t("updates")} />
         <EmptyState title={t("updateGone")} description={t("updateGoneLine")} />
       </>
     );
@@ -821,7 +821,7 @@ async function WhatsNewEntry({ slug, update, home }: { slug: string; update: str
   const news = home ? await (await serverCaller()).widget.whatsNew({ project: slug }) : null;
   const page = (
     <div className="flex flex-col gap-4">
-      <WidgetBar back={backHref} backLabel={backLabel} open={await portalHref(`/changelog/${entry.slug}`)} />
+      <WidgetBar back={backHref} backLabel={backLabel} title={t("updates")} open={await portalHref(`/changelog/${entry.slug}`)} />
       <ChangelogEntryView
         entry={entry}
         heading="h1"
