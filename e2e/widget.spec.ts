@@ -616,6 +616,14 @@ test("the widget's Feedback filters by board, status and order and searches, kep
   await rita.emulateMedia({ colorScheme: "dark" });
   await checkpoint(rita, "widget-feedback-status-dark");
   await rita.emulateMedia({ colorScheme: "light" });
+  // A post opened from it, and its Back: the list on that status still (the address keeps it through both), the row saying so.
+  await titles.first().click();
+  await expect(rita.getByRole("article", { name: "Crash on save" })).toBeVisible();
+  await expect(rita).toHaveURL(/[?&]status=planned/);
+  await rita.getByRole("link", { name: "Back" }).click();
+  await expect(titles).toHaveText(["Crash on save"]);
+  await expect(rita).toHaveURL(/[?&]status=planned/);
+  await expect(pills).toHaveText(["Board: All boards", "Status Planned", "Sort Trending"]);
   // Kept by a reload, the row open as the page is read. A status without ideas (by its address) says so, and is in the menu.
   await rita.reload();
   await expect(pills).toHaveText(["Board: All boards", "Status Planned", "Sort Trending"]);
