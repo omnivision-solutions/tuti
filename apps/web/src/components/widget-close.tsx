@@ -47,7 +47,16 @@ export function announceClose(window: Pick<Window, "addEventListener" | "removeE
  * `display=inline` (`inline`), and names its iframe, which keeps that name on the pages
  * it goes to next.
  */
-export function WidgetClose({ inline, className }: { inline: boolean; className?: string }) {
+export function WidgetClose({ inline, over, className }: {
+  inline: boolean;
+  /**
+   * A second Close, over a page that has its own (the assistant's, over the tab's): the page's script hears its click, and
+   * the page's own Close has told the loader, which mustn't hear it's gone as this one goes (on a phone its stand-in
+   * would come up over a page that can be closed).
+   */
+  over?: boolean;
+  className?: string;
+}) {
   const t = useTranslations("widget");
   const hidden = useSyncExternalStore(
     noSubscription,
@@ -55,11 +64,11 @@ export function WidgetClose({ inline, className }: { inline: boolean; className?
     () => inline,
   );
   useEffect(() => {
-    if (hidden) {
+    if (hidden || over) {
       return;
     }
     return announceClose(window);
-  }, [hidden]);
+  }, [hidden, over]);
 
   if (hidden) {
     return null;
@@ -67,7 +76,7 @@ export function WidgetClose({ inline, className }: { inline: boolean; className?
   return (
     <>
       {/* A fixed script: nothing in it comes from the request. Rendered by the server only (React doesn't run it after). */}
-      <script dangerouslySetInnerHTML={{ __html: CLOSE_SCRIPT }} />
+      {!over && <script dangerouslySetInnerHTML={{ __html: CLOSE_SCRIPT }} />}
       <Button variant="ghost" size="icon-sm" data-widget-close aria-label={t("close")} className={className}>
         <XIcon />
       </Button>

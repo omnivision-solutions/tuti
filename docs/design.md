@@ -852,6 +852,10 @@ grey would cover.
   54px rows inset 8px from the box's edges; hairlines inset under the text, a soft
   background on hover and keyboard focus; the description only for screen readers), "Popular articles" and "More articles" as the
   portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message, no box.
+  The assistant (Ask AI, Messages' AI first, `Tuti.open({ ask })`) takes the panel with a screen's header (`WidgetBar`'s
+  row, drawn in its sheet): ‹ back to the tab under it (the conversation kept for when it's opened again), "Assistant",
+  the trash (Clear the conversation, off while there's nothing to clear) and ×, the widget's own as on every screen.
+  Escape closes the assistant alone first, as a dialog.
   Updates (the changelog's tab, between Feedback and Help center) has the tab's header (as the Help center's) and the
   panel's surface: every update, newest first, as one card each, Home's gap between them (its cover edge to edge, 120px
   tall, where it has one; then its short date ("9 Dec 2026") and "New" as a pill in the project's tint while it's unread,

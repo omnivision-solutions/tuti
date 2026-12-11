@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowUpIcon, SendHorizontalIcon, SparklesIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon, XIcon, MessageCircleIcon } from "lucide-react";
+import { ArrowUpIcon, ChevronLeftIcon, SendHorizontalIcon, SparklesIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon, MessageCircleIcon } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -11,6 +12,7 @@ import { usePortalHref, usePortalSlug } from "@/components/portal-base";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { WidgetClose } from "@/components/widget-close";
 import { useWidgetSignIn } from "@/components/widget-feedback";
 import { somethingOpen, typing, useShortcutLabel } from "@/lib/shortcut-keys";
 import { MAX_QUESTION, widgetSourceHref } from "@/lib/widget-docs";
@@ -51,8 +53,9 @@ const lastAsked = (turns: Turn[]) => turns.findLast((turn) => turn.answer)?.answ
  * It takes the panel. Its Help center's "Ask AI", Messages' AI first, and the page around the panel (by message, once this
  * says it's listening: a question, or none to just open it, after a question and answer from elsewhere to follow up on) open it. Each question follows up on the ones before (docs.ask's `followUpTo`: the server reads the earlier turns,
  * the browser only names the last). Answers come with their sources (opening in the panel's Help center) and a thumbs up or down,
- * "I don't know" with posting it as feedback (`feedbackPath`, the Feedback tab), and each with Ask a person (`askAPerson`). The
- * trash clears the conversation; the next question starts a new one.
+ * "I don't know" with posting it as feedback (`feedbackPath`, the Feedback tab), and each with Ask a person (`askAPerson`). Its
+ * header is a screen's under a tab: Back (to the tab under it, the conversation kept), its title, the trash and the widget's
+ * Close. The trash clears the conversation; the next question starts a new one.
  */
 export function DocsAssistantProvider({
   projectName,
@@ -237,7 +240,8 @@ export function DocsAssistantProvider({
           side="right"
           showCloseButton={false}
           finalFocus={() => (opener.current?.isConnected ? opener.current : (document.querySelector<HTMLElement>("[data-assistant-return]") ?? true))}
-          className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+          // On the panel's surface (its card), as the screens under a tab: in the dark a popover's is a shade lighter.
+          className="w-full gap-0 bg-card p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
           <AssistantPanel
             projectName={projectName}
             turns={turns}
@@ -281,6 +285,9 @@ function AssistantPanel({
 }) {
   const [draft, setDraft] = useState("");
   const t = useTranslations("answers");
+  const widget = useTranslations("widget");
+  // Not in an inline panel (WidgetClose), as WidgetBar's.
+  const inline = useSearchParams().get("display") === "inline";
   const end = useRef<HTMLDivElement>(null);
   const thinking = turns.some((turn) => !turn.answer && !turn.error);
   // The latest turn in view as it's asked and as its answer comes.
@@ -301,15 +308,20 @@ function AssistantPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-1 border-b py-2 pr-2 pl-4">
-        <SheetTitle className="flex-1 text-base">{t("assistant")}</SheetTitle>
+      {/* The header of a screen under a tab (WidgetBar's row: its paddings, title and icon buttons), drawn here rather than
+          with WidgetBar: that one is pinned in the panel's scroller with a link Back and a plain title, and this is the
+          sheet's own row, where Back closes the sheet (back to the tab under it), the title is the dialog's name, and Clear
+          sits before Close. Close is the widget's, as on every screen; Escape closes the assistant alone first. */}
+      <div className="flex items-center gap-1 border-b py-2 pr-4 pl-2">
+        <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label={widget("back")} />}>
+          <ChevronLeftIcon aria-hidden className="size-[1.125rem]" />
+        </SheetClose>
+        <SheetTitle className="min-w-0 flex-1 truncate font-semibold">{t("assistant")}</SheetTitle>
         <SheetDescription className="sr-only">{t("assistantDescription", { name: projectName })}</SheetDescription>
         <Button variant="ghost" size="icon-sm" aria-label={t("clear")} disabled={turns.length === 0 || thinking} onClick={onClear}>
           <Trash2Icon />
         </Button>
-        <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label={t("close")} />}>
-          <XIcon />
-        </SheetClose>
+        <WidgetClose inline={inline} over />
       </div>
       <div role="log" aria-label={t("conversation")} aria-busy={thinking} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 py-5">
         {turns.length === 0 && (

@@ -345,7 +345,6 @@
     "assistant": "アシスタント",
     "assistantDescription": "{name}について質問できます。回答はヘルプセンターをもとにAIが作成します。",
     "clear": "会話を消去",
-    "close": "アシスタントを閉じる",
     "conversation": "会話",
     "empty": "{name}について何でも質問してください。回答はヘルプセンターをもとにAIが作成し、参照した記事も表示します。",
     "placeholder": "質問、検索、説明の依頼…",

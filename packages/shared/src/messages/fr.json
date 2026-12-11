@@ -345,7 +345,6 @@
     "assistant": "Assistant",
     "assistantDescription": "Posez vos questions sur {name} : des réponses rédigées par l’IA à partir du centre d’aide.",
     "clear": "Effacer la conversation",
-    "close": "Fermer l’assistant",
     "conversation": "Conversation",
     "empty": "Posez n’importe quelle question sur {name}. Les réponses sont rédigées par l’IA à partir du centre d’aide, avec les articles dont elles viennent.",
     "placeholder": "Demandez, cherchez ou faites expliquer…",
