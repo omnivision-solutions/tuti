@@ -780,7 +780,7 @@ grey would cover.
   a hairline, its articles as rows (13px, a chevron; the Help center's row) and the collections in it; no search box. An update
   has the shared header (`WidgetBar`) titled Updates: ‹ to Updates (to Home when opened from Home's card, which marks it seen when no earlier announcement is unread), ↗ (its portal page in a new tab) and ×; its cover is
   capped at 192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")
-  has the shared header (`WidgetBar`, below) titled after the collection it's in (in the team's language; Help with none): ‹, the title, ↗ (its help center page in a new tab) and ×. Back goes
+  has the shared header (`WidgetBar`, below) titled Help: ‹, the title, ↗ (its help center page in a new tab) and ×. Back goes
   where it was opened from, named for a screen reader after it: the collection (its name in the team's language), the
   search results, the Help center's list (from a link in another article too), Home, or the conversation whose AI
   answer cited it. Its body starts with the title (18px), then one muted 13px line (`text-xs`): the writer's face (a 22px picture

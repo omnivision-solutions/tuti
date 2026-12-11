@@ -3054,9 +3054,9 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByText("Owners and admins send invites from the Team page.")).toBeVisible();
   await expect(tabs).toHaveCount(0);
-  // Its own header (Back named after the results, its collection's name as the title, its page, Close; no tab header with a Close of its own); no collection name in its text: the title first.
-  await expect(article.locator("header p")).toHaveText("Getting started");
-  await expect(article.getByText("Getting started")).toHaveCount(1);
+  // Its own header (Back named after the results, its tab's name as the title, its page, Close; no tab header with a Close of its own) and no collection name: the title first.
+  await expect(article.getByText("Getting started")).toHaveCount(0);
+  await expect(article.locator("header p")).toHaveText("Help");
   await expect(widget.getByRole("button", { name: "Close" })).toHaveCount(1);
   // No "Updated" while nothing changed since it was published, and no writer's face in a panel without Messages (which
   // shows no team faces either): nothing under its title.
@@ -3129,6 +3129,7 @@ test("an API reference's operation opens in the widget's panel from a customer's
   await api("/api-references", { name: "Acme API", spec: JSON.stringify({ openapi: "3.1.0", info: { title: "Acme API", version: "1" }, paths }) });
   await visitor.evaluate(() => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article: "acme-api/list-posts" }));
   await expect(widget.getByRole("heading", { name: "List posts", level: 1 })).toBeVisible();
+  await expect(widget.locator("header p")).toHaveText("Help");
   await expect(widget.getByText("Every post on the board, newest first.")).toBeVisible();
   // Its description under the lead in the compact style, as an article's in the panel (docs/design.md, Type scale): 14px on
   // 22px lines in the reading grey.
@@ -3168,6 +3169,7 @@ test("an API reference's operation opens in the widget's panel from a customer's
   for (const missing of ["/list-posts", "acme-api/delete-everything"]) {
     await visitor.evaluate((article) => (window as unknown as { Tuti: { open(options: { article: string }): void } }).Tuti.open({ article }), missing);
     await expect(widget.getByText("Article not found")).toBeVisible();
+    await expect(widget.locator("header p")).toHaveText("Help");
     await expect.poll(panelWidth).toBe(560);
     await widget.getByRole("link", { name: "All articles" }).click();
     await expect(widget.getByText("Article not found")).toBeHidden();

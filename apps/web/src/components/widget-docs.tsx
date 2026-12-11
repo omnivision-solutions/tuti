@@ -456,12 +456,11 @@ async function WidgetArticle({
   const { author, updatedAt } = view.kind === "article" ? view.article : { author: null, updatedAt: null };
   return (
     <article className="flex flex-col gap-4" aria-labelledby="article-title">
-      {/* Back named after where it goes: the collection it was opened from, the search, Home or Messages. Its title the
-          collection it's in (the team's words), else Help. */}
+      {/* Back named after where it goes: the collection it was opened from, the search, Home or Messages. Its title its tab's, as an update's. */}
       <WidgetBar
         back={back}
         {...(from && article.collection?.slug === from ? { backLabel: article.collection.name, backLang: team } : { backLabel })}
-        {...(article.collection ? { title: article.collection.name, titleLang: team } : { title: w("help") })}
+        title={w("help")}
         open={await portalHref(`/help/${slug}`)} />
       {/* Not translated into the address's language yet (docs/plan.md, "A page not yet translated"): said in the panel's. */}
       {article.untranslated && (
