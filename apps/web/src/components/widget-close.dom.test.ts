@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { createElement } from "react";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
@@ -27,5 +28,23 @@ test("Escape closes the panel while React is still hydrating its page, which sto
     posted.mockRestore();
     document.removeEventListener("keydown", react, true);
     for (const [type, listener, options] of listeners) window.removeEventListener(type, listener, options);
+  }
+});
+
+test("a second Close over the page's own (the assistant's) leaves the loader to the page's: coming and going, it says nothing, and brings no script of its own", async () => {
+  const posted = vi.spyOn(window.parent, "postMessage").mockImplementation(() => {});
+  const box = document.createElement("div");
+  document.body.append(box);
+  const root = createRoot(box);
+  try {
+    await act(async () => root.render(createElement(WidgetClose, { inline: false, over: true })));
+    // The page's script closes the panel on a click on it too.
+    expect(box.querySelector("button[data-widget-close]")).not.toBeNull();
+    expect(box.querySelector("script")).toBeNull();
+    await act(async () => root.unmount());
+    expect(posted).not.toHaveBeenCalled();
+  } finally {
+    posted.mockRestore();
+    box.remove();
   }
 });

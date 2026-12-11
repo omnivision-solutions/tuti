@@ -204,7 +204,7 @@ An API reference's operation opens the same way, by its address after `/help/`:
 | `Tuti.open()` | Opens the panel where it was (Home the first time). |
 | `Tuti.open({ tab })` | Opens it at a tab: `"home"`, `"messages"`, `"docs"` (Help), `"feedback"` or `"whats-new"` (Updates). |
 | `Tuti.open({ article: "<id>" })` | Opens it at an article from your docs, by its ID (`a_…`, in the article's Settings) or its URL name; or at an API reference's operation, as `"<reference>/<operation>"` (its address after `/help/`). |
-| `Tuti.open({ ask: "<question>" })` | Where the server has Tuti AI on: opens it with the AI assistant answering the question (up to 300 characters; over Home the first time), following on from the visitor's conversation so far. `ask: true` opens the assistant as it was. Your portal's Ask AI uses this. |
+| `Tuti.open({ ask: "<question>" })` | Where the server has Tuti AI on: opens it with the AI assistant answering the question (up to 300 characters; over Home the first time), following on from the visitor's conversation so far. `ask: true` opens the assistant as it was. The assistant takes the panel: its Back returns to the tab under it, its Close closes the widget. Your portal's Ask AI uses this. |
 | `Tuti.close()` | Closes it (as do Escape and the panel's close button). Inline panels stay. |
 | `Tuti.setTheme(theme)` | `"light"`, `"dark"` or `"auto"` (your portal's default theme): every panel changes now, and the button unless it has its own colour (see [Light or dark](#light-or-dark)). |
 | `Tuti.identify(getToken)` | Signs your users in with SSO: see [sso.md](sso.md#in-the-widget). |

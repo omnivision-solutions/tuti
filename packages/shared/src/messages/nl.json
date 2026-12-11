@@ -345,7 +345,6 @@
     "assistant": "Assistent",
     "assistantDescription": "Vraag over {name}: antwoorden door AI geschreven op basis van het helpcentrum.",
     "clear": "Gesprek wissen",
-    "close": "Assistent sluiten",
     "conversation": "Gesprek",
     "empty": "Vraag alles over {name}. Antwoorden worden door AI geschreven op basis van het helpcentrum, met de artikelen waar ze vandaan komen.",
     "placeholder": "Vraag, zoek of laat iets uitleggen…",

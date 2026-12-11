@@ -345,7 +345,6 @@
     "assistant": "Assistente",
     "assistantDescription": "Chiedi di {name}: risposte scritte dall’IA a partire dal centro assistenza.",
     "clear": "Cancella la conversazione",
-    "close": "Chiudi l’assistente",
     "conversation": "Conversazione",
     "empty": "Chiedi qualsiasi cosa su {name}. Le risposte sono scritte dall’IA a partire dal centro assistenza, con gli articoli da cui provengono.",
     "placeholder": "Chiedi, cerca o fatti spiegare…",
