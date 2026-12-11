@@ -38,13 +38,6 @@ html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-
 ::view-transition-new(root) {
   animation-duration: 150ms;
 }
-::view-transition-group(.widget-stay),
-::view-transition-new(.widget-stay) {
-  animation: none;
-}
-::view-transition-old(.widget-stay) {
-  display: none;
-}
 /* The tab bar (the widget page's, named widget-tabs): away as a screen without it opens, back as it closes, sinking 6px
    (UserJot's 280ms, its curve); still while it stays. */
 ::view-transition-group(widget-tabs),

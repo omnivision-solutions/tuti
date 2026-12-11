@@ -174,6 +174,9 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   // A new message, its own screen (`new` on Messages, no tabs): Back to Home or Messages, where it was opened from.
   const composing = tab === "messages" && typeof newParam === "string";
   const composeBack = composing ? (docsBack(from, undefined) ?? docsBack("messages", undefined)!) : null;
+  // A conversation the address opens in Messages (a new message sent, or back from an article its AI answer cited): its own
+  // header and no tabs, as one opened from the list, which only the panel knows (WidgetTabHeader, WidgetFooter).
+  const conversationOpen = tab === "messages" && typeof conversation === "string" && /^[1-9]\d{0,8}$/.test(conversation) ? Number(conversation) : undefined;
   // A collection opened in the Help center (not a search in it, nor an article): its own screen, no tab bar (WM12).
   const inCollection = tab === "docs" && typeof collection === "string" && collection !== "" && !docsSearchQuery(q) && !(typeof article === "string" && article !== "");
   // A post, an update, an article (or API operation), a collection or a new message: its own header in place of the tab's (WidgetBar, in what scrolls).
@@ -200,8 +203,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         // The project's logo and name and Close, on the tab's own surface (WM17, WM14): Home's page
         // colour, its greeting scrolling with the cards; the other tabs' card colour, a hairline under it
         // (an article in it has its own, WidgetBar). Feedback's filter and search, Help's Ask AI and search, beside Close.
-        // Not over a new post (it has its own, WidgetBar).
-        <WidgetTabHeader feedback={feedbackForm} posting={posting}>
+        // Not over a new post or a conversation (each has its own, WidgetBar).
+        <WidgetTabHeader feedback={feedbackForm} posting={posting} conversation={conversationOpen !== undefined}>
         <header className={cn("flex items-center justify-between gap-2 px-4 py-2", home ? "bg-background" : "border-b bg-card")}>
           <TabLogo name={frame.name} brand={brand} />
           <div className="flex shrink-0 items-center gap-1">
@@ -239,13 +242,13 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         screen={[tab, post, entry, article, collection, docsSearchQuery(q), docsTab, conversation, composing && "new"].map((part) => (typeof part === "string" || typeof part === "number" ? part : "")).join("\n")}
         tab={tab}
         tabBar={!reading && !composing && !inCollection}
-        depth={reading ? 2 : composing || (tab === "docs" && (typeof collection === "string" || docsSearchQuery(q))) || (tab === "messages" && typeof conversation === "string") ? 1 : 0}
+        depth={reading ? 2 : composing || (tab === "docs" && (typeof collection === "string" || docsSearchQuery(q))) || conversationOpen !== undefined ? 1 : 0}
       >
       <div
         data-widget-scroll
         // One item open: what's scrolled to (a heading, a focused link) lands below its pinned header (WidgetBar).
-        // A new post's too, which opens in the panel without the server (data-widget-posting).
-        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background", (reading || inCollection) && "scroll-pt-14", "has-[[data-widget-posting]]:scroll-pt-14")}>
+        // A new post's and a conversation's too, which open in the panel without the server (data-widget-posting, data-widget-conversation).
+        className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4", home && "bg-background", (reading || inCollection) && "scroll-pt-14", "has-[[data-widget-posting],[data-widget-conversation]]:scroll-pt-14")}>
         {home && <Home home={home} trending={trending} inProgress={inProgress} messages={frame.messages} docs={hasDocs} feedback={!!frame.board} team={frame.team} />}
         {tab === "whats-new" &&
           (update ? (
@@ -272,7 +275,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             team={frame.team}
             portalSignedIn={frame.signedIn}
             composing={composing}
-            conversation={typeof conversation === "string" && /^[1-9]\d{0,8}$/.test(conversation) ? Number(conversation) : undefined}
+            conversation={conversationOpen}
           />
         )}
         {post !== null && (
@@ -307,6 +310,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
         // A form only where there's a board to post on (no boards: Feedback's empty state, with the tabs).
         feedback={feedbackForm}
         posting={posting}
+        conversation={conversationOpen !== undefined}
         poweredBy={!!brand.poweredBy}
         // None while one item is open (not even handed over).
         tabs={!reading && !composing && <nav aria-label={t("nav")} style={{ viewTransitionName: "widget-tabs" }} className="flex overflow-x-clip">

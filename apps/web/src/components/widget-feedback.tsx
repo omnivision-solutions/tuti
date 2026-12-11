@@ -39,7 +39,7 @@ import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-mess
 import type { WidgetIdea } from "@/server/operations/widget-panel";
 import { MAX_SEARCH, searchWords, WIDGET_SORTS } from "@/lib/post-filters";
 import { cn } from "@/lib/utils";
-import { moveScreen } from "@/components/widget-screen";
+import { moveScreen, useConversationOpen } from "@/components/widget-screen";
 import { useLocale, useTranslations } from "next-intl";
 import { useTeamLanguage } from "@/components/portal-look";
 
@@ -402,18 +402,20 @@ export function WidgetFeedbackTools({
 const usePostingNow = (feedback: boolean, given: boolean) =>
   useSyncExternalStore(subscribeAddress, () => feedback && postingIn(new URLSearchParams(window.location.search)) !== null, () => given);
 
-/** The tab's header, but not over a new post (it has its own, WidgetBar). */
-export function WidgetTabHeader({ feedback, posting, children }: { feedback: boolean; posting: boolean; children: React.ReactNode }) {
-  return usePostingNow(feedback, posting) ? null : children;
+/** The tab's header, but not over a new post or a conversation in Messages (`conversation`: the address opens one): each has its own (WidgetBar). */
+export function WidgetTabHeader({ feedback, posting: given, conversation, children }: { feedback: boolean; posting: boolean; conversation: boolean; children: React.ReactNode }) {
+  const posting = usePostingNow(feedback, given);
+  return useConversationOpen(conversation) || posting ? null : children;
 }
 
 /**
  * The panel's footer: the tabs, and "Powered by tuti" under them. No tabs while one item is open (`reading`), nor while a
- * new post is written on Feedback (its Back link the way out), which the panel's address says as it changes.
+ * new post is written on Feedback (its Back link the way out), which the panel's address says as it changes, nor while a
+ * conversation is open in Messages (`conversation`: the address opens one), which Messages says.
  */
-export function WidgetFooter({ reading, feedback, posting: given, poweredBy, tabs, children }: { reading: boolean; feedback: boolean; posting: boolean; poweredBy: boolean; tabs: React.ReactNode; children: React.ReactNode }) {
+export function WidgetFooter({ reading, feedback, posting: given, conversation, poweredBy, tabs, children }: { reading: boolean; feedback: boolean; posting: boolean; conversation: boolean; poweredBy: boolean; tabs: React.ReactNode; children: React.ReactNode }) {
   const posting = usePostingNow(feedback, given);
-  const alone = reading || posting;
+  const alone = useConversationOpen(conversation) || reading || posting;
   return (
     <footer className={cn("flex flex-col gap-1 border-t pb-2", alone && (poweredBy ? "pt-2" : "hidden"))}>
       {!alone && tabs}

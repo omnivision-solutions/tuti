@@ -1,9 +1,9 @@
 "use client";
 
 import { cn } from "cn";
-import { CheckIcon, ChevronLeftIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { CheckIcon, MessageCircleIcon, SquarePenIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, type Ref, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { type ReactNode, type Ref, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { MAX_MESSAGE_LENGTH } from "@tuti/shared/collections";
 import { z } from "zod";
 
@@ -30,7 +30,8 @@ import { askedBy, loadOrder } from "@/lib/load-order";
 import { WIDGET_ROW } from "@/lib/portal-look";
 import { widgetSourceHref } from "@/lib/widget-docs";
 import { WIDGET_SHOWN_MESSAGE, WIDGET_UNSEEN_MESSAGES } from "@/lib/widget-messages";
-import { moveScreen } from "@/components/widget-screen";
+import { WidgetBar } from "@/components/widget-bar";
+import { moveScreen, tellConversation, useConversationOpen } from "@/components/widget-screen";
 import { useAskAi } from "@/components/ask-ai-calls";
 import { type MessagesCalls, useMessages } from "@/components/widget-messages-calls";
 import type { WidgetAuth } from "@/server/widget-person";
@@ -103,8 +104,9 @@ export function useVisitor(projectSlug: string): Visitor | null {
  * The widget's Messages tab: someone's conversations with the team. Signed in by the customer's
  * page (Tuti.identify) or on the portal itself (`portalSignedIn`); signed out, they give their
  * email once they press Send on their first message, and the panel keeps a visitor token to show them their conversations: a
- * list of who answered and the latest line, New message floating over it; none yet, "No messages yet". With AI first (Settings → Tuti AI → Answers), a
- * new conversation is the AI's first (server/ai-turn.ts): its answers come in the thread, with Ask a person under them.
+ * list of who answered and the latest line, New message floating over it; none yet, "No messages yet". One opened has its own header
+ * in place of the tab's (WidgetBar: Back to the list, "Messages", Close) and no tab bar, as the panel's other screens under a tab. With AI first
+ * (Settings → Tuti AI → Answers), a new conversation is the AI's first (server/ai-turn.ts): its answers come in the thread, with Ask a person under them.
  * With `newMessage` (what heads it), it's a new message's own screen (`new` in the panel's address, from Home or the list):
  * the box at its bottom, and once sent the conversation opens in Messages.
  */
@@ -119,7 +121,7 @@ export function WidgetMessages({
   /** Who a conversation nobody's answered yet is with. */
   projectName: string;
   portalSignedIn: boolean;
-  /** A conversation to open first (an article opened from its AI answer going back to it); one not theirs says so, as any. */
+  /** A conversation to open first (a new message sent, or an article opened from its AI answer going back to it); one not theirs says so, as any. */
   conversation?: number;
   newMessage?: ReactNode;
 }) {
@@ -192,6 +194,23 @@ export function WidgetMessages({
   const firstPill = useRef<HTMLButtonElement>(null);
   const backFromNew = useRef(false);
   const composing = !!newMessage;
+  // An open conversation's header, in place of the tab's (the page's, which goes with the tab bar: useConversationOpen): from
+  // the start where the address opens one, so the tab's never shows first. Here, not in the conversation: above what's said
+  // about signing in, and outside what that disables (its Close). Not under a new message's own (one just sent, open in
+  // place until the address is its conversation's). Back is the list in place; before Messages is there, its address.
+  const messages = useRef<{ back: () => void }>(null);
+  const bar = useConversationOpen(conversation !== undefined) && !composing && (
+    <WidgetBar
+      back={at("/widget?tab=messages")}
+      onBack={waiting ? undefined : () => moveScreen("back", () => messages.current?.back())}
+      backLabel={t("messages")}
+      title={t("messages")}
+    />
+  );
+  useLayoutEffect(() => {
+    tellConversation({ told: !waiting });
+    return () => tellConversation({ told: false });
+  }, [waiting]);
   useEffect(() => {
     if (composing) {
       return () => {
@@ -230,16 +249,19 @@ export function WidgetMessages({
   if (waiting) {
     return (
       <div {...rootProps} className="flex flex-1 flex-col gap-3 outline-none">
+        {/* A conversation's (the address's) is its header until then, as while it loads. Before the status, as once
+            loaded: the status keeps its place among them, so it's the same one and says "Loading" once. */}
+        {bar}
         {status}
         {/* A new message's screen laid out as it will be, so its heading doesn't move down once it's loaded. */}
-        {newMessage ? (
+        {!bar && (newMessage ? (
           <NewMessageScreen intro={newMessage}>{NEW_MESSAGE_SKELETON}</NewMessageScreen>
         ) : (
           <>
             <ListSkeleton />
             <NewMessagePill disabled />
           </>
-        )}
+        ))}
       </div>
     );
   }
@@ -271,6 +293,7 @@ export function WidgetMessages({
       // page for its token, as this one does as it opens) has a new token but keeps what's open here.
       <Messages
         key={auth.token && signedIn ? `user:${signedIn.id}` : (auth.visitor ?? "portal")}
+        ref={messages}
         projectSlug={projectSlug}
         auth={auth}
         projectName={projectName}
@@ -286,8 +309,10 @@ export function WidgetMessages({
       />
     );
   return (
-    // The panel's height at least, so a conversation's reply box is at its bottom.
-    <div {...rootProps} className="flex flex-1 flex-col gap-3 outline-none">
+    // The panel's height at least, so a conversation's reply box is at its bottom. Under a conversation's header, the
+    // 16px a new message's has under its own (the panel's gap).
+    <div {...rootProps} className="flex flex-1 flex-col gap-3 outline-none [&>header]:mb-1">
+      {bar}
       {status}
       {failed}
       {signingIn && <p className="text-sm text-muted-foreground">{t("signingIn")}</p>}
@@ -300,6 +325,7 @@ export function WidgetMessages({
 }
 
 function Messages({
+  ref,
   projectSlug,
   auth,
   projectName,
@@ -310,6 +336,8 @@ function Messages({
   onNewVisitor,
   onStatus,
 }: {
+  /** Back from the open conversation to the list (its header's, which WidgetMessages shows). */
+  ref: Ref<{ back: () => void }>;
   projectSlug: string;
   auth: WidgetAuth;
   projectName: string;
@@ -338,6 +366,7 @@ function Messages({
       setBackToList(true);
     }
   }
+  useImperativeHandle(ref, () => ({ back: () => setView({ kind: "list" }) }), []);
   const live = useLive(projectSlug, auth);
   useHere(projectSlug, auth);
   if (view.kind === "new") {
@@ -356,7 +385,7 @@ function Messages({
     );
   }
   if (view.kind === "conversation") {
-    return <Conversation key={view.number} projectSlug={projectSlug} auth={auth} live={live} number={view.number} onBack={() => moveScreen("back", () => setView({ kind: "list" }))} />;
+    return <Conversation key={view.number} projectSlug={projectSlug} auth={auth} live={live} number={view.number} />;
   }
   return (
     <ConversationList
@@ -905,16 +934,6 @@ function Composer({
   );
 }
 
-function BackButton({ onBack }: { onBack: () => void }) {
-  const t = useTranslations("widget");
-  return (
-    <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2 self-start">
-      <ChevronLeftIcon />
-      {t("messages")}
-    </Button>
-  );
-}
-
 /** Someone signed out, writing for the first time: their email after Send, so the team can reply once they've left. */
 function FirstMessage({
   projectSlug,
@@ -1021,18 +1040,17 @@ function NewConversation({
   );
 }
 
+/** One conversation, under its own header (WidgetMessages shows it while this says one is open: the tab's header and the tab bar go). */
 function Conversation({
   projectSlug,
   auth,
   live,
   number,
-  onBack,
 }: {
   projectSlug: string;
   auth: WidgetAuth;
   live: Live;
   number: number;
-  onBack: () => void;
 }) {
   const { widgetAskPerson, widgetConversation, widgetConversations, widgetSendMessage, widgetUploadAttachment } = useMessages();
   const t = useTranslations("widget");
@@ -1041,6 +1059,11 @@ function Conversation({
   // Replies count as seen only while the panel is on screen; opening it again shows (and so sees) them.
   const shown = useShown();
   const [error, setError] = useState<string>();
+  // In the commit that opens or closes it, so its header and the tab's swap with it.
+  useLayoutEffect(() => {
+    tellConversation({ open: true });
+    return () => tellConversation({ open: false });
+  }, []);
   const load = useCallback(
     async (isLatest: () => boolean) => {
       const result = await widgetConversation(projectSlug, auth, number, shown);
@@ -1082,8 +1105,7 @@ function Conversation({
     });
 
   return (
-    <div className="flex flex-1 flex-col gap-3">
-      <BackButton onBack={onBack} />
+    <div data-widget-conversation className="flex flex-1 flex-col gap-3">
       {error && <p lang="en" className="text-sm text-destructive">{error}</p>}
       {opened && (
         <>
