@@ -5997,14 +5997,15 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   expect(toasts!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
   // (Under the row once the row, back with the list, has said where it ends.)
   await expect.poll(async () => (await panel.locator('[data-sonner-toaster][data-y-position="top"]').boundingBox())?.y).toBeGreaterThanOrEqual(pills!.y + pills!.height);
-  // And under it still when its size changes with no render (its pills wrapping as their font comes): taller here.
-  const row = panel.getByRole("group", { name: "Filter" });
-  await row.evaluate((element) => (element.style.paddingBottom = "3rem"));
-  const taller = await row.boundingBox();
-  await expect.poll(async () => (await panel.locator('[data-sonner-toaster][data-y-position="top"]').boundingBox())?.y).toBeGreaterThanOrEqual(taller!.y + taller!.height);
-  await row.evaluate((element) => (element.style.paddingBottom = ""));
   const offline = ideas.getByRole("listitem").filter({ hasText: "Offline mode" });
   await expect(offline.getByText("Waiting for approval")).toBeVisible();
+  // The list is back, with nothing more to render: the toast stays under the row when the row's size changes on its
+  // own (its pills wrapping as their font comes), made taller here.
+  const row = panel.getByRole("group", { name: "Filter" });
+  await row.evaluate((element) => (element.style.minHeight = "6rem"));
+  const taller = await row.boundingBox();
+  await expect.poll(async () => (await panel.locator('[data-sonner-toaster][data-y-position="top"]').boundingBox())?.y).toBeGreaterThanOrEqual(taller!.y + taller!.height);
+  await row.evaluate((element) => (element.style.minHeight = ""));
   // Not a link: on the portal, in a new tab, they aren't this guest, so its page isn't theirs to open.
   await expect(offline).toContainText("Offline mode");
   await expect(offline.getByRole("link")).toHaveCount(0);
