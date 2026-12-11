@@ -5977,18 +5977,21 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
   expect((await voted).ok()).toBe(true);
 
-  // Known now: posting asks nothing more. Their post is held, and says so to them.
+  // Known now: posting asks nothing more. Their post is held, and says so to them. (The filters' row open, for the toast.)
+  await panel.getByRole("button", { name: "Filter" }).click();
   await panel.getByRole("button", { name: "Share an idea" }).click();
   const suggest = panel.getByRole("region", { name: "New idea" });
   await suggest.getByLabel("Title").fill("Offline mode");
   await expect(suggest.getByLabel("Name (optional)")).toBeHidden();
   await panel.getByRole("button", { name: "Post", exact: true }).click();
   await expect(panel.getByText("Sent for approval")).toBeVisible();
-  // The toast shows below the panel's header, so its Filter and Close take clicks meanwhile.
+  // The toast shows below the panel's header and the filters' row, so Filter, Close and the pills take clicks meanwhile.
   const header = await panel.locator("main > header").boundingBox();
+  const pills = await panel.getByRole("group", { name: "Filter" }).boundingBox();
   // (Where the toasts start: the toast itself slides in from above.)
   const toasts = await panel.locator('[data-sonner-toaster][data-y-position="top"]').boundingBox();
   expect(toasts!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+  expect(toasts!.y).toBeGreaterThanOrEqual(pills!.y + pills!.height);
   const offline = ideas.getByRole("listitem").filter({ hasText: "Offline mode" });
   await expect(offline.getByText("Waiting for approval")).toBeVisible();
   // Not a link: on the portal, in a new tab, they aren't this guest, so its page isn't theirs to open.
