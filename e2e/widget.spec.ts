@@ -5024,6 +5024,8 @@ test("going Back to a visitor's conversation opens it for them, not for someone 
   // With it, the same, and what the page drew is what the script expects (no hydration error).
   const errors: string[] = [];
   visitor.on("console", (message) => void (message.type() === "error" && errors.push(message.text())));
+  // A production build reports a mismatch as an uncaught error (window.reportError), not a console message.
+  visitor.on("pageerror", (error) => errors.push(error.message));
   await panel.goto(address.toString());
   await expect(thread).toContainText("Where's my invoice?");
   await expect(widget.getByRole("link", { name: "Messages" })).toBeVisible();
