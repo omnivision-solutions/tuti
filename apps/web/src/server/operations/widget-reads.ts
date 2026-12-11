@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { initial } from "@/lib/format";
 import { messagesOn, WIDGET_PARTS, type WidgetPart } from "@/lib/portal-look";
+import { ACTIVE_STATUSES } from "@/lib/post-filters";
 import { REACTIONS } from "@/lib/reactions";
 import { visibleEntry } from "@/lib/reader-groups";
 
@@ -213,11 +214,12 @@ export const getWidgetFrame = defineOperation({
     return {
       name: project.name,
       board: off.includes("feedback") ? null : (project.boards[0] ?? null),
-      boards: boards.map(({ slug, name, lang, _count, statuses, postButton, titlePlaceholder, detailsPlaceholder }) => ({
+      boards: boards.map(({ slug, name, lang, statuses, postButton, titlePlaceholder, detailsPlaceholder }) => ({
         slug,
         name,
         lang,
-        count: _count.posts,
+        // From the same read as `statuses`, so the two always add up (an idea done in between isn't in one and not the other).
+        count: statuses.reduce((sum, its) => sum + (ACTIVE_STATUSES.includes(its.status) ? its.count : 0), 0),
         statuses,
         postButton,
         titlePlaceholder,
