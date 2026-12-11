@@ -829,8 +829,12 @@ grey would cover.
   meta line, as Home's Trending and In progress; the board and the inbox move to it in their own PRs): its status where it says something (icon and coloured name, 13px semibold; Mine shows every one), the title
   (14px semibold, wrapping), then a 13px muted line: the author's face (16px, `PortalAvatar`), their name in semibold,
   how long ago, narrow (`timeAgo`'s `narrow`: "3w ago") and " · N comments" (left out with none); no line of its text,
-  and never its board. The vote box (`compact`, 42×48, 14px) on the right, centred. The header's Filter is a menu of the board (of several, with counts) and
-  the order (Trending, Top, New, Mine for someone with ideas here), its Search opens a field atop the list
+  and never its board. The vote box (`compact`, 42×48, 14px) on the right, centred. The header's Filter opens the filters' row atop the list (the focus on its first pill), as Search its field: the board (of several), the status and
+  the order as 28px pills (13px medium, outlined), each with its own menu, the ones set in the accent (its soft tint, its text semibold and a border in it, as a new post's board pills). The board's menu has
+  each board's count; the status's "Not done yet" (what the list shows unless asked) and each status with ideas, its icon in its colour and its count (the board shown's, as the boards' counts are the status shown's;
+  `status` in the address, as the portal's; one without ideas says "No posts with this status yet"); the order's Trending, Top, New, and Mine for someone with ideas here (Mine lists every status: the status pill reads "Every idea", off).
+  The row shows whenever a filter is set (Home's In progress "See all" opens Feedback on that status), so a filtered list says how, and stays, none set, until Filter closes it: Filter again closes it and takes every filter off, as Search does its words.
+  With too little room the board's name is cut short first (down to 4rem; its menu has it whole), then the pills wrap, none hidden. Its Search opens a field atop the list
   ("Search ideas", `q` in the address, Escape closing it), and the tab's one action floats over the list's foot as a
   36px pill: on one board, in that board's own words ("Share an idea" where it has none); on All boards, "Share an idea",
   opening the first board's form, where the board pills pick another. A search's live count says "50+" past the list's first page. Home is

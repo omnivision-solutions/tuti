@@ -10,6 +10,9 @@ export const STATUS_PARAMS: Record<string, PostStatus> = {
   closed: "CLOSED",
 };
 
+/** The status a `?status=` names, if any. */
+export const statusNamed = (param: string | null | undefined) => (param && Object.hasOwn(STATUS_PARAMS, param) ? STATUS_PARAMS[param] : undefined);
+
 /** Lists show this many posts, and this many more with each "Load more" (`?page=`). */
 export const POSTS_PER_PAGE = 50;
 

@@ -4,7 +4,8 @@ import type { MediaUrls } from "@tuti/content";
 import { type ComponentProps, type Ref, startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FunnelIcon, PlusIcon, SearchIcon } from "lucide-react";
+import type { PostStatus } from "@tuti/db";
+import { ChevronDownIcon, FunnelIcon, ListFilterIcon, PlusIcon, SearchIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import type { GuestDetails } from "@/components/guest-details";
@@ -12,13 +13,11 @@ import { HeldBadge } from "@/components/sample-badge";
 import { NewPostForm } from "@/components/new-post-form";
 import { usePortalHref } from "@/components/portal-base";
 import { PortalAvatar } from "@/components/portal-avatar";
-import { StatusLabel } from "@/components/post-status-badge";
+import { STATUS_ICONS, STATUS_TEXT, StatusLabel } from "@/components/post-status-badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -37,7 +36,7 @@ import { type KnownVotes, withAnswer } from "@/lib/widget-votes";
 import { postPath } from "@/lib/post-urls";
 import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-messages";
 import type { WidgetIdea } from "@/server/operations/widget-panel";
-import { MAX_SEARCH, searchWords, WIDGET_SORTS } from "@/lib/post-filters";
+import { MAX_SEARCH, searchWords, STATUS_PARAMS, statusNamed, WIDGET_SORTS } from "@/lib/post-filters";
 import { cn } from "@/lib/utils";
 import { moveScreen, useConversationOpen } from "@/components/widget-screen";
 import { useLocale, useTranslations } from "next-intl";
@@ -236,6 +235,8 @@ export type WidgetBoard = {
   lang?: string;
   /** Its ideas the reader sees that aren't done yet. */
   count: number;
+  /** How many of them are in each status (none for a status without any). */
+  statuses: { status: PostStatus; count: number }[];
   /** Its button's words: its own, else "New post" (as the portal's header button). */
   button: string;
   /** Its form's: its own, else the defaults. */
@@ -264,15 +265,28 @@ const noStore = () => () => {};
 /** The board a new post is being written on (`new`: its slug), "" for the address's board or the first (a title from Docs), else null. */
 const postingIn = (params: URLSearchParams) => params.get("new") ?? (params.get("title") ? "" : null);
 
-/** The address's board, order, new post and search (`q`: none while it's closed), as one string (a snapshot useSyncExternalStore can compare). */
+/** The address's board, order, new post, search (`q`: none while it's closed) and status, as one string (a snapshot useSyncExternalStore can compare). */
 const addressOf = (search: string) => {
   const params = new URLSearchParams(search);
-  return JSON.stringify([params.get("board"), params.get("sort"), postingIn(params), params.get("q")]);
+  return JSON.stringify([params.get("board"), params.get("sort"), postingIn(params), params.get("q"), params.get("status")]);
 };
-type Address = [board: string | null, sort: string | null, posting: string | null, q: string | null];
+type Address = [board: string | null, sort: string | null, posting: string | null, q: string | null, status: string | null];
+/** The list's part of the panel's address as the page was read: `board`, `sort`, `status`, `new` (a new post's board) and `q`. */
+type GivenAddress = { board?: string; sort?: string; status?: string; new?: string; q?: string };
 /** The address as the page was read (`given`), before the page's script runs. */
-const givenAddress = (given: { board?: string; sort?: string; new?: string; q?: string }, defaultTitle?: string) =>
-  JSON.stringify([given.board ?? null, given.sort ?? null, given.new ?? (defaultTitle ? "" : null), given.q ?? null]);
+const givenAddress = (given: GivenAddress, defaultTitle?: string) =>
+  JSON.stringify([given.board ?? null, given.sort ?? null, given.new ?? (defaultTitle ? "" : null), given.q ?? null, given.status ?? null]);
+
+/**
+ * The filters an address asks for, for this reader: a board only of several they see (any other is All boards), Mine only
+ * where it's offered, and a status only without Mine (which lists every status). `set`: any of them is.
+ */
+function filtersOf<Board extends { slug: string }>(boards: Board[], boardAsked: string | null | undefined, asked: string | null | undefined, statusAsked: string | null | undefined, mine: boolean) {
+  const board = boards.length > 1 ? boards.find(({ slug }) => slug === boardAsked) : undefined;
+  const sort = mine && asked === "mine" ? ("mine" as const) : (WIDGET_SORTS.find((name) => name === asked) ?? "trending");
+  const status = sort === "mine" ? undefined : statusNamed(statusAsked);
+  return { board, sort, status, set: !!board || !!status || sort !== "trending" };
+}
 
 /**
  * `changes` in the panel's address, without `title` (that post was started): a new entry (Back goes to the board or order
@@ -315,72 +329,73 @@ const watchMine = (changed: () => void) => {
   return () => void mineWatchers.delete(changed);
 };
 
+/**
+ * Whether Feedback's filters (FeedbackFilters, atop the list) are open though none be set: opened by the header's Filter,
+ * or shown for a filter the address had, until Filter closes them (so they don't go as the last one is taken off, or
+ * while a post is read). `focus`: opened by Filter just now, so the first of them takes the focus as it shows, once.
+ */
+let filtersOpened = false;
+let focusFilters = false;
+const filtersWatchers = new Set<() => void>();
+const openFilters = (opened: boolean, focus = false) => {
+  focusFilters = focus;
+  if (opened !== filtersOpened) {
+    filtersOpened = opened;
+    filtersWatchers.forEach((changed) => changed());
+  }
+};
+const takeFiltersFocus = () => {
+  const focus = focusFilters;
+  focusFilters = false;
+  return focus;
+};
+const watchFilters = (changed: () => void) => {
+  filtersWatchers.add(changed);
+  return () => void filtersWatchers.delete(changed);
+};
+const useFiltersOpened = () => useSyncExternalStore(watchFilters, () => filtersOpened, () => false);
+
 /** The search field's id: the header's Search opens it and gives it the focus. */
 const SEARCH_ID = "widget-feedback-search";
+/** The filters' row's: the header's Filter opens it. */
+const FILTERS_ID = "widget-feedback-filters";
 
 /**
- * Feedback's header controls, beside Close: Filter (the board, of several, and the order, Mine included where it's offered)
- * and Search (a field atop the list, its words in the address's `q`). None while a new post is written.
+ * Feedback's header controls, beside Close: Filter (the filters' row atop the list: FeedbackFilters; again, it closes the
+ * row and takes every filter off, as Search does its words) and Search (a field atop the list, its words in the address's
+ * `q`). None while a new post is written.
  */
-export function WidgetFeedbackTools({
-  boards,
-  portalSignedIn,
-  address: given,
-}: {
-  boards: Pick<WidgetBoard, "slug" | "name" | "lang" | "count">[];
-  portalSignedIn: boolean;
-  address: { board?: string; sort?: string; new?: string; q?: string };
-}) {
+export function WidgetFeedbackTools({ boards, portalSignedIn, address: given }: { boards: Pick<WidgetBoard, "slug">[]; portalSignedIn: boolean; address: GivenAddress }) {
   const t = useTranslations("widget");
-  const feedback = useTranslations("feedback");
-  const locale = useLocale();
   const address = useSyncExternalStore(subscribeAddress, () => addressOf(window.location.search), () => givenAddress(given));
-  const [boardAsked, asked, posting, q] = JSON.parse(address) as Address;
+  const [boardAsked, asked, posting, q, statusAsked] = JSON.parse(address) as Address;
   const mine = useSyncExternalStore(watchMine, () => mineOffered ?? portalSignedIn, () => portalSignedIn);
   const hydrated = useSyncExternalStore(noStore, () => true, () => false);
+  const opened = useFiltersOpened();
   if (posting !== null) {
     return null;
   }
-  const board = boards.length > 1 ? (boards.find(({ slug }) => slug === boardAsked)?.slug ?? "") : "";
-  const sort = mine && asked === "mine" ? "mine" : (WIDGET_SORTS.find((name) => name === asked) ?? "trending");
-  const total = boards.reduce((sum, one) => sum + one.count, 0);
-  const label = "text-xs font-medium text-muted-foreground";
+  const { set } = filtersOf(boards, boardAsked, asked, statusAsked, mine);
+  const filters = set || opened;
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger disabled={!hydrated} render={<Button variant="ghost" size="icon-sm" aria-label={t("filter")} title={t("filter")} />}>
-          <FunnelIcon aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto min-w-52">
-          {boards.length > 1 && (
-            <>
-              <DropdownMenuGroup>
-                <DropdownMenuLabel className={label}>{feedback("board")}</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={board} onValueChange={(value: string) => value !== board && moveAddress({ board: value || null })}>
-                  {[{ slug: "", name: feedback("allBoards"), lang: undefined, count: total }, ...boards].map((one) => (
-                    <DropdownMenuRadioItem key={one.slug} value={one.slug} closeOnClick>
-                      <span lang={one.lang}>{one.name}</span>
-                      <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">{one.count.toLocaleString(locale)}</span>
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-            </>
-          )}
-          <DropdownMenuGroup>
-            <DropdownMenuLabel className={label}>{feedback("sort")}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={sort} onValueChange={(value: string) => value !== sort && moveAddress({ sort: value === "trending" ? null : value })}>
-              {SORTS.map(([key, name]) => (
-                <DropdownMenuRadioItem key={key} value={key} closeOnClick>
-                  {feedback(name)}
-                </DropdownMenuRadioItem>
-              ))}
-              {mine && <DropdownMenuRadioItem value="mine" closeOnClick>{t("mine")}</DropdownMenuRadioItem>}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        disabled={!hydrated}
+        aria-label={t("filter")}
+        title={t("filter")}
+        aria-expanded={filters}
+        aria-controls={filters ? FILTERS_ID : undefined}
+        onClick={() => {
+          openFilters(!filters, !filters);
+          if (set) {
+            moveAddress({ board: null, sort: null, status: null });
+          }
+        }}
+      >
+        <FunnelIcon aria-hidden />
+      </Button>
       <Button
         variant="ghost"
         size="icon-sm"
@@ -562,6 +577,117 @@ function FeedbackSearch({ q }: { q: string }) {
   );
 }
 
+/** A filter's pill: outlined, the one that's set in the accent (its soft tint, its text and a border in it, as a new post's board pills). */
+const FILTER_PILL =
+  "widget-press inline-flex h-7 items-center gap-1.5 rounded-full border pr-2 pl-2.5 text-[0.8125rem] font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0";
+const filterPill = (set: boolean, className: string) =>
+  cn(FILTER_PILL, set ? "border-primary/45 bg-soft font-semibold text-soft-foreground" : "border-border bg-card hover:bg-muted aria-expanded:bg-muted", className);
+/** The statuses in the status filter's order: what's being worked on first (as the portal board's menu). */
+const FILTER_STATUSES = ["IN_PROGRESS", "PLANNED", "UNDER_REVIEW", "OPEN", "COMPLETED", "CLOSED"] as const satisfies readonly PostStatus[];
+const statusParam = (status: PostStatus) => Object.keys(STATUS_PARAMS).find((param) => STATUS_PARAMS[param] === status)!;
+
+/**
+ * Feedback's filters, atop the list once the header's Filter opens them, and whenever one is set (so a list that's
+ * filtered says how): the board (of several), the status and the order, each a pill with its own menu, the ones set in
+ * the accent. Each goes in the panel's address (`board`, `status`, `sort`). The counts are the reader's ideas on the
+ * board shown in each status, and each board's in the status shown. Mine lists every status, so the status is off with it.
+ * With too little room the board's name is cut short first (its menu has it whole); then they wrap.
+ */
+function FeedbackFilters({ boards, board, status, sort, mine }: { boards: WidgetBoard[]; board?: WidgetBoard; status?: PostStatus; sort: "mine" | (typeof WIDGET_SORTS)[number]; mine: boolean }) {
+  const t = useTranslations("widget");
+  const feedback = useTranslations("feedback");
+  const locale = useLocale();
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Opened by Filter just now: its first pill takes the focus (not as a filtered list is read, or the tab comes back).
+    if (takeFiltersFocus()) {
+      row.current?.querySelector("button")?.focus();
+    }
+    // Shown, they stay until Filter closes them.
+    openFilters(true);
+  }, []);
+  const countIn = (among: WidgetBoard[], one?: PostStatus) => among.reduce((sum, { count, statuses }) => sum + (one ? (statuses.find((its) => its.status === one)?.count ?? 0) : count), 0);
+  const count = (n: number) => <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">{n.toLocaleString(locale)}</span>;
+  const chevron = <ChevronDownIcon aria-hidden className="opacity-60" />;
+  const StatusIcon = status && STATUS_ICONS[status];
+  return (
+    <div ref={row} id={FILTERS_ID} role="group" aria-label={t("filter")} className="flex flex-wrap gap-1.5">
+      {boards.length > 1 && (
+        <DropdownMenu>
+          {/* As wide as its name with room for it, down to 4rem without (the others keep theirs). */}
+          <DropdownMenuTrigger className={filterPill(!!board, "max-w-max min-w-0 flex-[1_1_4rem]")}>
+            <span className="sr-only">{feedback("boardMenu")} </span>
+            <span lang={board?.lang} className="truncate">
+              {board?.name ?? feedback("allBoards")}
+            </span>
+            {chevron}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-auto min-w-52">
+            <DropdownMenuRadioGroup value={board?.slug ?? ""} onValueChange={(value: string) => value !== (board?.slug ?? "") && moveAddress({ board: value || null })}>
+              {[{ slug: "", name: feedback("allBoards"), lang: undefined, n: countIn(boards, status) }, ...boards.map((one) => ({ ...one, n: countIn([one], status) }))].map((one) => (
+                <DropdownMenuRadioItem key={one.slug} value={one.slug} closeOnClick>
+                  <span lang={one.lang}>{one.name}</span>
+                  {count(one.n)}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger disabled={sort === "mine"} className={filterPill(!!status, "shrink-0")}>
+          <span className="sr-only">{feedback("statusLabel")} </span>
+          {StatusIcon && <StatusIcon aria-hidden className={STATUS_TEXT[status]} />}
+          {status ? feedback(`status.${status}`) : feedback(sort === "mine" ? "everyIdea" : "notDoneYet")}
+          {chevron}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-auto min-w-52">
+          <DropdownMenuRadioGroup value={status ? statusParam(status) : ""} onValueChange={(value: string) => statusNamed(value) !== status && moveAddress({ status: value || null })}>
+            <DropdownMenuRadioItem value="" closeOnClick>
+              <ListFilterIcon aria-hidden className="text-muted-foreground" />
+              {feedback("notDoneYet")}
+              {count(countIn(board ? [board] : boards))}
+            </DropdownMenuRadioItem>
+            <DropdownMenuSeparator />
+            {/* Each status with ideas on any board (the same ones whichever board is shown), and the one shown. */}
+            {FILTER_STATUSES.filter((one) => one === status || countIn(boards, one) > 0).map((one) => {
+              const Icon = STATUS_ICONS[one];
+              return (
+                <DropdownMenuRadioItem key={one} value={statusParam(one)} closeOnClick>
+                  <Icon aria-hidden className={STATUS_TEXT[one]} />
+                  {feedback(`status.${one}`)}
+                  {count(countIn(board ? [board] : boards, one))}
+                </DropdownMenuRadioItem>
+              );
+            })}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger className={filterPill(sort !== "trending", "shrink-0")}>
+          <span className="sr-only">{feedback("sort")} </span>
+          {sort === "mine" ? t("mine") : feedback(SORTS.find(([key]) => key === sort)![1])}
+          {chevron}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-auto min-w-40">
+          <DropdownMenuRadioGroup value={sort} onValueChange={(value: string) => value !== sort && moveAddress({ sort: value === "trending" ? null : value })}>
+            {SORTS.map(([key, name]) => (
+              <DropdownMenuRadioItem key={key} value={key} closeOnClick>
+                {feedback(name)}
+              </DropdownMenuRadioItem>
+            ))}
+            {mine && (
+              <DropdownMenuRadioItem value="mine" closeOnClick>
+                {t("mine")}
+              </DropdownMenuRadioItem>
+            )}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
 /** The orders, as the portal's board page names them (Trending first); Mine after them, for someone it has ideas for. */
 const SORTS = [
   ["trending", "trending"],
@@ -573,8 +699,8 @@ const SORTS = [
  * The widget's Feedback tab, as the portal's board: the ideas (its status where it says something, the title and a line
  * of its text) with their vote boxes, the search field once the header's Search opens it, and a floating button for the
  * tab's one action: the words of the board it opens (the one shown, else the first; "Share an idea" for a board without
- * its own), opening that board's form (the similar ideas as they type, to vote on instead). The board, order and search (WidgetFeedbackTools,
- * in the header) are in the panel's address (`board`, `sort`, `q`), so Back and a reload keep them. Reading needs no one; voting and posting are the portal's signed-in user's (`portalSignedIn`, on the
+ * its own), opening that board's form (the similar ideas as they type, to vote on instead). The board, status, order and search (the header's
+ * Filter and Search: WidgetFeedbackTools; FeedbackFilters, FeedbackSearch) are in the panel's address (`board`, `status`, `sort`, `q`), so Back and a reload keep them. Reading needs no one; voting and posting are the portal's signed-in user's (`portalSignedIn`, on the
  * portal's own site) or the person the customer's page signs in (useWidgetSignIn); otherwise they sign in on the portal in
  * a new tab, coming back to that idea, or to the board with the title they typed. Where the project takes guests
  * (server/guests.ts), someone nobody signed in votes and posts as one instead, by the panel's own reader cookie.
@@ -610,8 +736,8 @@ export function WidgetFeedback({
    * here yet, so their first vote or post asks for a name and email (both optional); `known`, they have.
    */
   guests?: "ask" | "known";
-  /** The address's `board`, `sort`, `new` (a new post's board) and `q` as the page was read (the panel reads its own address after that). */
-  address: { board?: string; sort?: string; new?: string; q?: string };
+  /** The list's part of the address as the page was read (the panel reads its own address after that). */
+  address: GivenAddress;
 }) {
   const t = useTranslations("widget");
   const feedback = useTranslations("feedback");
@@ -628,29 +754,28 @@ export function WidgetFeedback({
   // The board and order the address asks for: a board they don't see is All boards; Mine only for whoever has ideas here.
   // Read from the window's address, not Next's router: Back and Forward, and its own entries, as they happen.
   const address = useSyncExternalStore(subscribeAddress, () => addressOf(window.location.search), () => givenAddress(given, defaultTitle));
-  const [boardAsked, asked, postAsked, q] = JSON.parse(address) as Address;
+  const [boardAsked, asked, postAsked, q, statusAsked] = JSON.parse(address) as Address;
   // As much as widgetIdeas.list takes (an address can say more).
   const words = searchWords(q);
-  const board = boards.length > 1 ? boards.find(({ slug }) => slug === boardAsked) : undefined;
-  const mine = (viewer || guest === "known") && asked === "mine";
-  const sort = mine ? "mine" : (WIDGET_SORTS.find((name) => name === asked) ?? "trending");
+  // The header's filter offers Mine as this list does.
+  const offered = viewer || guest === "known";
+  const { board, sort, status, set } = filtersOf(boards, boardAsked, asked, statusAsked, offered);
+  const mine = sort === "mine";
+  const filtersOpened = useFiltersOpened();
   // A new entry in the panel's history (Back goes to the board or order before), without `title`: that post was started.
   const go = (changes: Record<string, string | null>) => {
     setStartTitle(undefined);
     moveAddress(changes);
   };
-  // The header's filter offers Mine as this list does.
-  const offered = viewer || guest === "known";
   useEffect(() => {
     offerMine(offered);
   }, [offered]);
   // The list shown and what it was asked for (whose, Mine or the order, the board and the search's words).
-  const listKey = `${token}:${sort}:${board?.slug ?? ""}:${words}`;
+  const listKey = `${token}:${sort}:${board?.slug ?? ""}:${status ?? ""}:${words}`;
   // What the page's list was read for (the page's Feedback: `given`, nobody's token, Mine only for the portal's reader). A
   // panel brought back from Next's router cache may be at another address now (its own entries): that one's asked for.
-  const readMine = portalSignedIn && given.sort === "mine";
-  const readBoard = boards.length > 1 ? boards.find(({ slug }) => slug === given.board)?.slug : undefined;
-  const readKey = `${null}:${readMine ? "mine" : (WIDGET_SORTS.find((name) => name === given.sort) ?? "trending")}:${readBoard ?? ""}:${searchWords(given.q)}`;
+  const read = filtersOf(boards, given.board, given.sort, given.status, portalSignedIn);
+  const readKey = `${null}:${read.sort}:${read.board?.slug ?? ""}:${read.status ?? ""}:${searchWords(given.q)}`;
   const [list, setList] = useState<{ for: string; ideas: WidgetIdea[]; more?: boolean; failed?: true }>(() => ({ for: readKey, ideas: initialIdeas, more: initialMore }));
   // Each idea's votes, and whether they voted, as the server last answered (a list, similar ideas, or a vote): every
   // list shows these. Calls overlap, so each answer carries how recent it is (`stamp`: a read's when it was sent, a
@@ -742,7 +867,7 @@ export function WidgetFeedback({
     const at = identity;
     // eslint-disable-next-line react-hooks/purity -- in an effect, when the ask is sent, not during render
     const sent = performance.now();
-    client.widgetIdeas.list.query({ project: projectSlug, mine, ...(board && { board: board.slug }), ...(sort !== "mine" && sort !== "trending" && { sort }), ...(words && { q: words }) }, as()).then(
+    client.widgetIdeas.list.query({ project: projectSlug, mine, ...(board && { board: board.slug }), ...(sort !== "mine" && sort !== "trending" && { sort }), ...(status && { status }), ...(words && { q: words }) }, as()).then(
       ({ ideas: found, more, guests: on, guest: been }) => {
         if (ask === latest.current) {
           setList({ for: listKey, ideas: found, more });
@@ -777,10 +902,10 @@ export function WidgetFeedback({
     document.querySelector("[data-widget-scroll]")?.scrollTo({ top: left.scroll });
   }, [theirs, address]);
   // The list as the address has it (a new post's Back, before the page's script runs).
-  const listHref = link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), ...(q !== null && { q }) })}`);
+  const listHref = link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), ...(statusAsked && { status: statusAsked }), ...(q !== null && { q }) })}`);
   // A post in the panel (`post`), with the address's board and order to come back to.
   const postHref = (number: number) =>
-    link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), ...(q !== null && { q }), post: String(number) })}`);
+    link(`/widget?${new URLSearchParams({ tab: "feedback", ...(boardAsked && { board: boardAsked }), ...(asked && { sort: asked }), ...(statusAsked && { status: statusAsked }), ...(q !== null && { q }), post: String(number) })}`);
 
   const voteFor = (post: { id: string; number: number; title: string; board: { slug: string }; voteCount: number; voted: boolean }) => {
     const shown = (votes.identity === identity && votes.ideas[post.id]) || post;
@@ -883,6 +1008,7 @@ export function WidgetFeedback({
       ) : (
         <>
           {q !== null && <FeedbackSearch q={q} />}
+          {(set || filtersOpened) && <FeedbackFilters boards={boards} board={board} status={status} sort={sort} mine={offered} />}
           {/* What the search found, said to screen readers as it changes (there from the field's opening, so it's heard). */}
           {q !== null && (
             <p role="status" className="sr-only">
@@ -966,9 +1092,9 @@ export function WidgetFeedback({
               </ul>
             ) : (
               <EmptyState
-                title={list.failed ? t("couldntLoad") : words ? feedback("noMatchFor", { q: words }) : mine ? t("nothingMine") : only ? t("noPosts") : t("noIdeas")}
+                title={list.failed ? t("couldntLoad") : words ? feedback("noMatchFor", { q: words }) : mine ? t("nothingMine") : status ? feedback("noPostsWithStatus") : only ? t("noPosts") : t("noIdeas")}
                 description={
-                  list.failed ? t("tryAgain") : words ? undefined : mine ? t("nothingMineLine") : only ? t("noPostsLine", { button: only.button }) : t("noIdeasLine")
+                  list.failed ? t("tryAgain") : words ? undefined : mine ? t("nothingMineLine") : status ? feedback("tryAnotherStatus") : only ? t("noPostsLine", { button: only.button }) : t("noIdeasLine")
                 }
               />
             )}

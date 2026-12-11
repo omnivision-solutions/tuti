@@ -25,7 +25,7 @@ import { COMMENTS_HEADING } from "@/lib/comment-threads";
 import { displayDoc } from "@/lib/display-doc";
 import { mediaStorage } from "@tuti/shared/storage";
 import { WidgetThemeScript } from "@/components/widget-theme-script";
-import { WidgetFeedback, WidgetFeedbackTools, WidgetFooter, WidgetTabHeader } from "@/components/widget-feedback";
+import { type WidgetBoard, WidgetFeedback, WidgetFeedbackTools, WidgetFooter, WidgetTabHeader } from "@/components/widget-feedback";
 import { WidgetCardHeader, WidgetIdeaCard, WidgetIdeaRow, WIDGET_CARD, WIDGET_CARD_ROW } from "@/components/widget-idea-card";
 import { WidgetGreeting, WidgetHomeRise, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
 import { WidgetDocs } from "@/components/widget-docs";
@@ -52,7 +52,7 @@ import { MESSAGES } from "@tuti/shared/messages";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@/components/ui/avatar";
 import { boardTexts } from "@/lib/board-texts";
 import { postButtonText } from "@/components/new-post-menu";
-import { searchWords, WIDGET_SORTS } from "@/lib/post-filters";
+import { searchWords, statusNamed, WIDGET_SORTS } from "@/lib/post-filters";
 import { shortDate } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 import { isEmptyDoc } from "@tuti/content";
@@ -84,7 +84,7 @@ const TABS = [
  * page that other sites may frame (see proxy.ts). Links that leave it open a new tab.
  */
 export default async function WidgetPage(props: PageProps<"/portal/[project]/widget">) {
-  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry, board: boardParam, sort: sortParam, new: newParam, from, conversation, post: postParam }] = await Promise.all([props.params, props.searchParams]);
+  const [{ project: slug }, { tab: tabParam, q, article, docsTab, collection, title, display, entry, board: boardParam, sort: sortParam, status: statusParam, new: newParam, from, conversation, post: postParam }] = await Promise.all([props.params, props.searchParams]);
   // What anyone on the portal's address sees (portal.shell: its look and languages), and the panel for whoever may read it
   // (widget.frame); a private portal shows nothing until whoever's here may read it.
   const caller = await serverCaller();
@@ -212,7 +212,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
               <WidgetFeedbackTools
                 boards={frame.boards}
                 portalSignedIn={frame.signedIn}
-                address={{ board: str(boardParam), sort: str(sortParam), new: str(newParam) ?? (str(title) ? "" : undefined), q: str(q) }}
+                address={{ board: str(boardParam), sort: str(sortParam), status: str(statusParam), new: str(newParam) ?? (str(title) ? "" : undefined), q: str(q) }}
               />
             )}
             {tab === "docs" && <WidgetDocsTools />}
@@ -285,6 +285,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             number={post}
             board={typeof boardParam === "string" ? boardParam : undefined}
             sort={typeof sortParam === "string" ? sortParam : undefined}
+            status={str(statusParam)}
             q={str(q)}
             home={from === "home"}
             portalSignedIn={frame.signedIn}
@@ -296,6 +297,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
             boards={frame.boards}
             board={typeof boardParam === "string" ? boardParam : undefined}
             sort={typeof sortParam === "string" ? sortParam : undefined}
+            status={str(statusParam)}
             posting={typeof newParam === "string" ? newParam : undefined}
             q={str(q)}
             portalSignedIn={frame.signedIn}
@@ -514,7 +516,7 @@ async function Home({
       {feedback && (
         <WidgetPart part="feedback">
           <IdeaRows heading={t("trending")} ideas={trending} />
-          <IdeaRows heading={status("status.IN_PROGRESS")} ideas={inProgress} />
+          <IdeaRows heading={status("status.IN_PROGRESS")} ideas={inProgress} seeAll="/widget?tab=feedback&status=in-progress" />
         </WidgetPart>
       )}
       <WidgetPart part="feedback">
@@ -530,15 +532,15 @@ type Idea = Awaited<ReturnType<Awaited<ReturnType<typeof serverCaller>>["widgetI
 /**
  * One of Home's Feedback sections (Trending, In progress): a card of up to three posts as the Feedback tab's rows in their
  * compact form (as the inbox's details panel: the status over the title, the votes on the right), each opening in the panel
- * with Back to Home, and "See all" opening Feedback. None: nothing.
+ * with Back to Home, and "See all" opening Feedback (`seeAll`: In progress, on that status). None: nothing.
  */
-async function IdeaRows({ heading, ideas }: { heading: string; ideas: Idea[] }) {
+async function IdeaRows({ heading, ideas, seeAll = "/widget?tab=feedback" }: { heading: string; ideas: Idea[]; seeAll?: string }) {
   if (ideas.length === 0) {
     return null;
   }
   const [at, team, { t }] = await Promise.all([portalLinks(), teamLanguage(), pageTranslator("widget")]);
   return (
-    <WidgetIdeaCard heading={heading} seeAll={{ href: at("/widget?tab=feedback"), label: t("seeAll") }}>
+    <WidgetIdeaCard heading={heading} seeAll={{ href: at(seeAll), label: t("seeAll") }}>
       {ideas.map((idea, index) => (
         <WidgetIdeaRow key={idea.id} idea={idea} href={at(`/widget?tab=feedback&post=${idea.number}&from=home`)} lang={team} first={index === 0} />
       ))}
@@ -604,6 +606,7 @@ async function Feedback({
   boards,
   board,
   sort,
+  status,
   posting,
   q,
   portalSignedIn,
@@ -612,10 +615,11 @@ async function Feedback({
 }: {
   slug: string;
   /** Every board they see (widget.frame's). */
-  boards: { slug: string; name: string; lang?: string; count: number; postButton: string | null; titlePlaceholder: string | null; detailsPlaceholder: string | null }[];
-  /** The address's board and order (`?board=`, `?sort=`), as WidgetFeedback reads them. */
+  boards: { slug: string; name: string; lang?: string; count: number; statuses: WidgetBoard["statuses"]; postButton: string | null; titlePlaceholder: string | null; detailsPlaceholder: string | null }[];
+  /** The address's board, order and status (`?board=`, `?sort=`, `?status=`), as WidgetFeedback reads them. */
   board?: string;
   sort?: string;
+  status?: string;
   /** A new post's board (`?new=`), its form open in place of the list. */
   posting?: string;
   /** The search's words (`?q=`), its field open atop the list ("" with none yet). */
@@ -642,12 +646,12 @@ async function Feedback({
   const order = WIDGET_SORTS.find((name) => name === sort);
   // Its person is told on the page (useWidgetSignIn): as the page is read, only the portal's session, if any.
   const read = await unlessForbidden((caller) =>
-    caller.widgetIdeas.list({ project: slug, mine, ...(shown && { board: shown }), ...(!mine && order && order !== "trending" && { sort: order }), ...(searchWords(q) && { q: searchWords(q) }) }),
+    caller.widgetIdeas.list({ project: slug, mine, ...(shown && { board: shown }), ...(!mine && order && order !== "trending" && { sort: order }), ...(!mine && statusNamed(status) && { status: statusNamed(status) }), ...(searchWords(q) && { q: searchWords(q) }) }),
   );
   return (
     <WidgetFeedback
       projectSlug={slug}
-      boards={boards.map((one) => ({ slug: one.slug, name: one.name, lang: one.lang, count: one.count, button: postButtonText(one, t("shareIdea")), heading: postButtonText(one, widget("newIdea")), headingLang: one.postButton ? team : undefined, ...boardTexts(one, defaults) }))}
+      boards={boards.map((one) => ({ slug: one.slug, name: one.name, lang: one.lang, count: one.count, statuses: one.statuses, button: postButtonText(one, t("shareIdea")), heading: postButtonText(one, widget("newIdea")), headingLang: one.postButton ? team : undefined, ...boardTexts(one, defaults) }))}
       portalSignedIn={portalSignedIn}
       mediaUrls={uploads}
       screenshots={!!mediaStorage()}
@@ -655,7 +659,7 @@ async function Feedback({
       more={read?.more}
       guests={read?.guests ? (read.guest ? "known" : "ask") : undefined}
       defaultTitle={title}
-      address={{ board, sort, new: posting, q }}
+      address={{ board, sort, status, new: posting, q }}
     />
   );
 }
@@ -889,6 +893,7 @@ async function WidgetPostView({
   number,
   board,
   sort,
+  status,
   q,
   home,
   portalSignedIn,
@@ -898,6 +903,7 @@ async function WidgetPostView({
   number: number;
   board?: string;
   sort?: string;
+  status?: string;
   /** Feedback's search, to come back to. */
   q?: string;
   /** Opened from Home (its news of their ideas): Back goes there. */
@@ -913,12 +919,12 @@ async function WidgetPostView({
   // Merged into another: that one, here too.
   const merged = read?.merged ? postNumberFromParam(read.merged.split("/").pop() ?? "") : null;
   if (merged !== null) {
-    redirect(await portalHref(list({ board, sort, q, post: String(merged), from: home ? "home" : undefined })));
+    redirect(await portalHref(list({ board, sort, status, q, post: String(merged), from: home ? "home" : undefined })));
   }
   const [{ t, language }, { t: f }, lang, at] = await Promise.all([pageTranslator("widget"), pageTranslator("feedback"), teamLanguage(), portalLinks()]);
   // Pinned at the top of what scrolls, outside the post so it stays over its comments too.
   // Opened from Home (its news of their ideas): Back there.
-  const backHref = at(home ? "/widget" : list({ board, sort, q }));
+  const backHref = at(home ? "/widget" : list({ board, sort, status, q }));
   const backLabel = home ? t("home") : undefined;
   const back = <WidgetBar back={backHref} backLabel={backLabel} title={t("request")} />;
   if (!read?.post || !read.standing) {
