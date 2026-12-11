@@ -612,9 +612,15 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
     const root = document.documentElement;
     const place = () => root.style.setProperty("--widget-filters-bottom", `${row.current?.getBoundingClientRect().bottom ?? 0}px`);
     place();
+    // Its own size too: its pills wrap again when their font comes, with no render.
+    const observer = new ResizeObserver(place);
+    if (row.current) {
+      observer.observe(row.current);
+    }
     window.addEventListener("scroll", place, { passive: true, capture: true });
     window.addEventListener("resize", place);
     return () => {
+      observer.disconnect();
       window.removeEventListener("scroll", place, { capture: true });
       window.removeEventListener("resize", place);
       root.style.removeProperty("--widget-filters-bottom");
