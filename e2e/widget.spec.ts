@@ -5977,7 +5977,9 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
   expect((await voted).ok()).toBe(true);
 
-  // Known now: posting asks nothing more. Their post is held, and says so to them. (The filters' row open, for the toast.)
+  // Known now: posting asks nothing more. Their post is held, and says so to them. (The search's field and the filters'
+  // row open, for the toast.)
+  await panel.getByRole("button", { name: "Search" }).click();
   await panel.getByRole("button", { name: "Filter" }).click();
   await panel.getByRole("button", { name: "Share an idea" }).click();
   const suggest = panel.getByRole("region", { name: "New idea" });
@@ -5985,7 +5987,8 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(suggest.getByLabel("Name (optional)")).toBeHidden();
   await panel.getByRole("button", { name: "Post", exact: true }).click();
   await expect(panel.getByText("Sent for approval")).toBeVisible();
-  // The toast shows below the panel's header and the filters' row, so Filter, Close and the pills take clicks meanwhile.
+  // The toast shows below the panel's header and the filters' row (under the search's field here), so Filter, Close and
+  // the pills take clicks meanwhile.
   const header = await panel.locator("main > header").boundingBox();
   const pills = await panel.getByRole("group", { name: "Filter" }).boundingBox();
   // (Where the toasts start: the toast itself slides in from above.)
@@ -5998,6 +6001,7 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(offline).toContainText("Offline mode");
   await expect(offline.getByRole("link")).toHaveCount(0);
   await checkpoint(visitor, "widget-held-post", { toasts: false });
+  await panel.getByRole("searchbox", { name: "Search ideas" }).press("Escape");
   // Mine: what they posted and voted for.
   await pickFilter(panel, "Sort", "Mine");
   await expect(offline).toBeVisible();

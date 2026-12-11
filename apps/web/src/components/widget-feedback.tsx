@@ -606,6 +606,20 @@ function FeedbackFilters({ boards, board, status, sort, mine }: { boards: Widget
     // Shown, they stay until Filter closes them.
     openFilters(true);
   }, []);
+  // Toasts appear top-center, where the row is: while it shows they start below it (globals.css), wherever it ends
+  // (under the search's field, wrapped onto two lines, scrolled away). Placed again with each render, as what's above it changes.
+  useEffect(() => {
+    const root = document.documentElement;
+    const place = () => root.style.setProperty("--widget-filters-bottom", `${row.current?.getBoundingClientRect().bottom ?? 0}px`);
+    place();
+    window.addEventListener("scroll", place, { passive: true, capture: true });
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, { capture: true });
+      window.removeEventListener("resize", place);
+      root.style.removeProperty("--widget-filters-bottom");
+    };
+  });
   const countIn = (among: WidgetBoard[], one?: PostStatus) => among.reduce((sum, { count, statuses }) => sum + (one ? (statuses.find((its) => its.status === one)?.count ?? 0) : count), 0);
   const count = (n: number) => <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">{n.toLocaleString(locale)}</span>;
   const chevron = <ChevronDownIcon aria-hidden className="opacity-60" />;
