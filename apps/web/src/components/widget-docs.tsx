@@ -39,7 +39,7 @@ async function LockedMessage({ signedIn }: { signedIn: boolean }) {
 
 /**
  * The widget's Docs tab: the portal's docs at panel size. A search (`q`, with results as the reader
- * types: components/widget-docs-search.tsx), with "Ask AI" for it in the assistant
+ * types: components/widget-docs-search.tsx, opened by the tab header's Search), with "Ask AI" for it in the assistant
  * (components/docs-assistant.tsx, which the page puts around the panel), the docs a level at a time (the collections and the articles in none, or
  * a collection's, `collection`), or one article (`article`), which also opens on the portal in
  * a new tab. Article links keep the search or the collection, so going back returns there.
@@ -110,19 +110,22 @@ export async function WidgetDocs({
     return (
       <>
         {collection && <WidgetBar back={link(docsHref({ docsTab }))} backLabel={w("help")} />}
-        <EmptyState
-          title={w("noArticles")}
-          action={
-            <div className="flex flex-wrap justify-center gap-2 empty:hidden">
-              <AskAIButton />
-              {messages && (
-                <Link href={link("/widget?tab=messages")} className={buttonVariants()}>
-                  {w("sendMessage")}
-                </Link>
-              )}
-            </div>
-          }
-        />
+        {/* The header's Search opens the field here too: a search finds what they may not read by its title, locked. */}
+        <WidgetDocsSearch query="">
+          <EmptyState
+            title={w("noArticles")}
+            action={
+              <div className="flex flex-wrap justify-center gap-2 empty:hidden">
+                <AskAIButton />
+                {messages && (
+                  <Link href={link("/widget?tab=messages")} className={buttonVariants()}>
+                    {w("sendMessage")}
+                  </Link>
+                )}
+              </div>
+            }
+          />
+        </WidgetDocsSearch>
       </>
     );
   }
@@ -394,8 +397,8 @@ async function Collections({
     <>
       {tabs}
       {tab?.locked && <LockedMessage signedIn={docs.signedIn} />}
-      {/* No label over them: the list is the tab's (named for a screen reader), 12px under its search where that's right above
-          it; the docs' tabs or a locked tab's message keep the column's gap. */}
+      {/* No label over them: the list is the tab's (named for a screen reader), 12px under its search where that's open right
+          above it (closed, the list starts under the header); the docs' tabs or a locked tab's message keep the column's gap. */}
       {collections.length > 0 && (
         <div className={cn(!tabs && !tab?.locked && "-mt-3")}>
           <CollectionLinks collections={collections} label={t("collections")} href={(c) => link(docsHref({ ...at, collection: c }))} />

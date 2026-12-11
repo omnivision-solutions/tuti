@@ -326,12 +326,12 @@ test("the widget's panel under a path of the team's site keeps the path in its t
 
   // Home's help card opens the Help center there, its search ready; Enter searches at its own address there. Once the
   // page's script runs (its Search button goes), the box searches in the page; nothing found, it offers all articles;
-  // cleared, it's back to them.
+  // cleared, it's back to them, the field still open.
   await visitor.getByRole("link", { name: /^Search for help/ }).click();
   await expect(visitor).toHaveURL(at("?tab=docs&focus=search"));
   const docsSearch = visitor.getByRole("searchbox", { name: "Search the help center" });
   await expect(visitor.getByRole("search").filter({ has: docsSearch })).toHaveAttribute("action", "/support/widget");
-  await expect(visitor.getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
+  await expect(visitor.getByRole("search").filter({ has: docsSearch }).getByRole("button")).toHaveCount(0);
   await docsSearch.fill("export");
   await docsSearch.press("Enter");
   await expect(visitor).toHaveURL(at("?tab=docs&q=export"));
@@ -347,11 +347,12 @@ test("the widget's panel under a path of the team's site keeps the path in its t
   await expect(visitor).toHaveURL(at("?tab=docs&q=qwxyz"));
   await expect(visitor.getByRole("link", { name: "All articles" })).toHaveAttribute("href", "/support/widget?tab=docs");
   await docsSearch.fill("");
-  await expect(visitor).toHaveURL(at("?tab=docs"));
+  await expect(visitor).toHaveURL(at("?tab=docs&focus=search"));
 
-  // The tabs, a collection, an article and the ways back.
+  // The tabs, a collection, an article and the ways back. The header's Search, a link there until the page's script runs.
   await tabs.getByRole("link", { name: "Help" }).click();
   await expect(visitor).toHaveURL(at("?tab=docs"));
+  await expect(visitor.getByRole("button", { name: "Search", exact: true })).toHaveAttribute("href", "/support/widget?tab=docs&focus=search");
   await expect(visitor.getByRole("navigation", { name: "Help center tabs" }).getByRole("link", { name: "API" })).toHaveAttribute("href", "/support/widget?tab=docs&docsTab=api");
   await expect(visitor.getByRole("region", { name: "More articles" }).getByRole("link", { name: "Exporting your data" })).toHaveAttribute(
     "href",
@@ -389,6 +390,7 @@ test("the widget's panel under a path of the team's site keeps the path in its t
 
   // The docs' AI: its sources open in the panel there, and after asking a person, so does Messages.
   await tabs.getByRole("link", { name: "Help" }).click();
+  await visitor.getByRole("button", { name: "Search", exact: true }).click();
   await visitor.getByRole("searchbox", { name: "Search the help center" }).fill(question);
   await visitor.getByRole("searchbox", { name: "Search the help center" }).press("Enter");
   await nextModelReply(JSON.stringify({ answer: "Owners send invites from the Team page.", sources: ["s1"] }), question);

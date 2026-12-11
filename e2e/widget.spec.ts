@@ -2918,17 +2918,26 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(tabs.getByRole("link", { name: "Help" })).toHaveAttribute("aria-current", "page");
   await expect(widget.getByRole("searchbox", { name: "Search the help center" })).toBeFocused();
 
-  // And it has a Docs tab: a search box with Ask AI in it, the collections (each opens its own list), the most read
-  // articles, and the articles in none.
+  // And it has a Docs tab: the collections right under its header (each opens its own list), the most read articles, and
+  // the articles in none. No search box until the header's Search opens it.
   await tabs.getByRole("link", { name: "Help" }).click();
-  // Its header is Home's on the panel's surface: the project's name (its first letter's tile, with no logo) and Close, not the tab's name.
+  // Its header is Home's on the panel's surface: the project's name (its first letter's tile, with no logo), not the tab's
+  // name; then the tab's tools as icons, as Feedback's: Ask AI and Search, before Close.
   const header = widget.locator("header");
   await expect(header.getByText("Acme", { exact: true })).toBeVisible();
   await expect(header.getByText("Help", { exact: true })).toHaveCount(0);
   await expect(header.getByRole("button", { name: "Close" })).toBeVisible();
+  expect(await header.getByRole("button").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")))).toEqual(["Ask AI", "Search", "Close"]);
   const search = widget.getByRole("searchbox", { name: "Search the help center" });
-  await expect(search).toHaveAttribute("placeholder", "Search…");
-  await expect(widget.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
+  const searchTool = header.getByRole("button", { name: "Search", exact: true });
+  await expect(search).toHaveCount(0);
+  await expect(searchTool).toHaveAttribute("aria-expanded", "false");
+  // Without the page's script Search is a link to where the server has the field open, with its own button to search.
+  const noScript = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+  await noScript.goto(`${portalUrl(slug)}/widget?tab=docs`);
+  await noScript.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(noScript.getByRole("search").getByRole("button", { name: "Search" })).toBeVisible();
+  await noScript.close();
   const collections = widget.getByRole("list", { name: "Collections" });
   // One list, no card per collection: each row its name, how many articles are in it as a bare number ("1 article"
   // to a screen reader) and a chevron; the description only as the link's description, not shown in the row.
@@ -2972,8 +2981,17 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await widget.getByRole("link", { name: "Help", exact: true }).click();
   await expect(collections).toBeVisible();
 
-  // Search: results come as the visitor types, with no button to press. Cleared, the docs are back.
-  await expect(widget.getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
+  // Search: the header's icon opens the field atop the list, the caret in it. Results come as the visitor types, with
+  // no button to press. Cleared, the docs are back.
+  await searchTool.click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveAttribute("placeholder", "Search…");
+  await expect(searchTool).toHaveAttribute("aria-expanded", "true");
+  await expect(widget.getByRole("search").getByRole("button")).toHaveCount(0);
+  await checkpoint(visitor, "widget-docs-search-open");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "widget-docs-search-open-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
   await search.pressSequentially("invi");
   const results = widget.getByRole("list", { name: "Search results" });
   await expect(results.getByRole("link", { name: "Inviting your team" })).toBeVisible();
@@ -2985,10 +3003,17 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(results).toBeHidden();
   await search.pressSequentially("billing");
   await expect(widget.getByText("No articles match “billing”", { exact: true })).toBeVisible();
+  // The icon again closes the field, the docs back; opened once more, what was typed is gone.
+  await searchTool.click();
+  await expect(search).toHaveCount(0);
+  await expect(collections).toBeVisible();
+  await expect(searchTool).toBeFocused();
+  await searchTool.click();
+  await expect(search).toHaveValue("");
   const panelUrl = () => visitor.frames().find((frame) => frame.url().includes("/widget"))?.url();
   // Enter searches at its own address, as without the page's script, and that counts it. Pressed while
   // the search as they typed is still on its way, which comes back before the page does, it isn't
-  // counted again when they leave the tab.
+  // counted again when they close the search.
   let searchSent!: () => void;
   const sent = new Promise<void>((resolve) => (searchSent = resolve));
   let releaseSearch!: () => void;
@@ -3022,9 +3047,12 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await visitor.unroute(panelPages, holdSearch);
   await expect(widget.getByText("No articles match “refunds”", { exact: true })).toBeVisible();
   await expect(widget.locator("svg.lucide-loader-circle")).toHaveCount(0);
-  await tabs.getByRole("link", { name: "Home" }).click();
-  await tabs.getByRole("link", { name: "Help" }).click();
+  // At a search's address the icon closes it too: back to the docs, the search out of the address.
+  await searchTool.click();
   await expect(collections).toBeVisible();
+  await expect(search).toHaveCount(0);
+  expect(panelUrl()).not.toContain("q=");
+  await searchTool.click();
   // What they type before the panel gets to a search's address stays, while it moves there too (the move held: React
   // hears no input as it commits one).
   const panel = visitor.frames().find((frame) => frame.url().includes("/widget"))!;
@@ -3070,14 +3098,14 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(search).toHaveValue("invite");
   await expect.poll(panelWidth).toBe(400);
   await expect(tabs).toBeVisible();
-  // Reporting counts what they searched for: "refunds" and "billing" (Enter),
+  // Reporting counts what they searched for: "billing" (typed, then the search closed), "refunds" and "billing" (Enter),
   // "invite" (typed, then a result opened) and its results again (going back); not what they typed on the way.
   await owner.goto(`/app/${slug}/reporting/searches`);
   const stat = (label: string) => owner.getByRole("group", { name: label, exact: true });
   await expect(async () => {
     await owner.reload();
-    await expect(stat("Searches")).toContainText("4", { timeout: 2_000 });
-    await expect(stat("Found nothing")).toContainText("2", { timeout: 2_000 });
+    await expect(stat("Searches")).toContainText("5", { timeout: 2_000 });
+    await expect(stat("Found nothing")).toContainText("3", { timeout: 2_000 });
   }).toPass();
 
   // The customer's page opens the widget at an article by its ID (say, from a contextual help button).
@@ -3277,7 +3305,7 @@ test("a collection in the widget's Help center: the shared header, its icon's ti
   await expect(header.getByRole("link", { name: "Help", exact: true })).toBeVisible();
   await expect(header.getByText("Support inbox", { exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Close" })).toBeVisible();
-  await expect(panel.getByRole("searchbox")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
   await expect(panel.getByRole("navigation", { name: "Widget" })).toHaveCount(0);
   await expect(panel.getByRole("link", { name: "All articles" })).toHaveCount(0);
   // Its icon on a tile in the accent's tint, its name the page's heading.
@@ -3311,7 +3339,7 @@ test("a collection in the widget's Help center: the shared header, its icon's ti
   await expect(heading).toBeVisible();
   await header.getByRole("link", { name: "Help", exact: true }).click();
   await expect(panel.getByRole("navigation", { name: "Widget" })).toBeVisible();
-  await expect(panel.getByRole("searchbox", { name: "Search the help center" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Search", exact: true })).toBeVisible();
   // It opens at its top, not at the scroll of Help's list it was opened from: on a short window, the list scrolled to
   // its end, the collection opened (clicked without scrolling to its row).
   await panel.setViewportSize({ width: 400, height: 280 });
@@ -3327,7 +3355,7 @@ test("a collection in the widget's Help center: the shared header, its icon's ti
   await panel.goto(`${portalUrl(slug)}/widget?tab=docs&collection=gone`);
   await expect(panel.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Support inbox/ })).toBeVisible();
   await panel.getByRole("link", { name: "Help", exact: true }).click();
-  await expect(panel.getByRole("searchbox", { name: "Search the help center" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Search", exact: true })).toBeVisible();
 });
 
 test("a visitor who may read none of the docs sees an empty Help center in the widget, with Ask AI and Send us a message", async ({ browser }, testInfo) => {
@@ -3357,10 +3385,9 @@ test("a visitor who may read none of the docs sees an empty Help center in the w
     await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
     await expect(widget.getByText("No articles yet", { exact: true })).toBeVisible();
   };
-  // One line and where else to ask, no search box with nothing to find: Ask AI, and no Send us a message without Messages.
+  // One line and where else to ask: Ask AI (under the line, as in the header), and no Send us a message without Messages.
   await openHelp();
-  await expect(widget.getByRole("searchbox")).toHaveCount(0);
-  await expect(widget.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
+  await expect(widget.locator("[data-widget-scroll]").getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
   await expect(widget.getByRole("link", { name: "Send us a message" })).toHaveCount(0);
   // With Messages on, Send us a message too.
   await api("PATCH", "/support", { inbox: true });
@@ -3417,6 +3444,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
+  await widget.getByRole("button", { name: "Search", exact: true }).click();
   const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await search.fill(question);
   await search.press("Enter");
@@ -4832,6 +4860,7 @@ test("with the support inbox on, “Ask a person” in the widget starts a conve
   // With docs and the inbox on, all five tabs; the docs are the Help center here.
   await expect(widget.getByRole("navigation", { name: "Widget" }).getByRole("link")).toHaveText(["Home", "Feedback", "Updates", "Help", "Messages"]);
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
+  await widget.getByRole("button", { name: "Search", exact: true }).click();
   const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await search.fill(question);
   await search.press("Enter");
@@ -4927,6 +4956,7 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help" }).click();
+  await widget.getByRole("button", { name: "Search", exact: true }).click();
   const search = widget.getByRole("searchbox", { name: "Search the help center" });
   await search.fill(question);
   await search.press("Enter");
