@@ -262,11 +262,14 @@ function DocsSearchField({ query, children }: { query: string; children: ReactNo
             onKeyDown={(event) => {
               if (event.key === "Escape") {
                 // Closes the search, not the panel (CLOSE_SCRIPT leaves a handled Escape alone): as the header's Search
-                // pressed again, the focus back on it.
-                event.preventDefault();
+                // pressed again, the focus back on it. With no Search to go back to (the empty Help center at a
+                // collection's address, under that screen's header), Escape is the panel's.
                 const search = document.querySelector<HTMLElement>("[data-docs-search]");
-                search?.click();
-                search?.focus();
+                if (search) {
+                  event.preventDefault();
+                  search.click();
+                  search.focus();
+                }
               }
             }}
             maxLength={200}
