@@ -110,7 +110,7 @@ export async function WidgetDocs({
     return (
       <>
         {collection && <WidgetBar back={link(docsHref({ docsTab }))} backLabel={w("help")} />}
-        {/* The header's Search opens the field here too: a search finds what they may not read by its title, locked. */}
+        {/* Under the field the header's Search opens here too (nothing for them to find: what they typed can go to Ask AI). */}
         <WidgetDocsSearch query="">
           <EmptyState
             title={w("noArticles")}

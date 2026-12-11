@@ -3389,6 +3389,16 @@ test("a visitor who may read none of the docs sees an empty Help center in the w
   await openHelp();
   await expect(widget.locator("[data-widget-scroll]").getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
   await expect(widget.getByRole("link", { name: "Send us a message" })).toHaveCount(0);
+  // The header's Search opens its field here too, and finds nothing of what's hidden from them; closed, the line is back.
+  const searchTool = widget.getByRole("button", { name: "Search", exact: true });
+  await searchTool.click();
+  const search = widget.getByRole("searchbox", { name: "Search the help center" });
+  await expect(search).toBeFocused();
+  await search.fill("pricing");
+  await expect(widget.getByText("No articles match “pricing”", { exact: true })).toBeVisible();
+  await searchTool.click();
+  await expect(search).toHaveCount(0);
+  await expect(widget.getByText("No articles yet", { exact: true })).toBeVisible();
   // With Messages on, Send us a message too.
   await api("PATCH", "/support", { inbox: true });
   await openHelp();
