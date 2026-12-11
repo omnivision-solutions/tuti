@@ -5944,8 +5944,6 @@ test("on a public portal, an announcement for some reader groups lights the laun
 });
 
 test("with guests on, a visitor nobody signed in votes and posts from the widget as a guest, and sees their held post waiting", async ({ browser }, testInfo) => {
-  // Two visitors, a reload and a phone: more than the default limit on a slow runner.
-  test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
