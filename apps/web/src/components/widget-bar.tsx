@@ -44,7 +44,7 @@ export function WidgetBar({ back, onBack, backLabel, backLang, title, titleLang,
   const label = backLabel ?? t("back");
   const Title = headingId ? "h1" : "p";
   return (
-    <header className="sticky -top-4 z-10 -mx-4 -mt-4 flex items-center gap-1 self-stretch border-b bg-card py-2 pr-4 pl-2">
+    <header className={cn("sticky -top-4 z-10 -mx-4 -mt-4 flex gap-1 self-stretch border-b bg-card py-2 pr-4 pl-2", headingId ? "items-start" : "items-center")}>
       {/* No tooltip: one opening under the pointer as Back's move starts cuts the move short. */}
       {/* Its name in its own language where it's the team's words (an aria-label can't say which). */}
       <Link
@@ -64,7 +64,8 @@ export function WidgetBar({ back, onBack, backLabel, backLang, title, titleLang,
           </span>
         )}
       </Link>
-      <Title id={headingId} lang={titleLang} className="min-w-0 flex-1 truncate font-heading text-base font-semibold">
+      {/* The screen's only name wraps, never cut (its first line level with the icons); a label is one line. */}
+      <Title id={headingId} lang={titleLang} className={cn("min-w-0 flex-1 font-heading text-base font-semibold", headingId ? "py-1 break-words" : "truncate")}>
         {title}
       </Title>
       {open && (

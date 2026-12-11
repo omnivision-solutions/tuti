@@ -776,7 +776,7 @@ grey would cover.
   but Home's with a hairline under it, Feedback's with Filter and Search icons before Close), the tabs with icons at the bottom (the open one in the accent, its label medium, its icon on a light wash of it: 14% in light mode, 18% in dark; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
   under them. While one item is open (an article or API operation, an update, a post) or a collection, the tabs are hidden.
   A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
-  name, the screen's heading, ×), then its description alone (13px, muted; no icon, and its name not said again) over
+  name, the screen's heading (a long one wraps, never cut), ×), then its description alone (13px, muted; no icon, and its name not said again) over
   a hairline, its articles as rows (13px, a chevron; the Help center's row) and the collections in it; no search box. An update
   has the shared header (`WidgetBar`) titled Updates: ‹ to Updates (to Home when opened from Home's card, which marks it seen when no earlier announcement is unread), ↗ (its portal page in a new tab) and ×; its cover is
   capped at 192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")

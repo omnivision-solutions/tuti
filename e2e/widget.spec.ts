@@ -3337,6 +3337,14 @@ test("a collection in the widget's Help center: the shared header with its name 
   await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(0);
   await expect(heading).toBeInViewport();
   await panel.setViewportSize({ width: 400, height: 640 });
+  // A long name, the screen's only one, wraps in the header: never cut.
+  const long = await api("/collections", { name: "Connecting your support inbox to Gmail and Outlook" });
+  const forwarding = await api("/articles", { title: "Forward your mail", body: "Forward your mail.", collection: long.slug });
+  await api(`/articles/${forwarding.slug}/publish`, {});
+  await panel.goto(`${portalUrl(slug)}/widget?tab=docs&collection=${long.slug}`);
+  const longHeading = panel.getByRole("heading", { name: "Connecting your support inbox to Gmail and Outlook", level: 1 });
+  await expect(longHeading).toBeVisible();
+  expect(await longHeading.evaluate((heading) => heading.scrollWidth <= heading.clientWidth && heading.getBoundingClientRect().height > 40)).toBe(true);
   // One that isn't there (deleted, or hidden from them): the Help center's list under the way back to it.
   await panel.goto(`${portalUrl(slug)}/widget?tab=docs&collection=gone`);
   await expect(panel.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Support inbox/ })).toBeVisible();
