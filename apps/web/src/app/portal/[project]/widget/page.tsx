@@ -29,6 +29,7 @@ import { WidgetFeedback, WidgetFeedbackTools, WidgetFooter, WidgetTabHeader } fr
 import { WidgetCardHeader, WidgetIdeaCard, WidgetIdeaRow, WIDGET_CARD, WIDGET_CARD_ROW } from "@/components/widget-idea-card";
 import { WidgetGreeting, WidgetHomeRise, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/widget-home";
 import { WidgetDocs } from "@/components/widget-docs";
+import { WidgetDocsTools } from "@/components/widget-docs-search";
 import { WidgetLocked } from "@/components/widget-locked";
 import { WidgetBodyFonts, WidgetLookProvider, WidgetPart, WidgetQuickLinks, WidgetTitle } from "@/components/widget-look";
 import { TeamReplyLine, WidgetMessages } from "@/components/widget-messages";
@@ -201,7 +202,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       {ownHeader ? null : (
         // The project's logo and name and Close, on the tab's own surface (WM17, WM14): Home's page
         // colour, its greeting scrolling with the cards; the other tabs' card colour, a hairline under it
-        // (an article in it has its own, WidgetBar). Feedback's filter and search beside Close.
+        // (an article in it has its own, WidgetBar). Feedback's filter and search, Help's Ask AI and search, beside Close.
         // Not over a new post or a conversation (each has its own, WidgetBar).
         <WidgetTabHeader feedback={feedbackForm} posting={posting} conversation={conversationOpen !== undefined}>
         <header className={cn("flex items-center justify-between gap-2 px-4 py-2", home ? "bg-background" : "border-b bg-card")}>
@@ -214,6 +215,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
                 address={{ board: str(boardParam), sort: str(sortParam), new: str(newParam) ?? (str(title) ? "" : undefined), q: str(q) }}
               />
             )}
+            {tab === "docs" && <WidgetDocsTools />}
             <WidgetClose inline={display === "inline"} />
           </div>
         </header>

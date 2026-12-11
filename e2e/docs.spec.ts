@@ -1362,8 +1362,8 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await expect(panelTabs.getByRole("link")).toHaveText(["API reference", "Guides"]);
   await panelTabs.getByRole("link", { name: "Guides" }).click();
   await expect(visitor.getByRole("list", { name: "Collections" }).getByRole("link")).toHaveText([/^Getting started/, /^Billing/]);
-  // The tabs' pills between the search and the collections, a full gap from each (the list pulls up to the search only
-  // with nothing between them).
+  // The tabs' pills over the collections, a full gap between them (the list pulls up only with nothing over it but the
+  // header, or the search while it's open).
   const pills = (await panelTabs.boundingBox())!;
   const list = (await visitor.getByRole("list", { name: "Collections" }).boundingBox())!;
   expect(list.y - (pills.y + pills.height)).toBe(24);

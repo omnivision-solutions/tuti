@@ -773,7 +773,7 @@ grey would cover.
 - **Widget panel** (`/widget` on the portal, framed on customers' sites; floating on the portal it stays below the portal's
   header, `--portal-header-height`, so the header's buttons stay in reach): a
   header of the project's logo and name and Close on the tab's own surface, the tab scrolling under it (every tab's
-  but Home's with a hairline under it, Feedback's with Filter and Search icons before Close), the tabs with icons at the bottom (the open one in the accent, its label medium, its icon on a light wash of it: 14% in light mode, 18% in dark; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
+  but Home's with a hairline under it, a tab's tools as icons before Close: Feedback's Filter and Search, the Help center's Ask AI, where there's an assistant, and Search), the tabs with icons at the bottom (the open one in the accent, its label medium, its icon on a light wash of it: 14% in light mode, 18% in dark; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
   under them. While one item is open (an article or API operation, an update, a post), a collection or a conversation in Messages, the tabs are hidden.
   A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
   name, the screen's heading (a long one wraps, never cut), ×), then its description alone (13px, muted; no icon, and its name not said again) over
@@ -848,12 +848,15 @@ grey would cover.
   the title and the inbox's smaller vote box on the right, never drawn as voted, no text, meta line or board; each opening
   in the panel with Back to Home; a section with none left out), and on every Home "Your ideas" for someone signed in (the same card and rows, the status and when it got there over the title; "See all" opening Feedback's Mine) and the
   quick links.
-  The Help center: one 36px search box, 10px round ("Search…" in 13px) with Ask AI inside its end, then the collections as one
-  unlabelled list (12px under the box when nothing is between them; as UserJot's: a 32px tile (8px round) in the project's tint with the icon in its colour, a book where a collection
+  The Help center: the collections as one unlabelled list right under the header, no search box until the header's Search
+  opens one atop the list (36px, 10px round, "Search…" in 13px, as Feedback's; the caret in it, results as they type, Enter
+  searching at `q` in the address; Search again, or Escape in it, closes it (not the panel), what was typed gone and the docs back; open as the tab opens
+  at a search's address and from Home's search card, `focus=search`; without the page's script Search is a link to that
+  address). The list (12px under the box while it's open and nothing is between them; as UserJot's: a 32px tile (8px round) in the project's tint with the icon in its colour, a book where a collection
   has none, so every row lines up; the name 15px semibold, the article count as a bare muted 13px number and a chevron;
   54px rows inset 8px from the box's edges; hairlines inset under the text, a soft
   background on hover and keyboard focus; the description only for screen readers), "Popular articles" and "More articles" as the
-  portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message, no box.
+  portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message.
   The assistant (Ask AI, Messages' AI first, `Tuti.open({ ask })`) takes the panel with a screen's header (`WidgetBar`'s
   row, drawn in its sheet): ‹ back to the tab under it (the conversation kept for when it's opened again), "Assistant",
   the trash (Clear the conversation, off while there's nothing to clear) and ×, the widget's own as on every screen.

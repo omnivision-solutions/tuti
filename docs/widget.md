@@ -11,7 +11,7 @@ the visitor may read; then "Share feedback", which opens Feedback; then the late
 Updates). Above the cards, scrolling with them, the greeting: for people your page signs in ([Tuti.identify](sso.md#in-the-widget)), "Hi <first name>", and under the cards come the news of ideas
 they posted or voted on (moved to Planned, In progress or Completed in the last 30 days,
 three at most, each with its status, when it moved and its votes), then your quick links. The tabs, Home,
-Feedback, Updates (your changelog, a card per update), Help (your help center) and Messages, are at the bottom of the panel, with
+Feedback, Updates (your changelog, a card per update), Help (your help center; Search and, with Tuti AI on, Ask AI are icons in its header, as Feedback's Filter and Search) and Messages, are at the bottom of the panel, with
 "Powered by tuti" under them unless your project hides it (Settings → Branding). Add one
 script tag anywhere in your pages:
 

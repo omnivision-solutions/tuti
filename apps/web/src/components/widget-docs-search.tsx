@@ -1,11 +1,12 @@
 "use client";
 
-import { LoaderCircleIcon, SearchIcon } from "lucide-react";
+import { LoaderCircleIcon, SearchIcon, SparklesIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { AskAIButton } from "@/components/docs-assistant";
+import { useDocsAssistant } from "@/components/docs-assistant-context";
 import { LockedMark } from "@/components/docs-collections";
 import { useDocsSearch } from "@/components/docs-search-calls";
 import { usePortalHref, usePortalSlug } from "@/components/portal-base";
@@ -63,23 +64,93 @@ export function WidgetNoResults({ query, onBrowse }: { query: string; onBrowse?:
   );
 }
 
+/** The search field's id: the header's Search opens it and gives it the focus. */
+const SEARCH_ID = "widget-docs-search";
+
+/** Whether the Help tab's search field is open: the address has a search (`q`), or `focus=search`. */
+const searchOpen = (params: Pick<URLSearchParams, "get">) => !!params.get("q")?.trim() || params.get("focus") === "search";
+
 /**
- * The widget Docs tab's search, and what's under it. A plain GET form to `?q=` until the page's
+ * The Help tab's header controls, beside Close, as Feedback's (WidgetFeedbackTools): Ask AI (the panel's assistant, where
+ * there is one) and Search, which opens the field atop the list (WidgetDocsSearch) and, pressed again, closes it, back
+ * to the docs. A link to the address that has the field open (or closed) until the page's script runs, so the search is
+ * reachable without it; then in place, the address only saying so.
+ */
+export function WidgetDocsTools() {
+  const w = useTranslations("widget");
+  const a = useTranslations("answers");
+  const assistant = useDocsAssistant();
+  const at = usePortalHref();
+  const router = useRouter();
+  const params = useSearchParams();
+  const open = searchOpen(params);
+  // The address with the field the other way: opened, or closed (its search, if any, dropped).
+  const other = new URLSearchParams(params);
+  other.delete("q");
+  other.delete("focus");
+  if (!open) {
+    other.set("focus", "search");
+  }
+  const href = `${at("/widget")}?${other}`;
+  return (
+    <>
+      {assistant && (
+        <Button variant="ghost" size="icon-sm" aria-label={a("askAI")} title={a("askAI")} onClick={assistant.open}>
+          <SparklesIcon aria-hidden />
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        nativeButton={false}
+        render={<a href={href} />}
+        data-docs-search
+        aria-label={w("search")}
+        title={w("search")}
+        aria-expanded={open}
+        aria-controls={open ? SEARCH_ID : undefined}
+        onClick={(event) => {
+          event.preventDefault();
+          // A search at the address: the server's docs again. Else nothing new to read, only the field.
+          if (params.get("q")) {
+            router.replace(href);
+          } else {
+            // Null, not Next's own history state: Next takes it as the page's own change and follows (useSearchParams).
+            window.history.replaceState(null, "", href);
+          }
+        }}
+      >
+        <SearchIcon aria-hidden />
+      </Button>
+    </>
+  );
+}
+
+/**
+ * The widget Help tab's search, and what's under it: closed (only `children`, the docs) until the header's Search opens
+ * it (WidgetDocsTools), or the address has a search or `focus=search` (Home's search card). Closed, what was typed is gone.
+ */
+export function WidgetDocsSearch({ query, children }: { query: string; children: ReactNode }) {
+  return searchOpen(useSearchParams()) ? <DocsSearchField query={query}>{children}</DocsSearchField> : children;
+}
+
+/**
+ * The search field while it's open. A plain GET form to `?q=` until the page's
  * script runs (so it works without JavaScript); then results come as the reader types, as in the
  * portal's search box (components/docs-search-box.tsx), with "Ask AI" for what they typed. Enter
  * still searches at `?q=`. `children`: what the server rendered for the URL's search (`query`), or
  * the docs when there's none, shown while the box holds that. What they searched for as they typed is
- * counted in the team's insights once they're done (opening a result, asking the AI, leaving the tab;
+ * counted in the team's insights once they're done (opening a result, asking the AI, closing the field, leaving the tab;
  * `?q=` counts it there).
  */
-export function WidgetDocsSearch({ query, children }: { query: string; children: ReactNode }) {
+function DocsSearchField({ query, children }: { query: string; children: ReactNode }) {
   const t = useTranslations("helpCenter");
   const w = useTranslations("widget");
   const slug = usePortalSlug();
   const { search, log } = useDocsSearch();
   const at = usePortalHref();
   const router = useRouter();
-  // Opened from Home's search card (`focus=search`): the caret in the box, ready to type.
+  // Opened by the header's Search or from Home's search card (`focus=search`): the caret in the box, ready to type.
   const focus = useSearchParams().get("focus") === "search";
   // Once the page's script runs (false while rendering on the server and hydrating).
   const enhanced = useSyncExternalStore(
@@ -157,7 +228,7 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
 
   return (
     <>
-      {/* One 36px box, the portal's control corners (10px): the search, and Ask AI 4px inside its end (the panel's assistant, when there is one). */}
+      {/* One 36px box, the portal's control corners (10px), as Feedback's search (Ask AI is in the tab's header). */}
       <div className="flex items-center gap-2 rounded-lg border border-input bg-card pr-1 pl-2.5 transition-colors has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50 dark:bg-background">
         <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <form
@@ -176,15 +247,29 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
           <input type="hidden" name="tab" value="docs" />
           <Input
             ref={box}
+            id={SEARCH_ID}
             type="search"
             name="q"
             value={typed}
             onChange={(event) => {
               setTyped(event.target.value);
-              // Cleared after a search at `?q=`: back to the docs.
+              // Cleared after a search at `?q=`: back to the docs, the field still open.
               if (!event.target.value.trim() && query) {
                 setSent("");
-                router.replace(at(docsHref({})));
+                router.replace(at("/widget?tab=docs&focus=search"));
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                // Closes the search, not the panel (CLOSE_SCRIPT leaves a handled Escape alone): as the header's Search
+                // pressed again, the focus back on it. With no Search to go back to (the empty Help center at a
+                // collection's address, under that screen's header), Escape is the panel's.
+                const search = document.querySelector<HTMLElement>("[data-docs-search]");
+                if (search) {
+                  event.preventDefault();
+                  search.click();
+                  search.focus();
+                }
               }
             }}
             maxLength={200}
@@ -202,8 +287,7 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
           )}
         </form>
         {/* Searching as they type: so the box never looks stuck. */}
-        {pending && <LoaderCircleIcon aria-hidden className="size-4 shrink-0 animate-spin text-muted-foreground" />}
-        <AskAIButton className="h-7 gap-1 rounded-md px-2 text-xs" />
+        {pending && <LoaderCircleIcon aria-hidden className="mr-1.5 size-4 shrink-0 animate-spin text-muted-foreground" />}
       </div>
       {!live ? (
         <>
