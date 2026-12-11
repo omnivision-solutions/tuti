@@ -1185,14 +1185,14 @@ test("a post opens in the widget's panel: its status, text and comments, voting 
   await expect(ideas.getByRole("link", { name: "Dark mode" })).toBeVisible();
   await expect(rita).not.toHaveURL(/[?&](post|board|sort)=/);
 
-  // One merged into another opens that one, Back still to its board and order.
+  // One merged into another opens that one, Back still to its board, order and status.
   const typo = await api("/posts", { board: "bugs", title: "Typo on the footer" });
   await api(`/posts/${typo.number}/merge`, { into: crash.number });
-  await rita.goto(`/widget?tab=feedback&board=bugs&sort=new&post=${typo.number}`);
+  await rita.goto(`/widget?tab=feedback&board=bugs&sort=new&status=open&post=${typo.number}`);
   await expect(rita.getByRole("article", { name: "Crash on save" })).toBeVisible();
-  await expect(rita).toHaveURL(new RegExp(`[?&]post=${crash.number}(&|$)`));
+  await expect(rita).toHaveURL(new RegExp(`[?&]status=open&post=${crash.number}(&|$)`));
   await rita.getByRole("link", { name: "Back" }).click();
-  await expect(rita).toHaveURL(/[?&]board=bugs&sort=new(&|$)/);
+  await expect(rita).toHaveURL(/[?&]board=bugs&sort=new&status=open(&|$)/);
 
   // A post she may not see says so, with no tabs; signed out, the way to sign in.
   await rita.goto(`/widget?tab=feedback&post=${secret.number}`);
