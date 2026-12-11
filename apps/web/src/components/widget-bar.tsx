@@ -4,6 +4,7 @@ import { ArrowUpRightIcon, ChevronLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useEffect, useRef } from "react";
 
 import { IconTooltip } from "@/components/icon-tooltip";
 import { buttonVariants } from "@/components/ui/button";
@@ -32,8 +33,8 @@ export function WidgetBar({ back, onBack, backLabel, backLang, title, titleLang,
   /** The title's language where it's the team's words, not the panel's. */
   titleLang?: string;
   /**
-   * The title as the screen's heading (an h1 with this id), where it's the screen's only name (a new post); the others
-   * have their own h1 in what scrolls (a post's title, an article's, a collection's name), the bar's title only a label.
+   * The title as the screen's heading (an h1 with this id), where it's the screen's only name (a new post, a collection);
+   * the others have their own h1 in what scrolls (a post's title, an article's), the bar's title only a label.
    */
   headingId?: string;
   open?: string;
@@ -43,8 +44,26 @@ export function WidgetBar({ back, onBack, backLabel, backLang, title, titleLang,
   const inline = useSearchParams().get("display") === "inline";
   const label = backLabel ?? t("back");
   const Title = headingId ? "h1" : "p";
+  // What's scrolled to (a focused row, a heading) lands under it however tall it is (a heading that wraps): the scroller's
+  // padding follows its height, over the page's own for one line (`scroll-pt-14`).
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const header = bar.current!;
+    const scroller = header.closest<HTMLElement>("[data-widget-scroll]");
+    if (!scroller) {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      scroller.style.scrollPaddingTop = `${header.offsetHeight + 8}px`;
+    });
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      scroller.style.scrollPaddingTop = "";
+    };
+  }, []);
   return (
-    <header className="sticky -top-4 z-10 -mx-4 -mt-4 flex items-center gap-1 self-stretch border-b bg-card py-2 pr-4 pl-2">
+    <header ref={bar} className={cn("sticky -top-4 z-10 -mx-4 -mt-4 flex gap-1 self-stretch border-b bg-card py-2 pr-4 pl-2", headingId ? "items-start" : "items-center")}>
       {/* No tooltip: one opening under the pointer as Back's move starts cuts the move short. */}
       {/* Its name in its own language where it's the team's words (an aria-label can't say which). */}
       <Link
@@ -64,7 +83,8 @@ export function WidgetBar({ back, onBack, backLabel, backLang, title, titleLang,
           </span>
         )}
       </Link>
-      <Title id={headingId} lang={titleLang} className="min-w-0 flex-1 truncate font-heading text-base font-semibold">
+      {/* The screen's only name wraps, never cut (its first line level with the icons); a label is one line. */}
+      <Title id={headingId} lang={titleLang} className={cn("min-w-0 flex-1 font-heading text-base font-semibold", headingId ? "py-1 break-words" : "truncate")}>
         {title}
       </Title>
       {open && (
