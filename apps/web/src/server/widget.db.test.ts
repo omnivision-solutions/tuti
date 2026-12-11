@@ -200,11 +200,14 @@ test("the widget lists one board's ideas or every board's, in Trending, Top or N
   expect(await titles(project.slug, null, false, { board: "bugs" })).toEqual([]);
   await prisma.board.update({ where: { id: bugs.id }, data: { off: false } });
 
-  // The panel's boards: those they see, each with its open ideas' count and its own words (null: the defaults).
-  expect(await widgetBoards(project.slug, null)).toEqual([
-    { slug: "feature-requests", name: "Feature requests", lang: expect.anything(), count: 2, postButton: null, titlePlaceholder: null, detailsPlaceholder: null },
-    { slug: "bugs", name: "Bugs", lang: expect.anything(), count: 2, postButton: "Report a bug", titlePlaceholder: "What broke?", detailsPlaceholder: null },
+  // The panel's boards: those they see, each with its open ideas' count, its ideas' in each status (the done one too:
+  // the status filter's) and its own words (null: the defaults).
+  const listed = await widgetBoards(project.slug, null);
+  expect(listed).toEqual([
+    { slug: "feature-requests", name: "Feature requests", lang: expect.anything(), count: 2, statuses: [{ status: "OPEN", count: 2 }], postButton: null, titlePlaceholder: null, detailsPlaceholder: null },
+    { slug: "bugs", name: "Bugs", lang: expect.anything(), count: 2, statuses: expect.any(Array), postButton: "Report a bug", titlePlaceholder: "What broke?", detailsPlaceholder: null },
   ]);
+  expect(listed[1]!.statuses.toSorted((a, b) => a.status.localeCompare(b.status))).toEqual([{ status: "COMPLETED", count: 1 }, { status: "OPEN", count: 2 }]);
   // Feedback off: none.
   await prisma.project.update({ where: { id: project.id }, data: { productsOff: ["FEEDBACK"] } });
   expect(await widgetBoards(project.slug, null)).toEqual([]);

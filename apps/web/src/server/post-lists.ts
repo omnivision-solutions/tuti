@@ -358,6 +358,16 @@ export async function boardStatusCounts(boardId: string, viewer: PostViewer): Pr
   return Object.fromEntries(rows.map((row) => [row.status, row._count._all]));
 }
 
+/** The same for several boards at once (the widget's Feedback: its status filter, on every board or one): each board's, by its id. */
+export async function statusCountsByBoard(boardIds: string[], viewer: PostViewer) {
+  const rows = await prisma.post.groupBy({
+    by: ["boardId", "status"],
+    where: { boardId: { in: boardIds }, duplicateOfId: null, ...PUBLISHED, ...visiblePosts(viewer) },
+    _count: { _all: true },
+  });
+  return (boardId: string) => rows.filter((row) => row.boardId === boardId).map((row) => ({ status: row.status, count: row._count._all }));
+}
+
 /**
  * The completed posts `viewer` sees on a board (or on any of several: Feedback's overview), the latest completed first (as
  * the roadmap's Completed: older ones by their last change), for "Recently shipped": up to `limit`.

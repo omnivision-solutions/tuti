@@ -1285,7 +1285,11 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   // Feedback: suggesting an idea, and the ideas (the post's title the team's words).
   await tabs.getByRole("link", { name: "Feedback" }).click();
   await expect(visitor).toHaveURL(/\/de\/widget\?tab=feedback$/);
+  // Its filters' row in German: the status as the list shows it, and the orders.
   await visitor.getByRole("button", { name: "Filtern" }).click();
+  const filters = visitor.getByRole("group", { name: "Filtern" });
+  await expect(filters.getByRole("button", { name: /^Status/ })).toHaveText("Status Noch nicht erledigt");
+  await filters.getByRole("button", { name: /^Sortieren/ }).click();
   await expect(visitor.getByRole("menuitemradio")).toHaveText(["Im Trend", "Top", "Neu"]);
   await visitor.keyboard.press("Escape");
   await expect(visitor.getByRole("menu")).toBeHidden();
@@ -1302,6 +1306,7 @@ test("the widget's panel in German at its language's address (/de/widget): its t
   const reader = await signUp(browser, portalUrl(slug), "Rita Reader");
   await reader.goto("/de/widget?tab=feedback");
   await reader.getByRole("button", { name: "Filtern" }).click();
+  await reader.getByRole("group", { name: "Filtern" }).getByRole("button", { name: /^Sortieren/ }).click();
   await expect(reader.getByRole("menuitemradio")).toHaveText(["Im Trend", "Top", "Neu", "Meine"]);
 
   // Updates: the update, its title the team's words, the tab's name in German.

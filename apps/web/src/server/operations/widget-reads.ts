@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { initial } from "@/lib/format";
 import { messagesOn, WIDGET_PARTS, type WidgetPart } from "@/lib/portal-look";
+import { ACTIVE_STATUSES } from "@/lib/post-filters";
 import { REACTIONS } from "@/lib/reactions";
 import { visibleEntry } from "@/lib/reader-groups";
 
@@ -19,7 +20,7 @@ import { canActIn } from "../membership";
 import { mediaUrls } from "../media-urls";
 import { currentReader } from "../portal-access";
 import { linksIn } from "../portal-labels";
-import { boardsWithCounts } from "../post-lists";
+import { boardsWithCounts, statusCountsByBoard } from "../post-lists";
 import { PORTAL_BOARDS } from "../post-visibility";
 import { getSession } from "../session";
 import { backAt, portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "../widget-home";
@@ -128,6 +129,8 @@ export const getWidgetFrame = defineOperation({
           name: z.string(),
           lang: z.string().optional(),
           count: z.number().int(),
+          /** How many of its ideas they see are in each status (none for a status without any): the status filter's counts. */
+          statuses: z.array(z.object({ status: z.enum(PostStatus), count: z.number().int() })),
           postButton: z.string().nullable(),
           titlePlaceholder: z.string().nullable(),
           detailsPlaceholder: z.string().nullable(),
@@ -200,20 +203,24 @@ export const getWidgetFrame = defineOperation({
       // The boards only where they show: Feedback.
       tab !== "feedback" || off.includes("feedback")
         ? []
-        : widgetViewer(context.actor, projectId).then((viewer) =>
-            boardsWithCounts(projectId, viewer, { language: context.pageLanguage ?? project.language, defaultLanguage: project.language }),
-          ),
+        : widgetViewer(context.actor, projectId).then(async (viewer) => {
+            const boards = await boardsWithCounts(projectId, viewer, { language: context.pageLanguage ?? project.language, defaultLanguage: project.language });
+            const statuses = await statusCountsByBoard(boards.map(({ id }) => id), viewer);
+            return boards.map((board) => ({ ...board, statuses: statuses(board.id) }));
+          }),
     ]);
     // The team's words in the panel's language where they're translated (docs/plan.md L15), each marked with it.
     const inPanel = (text: string) => textIn(project.widgetTranslations, language, text);
     return {
       name: project.name,
       board: off.includes("feedback") ? null : (project.boards[0] ?? null),
-      boards: boards.map(({ slug, name, lang, _count, postButton, titlePlaceholder, detailsPlaceholder }) => ({
+      boards: boards.map(({ slug, name, lang, statuses, postButton, titlePlaceholder, detailsPlaceholder }) => ({
         slug,
         name,
         lang,
-        count: _count.posts,
+        // From the same read as `statuses`, so the two always add up (an idea done in between isn't in one and not the other).
+        count: statuses.reduce((sum, its) => sum + (ACTIVE_STATUSES.includes(its.status) ? its.count : 0), 0),
+        statuses,
         postButton,
         titlePlaceholder,
         detailsPlaceholder,

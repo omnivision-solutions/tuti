@@ -19,6 +19,11 @@ html[data-selection-bar]:has([aria-label="Selected posts"] [aria-expanded="true"
 :root:has(.widget-panel > header) [data-sonner-toaster][data-y-position="top"] {
   top: 4rem !important;
 }
+/* And below Feedback's filters' row while it shows, for the same reason: its pills are where the toast would be.
+   ponytail: one line of pills; wrapped (a long board's name in a narrow panel), the toast covers the second line. */
+:root:has(#widget-feedback-filters) [data-sonner-toaster][data-y-position="top"] {
+  top: 6.5rem !important;
+}
 
 /* While a select's list is open (closed, it can stay in the page), toasts go under it too: the list opens over its
    field, so near a pane's top it reaches where the toasts are, and a toast over an option takes its click (and stays for
