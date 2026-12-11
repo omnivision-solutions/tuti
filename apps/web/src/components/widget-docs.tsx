@@ -109,7 +109,7 @@ export async function WidgetDocs({
     // At a collection's address, under that screen's header (the page drops the tab's and the tab bar): a way back and Close.
     return (
       <>
-        {collection && <WidgetBar back={link(docsHref({ docsTab }))} backLabel={w("help")} />}
+        {collection && <WidgetBar back={link(docsHref({ docsTab }))} backLabel={w("help")} title={w("help")} />}
         <EmptyState
           title={w("noArticles")}
           action={
@@ -174,7 +174,7 @@ async function WidgetOperation({
   const { site, reference, operation, title } = found;
   return (
     <div className="flex flex-col gap-4">
-      <WidgetBar back={back} backLabel={backLabel} open={await portalHref(`/help/${operation ? `${reference.reference.slug}/${operation.slug}` : address}`)} />
+      <WidgetBar back={back} backLabel={backLabel} title={(await pageTranslator("widget")).t("help")} open={await portalHref(`/help/${operation ? `${reference.reference.slug}/${operation.slug}` : address}`)} />
       {reference.kind === "locked" ? (
         // Its title, as a locked article's, and what to do to read it.
         <article className="flex flex-col gap-4" aria-labelledby="article-title">
@@ -292,7 +292,7 @@ async function WidgetCollection({
   if (!found) {
     return (
       <>
-        <WidgetBar back={link(docsHref({ docsTab }))} backLabel={w("help")} />
+        <WidgetBar back={link(docsHref({ docsTab }))} backLabel={w("help")} title={w("help")} />
         <Collections docs={docs} popular={popular} docsTab={docsTab} />
       </>
     );
@@ -428,7 +428,7 @@ async function NotFound({ back, backLabel }: { back: string; backLabel: string }
   const { t: w } = await pageTranslator("widget");
   return (
     <>
-      <WidgetBar back={back} backLabel={backLabel} />
+      <WidgetBar back={back} backLabel={backLabel} title={w("help")} />
       <EmptyState title={w("articleNotFound")} description={w("articleNotFoundLine")} />
     </>
   );
@@ -456,10 +456,11 @@ async function WidgetArticle({
   const { author, updatedAt } = view.kind === "article" ? view.article : { author: null, updatedAt: null };
   return (
     <article className="flex flex-col gap-4" aria-labelledby="article-title">
-      {/* Back named after where it goes: the collection it was opened from, the search, Home or Messages. */}
+      {/* Back named after where it goes: the collection it was opened from, the search, Home or Messages. Its title its tab's, as an update's. */}
       <WidgetBar
         back={back}
         {...(from && article.collection?.slug === from ? { backLabel: article.collection.name, backLang: team } : { backLabel })}
+        title={w("help")}
         open={await portalHref(`/help/${slug}`)} />
       {/* Not translated into the address's language yet (docs/plan.md, "A page not yet translated"): said in the panel's. */}
       {article.untranslated && (
