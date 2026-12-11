@@ -776,7 +776,7 @@ grey would cover.
   but Home's with a hairline under it, a tab's tools as icons before Close: Feedback's Filter and Search, the Help center's Ask AI, where there's an assistant, and Search), the tabs with icons at the bottom (the open one in the accent, its label medium, its icon on a light wash of it: 14% in light mode, 18% in dark; a long label wraps, a single long word hyphenated, never cut) and "Powered by tuti"
   under them. While one item is open (an article or API operation, an update, a post) or a collection, the tabs are hidden.
   A collection opened in the Help center has the shared header (`WidgetBar`: ‹ to Help or the collection it's in, its
-  name, ×), then its icon on a 40px tile in the project's tint (a book without one) and its name as an 18px heading over
+  name, the screen's heading (a long one wraps, never cut), ×), then its description alone (13px, muted; no icon, and its name not said again) over
   a hairline, its articles as rows (13px, a chevron; the Help center's row) and the collections in it; no search box. An update
   has the shared header (`WidgetBar`) titled Updates: ‹ to Updates (to Home when opened from Home's card, which marks it seen when no earlier announcement is unread), ↗ (its portal page in a new tab) and ×; its cover is
   capped at 192px tall (cropped), so its title and text show under it. An article (or an API operation, or "Article not found")
@@ -855,6 +855,10 @@ grey would cover.
   54px rows inset 8px from the box's edges; hairlines inset under the text, a soft
   background on hover and keyboard focus; the description only for screen readers), "Popular articles" and "More articles" as the
   portal's article rows; a reader who may read none sees "No articles yet" with Ask AI and Send us a message.
+  The assistant (Ask AI, Messages' AI first, `Tuti.open({ ask })`) takes the panel with a screen's header (`WidgetBar`'s
+  row, drawn in its sheet): ‹ back to the tab under it (the conversation kept for when it's opened again), "Assistant",
+  the trash (Clear the conversation, off while there's nothing to clear) and ×, the widget's own as on every screen.
+  Escape closes the assistant alone first, as a dialog.
   Updates (the changelog's tab, between Feedback and Help center) has the tab's header (as the Help center's) and the
   panel's surface: every update, newest first, as one card each, Home's gap between them (its cover edge to edge, 120px
   tall, where it has one; then its short date ("9 Dec 2026") and "New" as a pill in the project's tint while it's unread,

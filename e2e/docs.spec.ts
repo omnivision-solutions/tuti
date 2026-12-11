@@ -1977,7 +1977,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await assistant.getByRole("button", { name: "Clear the conversation" }).click();
   await expect(conversation).toContainText("Ask anything about Acme.");
   await expect(conversation).not.toContainText("Do you have an app?");
-  await assistant.getByRole("button", { name: "Close the assistant" }).click();
+  await assistant.getByRole("button", { name: "Back" }).click();
   await expect(assistant).toBeHidden();
 
   // An article's "Ask a question" bar: the widget's launcher stays beside it, as on the portal's other pages (the bar stops
@@ -2013,7 +2013,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(bar).toHaveValue("");
   await expect(conversation.getByText("I don't know")).toBeVisible();
   await assistant.getByRole("button", { name: "Clear the conversation" }).click();
-  await assistant.getByRole("button", { name: "Close the assistant" }).click();
+  await assistant.getByRole("button", { name: "Back" }).click();
   await expect(assistant).toBeHidden();
   // Sent with its button from the keyboard, the assistant closed: focus is back in the bar, not lost to the page.
   await bar.focus();
@@ -2023,7 +2023,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(conversation).toContainText("Is there an API?");
   await expect(conversation.getByText("I don't know")).toBeVisible();
   await assistant.getByRole("button", { name: "Clear the conversation" }).click();
-  await assistant.getByRole("button", { name: "Close the assistant" }).click();
+  await assistant.getByRole("button", { name: "Back" }).click();
   await expect(assistant).toBeHidden();
   await visitor.keyboard.press("Escape");
   await expect(visitor.locator("#tuti-widget")).toBeHidden();
@@ -2068,7 +2068,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   expect(
     await query(`SELECT count(*)::int AS asked FROM docs_question q JOIN project p ON p.id = q."projectId" WHERE p.slug = $1 AND q.question = $2`, [slug, another]),
   ).toEqual([{ asked: 1 }]);
-  await assistant.getByRole("button", { name: "Close the assistant" }).click();
+  await assistant.getByRole("button", { name: "Back" }).click();
 
   // An off-limits topic: the fixed reply, without asking the model.
   const offLimits = "Can I get a Refund for last month?";

@@ -345,7 +345,6 @@
     "assistant": "Asystent",
     "assistantDescription": "Pytaj o {name}: odpowiedzi pisze AI na podstawie centrum pomocy.",
     "clear": "Wyczyść rozmowę",
-    "close": "Zamknij asystenta",
     "conversation": "Rozmowa",
     "empty": "Zapytaj o cokolwiek dotyczącego {name}. Odpowiedzi pisze AI na podstawie centrum pomocy, z artykułami, z których pochodzą.",
     "placeholder": "Zapytaj, wyszukaj lub poproś o wyjaśnienie…",

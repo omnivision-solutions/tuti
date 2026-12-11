@@ -2177,8 +2177,10 @@ test("the portal shows the project's own widget, until the team turns it off in 
     await expect(assistant.getByRole("textbox", { name: "Ask a question" })).toBeFocused();
     // Once it has finished opening (a close mid-animation can be lost).
     await finishedOpening(assistant);
-    await assistant.getByRole("button", { name: "Close the assistant" }).click();
+    // Its Back leaves the assistant alone, the panel under it staying.
+    await assistant.getByRole("button", { name: "Back" }).click();
     await expect(assistant).toBeHidden();
+    await expect(visitor.locator("#tuti-widget")).toBeVisible();
     // Closed, the panel gives focus back (from the search dialog, gone by then, to the header's search).
     await visitor.keyboard.press("Escape");
     await expect(visitor.locator("#tuti-widget")).toBeHidden();
@@ -2200,8 +2202,8 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await expect(injected.getByRole("textbox", { name: "Ask a question" })).toBeVisible();
   await expect(injected.getByRole("log", { name: "Conversation" })).not.toContainText("Not an answer");
   await finishedOpening(injected);
-  await injected.getByRole("button", { name: "Close the assistant" }).click();
-  await visitor.keyboard.press("Escape");
+  // Its Close is the widget's, as every screen's: the whole panel closes.
+  await injected.getByRole("button", { name: "Close" }).click();
   await expect(visitor.locator("#tuti-widget")).toBeHidden();
   // On phones the page ends clear of the launcher (5.5rem); wider, it doesn't need to.
   await visitor.setViewportSize({ width: 390, height: 844 });
@@ -2394,7 +2396,10 @@ test("the portal shows the project's own widget, until the team turns it off in 
     const assistant = page.frameLocator('iframe[title="Feedback"]').getByRole("dialog", { name: "Assistant" });
     await expect(assistant.getByRole("textbox", { name: "Ask a question" })).toBeFocused();
     await finishedOpening(assistant);
-    await assistant.getByRole("button", { name: "Close the assistant" }).click();
+    // Escape closes the assistant alone first, as a dialog; then the panel.
+    await page.keyboard.press("Escape");
+    await expect(assistant).toBeHidden();
+    await expect(page.locator("#tuti-widget")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator("#tuti-widget")).toBeHidden();
   };
@@ -3299,13 +3304,13 @@ test("an article in the widget's panel: when it last changed, and its text in th
   expect(await size("On a phone")).toBeLessThanOrEqual(await size("Before you start"));
 });
 
-test("a collection in the widget's Help center: the shared header, its icon's tile and its name as the heading, its articles as rows; no search, no tab bar", async ({ browser }, testInfo) => {
+test("a collection in the widget's Help center: the shared header with its name as the heading, its description under it, its articles as rows; no icon, no search, no tab bar", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
-  await api("/collections", { name: "Support inbox", icon: "inbox" });
+  await api("/collections", { name: "Support inbox", description: "Email and the widget, in one place.", icon: "inbox" });
   // One in it without an icon: a book on its tile.
   await api("/collections", { name: "Rules", parent: "support-inbox" });
   for (const [title, collection] of [["Set up support email", "support-inbox"], ["Messages in the widget", "support-inbox"], ["Route conversations", "rules"], ["Exporting your data", undefined], ["Deleting your account", undefined]]) {
@@ -3314,6 +3319,15 @@ test("a collection in the widget's Help center: the shared header, its icon's ti
   }
   const panel = await (await browser.newContext({ viewport: { width: 400, height: 640 } })).newPage();
   await panel.goto(`${portalUrl(slug)}/widget?tab=docs`);
+  // In Help's list, its icon on a tile in the accent's tint.
+  await expect(panel.getByRole("list", { name: "Collections" }).locator("svg.lucide-inbox")).toHaveCSS("color", await panel.evaluate(() => {
+    const accent = document.createElement("span");
+    accent.style.color = "var(--primary)";
+    document.body.append(accent);
+    const colour = getComputedStyle(accent).color;
+    accent.remove();
+    return colour;
+  }));
   await panel.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Support inbox/ }).click();
 
   // Its header: Back (to Help), its name, Close; no search, no tab bar, no "All articles".
@@ -3325,17 +3339,12 @@ test("a collection in the widget's Help center: the shared header, its icon's ti
   await expect(panel.getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
   await expect(panel.getByRole("navigation", { name: "Widget" })).toHaveCount(0);
   await expect(panel.getByRole("link", { name: "All articles" })).toHaveCount(0);
-  // Its icon on a tile in the accent's tint, its name the page's heading.
-  const heading = panel.getByRole("heading", { name: "Support inbox", level: 1 });
+  // Its name is the header's, the page's heading, said once; under it its description alone, no icon.
+  const heading = header.getByRole("heading", { name: "Support inbox", level: 1 });
   await expect(heading).toBeVisible();
-  await expect(panel.locator("svg.lucide-inbox")).toHaveCSS("color", await panel.evaluate(() => {
-    const accent = document.createElement("span");
-    accent.style.color = "var(--primary)";
-    document.body.append(accent);
-    const colour = getComputedStyle(accent).color;
-    accent.remove();
-    return colour;
-  }));
+  await expect(panel.getByText("Support inbox", { exact: true })).toHaveCount(1);
+  await expect(panel.getByText("Email and the widget, in one place.")).toBeVisible();
+  await expect(panel.locator("svg.lucide-inbox")).toHaveCount(0);
   // Its articles as rows with chevrons, then the collection in it.
   const articles = panel.getByRole("list", { name: "Support inbox", exact: true });
   await expect(articles.getByRole("link")).toHaveText(["Set up support email", "Messages in the widget"]);
@@ -3368,6 +3377,16 @@ test("a collection in the widget's Help center: the shared header, its icon's ti
   await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(0);
   await expect(heading).toBeInViewport();
   await panel.setViewportSize({ width: 400, height: 640 });
+  // A long name, the screen's only one, wraps in the header: never cut.
+  const long = await api("/collections", { name: "Connecting your support inbox to Gmail and Outlook" });
+  const forwarding = await api("/articles", { title: "Forward your mail", body: "Forward your mail.", collection: long.slug });
+  await api(`/articles/${forwarding.slug}/publish`, {});
+  await panel.goto(`${portalUrl(slug)}/widget?tab=docs&collection=${long.slug}`);
+  const longHeading = panel.getByRole("heading", { name: "Connecting your support inbox to Gmail and Outlook", level: 1 });
+  await expect(longHeading).toBeVisible();
+  expect(await longHeading.evaluate((heading) => heading.scrollWidth <= heading.clientWidth && heading.getBoundingClientRect().height > 40)).toBe(true);
+  // What's scrolled to lands under the taller header: the scroller keeps its height free.
+  await expect.poll(() => panel.locator("[data-widget-scroll]").evaluate((scroller) => parseFloat(getComputedStyle(scroller).scrollPaddingTop) - scroller.querySelector("header")!.getBoundingClientRect().height)).toBeGreaterThan(0);
   // One that isn't there (deleted, or hidden from them): the Help center's list under the way back to it.
   await panel.goto(`${portalUrl(slug)}/widget?tab=docs&collection=gone`);
   await expect(panel.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Support inbox/ })).toBeVisible();
@@ -3477,15 +3496,36 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await search.press("Enter");
   // Asked from the search, in the assistant, which takes the panel.
   await nextModelReply(JSON.stringify({ answer: "Owners and admins send invites from the Team page.", sources: ["s1"] }), question);
+  // The tab header's Close, as it is before the assistant opens over it.
+  const closeNow = async (close: Locator) => ({ box: await close.boundingBox(), colour: await close.evaluate((button) => getComputedStyle(button).color) });
+  const closeOnTab = await closeNow(widget.getByRole("button", { name: "Close" }));
   await widget.getByRole("button", { name: `Ask AI: ${question}` }).click();
   const assistant = widget.getByRole("dialog", { name: "Assistant" });
   const ai = assistant.getByRole("log", { name: "Conversation" });
   await expect(ai.getByText("Owners and admins send invites from the Team page.")).toBeVisible();
+  // Its header is a screen's under a tab: Back, its title at the screens' weight, Clear, and one Close, the widget's, where
+  // the tab's was and as it looked.
+  await expect(assistant.getByRole("button", { name: "Back" })).toBeVisible();
+  await expect(assistant.getByRole("heading", { name: "Assistant" })).toHaveCSS("font-weight", "600");
+  await expect(assistant.getByRole("button", { name: "Clear the conversation" })).toBeEnabled();
+  await expect.poll(() => closeNow(assistant.getByRole("button", { name: /^Close/ }))).toEqual(closeOnTab);
   // Sources open in the panel's Docs tab.
   const source = ai.getByRole("list", { name: "Sources" }).getByRole("link", { name: "Inviting your team" });
   await expect(source).toHaveAttribute("href", `/widget?tab=docs&article=${article.slug}`);
   await expect(source).not.toHaveAttribute("target");
   await checkpoint(visitor, "widget-docs-ai-answer");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  // In the dark too it's on the panel's surface, as the screens under a tab (a popover's is a shade lighter there).
+  await expect
+    .poll(() =>
+      assistant.evaluate((sheet) => ({
+        dark: document.documentElement.classList.contains("dark"),
+        onThePanels: getComputedStyle(sheet).backgroundColor === getComputedStyle(document.querySelector("main")!).backgroundColor,
+      })),
+    )
+    .toEqual({ dark: true, onThePanels: true });
+  await checkpoint(visitor, "widget-docs-ai-answer-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
   await ai.getByRole("button", { name: "Not helpful" }).click();
   await expect(ai.getByText("Thanks for letting us know.")).toBeVisible();
 
@@ -3536,6 +3576,13 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   expect(followed.user).toContain('"earlierInConversation"');
   await checkpoint(visitor, "widget-docs-ai-follow-up");
 
+  // Back leaves it for the Help tab under it, the focus on what opened it; opened again, the conversation is as it was.
+  await assistant.getByRole("button", { name: "Back" }).click();
+  await expect(assistant).toBeHidden();
+  await expect(widget.getByRole("button", { name: `Ask AI: ${question}` })).toBeFocused();
+  await widget.getByRole("button", { name: "Ask AI", exact: true }).click();
+  await expect(ai.getByText("Only owners and admins can send invites.")).toBeVisible();
+
   // A source opens the article in the panel; "Ask AI" there opens the conversation again.
   await source.first().click();
   await expect(widget.getByRole("heading", { name: "Inviting your team", level: 1 })).toBeVisible();
@@ -3580,6 +3627,13 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await expect(assistant).toBeVisible();
   await expect(ai.getByText("Only owners and admins can send invites.")).toHaveCount(0);
   await expect(ai.getByText(unrelated)).toHaveCount(0);
+  // With nothing asked, there's nothing to clear.
+  await expect(assistant.getByRole("button", { name: "Clear the conversation" })).toBeDisabled();
+  await finishedOpening(assistant);
+  await checkpoint(visitor, "widget-assistant-empty");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "widget-assistant-empty-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
   // Sam again: theirs is still there.
   await visitor.unroute("**/token/**");
   await openAssistant();

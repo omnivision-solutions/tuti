@@ -345,7 +345,6 @@
     "assistant": "助手",
     "assistantDescription": "询问关于 {name} 的问题：由 AI 根据帮助中心撰写回答。",
     "clear": "清空对话",
-    "close": "关闭助手",
     "conversation": "对话",
     "empty": "任何关于 {name} 的问题都可以问。回答由 AI 根据帮助中心撰写，并附上出处文章。",
     "placeholder": "提问、搜索或请求解释…",

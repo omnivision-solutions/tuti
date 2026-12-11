@@ -345,7 +345,6 @@
     "assistant": "Assistent",
     "assistantDescription": "Frag zu {name}: Antworten von KI aus dem Hilfe-Center.",
     "clear": "Unterhaltung löschen",
-    "close": "Assistenten schließen",
     "conversation": "Unterhaltung",
     "empty": "Frag alles zu {name}. Die Antworten schreibt KI aus dem Hilfe-Center, mit den Artikeln, aus denen sie stammen.",
     "placeholder": "Fragen, suchen oder erklären lassen …",

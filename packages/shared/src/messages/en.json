@@ -345,7 +345,6 @@
     "assistant": "Assistant",
     "assistantDescription": "Ask about {name}: answers written by AI from the help center.",
     "clear": "Clear the conversation",
-    "close": "Close the assistant",
     "conversation": "Conversation",
     "empty": "Ask anything about {name}. Answers are written by AI from the help center, with the articles they come from.",
     "placeholder": "Ask, search, or explain…",
