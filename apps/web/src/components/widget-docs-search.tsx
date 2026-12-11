@@ -104,6 +104,7 @@ export function WidgetDocsTools() {
         size="icon-sm"
         nativeButton={false}
         render={<a href={href} />}
+        data-docs-search
         aria-label={w("search")}
         title={w("search")}
         aria-expanded={open}
@@ -256,6 +257,16 @@ function DocsSearchField({ query, children }: { query: string; children: ReactNo
               if (!event.target.value.trim() && query) {
                 setSent("");
                 router.replace(at("/widget?tab=docs&focus=search"));
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                // Closes the search, not the panel (CLOSE_SCRIPT leaves a handled Escape alone): as the header's Search
+                // pressed again, the focus back on it.
+                event.preventDefault();
+                const search = document.querySelector<HTMLElement>("[data-docs-search]");
+                search?.click();
+                search?.focus();
               }
             }}
             maxLength={200}

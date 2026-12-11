@@ -3010,6 +3010,13 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   await expect(searchTool).toBeFocused();
   await searchTool.click();
   await expect(search).toHaveValue("");
+  // Escape in the field closes it, not the panel: the docs back, the focus on Search.
+  await search.press("Escape");
+  await expect(search).toHaveCount(0);
+  await expect(collections).toBeVisible();
+  await expect(searchTool).toBeFocused();
+  await searchTool.click();
+  await expect(search).toBeFocused();
   const panelUrl = () => visitor.frames().find((frame) => frame.url().includes("/widget"))?.url();
   // Enter searches at its own address, as without the page's script, and that counts it. Pressed while
   // the search as they typed is still on its way, which comes back before the page does, it isn't

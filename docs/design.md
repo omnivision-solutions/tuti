@@ -848,7 +848,7 @@ grey would cover.
   quick links.
   The Help center: the collections as one unlabelled list right under the header, no search box until the header's Search
   opens one atop the list (36px, 10px round, "Search…" in 13px, as Feedback's; the caret in it, results as they type, Enter
-  searching at `q` in the address; Search again closes it, what was typed gone and the docs back; open as the tab opens
+  searching at `q` in the address; Search again, or Escape in it, closes it (not the panel), what was typed gone and the docs back; open as the tab opens
   at a search's address and from Home's search card, `focus=search`; without the page's script Search is a link to that
   address). The list (12px under the box while it's open and nothing is between them; as UserJot's: a 32px tile (8px round) in the project's tint with the icon in its colour, a book where a collection
   has none, so every row lines up; the name 15px semibold, the article count as a bare muted 13px number and a chevron;
